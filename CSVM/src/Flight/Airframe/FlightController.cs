@@ -820,6 +820,10 @@ public partial class FlightController : Node3D
     /// so does the shooter's own subtraction to relative velocity.</summary>
     public Vector3 WorldVelocity => _model.VelocityDir * _model.Speed;
 
+    /// <summary>The target this aircraft's rounds leave with: a human's own selection, a computer
+    /// pilot's gunner quarry.</summary>
+    public object? HeldTarget => IsHumanPiloted ? Targeting.Selection?.Current?.Source : Pilot?.Gunner?.Target;
+
     /// <summary>Whether <see cref="Setup"/> has given it a flight model; a bare harness pilot has none.</summary>
     public bool HasModel => _model != null;
 
@@ -3022,10 +3026,6 @@ public partial class FlightController : Node3D
             var hp = Weapons.Loadout!.Hardpoints[outcome.RocketPylon];
             var rocketAim = OrdnanceLaunchDir(IsHumanPiloted, planeBasis, hp.Weapon.Rear,
                 !IsHumanPiloted && Pilot?.Rocketeer is { } launcher ? launcher.LaunchDirWorld : null);
-            // The round's target, the second half of `ProjectilePool.SteeringStepRuns`'s gate: a
-            // human's own selection, an AI's gunner quarry. A LOCK_ON round holding none never
-            // sheds its inherited launch velocity.
-            object? launchTarget = IsHumanPiloted ? Targeting.Selection?.Current?.Source : Pilot?.Gunner?.Target;
             // A SMOKE_SCREEN weapon spawns no round: the original's launch branch builds a world
             // object carrying the weapon's TIME instead, and skips the spawn that would have
             // played the FIRE row's sound and animation. Ammo and the fire clock are already spent.
@@ -3036,7 +3036,7 @@ public partial class FlightController : Node3D
             else
             {
                 Weapons.Projectiles!.Spawn(hp.Weapon, hp.Pylon.GlobalTransform, inheritVel, PlayerIndex, hp.Pylon,
-                    rocketAim, Team, launchTarget);
+                    rocketAim, Team, HeldTarget);
             }
             // Sent for a smoke launch too, so every other machine lays the screen behind its copy.
             // A missing aim vector takes the spawn's own fallback, so another machine's round

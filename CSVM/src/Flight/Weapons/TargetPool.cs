@@ -182,8 +182,8 @@ public sealed class TargetPool
     internal static bool IsEmplacement(object? source) =>
         source is TurretController { Site: not null };
 
-    /// <summary>A standing target's current geometry and liveness, off its source type: aircraft,
-    /// hull, turret, destructible, or a <c>TARGETABLE</c> round's
+    /// <summary>A standing target's current geometry and liveness, off its source type: aircraft, hull,
+    /// turret, destructible, the player's <see cref="ObjectiveSite"/>, or a <c>TARGETABLE</c> round's
     /// <see cref="ProjectilePool.Flyout"/>. No non-aircraft source carries a facing axis, so
     /// forward comes back zero. That collapses the aspect test and the lead offset to "aim at the
     /// position". A pool's velocity is its own centre's, so a zeppelin's part far out on a turning
@@ -197,7 +197,8 @@ public sealed class TargetPool
                 position = fc.WorldPosition;
                 velocity = fc.WorldVelocity;
                 forward = fc.NoseDirection;
-                live = fc.InPlay && fc.IsInsideTree();
+                // A round in flight holds its target across frames, so the node can be gone by now.
+                live = fc.InPlay && GodotObject.IsInstanceValid(fc) && fc.IsInsideTree();
                 return true;
             case SurfaceVehicle hull:
                 // A hull that has not been woken is present but not live, as an inert pilot is. It is
@@ -221,12 +222,19 @@ public sealed class TargetPool
                 velocity = inst.Velocity;
                 forward = Vector3.Zero;
                 return true;
+            case ObjectiveSite site:
+                live = site.Pool?.Status != DestructibleRegistry.State.Destroyed;
+                position = site.Position;
+                velocity = site.Pool?.Velocity ?? Vector3.Zero;
+                forward = Vector3.Zero;
+                return true;
             case ProjectilePool.Flyout round:
                 live = round.Live;
                 position = round.Position;
                 velocity = round.Velocity;
                 forward = Vector3.Zero;
                 return true;
+            // A StuntZone ends here on purpose. The next race gate selects itself, and a rocket fired through it would burst there.
             default:
                 position = velocity = forward = Vector3.Zero;
                 live = false;

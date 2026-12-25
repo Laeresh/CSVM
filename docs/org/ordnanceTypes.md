@@ -408,7 +408,8 @@ ballistics keys. In order:
    than instant.
 3. **Target proximity.** A round with a target that comes within `DETONATION_DISTANCE` of it
    detonates. This is a **second, per-round fuse path** alongside the list sweep in `FUN_004b5fb0`:
-   the sweep catches anything passing near any aircraft, this one catches the round's own target.
+   the sweep catches anything passing near any aircraft, this one catches the round's own target,
+   whatever class it is ("What a round holds as its target", below).
 
 The three are not symmetric, and the branch structure is what says so. Range is tested first and
 wins outright: neither fuse is consulted once the path is spent. Under range, the target fuse is
@@ -416,6 +417,59 @@ gated on `LOCK_ON` **and** a held target **and** a non-zero `+0x44`, and the tim
 round failing any of those three falls through to (`LAB_005b029a`). All three positions are read
 from the round's **un-advanced** position: the motion step computes the frame's delta and ends the
 round before `FUN_005af720` applies it, so a round that ends this frame neither moves nor collides.
+
+#### What a round holds as its target
+
+A round carries two pointers, `+0x70` to its target's position and `+0x74` to its velocity. Neither
+the guidance step nor the fuse knows what is behind them, so **the target fuse works on every class
+that can be selected**: an aircraft, a boat or truck, a turret, a building, a zeppelin engine, gas
+bag or cannon, and a torpedo in flight.
+
+- **The hand-off tests no class.** `FUN_004b6820` calls `FUN_005ac0a0(&count, vehicle + 0x290)`
+  (`0x004b6ba1`) for every vehicle, player or computer pilot, before it spawns anything. The spawn
+  `FUN_005aef40` copies that block into the round's `+0x6c`, `+0x70` and `+0x74`
+  (`0x005af616` to `0x005af646`) when the weapon carries `LOCK_ON` and the count is above zero.
+- **The player's block** is written every frame by `FUN_004b5fb0` (`0x004b621e`, zeroed at
+  `0x004b6246`) from the selected object's vtable slots 0 and 1.
+- **A computer pilot's block** is zeroed on each decision pass of `FUN_0041f420` (`0x0041f5e4`) and
+  filled from its standing target's same two slots when a `LOCK_ON` slot fires
+  (`0x0041f767` to `0x0041f788`).
+- **A turret's shot** hands over the block at turret `+0x1f0` (`FUN_004aabb0`, call at `0x004ab385`),
+  with the count at `+0x1ec` that its constructor sets to 1 (`0x004a9c5f`). The target's position and
+  velocity stand in it at `+0x1f4` and `+0x1f8`. A zeppelin's cannons (`FUN_004bfe00`,
+  `FUN_004c0d00`) hand over nothing.
+
+Slot 0 of each class is the point the fuse measures to: `0x004a36e0` for a structure or a zeppelin
+part, `0x004b4420` for a boat or truck, `0x004acbb0` for a turret
+([`targeting.md`](targeting.md) "Where a mission structure is") and `0x004416e0` for a torpedo in
+flight, which answers the round's own position `+0x48` (vtable `0x006063c4`; slot 1, `0x004416f0`,
+answers its velocity `+0x60`).
+
+**The fuse comes before the strike.** `FUN_005af720` runs the motion step, with the fuse in it, and
+only then advances and sweeps the round. A 1200 m/s rocket covers 20 m per tick at 60 Hz, so a
+straight shot at a selected target often bursts up to 15 m short and pays splash instead of the
+direct hit. Which shots do depends on where the ticks fall, and so on the frame rate. No rule arms
+the fuse late.
+
+**A dead target.** `FUN_005ac0c0` zeroes both pointers in every live round that holds them. Only a
+vehicle's death (`FUN_004b82d0`, `0x004b836a`) and its removal (`FUN_0047bab0`, `0x0047bb3b`) call
+it. The original therefore still bursts at the last point of a structure, a turret or a torpedo that
+is already destroyed.
+
+CSVM reads a held target through `TargetPool.TryTargetGeometry`, which the computer pilots' aim and
+the HUD read too. Two remake-only rules stand on it:
+
+- **A destroyed structure, turret or torpedo is held no longer**, so a round flies on past it. The
+  next rocket of a salvo would otherwise burst up to its fuse distance short of whatever stands
+  behind the wreck, at a point with nothing left to hurt.
+- **A Danger Zone or Course gate fuses nothing.** In a race the next Course gate selects itself, so every
+  rocket fired through it at a rival would burst inside it. The original hands every selected
+  object over; which object a zone selects there is not traced.
+
+⚠ **A turret's round holds no target in CSVM.** `TurretController` passes none to the spawn, so the
+flak rocket `wep_27` (`LOCK_ON`, 20 m) and the `wep_06` of one `MSG_TUR_NOSE` have no fuse on the
+target their own gun aims at. Near a hostile aircraft, boat or truck the list sweep still bursts
+them. Past a structure, a zeppelin part or a torpedo they fly on.
 
 **Reaching `RANGE` does not always detonate.** The expiry branch takes `LAB_005b02ba`, which writes
 the detonation position and calls `FUN_005ac3a0`, only when
@@ -474,9 +528,8 @@ initialised by `FUN_004bd8d0`) and pushes it only onto the `ZeppelinList` vector
 `VehicleList` first and falls back to a separate `ZeppelinList` search (`FUN_004bd3e0`), naming the
 two in one message, "can't find vehicle or zeppelin". The fuse's dot test also reads the candidate
 at `+0x198`, past the end of a 0xfc-byte zeppelin record. **So the list sweep never fuses on a
-zeppelin**, its hull, gasbags or cannons; a round passing close by flies on. The per-round
-target-proximity path above is a separate question, since it reads the round's own held target
-rather than a list.
+zeppelin**, its hull, gasbags or cannons; a round passing close by flies on unless the part is its
+own held target, which the per-round path above tests without any list.
 
 When the weapon carries `DETONATION_DOT_PRODUCT` (`0x80000`), passing the range test is not enough.
 The routine normalises the vector between the two and dots it against **the candidate's** orientation
@@ -695,11 +748,13 @@ pre-hook) accounts for it is open, and this page does not tune to it.
 ### `PROJECTILE_BBOX` is a node flag, and its default is ON
 
 `FUN_005ad630` at `0x005ae132`–`0x005ae155` reads the key into bit 0 of def `+0x78`: **absent sets
-the bit**, present sets it to `value != 0`. `FUN_005aeca0` then passes that bit to `FUN_004cd2a0`,
-which sets node flag `0x20` on the pooled round node. `wep_14` authors `PROJECTILE_BBOX [0]` and is
-therefore the one entry in the table that turns the flag **off**, every other round carrying it by
-default. The flag's consumer inside the collision database was not read, but the shape of the data
-says what it is for: the one round anything can shoot at is the one round taken off the cheap path.
+the bit**, present sets it to `value != 0`. `FUN_005aeca0` calls `FUN_004cd2a0`, which sets node flag
+`0x20` on the pooled round node, only when that bit is 1 (`0x005aecf6` to `0x005aed03`).
+
+⚠ **`wep_14`'s authored `[0]` does not turn the flag off.** The pool's initialisation `FUN_005ae690`
+already sets `0x20` on every round node, and nothing clears it, so the torpedo carries the flag like
+every other round. The key has no effect in this install. The flag's consumer inside the collision
+database was not read.
 
 ### How the flyout's health is spent, and what happens at zero
 
@@ -908,6 +963,12 @@ quantities (see [the squared-radius convention](#the-engine-stores-radii-squared
 at the radius and scales both pools by the same factor. At half the radius a linear curve would give
 0.5 and this gives **0.75**, so the original is markedly more generous close in and falls away faster
 near the edge.
+
+⚠ **A torpedo in flight is never in the gather, so splash cannot hurt one.** The gather takes a node
+only with flags `0x40` and `0x100` both set. A round's node is created with `0x0108001c`
+(`FUN_004cc4f0`), and none of the callers of `0x40`'s one setter `FUN_004cd310` is a round's path
+(`FUN_005abbf0`, `FUN_004d7b90`, `FUN_005b80a0`). Only a direct hit spends the torpedo's health, and
+a rocket fused beside a selected torpedo does nothing to it.
 
 The per-entry `dSurface²` is computed inside the gather, `FUN_004cb420`, and it is the one place on
 this path that takes a square root:
@@ -1631,6 +1692,9 @@ engine sees; its per-polygon test (`FUN_004c9a00`) was not opened.
   `SOUND` slots rests on an instruction sweep over the `+0x124`/`+0x128` operand forms plus the
   `LEA`s forming `+0xf8`; a reader reaching the slot through an unrelated base register would be
   outside that sweep.
+- `FUN_005ac0a0`, `FUN_005ac0c0`, `FUN_004cd310` and `FUN_005abbf0` were read in full for the
+  hand-off, the dead target and the gather's flag, and every caller of each was enumerated. The four
+  slot-0 accessors and the torpedo's vtable were read from the image.
 - The impact hook `LAB_004ba660` was read from its disassembly (Ghidra has it as a label, not a
   function), and its cloud's builder `FUN_004b94e0`, list walker `FUN_004b96d0`, per-cloud step
   `FUN_004b9590` and list init/teardown `FUN_004b9440`/`FUN_004b9680` in full. `FUN_005ac7a0`'s

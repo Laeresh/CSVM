@@ -94,10 +94,11 @@ public readonly record struct AiStateMessage(
 /// One weapon discharge by a host-flown AI aircraft. Every guest spawns the round locally from
 /// it, as <see cref="FireMessage"/> does for a seat, a judged round's landing distance included.
 /// Unreliable, because a lost burst is cosmetic: the host alone decides what an AI's round hits.</summary>
-public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Origin, Vector3 Direction, float? LandsAtM = null)
+public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Origin, Vector3 Direction, float? LandsAtM = null,
+    FireTarget? Target = null)
     : INetMessage<AiFireMessage>
 {
-    /// <summary>The fixed width of the message, header included.</summary>
+    /// <summary>The width of the message without a <see cref="Target"/>, header included.</summary>
     public const int Size = 28;
 
     /// <inheritdoc/>
@@ -111,7 +112,7 @@ public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Orig
     {
         message = default;
         var reader = new NetMessageReader(from);
-        if (!reader.Is(Size) || reader.Type != Type)
+        if (!(reader.Is(Size) || reader.Is(Size + FireTarget.Size)) || reader.Type != Type)
             return false;
 
         ushort ai = reader.ReadUInt16();
@@ -119,7 +120,9 @@ public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Orig
         float? landsAt = NetMessage.UnpackLanding(reader.ReadByte());
         var origin = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var direction = new Vector3(reader.ReadUnit(), reader.ReadUnit(), reader.ReadUnit());
-        message = new AiFireMessage(ai, weapon, origin, direction, landsAt);
+        reader.ReadUInt16(); // the padding Write lays before the target
+        message = new AiFireMessage(ai, weapon, origin, direction, landsAt,
+            reader.Length > Size ? FireTarget.Read(ref reader) : null);
         return reader.Valid;
     }
 
@@ -137,6 +140,7 @@ public readonly record struct AiFireMessage(ushort Ai, byte Weapon, Vector3 Orig
         writer.WriteUnit(Direction.Y);
         writer.WriteUnit(Direction.Z);
         writer.WriteUInt16(0);
+        Target?.Write(ref writer);
         return writer.Close();
     }
 }

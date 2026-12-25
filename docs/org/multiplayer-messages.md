@@ -46,7 +46,7 @@ send call, and "To" is the fourth.
 | `0x0e` | none | `LAB_004978f0` | 4 | n/a | n/a | a peer arrived, synthesised locally |
 | `0x0f` | `FUN_00496ee0` | `FUN_00497950` | `0x20` + `0xc` per hit, `0x2c` when a shot rides along | **no** | one peer | the aircraft state, below |
 | `0x0f` | `FUN_004975d0` | `FUN_00497950` | `0x20` | yes | 0 | the same shape sent once at spawn, which is the one guaranteed state packet |
-| `0x10` | `FUN_004988e0` | `LAB_00498950` | `0x1c` | yes | 0 | a weapon event: a word at `+4`, the two dwords at aircraft `+0x728`/`+0x72c`, and a three-float vector from `+0x294` |
+| `0x10` | `FUN_004988e0` | `LAB_00498950` | `0x1c` | yes | 0 | a weapon event: a word at `+4`, the selected target's kind and net id from aircraft `+0x728`/`+0x72c`, and the position the pointer at `+0x294` names |
 | `0x11` | `FUN_0049bc00` | `LAB_0049bc80` | 4 + payload | yes | 0 | a console or log line relayed to every peer, gated on `DAT_0071d23d` |
 | `0x12` | `FUN_00498a90` | `FUN_00498bf0` | `0x10` | yes | 0 | the death report, below |
 | `0x13` | `FUN_00499270` | `FUN_004993f0` | `0xc` + 8 per row | yes | 0 | the whole score table: player count at `+4`, team count at `+8`, then one `(id, score)` pair per row |
@@ -456,6 +456,16 @@ burst sent between two samples was discarded as overtaken whenever jitter swappe
 rounds fired on one step would discard each other the same way. Unsequenced, a burst is spawned
 whichever order it lands in; a reliable burst would stall behind a retransmission.
 
+A round that carries `LOCK_ON` and holds a target sends that target too. The original's handler
+gives its copy the live vehicle for kind 2 (`0x004989e1`) and, for kind 1, a frozen copy of the sent
+position with no velocity (`0x00498a28`, a ring at `0x0071c870`). The remake appends 24 bytes to
+`0x10` and `0x46`, the target's position and velocity, and the copy bursts beside that moving point,
+whether or not the target still stands.
+The host needs it because its own copy decides what a guest's rocket costs a building, a zeppelin
+part or a boat. A round that holds no target, or an aircraft, is sent without the block: a hit on an
+aircraft is the shooter's to claim. A build that does not know the block drops the longer message
+whole and shows no such round. Such a build is of another MAJOR.MINOR and cannot join.
+
 The remake does not take the batching: its hit and damage messages are reliable and separate, its
 score message is one seat rather than the whole table, and its roster carries the match seed,
 which the original has no need of because it never draws from a shared stream. The packed angle
@@ -566,7 +576,7 @@ the list: they reactivate blocks built dormant, whose ordinals already stand.
 | Id | Message | Class | Carries |
 |---|---|---|---|
 | `0x45` | AI state | unreliable, on the event channel | ordinal, per-AI sequence, pose, velocity, lever, surfaces, a flags byte (bit 0 nitro, bit 1 the owner's sounding nitro loop, as for `0x0f`; a reader masks out the bits it does not know, so an older reader reads the rest unchanged) (48 bytes) |
-| `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes) |
+| `0x46` | AI fire | unreliable | ordinal, weapon index, muzzle, aim (28 bytes, 52 with a held target) |
 | `0x47` | AI hit | reliable, guest to host | ordinal, shooter seat, weapon, damage share, part, impact in the AI's body space (28 bytes) |
 | `0x48` | World event | reliable, host to all | code, subject, argument, value (16 bytes) |
 | `0x4B` | Zeppelin state | unreliable, host to all | placement index, per-zeppelin sequence, position, speed, pitch, yaw (32 bytes) |

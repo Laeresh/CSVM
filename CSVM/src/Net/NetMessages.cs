@@ -655,6 +655,29 @@ public readonly record struct AircraftStateMessage(
     }
 }
 
+/// <summary>The point a round was fired at and the velocity that point moves at. Every machine's copy of the round then
+/// bursts beside it as the shooter's does. The original's fire event (<c>FUN_004988e0</c>) sends the target's kind, its
+/// net id and the point, and no velocity.</summary>
+public readonly record struct FireTarget(Vector3 At, Vector3 Velocity)
+{
+    /// <summary>What it adds to a fire message, which is sent without it for a round that holds none.</summary>
+    public const int Size = 24;
+
+    internal static FireTarget Read(ref NetMessageReader reader) => new(
+        new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()),
+        new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()));
+
+    internal void Write(ref NetMessageWriter writer)
+    {
+        writer.WriteSingle(At.X);
+        writer.WriteSingle(At.Y);
+        writer.WriteSingle(At.Z);
+        writer.WriteSingle(Velocity.X);
+        writer.WriteSingle(Velocity.Y);
+        writer.WriteSingle(Velocity.Z);
+    }
+}
+
 /// <summary>
 /// One weapon discharge, with where the round left the aircraft and where it was aimed.
 /// Unreliable, because every peer spawns the projectile locally from this event and a lost burst
@@ -669,9 +692,10 @@ public readonly record struct FireMessage(
     Vector3 Origin,
     Vector3 Direction,
     byte TargetSeat,
-    float? LandsAtM = null) : INetMessage<FireMessage>
+    float? LandsAtM = null,
+    FireTarget? Target = null) : INetMessage<FireMessage>
 {
-    /// <summary>The fixed width of the message, header included.</summary>
+    /// <summary>The width of the message without a <see cref="Target"/>, header included.</summary>
     public const int Size = 28;
 
     /// <inheritdoc/>
@@ -687,7 +711,7 @@ public readonly record struct FireMessage(
     {
         message = default;
         var reader = new NetMessageReader(from);
-        if (!reader.Is(Size) || reader.Type != Type)
+        if (!(reader.Is(Size) || reader.Is(Size + FireTarget.Size)) || reader.Type != Type)
             return false;
 
         byte seat = reader.ReadByte();
@@ -696,7 +720,9 @@ public readonly record struct FireMessage(
         var origin = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
         var direction = new Vector3(reader.ReadUnit(), reader.ReadUnit(), reader.ReadUnit());
         byte target = reader.ReadByte();
-        message = new FireMessage(seat, weapon, sequence, origin, direction, target, NetMessage.UnpackLanding(reader.ReadByte()));
+        float? landsAt = NetMessage.UnpackLanding(reader.ReadByte());
+        message = new FireMessage(seat, weapon, sequence, origin, direction, target, landsAt,
+            reader.Length > Size ? FireTarget.Read(ref reader) : null);
         return reader.Valid;
     }
 
@@ -715,6 +741,7 @@ public readonly record struct FireMessage(
         writer.WriteUnit(Direction.Z);
         writer.WriteByte(TargetSeat);
         writer.WriteByte(NetMessage.PackLanding(LandsAtM));
+        Target?.Write(ref writer);
         return writer.Close();
     }
 }

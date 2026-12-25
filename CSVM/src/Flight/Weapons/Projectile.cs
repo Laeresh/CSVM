@@ -5,6 +5,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
+using CSVM.Net;
 using CSVM.Utils;
 using Godot;
 
@@ -635,11 +636,10 @@ public sealed partial class ProjectilePool : Node3D
             .HasBlastDamage;
 
     /// <summary>Whether the weapon authors <c>LOCK_ON</c> (weapon <c>+0x74</c> bit <c>0x8000</c>).
-    /// The key does three jobs and lock acquisition is none of them
-    /// (docs/org/ordnanceTypes.md): it decides whether a MOTOR round inherits its launcher's
-    /// velocity as a vector, it is the window that inheritance decays over, and it is the guidance
-    /// ramp's denominator. No <c>CANNON</c> in this install authors it; ten of the twelve ordnance
-    /// types do.</summary>
+    /// Lock acquisition is none of its jobs (docs/org/ordnanceTypes.md). It lets the round hold its
+    /// target, and it decides whether a MOTOR round inherits its launcher's velocity as a vector. It
+    /// is also the window that inheritance decays over, and the guidance ramp's denominator. No
+    /// <c>CANNON</c> in this install authors it; ten of the twelve ordnance types do.</summary>
     public static bool CarriesLockOn(WeaponDef weapon) => weapon.LockOn is > 0f;
 
     /// <summary>The steering step's gate (<c>FUN_005af720</c> → <c>FUN_005af960</c>): the weapon
@@ -650,6 +650,12 @@ public sealed partial class ProjectilePool : Node3D
     /// the original runs it inside the same step: <see cref="InheritedFraction"/>.</summary>
     public static bool SteeringStepRuns(WeaponDef weapon, bool hasTarget) =>
         CarriesLockOn(weapon) && hasTarget;
+
+    /// <summary>The target of a round of <paramref name="weapon"/> as its fire message carries it, null for one that
+    /// holds none. An aircraft is not sent: that hit is the shooter's machine to claim, and the copy keeps its sweep fuse.</summary>
+    public static FireTarget? TargetToSend(WeaponDef weapon, FlightController rig) =>
+        CarriesLockOn(weapon) && rig.HeldTarget is { } held and not FlightController && TryHeldTarget(held, 0f, out var at, out var velocity)
+            ? new FireTarget(at, velocity) : null;
 
     /// <summary>The steering step's per-frame speed penalty (<c>FUN_005af960</c>): the round's own
     /// speed times <c>0.8 + 0.2·cos(turned)</c>, where <paramref name="turnedRad"/> is the angle the
@@ -1867,7 +1873,7 @@ public sealed partial class ProjectilePool : Node3D
     // which is the routine's own `heading × speed + fraction × inherited` rebuild.
     private static void Steer(ref Proj p, float dt)
     {
-        if (!SteeringStepRuns(p.Weapon, p.Target != null) || TargetPosition(p.Target) is not { } at)
+        if (!SteeringStepRuns(p.Weapon, p.Target != null) || !TryHeldTarget(p.Target, p.Age, out var at, out var targetVel))
             return;
         float speed = p.Vel.Length();
         if (speed <= 1e-6f)
@@ -1877,7 +1883,7 @@ public sealed partial class ProjectilePool : Node3D
         if (toTarget.LengthSquared() <= 1e-6f)
             return;
         var desired = toTarget.Normalized();
-        desired = LeadDesired(in p, speed, at, desired);
+        desired = LeadDesired(in p, speed, at, targetVel, desired);
 
         float angle = Mathf.Acos(Mathf.Clamp(heading.Dot(desired), -1f, 1f));
         if (!(angle > 0f))
@@ -1897,16 +1903,14 @@ public sealed partial class ProjectilePool : Node3D
         p.Vel = heading * (speed * TurnPenaltyFactor(turned));
     }
 
-    // LOCK_ON_LEAD's blend (FUN_005af960's first block): from element 0 of age, on a target with a
-    // velocity, the intercept solve replaces the bearing, slerped in from the bearing at element 0
-    // to the full solve at element 1 (the parse at 0x005ade43 stores 1/(el1 - el0) at weapon
-    // +0x84 and clamps el0 to at most el1). The solve is FUN_0053e56d, the same constant-velocity
+    // LOCK_ON_LEAD's blend (FUN_005af960's first block): from element 0 of age the intercept solve
+    // replaces the bearing, slerped in to the full solve at element 1. The parse at 0x005ade43 stores
+    // 1/(el1 - el0) at weapon +0x84 and clamps el0 to at most el1. The solve is FUN_0053e56d, the same constant-velocity
     // intercept AimAssist.TryIntercept is, on the round's OWN speed and the target's velocity; no
     // answer leaves the bearing. No shipped carrier reaches element 0 before its RANGE.
-    private static Vector3 LeadDesired(in Proj p, float speed, Vector3 targetPos, Vector3 bearing)
+    private static Vector3 LeadDesired(in Proj p, float speed, Vector3 targetPos, Vector3 targetVel, Vector3 bearing)
     {
         if (p.Weapon.LockOnLead is not var (onset, full) || p.Age < onset
-            || TargetVelocity(p.Target) is not { } targetVel
             || !AimAssist.TryIntercept(p.Pos, speed, targetPos, targetVel, out var lead, out _))
         {
             return bearing;
@@ -1958,30 +1962,24 @@ public sealed partial class ProjectilePool : Node3D
     {
         if (!CarriesLockOn(p.Weapon) || p.Weapon.DetonationDistanceSqM is not > 0f)
             return false;
-        return TargetPosition(p.Target) is { } at
+        return TryHeldTarget(p.Target, p.Age, out var at, out _)
             && p.Pos.DistanceSquaredTo(at) <= p.Weapon.DetonationDistanceSqM.Value;
     }
 
-    // Where a round's held target is. Typed loosely because the slot takes an aircraft, an
-    // emplacement or a zeppelin sub-part alike; anything with no position in the world answers
-    // null, fuses nothing and steers nothing.
-    private static Vector3? TargetPosition(object? target) => target switch
+    // Where a round's held target is and how fast it moves, the two pointers the original's round carries
+    // (+0x70 and +0x74). A copy of another machine's round holds the point it was sent, which moves on by itself.
+    // ⚠ Keep the one list of sources in TargetPool: a class missing there can be selected and is never fused on.
+    // A target that died in flight answers false.
+    private static bool TryHeldTarget(object? target, float age, out Vector3 at, out Vector3 velocity)
     {
-        FlightController rig => rig.WorldPosition,
-        TurretController turret => turret.Centre,
-        Node3D node => node.GlobalPosition,
-        _ => null,
-    };
-
-    // The held target's velocity, the second of the two fields the original's target carries
-    // (round +0x74, the pointer FUN_0053e56d reads); null for anything that has none, which is
-    // what leaves LOCK_ON_LEAD on the plain bearing.
-    private static Vector3? TargetVelocity(object? target) => target switch
-    {
-        FlightController rig => rig.WorldVelocity,
-        TurretController turret => turret.PlatformVelocity,
-        _ => null,
-    };
+        if (target is FireTarget sent)
+        {
+            velocity = sent.Velocity;
+            at = sent.At + (velocity * age);
+            return true;
+        }
+        return TargetPool.TryTargetGeometry(target, out at, out velocity, out _, out bool live) && live;
+    }
 
     private static void KillModel(ref Proj p)
     {
@@ -2824,7 +2822,7 @@ public sealed partial class ProjectilePool : Node3D
     }
 
     // The registered body of a round's own held target, so the own-target fuse can hand Impact the
-    // aircraft it burst on. Null for a non-aircraft target (a zeppelin part, a bare lab mark).
+    // aircraft it burst on. Null for any other target (a zeppelin part, a building, a boat).
     private AircraftBody? RegisteredBodyOf(object? target)
     {
         if (target is AircraftBody body)
@@ -3712,8 +3710,8 @@ public sealed partial class ProjectilePool : Node3D
         public object? Target;   // what this round holds as its target, the second half of the
                                  // steering step's gate, filled at spawn and, on a seeker, replaced
                                  // every frame by RetargetSeeker. Typed loosely because the
-                                 // original's slot takes an aircraft, an emplacement or a
-                                 // zeppelin sub-part alike (TargetPosition/TargetVelocity read it).
+                                 // original's slot takes every class of target alike
+                                 // (TryHeldTarget reads it).
         public float Travelled;  // m of path flown so far, the original's accumulator at round
                                  // +0x664, read by both the RANGE end condition and the reveal gate
         public float Range;      // m of path this round may fly (RANGE, or DefaultRange unauthored)

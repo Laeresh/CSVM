@@ -103,6 +103,10 @@ internal static class NetCoopMissionSuites
     private const int ShotSteps = 60 * 10;
     private const int HutDeathSteps = 60 * 6;
 
+    // How far above the hut a rocket at it passes, and how often one may leave: longer than a lost one flies.
+    private const float HutPassM = 8f;
+    private const int RocketGapSteps = 60;
+
     // How far off the struck collider the guest's held aeroplane is pinned, well inside gun range.
     private const float PerchM = 150f;
 
@@ -577,7 +581,9 @@ internal static class NetCoopMissionSuites
         "CM01 (C3/M01) flown by a host and one guest over a lossy loopback: the guest's own guns fire "
         + "on a grass hut, a PERSIST_LOG object, the host decides the kill from the rounds it rebuilds "
         + "and credits the guest's seat, and both machines end with the same pools destroyed, the hut "
-        + "in one destroyed pose, and the same persist-log capture, the one the host commits on a win")]
+        + "in one destroyed pose, and the same persist-log capture, the one the host commits on a win; "
+        + "a rocket of the guest's and one of a computer pilot's, each passing a hut its pilot has selected, "
+        + "burst beside it on both machines, and the host spends each on it once")]
     internal static void CCoopGuestShotKillsOnEveryMachine(TestContext ctx) =>
         CoopPair(ctx, MissionAt(ctx, BridgeChapter, BridgeEarlierMission), 2409, GuestShotKillMatches);
 
@@ -1178,6 +1184,110 @@ internal static class NetCoopMissionSuites
         }
 
         SameWorld(ctx, "the guest's kill", new[] { hostWorld, guestWorld }, new[] { hostPool, guestPool }, standing);
+
+        SelectedHutMatches(ctx, ends, doors, new[] { hostWorld, guestWorld }, gunner, copy);
+    }
+
+    // A rocket of the guest's and one of the wingman's, each at a second hut its pilot has selected.
+    private static void SelectedHutMatches(TestContext ctx, Ends[] ends, NetPlayFeature[] doors, AnimRuntime[] worlds,
+        FlightController gunner, FlightController copy)
+    {
+        gunner.Held = false;
+        var wingmen = ends.Select(e => e.Session.Campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName)).ToArray();
+        (Vector3 From, Vector3 At)? aim = null;
+        int index = worlds[1].Destructibles.All.ToList().FindIndex(i =>
+            i.Def.Name.StartsWith(HutDef, StringComparison.OrdinalIgnoreCase) && !i.Dormant
+            && Live(worlds[1], i).Status == DestructibleRegistry.State.Healthy && (aim = Aim(worlds[1], i, gunner)) != null);
+        ctx.Check(aim != null && wingmen[0]?.Pilot?.Gunner != null && wingmen[1] != null,
+            $"a second hut stands in the guest's sights, and both machines fly the wingman, with a gunner on the host");
+        if (aim is not { } perch || wingmen[0] is not { Pilot.Gunner: { } wingGunner } wingman || wingmen[1] is not { } wingCopy)
+        {
+            return;
+        }
+
+        var huts = worlds.Select(w => Live(w, w.Destructibles.All.ElementAt(index))).ToArray();
+        // More health than the rockets take, so that a round spent twice still shows.
+        foreach (var hut in huts)
+            hut.Reseed(1000f);
+        PassingRocketMatches(ctx, "the guest's rocket", ends, doors, worlds, huts, perch, new[] { copy, gunner }, 1, hut =>
+        {
+            gunner.Targeting.Selection = new TargetSelection();
+            gunner.Targeting.Selection.Rebuild(new AimCandidateSet(), null, gunner.Team, gunner, gunner.WorldPosition, gunner.Attitude,
+                new[] { new AimCandidate { Position = hut.Centre, Live = true, Source = hut } });
+        });
+        wingman.Pilot.Rocketeer = null;
+        wingGunner.AutoTarget = false;
+        PassingRocketMatches(ctx, "a computer pilot's rocket", ends, doors, worlds, huts, perch, new[] { wingman, wingCopy }, 0, hut => wingGunner.Target = hut);
+    }
+
+    // One rocket at a time, past the hut its shooter has selected, until one has crossed the lossy link. A copy that
+    // was sent no target would fly on past the hut.
+    private static void PassingRocketMatches(TestContext ctx, string who, Ends[] ends, NetPlayFeature[] doors,
+        AnimRuntime[] worlds, DestructibleRegistry.Instance[] huts, (Vector3 From, Vector3 At) perch, FlightController[] rigs,
+        int owner, Action<DestructibleRegistry.Instance> select)
+    {
+        var shooter = rigs[owner];
+        var rocket = OrdnanceSuites.PickWeapon(ctx, WeaponDefs.Load(ctx.Zrdr), "wep_06", w => w.HighExplosive && ProjectilePool.CarriesLockOn(w));
+        if (rocket == null || shooter.Weapons.Loadout is not { Hardpoints.Count: > 0 } fit)
+        {
+            ctx.Check(false, $"{who}: the HE rocket resolves and its aircraft carries a pylon ({rocket?.Id}, {shooter.Weapons.Loadout?.Hardpoints.Count})");
+            return;
+        }
+
+        foreach (var hp in fit.Hardpoints)
+            (hp.Weapon, hp.Capacity, hp.Ammo) = (rocket, 1, 1);
+        shooter.Weapons.InfiniteAmmo = true;
+        shooter.Held = true;
+        shooter.PlaceHeld(perch.From + (Vector3.Up * HutPassM), perch.At + (Vector3.Up * HutPassM));
+        // The other machine's round inherits the velocity its own copy shows, so the stop has to reach it first.
+        Fly(SettleSteps, ends, doors);
+
+        var last = new Vector3?[2];
+        var landed = new int[2];
+        int spent = 0;
+        void Count(DestructibleRegistry.Instance inst) => spent += ReferenceEquals(inst, huts[0]) ? 1 : 0;
+        // A spend raises the one event or the other, by whether it moves the hut a damage stage.
+        worlds[0].DestructibleDamaged += Count;
+        worlds[0].DestructibleChipped += Count;
+        bool Flying(int e)
+        {
+            var held = new List<object?>();
+            var rounds = new List<(Vector3 Pos, Vector3 Velocity)>();
+            rigs[e].Weapons.Projectiles!.CollectHeldTargets(held);
+            rigs[e].Weapons.Projectiles!.CollectLiveRounds(rounds);
+            int at = held.FindIndex(t => e == owner ? ReferenceEquals(t, huts[e]) : t is FireTarget sent && sent.At.DistanceTo(huts[e].Centre) < 1f);
+            if (at >= 0)
+                last[e] = rounds[at].Pos;
+            return at >= 0;
+        }
+
+        var before = new bool[2];
+        for (int i = 0; i < ShotSteps && landed[1 - owner] == 0; i++)
+        {
+            select(huts[owner]);
+            shooter.Weapons.AutoFireRockets = !before[0] && !before[1] && i % RocketGapSteps == 0;
+            FlyAnimated(ends, doors, worlds);
+            for (int e = 0; e < 2; e++)
+            {
+                bool flying = Flying(e);
+                landed[e] += before[e] && !flying ? 1 : 0;
+                before[e] = flying;
+            }
+        }
+
+        shooter.Weapons.AutoFireRockets = false;
+        // A second spend asked for by the other machine would arrive some steps after its round ends.
+        Fly(SettleSteps, ends, doors);
+        // Out of the next shooter's line, which starts from the same place.
+        shooter.PlaceHeld(perch.From + (Vector3.Up * PerchM), perch.At);
+        worlds[0].DestructibleDamaged -= Count;
+        worlds[0].DestructibleChipped -= Count;
+        float fuse = rocket.DetonationDistance ?? 0f;
+        var off = huts.Select((h, e) => last[e]?.DistanceTo(h.Centre) ?? float.NaN).ToArray();
+        ctx.Check(landed.All(n => n > 0) && off.All(m => m <= fuse),
+            $"{who} passing the hut its pilot has selected bursts within {fuse:0} m of it on both machines (host {off[0]:0.0} m, guest {off[1]:0.0} m, rockets {landed[0]} and {landed[1]})");
+        ctx.Check(landed[0] > 0 && spent == landed[0],
+            $"the host spends each rocket on the hut once ({spent} spend(s) for {landed[0]} rocket(s), {huts[0].Health:0.#} of {huts[0].MaxHealth:0} left)");
     }
 
     // A break no pool spend makes: the host's objective wakes the gate's own death definition. Only

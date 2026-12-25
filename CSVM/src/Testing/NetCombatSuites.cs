@@ -107,7 +107,8 @@ internal static class NetCombatSuites
     [Suite("net-combat-events",
         "a host session and a guest session in one process: the rounds one owner fires are spawned "
         + "on the other from its fire events and nowhere else, a smoke screen one owner lays is laid "
-        + "behind its copy on the other without spending the copy's ammo, a hit on an aeroplane flown "
+        + "behind its copy on the other without spending the copy's ammo, a guest's rocket at a structure it has "
+        + "selected bursts beside it on the host as on the guest, a hit on an aeroplane flown "
         + "elsewhere spends nothing locally and lands as damage on the machine that owns it, whose "
         + "hull report builds the copy's pending crash rig; the owner's whole ledger, a ram's spend "
         + "included, is mirrored into the other machine's copy, which plays the same damage stages "
@@ -148,6 +149,7 @@ internal static class NetCombatSuites
             Lockstep(SettleSteps, host.Session, guest.Session);
             FireEvents(ctx, host.Session, guest.Session);
             SmokeEvents(ctx, host.Session, guest.Session, weapons);
+            SelectedTargetEvents(ctx, host.Session, guest.Session, weapons);
             HitRouting(ctx, host.Session, guest.Session, gun);
             LedgerMirror(ctx, host.Session, guest.Session);
             Kills(ctx, host.Session, guest.Session);
@@ -1579,6 +1581,67 @@ internal static class NetCombatSuites
                 (fit.Hardpoints[i].Weapon, fit.Hardpoints[i].Capacity, fit.Hardpoints[i].Ammo) = saved[i];
             }
 
+            here.Clear();
+            there.Clear();
+        }
+    }
+
+    // The host's copy of a guest's rocket decides what the burst costs the world, so it has to burst at the guest's
+    // selection too. The structure stands 80 m out and 8 m off the nose line, where a round at nothing flies on.
+    private static void SelectedTargetEvents(TestContext ctx, GameSession host, GameSession guest, WeaponDefs weapons)
+    {
+        var shooter = guest.SeatRigs[1].Controller!;
+        var here = shooter.Weapons.Projectiles!;
+        var there = host.SeatRigs[1].Controller!.Weapons.Projectiles!;
+        if (OrdnanceSuites.PickWeapon(ctx, weapons, "wep_06", w => w.HighExplosive && ProjectilePool.CarriesLockOn(w)) is not { } rocket
+            || shooter.Weapons.Loadout is not { Hardpoints.Count: > 0 } fit)
+        {
+            ctx.Check(false, $"the HE rocket resolves and the guest's seat carries a pylon");
+            return;
+        }
+
+        var saved = fit.Hardpoints.Select(h => (h.Weapon, h.Capacity, h.Ammo)).ToArray();
+        var selection = shooter.Targeting.Selection;
+        try
+        {
+            here.Clear();
+            there.Clear();
+            foreach (var hp in fit.Hardpoints)
+                (hp.Weapon, hp.Capacity, hp.Ammo) = (rocket, 1, 1);
+            var site = new ObjectiveSite { Node = "net-fuse-site", Objective = true, Position = shooter.WorldPosition + (shooter.NoseDirection * 80f) + (shooter.Attitude.Y * 8f) };
+            shooter.Targeting.Selection = new TargetSelection();
+            shooter.Targeting.Selection.Rebuild(new AimCandidateSet(), null, shooter.Team, shooter, shooter.WorldPosition, shooter.Attitude,
+                new[] { new AimCandidate { Position = site.Position, Live = true, Source = site } });
+            ctx.Check(ReferenceEquals(shooter.HeldTarget, site), $"the guest's pilot has the structure selected");
+
+            var ends = new[] { (Pool: here, Last: Vector3.Zero, Ended: false), (Pool: there, Last: Vector3.Zero, Ended: false) };
+            var rounds = new List<(Vector3 Pos, Vector3 Velocity)>();
+            shooter.Weapons.AutoFireRockets = true;
+            for (int i = 0; i < BurstSteps * 2 && !ends.All(e => e.Ended); i++)
+            {
+                Lockstep(1, host, guest);
+                for (int e = 0; e < ends.Length; e++)
+                {
+                    rounds.Clear();
+                    ends[e].Pool.CollectLiveRounds(rounds);
+                    if (rounds.Count > 0)
+                        ends[e].Last = rounds[0].Pos;
+                    ends[e].Ended |= rounds.Count == 0 && ends[e].Last != Vector3.Zero;
+                }
+
+                shooter.Weapons.AutoFireRockets &= ends[0].Last == Vector3.Zero;
+            }
+
+            float fuse = rocket.DetonationDistance ?? 0f;
+            ctx.Check(ends.All(e => e.Ended && e.Last.DistanceTo(site.Position) <= fuse),
+                $"a guest's rocket passing the structure it has selected bursts within {fuse:0} m of it on both machines (guest {ends[0].Last.DistanceTo(site.Position):0.0} m, host {ends[1].Last.DistanceTo(site.Position):0.0} m)");
+        }
+        finally
+        {
+            shooter.Weapons.AutoFireRockets = false;
+            shooter.Targeting.Selection = selection;
+            for (int i = 0; i < saved.Length; i++)
+                (fit.Hardpoints[i].Weapon, fit.Hardpoints[i].Capacity, fit.Hardpoints[i].Ammo) = saved[i];
             here.Clear();
             there.Clear();
         }

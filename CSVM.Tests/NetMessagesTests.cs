@@ -773,6 +773,31 @@ public class NetMessagesTests
         Assert.Equal(read, ai.LandsAtM);
     }
 
+    // A round that holds no target is sent without the block.
+    [Fact]
+    public void AFireEventCarriesItsTargetOnlyWhereItHoldsOne()
+    {
+        var target = new FireTarget(new Vector3(-6132.5f, 277.75f, -10667.5f), new Vector3(1.5f, 0f, -9.75f));
+        Span<byte> buffer = stackalloc byte[FireMessage.Size + FireTarget.Size];
+
+        var seat = new FireMessage(1, 2, 3, Vector3.Zero, Vector3.Forward, NetMessage.NoSeat, null, target);
+        Assert.Equal(FireMessage.Size + FireTarget.Size, seat.Write(buffer));
+        Assert.True(FireMessage.TryRead(buffer, out var gotSeat));
+        Assert.Equal(target, gotSeat.Target);
+        Assert.Equal(FireMessage.Size, (seat with { Target = null }).Write(buffer));
+        Assert.True(FireMessage.TryRead(buffer, out gotSeat));
+        Assert.Null(gotSeat.Target);
+
+        var ai = new AiFireMessage(7, 12, Vector3.Zero, Vector3.Forward, 200f, target);
+        Assert.Equal(AiFireMessage.Size + FireTarget.Size, ai.Write(buffer));
+        Assert.True(AiFireMessage.TryRead(buffer, out var gotAi));
+        Assert.Equal(target, gotAi.Target);
+        Assert.Equal(200f, gotAi.LandsAtM);
+        Assert.Equal(AiFireMessage.Size, (ai with { Target = null }).Write(buffer));
+        Assert.True(AiFireMessage.TryRead(buffer, out gotAi));
+        Assert.Null(gotAi.Target);
+    }
+
     [Fact]
     public void AiFireAndAiHitRoundTrip()
     {

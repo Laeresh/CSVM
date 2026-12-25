@@ -917,7 +917,7 @@ internal sealed class SessionNet
             return;
         }
 
-        rig.WeaponFired += (weapon, origin, direction, landsAt) => SendFire(seat, weapon, origin, direction, landsAt);
+        rig.WeaponFired += (weapon, origin, direction, landsAt) => SendFire(seat, weapon, origin, direction, landsAt, ProjectilePool.TargetToSend(weapon, rig));
         // A match reports from its own Downed handler, which also keeps the last killer. Any
         // other mission reports here. A campaign's human field on the host counts a guest
         // down only when this report plays the wreck there.
@@ -996,7 +996,7 @@ internal sealed class SessionNet
     // shoots too. The direction is the one the shooter's own assist chose, never re-derived
     // elsewhere. ⚠ Keep it off the seat's state channel: a sequenced carrier would discard a
     // burst behind a newer pose sample there.
-    private void SendFire(int seat, WeaponDef weapon, Vector3 origin, Vector3 direction, float? landsAt)
+    private void SendFire(int seat, WeaponDef weapon, Vector3 origin, Vector3 direction, float? landsAt, Net.FireTarget? target)
     {
         if (Link is not { } net || !_weaponWire.TryGetValue(weapon.Id, out int index) || index > byte.MaxValue)
         {
@@ -1005,7 +1005,7 @@ internal sealed class SessionNet
 
         net.Broadcast(
             new Net.FireMessage((byte)seat, (byte)index, _fireSequence[seat]++, origin, direction,
-                Net.NetMessage.NoSeat, landsAt),
+                Net.NetMessage.NoSeat, landsAt, target),
             Net.NetChannels.ForFire(seat));
     }
 
@@ -1030,10 +1030,10 @@ internal sealed class SessionNet
         }
 
         // The muzzle basis is only a fallback for a missing aim vector, and the event always
-        // carries one. A lock-on round steers after nothing here: the target is the shooter's
-        // own pick and no seat is named on the wire.
+        // carries one. ⚠ Keep the target on the copy. The host's copy decides a world pool, so a
+        // guest's rocket has to burst there where it bursts for the guest.
         pool.Spawn(weapon, new Transform3D(rig.Attitude, fire.Origin),
-            rig.WorldVelocity, rig.PlayerIndex, null, fire.Direction, rig.Team,
+            rig.WorldVelocity, rig.PlayerIndex, null, fire.Direction, rig.Team, fire.Target,
             judged: JudgedRound.Replayed(fire.LandsAtM));
         rig.HearRemoteFire(weapon);
     }

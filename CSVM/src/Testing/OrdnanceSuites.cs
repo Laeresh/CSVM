@@ -54,6 +54,10 @@ internal static class OrdnanceSuites
     internal static string? DefaultBurst(WeaponDef weapon) =>
         weapon.ImpactFor(SurfaceRegistry.Default) is { } row ? row.Animation ?? row.SurfaceAnimation : null;
 
+    /// <summary>A mission structure standing on <paramref name="mark"/>, a target a round can hold at a chosen point.</summary>
+    internal static DestructibleRegistry.Instance StructureOn(Node3D mark) =>
+        new DestructibleRegistry().Register(new AnimDefinition { Name = mark.Name }, mark, 200f);
+
     // C10/C11 on controlled geometry: a torpedo fired straight down onto a ground plate, so the burst
     // sits at a known point on a known face and every target's near face is a measured distance
     // away. Boxes stand on the plate with a bottom edge at the exact range, so the nearest-shape
@@ -531,6 +535,7 @@ internal static class OrdnanceSuites
             mark = new Node3D { Name = "end-conditions-target" };
             ctx.Host.AddChild(mark);
             mark.GlobalPosition = origin + new Vector3(30f, 0f, -300f);
+            var target = StructureOn(mark);
 
             var gate = new List<(float Travelled, bool Unhittable)>();
 
@@ -586,7 +591,7 @@ internal static class OrdnanceSuites
             // start of each step, so it fires on the first step that starts inside DETONATION_DISTANCE.
             float sonicStep = (sonic.Velocity ?? ProjectilePool.DefaultVelocity) / 60f;
             float fuseEdge = 300f - Mathf.Sqrt((fuseRange * fuseRange) - 900f);
-            var onTarget = Fly(sonic, mark, 3f);
+            var onTarget = Fly(sonic, target, 3f);
             float onTargetRange = onTarget.At?.DistanceTo(origin) ?? 0f;
             ctx.Check(onTarget.At != null && onTargetRange > fuseEdge - 0.5f && onTargetRange < fuseEdge + sonicStep + 0.5f,
                 $"a sonic holding a target detonates as it comes within DETONATION_DISTANCE of it at={onTargetRange:0.#} m edge={fuseEdge:0.#} m step={sonicStep:0.#} m");
@@ -601,7 +606,7 @@ internal static class OrdnanceSuites
                 ctx.Check(noTarget.At is { } shippedAt && shippedAt.DistanceTo(origin) > 900f,
                     $"the same round holding NO target flies past that point to its RANGE at={noTarget.At?.DistanceTo(origin):0.#} m");
             }
-            var gated = Fly(choker, mark, 3f);
+            var gated = Fly(choker, target, 3f);
             ctx.Check(gated.At == null && gated.Travelled > 500f,
                 $"and a weapon without LOCK_ON holding the same target flies past it untouched travelled={gated.Travelled:0.#} m");
 
@@ -652,7 +657,7 @@ internal static class OrdnanceSuites
             ctx.Host.AddChild(bystander);
             ctx.Check(bystander.Body != null, $"the bystander derived a collider box and built an AircraftBody");
 
-            var beside = Fly(sonic, mark, 3f);
+            var beside = Fly(sonic, target, 3f);
             float besideRange = beside.At?.DistanceTo(origin) ?? 0f;
             float toPlane = beside.At?.DistanceTo(planePos) ?? 0f;
             float toMark = beside.At?.DistanceTo(mark.GlobalPosition) ?? 0f;
@@ -664,6 +669,12 @@ internal static class OrdnanceSuites
             float sweepRange = sweptUp.At?.DistanceTo(origin) ?? 0f;
             ctx.Check(sweptUp.At != null && sweepRange > besideRange + 5f && sweepRange < 340f,
                 $"the same round holding no target is fused by the aircraft sweep instead, further downrange at={sweepRange:0.#} m");
+
+            // 6. An aircraft that is out of play is no target any more, held or not.
+            bystander.Inert = true;
+            var gone = Fly(sonic, bystander, 3f);
+            ctx.Check(gone.At is { } goneAt && goneAt.DistanceTo(origin) > sonicRange - sonicStep - 0.5f,
+                $"a round holding an aircraft that is out of play flies past it to its RANGE at={gone.At?.DistanceTo(origin):0.#} m");
         }
         finally
         {
@@ -1323,7 +1334,7 @@ internal static class OrdnanceSuites
             // 2. The dumbfire sentinel under the same gate: the torpedo IS steered (a target and
             // LOCK_ON), by 0.001 rad/s, so 4 s buys it 0.23° toward a mark 90° off.
             live.Clear();
-            live.Spawn(torpedo, muzzle, Vector3.Zero, target: mark);
+            live.Spawn(torpedo, muzzle, Vector3.Zero, target: StructureOn(mark));
             for (int i = 0; i < Mathf.RoundToInt(4f / dt); i++)
                 live.SimStep(dt);
             var dumb = Round();
@@ -1355,7 +1366,7 @@ internal static class OrdnanceSuites
             if (PickWeapon(ctx, weapons, "wep_04", w => w.LockOnLead != null && w.Acceleration is > 0f) is { } incendiary)
             {
                 live.Clear();
-                live.Spawn(incendiary, muzzle, Vector3.Zero, target: mark);
+                live.Spawn(incendiary, muzzle, Vector3.Zero, target: StructureOn(mark));
                 int alive = 0;
                 for (int i = 0; i < Mathf.RoundToInt(4f / dt) && Round() != null; i++)
                 {
@@ -2892,14 +2903,14 @@ internal static class OrdnanceSuites
             ctx.Check(onPlane == null,
                 $"a beeper fusing on its own target draws the empty DEFAULT row's nothing (played={onPlane?.Name ?? "nothing"})");
 
-            // CONTROL: the same fuse on a bare mark resolves no aircraft, so the beeper's
+            // CONTROL: the same fuse on a structure resolves no aircraft, so the beeper's
             // named-and-empty default row plays exactly nothing, no invented fallback effect.
             // Flown on a parallel line 4 km abeam, out of the registered rig's sweep-fuse reach.
             var controlFrom = new Transform3D(muzzle.Basis, origin + new Vector3(4000f, 0f, 0f));
             mark = new Node3D { Name = "impact-fx-mark" };
             ctx.Host.AddChild(mark);
             mark.GlobalPosition = controlFrom.Origin + new Vector3(0f, 0f, -500f);
-            var onMark = Fly(beeper, mark, controlFrom);
+            var onMark = Fly(beeper, StructureOn(mark), controlFrom);
             ctx.Check(onMark == null,
                 $"the same burst on a non-aircraft target plays the empty default row: nothing (played={onMark?.Name ?? "nothing"})");
 
