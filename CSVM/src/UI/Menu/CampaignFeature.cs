@@ -755,13 +755,18 @@ public sealed class CampaignFeature : IMenuFeature
             else
             {
                 profile.GrantedAircraft.Add(reward.Airframe);
-                profile.Planes.Add(new OwnedPlane
+                var granted = new OwnedPlane
                 {
                     Name = reward.Name,
                     Airframe = reward.Airframe,
                     Special = true,
-                });
+                };
+                profile.Planes.Add(granted);
                 at = profile.Planes.Count - 1;
+                if (Planes is { } planes && CampaignProgression.BuildForOwned(granted) is { } build)
+                {
+                    CampaignProgression.SaveAward(profile, build, planes);
+                }
             }
         }
         else if (profile.SelectedPlane == at || (AutogyroMission && SeatedMayFly(profile)))
@@ -894,25 +899,45 @@ public sealed class CampaignFeature : IMenuFeature
 
     /// <summary>EXPORT: the plane and the loadout the campaign fitted it with, into the build store
     /// the Instant Action and multiplayer pickers list. An existing record is the build and keeps
-    /// its paint, armour and engine; a starter or a granted aircraft has none, so one is created
-    /// over the flight check's own build-or-stock resolution. False, with nothing written, for a
-    /// stock record (named for its airframe, so a write under that name would land on any hangar
-    /// plane sharing it), a nameless plane, or no build store.</summary>
-    public bool ExportPlane(OwnedPlane plane)
+    /// its paint, armour and engine. A starter has none, so one is created over the flight check's own
+    /// build-or-stock resolution. False, with nothing written, for a stock or nameless record, or no
+    /// build store. A file that does not read or write stays as it is, and <paramref name="refusal"/> says so.</summary>
+    public bool ExportPlane(OwnedPlane plane, out string? refusal)
     {
         ArgumentNullException.ThrowIfNull(plane);
+        refusal = null;
+
+        // A stock record is named for its airframe, so a write would land on any hangar plane of that name.
         if (Planes is not { } store || Field.IsStock(plane) || string.IsNullOrWhiteSpace(plane.Name))
         {
             return false;
         }
 
-        var def = store.Load(plane.Name) ?? CampaignProgression.BuildForOwned(plane) ?? StockBuild(plane);
+        // ⚠ Never take a null from Load for a missing file. A damaged one and a newer version's read so too, and both are builds.
+        var stored = store.Load(plane.Name);
+        if (stored == null && File.Exists(store.PathFor(plane.Name)))
+        {
+            refusal = Lines.Format("hangar.import_unreadable", plane.Name);
+            return false;
+        }
+
+        var def = stored ?? CampaignProgression.BuildForOwned(plane) ?? StockBuild(plane);
         def.SetLoadout(plane.Ammo, plane.Ordnance);
 
         // The crossing itself: clearing the marker is what puts the aeroplane in the Instant Action
         // and Free Flight lists, and one press is all it takes.
         def.AwaitingExport = false;
-        store.Save(def);
+        try
+        {
+            store.Save(def);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"campaign: '{plane.Name}' not exported: {e.Message}");
+            refusal = Lines.Text("hangar.not_saved");
+            return false;
+        }
+
         return true;
     }
 
@@ -1049,12 +1074,12 @@ public sealed class CampaignFeature : IMenuFeature
         }
 
         var recorded = CampaignProgression.AcceptSkip(profile, result.Attempt, result.Chapter, result.SkipCapture);
-        Store?.Save(profile);
         if (Planes is { } planes)
         {
-            CampaignProgression.SaveAwards(recorded, planes);
+            CampaignProgression.SaveAwards(profile, recorded, planes);
         }
 
+        Store?.Save(profile);
         return true;
     }
 
@@ -1177,27 +1202,13 @@ public sealed class CampaignFeature : IMenuFeature
         return new OwnedPlane { Name = Strings.Text(3000 + airframe, $"Airframe {airframe}"), Airframe = airframe };
     }
 
-    // Where the profile already keeps this award, or -1: the reward table's own name first, then a
-    // granted airframe, since the grant is what wrote that name onto the record.
-    private static int AwardIndex(CampaignProfileDef profile, MissionReward reward)
-    {
-        int byAirframe = -1;
-        for (int i = 0; i < profile.Planes.Count; i++)
-        {
-            var plane = profile.Planes[i];
-            if (plane.Name == reward.Name)
-            {
-                return i;
-            }
-
-            if (byAirframe < 0 && plane.Special && plane.Airframe == reward.Airframe)
-            {
-                byAirframe = i;
-            }
-        }
-
-        return byAirframe;
-    }
+    // Where the profile already keeps this award, or -1. ⚠ Never look it up by the reward table's name: a
+    // bought plane may have that name, and the award then goes by another. Each airframe is granted once, and a
+    // plane so marked before its grant is an older version's purchase over another award.
+    private static int AwardIndex(CampaignProfileDef profile, MissionReward reward) =>
+        profile.GrantedAircraft.Contains(reward.Airframe)
+            ? profile.Planes.FindLastIndex(plane => plane.Special && plane.Airframe == reward.Airframe)
+            : -1;
 
     private static string[] HangarNames(CampaignProfileDef profile)
     {

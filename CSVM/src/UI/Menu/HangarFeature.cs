@@ -227,7 +227,7 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>Whether a commit would move the plane this build opened to edit to another name, a new
     /// spelling in case alone aside. The old name's file goes while it still holds that plane.</summary>
     public bool Renames =>
-        EditingName != null && !string.IsNullOrWhiteSpace(Scratch.Name) && !SameFile(Scratch.Name, EditingName);
+        EditingName != null && !string.IsNullOrWhiteSpace(Scratch.Name) && !CustomPlaneStore.SameFile(Scratch.Name, EditingName);
 
     /// <summary>The scratch plane priced through the decoded economy, recomputed on demand.</summary>
     public HangarBill Bill => Price(Scratch);
@@ -739,7 +739,7 @@ public sealed class HangarFeature : IMenuFeature
     public int Decal(int slot) => Decal(Scratch, slot);
 
     /// <summary>Why a commit would be refused right now, or null when it would be written. In order: no
-    /// name (langui 203); an edit over another build (<see cref="Overwrites"/>); the economy's verdict
+    /// name (langui 203); a name another build holds (<see cref="Overwrites"/>); the economy's verdict
     /// (1182 with 1227 OVERWEIGHT or 1171 No Engine Selected). Over a wallet only: a full hangar (204),
     /// an unavailable airframe, an unaffordable total (1226).</summary>
     public string? Refusal()
@@ -749,9 +749,9 @@ public sealed class HangarFeature : IMenuFeature
             return Strings.Text(203, "You must enter a name for your new plane.");
         }
 
-        // An edit onto another plane would save over it, then delete the edited one. Two planes
-        // would become one, and a campaign may read the lost name.
-        if (_editing != null && Overwrites())
+        // The commit would save over the other plane, and a campaign may read the lost name. The original
+        // does so without a question (docs/org/hangar.md, "The purchase gate and what a build costs").
+        if (Overwrites())
         {
             return Strings.Text(1182, "CAN'T PURCHASE:").TrimEnd() + " " + Lines.Text("hangar.name_taken");
         }
@@ -871,8 +871,8 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>Removes a saved plane from the store and re-reads <see cref="Saved"/>: the
     /// original's Sell Plane, free over a wallet-free door. Over a wallet it is an actual sale
     /// crediting the wallet, refused for a reward aircraft or below the two-plane floor. Without one it is
-    /// refused where the disk keeps the file. A refusal changes nothing and <see cref="Message"/> says why.
-    /// The scratch plane is untouched either way.</summary>
+    /// refused where the file no longer holds the listed plane or the disk keeps it. A refusal deletes
+    /// nothing and <see cref="Message"/> says why. The scratch plane is untouched either way.</summary>
     public bool DeleteSaved(string name)
     {
         if (Store is not { } store)
@@ -899,10 +899,13 @@ public sealed class HangarFeature : IMenuFeature
         }
         else
         {
-            gone = store.Delete(name) || !File.Exists(store.PathFor(name));
+            var listed = Saved.FirstOrDefault(p => p.Name == name);
+            gone = (listed != null && store.Holds(name, listed) && store.Delete(name)) || !File.Exists(store.PathFor(name));
             if (!gone)
             {
+                // Read again, so the list shows the plane that is there now and a second Delete asks about it.
                 Message = Lines.Text("hangar.not_deleted");
+                ReadRoster();
                 return false;
             }
         }
@@ -1178,10 +1181,6 @@ public sealed class HangarFeature : IMenuFeature
         StartNewPlane();
     }
 
-    // Whether two names lead to one file (CustomPlaneStore.FileKey) on a disk that folds case. Linux keeps
-    // two there, which IsTakenFor tells apart.
-    private static bool SameFile(string a, string b) =>
-        string.Equals(CustomPlaneStore.FileKey(a), CustomPlaneStore.FileKey(b), StringComparison.OrdinalIgnoreCase);
 
     // The fields the original's changed-since test compares, as one vector: engine, both hardpoint
     // counts, the paint pattern with its three colours, shades and decals, the four armour zones,
@@ -1255,7 +1254,7 @@ public sealed class HangarFeature : IMenuFeature
     // alone is another plane's.
     private bool IsTakenFor(CustomPlaneDef own, string name)
     {
-        if (!SameFile(name, own.Name))
+        if (!CustomPlaneStore.SameFile(name, own.Name))
         {
             return IsNameTaken(name);
         }

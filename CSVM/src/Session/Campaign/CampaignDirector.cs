@@ -1488,9 +1488,9 @@ public sealed class CampaignDirector
         var skipCapture = recorded.SkipOffered && _world?.Runtime is { } lostWorld
             ? CampaignPersistLog.Capture(lostWorld)
             : null;
+        SaveAwardedBuilds(recorded);
         _store?.Save(_profile);
         CommitSnapshots(outcome == MissionOutcome.Won);
-        SaveAwardedBuilds(recorded);
         Result = new CampaignMissionResult(
             outcome, attempt, recorded, _mission.Campaign, skipCapture);
         _leaving = LeavingHoldS;
@@ -1561,7 +1561,7 @@ public sealed class CampaignDirector
             return;
         }
 
-        CampaignProgression.SaveAwards(recorded, CustomPlaneStore.UserPlanes());
+        CampaignProgression.SaveAwards(_profile, recorded, CustomPlaneStore.UserPlanes());
     }
 
     // This director's place in the CALLBACK host chain. Owning a code means answering it here even

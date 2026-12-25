@@ -254,6 +254,64 @@ public class HangarFeatureTests : IDisposable
         Assert.Equal(before, Files());
     }
 
+    /// <summary>A new build never saves over another plane, from either door. The name may be a listed plane's or
+    /// a file's the list does not show. It may also be an owned plane's that has no file.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANewBuildUnderANameInUseIsRefusedAndTheOldPlaneStays(bool funded)
+    {
+        _store.Save(new CustomPlaneDef { Name = "Kept", Airframe = 3, Engine = 2, PaintJob = "no-such-job" });
+        File.WriteAllText(_store.PathFor("Broken"), "{ not a plane");
+        var wallet = funded ? new FakeWallet() : null;
+        wallet?.Owned.Add(new CustomPlaneDef { Name = "Owned", Airframe = 5, Engine = 1 });
+        var feature = Feature();
+        feature.Open(_store, wallet);
+        _store.Save(new CustomPlaneDef { Name = "Later", Airframe = 7, Engine = 1 });
+        var before = Files();
+
+        feature.StartDefaultPlane();
+        foreach (string name in funded ? new[] { "kept", "Broken", "Later", "OWNED" } : new[] { "kept", "Broken", "Later" })
+        {
+            feature.Scratch.Name = name;
+            Assert.False(feature.CanCommit, name);
+            Assert.False(feature.Commit(), name);
+            Assert.Equal("CAN'T PURCHASE: NAME TAKEN", feature.Message);
+        }
+
+        Assert.Equal(before, Files());
+        Assert.Null(wallet?.Purchased);
+
+        feature.Scratch.Name = "Free";
+        Assert.True(feature.Commit(), feature.Message);
+        Assert.Equal(HangarFeature.DefaultAirframe, _store.Load("Free")!.Airframe);
+    }
+
+    /// <summary>Delete asks about the plane the list shows. A file replaced since then is another plane's and
+    /// stays. The list then shows what is there, which a second Delete removes.</summary>
+    [Fact]
+    public void ADeleteLeavesAFileReplacedSinceTheListWasRead()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Bee", Airframe = 5, Engine = 1 });
+        _store.Save(new CustomPlaneDef { Name = "Cee", Airframe = 5, Engine = 1 });
+        var feature = Feature();
+        feature.Open(_store);
+        _store.Save(new CustomPlaneDef { Name = "Bee", Airframe = 7, Engine = 1 });
+        File.WriteAllText(_store.PathFor("Cee"), "{ not a plane");
+        var before = Files();
+
+        foreach (string name in new[] { "Bee", "Cee" })
+        {
+            Assert.False(feature.DeleteSaved(name), name);
+            Assert.Equal("The plane could not be deleted.", feature.Message);
+        }
+
+        Assert.Equal(before, Files());
+        Assert.Equal(new[] { ("Bee", 7) }, feature.Saved.Select(p => (p.Name, p.Airframe)));
+        Assert.True(feature.DeleteSaved("Bee"), feature.Message);
+        Assert.False(File.Exists(_store.PathFor("Bee")));
+    }
+
     /// <summary>A file may change after the list was read. The old name's file goes only while it holds the
     /// plane that was picked.</summary>
     [Theory]

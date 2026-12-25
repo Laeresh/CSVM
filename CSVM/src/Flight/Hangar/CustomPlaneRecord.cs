@@ -271,9 +271,11 @@ public static class CustomPlaneRecord
         return result;
     }
 
-    // Walks the name and its suffixes to the first free file or an identical twin. A suffix trims
-    // the name so the whole fits the name cap. False when the store cannot be written.
-    private static bool TrySaveBeside(CustomPlaneStore store, CustomPlaneDef def, CustomPlaneImport result)
+    /// <summary>Walks the name and its suffixes to the first free file or an identical twin, passing over a
+    /// name <paramref name="taken"/> holds. The name it stops at stays on <paramref name="def"/>. A suffix
+    /// trims the name so the whole fits the name cap. False when the store cannot be written.</summary>
+    internal static bool TrySaveBeside(
+        CustomPlaneStore store, CustomPlaneDef def, CustomPlaneImport result, Func<string, bool>? taken = null)
     {
         string name = def.Name;
         try
@@ -283,6 +285,11 @@ public static class CustomPlaneRecord
                 string suffix = string.Create(CultureInfo.InvariantCulture, $" ({n})");
                 def.Name = n == 1 ? name
                     : name[..Math.Min(name.Length, Math.Max(0, CustomPlaneDef.MaxNameLength - suffix.Length))].TrimEnd() + suffix;
+                if (taken?.Invoke(def.Name) == true)
+                {
+                    continue;
+                }
+
                 if (!File.Exists(store.PathFor(def.Name)))
                 {
                     store.Save(def);

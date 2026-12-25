@@ -339,14 +339,14 @@ seat's rig, takes the host's holder, answers each gate with the host's verdict, 
 its own seats' held button when it changes. Kinds and replay mapping: [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
 
 ## src/Session/Campaign/CampaignProgression.cs
-The campaign's progression rules over a profile: recording one mission attempt with the original's
-best-of merge, raising the position, and granting the aircraft awards. The position is a single
-monotonic integer that only a completed primary objective raises, because `cm_sequence.zrd` is a
-flat list with no predicate and no alternates. `Record` also works out what a mission pays, since
-the reward table is gated on what the profile has already banked, and reports it back through
-`MissionRecorded`. The four-attempt skip offer is raised here and answered by `AcceptSkip` on the
-screen that shows the result. `AirframeCount` fixes the kill tallies' width. Reward table:
-[../org/hangar.md](../org/hangar.md).
+The campaign's progression rules over a profile: recording one mission attempt with the original's best-of
+merge, raising the position, and granting the aircraft awards. The position is a single monotonic integer that
+only a completed primary objective raises, because `cm_sequence.zrd` is a flat list with no predicate and no
+alternates. `Record` also works out what a mission pays, since the reward table is gated on what the profile has
+already banked, and reports it back through `MissionRecorded`. `SaveAward` puts a granted aircraft's build into the
+plane store under a free name and the profile's record under the same one. The four-attempt skip offer is raised
+here and answered by `AcceptSkip` on the screen that shows the result. `AirframeCount` fixes the kill tallies'
+width. Reward table: [../org/hangar.md](../org/hangar.md).
 
 ## src/Session/Campaign/CampaignMementos.cs
 The pictures a campaign profile may hang on its cabin wall: the executable's own award table (name,

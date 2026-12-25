@@ -64,6 +64,11 @@ public sealed class CustomPlaneStore
         return safe;
     }
 
+    /// <summary>Whether two names lead to one file (<see cref="FileKey"/>) on a disk that folds case. Linux
+    /// keeps two there.</summary>
+    public static bool SameFile(string a, string b) =>
+        string.Equals(FileKey(a), FileKey(b), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The production store, <c>Planes/</c> in <see cref="Utils.UserData.Root"/>.</summary>
     public static CustomPlaneStore UserPlanes() =>
         new(Path.Combine(Utils.UserData.Root, "Planes"));

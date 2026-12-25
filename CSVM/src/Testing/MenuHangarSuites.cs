@@ -56,7 +56,8 @@ internal static class MenuHangarSuites
         + "through the shared feature with the running total following, READY TO PURCHASE and the commit "
         + "(reading Export on this door, centred on its paper plaque) save the scratch plane into the "
         + "suite's scratch plane store and the shared roster and return to the "
-        + "Instant Action screen with it in the Pilot Plane list, the Import left of Build Custom Plane "
+        + "Instant Action screen with it in the Pilot Plane list, a name another saved plane has "
+        + "refused on that page as NAME TAKEN with the plane kept, the Import left of Build Custom Plane "
         + "answers a press with no save folders in the messagebox and writes nothing, SELL PLANES opens the inventory, which "
         + "wallet-free builds no Export row and deletes instead of selling, standing the picked plane's "
         + "line centred in its dashed box and leaving its "
@@ -65,7 +66,8 @@ internal static class MenuHangarSuites
         + "Export under a new name reads Rename, moves the file and carries the Pilot Plane pick and "
         + "seat 0 onto it, Manage Planes left of Import opens that inventory with no name typed, its Rename "
         + "moves a plane under a new name with its paint and the seat's own fit kept and refuses another "
-        + "plane's name, an Edit's CANCEL comes back to the list and its Done to Instant Action, "
+        + "plane's name, an Edit's CANCEL comes back to the list and its Done to Instant Action, its "
+        + "Delete refuses a plane whose file was replaced since the list was read, "
         + "CANCEL and Back return to the Instant Action screen with "
         + "no residue, the cabin's PLANE CONSTRUCTION draws the cash note on every tab and the totals "
         + "page with every combo row bare and an over-priced one still pickable while the wallet-free "
@@ -900,6 +902,17 @@ internal static class MenuHangarSuites
         Click(host, seat, Pointer(fit, ready.X + 5f, ready.Y + 5f, pressed: true, clicked: true));
         var purchase = Row(shell, OriginalHangarScreen.PurchaseNowKey)!;
         ctx.Check(store.Load(scratch) == null, $"nothing is in the store before the press");
+
+        // Saved after the hangar read its list, so only the disk knows the name is in use.
+        string taken = ScratchName();
+        store.Save(new CustomPlaneDef { Name = taken, Airframe = 3, Engine = 1 });
+        hangar.Scratch.Name = taken;
+        Click(host, seat, Pointer(fit, purchase.X + 5f, purchase.Y + 5f, pressed: true, clicked: true));
+        ctx.Check(shell.Screen == OriginalScreen.HangarPurchase && Row(shell, OriginalHangarScreen.PurchaseNowKey) is { Enabled: false }
+            && shell.Compose().Lines.Any(l => l.Text == "CAN'T PURCHASE: NAME TAKEN") && store.Load(taken) is { Airframe: 3 },
+            $"a new build under a saved plane's name is refused on the page and the plane stands ({shell.Screen}, {hangar.Refusal()}, airframe {store.Load(taken)?.Airframe})");
+        store.Delete(taken);
+        hangar.Scratch.Name = scratch;
         Click(host, seat, Pointer(fit, purchase.X + 5f, purchase.Y + 5f, pressed: true, clicked: true));
         ctx.Check(shell.Screen == OriginalScreen.InstantAction && shell.Hangar!.LastBuiltPlane == scratch && !hangar.IsOpen,
             $"Purchase Now saves, drops the build and returns to the Instant Action screen ({shell.Screen}, {shell.Hangar!.LastBuiltPlane}, {shell.Dialog?.Message ?? "no dialog"}, {hangar.Message})");
@@ -1247,6 +1260,14 @@ internal static class MenuHangarSuites
         Walk(OriginalHangarScreen.CancelBuildKey);
         ctx.Check(shell.Screen == OriginalScreen.HangarInventory && Row(shell, OriginalHangarScreen.InventoryPlanesKey)?.Label == renamed,
             $"whose CANCEL returns to the list on the same plane ({shell.Screen})");
+
+        store.Save(new CustomPlaneDef { Name = renamed, Airframe = 7, Engine = 1 });
+        Walk(OriginalHangarScreen.InventorySellKey);
+        Press(host, seat, Accept);
+        ctx.Check(shell.Dialog?.Message == "The plane could not be deleted." && store.Load(renamed) is { Airframe: 7 }
+            && hangar.Saved.Any(p => p.Name == renamed && p.Airframe == 7),
+            $"Delete leaves a file replaced since the list was read and lists the plane that is there ({shell.Dialog?.Message}, airframe {store.Load(renamed)?.Airframe})");
+        Press(host, seat, Accept);
 
         Walk(OriginalHangarScreen.InventorySellKey);
         Press(host, seat, Accept);
