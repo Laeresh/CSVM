@@ -170,6 +170,7 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
         host.Features.Add(new HangarFeature(strings, StockAirframes.Node, () => StockLoadouts.Load(), at.Data.Zrdr)
         {
             PaintEditor = painter,
+            CampaignOwner = plane => (profiles ?? CampaignProfileStore.UserProfiles()).OwnerOf(plane),
             OriginalSaves = () => spec.Det ? System.Array.Empty<System.Collections.Generic.IReadOnlyList<string>>()
                 : CustomPlaneRecord.FindSaves(new[] { Extraction.RememberedInstall.Get(), paths().Game?.Location, Extraction.InstallLocator.Registered() }),
         });

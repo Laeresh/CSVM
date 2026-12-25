@@ -6993,6 +6993,11 @@ public class OriginalLogbookTests
         // Back on the box, the cursor alone does not open it again.
         shell.Step(new MenuCommands { MoveY = -1 });
         Assert.Equal((CareerZeppelinSpread.NameKey, false), (shell.FocusedKey, shell.CapturingText));
+
+        // A finished career renames nothing, so its box greys.
+        Assert.True(Row(shell, CareerZeppelinSpread.NameKey).Enabled);
+        career.Current.Finished = true;
+        Assert.False(Row(shell, CareerZeppelinSpread.NameKey).Enabled);
     }
 
     [Fact]

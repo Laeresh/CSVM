@@ -122,7 +122,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         var yard = CareerZeppelinContent.Rows(Career, state);
         float x = TextX(right: false) - 4f;
-        rows.Add(new OriginalRow(NameKey, state.Zeppelin.Name, OriginalRowKind.TextField, x + 4f + NameX, HeadingTop, TextWidth - NameX, NameHeight, true, 0, null));
+        rows.Add(new OriginalRow(NameKey, state.Zeppelin.Name, OriginalRowKind.TextField, x + 4f + NameX, HeadingTop, TextWidth - NameX, NameHeight, !state.Finished, 0, null));
         for (int i = 0; i < yard.Count; i++)
         {
             rows.Add(new OriginalRow(RowKey(yard[i].Module, yard[i].InShop), yard[i].Text, OriginalRowKind.ListRow, x, ListTop + (i * RowPitch) - 2f,

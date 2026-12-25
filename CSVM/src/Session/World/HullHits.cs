@@ -43,8 +43,8 @@ public sealed partial class HullHits : Node
     internal HullHitSounds Sounds { get; }
 
     /// <summary>A round that carries damage met <paramref name="struck"/>, and the gate let it through where
-    /// <paramref name="passes"/> says so (<see cref="ProjectilePool.StrikeSink"/>).</summary>
-    public void Strike(Node struck, WeaponDef weapon, bool passes, Vector3 at, Vector3 normal, Vector3 velocity, int shooter)
+    /// <paramref name="passes"/> says so (<see cref="ProjectilePool.StrikeSink"/>). Answers whether it cost a hull part something.</summary>
+    public bool Strike(Node struck, WeaponDef weapon, bool passes, Vector3 at, Vector3 normal, Vector3 velocity, int shooter)
     {
         double now = GameClock.Current?.Time ?? 0.0;
         if (!passes || _hulls.PoolStruck(struck, shooter) is not { } pool)
@@ -52,13 +52,14 @@ public sealed partial class HullHits : Node
             // A blast spends its splash after the direct hit, on parts with no armor of their own, so no knock calls it wasted.
             if (!ProjectilePool.HasBlastDamage(weapon) && _hulls.IsHullPart(struck))
                 Sounds.Play(HullHitSounds.Knock, at, now);
-            return;
+            return false;
         }
 
         bool canvas = _hulls.IsGasbag(pool);
         Sounds.Play(canvas ? HullHitSounds.Rip : HullHitSounds.Clank, at, now);
         if ((struck is CollisionObject3D || Surface(pool, velocity, ref struck, ref at, ref normal)) && struck.GetParent() is Node3D part)
             Marks.Strike(part, at, normal, canvas, shell: !weapon.IsGun);
+        return true;
     }
 
     // Where a judged round's path met the pool it landed on. False where another part or nothing stands there: the hit is then only heard.

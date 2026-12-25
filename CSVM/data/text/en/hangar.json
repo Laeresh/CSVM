@@ -16,5 +16,6 @@
   "name_taken": "NAME TAKEN",
   "not_saved": "The plane could not be saved.",
   "not_deleted": "The plane could not be deleted.",
+  "campaign_plane": "This plane belongs to {0}'s campaign and cannot be deleted here.",
   "delete_question": "This {0} will be removed from your hangar.  Are you sure you want to delete it?"
 }

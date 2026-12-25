@@ -275,7 +275,7 @@ looks and sounds like one that hurts it. CSVM plays the same row for both. A rem
 sound to a round that costs a hull part something (`CSVM/src/Session/World/HullHits.cs`): a tear and a rip on a gas bag, a hole and a clank on
 an engine, a turret, a cannon or a hangar. The answer is the damage code's own: the weapon gate
 (`ZeppelinRuntime.GateWeaponDamage`), then whether the struck pool still takes damage (`ZeppelinRuntime.PoolStruck`). A
-hull part the data gives no hit points, a gondola or a fin, therefore shows nothing. A round that costs a hull nothing adds a dull knock alone. A burst's splash leaves no mark, only its direct hit. A round with a blast that the
+hull part the data gives no hit points, a gondola or a fin, therefore shows nothing. A round that costs a hull nothing adds a dull knock alone. A burst's splash leaves no mark, only its direct hit, except where a rocket's fuse sets it off in the air: then the nearest part it costs something carries the mark. A round with a blast that the
 part refuses does not knock either: high-explosive, fragmentation, flak and seeker rockets hurt no armored gas bag, and their splash still costs the engines and turrets around it.
 A self-sealing gas bag keeps its tears as it fills again. An aircraft's own bullet holes, buildings and boats have no part in the rule.
 

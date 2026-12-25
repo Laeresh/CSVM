@@ -2047,9 +2047,9 @@ public partial class Launcher : Node3D
         _sourceScreen = null;
         if (flow.Warned)
         {
-            // The warning's Reduce Flashing choice, from the options file it was just saved to.
+            // The warning's Reduce Flashing choice, from the screen itself: the options file may not have taken it.
             ReduceFlashingSetting.Lookup.ResolveFrom(_spec.WordFlags[ReduceFlashingSetting.Lookup],
-                WordSettings.ReadSaved(_spec.Det)[ReduceFlashingSetting.Lookup],
+                flow.FlashingPicked ? flow.ReduceFlashing : WordSettings.ReadSaved(_spec.Det)[ReduceFlashingSetting.Lookup],
                 new SettingContext(_spec.Det, GraphicsMode.Enhanced, WordSettings.Panes));
         }
 

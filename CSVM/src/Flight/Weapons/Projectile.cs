@@ -87,9 +87,10 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
     /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
     /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
-    /// id. Never told of splash. A judged round names its target's damage node, and its point and
+    /// id. It answers whether the hit counted there. Told of splash only where a round burst in the air: nearest
+    /// body first, up to the first that counts. A judged round names its target's damage node, and its point and
     /// normal lie on no surface.</summary>
-    public System.Action<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int>? StrikeSink;
+    public System.Func<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int, bool>? StrikeSink;
 
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
@@ -3103,6 +3104,8 @@ public sealed partial class ProjectilePool : Node3D
         if (struck != null)
             _blastGroups.Add(Mech3.WorldCollision.OwnerOf(struck).GetInstanceId());
 
+        // A rocket fused beside its target strikes no body, so the nearest part it costs something stands for the hit.
+        bool told = struck != null;
         int accepted = 0;
         for (int i = 0; i < _blastCandidates.Count; i++)
         {
@@ -3123,7 +3126,10 @@ public sealed partial class ProjectilePool : Node3D
             if (c.Plane != null)
                 c.Plane.TakeProjectileHit(weapon, c.NearPoint, c.ShapeIdx, shooter, damageScale: share);
             else if (share > 0f && !Gated(c.Body))
+            {
+                told = told || (c.DistanceSq > 0f && StrikeSink?.Invoke(c.Body!, weapon, true, c.NearPoint, (point - c.NearPoint).Normalized(), velocity, shooter) == true);
                 Sink(c.Body, fullDamage * share);
+            }
             accepted++;
         }
         _blastCandidates.Clear();

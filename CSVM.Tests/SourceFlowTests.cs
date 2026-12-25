@@ -157,6 +157,40 @@ public class SourceFlowTests
         Assert.False(pick.Warned);
     }
 
+    /// <summary>An options file the disk will not write costs the answers, never the launch. The warning shows,
+    /// its choice stands for this run and Continue goes on.</summary>
+    [Fact]
+    public void AnOptionsFileThatCannotBeWrittenStopsNoQuestion()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Linux replaces a write-protected file.
+        }
+
+        string root = TestData.TempDir();
+        string user = Directory.CreateDirectory(Path.Combine(root, "user")).FullName;
+        var store = new OptionsStore(user);
+        store.Save(new OptionsDef());
+        string file = Path.Combine(user, OptionsStore.FileName);
+        File.SetAttributes(file, FileAttributes.ReadOnly);
+        try
+        {
+            var flow = new SourceFlow(DataRootWithExtracted(root), new InstallFolderSource(Install(root)), string.Empty, store, ask: true, warn: true);
+            Assert.Equal((SourceView.FlashWarning, false), (flow.View, flow.FlashingPicked));
+            Choose(flow, "Reduce Flashing: Off");
+            Assert.Equal((ReduceFlashingSetting.On, true), (flow.ReduceFlashing, flow.FlashingPicked));
+            Choose(flow, "Continue");
+            Assert.Equal(SourceView.Upgrade, flow.View);
+            Choose(flow, "Keep it");
+            Assert.Equal(SourceView.Done, flow.View);
+            Assert.Null(store.Load().FlashWarningShown);
+        }
+        finally
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+    }
+
     [Fact]
     public void ADeleteIsConfirmedFirstAndWithoutAStoreIsAskedOncePerFlow()
     {

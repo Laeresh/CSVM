@@ -493,6 +493,24 @@ public class HangarFeatureTests : IDisposable
         Assert.False(feature.CanEdit(built));
     }
 
+    /// <summary>A plane a campaign flies stays, exported or not, since the campaign finds it by this file. The export of
+    /// a starter holds only the stock aircraft, so it goes, and so does everybody else's plane.</summary>
+    [Fact]
+    public void AWalletFreeDoorDeletesNoPlaneACampaignOwns()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Bought", Airframe = 3, Engine = 1, AwaitingExport = true });
+        _store.Save(new CustomPlaneDef { Name = "Starter", Airframe = 5 });
+        _store.Save(new CustomPlaneDef { Name = "Mine", Airframe = 3, Engine = 1 });
+        var feature = new HangarFeature(UiStrings.Empty, StockAirframes.Node) { CampaignOwner = name => name == "Mine" ? null : "Nathan" };
+        feature.Open(_store);
+
+        Assert.False(feature.DeleteSaved("Bought"));
+        Assert.Equal("This plane belongs to Nathan's campaign and cannot be deleted here.", feature.Message);
+        Assert.True(feature.DeleteSaved("Starter"), feature.Message);
+        Assert.True(feature.DeleteSaved("Mine"), feature.Message);
+        Assert.Equal(new[] { "Bought" }, feature.Saved.Select(p => p.Name));
+    }
+
     [Fact]
     public void AnUneditedSwapTakesTheBoxsOwnAnswerAndAnEditedOneAsks()
     {

@@ -21,7 +21,7 @@ internal static class HullHitSuites
         + "rips, and holes an engine and a hangar with a clank; the mark hangs under the part it struck, flies with the hull and goes "
         + "with a dead gas bag's canvas; a burst on one spot widens one mark, and a part and the hull keep their caps; on the heavily "
         + "armored Pandora a gun round at a gas bag leaves no mark and only knocks, a cannonball tears it, and a gun round holes a "
-        + "turret and a cannon, and a rocket the bag refuses does not knock; an empty pool, a part with no pool, a hull of the round's own side, a prize that has struck its colours "
+        + "turret and a cannon, a rocket that locks on an engine and bursts beside it holes it too, and a rocket the bag refuses does not knock; an empty pool, a part with no pool, a hull of the round's own side, a prize that has struck its colours "
         + "and a turret of the hull itself only knock too; a choker that carries no damage and a body off the hull ask for nothing; "
         + "a guest sees its own hit while its pool waits for the host; and a story mission's zeppelins watch no hit")]
     internal static void HullHitMarksSuite(TestContext ctx)
@@ -152,6 +152,7 @@ internal static class HullHitSuites
         range.Marks(gun, range.Part("rtur1"), HullHitSounds.Clank, "a gun round at a turret");
         range.Marks(gun, range.Part("doublecannon4"), HullHitSounds.Clank, "a gun round at a cannon");
         range.Marks(rocket, range.Part("doublecannon5"), HullHitSounds.Clank, "the same rocket at another cannon");
+        range.Marks(rocket, range.Part("leng11"), HullHitSounds.Clank, "the same rocket locked on an engine, which bursts beside it,", locked: true);
     }
 
     // A shooting range round one hull: rounds of the session's own pool, fired from where nothing stands between.
@@ -194,10 +195,10 @@ internal static class HullHitSuites
         public int CountOn(DestructibleRegistry.Instance pool) => Hits.Marks.Marked.Where(m => pool.DamageNode.IsAncestorOf(m.Part)).Sum(m => m.Count);
 
         // One round costs the part something, marks it and asks for that sound.
-        public void Marks(WeaponDef weapon, DestructibleRegistry.Instance at, string sound, string what, int team = 0, bool spends = true)
+        public void Marks(WeaponDef weapon, DestructibleRegistry.Instance at, string sound, string what, int team = 0, bool spends = true, bool locked = false)
         {
             var (marks, asked, health) = (CountOn(at), Asked, at.Health);
-            bool flew = Fire(weapon, at, 1, team);
+            bool flew = Fire(weapon, at, 1, team, locked: locked);
             _ctx.Check(flew && (at.Health < health) == spends && CountOn(at) == marks + 1 && Asked == asked + 1 && Hits.Sounds.Asked.Last == sound,
                 $"{what} leaves a mark and asks for {sound} (flew {flew}, {health:0.#} to {at.Health:0.#} hp, {marks} to {CountOn(at)} mark(s), {Asked - asked} sound(s), last {Hits.Sounds.Asked.Last})");
         }
@@ -211,22 +212,24 @@ internal static class HullHitSuites
                 $"{what} leaves no mark and asks for {sound ?? "no sound"} (flew {flew}, {health:0.#} to {at.Health:0.#} hp, {marks} to {CountOn(at)} mark(s), {Asked - asked} sound(s), last {Hits.Sounds.Asked.Last})");
         }
 
-        // Fires at a part from the first bearing it stands clear on, and steps the rounds home. False with none clear.
-        public bool Fire(WeaponDef weapon, DestructibleRegistry.Instance at, int rounds, int team = 0, int shooter = 0)
+        // Fires at a part from the first bearing it stands clear on, and steps the rounds home. A locked round holds the part and
+        // flies 8 m past it, where it meets nothing and its burst has the part in sight. False with none clear.
+        public bool Fire(WeaponDef weapon, DestructibleRegistry.Instance at, int rounds, int team = 0, int shooter = 0, bool locked = false)
         {
-            var space = Hull.GetWorld3D().DirectSpaceState;
             var aim = at.Centre;
             for (int turn = 0; turn < 96; turn++)
             {
                 float yaw = turn % 24 * Mathf.Tau / 24f, pitch = new[] { 0.05f, -0.6f, 0.7f, -1.3f }[turn / 24];
                 var away = new Vector3(Mathf.Cos(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Sin(yaw) * Mathf.Cos(pitch));
                 var from = aim + (away * 200f);
-                using var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, aim - (away * 5f)));
-                if (hit.Count == 0 || hit["collider"].Obj is not Node body || _session.WorldRuntime!.Destructibles.Resolve(body) != at)
+                if (PoolOf(from, aim - (away * 5f)) != at)
+                    continue;
+                var beside = locked ? away.Cross(Vector3.Up).Normalized() * 8f : Vector3.Zero;
+                if (locked && (First(from + beside, aim + beside) != null || PoolOf(aim + beside + (away * 12f), aim) != at))
                     continue;
                 LastAlong = -away;
                 for (int i = 0; i < rounds; i++)
-                    _pool.Spawn(weapon, new Transform3D(Basis.LookingAt(-away, Mathf.Abs(away.Y) > 0.9f ? Vector3.Right : Vector3.Up), from), Vector3.Zero, shooter, team: team);
+                    _pool.Spawn(weapon, new Transform3D(Basis.LookingAt(-away, Mathf.Abs(away.Y) > 0.9f ? Vector3.Right : Vector3.Up), from + beside), Vector3.Zero, shooter, team: team, target: locked ? at : null);
 
                 // The sounds are spaced in sim time, which no frame runs here.
                 for (int i = 0; i < 240; i++)
@@ -239,6 +242,17 @@ internal static class HullHitSuites
             }
 
             return false;
+        }
+
+        private DestructibleRegistry.Instance? PoolOf(Vector3 from, Vector3 to) =>
+            First(from, to) is { } body ? _session.WorldRuntime!.Destructibles.Resolve(body) : null;
+
+        // The first body on a line, or null.
+        private Node? First(Vector3 from, Vector3 to)
+        {
+            using var ray = PhysicsRayQueryParameters3D.Create(from, to);
+            using var hit = Hull.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+            return hit.Count == 0 ? null : hit["collider"].Obj as Node;
         }
     }
 }

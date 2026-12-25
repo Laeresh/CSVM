@@ -136,6 +136,34 @@ public class CampaignFeatureTests
         Assert.Equal("Nathan", store.LastPlayed);
     }
 
+    /// <summary>The aircraft a deleted player leaves are Instant Action's from then on, so no name is held by a plane
+    /// nobody sees. One another player owns too still waits for that player's EXPORT.</summary>
+    [Fact]
+    public void ADeletedPlayersAircraftAreExportedUnlessAnotherPlayerOwnsThem()
+    {
+        var planes = new CustomPlaneStore(Path.Combine(TestData.TempDir(), "Planes"));
+        var (feature, store, _) = Open(planes);
+        foreach (var (pilot, owned) in new[] { ("Nathan", new[] { "Shared" }), (Pilot, new[] { "Shared", "Blue" }) })
+        {
+            feature.ContinuePlayer(pilot);
+            foreach (string name in owned)
+            {
+                planes.Save(new CustomPlaneDef { Name = name, Airframe = 3, Engine = 1, AwaitingExport = true });
+                feature.Profile!.Planes.Add(new OwnedPlane { Name = name, Airframe = 3 });
+            }
+
+            store.Save(feature.Profile!);
+        }
+
+        Assert.Equal(Pilot, store.OwnerOf("blue"));
+        Assert.Null(store.OwnerOf("Nobody's"));
+        Assert.True(feature.DeletePlayer(Pilot));
+
+        Assert.Null(store.OwnerOf("Blue"));
+        Assert.Equal((false, true), (planes.Load("Blue")!.AwaitingExport, planes.Load("Shared")!.AwaitingExport));
+        Assert.Equal(2, planes.List().Count);
+    }
+
     [Fact]
     public void CommitLoadoutSavesTheSeatedPlanesFitAndNothingForAGuest()
     {

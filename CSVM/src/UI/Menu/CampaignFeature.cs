@@ -655,8 +655,8 @@ public sealed class CampaignFeature : IMenuFeature
     }
 
     /// <summary>DELETE PLAYER's confirmed answer: removes the named profile's own directory and
-    /// nothing else, so the planes it referenced by name are still in the hangar afterwards, and
-    /// re-reads the roster. False when the store holds no such profile. A seated profile of that
+    /// re-reads the roster. The planes it referenced by name stay in the hangar, and those no other profile
+    /// owns are exported. Nobody could press EXPORT on them any more, and each would hold its name unseen. False when the store holds no such profile. A seated profile of that
     /// name stays seated: the roster screen is where this is pressed, and the next seat replaces
     /// it.</summary>
     public bool DeletePlayer(string name)
@@ -666,8 +666,25 @@ public sealed class CampaignFeature : IMenuFeature
             return false;
         }
 
+        var left = store.Load(name.Trim())?.Planes;
         bool gone = store.Delete(name.Trim());
         RefreshRoster();
+        foreach (var plane in gone && left != null ? left : new List<OwnedPlane>())
+        {
+            if (Planes?.Load(plane.Name) is { AwaitingExport: true } build && store.OwnerOf(plane.Name) == null)
+            {
+                build.AwaitingExport = false;
+                try
+                {
+                    Planes.Save(build);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Log.Warn("core", $"campaign: '{plane.Name}' of the deleted {name.Trim()} not exported: {e.Message}");
+                }
+            }
+        }
+
         return gone;
     }
 

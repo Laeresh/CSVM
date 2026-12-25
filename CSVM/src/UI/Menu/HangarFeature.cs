@@ -136,6 +136,9 @@ public sealed class HangarFeature : IMenuFeature
     /// Null reads none.</summary>
     public Func<IReadOnlyList<IReadOnlyList<string>>>? OriginalSaves { get; init; }
 
+    /// <summary>The campaign player who owns an aircraft of that name, or null for nobody. Null asks no campaign.</summary>
+    public Func<string, string?>? CampaignOwner { get; init; }
+
     /// <summary>Opens the paint editor over the menu for a build's paint. Null where it has no place: no paint folder, or a
     /// headset. The paint tab then offers no button.</summary>
     public Action<PaintVisit>? PaintEditor { get; set; }
@@ -871,7 +874,7 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>Removes a saved plane from the store and re-reads <see cref="Saved"/>: the
     /// original's Sell Plane, free over a wallet-free door. Over a wallet it is an actual sale
     /// crediting the wallet, refused for a reward aircraft or below the two-plane floor. Without one it is
-    /// refused where the file no longer holds the listed plane or the disk keeps it. A refusal deletes
+    /// refused for a campaign's aircraft, and where the file no longer holds the listed plane or the disk keeps it. A refusal deletes
     /// nothing and <see cref="Message"/> says why. The scratch plane is untouched either way.</summary>
     public bool DeleteSaved(string name)
     {
@@ -900,6 +903,14 @@ public sealed class HangarFeature : IMenuFeature
         else
         {
             var listed = Saved.FirstOrDefault(p => p.Name == name);
+
+            // The campaign would fly the stock aircraft without its file. No engine marks an exported starter, which is that aircraft.
+            if (listed is { Engine: not CustomPlaneDef.EngineNone } && CampaignOwner?.Invoke(name) is { } pilot)
+            {
+                Message = Lines.Format("hangar.campaign_plane", pilot);
+                return false;
+            }
+
             gone = (listed != null && store.Holds(name, listed) && store.Delete(name)) || !File.Exists(store.PathFor(name));
             if (!gone)
             {

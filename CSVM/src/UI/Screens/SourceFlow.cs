@@ -197,6 +197,9 @@ public sealed class SourceFlow
     /// <summary>Gets the Reduce Flashing word the warning shows, which its button turns over and saves.</summary>
     public string ReduceFlashing { get; private set; } = ReduceFlashingSetting.Word;
 
+    /// <summary>Gets whether that button was pressed, so <see cref="ReduceFlashing"/> is the player's own word.</summary>
+    public bool FlashingPicked { get; private set; }
+
     // A copy onto the folder it reads from would replace its own source; a dev tree's install is it.
     private bool CopyOffered => Source != null
         && !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Source.Location)), CopyTarget, StringComparison.OrdinalIgnoreCase);
@@ -408,7 +411,16 @@ public sealed class SourceFlow
 
         var options = _store.Load();
         change(options);
-        _store.Save(options);
+
+        // The first screen of a launch saves here: a throw would leave the player without a menu.
+        try
+        {
+            _store.Save(options);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("core", $"options: an answer of the start-up screen was not saved ({e.Message})");
+        }
     }
 
     private void Show(SourceView view)
@@ -453,6 +465,7 @@ public sealed class SourceFlow
     private void ToggleReduceFlashing()
     {
         ReduceFlashing = ReduceFlashing == ReduceFlashingSetting.On ? ReduceFlashingSetting.Off : ReduceFlashingSetting.On;
+        FlashingPicked = true;
         Save(options => options.Words[ReduceFlashingSetting.Lookup] = ReduceFlashing);
     }
 
