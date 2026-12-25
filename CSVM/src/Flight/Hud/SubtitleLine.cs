@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Extraction;
+using CSVM.Flight.Modes;
 using CSVM.Utils;
 using Godot;
 
@@ -15,17 +16,13 @@ public sealed partial class SubtitleLine : Control
 {
     // TUNE: remake layout, nothing to decode. The last line sits at 86 % of the pane height and
     // wraps at 70 % of its width. The font is the respawn prompt's 16 px cell less a fifth. Under
-    // High the first line hangs RefTopGap below the status line, in the HUD's own scale, so a split
-    // pane keeps the gap. Where it meets the kill lines is in docs/architecture/Flight.md.
+    // High the first line hangs RefTopGap below the pane's top block (TopBlockEnd), in the HUD's own
+    // scale, so a split pane keeps the gap.
     private const float BaseFraction = 0.86f;
     private const float RefTopGap = 12f;
     private const float WidthFraction = 0.7f;
     private const int RefFontSize = 40;
     private const int RefOutline = 6;
-
-    // The status line's size, which the High placement hangs below.
-    private static readonly float RefStatusFont =
-        Display.ChromeType.InReference(Display.ChromeSize.Readout, HudMetrics.ReferenceHeight);
 
     // The prompt line's pale yellow for an untagged name, so a speaker reads as HUD chrome.
     // Remake-only: a tagged name takes its allegiance's colour, light enough to read on the outline.
@@ -57,17 +54,21 @@ public sealed partial class SubtitleLine : Control
     /// rectangle, wraps at its width and ends on its bottom edge. Null takes the flight layout.</summary>
     public Func<Vector2, Rect2>? Area { get; init; }
 
+    /// <summary>The status lines the flight's HUD can stack under the compass, which a High caption
+    /// stays below. Set once at the build, so nothing that draws or goes moves a caption.</summary>
+    public int StatusLines { get; init; } = 1;
+
     /// <summary>The caption this frame draws, or null for none: the readback a suite asserts.</summary>
     public string? Caption => _line is { } line ? Compose(line) : null;
 
     /// <summary>A canvas layer of number <paramref name="layer"/> holding one subtitle over
-    /// <paramref name="playing"/>, laid out in <paramref name="area"/> (null for the flight layout).
-    /// </summary>
+    /// <paramref name="playing"/>, laid out in <paramref name="area"/> (null for the flight layout)
+    /// under <paramref name="statusLines"/> status lines.</summary>
     public static CanvasLayer OnLayer(int layer, string name, Func<(string? Wav, double At, string? Speaker)> playing,
-        Subtitles table, Func<Vector2, Rect2>? area = null)
+        Subtitles table, Func<Vector2, Rect2>? area = null, int statusLines = 1)
     {
         var canvas = new CanvasLayer { Layer = layer, Name = name };
-        canvas.AddChild(new SubtitleLine(playing, table) { Area = area, Visible = false });
+        canvas.AddChild(new SubtitleLine(playing, table) { Area = area, StatusLines = statusLines, Visible = false });
         return canvas;
     }
 
@@ -90,14 +91,28 @@ public sealed partial class SubtitleLine : Control
         _ => SpeakerColor,
     };
 
-    /// <summary>The first line's baseline at HUD scale <paramref name="s"/>. At the top the block
-    /// hangs <c>RefTopGap</c> below the status line, <paramref name="statusHeight"/> tall, and grows
-    /// down. Otherwise the last of <paramref name="lines"/> lines sits on
-    /// <paramref name="areaBottom"/> and the block grows up.</summary>
-    public static float FirstBaseline(bool top, float s, float statusHeight, float areaBottom, int lines, float pitch,
-        float ascent) =>
-        top ? ((HudMetrics.StatusLineTop + RefTopGap) * s) + statusHeight + ascent
-            : areaBottom - ((lines - 1) * pitch);
+    /// <summary>Where a pane's top block ends at HUD scale <paramref name="s"/>, whatever of it draws
+    /// now: the last of <paramref name="statusLines"/> status lines, each <paramref name="statusHeight"/>
+    /// tall. A split pane is too short for a caption above the message stack. There the stack's last
+    /// slot, a line <paramref name="messageHeight"/> tall, counts where it reaches lower.</summary>
+    public static float TopBlockEnd(Vector2 pane, Vector2 window, int statusLines, float s, float statusHeight, float messageHeight)
+    {
+        float status = StuntRunHud.LineTop(statusLines - 1, s, statusHeight) + statusHeight;
+        return HudMetrics.IsSplitPane(pane, window)
+            ? Mathf.Max(status, HudMessages.SlotAnchor(pane, HudMessages.Slots - 1, s).Y + messageHeight)
+            : status;
+    }
+
+    /// <summary>The first line's baseline at HUD scale <paramref name="s"/>. At the bottom the last of
+    /// <paramref name="lines"/> lines sits on <paramref name="areaBottom"/> and the block grows up. At
+    /// the top it hangs <c>RefTopGap</c> below <paramref name="blockEnd"/> and grows down, raised only
+    /// where it would run past that same foot.</summary>
+    public static float FirstBaseline(bool top, float s, float blockEnd, float areaBottom, int lines, float pitch,
+        float ascent)
+    {
+        float low = areaBottom - ((lines - 1) * pitch);
+        return top ? Mathf.Min(low, blockEnd + (RefTopGap * s) + ascent) : low;
+    }
 
     /// <summary>Splits <paramref name="text"/> at spaces, and between Japanese characters, into lines no wider than
     /// <paramref name="maxWidth"/> by <paramref name="width"/>. A word wider than that keeps a line
@@ -166,9 +181,9 @@ public sealed partial class SubtitleLine : Control
             ?? new Rect2(Size.X * (1f - WidthFraction) / 2f, 0f, Size.X * WidthFraction, Size.Y * BaseFraction);
         var lines = Wrap(Compose(line), area.Size.X, Width);
         float pitch = font.GetHeight(size);
-        int statusSize = Mathf.Max(1, Mathf.RoundToInt(RefStatusFont * s * HudMetrics.StatusTextScale));
-        float y = FirstBaseline(_top, s, font.GetHeight(statusSize), area.End.Y, lines.Count, pitch,
-            font.GetAscent(size));
+        float block = TopBlockEnd(Size, HudMetrics.WindowSize(this), StatusLines, s,
+            font.GetHeight(StuntRunHud.StatusFontSize(s)), font.GetHeight(HudMessages.FontSize(s)));
+        float y = FirstBaseline(_top, s, block, area.End.Y, lines.Count, pitch, font.GetAscent(size));
         float middle = area.Position.X + (area.Size.X / 2f);
         string head = line.Speaker is { } who ? who + ":" : string.Empty;
         for (int i = 0; i < lines.Count; i++, y += pitch)

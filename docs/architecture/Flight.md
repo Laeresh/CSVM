@@ -919,7 +919,7 @@ window height over the reference, damped by `PaneFactor`, the square root of pan
 window height, inside a splitscreen pane. `hud.statusTextScale` and `hud.markerTextScale` multiply
 only their matching flight-HUD text within a clamp, leaving arrows and layout at the base scale; `SpyglassScale`, the player's Spyglass Size (`Utils/SpyglassScaleSetting.cs`), clamped to 1..2, multiplies the spyglass disc alone, and `BracketScale`, the player's Bracket Size (`Utils/BracketScaleSetting.cs`), clamped the same, the on-screen bracket box alone.
 `ReadingBox`: a full-screen view's box is the reference 16:9 at full height, centred; a splitscreen
-pane is its own box. `ColumnOutdent` gives a narrower pane's columns all but a minimal border back.
+pane (`IsSplitPane`) is its own box. `ColumnOutdent` gives a narrower pane's columns all but a minimal border back.
 `WindowSize` is the window these measure against: the stereo HUD panel's surface
 (`XrHudPanel.cs`) for a HUD drawn on it, else the root window.
 
@@ -987,7 +987,7 @@ The stunt run's own readouts, one per pane and sized through `HudMetrics.Scale`:
 zones-cleared status line, in a race the live leaderboard on the line under it
 (`StuntRace.LeaderboardLine`: the window clock or FINAL RUN, place, the leader's best, the gap),
 the one-shot intro banner, the zone-cleared flash, the completion banner (in a race this run
-against the pilot's best), and the start count's figure, large in the middle of the pane (`StartCount`). The status and leaderboard lines step aside while `StatusHiddenWhile` answers true, which `HumanFlightAdapter` sets to the seat's held scores. While the pane spectates a race, `WatchedRacer` names the racer watched on a third line (`WatchingLine`) and no banner, flash or count draws. It draws no marker: a danger zone is an objective on the pilot's own cycle and `TargetHud` marks it like
+against the pilot's best), and the start count's figure, large in the middle of the pane (`StartCount`). The status and leaderboard lines step aside while `StatusHiddenWhile` answers true, which `HumanFlightAdapter` sets to the seat's held scores. While the pane spectates a race, `WatchedRacer` names the racer watched on a third line (`WatchingLine`) and no banner, flash or count draws. `StatusLines` is how many of these lines the run can stack, drawn or not, which a High subtitle stays below. It draws no marker: a danger zone is an objective on the pilot's own cycle and `TargetHud` marks it like
 every other one. What it reports is `StuntMission`'s.
 A course run (`Course` set) reads in course words: `StatusLine` is `CourseStatusLine`, `0:14.2    GATE 2/5    +6 s` (the entry to fly next, then the penalty time when there is any), there is no intro line (a course run's `IntroLine` is empty), the cleared flash `GATE 2  0:14.2  -0.4 / +1.1` (`ClearedFlash` over `FlashPieces`: the clock at the crossing, then `SegmentDelta`, this segment against the fastest it has been flown in any run, and `SplitDelta`, the clock against the stored best's split there, each tinted the penalty red on its own when `Behind`), the completion banner COURSE COMPLETE with its penalty time, and each `ElementTouched` with `TimeAdded` shows a `PenaltyFlash` ("+3 s", summed while it shows) on the line under the clock. `Scores` and `ScoreKey`, set by `HumanFlightAdapter`, open the store at each run's first entry, so a rerun compares against the bests as they stood when it began. Every crossing records its segment through `ScoreStore.RecordSegments`, so an abandoned run's segments count too. Danger Zone runs read as before. Coverage: `CSVM.Tests/CourseHudTests.cs`, suite `course-hud`.
 
@@ -1213,9 +1213,9 @@ A voice subtitle, remake-only: the clip's words from `Extraction/Subtitles.cs`, 
 in its allegiance's colour, else the prompt line's yellow, hidden while silent. It reads the voice's
 own player, so it ends with the voice under a cutscene. `Launch/SessionVoices.cs` puts one per pane
 under its chrome parent (a headset's HUD panel), `Launch/MenuAudioService.cs` one over the briefing
-map. High hangs below the status line in the HUD's scale: two lines clear the kill lines full screen
-up to 1.25x status text, one line in a 2P or 4P pane. `Wrap`, `Compose`, `NameColor` and
-`FirstBaseline` are static, for tests with no `Control`. Coverage: `CSVM.Tests/SubtitlesTests.cs`.
+map. High hangs below `TopBlockEnd`, a place fixed per layout whatever draws: the last status line the
+pane can show (`StuntRunHud.StatusLines`), in a split pane the last `HudMessages` slot where lower. A caption too tall for the room under it starts higher.
+`Wrap`, `Compose`, `NameColor`, `TopBlockEnd` and `FirstBaseline` are static, for tests with no `Control`. Coverage: `CSVM.Tests/SubtitlesTests.cs`.
 
 ## src/Flight/Hud/FlightChat.cs
 One machine's in-flight chat in a network match, engine-free: the original's chat panel of five

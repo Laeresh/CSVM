@@ -3,6 +3,7 @@ using System.IO.Compression;
 using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Modes;
 using Godot;
 using Xunit;
 
@@ -138,39 +139,61 @@ public class SubtitlesTests
         Assert.Equal(860f, SubtitleLine.FirstBaseline(false, 1f, 0f, 860f, 1, 50f, 40f));
     }
 
-    // A face whose line height is 1.4 em and ascent 1.1 em, the default face's proportions near
-    // enough. Panes are cut from a 2560x1440 window. The HUD scale falls with the root of a short
-    // pane's height. The kill lines' 20 % falls with the height itself.
     [Theory]
-    [InlineData(1, 1f, 2)]
-    [InlineData(1, 1.25f, 2)]
-    [InlineData(2, 1f, 1)]
-    [InlineData(4, 1f, 1)]
-    [InlineData(4, 2f, 0)]
-    public void TopHangsBelowTheStatusLineAndAboveTheKillLines(int players, float textScale, int linesAboveKills)
+    [InlineData(1f)]
+    [InlineData(1.25f)]
+    public void FullScreenOutsideARaceTwoLinesStandBetweenTheStatusLineAndTheKillLines(float textScale)
     {
-        const float Em = 1.4f;
-        const float Ascent = 1.1f;
-        var window = new Vector2(2560f, 1440f);
-        var pane = players == 1 ? window : SplitScreen.PaneRect(0, players, window, sideBySide: false).Size;
-        float s = window.Y / HudMetrics.ReferenceHeight * Mathf.Sqrt(pane.Y / window.Y);
-        float status = 19.2f * s * textScale * Em;
-        float size = 40f * s * textScale;
-        float baseline = SubtitleLine.FirstBaseline(true, s, status, 0f, 2, size * Em, size * Ascent);
+        var at = Place(players: 1, sideBySide: false, statusLines: 1, textScale);
 
-        float statusBottom = (HudMetrics.StatusLineTop * s) + status;
-        float top = baseline - (size * Ascent);
-        Assert.True(top > statusBottom, $"first line top {top} under the status line {statusBottom}");
-        float kills = HudMessages.SlotAnchor(pane, 0, s).Y;
-        float BlockEnd(int lines) => top + (lines * size * Em);
-        if (linesAboveKills > 0)
+        Assert.Equal(((HudMetrics.StatusLineTop + 12f) * at.Scale) + at.Status, at.Top, 2);
+        Assert.True(at.Top + (2f * at.Pitch) <= at.SlotTop(0), $"two lines from {at.Top} meet the kill lines at {at.SlotTop(0)}");
+    }
+
+    // Three status lines are a race's: the run's own, the leaderboard and the racer watched. The text
+    // sizes are the status text multiplier's range and its middle.
+    [Theory]
+    [InlineData(1, false, 3, 0.5f)]
+    [InlineData(1, false, 3, 1f)]
+    [InlineData(1, false, 3, 2f)]
+    [InlineData(2, false, 1, 0.5f)]
+    [InlineData(2, false, 1, 1f)]
+    [InlineData(2, false, 1, 2f)]
+    [InlineData(2, true, 1, 0.5f)]
+    [InlineData(2, true, 1, 1f)]
+    [InlineData(2, true, 1, 2f)]
+    [InlineData(4, false, 1, 0.5f)]
+    [InlineData(4, false, 1, 1f)]
+    [InlineData(4, false, 1, 2f)]
+    [InlineData(2, false, 3, 1f)]
+    [InlineData(2, true, 3, 2f)]
+    [InlineData(4, false, 3, 2f)]
+    public void TopHangsBelowARacesLinesAndASplitPanesKillLines(int players, bool sideBySide, int statusLines, float textScale)
+    {
+        var at = Place(players, sideBySide, statusLines, textScale);
+
+        for (int line = 0; line < statusLines; line++)
         {
-            Assert.True(BlockEnd(linesAboveKills) <= kills,
-                $"{linesAboveKills} line(s) end at {BlockEnd(linesAboveKills)}, kill lines at {kills}");
+            float end = StuntRunHud.LineTop(line, at.Scale, at.Status) + at.Status;
+            Assert.True(at.Top > end, $"first line top {at.Top} meets status line {line}, which ends at {end}");
         }
 
-        Assert.True(BlockEnd(linesAboveKills + 1) > kills,
-            $"{linesAboveKills + 1} line(s) end at {BlockEnd(linesAboveKills + 1)}, above the kill lines at {kills}");
+        // Slot -1 is the warning line above the stack.
+        for (int slot = -1; players > 1 && slot < HudMessages.Slots; slot++)
+        {
+            float end = at.SlotTop(slot) + at.Message;
+            Assert.True(at.Top > end, $"first line top {at.Top} meets message slot {slot}, which ends at {end}");
+        }
+
+        Assert.True(at.Top + (2f * at.Pitch) < at.Pane.Y, $"two lines from {at.Top} leave the {at.Pane.Y} pane");
+    }
+
+    // A High block too tall for the room under the message stack ends at Low's foot, not off the pane.
+    [Fact]
+    public void ATopBlockTooTallForItsPaneStandsOnTheFoot()
+    {
+        Assert.Equal(340f, SubtitleLine.FirstBaseline(true, 1f, 288f, 860f, 2, 50f, 40f));
+        Assert.Equal(260f, SubtitleLine.FirstBaseline(true, 1f, 288f, 860f, 13, 50f, 40f));
     }
 
     // System.Text.Json reads 1e400 as infinity rather than throwing, so the segment simply never starts.
@@ -206,5 +229,29 @@ public class SubtitlesTests
         // Japanese runs without spaces and breaks between characters, never before 。 or after 「.
         Assert.Equal(new[] { "宝のあり", "かを守", "る。「援", "軍」", "MKIII" },
             SubtitleLine.Wrap("宝のありかを守る。「援軍」 MKIII", 4f, t => t.Length));
+    }
+
+    // A two-line High caption in the first pane of a 1440-line window, 2:1 or wider where the panes
+    // stand side by side. The HUD scale falls with the root of the pane's share of the window. The
+    // face is the default one near enough: a line height of 1.4 em and an ascent of 1.1.
+    private static Placed Place(int players, bool sideBySide, int statusLines, float textScale)
+    {
+        const float Em = 1.4f;
+        var window = new Vector2(sideBySide ? 3440f : 2560f, 1440f);
+        var pane = players == 1 ? window : SplitScreen.PaneRect(0, players, window, sideBySide).Size;
+        float s = window.Y / HudMetrics.ReferenceHeight * Mathf.Sqrt(pane.Y / window.Y);
+        float status = StuntRunHud.StatusFontSize(s * textScale) * Em;
+        float message = HudMessages.FontSize(s * textScale) * Em;
+        float size = 40f * s * textScale;
+        float ascent = size * 1.1f;
+        float block = SubtitleLine.TopBlockEnd(pane, window, statusLines, s, status, message);
+        float baseline = SubtitleLine.FirstBaseline(true, s, block, pane.Y * 0.86f, 2, size * Em, ascent);
+        return new Placed(pane, s, status, message, size * Em, baseline - ascent);
+    }
+
+    // Where the caption's first line starts, and the line heights of what it is judged against.
+    private sealed record Placed(Vector2 Pane, float Scale, float Status, float Message, float Pitch, float Top)
+    {
+        public float SlotTop(int slot) => HudMessages.SlotAnchor(Pane, slot, Scale).Y;
     }
 }

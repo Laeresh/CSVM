@@ -205,6 +205,7 @@ internal static class CourseHudSuites
             Brush(run, p, now);
             ctx.Check(hud.PenaltyLine == "+3 s" && StuntRunHud.StatusLine(run) == "0:05.0    GATE 2/3    +3 s",
                 $"a touch on the clock flashes '{hud.PenaltyLine}' and the line reads '{StuntRunHud.StatusLine(run)}'");
+            ctx.Check(hud.StatusLines == 2, $"a High subtitle stays below the penalty flash's line: {hud.StatusLines} status lines");
             hud._Process(1.0);
             string? held = hud.PenaltyLine;
             hud._Process(0.7);
