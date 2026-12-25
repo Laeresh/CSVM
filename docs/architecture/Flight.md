@@ -1215,7 +1215,7 @@ own player, so it ends with the voice under a cutscene. `Launch/SessionVoices.cs
 under its chrome parent (a headset's HUD panel), `Launch/MenuAudioService.cs` one over the briefing
 map. High hangs below `TopBlockEnd`, a place fixed per layout whatever draws: the last status line the
 pane can show (`StuntRunHud.StatusLines`), in a split pane the last `HudMessages` slot where lower. A caption too tall for the room under it starts higher.
-`Wrap`, `Compose`, `NameColor`, `TopBlockEnd` and `FirstBaseline` are static, for tests with no `Control`. Coverage: `CSVM.Tests/SubtitlesTests.cs`.
+`TopWidth` wraps it between the dial columns where `HudLayoutPlacement.cs` stands them level with it, as in a 3P or 4P pane of a 16:9 window, whether or not they draw. From about 1.4x text on the room there is too narrow, and the caption stays wide. The placement and wording rules are static. Coverage: `CSVM.Tests/SubtitlesTests.cs`.
 
 ## src/Flight/Hud/FlightChat.cs
 One machine's in-flight chat in a network match, engine-free: the original's chat panel of five
