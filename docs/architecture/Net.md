@@ -446,8 +446,8 @@ stranger: nothing is taken that was not asked for, and each limit bounds what on
 jobs only to a guest that said it wants them, so an older build hears no message it does not know. `Launch/SeatFields.cs`
 strips the job where the rules, co-op or Hide Others' Decals say so. `Coming` says whether a missing job can still arrive,
 which the start waits on, and `InFlight` (set by `Launch/SessionNet.cs`, cleared by each bind) picks the rate. Protocol:
-[../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, the
-`net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites.
+[../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, where
+jobs cross unshrunk, and the `net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites, which run `Mech3/PaintWire.cs`.
 
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns
