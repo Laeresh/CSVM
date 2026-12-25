@@ -125,6 +125,13 @@ internal static class CargoHull
     public static Image? LogoOf(Faction? owner, TextureArchive? decals) =>
         owner != null && Livery(owner, HangarPaintTables.Default) is { } livery && decals?.FindByDecalIndex(livery.Logo) is { } decal ? decals.FindImage(decal) : null;
 
+    /// <summary>The logo picture of the gang's hull in <paramref name="sortie"/>, which wears <paramref name="livery"/>: the
+    /// gang's own choice, else the livery's. A picture of its own, which the painter may write into.</summary>
+    public static Image? LogoOf(Spec.CareerSortieSpec sortie, Faction? livery, TextureArchive? decals) =>
+        sortie.ZeppelinPicture is { Length: DecalPixels.Bytes } own ? Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, own)
+        : sortie.ZeppelinDecal is { } index && decals?.FindByDecalIndex(index) is { } stock ? decals.FindImage(stock)
+        : LogoOf(livery, decals);
+
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
     /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. The hull's node is <paramref name="node"/>, the
@@ -141,6 +148,8 @@ internal static class CargoHull
         // Its colours too: the paint editor can repaint a faction between two sorties.
         string? wears = owner == null ? null : Livery(owner, HangarPaintTables.Default) is { } livery
             ? $"{owner.Id} {string.Join(' ', livery.Colours)} {livery.Logo}" : owner.Id;
+        // The gang may wear a logo off no livery, so the picture itself tells two kits apart.
+        wears += logo == null ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(logo.GetData()));
         if (_kit == null || _owner != (cls.Name, wears, job?.Mask, worn))
             (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, wears, job?.Mask, worn));
         if (_kit?.Template(cls.Name) is not { } template

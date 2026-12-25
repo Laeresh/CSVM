@@ -41,6 +41,9 @@ public sealed class PlanePainter
     // MB, paid per slot by every hangar rebuild and AI spawn. They go with the archive.
     private static readonly ConditionalWeakTable<TextureArchive, Dictionary<string, ImageTexture?>> Decals = new();
 
+    // The same for the players' own pictures, by picture. A gang in one picture then uploads it once.
+    private static readonly ConditionalWeakTable<TextureArchive, ConditionalWeakTable<byte[], ImageTexture>> OwnDecals = new();
+
     private readonly TextureArchive _textures;
     private readonly PatternLibrary _library;
     private readonly PaintScheme _scheme;
@@ -313,15 +316,17 @@ public sealed class PlanePainter
 
     // <prefix>_noselogo / _taillogo / _winglogo are 16x16 placeholders, never artwork: the
     // engine swaps the chosen 64x64 decal onto these slots at load. Both are alpha=Full, so
-    // the substitution does not disturb SceneBuilder's alpha classification. A player's own
-    // picture is this painter's alone, as no other plane wears it.
+    // the substitution does not disturb SceneBuilder's alpha classification.
     private ImageTexture? DecalFor(int slot)
     {
         if (_scheme.CustomDecals?[slot] is { Length: DecalPixels.Bytes } pixels)
         {
-            var own = Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, pixels);
-            own.GenerateMipmaps();
-            return TextureUpload.Create(own);
+            return OwnDecals.GetOrCreateValue(_textures).GetValue(pixels, static p =>
+            {
+                var own = Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, p);
+                own.GenerateMipmaps();
+                return TextureUpload.Create(own);
+            });
         }
 
         if (DecalTextureName(slot) is not { } texName)

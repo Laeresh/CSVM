@@ -357,6 +357,8 @@ public static class SuiteCatalog
         "net-coop-career",
         "net-coop-career-acts",
         "net-coop-career-classes",
+        "net-coop-career-decals",
+        "net-coop-career-decals-stock",
         "net-coop-career-duel",
         "net-coop-career-films",
         "net-coop-career-hulls",

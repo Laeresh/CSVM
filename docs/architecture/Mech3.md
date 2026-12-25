@@ -413,8 +413,10 @@ A paint job zip as it crosses a link. `Shrink` stores each picture as lossless W
 A player's own decal picture, engine-free: exactly 256x256 RGBA8, 262,144 bytes. `Deflate` packs one
 for the wire and the saved plane, cached per array. `TryInflate` refuses anything over `MaxDeflated`
 going in, and anything that does not inflate to exactly `Bytes` coming out, so a hostile stream costs
-one bounded buffer. `PlanePainter.cs` paints a scheme's `CustomDecals` slot in place of its stock
-decal. Tests: `CSVM.Tests/CustomDecalTests.cs`.
+one bounded buffer. `KeyOf` names a picture by its deflated bytes, and every reader of one picture shares one array, so
+it is inflated once. `Keyed` and `FromText` are a career save's writer and reader. `PlanePainter.cs` paints a scheme's
+`CustomDecals` slot in place of its stock decal, off one texture per picture and archive. Tests:
+`CSVM.Tests/CustomDecalTests.cs`, `CSVM.Tests/CareerDecalTests.cs`.
 
 ## src/Mech3/PlanePainter.cs
 Applies a `PaintScheme` to one aircraft: composites its skins from the pattern's region masks and

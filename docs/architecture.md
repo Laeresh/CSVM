@@ -632,7 +632,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Hangar/PlaneFit.cs`, what one campaign aircraft carries, resolved from its hangar build or its airframe's stock fit; engine-free.
 - `src/UI/Hangar/HangarArt.cs`, one decoded picture a page asks its board to draw, with the caption under it.
 - `src/UI/Hangar/HangarPreviewPose.cs`, what the hangar's live 3D plane shows under Enhanced and where an edit swings its camera; engine-free.
-- `src/UI/Hangar/DecalFolder.cs`, the player's `Mods/Decals` folder: its PNG and JPG files scaled to fit a transparent 256x256 square, centred, the hangar picker's tiles after the stock fifty.
+- `src/UI/Hangar/DecalFolder.cs`, the player's `Mods/Decals` folder: its PNG and JPG files scaled to fit a transparent 256x256 square, centred, the hangar's and the career's pickers' tiles after the stock fifty.
 - `src/UI/Hangar/HangarPreviewCamera.cs`, the live plane picture's turntable, focus swing, drag orbit and straight views of six sides; engine-free.
 - `src/UI/Hangar/HangarPreviewStage.cs`, the live plane picture's own-world SubViewport: model, rockets, paint and lights.
 - `src/UI/Hangar/HangarBlueprint.cs`, the refit blueprint's offscreen top view in white edge lines, in either graphics mode, and its pins through the same view.
@@ -810,7 +810,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSortieFlightCheck.cs`, the sortie's flight check on that frame: the roster clipboard of four seats with their pilot, plane and load cells, and the pick lists a cell lifts it to.
 - `src/UI/Menu/Original/CareerSortieDebrief.cs`, the sortie's debrief on that frame: the after-action report and the salvage sheet on a clipboard, beside the chart with each objective stamped met or missed, the wrecks and the ambush pencilled; a co-op guest's is its host's report, read-only.
 - `src/UI/Menu/Original/CareerGuestPage.cs`, a co-op guest's page while its host flies a career: the session on a clipboard, the last sortie's result (kills, the fee), FLIGHT LOG onto the host's career read-only, and LEAVE.
-- `src/UI/Menu/Original/CareerCoopPage.cs`, a career host's co-op page: the player list on a clipboard, each guest's ACTS switch, HOST CO-OP or CLOSE NETWORK, and CHART.
+- `src/UI/Menu/Original/CareerCoopPage.cs`, a career host's co-op page: the player list on a clipboard, CUSTOM DECALS and each guest's ACTS switch, HOST CO-OP or CLOSE NETWORK, and CHART.
 - `src/UI/Menu/Original/CareerChartPage.cs`, the logbook's Chart tab, the career's hub: the wide map, a port's tag with TRAVEL, the moored note over WAIT A DAY, the skip and the event sortie, the notes (COMING EVENTS opens the Timeline), the stopwatches, CO-OP and the closed log.
 - `src/UI/Menu/Original/CareerChartContent.cs`, what the Chart hub writes on its paper: the standing-orders telegram, the coming events and the figures.
 - `src/UI/Menu/Original/CareerTimelineContent.cs`, what the Timeline writes: every dated fact the career knows on its day, and the two weeks shown.
@@ -825,6 +825,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerMarketTexts.cs`, the Market tab's own flavour texts from `CSVM/data/market_texts.json`, overriding the original's prose.
 - `src/UI/Menu/Original/CareerAircraftSpread.cs`, the logbook's Aircraft tab: BUY lists the shelf's airframes, SELL the found planes marked PRIZE and the gang's planes; the right page is the pick's sheet (fit, condition, price) with BUY, SELL or KEEP, and a KEEP on a full deck asks which plane to sell, on the port page's keys and actions.
 - `src/UI/Menu/Original/CareerZeppelinSpread.cs`, the logbook's Zeppelin tab: the modules' table with the wrecked cells' repairs and the captured zeppelins on the left page, the picked module on the cutaway with its tag, refusals, UPGRADE and repairs on the right, on the port page's keys.
+- `src/UI/Menu/Original/CareerDecalGrid.cs`, the career's decal picker: the stock decals and the player's own as scrolling tiles, on the refit's paint sheet and the Zeppelin tab.
 - `src/UI/Menu/Original/CareerLedgerSpread.cs`, the logbook's Ledger tab: the week's money in and out by kind on the left page, the cash, the debt and every entry, scrolled, on the right.
 - `src/UI/Menu/Original/CareerTimelineSpread.cs`, the logbook's Timeline tab: this week's days from today on the left page, the next week's on the right, each fact on its day, later ones at the foot, the bridge's WAIT A DAY and skip as the right page's foot plaques.
 - `src/UI/Menu/Original/CareerLogbookChrome.cs`, the logbook chrome: the table, the brass tab rail with the gang, day and cash, the tab plates, the open log's two pages and a spread's metrics, plaques, list rows, scrolled lists, tags, the stopwatch and the closed log.

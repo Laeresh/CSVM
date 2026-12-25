@@ -439,8 +439,8 @@ before it. `NetDecalInbox` takes a peer's parts in order, part 0 starting the sl
 last through `Mech3/DecalPixels.TryInflate`; a fault drops the slot and warns once per peer. `Dress`
 moves the whole pictures onto the build that follows. A host takes a guest's parts under that guest's own
 seat bytes only. Whether pictures fly is the host's `NetPlaneRules.AllowDecals`, off by default;
-`Launch/SeatFields.cs` strips them otherwise, and from every co-op build. Tests: `CSVM.Tests/CustomDecalTests.cs`,
-the `net-custom-planes` suite.
+`Launch/SeatFields.cs` strips them otherwise, and from every campaign co-op build. A career host's go under `CareerSeat` into the inbox's `Career`, by key.
+Tests: `CSVM.Tests/CustomDecalTests.cs`, `CSVM.Tests/CareerDecalTests.cs`, the `net-custom-planes` and `net-coop-career-decals` suites.
 
 ## src/Net/NetPaintMessages.cs
 The five paint-job messages: the job a seat's build wears, whether a guest takes paint, an offer, an ask for one part and the

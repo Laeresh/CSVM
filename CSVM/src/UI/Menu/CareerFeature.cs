@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
+using CSVM.Mech3;
 using CSVM.Session.Career;
 using CSVM.Utils;
 
@@ -31,6 +32,9 @@ public sealed class CareerFeature : IMenuFeature
     // Each saved career's Finished by name, read once for the roster; a save or a delete drops it.
     private readonly Dictionary<string, bool> _finished = new(StringComparer.OrdinalIgnoreCase);
 
+    // The decal slots a guest's refit visit picked, a bit each, by plane.
+    private readonly Dictionary<int, int> _picked = new();
+
     // ⚠ The saved careers' names, read once. The store reads every save to list them. The roster asks several times a
     // frame, and a read per ask held the blank log near 12 fps (F61). A save, a delete or a close drops them.
     private IReadOnlyList<string>? _careers;
@@ -40,6 +44,7 @@ public sealed class CareerFeature : IMenuFeature
 
     // The host's latest save, which a guest's copy returns to when its refit visit ends, and that visit's picks while open.
     private string? _hostSave;
+    private Func<string, byte[]?>? _hostPictures;
     private List<CareerRequest>? _visit;
 
     /// <summary>A feature over the career store <paramref name="store"/>. Starting planes take their
@@ -190,10 +195,11 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Opens a co-op host's career from its <paramref name="snapshot"/> on a guest, which keeps no career, so
     /// nothing saves it. False, opening nothing, for text that does not read. During the guest's refit visit
-    /// (<see cref="OpenRefit"/>) the copy holds still and takes the snapshot when the visit ends.</summary>
-    public bool Follow(string snapshot)
+    /// (<see cref="OpenRefit"/>) the copy holds still and takes the snapshot when the visit ends. The own decals it names come
+    /// from <paramref name="picture"/>.</summary>
+    public bool Follow(string snapshot, Func<string, byte[]?>? picture = null)
     {
-        if (CareerStore.Deserialize(snapshot) is not { } state)
+        if (CareerStore.Deserialize(snapshot, picture ?? (static _ => null)) is not { } state)
         {
             return false;
         }
@@ -205,7 +211,7 @@ public sealed class CareerFeature : IMenuFeature
             plane.Build.PaintJob = null;
         }
 
-        _hostSave = snapshot;
+        (_hostSave, _hostPictures) = (snapshot, picture);
         if (_visit == null)
         {
             (Current, Following, _followed) = (state, true, CareerCoop.Stamp(snapshot));
@@ -216,10 +222,10 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Opens a co-op host's sortie draft career as <see cref="Follow"/> does. A guest's refit visit ends first,
     /// unbooked, since the sortie flies the host's career as it stands.</summary>
-    public bool FollowSortie(string snapshot)
+    public bool FollowSortie(string snapshot, Func<string, byte[]?>? picture = null)
     {
         _visit = null;
-        return Follow(snapshot);
+        return Follow(snapshot, picture);
     }
 
     /// <summary>Opens a refit visit and gives the career as it stands, which SCRAP IT puts back. On a followed career whose
@@ -227,6 +233,7 @@ public sealed class CareerFeature : IMenuFeature
     public string? OpenRefit()
     {
         _visit = Following && Relay != null ? new() : null;
+        _picked.Clear();
         return Snapshot();
     }
 
@@ -278,6 +285,9 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Paints the gang's hull in paint job <paramref name="name"/>, as <see cref="Zeppelin.PickPaint"/> rules.</summary>
     public bool PickZeppelinPaint(string name) => Change(c => c.Zeppelin.PickPaint(name));
+
+    /// <summary>Puts a logo of the gang's choice on its hull, as <see cref="Zeppelin.PickLogo"/> rules. A co-op guest has no say in it.</summary>
+    public bool PickZeppelinLogo(int? decal, byte[]? picture = null) => Change(c => c.Zeppelin.PickLogo(decal, picture));
 
     /// <summary>Strings strafe wires around the gang's hull at the moored shipyard, as <see cref="Zeppelin.BuyWires"/> rules.</summary>
     public bool BuyZeppelinWires() => Change(c => c.Zeppelin.BuyWires());
@@ -460,14 +470,27 @@ public sealed class CareerFeature : IMenuFeature
     public bool Repaint(int plane, Func<CustomPlaneDef, bool> paint) => Fit(c =>
     {
         ArgumentNullException.ThrowIfNull(paint);
-        if (!HasPlane(c, plane) || !paint(c.Planes[plane].Build))
+        if (!HasPlane(c, plane))
         {
             return false;
         }
 
+        var build = c.Planes[plane].Build;
+        var (paper, worn) = (HangarFeature.PaintOf(build), Decals(build));
+        if (!paint(build))
+        {
+            return false;
+        }
+
+        // Another pattern loads three decals of its own, which is no pick of a decal.
+        if (_visit != null && HangarFeature.PaintOf(build) == paper)
+        {
+            _picked[plane] = _picked.GetValueOrDefault(plane) | Decals(build).Select((now, slot) => now == worn[slot] ? 0 : 1 << slot).Sum();
+        }
+
         c.Planes[plane].ShippedSkins = false;
         return true;
-    }, c => Request(nameof(Repaint), [plane, .. Wire(c.Planes[plane].Build)]));
+    }, c => Request(nameof(Repaint), [plane, .. Wire(c.Planes[plane].Build), _picked.GetValueOrDefault(plane)]));
 
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Fit(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane), _ => Request(nameof(PaintGang), plane));
@@ -576,6 +599,10 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>The open career as save text, for <see cref="Restore"/>; null with none open.</summary>
     public string? Snapshot() => Current == null ? null : CareerStore.Serialize(Current);
 
+    /// <summary>The open career as text that names each own decal as <paramref name="picture"/> does, its
+    /// <see cref="DecalPixels.KeyOf"/> by default, and holds none; null with none open. A host's guests follow it.</summary>
+    public string? KeyedSnapshot(Func<byte[], string?>? picture = null) => Current == null ? null : CareerStore.Serialize(Current, picture ?? DecalPixels.KeyOf);
+
     /// <summary>The open career as a sortie's restart puts it back (<see cref="Restore"/>), taken at launch. Null with none
     /// open or under options with no second chances, Ironman among them (phase 6 decision 21).</summary>
     public string? RestartSnapshot() => Current is { Options.SecondChances: true } ? Snapshot() : null;
@@ -615,11 +642,12 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Applies each co-op guest's request in <paramref name="requests"/> (<see cref="CareerCoop.WriteRequest"/>) as
     /// this career's own press of that action does, its refusals included. The door hands over only guests' with leave
     /// (<see cref="CoopHostFlow.GuestActs"/>). One stamped on a copy older than this career (<see cref="CareerCoop.Stamp"/>)
-    /// is refused: its indices may name other planes, recruits or captives. How many changed the career.</summary>
-    public int ApplyGuests(IEnumerable<string> requests)
+    /// is refused: its indices may name other planes, recruits or captives. The guests' copy was
+    /// written with <paramref name="picture"/>. Returns how many changed the career.</summary>
+    public int ApplyGuests(IEnumerable<string> requests, Func<byte[], string?>? picture = null)
     {
         ArgumentNullException.ThrowIfNull(requests);
-        return requests.Count(json => !Following && Snapshot() is { } now
+        return requests.Count(json => !Following && KeyedSnapshot(picture) is { } now
             && CareerCoop.ReadRequest(json) is { } request && request.Stamp == CareerCoop.Stamp(now) && Apply(request));
     }
 
@@ -631,6 +659,10 @@ public sealed class CareerFeature : IMenuFeature
     private static int[] Wire(GunStock guns) => new[] { guns.Calibre, guns.Damaged ? 1 : 0 };
 
     private static int[] Wire(EngineStock engine) => new[] { engine.Size, engine.Id, engine.Damaged ? 1 : 0 };
+
+    // What a build wears in each decal slot, the stock decal and the own one over it.
+    private static (int Stock, byte[]? Own)[] Decals(CustomPlaneDef build) =>
+        [(build.NoseDecal, build.CustomDecals[0]), (build.TailDecal, build.CustomDecals[1]), (build.WingDecal, build.CustomDecals[2])];
 
     // A build's paint: the pattern, the three colours, their shades and the nose, tail and wing decals.
     private static int[] Wire(CustomPlaneDef build) =>
@@ -657,6 +689,16 @@ public sealed class CareerFeature : IMenuFeature
         {
             build.SetPaintColour(slot, a[at + 1 + slot]);
             HangarFeature.SetShade(build, slot, a[at + 1 + slots + slot]);
+        }
+
+        // A guest may not have been sent a picture, so it stands until the guest picks a decal in its slot.
+        int picked = at + 1 + (3 * slots) is var last && last < a.Count ? a[last] : 0;
+        for (int slot = 0; slot < slots; slot++)
+        {
+            if ((picked & (1 << slot)) != 0)
+            {
+                build.CustomDecals[slot] = null;
+            }
         }
 
         (build.NoseDecal, build.TailDecal, build.WingDecal) = (a[at + 1 + (2 * slots)], a[at + 2 + (2 * slots)], a[at + 3 + (2 * slots)]);
@@ -816,7 +858,7 @@ public sealed class CareerFeature : IMenuFeature
         _visit = null;
         if (_hostSave != null)
         {
-            _ = Follow(_hostSave);
+            _ = Follow(_hostSave, _hostPictures);
         }
     }
 

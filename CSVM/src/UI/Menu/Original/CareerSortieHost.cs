@@ -38,8 +38,8 @@ internal sealed class CareerSortieHost
     // The flown sortie's debrief, null until a sortie lands on it.
     private CareerDebriefPage? _debrief;
 
-    // On a co-op host: the career packed for the draft word, at the save count it was packed on.
-    private (int Saves, string Packed)? _packed;
+    // On a co-op host: the career packed for the draft word, at the save count and the decals switch it was packed on.
+    private (int Saves, bool Decals, string Packed, IReadOnlyDictionary<string, byte[]> Pictures)? _packed;
 
     // On a guest: the host's draft word's text as last read, its saved career's as last followed, and how many picks this
     // guest has sent.
@@ -371,29 +371,35 @@ internal sealed class CareerSortieHost
             }
         }
 
-        if (DraftWord(door.Identity.PlayerName, seated) is { } word)
+        if (DraftWord(door.Identity.PlayerName, seated, door.HostFlow) is { } word)
         {
-            door.TellCareer(word, Net.CoopCareerKind.Draft);
+            door.TellCareer(word, Net.CoopCareerKind.Draft, _packed?.Pictures);
         }
     }
 
-    /// <summary>The open career packed for the wire (<see cref="CareerCoop.Pack"/>), null with none open. It packs again
-    /// only after a save, so the draft word and the saved word carry the same text.</summary>
-    internal string? Packed()
+    /// <summary>The open career packed for the wire (<see cref="CareerCoop.Pack"/>), null with none open. The own decals it
+    /// names by key come beside it where <paramref name="flow"/> lets guests have them. It packs again only after a save or a
+    /// turn of that switch, so the draft word and the saved word carry the same text.</summary>
+    internal (string Text, IReadOnlyDictionary<string, byte[]> Pictures)? Packed(CoopHostFlow? flow = null)
     {
-        if (_packed?.Saves != _career.Saves && _career.Snapshot() is { } snapshot)
+        bool decals = flow is { AllowDecals: true };
+        if ((_packed?.Saves, _packed?.Decals) != (_career.Saves, decals))
         {
-            _packed = (_career.Saves, CareerCoop.Pack(snapshot));
+            var pictures = new Dictionary<string, byte[]>();
+            if (_career.KeyedSnapshot(flow == null ? static _ => null : flow.DecalText(pictures)) is { } snapshot)
+            {
+                _packed = (_career.Saves, decals, CareerCoop.Pack(snapshot), pictures);
+            }
         }
 
-        return _packed?.Packed;
+        return _packed is { } now ? (now.Packed, now.Pictures) : null;
     }
 
-    /// <summary>The open sortie as a draft word's text, sent by <paramref name="host"/> with <paramref name="guests"/> seated;
-    /// null off a sortie.</summary>
-    internal string? DraftWord(string host, IReadOnlyList<CareerDraftGuest> guests) =>
-        _sortie != null && Packed() is { } packed
-            ? CareerCoop.WriteDraft(new CareerDraftWord(packed, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
+    /// <summary>The open sortie as a draft word's text, sent by <paramref name="host"/> with <paramref name="guests"/> seated and
+    /// <paramref name="flow"/>'s rule for own decals; null off a sortie.</summary>
+    internal string? DraftWord(string host, IReadOnlyList<CareerDraftGuest> guests, CoopHostFlow? flow = null) =>
+        _sortie != null && Packed(flow) is { } packed
+            ? CareerCoop.WriteDraft(new CareerDraftWord(packed.Text, _sortie.Picks.ToList(), host, guests, _sortie.Story?.Mission.Seq))
             : null;
 
     /// <summary>On a co-op guest: the chart and orders of the host's sortie <paramref name="word"/> launches, as the host's
@@ -419,7 +425,7 @@ internal sealed class CareerSortieHost
             if (door.CoopCareerSaved is { } saved && (saved != _saved || !_career.Following))
             {
                 _saved = saved;
-                _ = CareerCoop.Unpack(saved) is { } unpacked && _career.Follow(unpacked);
+                _ = CareerCoop.Unpack(saved) is { } unpacked && _career.Follow(unpacked, door.CareerPicture);
             }
 
             return false;
@@ -442,7 +448,7 @@ internal sealed class CareerSortieHost
             return HostDraft != null;
         }
 
-        if (HostDraft?.Career != word.Career && !(CareerCoop.Unpack(word.Career) is { } text && _career.FollowSortie(text)))
+        if (HostDraft?.Career != word.Career && !(CareerCoop.Unpack(word.Career) is { } text && _career.FollowSortie(text, door.CareerPicture)))
         {
             return HostDraft != null;
         }
@@ -490,7 +496,7 @@ internal sealed class CareerSortieHost
         {
             (_ordersHeard, _ordersAwaited) = (json, null);
             if (CareerCoop.ReadDraft(json) is not { Legends: null } read
-                || (read.Career != _ordersCareerText && !(CareerCoop.Unpack(read.Career) is { } text && orders.Follow(text))))
+                || (read.Career != _ordersCareerText && !(CareerCoop.Unpack(read.Career) is { } text && orders.Follow(text, door.CareerPicture))))
             {
                 return;
             }

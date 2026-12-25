@@ -405,6 +405,22 @@ public sealed class HangarFeature : IMenuFeature
         return true;
     }
 
+    /// <summary>Puts a player's own picture (<see cref="Mech3.DecalPixels"/>) on a decal slot of <paramref name="plane"/>, over
+    /// its index.</summary>
+    public static bool SetCustomDecal(CustomPlaneDef plane, int slot, byte[] pixels)
+    {
+        ArgumentNullException.ThrowIfNull(plane);
+        ArgumentNullException.ThrowIfNull(pixels);
+        pixels = Mech3.DecalPixels.Shared(pixels);
+        if (slot is < 0 or >= HangarPaintTables.Slots || ReferenceEquals(plane.CustomDecals[slot], pixels))
+        {
+            return false;
+        }
+
+        plane.CustomDecals[slot] = pixels;
+        return true;
+    }
+
     /// <summary><see cref="Decal(int)"/> of <paramref name="plane"/>.</summary>
     public static int Decal(CustomPlaneDef plane, int slot)
     {
@@ -485,7 +501,7 @@ public sealed class HangarFeature : IMenuFeature
     public void StartFromSaved(CustomPlaneDef saved)
     {
         ArgumentNullException.ThrowIfNull(saved);
-        Scratch = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(saved)) ?? new CustomPlaneDef();
+        Scratch = CustomPlaneStore.Copy(saved);
         _editing = saved;
         AirframeChosen = true;
         ClearDefaultsAsk();
@@ -716,20 +732,6 @@ public sealed class HangarFeature : IMenuFeature
     /// <summary>Sets a decal slot (0 nose, 1 tail, 2 wing) to a texture of the 00-49 set.</summary>
     public bool SetDecal(int slot, int decal) => SetDecal(Scratch, slot, decal);
 
-    /// <summary>Puts a player's own picture (<see cref="Mech3.DecalPixels"/>) on a decal slot, over
-    /// its index.</summary>
-    public bool SetCustomDecal(int slot, byte[] pixels)
-    {
-        ArgumentNullException.ThrowIfNull(pixels);
-        if (slot is < 0 or >= HangarPaintTables.Slots || ReferenceEquals(Scratch.CustomDecals[slot], pixels))
-        {
-            return false;
-        }
-
-        Scratch.CustomDecals[slot] = pixels;
-        return true;
-    }
-
     /// <summary>The player's own picture a decal slot wears, or null.</summary>
     public byte[]? CustomDecal(int slot) => slot is >= 0 and < HangarPaintTables.Slots ? Scratch.CustomDecals[slot] : null;
 
@@ -850,7 +852,7 @@ public sealed class HangarFeature : IMenuFeature
         }
 
         Message = string.Empty;
-        var renamed = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(saved))!;
+        var renamed = CustomPlaneStore.Copy(saved);
         renamed.Name = name.Trim();
         if (renamed.Name == saved.Name)
         {

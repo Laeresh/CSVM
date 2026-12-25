@@ -69,9 +69,10 @@ public sealed class CustomPlaneStore
         new(Path.Combine(Utils.UserData.Root, "Planes"));
 
     /// <summary>The canonical JSON text for <paramref name="def"/>. Field order and formatting
-    /// are fixed so that load then save reproduces a file byte for byte; the def is clamped
-    /// first, so a file on disk is always in range.</summary>
-    public static string Serialize(CustomPlaneDef def)
+    /// are fixed so that load then save reproduces a file byte for byte. The def is clamped
+    /// first, so a file on disk is always in range. An own decal is written whole, or as the text
+    /// <paramref name="picture"/> gives it, null for none.</summary>
+    public static string Serialize(CustomPlaneDef def, Func<byte[], string?>? picture = null)
     {
         def.Clamp();
         using var stream = new MemoryStream();
@@ -136,13 +137,13 @@ public sealed class CustomPlaneStore
                 w.WriteStartArray("customDecals");
                 foreach (var pixels in def.CustomDecals)
                 {
-                    if (pixels != null)
+                    if (pixels != null && picture == null)
                     {
                         w.WriteBase64StringValue(Mech3.DecalPixels.Deflate(pixels));
                     }
                     else
                     {
-                        w.WriteNullValue();
+                        w.WriteStringValue(pixels == null ? null : picture!(pixels));
                     }
                 }
 
@@ -177,8 +178,9 @@ public sealed class CustomPlaneStore
 
     /// <summary>The def a JSON text describes, clamped into range, or null when the text is not
     /// valid JSON, not an object, or not <see cref="Version"/>. A field the file omits keeps the
-    /// model's default rather than failing the whole plane.</summary>
-    public static CustomPlaneDef? Deserialize(string json)
+    /// model's default rather than failing the whole plane. An own decal reads
+    /// from its own text, or through <paramref name="picture"/>.</summary>
+    public static CustomPlaneDef? Deserialize(string json, Func<string, byte[]?>? picture = null)
     {
         try
         {
@@ -257,7 +259,7 @@ public sealed class CustomPlaneStore
                     ReadInts(paint, "colours", def.PaintColours);
                     ReadInts(paint, "shades", def.PaintShades);
                     ReadDecals(def, paint);
-                    ReadCustomDecals(def, paint);
+                    ReadCustomDecals(def, paint, picture ?? Mech3.DecalPixels.FromText);
                     def.PaintJob = paint.TryGetProperty("job", out var job) && job.ValueKind == JsonValueKind.String ? job.GetString() : null;
                 }
             }
@@ -276,6 +278,14 @@ public sealed class CustomPlaneStore
         {
             return null;
         }
+    }
+
+    /// <summary>A copy of <paramref name="def"/> sharing its own decals, which no code writes into.</summary>
+    public static CustomPlaneDef Copy(CustomPlaneDef def)
+    {
+        var copy = Deserialize(Serialize(def, static _ => null))!;
+        def.CustomDecals.CopyTo(copy.CustomDecals, 0);
+        return copy;
     }
 
     /// <summary>Every loadable plane in the directory, sorted by name, no two under one name. A missing
@@ -400,7 +410,7 @@ public sealed class CustomPlaneStore
     }
 
     // A slot whose text is not a deflated decal keeps its index, as a slot never given a picture does.
-    private static void ReadCustomDecals(CustomPlaneDef def, JsonElement paint)
+    private static void ReadCustomDecals(CustomPlaneDef def, JsonElement paint, Func<string, byte[]?> picture)
     {
         if (!paint.TryGetProperty("customDecals", out var arr) || arr.ValueKind != JsonValueKind.Array)
         {
@@ -415,8 +425,7 @@ public sealed class CustomPlaneStore
                 break;
             }
 
-            def.CustomDecals[slot++] = value.ValueKind == JsonValueKind.String && value.TryGetBytesFromBase64(out var deflated)
-                && Mech3.DecalPixels.TryInflate(deflated, out var pixels) ? pixels : null;
+            def.CustomDecals[slot++] = value.ValueKind == JsonValueKind.String ? picture(value.GetString()!) : null;
         }
     }
 

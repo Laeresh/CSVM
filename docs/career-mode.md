@@ -353,8 +353,8 @@ of any script, blanks, and `-`, `'`, `.` and `&`. `ShipNames.Clean` strips the r
 module levels (`zeppelin.class`); a save without one, or naming a class the game no longer ships,
 reads as Echo. The class scales three module rows against Echo, rounded half away from zero:
 the hangar deck by its plane reserve, the cargo hold by its lift, and the engines' travel days by
-Echo's speed over its own. Echo keeps the table above at every level. The Zeppelin tab's last row
-names the hull; picking it lists what the port's shipyard sells that week on the right page: three
+Echo's speed over its own. Echo keeps the table above at every level. The row under the Zeppelin tab's
+table names the hull; picking it lists what the port's shipyard sells that week on the right page: three
 classes (`CareerTunes.ShipyardClasses`), drawn from the port's seed and the week among those with a
 plane reserve and never the gang's own. They are priced by size class
 (`CareerTunes.ZeppelinClassPrices`), and buying one replaces the hull. A port without a shipyard
@@ -364,7 +364,7 @@ which a shipyard strings around the hull at once and which stay through a change
 keeps them as `zeppelin.wires`, written only once bought; a save without it has none. A menu sortie
 carries them to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinWires`); the hull
 stands with them where its model holds wire nodes ([zeppelin-classes.md](formats/zeppelin-classes.md#strafe-wires)).
-The row beside it names the hull's livery; picking it lists the Fortune Hunters' and every faction's
+The row under it names the hull's livery; picking it lists the Fortune Hunters' and every faction's
 of `career_factions.json` on the right page, and a press paints the hull in it, free and at any
 port. A livery brings its faction's kind of pattern mask, its colours and its logo. The save keeps
 it as the faction's id (`zeppelin.livery`, `gang` for the Fortune Hunters); a save without one, or
@@ -374,6 +374,15 @@ steps to the next; the save keeps the pick as `zeppelin.paint`, a new livery cle
 carries it to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinPaint`). Without a
 pick the hull wears its owner's paint job, else its kind's first
 ([zeppelin-classes.md](formats/zeppelin-classes.md#shape), "Which paint job a hull wears").
+
+**The hull's logo** is a choice of its own, free and at any port. The Logo row at the hull row's end
+shows the worn one; picking it lists the livery's own, the fifty stock decals and the pictures of
+`Mods/Decals` on the right page. A stock decal or a picture is the gang's own mark, so it stays
+through a change of class and of livery, and the livery's own is worn again only when it is picked.
+The save keeps a stock decal as `zeppelin.logo` and a picture as `zeppelin.logoPicture`; a save with
+neither wears the livery's. A picture's 256 texels span 16 m on the smallest class's flank and 36 m on
+the largest's (6 and 14 cm each): lettering a tenth of the picture high reads from 30 m on both, with
+soft edges on the largest, and from 300 m the logo's shapes and figures read.
 
 | Class | Size | Price | Hangar deck | Cargo hold | Trip days |
 |---|---|---|---|---|---|
@@ -463,6 +472,17 @@ the air; each plane keeps its own decals, and a plane whose airframe cannot wear
 the colours alone. No gang livery is stored: a bought plane arrives in stock paint and a salvaged
 one in its enemy's paint, until the gang paints it. Rival gangs wear paint of their own, so a third
 party in a sortie is told apart at a glance.
+
+**The player's own decals.** The paint sheet's nose, tail and wing boxes list the fifty stock decals
+and then the pictures of `Mods/Decals`, as the hangar of Instant Action does. The save holds each
+picture itself, once however many planes and hulls wear it: `pictures` at its root maps the SHA-256
+of a picture's deflated pixels to those bytes, and a plane's `customDecals` and the hull's
+`logoPicture` name the key. A file removed from the folder therefore changes nothing. A save is
+untrusted: a text's length is checked before it is decoded, a picture must inflate to exactly
+256x256 RGBA8, and at most 256 different ones are read. One that fails leaves the stock decal, never a
+refused career. The save's version is unchanged, so a build that does not know the pictures opens the
+career with stock decals and the livery's logo. Its next save drops the pictures, and the
+`.json.bak` keeps the file before it.
 
 ## The crew
 
@@ -1242,6 +1262,15 @@ past the flight check's four planes takes the next formation slot out along the 
 authored wingmen and three guests fly seven planes. A duel scenario seats its guests right after
 the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
 replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
+
+The planes' and the hull's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
+switch on its CO-OP page while the network is open. It starts off, as Allow Custom Decals does in the
+Multiplayer Lobby, and ends when the host closes the network. The host sends each picture once to each
+guest, ahead of the saved career, draft or launch that first names it, so a guest that joins later has
+them before the logbook opens. Off, or where a guest has Hide Others' Decals on, that guest sees the
+stock decal under each picture and the livery's logo. A guest's refit offers the stock decals alone, so no picture goes
+from a guest to the host's career, and a picture the guest's machine does not show stays on the host's
+plane unless the guest picks another decal there.
 
 The host's launch spec is the sortie's whole input, so the host sends it to every guest before the
 flight opens, and each guest generates the same mission, ground placement, hulls and AI spawn order

@@ -1893,7 +1893,7 @@ public sealed class OriginalPresentation : IMenuPresentation
     private bool PoseCareerGuestLog(OriginalLogbookScreen book, string tab)
     {
         // The hangar pose's career is the host's, packed and sent to a guest door as its last save.
-        if (!book.Pose(CareerPoseAid.Aid + ":hangar") || book.Sortie.Packed() is not { } saved)
+        if (!book.Pose(CareerPoseAid.Aid + ":hangar") || book.Sortie.Packed()?.Text is not { } saved)
         {
             return false;
         }
@@ -1918,7 +1918,7 @@ public sealed class OriginalPresentation : IMenuPresentation
     {
         // The debrief pose's word, told once its chart's marks are placed, and the career saved after it, the word's second
         // plane marked as this guest's. The pose's draft stays the guest's briefed chart.
-        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.Told() is not { } word || book.Sortie.Packed() is not { } saved)
+        if (!book.Pose(CareerPoseAid.Aid + ":debrief") || book.Sortie.Told() is not { } word || book.Sortie.Packed()?.Text is not { } saved)
         {
             return false;
         }

@@ -1673,20 +1673,18 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         // The player's own pictures follow the fifty stock decals, one tile each.
         if (OriginalWidgets.Indexed(key, "PT_D_DECALS") is { } decalSlot && decalSlot < HangarPaintTables.Slots)
         {
-            const int stock = HangarPaintTables.DecalCount;
             var own = UI.Hangar.DecalFolder.Current;
-            var decals = new string[stock + own.Pictures.Count];
+            var decals = new string[own.Count];
             for (int i = 0; i < decals.Length; i++)
             {
-                string name = i < stock ? tables.DecalName(i) : own.Pictures[i - stock].Name;
+                string name = own.At(i)?.Name ?? tables.DecalName(i);
                 decals[i] = name.Length == 0 ? i.ToString("00", CultureInfo.InvariantCulture) : name;
             }
 
-            int worn = own.IndexOf(hangar.CustomDecal(decalSlot));
+            int worn = own.ItemOf(hangar.Decal(decalSlot), hangar.CustomDecal(decalSlot));
             return new HangarList(
-                decals, worn >= 0 ? stock + worn : hangar.Decal(decalSlot),
-                i => _ = i < stock ? hangar.SetDecal(decalSlot, i) : hangar.SetCustomDecal(decalSlot, own.Pictures[i - stock].Pixels),
-                Tile: i => i < stock ? i : null, Picture: i => i >= stock && i - stock < own.Pictures.Count ? own.Pictures[i - stock].Shown : null,
+                decals, worn >= 0 ? worn : hangar.Decal(decalSlot), i => CareerDecalGrid.Pick(hangar.Scratch, decalSlot, i),
+                Tile: i => i < HangarPaintTables.DecalCount ? i : null, Picture: i => own.At(i)?.Shown,
                 Columns: HangarPaintTables.DecalGridColumns);
         }
 

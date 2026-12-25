@@ -57,9 +57,13 @@ public sealed class CareerStore
     /// <summary>The production store, <c>Careers/</c> in <see cref="UserData.Root"/>.</summary>
     public static CareerStore UserCareers() => new(Path.Combine(UserData.Root, "Careers"));
 
-    /// <summary>The canonical JSON text for <paramref name="state"/>.</summary>
-    public static string Serialize(CareerState state)
+    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal stands once, under its key, in the
+    /// <c>pictures</c> its wearers name. With <paramref name="picture"/> none stands in the text, and each wearer holds
+    /// what that gives, null for the stock decal.</summary>
+    public static string Serialize(CareerState state, Func<byte[], string?>? picture = null)
     {
+        var pictures = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        var text = picture ?? DecalPixels.Keyed(pictures);
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, WriterOptions))
         {
@@ -87,7 +91,7 @@ public sealed class CareerStore
             w.WriteStartArray("planes");
             foreach (var plane in state.Planes)
             {
-                WritePlane(w, plane);
+                WritePlane(w, plane, text);
             }
 
             w.WriteEndArray();
@@ -183,7 +187,7 @@ public sealed class CareerStore
             }
 
             w.WriteEndObject();
-            WriteZeppelin(w, state.Zeppelin);
+            WriteZeppelin(w, state.Zeppelin, text);
             w.WriteString("port", state.Voyage.Moored.Id);
             if (state.Jobs.PendingDefence is { } defence)
             {
@@ -369,7 +373,7 @@ public sealed class CareerStore
                 w.WriteStartArray("foundPlanes");
                 foreach (var plane in state.Spoils.FoundPlanes)
                 {
-                    WritePlane(w, plane);
+                    WritePlane(w, plane, text);
                 }
 
                 w.WriteEndArray();
@@ -423,6 +427,19 @@ public sealed class CareerStore
 
             WriteRivals(w, state.Rivals);
             WriteLegends(w, state.Legends);
+
+            // Optional, written only when a plane or the hull wears an own decal: each one deflated, by its key.
+            if (pictures.Count > 0)
+            {
+                w.WriteStartObject("pictures");
+                foreach (var (key, pixels) in pictures)
+                {
+                    w.WriteBase64String(key, DecalPixels.Deflate(pixels));
+                }
+
+                w.WriteEndObject();
+            }
+
             w.WriteEndObject();
         }
 
@@ -430,8 +447,10 @@ public sealed class CareerStore
     }
 
     /// <summary>The career a JSON text describes, or null when the text is not a known version's
-    /// shape. Any malformed part fails the whole career: a half-read ledger is worse than none.</summary>
-    public static CareerState? Deserialize(string json)
+    /// shape. Any malformed part fails the whole career: a half-read ledger is worse than none. An own decal that does not
+    /// read is the exception, whose wearer keeps its stock one. Given <paramref name="picture"/>, each decal's key is looked
+    /// up there and the text's own pictures are read past.</summary>
+    public static CareerState? Deserialize(string json, Func<string, byte[]?>? picture = null)
     {
         try
         {
@@ -448,7 +467,8 @@ public sealed class CareerStore
                 ledgerJson.GetProperty("cash").GetInt32(),
                 ledgerJson.GetProperty("debt").GetInt32(),
                 ledgerJson.GetProperty("entries").EnumerateArray().Select(ReadEntry).ToList());
-            var planes = root.GetProperty("planes").EnumerateArray().Select(ReadPlane).ToList();
+            picture ??= PicturesOf(root);
+            var planes = root.GetProperty("planes").EnumerateArray().Select(p => ReadPlane(p, picture)).ToList();
             if (planes.Any(p => p == null))
             {
                 return null;
@@ -512,7 +532,7 @@ public sealed class CareerStore
             // The zeppelin is optional, read before the queue its gas cells' job joins: a file without it is all level 1.
             if (root.TryGetProperty("zeppelin", out var zeppelin))
             {
-                ReadZeppelin(zeppelin, state.Zeppelin);
+                ReadZeppelin(zeppelin, state.Zeppelin, picture);
             }
 
             // The mechanic's queue is optional: a file without it has none.
@@ -655,7 +675,7 @@ public sealed class CareerStore
             }
 
             // The crates, found planes and captured zeppelins are optional: a file without them has none.
-            var found = root.TryGetProperty("foundPlanes", out var f) ? f.EnumerateArray().Select(ReadPlane).ToList() : new();
+            var found = root.TryGetProperty("foundPlanes", out var f) ? f.EnumerateArray().Select(p => ReadPlane(p, picture)).ToList() : new();
             if (found.Any(p => p == null))
             {
                 return null;
@@ -801,11 +821,30 @@ public sealed class CareerStore
         e.GetProperty("debt").GetInt32(),
         e.GetProperty("note").GetString() ?? string.Empty);
 
-    private static void WritePlane(Utf8JsonWriter w, PlaneInstance plane)
+    // Reads the own decals a save's planes and hull name, each decoded once. ⚠ The save may be another machine's, so the count
+    // is capped here, and DecalPixels.FromText checks a text's length before it decodes any.
+    private static Func<string, byte[]?> PicturesOf(JsonElement root)
+    {
+        var saved = root.TryGetProperty("pictures", out var table) && table.ValueKind == JsonValueKind.Object ? table : (JsonElement?)null;
+        var read = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
+        return key =>
+        {
+            if (read.TryGetValue(key, out var pixels) || read.Count >= DecalPixels.MaxOfCareer)
+            {
+                return pixels;
+            }
+
+            pixels = saved is { } held && held.TryGetProperty(key, out var whole) && whole.ValueKind == JsonValueKind.String ? DecalPixels.FromText(whole.GetString()) : null;
+            read.Add(key, pixels);
+            return pixels;
+        };
+    }
+
+    private static void WritePlane(Utf8JsonWriter w, PlaneInstance plane, Func<byte[], string?> picture)
     {
         w.WriteStartObject();
         w.WritePropertyName("build");
-        w.WriteRawValue(CustomPlaneStore.Serialize(plane.Build));
+        w.WriteRawValue(CustomPlaneStore.Serialize(plane.Build, picture));
         w.WriteStartArray("zoneDamage");
         foreach (var zone in Enum.GetValues<ArmourZone>())
         {
@@ -848,9 +887,9 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
-    private static PlaneInstance? ReadPlane(JsonElement p)
+    private static PlaneInstance? ReadPlane(JsonElement p, Func<string, byte[]?> picture)
     {
-        if (CustomPlaneStore.Deserialize(p.GetProperty("build").GetRawText()) is not { } build)
+        if (CustomPlaneStore.Deserialize(p.GetProperty("build").GetRawText(), picture) is not { } build)
         {
             return null;
         }
@@ -1401,8 +1440,8 @@ public sealed class CareerStore
             s.TryGetProperty("ammo", out var ammo) ? Enum.Parse<AmmoKind>(ammo.GetString() ?? string.Empty) : AmmoKind.Slug);
     }
 
-    // The ship's name, class, livery and paint job, and each module's level by name. Then the shipyard's work and the wrecked cells, each written only when set.
-    private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin)
+    // The ship's name, class, livery, paint job and logo, and each module's level by name. Then the shipyard's work and the wrecked cells, each written only when set.
+    private static void WriteZeppelin(Utf8JsonWriter w, Zeppelin zeppelin, Func<byte[], string?> picture)
     {
         w.WriteStartObject("zeppelin");
         w.WriteString("name", zeppelin.Name);
@@ -1411,6 +1450,16 @@ public sealed class CareerStore
         if (zeppelin.Paint is { } paint)
         {
             w.WriteString("paint", paint);
+        }
+
+        if (zeppelin.LogoDecal is { } logo)
+        {
+            w.WriteNumber("logo", logo);
+        }
+
+        if (zeppelin.LogoPicture is { } pixels && picture(pixels) is { } key)
+        {
+            w.WriteString("logoPicture", key);
         }
 
         if (zeppelin.Wires)
@@ -1452,7 +1501,7 @@ public sealed class CareerStore
 
     // A module the levels omit stays at level 1. A class the file omits or no shipped class file names reads as the start's,
     // as a held event the table lacks reads as none.
-    private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin)
+    private static void ReadZeppelin(JsonElement z, Zeppelin zeppelin, Func<string, byte[]?> picture)
     {
         _ = zeppelin.Rename(ShipName(z));
         if (z.TryGetProperty("class", out var cls) && cls.GetString() is { } name && ZeppelinCatalogue.Shipped.Classes.ContainsKey(name))
@@ -1471,6 +1520,11 @@ public sealed class CareerStore
         {
             _ = zeppelin.PickPaint(job);
         }
+
+        // A logo the file omits, or one that does not read, is the livery's own.
+        _ = zeppelin.PickLogo(
+            z.TryGetProperty("logo", out var logo) && logo.ValueKind == JsonValueKind.Number && logo.TryGetInt32(out int decal) ? decal : null,
+            z.TryGetProperty("logoPicture", out var own) && own.ValueKind == JsonValueKind.String ? picture(own.GetString()!) : null);
 
         // Wires the file omits are not fitted.
         zeppelin.Wires = z.TryGetProperty("wires", out var wires) && wires.ValueKind == JsonValueKind.True;

@@ -440,7 +440,8 @@ class, 1 or 2 for a corporation's other classes, 2 or 3 for a pirate gang. The p
 names, else the first that lists the owner among its `owners`, else one drawn from the owner's id and the hull's node
 name, so every co-op peer and every load of a save paints a hull alike. The gang's own hull wears the job its save names
 (`paint`, picked on the zeppelin page by pressing the worn livery's row again), else its owner's, else its kind's first,
-and the sortie carries the name to a co-op guest. A job whose mask is missing falls back to the kind's first with one
+and the sortie carries the name to a co-op guest. The logo is the livery's, or the stock decal or picture the gang chose for its own hull
+(`Zeppelin.LogoOf`), which `CargoHull.Build` takes as its `logo` whatever the job. A job whose mask is missing falls back to the kind's first with one
 warning, and the build logs the job it wears on its `painted as` line.
 
 | Class | Kind | Paint jobs after the first | Picture | Always worn by |

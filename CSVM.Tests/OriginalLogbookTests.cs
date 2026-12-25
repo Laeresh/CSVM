@@ -3266,10 +3266,15 @@ public class OriginalLogbookTests
 
             Assert.Contains("Player 2: Gull", Lines(shell));
             Assert.Equal("GULL ACTS: OFF", Row(shell, CareerCoopPage.GuestKey(0)).Label);
+            Assert.Equal("CUSTOM DECALS: OFF", Row(shell, CareerCoopPage.DecalsKey).Label);
+            Press(shell, CareerCoopPage.DecalsKey);
+            Assert.True(host.HostFlow.AllowDecals);
+            Assert.Equal("CUSTOM DECALS: ON", Row(shell, CareerCoopPage.DecalsKey).Label);
             Press(shell, CareerCoopPage.NetworkKey);
             Assert.False(host.IsCoopHost);
             Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerCoopPage.NetworkKey).Label);
-            Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCoopPage.GuestsKey, StringComparison.Ordinal));
+            Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCoopPage.GuestsKey, StringComparison.Ordinal) || r.Key == CareerCoopPage.DecalsKey);
+            Assert.False(host.HostFlow.AllowDecals);
 
             shell.StepSeat(0, new MenuCommands { Back = true });
             Assert.Equal((OriginalScreen.CareerBridge, CareerChartPage.CoopKey), (shell.Screen, shell.FocusedKey));
@@ -5190,7 +5195,7 @@ public class OriginalLogbookTests
         var shade = tables.Resolve(build.PaintColours[0], build.PaintShades[0]);
         var box = Row(shell, CareerRefitPage.PaintKey(4));
         Assert.Contains(board.Overlays.SelectMany(o => o.Fills), f => Math.Abs(f.X - box.X - 2f) < 0.01f && !f.Border && (f.R, f.G, f.B) == (shade.R, shade.G, shade.B));
-        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerRefitPage.DecalArt && p.Frame == 12);
+        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerDecalGrid.DecalArt && p.Frame == 12);
 
         // A colour's list holds every swatch in its default shade, as the tab's 27-row list.
         Press(shell, CareerRefitPage.PaintKey(1));
@@ -5208,7 +5213,7 @@ public class OriginalLogbookTests
         Assert.Equal(CareerRefitPage.ItemKey(12), shell.FocusedKey);
         var sheet = CareerClipboard<CareerRefitPage.RefitSheet>.Sheet;
         Assert.All(tiles, t => Assert.True(t.Y >= sheet.Y && t.Y + t.Height <= sheet.Y + sheet.Height && t.X + t.Width <= sheet.X + sheet.Width, t.Key));
-        var frames = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name == CareerRefitPage.DecalArt).Select(p => p.Frame).ToHashSet();
+        var frames = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name == CareerDecalGrid.DecalArt).Select(p => p.Frame).ToHashSet();
         Assert.True(Enumerable.Range(0, HangarPaintTables.DecalCount).All(frames.Contains));
     }
 

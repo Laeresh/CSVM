@@ -409,7 +409,7 @@ public sealed class Workshop
         }
 
         var plane = Planes[index];
-        var before = new PlaneInstance(CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!) { DamagedParts = plane.DamagedParts };
+        var before = new PlaneInstance(CustomPlaneStore.Copy(plane.Build)) { DamagedParts = plane.DamagedParts };
         for (int slot = 0; slot < CustomPlaneDef.GunSlots; slot++)
         {
             if (!plane.Build.Guns[slot].IsEmpty)
@@ -662,7 +662,7 @@ public sealed class Workshop
     // Otherwise it is paid and made. Career planes are stock airframes, so no mod is priced.
     private bool Refit(PlaneInstance plane, Action<CustomPlaneDef> change, int cost)
     {
-        var after = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(plane.Build))!;
+        var after = CustomPlaneStore.Copy(plane.Build);
         change(after);
         FitRefusal = Overweight(after, HangarEconomy.Price(plane.Build, null).Total.Weight)
             ? Lines.Text("career_refit.the_plane_would_be")

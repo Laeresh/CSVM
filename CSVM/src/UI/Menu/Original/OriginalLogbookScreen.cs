@@ -522,9 +522,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // The zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
-        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting. Hull picks the hull's row instead, livery the livery's.
-        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away", hull = aid == CareerPoseAid.Aid + ":zeppelin-hull", livery = aid == CareerPoseAid.Aid + ":zeppelin-livery";
-        if ((away || hull || livery || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
+        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting. Hull picks the hull's row instead, livery the livery's. Logo
+        // picks the logo's, and the last picture of the decals folder where it has any.
+        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away", hull = aid == CareerPoseAid.Aid + ":zeppelin-hull", livery = aid == CareerPoseAid.Aid + ":zeppelin-livery", logo = aid == CareerPoseAid.Aid + ":zeppelin-logo";
+        if ((away || hull || livery || logo || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
         {
             var state = _career.Current!;
             if (away)
@@ -535,8 +536,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             }
 
             OpenTab(6);
-            string cells = hull ? CareerZeppelinSpread.HullKey : livery ? CareerZeppelinSpread.LiveryKey : CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
+            string cells = hull ? CareerZeppelinSpread.HullKey : livery ? CareerZeppelinSpread.LiveryKey : logo ? CareerZeppelinSpread.LogoKey : CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
             _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            if (logo && UI.Hangar.DecalFolder.Current.Pictures.Count > 0)
+            {
+                cells = CareerZeppelinSpread.DecalPrefix + (UI.Hangar.DecalFolder.Current.Count - 1).ToString(CultureInfo.InvariantCulture);
+                _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            }
+
             _host.FocusKey(cells);
             return true;
         }
@@ -991,12 +998,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         // A guest's action changes the career as the host's own press would, and the save below carries it to every guest.
         // It waits while a refit lies on the table, whose scrap would put the career back without it.
-        int applied = Hangar.Refit == null ? _career.ApplyGuests(door.TakeCareerRequests()) : 0;
+        int applied = Hangar.Refit == null ? _career.ApplyGuests(door.TakeCareerRequests(), door.HostFlow.DecalText()) : 0;
 
         // Every guest browses the career as it was last saved (G68); a guest that joins later hears it on its first step.
-        if (_sortie.Packed() is { } saved)
+        if (_sortie.Packed(door.HostFlow) is { } saved)
         {
-            door.TellCareer(saved, CoopCareerKind.Saved);
+            door.TellCareer(saved.Text, CoopCareerKind.Saved, saved.Pictures);
         }
 
         // The debrief goes under the debrief board's round, which each guest's flow checks it against (G69).

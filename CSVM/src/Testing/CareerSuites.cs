@@ -1153,6 +1153,73 @@ internal static class CareerSuites
         FlyDefence(ctx, "stonewall");
     }
 
+    [Suite("career-decals",
+        "the player's own decal pictures in a career sortie: a save with one picture on the captain's nose and the wingman's wing and another on "
+        + "the gang's hull, read back from its text, flies the base defence. The captain's and the wingman's planes paint the picture off one "
+        + "texture, the captain's still wears it as a wreck, and the hull's logo panels show the hull's own over the livery's. With a --decals= folder "
+        + "named the smallest logo's class and the largest's wear its first picture and are photographed for the user from 30 and 300 m, the captain's plane with them")]
+    internal static void CareerDecals(TestContext ctx)
+    {
+        ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
+        var worn = UI.Hangar.DecalFolder.Current.Pictures is { Count: > 0 } named ? named[0].Pixels : null;
+        byte[] plane = worn ?? NetCustomPlaneSuites.OwnPicture(64), logo = worn ?? NetCustomPlaneSuites.OwnPicture(144);
+        foreach (string cls in worn == null ? new[] { "altsoba" } : new[] { "altsoba", "san_jacinto" })
+        {
+            FlyDefence(ctx, cls, state =>
+            {
+                state.Planes[0].Build.CustomDecals[0] = state.Planes[1].Build.CustomDecals[2] = plane;
+                state.Zeppelin.PickLogo(null, logo);
+            }, (c, session, career, captain) => OwnDecalsWorn(c, session, career, captain, plane, logo));
+        }
+    }
+
+    // The textures of a model's materials that hold `pixels`.
+    internal static List<Texture2D> OwnTextures(Node? model, byte[] pixels)
+    {
+        var picture = PictureOf(pixels);
+        return Textures(model?.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>() ?? Array.Empty<MeshInstance3D>())
+            .Where(t => t.GetImage() is { } image && Near(image, picture)).ToList();
+    }
+
+    // The pictures on the gang's hull's logo panels and how many panels show one.
+    internal static (List<Image> Pictures, int Panels) LogoShown(GameSession session, CareerDirector career)
+    {
+        var panels = session.WorldRuntime?.FindNodes(career.GangHull?.Node ?? string.Empty).FirstOrDefault() is Node3D hull ? LogoPanels(hull) : new List<MeshInstance3D>();
+        return (Textures(panels).Select(t => t.GetImage()).ToList(), panels.Count);
+    }
+
+    // Whether a texture's picture is `drawn`, sampled on a coarse grid and within what a four-bit alpha rounds away.
+    internal static bool Near(Image shown, Image? drawn)
+    {
+        if (shown.GetSize() != drawn?.GetSize())
+        {
+            return false;
+        }
+
+        if (shown.IsCompressed())
+        {
+            shown.Decompress();
+        }
+
+        return Enumerable.Range(0, 256).All(i =>
+        {
+            int x = (i % 16 * 16) + 8, y = (i / 16 * 16) + 8;
+            Color a = shown.GetPixel(x, y), b = drawn.GetPixel(x, y);
+            return MathF.Abs(a.A - b.A) < 0.07f && (b.A < 0.1f || (MathF.Abs(a.R - b.R) < 0.07f && MathF.Abs(a.G - b.G) < 0.07f && MathF.Abs(a.B - b.B) < 0.07f));
+        });
+    }
+
+    // Stock decal `index` as a hull's logo panel shows it, null where the install lacks it.
+    internal static Image? StockPicture(GameSession session, int index)
+    {
+        var picture = session.SessionTextures is { } decals && decals.FindByDecalIndex(index) is { } name ? decals.FindImage(name) : null;
+        picture?.FlipY();
+        picture?.Resize(Mech3.DecalPixels.Side, Mech3.DecalPixels.Side, Image.Interpolation.Cubic);
+        return picture;
+    }
+
+    internal static Image PictureOf(byte[] pixels) => Image.CreateFromData(Mech3.DecalPixels.Side, Mech3.DecalPixels.Side, false, Image.Format.Rgba8, pixels);
+
     [Suite("career-collectors",
         "the debt collectors' base defence flown the menu's way on C3 (phase 5 B15): a scratch gang with a missed instalment standing takes "
         + "the collectors at Kapuai as its contract. Their two raider waves fly a security company's planes in its livery, every raider "
@@ -3599,6 +3666,50 @@ internal static class CareerSuites
             $"the sortie ends on the hook by {flown:0.0} s with the captain still hung there (flown out {career.FlownOut}, ferried {handed?.Result.Ferried})");
     }
 
+    // The gang flies the pictures its save brought. The captain's and the wingman's planes share one texture, and the hull's own
+    // stands in place of its livery's.
+    private static void OwnDecalsWorn(TestContext ctx, GameSession session, CareerDirector career, FlightController captain, byte[] plane, byte[] logo)
+    {
+        var wingman = career.GangFlight.Gang.Skip(1).Select(g => g.Aircraft).FirstOrDefault();
+        var mine = OwnTextures(captain.PlaneModel, plane);
+        var theirs = OwnTextures(wingman?.PlaneModel, plane);
+        ctx.Check(mine.Count == 1 && theirs.Count == 1 && ReferenceEquals(mine[0], theirs[0]) && captain.Presentation.Scheme?.CustomDecals?[0] == wingman?.Presentation.Scheme?.CustomDecals?[2],
+            $"the captain's plane and the wingman's paint the one picture off one texture ({mine.Count} and {theirs.Count} texture(s))");
+
+        // The panel's mesh is mirrored top to bottom, so its picture stands flipped in it.
+        var expected = PictureOf(logo);
+        expected.FlipY();
+        var (pictures, panels) = LogoShown(session, career);
+        ctx.Check(panels > 0 && pictures.Count == 1 && Near(pictures[0], expected),
+            $"the {career.GangClass?.Name} shows the gang's own logo on {panels} panel(s) ({pictures.Count} picture(s))");
+        if (session.WorldRuntime?.FindNodes(career.GangHull?.Node ?? string.Empty).FirstOrDefault() is Node3D hull && LogoPanels(hull).MaxBy(p => p.GetAabb().GetLongestAxisSize()) is { } panel)
+        {
+            var box = panel.GlobalTransform * panel.GetAabb();
+            var at = box.GetCenter();
+            var side = hull.GlobalBasis.X.Normalized();
+            var off = side.Dot(at - hull.GlobalPosition) < 0f ? -side : side;
+            foreach (float range in new[] { 30f, 300f })
+            {
+                Shoot(ctx, session, System.IO.Path.Combine(ctx.ScratchDir, "career-decals", FormattableString.Invariant($"{career.GangClass!.Name}-{range:0}m.png")),
+                    Transform3D.Identity.Translated(at + (off * range)).LookingAt(at, Vector3.Up));
+            }
+        }
+
+        // The plane as flown, then as the wreck it falls as.
+        var nose = captain.NoseDirection;
+        Shoot(ctx, session, System.IO.Path.Combine(ctx.ScratchDir, "career-decals", career.GangClass?.Name + "-plane.png"),
+            Transform3D.Identity.Translated(captain.WorldPosition + (nose * 5f) + (nose.Cross(Vector3.Up).Normalized() * 8f) + (Vector3.Up * 1.5f)).LookingAt(captain.WorldPosition + (nose * 2f), Vector3.Up));
+        captain.DebugForceCrash(captain.PlayerIndex);
+        ctx.Check(OwnTextures(captain.PlaneModel, plane).Count == 1, $"the captain's plane shot down still wears its picture");
+    }
+
+    private static List<MeshInstance3D> LogoPanels(Node3D hull) => hull.FindChildren("logo*", nameof(Node3D), true, false).OfType<Node3D>().Where(n => n.IsVisibleInTree())
+        .SelectMany(n => n.FindChildren("*", nameof(MeshInstance3D), true, false).Append(n)).OfType<MeshInstance3D>().Distinct().ToList();
+
+    private static List<Texture2D> Textures(IEnumerable<MeshInstance3D> meshes) => meshes
+        .SelectMany(m => Enumerable.Range(0, m.Mesh?.GetSurfaceCount() ?? 0).Select(i => m.GetActiveMaterial(i))).OfType<ShaderMaterial>()
+        .Select(m => m.GetShaderParameter("albedo_tex").As<Texture2D>()).OfType<Texture2D>().Distinct().ToList();
+
     // A base defence from a save on a class with a broadside. The defended hull is the class's, with its broadside engaged
     // and its gas bags at the cells' hp. Moored checked the hull at the mooring; it is photographed there for the user.
     private static void DefendOnClass(TestContext ctx, GameSession session, CareerDirector career, CareerDefenceSpec defence)
@@ -4372,7 +4483,9 @@ internal static class CareerSuites
     // B15's flight: a scratch gang ambushed at Kapuai, with a gunner aboard and two modules raised,
     // flies the defence its flight check orders. No store: nothing here writes a career.
     // The base defence; a class flies it from a save on that class, else the spec names none and the Pandora defends.
-    private static void FlyDefence(TestContext ctx, string? zeppelinClass = null)
+    // A given `dress` changes the gang before its flight check, through a save's text and back. A given `look` takes the place of the defence's own checks.
+    private static void FlyDefence(TestContext ctx, string? zeppelinClass = null, Action<CareerState>? dress = null,
+        Action<TestContext, GameSession, CareerDirector, FlightController>? look = null)
     {
         var tunes = CareerTunes.Default;
         var stock = StockLoadouts.Load();
@@ -4387,6 +4500,12 @@ internal static class CareerSuites
             ctx.Check(false, $"the gang picks the {DefenceLivery} livery for its hull");
             return;
         }
+        if (dress != null)
+        {
+            dress(state);
+            state = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        }
+
         state.Jobs.PendingDefence = CareerPorts.Of("kapuai");
         if (state.Jobs.TakeDefence() is not { Job: JobType.Defence, Fee: 0 } defence)
         {
@@ -4415,6 +4534,12 @@ internal static class CareerSuites
             new[] { StockAirframes.Node(build.Airframe) }, new LoadoutChoice?[] { order.Seats[0].Fit() }, new CustomPlaneDef?[] { build });
         ctx.Check(sortie.ZeppelinClass == state.Zeppelin.Class && sortie.ZeppelinLivery == state.Zeppelin.Livery,
             $"the launch carries the save's class {sortie.ZeppelinClass} and livery {sortie.ZeppelinLivery}");
+        if (look != null)
+        {
+            FlySortie(ctx, PatrolSeed, look, FromMenu);
+            return;
+        }
+
         if (zeppelinClass != null)
         {
             FlySortie(ctx, PatrolSeed, (c, session, career, _) => DefendOnClass(c, session, career, sortie.Defence!.Value), FromMenu);
