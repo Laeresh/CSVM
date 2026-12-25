@@ -7,10 +7,10 @@ namespace CSVM.Flight.Ai;
 
 /// <summary>The non-player <see cref="FlightModel"/> driver: standing orders in, one
 /// <see cref="FlightInput"/> per sim step out. A <see cref="FlightController"/> with
-/// <see cref="FlightController.Pilot"/> set reads this instead of the keyboard/pad, so an AI
-/// aircraft flies the exact same flight model, collision sweep and damage path a player does.
-/// Orders are plain mutable fields by design: the mission script retargets an AI at runtime
-/// (<c>SET_AI_NET</c>, <c>ADD_OTHER_TARGET</c>, …), so nothing here is read once at spawn.
+/// <see cref="FlightController.Pilot"/> set reads this instead of the keyboard/pad. An AI aircraft
+/// therefore flies the exact same flight model, collision sweep and damage path a player does.
+/// Orders are plain mutable fields, never read once at spawn: the mission script retargets an AI
+/// at runtime (<c>SET_AI_NET</c>, <c>ADD_OTHER_TARGET</c>, …).
 /// The steering law is the original's own,
 /// <see cref="AiControlLaw"/> (docs/org/aiControlLaw.md); this class only drives it.</summary>
 public sealed class AiPilot
@@ -82,6 +82,13 @@ public sealed class AiPilot
     /// ⚠ A leader out of play is CSVM's own case (docs/org/aiPilot.md, "The escort law"): the host
     /// seats the pilot on that leader's net instead.</summary>
     public AiEscort? Escort;
+
+    /// <summary>The two ratings the voice reads, how often the pilot speaks and how likely it is to
+    /// bail out. The spawn resolves them with its flight ratings; null on a pilot nothing spawned.</summary>
+    public int? Talker;
+
+    /// <inheritdoc cref="Talker"/>
+    public int? Constitution;
 
     /// <summary>The nine-mode state machine, or null for the bare-orders pilot above.
     /// When set, each <see cref="Next"/> steps the machine and dispatches on its mode: patrol

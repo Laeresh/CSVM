@@ -160,8 +160,7 @@ public sealed class WorldSession
         mark = StartupProfile.Mark();
         var builder = new WorldBuilder(gamez, textures, collision: o.Collision,
             scrollOverrides: missionSetup?.ScrollByModel(gamez),
-            debugClutterFlag: o.DebugClutterFlag, hiddenAlpha: o.HiddenAlpha,
-            textureSubstitute: LaunchHookPaint(o, gamez, textures));
+            debugClutterFlag: o.DebugClutterFlag, hiddenAlpha: o.HiddenAlpha);
         // A mission-structure node authors an owner per mission of the chapter, so the build has
         // to know which mission it is standing in before it stamps any team.
         builder.MissionSlot = GameZ.MissionSlotOf(o.Mission);
@@ -429,7 +428,7 @@ public sealed class WorldSession
         s.StagedProps = stagedProps;
         if (o.NodeSubtree == null)
         {
-            BuildStagedProps(root, gamez, builder, animProgram, animRuntime, o.PlanesGamez, seated, stagedProps);
+            BuildStagedProps(root, gamez, textures, o, builder, animProgram, animRuntime, seated, stagedProps);
         }
 
         // ⚠ Every cutscene, not an intro alone: a mid-mission definition poses the flown aeroplane
@@ -738,8 +737,8 @@ public sealed class WorldSession
     // prop ships off and lands on placed content, CM19's launch-hook aeroplane
     // (docs/formats/mission-entities/enemy-generators.md). A seated root lands on the flown
     // aircraft's interior: `apassengers` on `pass_st` (docs/org/cameraViews.md, "The passenger seat").
-    private static void BuildStagedProps(Node3D root, GameZ gamez, WorldBuilder builder,
-        AnimProgram program, AnimRuntime runtime, GameZ? planesGamez, Dictionary<string, Node3D> seated,
+    private static void BuildStagedProps(Node3D root, GameZ gamez, TextureArchive textures, Options o,
+        WorldBuilder builder, AnimProgram program, AnimRuntime runtime, Dictionary<string, Node3D> seated,
         List<Node3D> props)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -762,9 +761,17 @@ public sealed class WorldSession
                     var host = gamez.FindByName(parent);
                     bool prop = gamez.IsStagedProp(node) && host != null && gamez.IsPlaced(host);
                     bool seat = !prop && host == null && gamez.IsLibraryRoot(node)
-                        && InCockpit(planesGamez, parent);
-                    if (!(prop || seat) || !seen.Add(child)
-                        || builder.Scene.BuildSubtree(node, collisionSkip: _ => true) is not { } built)
+                        && InCockpit(o.PlanesGamez, parent);
+                    if (!(prop || seat) || !seen.Add(child))
+                    {
+                        continue;
+                    }
+
+                    // An aeroplane's skins name a decal placeholder. It takes the light a flown aircraft takes, so
+                    // nothing changes in the frame one replaces it; every other child is lit as scenery.
+                    var scene = prop && PlanePainter.PrefixFor(gamez, node) != null
+                        ? builder.Scene.StagedAeroplanes ??= AeroplaneScene(o, gamez, textures, builder.Scene) : builder.Scene;
+                    if (scene.BuildSubtree(node, collisionSkip: _ => true) is not { } built)
                     {
                         continue;
                     }
@@ -798,13 +805,23 @@ public sealed class WorldSession
         }
     }
 
-    // The paint of the display aeroplanes on C4/M04's launch hook, or null in every other mission.
-    // ⚠ This hooks the world's shared builder, which AircraftStage must not do. Here the skin's
-    // prefix picks the painter, and no other node of C4 wears either aeroplane's skins.
+    // The builder of the staged aeroplanes: the flown airframe's lighting (PlaneBuilder.AirframeScene) over
+    // the chapter's archive. ⚠ Keep the world's ranks. A chapter's node indices span over a priority level,
+    // so the tie-break by index draws a torn panel over the insignia.
+    private static SceneBuilder AeroplaneScene(Options o, GameZ gamez, TextureArchive textures, SceneBuilder world) =>
+        new(gamez, textures, cullBackfaces: true, textureSubstitute: LaunchHookPaint(o, gamez, textures), sunVertexLit: true)
+        {
+            ConflictRanks = world.ConflictRanks,
+            HdChapter = world.HdChapter,
+            ShadowLookupOffset = PlaneBuilder.AirframeShadowLookupOffset,
+        };
+
+    // The paint of the display aeroplanes on C4/M04's launch hook, or null with no patterns.
+    // ⚠ Never give AircraftStage one texture callback for all its aeroplanes as here. This one picks the
+    // painter by the skin's prefix, which no two aeroplanes in different paint share in C4/M04.
     private static Func<string, ImageTexture?, ImageTexture?>? LaunchHookPaint(Options o, GameZ gamez, TextureArchive textures)
     {
-        if (o.Patterns == null || !o.Chapter.Equals("C4", StringComparison.OrdinalIgnoreCase)
-            || !o.Mission.Equals("M04", StringComparison.OrdinalIgnoreCase))
+        if (o.Patterns == null)
         {
             return null;
         }

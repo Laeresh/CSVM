@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -11,14 +12,18 @@ namespace CSVM.UI.Hangar;
 
 /// <summary>
 /// The player's own decal pictures, the PNG and JPG files in <c>&lt;dataRoot&gt;/Mods/Decals</c>, each
-/// scaled to fit a transparent <see cref="DecalPixels.Side"/> square, centred. The hangar's decal picker
-/// offers them after the fifty stock decals. A pick copies the pixels into the plane, so the file may
-/// go afterwards. Read on first use; a file that does not decode is skipped with a warning.
+/// scaled to fit a transparent <see cref="DecalPixels.Side"/> square, centred. Each decal picker, the hangar's and
+/// the career's, offers them after the fifty stock decals as one list (<see cref="Count"/>, <see cref="At"/>,
+/// <see cref="ItemOf"/>). A pick copies the pixels into the plane, so the file may go afterwards. Read on first
+/// use; a file that does not decode is skipped with a warning.
 /// </summary>
 public sealed class DecalFolder
 {
     /// <summary>The folder under the data root.</summary>
     public const string DefaultFolder = "Mods/Decals";
+
+    // The image of a worn picture no file here holds, made on its first draw.
+    private static readonly ConditionalWeakTable<byte[], Image> Worn = new();
 
     private static readonly string[] Extensions = { ".png", ".jpg", ".jpeg" };
 
@@ -29,12 +34,19 @@ public sealed class DecalFolder
     /// <summary>The pictures of <paramref name="dirs"/>, a later folder's file winning its name.</summary>
     public DecalFolder(params string[] dirs) => _dirs = dirs;
 
+    /// <summary>A folder of <paramref name="pictures"/> as read, for a test with no files.</summary>
+    internal DecalFolder(IReadOnlyList<DecalPicture> pictures)
+        : this() => _pictures = pictures.ToList();
+
     /// <summary>The run's folder, none until the launcher opens one. No <c>--det</c> or test run
     /// reads the player's folder.</summary>
     public static DecalFolder Current { get; set; } = new();
 
     /// <summary>The pictures, sorted by file name.</summary>
     public IReadOnlyList<DecalPicture> Pictures => _pictures ??= Read();
+
+    /// <summary>How many decals a picker lists: the stock ones, then <see cref="Pictures"/>.</summary>
+    public int Count => HangarPaintTables.DecalCount + Pictures.Count;
 
     /// <summary>The folder at <paramref name="folder"/> under <paramref name="dataRoot"/>.</summary>
     public static DecalFolder Open(string dataRoot, string folder = DefaultFolder) => new(ModFolders.Existing(dataRoot, folder).ToArray());
@@ -82,6 +94,18 @@ public sealed class DecalFolder
             return new StrongBox<int>(-1);
         }).Value;
     }
+
+    /// <summary>The picture a picker's item <paramref name="item"/> is, or null for a stock decal, whose index the item is.</summary>
+    public DecalPicture? At(int item) => item >= HangarPaintTables.DecalCount && item < Count ? Pictures[item - HangarPaintTables.DecalCount] : null;
+
+    /// <summary>The picker's item for a slot of stock decal <paramref name="decal"/> with the own picture <paramref name="own"/>
+    /// over it, null for none. A picture no file here holds is -1.</summary>
+    public int ItemOf(int decal, byte[]? own) =>
+        own == null ? decal : IndexOf(own) is >= 0 and var at ? HangarPaintTables.DecalCount + at : -1;
+
+    /// <summary>The image that shows <paramref name="own"/>, one per picture, whether or not its file is still here.</summary>
+    public Image ShownOf(byte[] own) => IndexOf(own) is >= 0 and var at ? Pictures[at].Shown
+        : Worn.GetValue(own, static p => Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, p));
 
     private List<DecalPicture> Read()
     {

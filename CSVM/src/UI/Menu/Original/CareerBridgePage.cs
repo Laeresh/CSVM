@@ -61,7 +61,7 @@ internal sealed class CareerBridgePage : CareerActionPage
                 FlyOrContracts();
                 break;
             case FlyKey when Career.Current is { Jobs.CanFlyContract: true }:
-                Router.OpenSortie(CareerSortieDraft.Open(Career, Host.Data));
+                Router.FlyContract();
                 break;
             case ActKey when row.Enabled && Career.Current is { } state && CareerBridgeContent.Act(state) != null:
                 Router.OpenSortie(CareerSortieDraft.OpenLegends(Career, Host.Data, Host.MenuStrings));
@@ -136,7 +136,7 @@ internal sealed class CareerBridgePage : CareerActionPage
     {
         if (Career.Current!.Jobs.CanFlyContract)
         {
-            Router.OpenSortie(CareerSortieDraft.Open(Career, Host.Data));
+            Router.FlyContract();
         }
         else
         {

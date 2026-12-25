@@ -271,7 +271,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
         Error error;
         lock (_gate)
         {
-            if (LinkState != NetLinkState.Up || !_peers.Contains(peer) || !_owner.TryGetValue(peer, out var socket))
+            if (LinkState != NetLinkState.Up || SocketOf(peer) is not { } socket)
             {
                 return;
             }
@@ -296,7 +296,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
     {
         lock (_gate)
         {
-            if (LinkState == NetLinkState.Down || !_peers.Contains(peer) || !_owner.TryGetValue(peer, out var socket))
+            if (LinkState == NetLinkState.Down || SocketOf(peer) is not { } socket)
             {
                 return;
             }
@@ -310,7 +310,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
     {
         lock (_gate)
         {
-            if (_closed || !_owner.TryGetValue(peer, out var socket))
+            if (_closed || SocketOf(peer) is not { } socket)
             {
                 return null;
             }
@@ -476,6 +476,21 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
         _roster.Add((peer, true, socket));
     }
 
+    // ⚠ Never hand ENet a peer whose departure is still queued: it has dropped that peer already and
+    // prints an engine error. The service thread can queue one between two steps.
+    private bool HasLeft(int peer, Listener socket) => _roster.Contains((peer, false, socket));
+
+    private Listener? SocketOf(int peer) =>
+        _owner.TryGetValue(peer, out var socket) && !HasLeft(peer, socket) ? socket : null;
+
+    private void HangUp(int peer, Listener socket)
+    {
+        if (!HasLeft(peer, socket))
+        {
+            socket.Peer.DisconnectPeer(peer);
+        }
+    }
+
     // Each socket numbers its own peers. A guest past the cap, or numbered as another socket's
     // guest already is, is hung up on unannounced. Its departure is then ignored.
     private void AnnounceRoster()
@@ -487,7 +502,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
             {
                 if (_peers.Count >= _maxPeers)
                 {
-                    socket.Peer.DisconnectPeer(peer);
+                    HangUp(peer, socket);
                     continue;
                 }
 
@@ -498,7 +513,7 @@ public sealed class EnetTransport : INetTransport, INetLink, INetPeerAddress, ID
             else if (joined && _owner.TryGetValue(peer, out var holder) && holder != socket)
             {
                 Log.Warn("core", $"net: two host sockets numbered a guest {peer}; hanging up on the later one");
-                socket.Peer.DisconnectPeer(peer);
+                HangUp(peer, socket);
             }
             else if (!joined && _owner.TryGetValue(peer, out var owner) && owner == socket && _peers.Remove(peer))
             {

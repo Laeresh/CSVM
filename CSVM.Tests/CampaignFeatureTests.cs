@@ -136,6 +136,34 @@ public class CampaignFeatureTests
         Assert.Equal("Nathan", store.LastPlayed);
     }
 
+    /// <summary>The aircraft a deleted player leaves are Instant Action's from then on, so no name is held by a plane
+    /// nobody sees. One another player owns too still waits for that player's EXPORT.</summary>
+    [Fact]
+    public void ADeletedPlayersAircraftAreExportedUnlessAnotherPlayerOwnsThem()
+    {
+        var planes = new CustomPlaneStore(Path.Combine(TestData.TempDir(), "Planes"));
+        var (feature, store, _) = Open(planes);
+        foreach (var (pilot, owned) in new[] { ("Nathan", new[] { "Shared" }), (Pilot, new[] { "Shared", "Blue" }) })
+        {
+            feature.ContinuePlayer(pilot);
+            foreach (string name in owned)
+            {
+                planes.Save(new CustomPlaneDef { Name = name, Airframe = 3, Engine = 1, AwaitingExport = true });
+                feature.Profile!.Planes.Add(new OwnedPlane { Name = name, Airframe = 3 });
+            }
+
+            store.Save(feature.Profile!);
+        }
+
+        Assert.Equal(Pilot, store.OwnerOf("blue"));
+        Assert.Null(store.OwnerOf("Nobody's"));
+        Assert.True(feature.DeletePlayer(Pilot));
+
+        Assert.Null(store.OwnerOf("Blue"));
+        Assert.Equal((false, true), (planes.Load("Blue")!.AwaitingExport, planes.Load("Shared")!.AwaitingExport));
+        Assert.Equal(2, planes.List().Count);
+    }
+
     [Fact]
     public void CommitLoadoutSavesTheSeatedPlanesFitAndNothingForAGuest()
     {
@@ -209,7 +237,7 @@ public class CampaignFeatureTests
         plane.Ammo = new[] { 2, 2, 2, 2 };
         string before = ProfileText(store, Pilot);
 
-        Assert.True(feature.ExportPlane(plane));
+        Assert.True(feature.ExportPlane(plane, out _));
 
         var built = planes.Load(plane.Name);
         Assert.NotNull(built);
@@ -221,9 +249,9 @@ public class CampaignFeatureTests
         feature.Field.Advance();
         Assert.True(feature.Field.Choose(1, feature.Field.Guests[0].StockChoice));
         var stock = feature.Field.Plane(1)!;
-        Assert.False(feature.ExportPlane(stock));
+        Assert.False(feature.ExportPlane(stock, out _));
         Assert.Null(planes.Load(stock.Name));
-        Assert.False(feature.ExportPlane(new OwnedPlane { Name = " ", Airframe = 1 }));
+        Assert.False(feature.ExportPlane(new OwnedPlane { Name = " ", Airframe = 1 }, out _));
     }
 
     [Fact]
@@ -232,7 +260,7 @@ public class CampaignFeatureTests
         var (feature, _, _) = Open();
         feature.ContinuePlayer(Pilot);
 
-        Assert.False(feature.ExportPlane(feature.Profile!.Planes[0]));
+        Assert.False(feature.ExportPlane(feature.Profile!.Planes[0], out _));
     }
 
     [Fact]
@@ -385,6 +413,22 @@ public class CampaignFeatureTests
         Assert.True(feature.ChangePlaneAllowed(1));
     }
 
+    /// <summary>A purchase of an older version could change an award's airframe and keep its mark. The flight
+    /// check grants its own aircraft beside such a plane and leaves that record its name.</summary>
+    [Fact]
+    public void TheFlightCheckGrantsItsAircraftBesideAnotherMarkedPlaneOfItsAirframe()
+    {
+        var (feature, store, _) = Open(new CustomPlaneStore(TestData.TempDir()));
+        feature.ContinuePlayer(Pilot);
+        feature.Profile!.Planes.Add(new OwnedPlane { Name = "Blue Streak", Airframe = 7, Special = true });
+
+        feature.SetMission(12);
+        Assert.True(feature.GrantMissionAircraft());
+        Assert.Equal(new[] { "Gypsy Magic", "The Knave", "Blue Streak", "Red Hot Spender" }, store.Load(Pilot)!.Planes.Select(p => p.Name));
+        Assert.Equal(3, feature.Profile.SelectedPlane);
+        Assert.False(feature.GrantMissionAircraft());
+    }
+
     [Fact]
     public void TheFlightCheckGrantsTheMissionsOwnAircraftOnceAndSelectsItOnEveryEntry()
     {
@@ -411,6 +455,67 @@ public class CampaignFeatureTests
         Assert.True(feature.GrantMissionAircraft());
         Assert.Equal(2, feature.Profile.SelectedPlane);
         Assert.Equal(3, feature.Profile.Planes.Count);
+    }
+
+    /// <summary>The flight check's grant meets a plane the player built under its name, on file or in the
+    /// profile alone. That plane stays, and the award goes by the next free name everywhere.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGrantUnderAPlanesNameTakesTheNextFreeOneAndIsFoundAgain(bool onFile)
+    {
+        var planes = new CustomPlaneStore(TestData.TempDir());
+        var built = new CustomPlaneDef { Name = "Minx", Airframe = 5, Engine = 2 };
+        var (feature, store, _) = Open(planes);
+        feature.ContinuePlayer(Pilot);
+        var profile = feature.Profile!;
+        if (onFile)
+        {
+            planes.Save(built);
+        }
+        else
+        {
+            profile.Planes.Add(new OwnedPlane { Name = "minx", Airframe = 5 });
+        }
+
+        int owned = profile.Planes.Count;
+        feature.SetMission(16);
+        Assert.True(feature.GrantMissionAircraft());
+
+        var granted = profile.Planes[profile.SelectedPlane];
+        Assert.Equal(("Minx (2)", 0, true), (granted.Name, granted.Airframe, granted.Special));
+        Assert.Equal(owned + 1, profile.Planes.Count);
+        Assert.Equal(onFile, planes.Holds("Minx", built));
+        Assert.True(planes.Load("Minx (2)") is { Airframe: 0, AwaitingExport: true });
+        Assert.Equal("Minx (2)", store.Load(Pilot)!.Planes[owned].Name);
+
+        // The next entry finds the award, not the plane of its name, and adds neither a plane nor a file.
+        int files = planes.List().Count;
+        profile.SelectedPlane = 0;
+        Assert.True(feature.GrantMissionAircraft());
+        Assert.Equal(owned, profile.SelectedPlane);
+        Assert.Equal((owned + 1, files), (profile.Planes.Count, planes.List().Count));
+
+        // Its launch flies the award's own build.
+        Assert.Equal(1, feature.BuildExit(new IReadOnlyList<int>[] { new[] { 0 } })!.Seats[0].Custom!.LeftHardpoints);
+    }
+
+    /// <summary>The skip offer's Yes grants an award too. The profile on disk names it as it was saved.</summary>
+    [Fact]
+    public void ASkippedMissionsAwardIsSavedUnderAFreeNameTheProfileFileKnows()
+    {
+        var planes = new CustomPlaneStore(TestData.TempDir());
+        var built = new CustomPlaneDef { Name = "Blue Streak", Airframe = 5, Engine = 2 };
+        planes.Save(built);
+        var (feature, store, _) = Open(planes);
+        feature.ContinuePlayer(Pilot);
+        var lost = new MissionAttempt(6, 2, 300_000, 400, 120, 5, "Gypsy Magic");
+
+        Assert.True(feature.AcceptSkip(new CampaignMissionResult(CSVM.Session.Objectives.MissionOutcome.Lost, lost, default)));
+
+        Assert.True(planes.Holds("Blue Streak", built));
+        Assert.Equal("Blue Streak (2)", store.Load(Pilot)!.Planes.Single(p => p.Special).Name);
+        Assert.Equal(3, planes.Load("Blue Streak (2)")!.Airframe);
     }
 
     [Fact]

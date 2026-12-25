@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.Flight.Weapons;
 
@@ -126,6 +127,17 @@ public sealed class TurretDef
         return def;
     }
 
+    /// <summary>This entry standing at <paramref name="site"/> under <paramref name="title"/>, firing the gun of a vehicle's
+    /// <c>weapons</c> tuple with the looped <paramref name="voice"/>. Its arcs, spells and scatter stay its own.</summary>
+    public TurretDef WithVehicleGun(string site, string? title, AiWeaponSlot gun, string? voice)
+    {
+        var def = (TurretDef)MemberwiseClone();
+        def.NodePatterns = new[] { new[] { site } };
+        (def.Title, def.WeaponName, def.Ammo, def.CannonSound) = (title, gun.WeaponId, gun.Rounds, voice);
+        (def.FireRateMin, def.FireRateMax, def.DetectionRange) = (gun.RefireSeconds, gun.RefireSeconds, gun.MaxRangeM);
+        return def;
+    }
+
     /// <summary>The engine's by-title lookup: the name comparison is only reached when the key is
     /// present, so an entry with no <c>TITLE</c> matches unconditionally.</summary>
     public bool MatchesTitle(string title) =>
@@ -166,6 +178,22 @@ public sealed class TurretDefs
             }
         }
         return defs;
+    }
+
+    /// <summary>Adds the gunner of our machine-gun nest, a remake-only entry (docs/formats/turrets.md "The machine-gun
+    /// nest"). It is the turret truck's row firing the gun the truck's vehicle def carries. That is the original's one
+    /// ground gun with a machine gun's refire. It is titled as the light AA gun it stands in for.</summary>
+    public void AddNest(VehicleDefs vehicles, WeaponDefs weapons)
+    {
+        var truck = _all.Find(d => d.Title == "MSG_TUR_TRUCK");
+        var gun = vehicles.WeaponsOf("t_truck");
+        if (truck == null || gun.Count == 0)
+        {
+            Log.Warn("weapons", $"turret: no turret truck in the data, a machine-gun nest stands without a gunner");
+            return;
+        }
+
+        _all.Add(truck.WithVehicleGun(GeneratedModels.NestSite, "MSG_TUR_AAA", gun[0], weapons.Get(gun[0].WeaponId)?.LoopedSoundName));
     }
 
     /// <summary>Multiplies every entry's <c>DETECTION_RANGE</c> by <paramref name="sight"/>, a career night's shorter notice.

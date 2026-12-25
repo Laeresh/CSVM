@@ -78,9 +78,9 @@ public static class CampaignLoadout
     }
 
     /// <summary>A launch's fit as the stored values a co-op launch sends, the inverse of
-    /// <see cref="For(Net.CoopFit, StockLoadouts?)"/>. Only the picks a stored record can hold
-    /// travel: gun ammunition by slot and ordnance by <see cref="LoadoutChoice.SetWingCell"/>. ⚠ A
-    /// <see cref="LoadoutChoice.SetPylon"/> pick is not read and stays on this machine.</summary>
+    /// <see cref="For(Net.CoopFit, StockLoadouts?)"/>. Gun ammunition travels by slot and ordnance by
+    /// wing cell, cell n being pylon n+1. A <see cref="LoadoutChoice.SetPylon"/> pick outranks a
+    /// <see cref="LoadoutChoice.SetWingCell"/> one, as it does on the aircraft.</summary>
     public static Net.CoopFit FitOf(LoadoutChoice? fit, StockLoadouts? stock)
     {
         if (fit == null)
@@ -99,7 +99,7 @@ public static class CampaignLoadout
         var table = stock?.Options.PylonOrdnance;
         for (int cell = 0; table != null && cell < ordnance.Length; cell++)
         {
-            string? pick = fit.WingCellFor(cell);
+            string? pick = fit.OrdnanceOn(cell + 1);
             for (int row = 0; pick != null && row < table.Count; row++)
             {
                 if (table[row].Id == pick)

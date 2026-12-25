@@ -43,6 +43,10 @@ public sealed class PlaneCollider
     /// FlightController's frame (the plane model's parent).</summary>
     public IReadOnlyList<Part> Parts { get; }
 
+    /// <summary>How far the hulls reach below the plane's origin, metres: the lift that stands a
+    /// level aircraft's wheels on the ground.</summary>
+    public float Depth => -Parts.Min(p => p.Hull.Points.Min(q => (p.Local * q).Y));
+
     /// <summary>One-line description of the hulls for the load log.</summary>
     public string Summary => string.Join(", ", Parts.Select(p => PartLine(p.Name, p.Hull)));
 

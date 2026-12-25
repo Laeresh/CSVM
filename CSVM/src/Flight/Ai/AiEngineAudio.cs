@@ -107,13 +107,16 @@ public sealed partial class AiEngineAudio : Node3D
     }
 
     /// <summary>Per-frame drive, same arguments as <see cref="FlightAudio.Update"/> and called from
-    /// the same place, so both paths run off the sim clock. Beyond the cull both slots stop; back
-    /// inside, a healthy loop starts again but a damaged one waits out the shared re-arm timer.</summary>
+    /// the same place, so both paths run off the sim clock. Beyond the cull both slots stop. Back
+    /// inside, a healthy loop starts again but a damaged one waits out the shared re-arm timer.
+    /// While a cutscene poses this aircraft, <paramref name="listener"/> is the film camera and
+    /// replaces <see cref="Listeners"/>.</summary>
     public void Update(float dt, in EngineDrive drive, float speedFrac, float healthFrac,
-        bool engineDead = false)
+        bool engineDead = false, Vector3? listener = null)
     {
         bool damaged = EngineAudioCurves.EngineDamaged(healthFrac, engineDead) && _damagedStream != null;
-        float distSq = AudioListeners.NearestDistanceSq(this, Listeners);
+        float distSq = listener is { } ear ? GlobalPosition.DistanceSquaredTo(ear)
+            : AudioListeners.NearestDistanceSq(this, Listeners);
         bool culled = distSq > EngineAudioCurves.CullDistanceSq;
         if (culled != _culled)
         {

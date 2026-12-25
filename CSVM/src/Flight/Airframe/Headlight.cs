@@ -110,6 +110,7 @@ public sealed class Headlight
             LightColor = WarmWhite,
         };
         host.AddChild(light);
+        VegetationBeams.Follow(light);
         return light;
     }
 

@@ -43,9 +43,6 @@ public sealed class CareerSortieDraft
     // the chart frame.
     private static readonly BoardCrop OpenSeaCrop = new(250, 150, 500, 495);
 
-    // The last contract's generated world, solved and its map drawn off the main thread, so a briefing re-entered solves nothing.
-    private static (ulong Seed, GeneratedStage Stage, System.Threading.Tasks.Task<(SeamTiles? Tiles, GeneratedWorld.Grid? Grid)> World)? _world;
-
     private readonly Func<string, int> _cluster;
     private readonly Func<string, WeaponDef?>? _weapon;
 
@@ -178,7 +175,7 @@ public sealed class CareerSortieDraft
 
             if (Mission.Zeppelin != null)
             {
-                lines.Add(Lines.Text("career_sortie.zeppelin_near"));
+                lines.Add(Lines.Format("career_sortie.zeppelin_near", State.Zeppelin.Name));
             }
 
             return lines;
@@ -215,7 +212,8 @@ public sealed class CareerSortieDraft
     /// debrief's pose, on <paramref name="chapter"/> or else the contract's world. The chapter's sites are harvested from its
     /// missions' readers and filtered to land, as the session does. The map is the chapter dialog whose window holds the most
     /// of the sortie's marks. Over the contract's generated world the sites are its ground's, as a launch's, and the rendered
-    /// map fills the borrowed chapter's sheet's chart frame. Its first solve is kept on the contract, so the flight lays the grid shown.</summary>
+    /// map fills the borrowed chapter's sheet's chart frame. Its first solve is kept on the contract, so the flight lays the grid shown.
+    /// It waits for a world <see cref="SortieGround.Ready"/> has not made ready.</summary>
     public static CareerSortieDraft Open(CareerFeature career, Spec.GameData data, string? chapter = null, Contract? flown = null)
     {
         ArgumentNullException.ThrowIfNull(career);
@@ -236,8 +234,8 @@ public sealed class CareerSortieDraft
             var ace = career.Current!.Rivals.Target(contract, career.Current.Week)?.Spec;
             // A settled defence no longer pends, so a flown one met on the way says so itself.
             var defence = contract.OnTheWay ?? career.Current.Jobs.PendingDefenceKind;
-            var harvested = CareerSorties.HarvestSites(world, data.Zrdr,
-                data.LoadChapter(world, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
+            var ground = stage != null ? SortieGround.WaitFor(contract, data) : null;
+            var harvested = ground?.Borrowed ?? CareerSorties.HarvestSites(world, data);
 
             // A race generates no mission, so its course's start and gates choose the sheet and centre the window. With
             // none loaded the window stands mid-frame. Only a real harvest reads the course, which goes through Godot.
@@ -252,17 +250,15 @@ public sealed class CareerSortieDraft
             }
             if (stage != null)
             {
-                var (tiles, solved) = World(contract)!.GetAwaiter().GetResult();
-                var grid = solved ?? throw new InvalidOperationException($"no {stage.Biome} tile set fits the generated world");
                 if (stage.Grid == null)
                 {
-                    career.KeepGrid(grid.Saved);
+                    career.KeepGrid(ground!.Grid.Saved);
                 }
 
-                mission = CareerSorties.Generate(world, contract, GeneratedSites.From(grid, hulls: harvested.Zeppelins), MissionGenerator.MaxWingmen, aces, ace, defence);
-                if (Points() is { } points && GeneratedMap.Ensure(tiles!, grid) is { } file)
+                mission = CareerSorties.Generate(world, contract, ground!.Sites, MissionGenerator.MaxWingmen, aces, ace, defence);
+                if (Points() is { } points && ground.Map is { } file)
                 {
-                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, points)?.Bitmap, file, GeneratedMap.ExtentOf(grid));
+                    (map, chart) = GeneratedChart(MapFor(data.Zrdr, world, points)?.Bitmap, file, GeneratedMap.ExtentOf(ground.Grid));
                 }
             }
             else
@@ -293,10 +289,6 @@ public sealed class CareerSortieDraft
 
         return new CareerSortieDraft(career, mission, map, cluster, chart, contract, weapon, loans: SortieOrder.Loans(contract, career.Stock), course: course);
     }
-
-    /// <summary>Starts solving <paramref name="contract"/>'s generated world off the main thread, so its briefing opens
-    /// without the wait. Nothing for a contract over an original world.</summary>
-    public static void Warm(Contract? contract) => World(contract);
 
     /// <summary>The draft for the running Legends act's next mission (C22): its <c>cm_sequence</c> entry and its long name
     /// off <paramref name="strings"/>. Its original briefing comes too: the map, the reveal run to its end, the objectives
@@ -878,36 +870,6 @@ public sealed class CareerSortieDraft
 
         Career.Save();
         return lines;
-    }
-
-    // The contract's world task, started once per contract and stage. The same pins and coast as the flight's world build, so
-    // a strike's base is where the map shows it. The map is drawn too where its tile pictures are cached; a missing one renders on the main thread in Open.
-    private static System.Threading.Tasks.Task<(SeamTiles? Tiles, GeneratedWorld.Grid? Grid)>? World(Contract? contract)
-    {
-        if (contract?.Generated is not { } stage)
-        {
-            return null;
-        }
-
-        var key = stage with { Grid = null };
-        if (_world is { } w && w.Seed == contract.Seed && w.Stage == key)
-        {
-            return w.World;
-        }
-
-        var task = System.Threading.Tasks.Task.Run(() =>
-        {
-            var tiles = SeamTiles.Load(stage.Biome);
-            var grid = GeneratedWorld.Solve(tiles, stage.Seed, GeneratedSites.PinsFor(contract, tiles, stage.Coast), stage.Coast, stage.Grid);
-            if (grid != null)
-            {
-                GeneratedMap.Ensure(tiles!, grid, render: false);
-            }
-
-            return (tiles, grid);
-        });
-        _world = (contract.Seed, key, task);
-        return task;
     }
 
     // Where a point falls on the map's sheet, on its window or past it.

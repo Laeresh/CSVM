@@ -112,10 +112,11 @@ packs that replace a plane decal or a cabin memento.
 Texture packs go in `Mods/HD/`, model packs in `Mods/HDModels/`, sound packs in `Mods/HDSounds/` and
 subtitle tables in `Mods/Subtitles/`. The same folders beside `Mods/` are still read.
 PNG and JPG files in `Mods/Decals/` beside the game files are your own decals: the hangar's decal
-picker lists them after the stock ones, cut to a square at 256x256. In multiplayer they reach other
-players only where the host ticks Allow Custom Decals, and nobody checks them: share only pictures you
-have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players' planes with
-stock decals and without their paint jobs.
+picker lists them after the stock ones, cut to a square at 256x256, as do the career's for its
+planes and its zeppelin. In multiplayer they reach other players only where the host ticks Allow
+Custom Decals (CUSTOM DECALS on a career's CO-OP page), and nobody checks them: share only pictures
+you have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows other players'
+planes with stock decals and without their paint jobs.
 Paint jobs go in `Mods/Paint/`, and the hangar lists them beside the original's patterns. The
 [plane painter](docs/guides/plane-painter.md) makes them.
 

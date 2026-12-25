@@ -400,3 +400,9 @@ template served by the library-root pool instead. Pinned by the `campaign-launch
 which reads which of the three `bmhookpoint` nodes each prop landed under and drives
 `launch_warhawk` for the reveal. The paint is `WorldSession.LaunchHookPaint`, pinned by the
 `campaign-launch-hook-paint` suite.
+
+**A staged aeroplane takes the light a flown aircraft takes**, in both graphics modes, since the
+original draws both through one path ([vertexLighting.md](../../org/vertexLighting.md), "Aircraft:
+the same draw and the same law"). The next frame's launched aircraft therefore wears the same
+brightness. The test is a decal placeholder among the prop's skins (`PlanePainter.PrefixFor`),
+which all four carry; a staged prop with none, and the passenger cards, keep the world's lighting.

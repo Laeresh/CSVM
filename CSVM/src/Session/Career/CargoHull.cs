@@ -36,9 +36,6 @@ internal static class CargoHull
     // The gang's livery, which no faction of the table wears.
     private const string GangLivery = "Fortune Hunters";
 
-    // The crane whose let-go must pass under the tail.
-    private const string SternCrane = "stern";
-
     // How far under its hook a crane lets a plane go, the least.
     private const float HangDrop = 3f;
 
@@ -70,10 +67,11 @@ internal static class CargoHull
     // The colour the sun bleaches paint toward.
     private static readonly float[] Bleached = { 0.8f, 0.78f, 0.72f };
 
-    private static readonly string[] Cranes = { "side", "trapeze", SternCrane };
+    // The cranes, in the order the hash of Fittings picks from.
+    private static readonly string[] Cranes = { ZeppelinRules.SideCrane, ZeppelinRules.TrapezeCrane, ZeppelinRules.SternCrane };
 
     // The contract seeds career-cargo-raid flies each fitting on (HullChoiceTests pins them): stern on fins_swept, deck with its stern crane.
-    private static readonly Dictionary<string, ulong> RaidSeeds = new() { ["side"] = 42, ["stern"] = 23, ["trapeze"] = 49, ["deck"] = 57 };
+    private static readonly Dictionary<string, ulong> RaidSeeds = new() { [ZeppelinRules.SideCrane] = 42, [ZeppelinRules.SternCrane] = 23, [ZeppelinRules.TrapezeCrane] = 49, [Boarding.DeckPart] = 57 };
 
     // cargo_hull.py's cross tails (TAILS).
     private static readonly string[] Tails = { "fins", "fins_flat", "fins_steep", "fins_long", "fins_swept", "fins_arc" };
@@ -88,6 +86,9 @@ internal static class CargoHull
     /// <summary>The hull's class, <c>CSVM/data/zeppelins/cargo_hull.json</c>: its counts and hit points, flown on a
     /// borrowed route's motion.</summary>
     public static ZeppelinClass Class => ZeppelinCatalogue.Shipped.Classes[Node];
+
+    /// <summary>Every fitting a launch or the zeppelin lab may ask for by name: the cranes, then the deck.</summary>
+    internal static IReadOnlyList<string> FittingNames { get; } = Cranes.Append(Boarding.DeckPart).ToArray();
 
     /// <summary>The owner the gang's hull is painted as for livery <paramref name="id"/> (<see cref="Zeppelin.Livery"/>):
     /// that faction of the table, else <see cref="Gang"/>.</summary>
@@ -127,6 +128,13 @@ internal static class CargoHull
     public static Image? LogoOf(Faction? owner, TextureArchive? decals) =>
         owner != null && Livery(owner, HangarPaintTables.Default) is { } livery && decals?.FindByDecalIndex(livery.Logo) is { } decal ? decals.FindImage(decal) : null;
 
+    /// <summary>The logo picture of the gang's hull in <paramref name="sortie"/>, which wears <paramref name="livery"/>: the
+    /// gang's own choice, else the livery's. A picture of its own, which the painter may write into.</summary>
+    public static Image? LogoOf(Spec.CareerSortieSpec sortie, Faction? livery, TextureArchive? decals) =>
+        sortie.ZeppelinPicture is { Length: DecalPixels.Bytes } own ? Image.CreateFromData(DecalPixels.Side, DecalPixels.Side, false, Image.Format.Rgba8, own)
+        : sortie.ZeppelinDecal is { } index && decals?.FindByDecalIndex(index) is { } stock ? decals.FindImage(stock)
+        : LogoOf(livery, decals);
+
     /// <summary>Builds <paramref name="cls"/>'s generated model under <paramref name="parent"/> in <paramref name="owner"/>'s colours,
     /// rigged and indexed. A class with read-time rules of its own passes them, its logo picture and its fittings, which run
     /// before the rigging. <paramref name="chapterGuns"/> is <c>ZeppelinRigger.Rig</c>'s. The hull's node is <paramref name="node"/>, the
@@ -143,6 +151,8 @@ internal static class CargoHull
         // Its colours too: the paint editor can repaint a faction between two sorties.
         string? wears = owner == null ? null : Livery(owner, HangarPaintTables.Default) is { } livery
             ? $"{owner.Id} {string.Join(' ', livery.Colours)} {livery.Logo}" : owner.Id;
+        // The gang may wear a logo off no livery, so the picture itself tells two kits apart.
+        wears += logo == null ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(logo.GetData()));
         if (_kit == null || _owner != (cls.Name, wears, job?.Mask, worn))
             (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, wears, job?.Mask, worn));
         if (_kit?.Template(cls.Name) is not { } template
@@ -203,26 +213,34 @@ internal static class CargoHull
         string crane = Cranes[(int)(dice % (ulong)Cranes.Length)], tail = deck ? "fins_h" : Tails[(int)((dice >> 16) % (ulong)Tails.Length)];
 
         // The long tail's upper fin stands in the stern crane's doorway, the one tail that does.
-        return (crane, deck, crane == SternCrane && tail == "fins_long" ? "fins_swept" : tail);
+        return (crane, deck, crane == ZeppelinRules.SternCrane && tail == "fins_long" ? "fins_swept" : tail);
     }
 
-    /// <summary>The seed <c>career-cargo-raid</c> flies <paramref name="fitting"/> on, a crane's name or <c>deck</c>
-    /// (<see cref="RaidSeeds"/>). The zeppelin lab builds on it, landing on the deck only where it asked for <c>deck</c>. Seed 0 for null or an unknown fitting.</summary>
-    internal static ulong SeedOf(string? fitting)
+    /// <summary>The seed a cargo hull that must show <paramref name="fitting"/> (<see cref="FittingNames"/>) is built on: the first
+    /// whose <see cref="Fittings"/> show it, from <paramref name="contract"/>'s seed up. With no contract, as in the zeppelin lab,
+    /// it is the seed <c>career-cargo-raid</c> flies the fitting on (<see cref="RaidSeeds"/>). A null or unknown fitting keeps
+    /// the contract's seed, 0 with none.</summary>
+    internal static ulong SeedOf(string? fitting, ulong? contract = null)
     {
         if (fitting == null)
-            return 0;
-        if (RaidSeeds.TryGetValue(fitting, out ulong seed))
-            return seed;
-        Log.Warn("core", $"cargo hull: no raid flies the fitting '{fitting}', the hull is built on seed 0");
-        return 0;
+            return contract ?? 0;
+        if (!FittingNames.Contains(fitting))
+        {
+            Log.Warn("core", $"cargo hull: '{fitting}' is no fitting ({string.Join(", ", FittingNames)}), the hull is built on seed {contract ?? 0}");
+            return contract ?? 0;
+        }
+
+        ulong at = contract ?? RaidSeeds.GetValueOrDefault(fitting);
+        while (Fittings(at) is var f && !(fitting == Boarding.DeckPart ? f.Deck : f.Crane == fitting))
+            at++;
+        return at;
     }
 
     /// <summary>How far under its hook point <paramref name="hook"/> of <paramref name="hull"/> a crane lets <paramref name="plane"/>
     /// go: <see cref="HangDrop"/>. A stern crane lets it go under the tail's lower fin (<see cref="FinFloor"/>).</summary>
     internal static float LetGoDepth(Node3D hull, HullHook hook, FlightController plane)
     {
-        if (hook.Kind != SternCrane || FinFloor(hull) is not { } floor)
+        if (hook.Kind != ZeppelinRules.SternCrane || FinFloor(hull) is not { } floor)
             return HangDrop;
 
         // The plane flies on along the hull's axis, so a stern crane lets it go under the tail's lower fin.
@@ -236,21 +254,6 @@ internal static class CargoHull
     /// <summary>The deckpoint of <paramref name="hull"/> where it was built to land a plane on its shown deck, else null.</summary>
     internal static Node3D? DeckPointOf(Node3D hull, AnimRuntime world) =>
         hull.GetMeta(LandsMeta, false).AsBool() && hull.FindChild(Boarding.DeckPart, recursive: false, owned: false) is Node3D { Visible: true } ? world.FindNodes(Boarding.DeckPoint, hull).FirstOrDefault() : null;
-
-    /// <summary>Whether <paramref name="fitting"/> names one of the hull's cranes or its deck.</summary>
-    internal static bool Fits(string fitting) => fitting == "deck" || Cranes.Contains(fitting);
-
-    /// <summary>The first seed from <paramref name="seed"/> up whose <see cref="Fittings"/> show <paramref name="fitting"/>: the deck, or that
-    /// crane with no deck. <paramref name="seed"/> itself where the fitting is null or no <see cref="Fits"/> name.</summary>
-    internal static ulong FittedSeed(ulong seed, string? fitting)
-    {
-        if (fitting == null || !Fits(fitting))
-            return seed;
-        ulong at = seed;
-        while (Fittings(at) is var f && !(fitting == "deck" ? f.Deck : !f.Deck && f.Crane == fitting))
-            at++;
-        return at;
-    }
 
     /// <summary>The lowest fin tip of the tail <paramref name="hull"/> wears, in its frame: of its drawn meshes and of its
     /// collision hulls apart. Null where it shows no tail.</summary>
@@ -325,7 +328,7 @@ internal static class CargoHull
         // The seed's fittings: one crane, and the deck with the H tail that leaves its approach clear.
         foreach (string other in Tails.Append("fins_h"))
             Show(other, other == tail);
-        foreach (string part in new[] { "deck", "mid_deck" })
+        foreach (string part in new[] { Boarding.DeckPart, "mid_deck" })
             Show(part, decked);
 
         // The owner's logo on both flanks and both faces of the tail the hull wears.
@@ -349,10 +352,10 @@ internal static class CargoHull
 
     // The fittings a seed may not show are built switched off for a later swap.
     private static bool? Shown(string part) =>
-        part is not ("deck" or "mid_deck" or "crane_trapeze" or "crane_stern") && !part.StartsWith("fins_", StringComparison.Ordinal) && ZeppelinRigger.Shown(part);
+        part is not (Boarding.DeckPart or "mid_deck" or "crane_trapeze" or "crane_stern") && !part.StartsWith("fins_", StringComparison.Ordinal) && ZeppelinRigger.Shown(part);
 
     // The deck's island has a hull of its own beside the deck's.
-    private static string? HullOf(string part) => part == "deck" ? "col_deck_island" : ZeppelinRigger.HullOf(part);
+    private static string? HullOf(string part) => part == Boarding.DeckPart ? "col_deck_island" : ZeppelinRigger.HullOf(part);
 
     // One of the hull's atlases under its owner's colours and its wear, tinted on the CPU as the texture loads, a row to a
     // thread. Each channel of its paint job's mask takes one colour; the wear map's are dirt, lost paint and fading.

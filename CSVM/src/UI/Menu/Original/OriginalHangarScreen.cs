@@ -97,7 +97,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// own, heading the paper column one button pitch above Delete.</summary>
     public const string InventoryEditKey = "HA_B_EDITP";
 
-    /// <summary>The inventory's Done button, back to the hub.</summary>
+    /// <summary>The Rename button of the plane list <see cref="OpenPlaneList"/> opens, on the Import
+    /// button's strip and place.</summary>
+    public const string InventoryRenameKey = "HA_B_RENAMEP";
+
+    /// <summary>The inventory's Done button, back to the hub, or off the plane list to the screen its door
+    /// was pressed on.</summary>
     public const string InventoryDoneKey = "HA_B_DONE";
 
     /// <summary>The row the inventory's plane line is drawn on, replacing the 108 <c>HA_T_PLANE</c>
@@ -245,6 +250,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     private bool _hangarDefaults = true;
     private int _hangarDefaultAirframe = HangarFeature.DefaultAirframe;
     private string? _hangarOpen;
+    private bool _managing;
     private int _hangarListTop;
     private int _inventoryIndex;
     private string? _builtPlane;
@@ -282,6 +288,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     public bool CapturingText =>
         !_host.DialogOpen
         && (_host.Screen == OriginalScreen.PlaneName || (IsHub && _host.FocusedKey == HubNameFieldKey));
+
+    /// <summary>Whether the name screen stands as a saved plane's rename box, with no build behind it.</summary>
+    public bool Renaming => _managing && _host.Screen == OriginalScreen.PlaneName;
 
     /// <summary>The name typed on the name screen so far.</summary>
     public string HangarName => _hangarName;
@@ -334,6 +343,15 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     /// wallet-free or no build is open.</summary>
     public IHangarWallet? OpenWallet => _hangar?.Wallet;
 
+    // The inventory standing as Manage Planes opened it. An Edit off it opens a build, whose own SELL
+    // PLANES is the hub's inventory again.
+    private bool OnPlaneList => _managing && _host.Screen == OriginalScreen.HangarInventory && _hangar?.EditingName == null;
+
+    // The inventory's picked plane where it may be edited and renamed, else null.
+    private CustomPlaneDef? EditablePick =>
+        _hangar != null && _inventoryIndex >= 0 && _inventoryIndex < _hangar.Saved.Count && _hangar.CanEdit(_hangar.Saved[_inventoryIndex])
+            ? _hangar.Saved[_inventoryIndex] : null;
+
     private bool IsHangarTab => _host.Screen >= OriginalScreen.HangarAirframe && _host.Screen <= OriginalScreen.HangarPaint;
 
     /// <summary>Whether the screen showing is one of the hangar's: the name screen, a tab, the
@@ -378,8 +396,26 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _hangarName = string.Empty;
         _hangarDefaults = true;
         _hangarOpen = null;
+        _managing = false;
         _hangarTab = OriginalScreen.HangarAirframe;
         _host.Open(OriginalScreen.PlaneName);
+    }
+
+    /// <summary>Opens the wallet-free inventory with no build behind it, Instant Action's Manage Planes.
+    /// Its Done and Back return to the screen the door was pressed on. An Edit or a Rename returns to the
+    /// list. Nothing happens without a feature or a store.</summary>
+    public void OpenPlaneList()
+    {
+        if (_hangar == null || _planes == null)
+        {
+            return;
+        }
+
+        OpenHangar(null, HangarFeature.DefaultAirframe);
+        _managing = true;
+        _inventoryIndex = 0;
+        ShowPlaneList(null);
+        _host.FocusKey(_hangar.Saved.Count > 0 ? InventoryPlanesKey : InventoryDoneKey);
     }
 
     /// <summary>Imports the original game's saved planes into the wallet-free store and shows the
@@ -508,7 +544,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
     // The paper buttons whose authored label colours are the page's black, not the tabs' white.
     private static bool IsPaperButton(string key) =>
-        key is PurchaseNowKey or InventorySellKey or InventoryExportKey or InventoryImportKey or InventoryEditKey;
+        key is PurchaseNowKey or InventorySellKey or InventoryExportKey or InventoryImportKey or InventoryEditKey or InventoryRenameKey;
 
     // A list whose rows move the bill. The pricing is kept on the list, so the hub can show what a
     // row under the cursor would cost and weigh without taking it.
@@ -646,13 +682,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
     }
 
-    // One frame of typing into a plane-name box.
-    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues)
+    // One frame of typing into a name box, a plane's unless the caller says what its own takes and holds.
+    internal static bool TypeInto(ref string text, MenuCommands commands, List<string> cues, Func<char, bool>? takes = null, int most = HangarFeature.MaxNameLength)
     {
         bool changed = false;
         foreach (char c in commands.Typed)
         {
-            if (HangarFeature.AcceptsNameChar(c) && text.Length < HangarFeature.MaxNameLength)
+            if ((takes ?? HangarFeature.AcceptsNameChar)(c) && text.Length < most)
             {
                 text += c;
                 changed = true;
@@ -836,10 +872,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     }
 
     // Enters one of the hub's screens. The tabs remember themselves for the inventory's Done and
-    // the totals page's Back, and no list stays open across the change.
+    // the totals page's Back. No list stays open across the change, and no refusal of the last commit.
     private void ShowHangarScreen(OriginalScreen screen)
     {
         _hangarOpen = null;
+        _hangar?.ClearMessage();
         if (screen >= OriginalScreen.HangarAirframe && screen <= OriginalScreen.HangarPaint)
         {
             _hangarTab = screen;
@@ -857,6 +894,12 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     {
         if (_hangar == null)
         {
+            return;
+        }
+
+        if (Renaming)
+        {
+            AcceptRename();
             return;
         }
 
@@ -880,6 +923,27 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         _hangar.Scratch.Name = _hangarName.Trim();
         ShowHangarScreen(OriginalScreen.HangarAirframe);
+    }
+
+    // The rename box's OK. A refused name stays in the box behind the warning, as an empty new name does.
+    private void AcceptRename()
+    {
+        if (EditablePick is not { } plane)
+        {
+            return;
+        }
+
+        if (!_hangar!.RenameSaved(plane, _hangarName))
+        {
+            string refusal = _hangar.Message;
+            _hangar.ClearMessage();
+            _host.RaiseDialog(refusal, DialogIcon.Warning, Ok(() => _host.FocusKey(NameFieldKey)));
+            return;
+        }
+
+        string name = _hangarName.Trim();
+        _host.FollowEditedPlane(plane.Name, name, refitted: false);
+        ReturnFromHangar(name);
     }
 
     // The airframe swap's own question where the feature has one pending, as MESSAGEBOX.SCRIPT's
@@ -939,7 +1003,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         _builtPlane = _hangar.BuiltPlaneName;
         if (edited != null && _builtPlane != null)
         {
-            _host.FollowEditedPlane(edited, _builtPlane);
+            _host.FollowEditedPlane(edited, _builtPlane, refitted: true);
         }
         else
         {
@@ -947,14 +1011,43 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         _hangar.Discard();
-        ReturnFromHangar();
+        ReturnFromHangar(_builtPlane);
     }
 
-    // Back onto the entry screen. The cabin re-reads its profile on the way, so a purchase or a
-    // sale through the wallet shows on it. The Instant Action screen re-reads its Pilot Plane
-    // list, so a build saved here is offered without leaving it.
-    private void ReturnFromHangar()
+    // The plane list over the store as it stands, on the plane named or else on the row it was left on.
+    private void ShowPlaneList(string? onto)
     {
+        _hangar!.Open(_planes!);
+        int row = _hangar.Saved.ToList().FindIndex(p => p.Name == onto);
+        _inventoryIndex = row >= 0 ? row : _inventoryIndex;
+        _host.Open(OriginalScreen.HangarInventory);
+    }
+
+    // Done and Back on the inventory, and Back on the totals page: to the tab they were opened from. The
+    // plane list has no build behind it, so it leaves to the screen its door was pressed on.
+    private void LeavePage()
+    {
+        if (!OnPlaneList)
+        {
+            ShowHangarScreen(_hangarTab);
+            return;
+        }
+
+        _managing = false;
+        CancelHangar();
+    }
+
+    // Back onto the entry screen, or onto the plane list while that is what was opened. The cabin
+    // re-reads its profile on the way, so a purchase or a sale through the wallet shows on it. The
+    // Instant Action screen re-reads its Pilot Plane list, so a build saved here is offered at once.
+    private void ReturnFromHangar(string? plane = null)
+    {
+        if (_managing)
+        {
+            ShowPlaneList(plane);
+            return;
+        }
+
         if (_hangarReturn == OriginalScreen.CampaignCabin)
         {
             _host.ResumeCampaign();
@@ -991,7 +1084,13 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         // plane is started and no pick is re-asked.
         string name = _hangar.Scratch.Name;
         bool typed = TypeInto(ref name, commands, cues);
-        _hangar.Scratch.Name = name;
+        if (name != _hangar.Scratch.Name)
+        {
+            // The last commit's refusal was about the old name.
+            _hangar.ClearMessage();
+            _hangar.Scratch.Name = name;
+        }
+
         return typed;
     }
 
@@ -1008,9 +1107,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         return true;
     }
 
-    // Back inside the hangar. An open list closes, and the totals page and the inventory return
-    // to the tab. A tab or the name screen cancels the build. Every hangar screen answers its own
-    // Back, so the shell's default way out is never reached from here.
+    // Back inside the hangar. An open list closes. The totals page and the inventory return to the tab,
+    // and the plane list to the screen its door was pressed on. A tab or the name screen cancels the
+    // build. Every hangar screen answers its own Back, so the shell's default way out is never reached.
     public bool Back()
     {
         if (CloseDropdown())
@@ -1020,7 +1119,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
         if (_host.Screen is OriginalScreen.HangarPurchase or OriginalScreen.HangarInventory)
         {
-            ShowHangarScreen(_hangarTab);
+            LeavePage();
             return true;
         }
 
@@ -1098,7 +1197,8 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 field.Int("Width", 200), field.Int("Height", 16), true, 0, null));
         }
 
-        if (screen.Widget(NameDefaultsKey) is { } box)
+        // A rename keeps the plane it names, so its box offers no default build.
+        if (!Renaming && screen.Widget(NameDefaultsKey) is { } box)
         {
             var art = StripArt(box.Art, 0, box.Frames);
             var size = StripSize(art, 16f, 16f);
@@ -1235,14 +1335,15 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         AddStrip(screen, rows, InventorySellKey, OriginalRowKind.TextButton, _hangar.Saved.Count > 0, 0);
         if (_hangar.Wallet == null)
         {
-            // Wallet-free the removal is a delete, since nothing was paid, and there is nowhere to
-            // export to. So Sell takes the delete word and the Export strip carries the import.
-            // That paper strip is 117 pixels wide, so its word stays short.
+            // Wallet-free nothing was paid and there is nowhere to export to. So Sell takes the delete
+            // word, and the 117-pixel Export strip the import or the plane list's rename.
             Relabel(rows, InventorySellKey, Lines.Text("hangar.delete"));
             AddStrip(screen, rows, InventoryExportKey, OriginalRowKind.TextButton, true, 0);
             if (rows.Count > 0 && rows[^1].Key == InventoryExportKey)
             {
-                rows[^1] = rows[^1] with { Key = InventoryImportKey, Label = Lines.Text("hangar.import") };
+                rows[^1] = OnPlaneList
+                    ? rows[^1] with { Key = InventoryRenameKey, Label = Lines.Text("hangar.rename"), Enabled = EditablePick != null }
+                    : rows[^1] with { Key = InventoryImportKey, Label = Lines.Text("hangar.import") };
                 AddInventoryEdit(rows);
             }
         }
@@ -1265,20 +1366,32 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         }
 
         var row = rows[delete];
-        bool live = _inventoryIndex >= 0 && _inventoryIndex < _hangar!.Saved.Count && _hangar.CanEdit(_hangar.Saved[_inventoryIndex]);
-        rows.Insert(delete, row with { Key = InventoryEditKey, Label = Lines.Text("hangar.edit"), Y = row.Y - (rows[^1].Y - row.Y), Enabled = live });
+        rows.Insert(delete, row with { Key = InventoryEditKey, Label = Lines.Text("hangar.edit"), Y = row.Y - (rows[^1].Y - row.Y), Enabled = EditablePick != null });
     }
 
     // Edit opens the picked plane over the open build, as a copy until Export (StartFromSaved).
     private void EditPicked()
     {
-        if (_hangar == null || _inventoryIndex < 0 || _inventoryIndex >= _hangar.Saved.Count || !_hangar.CanEdit(_hangar.Saved[_inventoryIndex]))
+        if (EditablePick is not { } plane)
         {
             return;
         }
 
-        _hangar.StartFromSaved(_hangar.Saved[_inventoryIndex]);
+        _hangar!.StartFromSaved(plane);
         ShowHangarScreen(OriginalScreen.HangarAirframe);
+    }
+
+    // Rename opens the name screen on the picked plane's own name.
+    private void RenamePicked()
+    {
+        if (EditablePick is not { } plane)
+        {
+            return;
+        }
+
+        _hangarName = plane.Name;
+        _host.Open(OriginalScreen.PlaneName);
+        _host.FocusKey(NameFieldKey);
     }
 
     // An open list's rows. Every item is keyed <key>:<index> under the box, and the ones outside
@@ -1560,20 +1673,18 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         // The player's own pictures follow the fifty stock decals, one tile each.
         if (OriginalWidgets.Indexed(key, "PT_D_DECALS") is { } decalSlot && decalSlot < HangarPaintTables.Slots)
         {
-            const int stock = HangarPaintTables.DecalCount;
             var own = UI.Hangar.DecalFolder.Current;
-            var decals = new string[stock + own.Pictures.Count];
+            var decals = new string[own.Count];
             for (int i = 0; i < decals.Length; i++)
             {
-                string name = i < stock ? tables.DecalName(i) : own.Pictures[i - stock].Name;
+                string name = own.At(i)?.Name ?? tables.DecalName(i);
                 decals[i] = name.Length == 0 ? i.ToString("00", CultureInfo.InvariantCulture) : name;
             }
 
-            int worn = own.IndexOf(hangar.CustomDecal(decalSlot));
+            int worn = own.ItemOf(hangar.Decal(decalSlot), hangar.CustomDecal(decalSlot));
             return new HangarList(
-                decals, worn >= 0 ? stock + worn : hangar.Decal(decalSlot),
-                i => _ = i < stock ? hangar.SetDecal(decalSlot, i) : hangar.SetCustomDecal(decalSlot, own.Pictures[i - stock].Pixels),
-                Tile: i => i < stock ? i : null, Picture: i => i >= stock && i - stock < own.Pictures.Count ? own.Pictures[i - stock].Shown : null,
+                decals, worn >= 0 ? worn : hangar.Decal(decalSlot), i => CareerDecalGrid.Pick(hangar.Scratch, decalSlot, i),
+                Tile: i => i < HangarPaintTables.DecalCount ? i : null, Picture: i => own.At(i)?.Shown,
                 Columns: HangarPaintTables.DecalGridColumns);
         }
 
@@ -1713,8 +1824,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
             case InventoryEditKey:
                 EditPicked();
                 return null;
+            case InventoryRenameKey:
+                RenamePicked();
+                return null;
             case InventoryDoneKey:
-                ShowHangarScreen(_hangarTab);
+                LeavePage();
                 return null;
         }
 
@@ -1813,7 +1927,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         var lines = layers.Lines;
         int first = lines.Count;
         AddHangarText(screen, lines, "PN_T_TITLE", HubLabelFont, BoardInk.Row);
-        AddHangarText(screen, lines, "PN_T_DEFAULT", HubTextFont, BoardInk.Row);
+        if (!Renaming)
+        {
+            AddHangarText(screen, lines, "PN_T_DEFAULT", HubTextFont, BoardInk.Row);
+        }
+
         var origin = PaneOrigin(screen, PlaneNamePaneKey);
         for (int i = first; i < lines.Count; i++)
         {
@@ -2194,7 +2312,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         var lines = layers.Lines;
         AddHangarText(screen, lines, "HA_T_TITLE", HubTitleFont, BoardInk.Heading);
         AddHangarText(screen, lines, "HA_T_PROMPT", HubLabelFont, BoardInk.Row,
-            hangar.Wallet == null ? Lines.Text("hangar.inventory_prompt") : null);
+            hangar.Wallet == null ? Lines.Text(OnPlaneList ? "hangar.manage_prompt" : "hangar.inventory_prompt") : null);
         if (_inventoryIndex >= 0 && _inventoryIndex < hangar.Saved.Count)
         {
             var plane = hangar.Saved[_inventoryIndex];

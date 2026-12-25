@@ -156,7 +156,7 @@ public class EffectCatalogueTests
             var program = programs[i].Result;
             try
             {
-                var ai = EffectCatalogue.CrashDefTableFor(program, humanPiloted: false, "bloodhawk");
+                var ai = EffectCatalogue.CrashDefTableFor(program, ownShip: false, "bloodhawk");
                 Assert.Equal(
                     new[] { "ai_crash_default", "ai_crash_water", "ai_crash_dirt" },
                     ai.PlayableDefs);
@@ -170,7 +170,7 @@ public class EffectCatalogueTests
                         d => Assert.Equal(EffectCatalogue.AiCrashAnimRoot, d.Name));
                 }
 
-                var human = EffectCatalogue.CrashDefTableFor(program, humanPiloted: true, "bloodhawk");
+                var human = EffectCatalogue.CrashDefTableFor(program, ownShip: true, "bloodhawk");
                 Assert.All(human.PlayableDefs,
                     def => Assert.StartsWith(EffectCatalogue.CrashDefPrefix, def, StringComparison.Ordinal));
             }

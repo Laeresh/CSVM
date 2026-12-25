@@ -115,7 +115,7 @@ public sealed class PlaneInstance
             return Build;
         }
 
-        var copy = CustomPlaneStore.Deserialize(CustomPlaneStore.Serialize(Build))!;
+        var copy = CustomPlaneStore.Copy(Build);
         copy.PaintJob = null;
         copy.PaintPattern = Enumerable.Range(0, CustomPlaneDef.MaxPaintPattern + 1)
             .FirstOrDefault(p => !HangarPaintTables.Default.Available(p, copy.Airframe));

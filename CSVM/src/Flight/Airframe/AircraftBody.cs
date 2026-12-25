@@ -1,5 +1,6 @@
 using CSVM.Flight.Audio;
 using CSVM.Flight.Weapons;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -41,6 +42,10 @@ public sealed partial class AircraftBody : AnimatableBody3D
         CollisionLayer = CollisionLayers.Aircraft;
         CollisionMask = 0;     // a query target only, the body itself tests nothing
         SyncToPhysics = false; // no solver interaction to smooth; the node transform is the truth
+        // ⚠ Keep the body static here. A kinematic one takes its pose in the space's own step, which a
+        // fixed-step session has none of (GameSession.StartSession). A static one takes it with its node.
+        if (GameClock.Current is { Mode: GameClock.RunMode.FixedStep })
+            PhysicsServer3D.BodySetMode(GetRid(), PhysicsServer3D.BodyMode.Static);
         _partNames = new string[collider.Parts.Count];
         _locals = new Transform3D[collider.Parts.Count];
         _hulls = new ConvexHull[collider.Parts.Count];

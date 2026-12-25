@@ -93,6 +93,10 @@ public sealed class NetPaintShare(NetLobby lobby)
     /// <summary>Whether the host's rules let paint cross.</summary>
     public bool Allowed => (lobby.HostRules ?? lobby.PlaneRules)?.Rules.AllowPaint == true;
 
+    /// <summary>Packs a job for a link. Settable because <see cref="PaintWire.Shrink"/> needs a running engine, which a
+    /// unit test has not.</summary>
+    internal Func<byte[], byte[]> Shrink { get; set; } = PaintWire.Shrink;
+
     /// <summary>Whether a job is being looked up or checked on another thread, for a test to wait on.</summary>
     internal bool Working => _ready.Values.Any(t => !t.IsCompleted) || _checks.Any(c => !c.Check.IsCompleted);
 
@@ -246,7 +250,7 @@ public sealed class NetPaintShare(NetLobby lobby)
 
     // The job as it crosses a link, its pictures lossless WebP (PaintWire), packed off the game's thread.
     private async Task<byte[]?> Wire(string hash) =>
-        await Store.Find(hash).ConfigureAwait(false) is { } zip ? await Task.Run(() => PaintWire.Shrink(zip)).ConfigureAwait(false) : null;
+        await Store.Find(hash).ConfigureAwait(false) is { } zip ? await Task.Run(() => Shrink(zip)).ConfigureAwait(false) : null;
 
     // A received job's pictures back to the PNGs their names hash, then the store's checks.
     private async Task<bool> Take(string hash, byte[] wire) =>

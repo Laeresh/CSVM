@@ -41,7 +41,7 @@ public class OriginalInstantActionTests
             new[]
             {
                 OriginalInstantActionScreen.ContentsUpKey, OriginalInstantActionScreen.ContentsDownKey,
-                OriginalInstantActionScreen.ViewStoryKey, OriginalInstantActionScreen.ImportKey,
+                OriginalInstantActionScreen.ViewStoryKey, OriginalInstantActionScreen.ManageKey, OriginalInstantActionScreen.ImportKey,
                 OriginalInstantActionScreen.BuildKey, OriginalInstantActionScreen.PlayerPlaneKey, OriginalInstantActionScreen.WingmenKey,
                 OriginalInstantActionScreen.WingmanPlaneKey,
                 OriginalInstantActionScreen.LivesKey, OriginalInstantActionScreen.MissionKey,
@@ -80,6 +80,7 @@ public class OriginalInstantActionTests
         // nothing beyond the feature.
         Assert.False(Row(host, OriginalInstantActionScreen.BuildKey).Enabled);
         Assert.False(Row(host, OriginalInstantActionScreen.ImportKey).Enabled);
+        Assert.False(Row(host, OriginalInstantActionScreen.ManageKey).Enabled);
         Assert.True(Row(host, OriginalInstantActionScreen.WeaponLoadoutKey).Enabled);
         Assert.Equal((540f, 540f, 200f, 32f), Rect(Row(host, OriginalInstantActionScreen.ExitKey)));
         Assert.Equal((150f, 440f, 132f, 28f), Rect(Row(host, OriginalInstantActionScreen.ViewStoryKey)));
@@ -108,8 +109,8 @@ public class OriginalInstantActionTests
         Assert.Empty(board.Overlays);
     }
 
-    /// <summary>The cursor walks the page as drawn: the radio pair under Weapon Loadout, then Import,
-    /// Build Custom Plane and Exit as one footer row. Left and Right wrap along that row. The old
+    /// <summary>The cursor walks the page as drawn, the radio pair under Weapon Loadout. Manage Planes,
+    /// Import, Build Custom Plane and Exit are one footer row under it. Left and Right wrap along that row. The old
     /// row-order walk took Down from Weapon Loadout onto Fly Mission, the next row built.</summary>
     [Fact]
     public void TheCursorWalksTheRadiosUnderWeaponLoadoutAndBuildAndExitAsTheFooterRow()
@@ -121,17 +122,20 @@ public class OriginalInstantActionTests
         Assert.Equal(OriginalInstantActionScreen.PlayerRadioKey, host.Press(0, 1));
         Assert.Equal(OriginalInstantActionScreen.BuildKey, host.Press(0, 1));
         Assert.Equal(OriginalInstantActionScreen.ExitKey, host.Press(1, 0));
+        Assert.Equal(OriginalInstantActionScreen.ManageKey, host.Press(1, 0));
         Assert.Equal(OriginalInstantActionScreen.ImportKey, host.Press(1, 0));
         Assert.Equal(OriginalInstantActionScreen.BuildKey, host.Press(1, 0));
         Assert.Equal(OriginalInstantActionScreen.ImportKey, host.Press(-1, 0));
+        Assert.Equal(OriginalInstantActionScreen.ManageKey, host.Press(-1, 0));
         Assert.Equal(OriginalInstantActionScreen.ExitKey, host.Press(-1, 0));
         Assert.Equal(OriginalInstantActionScreen.FlyMissionKey, host.Press(0, -1));
     }
 
     /// <summary>Import stands left of Build Custom Plane on the screen's own paper strip, centred on
-    /// that strip's frame. A press hands the import to the host.</summary>
+    /// that strip's frame. Manage Planes stands left of Import on the same strip. A press on either is
+    /// handed to the host.</summary>
     [Fact]
-    public void ImportStandsLeftOfBuildAndHandsThePressToTheHost()
+    public void ManagePlanesAndImportStandLeftOfBuildAndHandThePressToTheHost()
     {
         var host = Open(out _);
         host.CanBuildPlane = true;
@@ -146,6 +150,13 @@ public class OriginalInstantActionTests
         host.FocusKey(OriginalInstantActionScreen.ImportKey);
         Accept(host);
         Assert.Equal(1, host.Imports);
+
+        var manage = Row(host, OriginalInstantActionScreen.ManageKey);
+        Assert.Equal("Manage Planes", manage.Label);
+        Assert.Equal((paper.Art, import.X - 12f, import.Y), (manage.Art, manage.X + manage.Width, manage.Y));
+        host.FocusKey(OriginalInstantActionScreen.ManageKey);
+        Accept(host);
+        Assert.Equal((1, 1), (host.PlaneListOpens, host.Imports));
     }
 
     /// <summary>Right from the contents' first row crosses to the right page's first dropdown.

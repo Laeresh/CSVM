@@ -131,6 +131,11 @@ public sealed class LoadoutChoice
         }
     }
 
+    /// <summary>What physical pylon <paramref name="pylon"/> (1-based) carries of this choice, null for no
+    /// pick: a <see cref="SetPylon"/> pick, else its ordnance cell's. A screen writes the one and a saved
+    /// record the other.</summary>
+    public string? OrdnanceOn(int pylon) => PylonFor(pylon) ?? WingCellFor(pylon - 1);
+
     /// <summary>Drops every pick, so the next <see cref="ApplyTo"/> returns the base's own fit.</summary>
     public void ResetToStock()
     {
@@ -202,7 +207,7 @@ public sealed class LoadoutChoice
             // ⚠ An empty mount takes no pick: the sentinel is a pylon the build never bought, and
             // the original's own commit writes it past each wing's count (docs/formats/paint.md).
             stock[i] = string.Equals(mount, None, StringComparison.OrdinalIgnoreCase) ? None
-                : PylonFor(pylon) ?? WingCellFor(pylon - 1) ?? mount;
+                : OrdnanceOn(pylon) ?? mount;
         }
 
         return new HardpointSpec { Count = hardpoints.Count, Stock = stock, Rounds = hardpoints.Rounds };

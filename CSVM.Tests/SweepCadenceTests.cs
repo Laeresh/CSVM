@@ -28,14 +28,17 @@ public class SweepCadenceTests
 
         Assert.True(cadence.Advance(new Vector3(0f, 0f, 0f), out var from0));
         Assert.Equal(new Vector3(0f, 0f, 0f), from0);   // fresh: sweeps from where it entered
+        Assert.Equal(1, cadence.Steps);
         Assert.False(cadence.Advance(new Vector3(1f, 0f, 0f), out _));
         Assert.True(cadence.Advance(new Vector3(2f, 0f, 0f), out var from2));
         Assert.Equal(new Vector3(1f, 0f, 0f), from2);   // carried: the skipped step's origin
+        Assert.Equal(2, cadence.Steps);
         Assert.False(cadence.Advance(new Vector3(3f, 0f, 0f), out _));
 
         cadence.Reset();
         Assert.True(cadence.Advance(new Vector3(9f, 0f, 0f), out var fromReset));
         Assert.Equal(new Vector3(9f, 0f, 0f), fromReset); // a respawn forgets the carried motion
+        Assert.Equal(1, cadence.Steps);
     }
 
     /// <summary>An entity grace holds the origin where the ram left the airframe. So the first sweep
@@ -57,6 +60,7 @@ public class SweepCadenceTests
 
         Assert.True(held.Advance(new Vector3(0f, -40f, 0f), out var from));
         Assert.Equal(new Vector3(0f, 20f, 0f), from);
+        Assert.Equal(0, held.Steps);   // the whole grace, not a span of steps
         Assert.True(unheld.Advance(new Vector3(0f, -40f, 0f), out var unheldFrom));
         Assert.Equal(new Vector3(0f, -30f, 0f), unheldFrom);
 

@@ -229,21 +229,21 @@ internal static class ZeppelinSuites
         }
     }
 
-    // CM08 (C1B/M03, "the Pandora"): Klondike1 is an open 13-node chain carrying two armed
-    // stops, ids 7 (node 5) and 8 (node 7, the CARGO POINT over the freighter). Its far end,
-    // node 0, authors no stop point at all, unlike C1/M04's PirateZep1 above, whose far end is
-    // armed under an unaddressable id, so one walk of this route proves all three rules: an
-    // armed stop settles the hull ON its node, the cargo sequence starts from that stop, and a
-    // bare end still parks the airship instead of shuttling its 150-to-400 m altitude swing.
+    // CM08 (C1B/M03, "the Pandora"): Klondike1 is an open 13-node chain with two armed stops.
+    // They are id 7 (node 5) and id 8 (node 7, the CARGO POINT over the freighter). Its far end,
+    // node 0, authors no stop point, where C1/M04's PirateZep1 above is armed under id 0.
+    // So one walk proves three rules. An armed stop settles the hull ON its node, and the cargo
+    // sequence starts from that stop. A bare end turns the airship about, back down its descent
+    // from 400 m to the cargo point's 93 m.
     [Suite("zeppelin-pandora-dead-end",
         "CM08's piratezep on its own Klondike1 chain: the file's stop 7 (node 5) settles the " +
         "hull ON the node rather than a hold distance short of it, releasing it (what " +
         "OBJECTIVE11 does) carries the Pandora to the cargo point over the freighter (stop 8, " +
         "node 7), where the mission's own zepgetcargo (the freighter's hold doors, the " +
         "Pandora's cargo doors, the crane on its chain) starts; releasing that too runs the " +
-        "chain to node 0, an open end with NO stop point authored at all, where the structural " +
-        "dead-end hold parks it for good; the dock glide leaves the hull level at both stops, " +
-        "and the pitch never rings up on the way")]
+        "chain to node 0, an open end with NO stop point authored at all, where the hull turns " +
+        "about under full power and flies the same edges back past the cargo point; the dock " +
+        "glide leaves the hull level at both stops, and the pitch never rings up out or back")]
     internal static void ZeppelinPandoraDeadEndSuite(TestContext ctx)
     {
         ZrdrSet chapterZrdr = ctx.ChapterZrdr("C1B");
@@ -329,22 +329,27 @@ internal static class ZeppelinSuites
             ctx.Check(Mathf.Abs(Mathf.RadToDeg(motion.PitchRad)) < 0.5f,
                 $"…and level over it, so the chain hangs off a level hull: pitch={Mathf.RadToDeg(motion.PitchRad):0.00}°");
 
-            // OBJECTIVE21/22/23's ["Klondike1", 8, 0]: the rest of the chain to the bare end.
+            // OBJECTIVE21/22/23's ["Klondike1", 8, 0]: the rest of the chain to the bare end and back.
             ctx.Same(1, runtime.SetStopPoint(def.Net, 8, false), $"stop 8 (node {cargoNode}) releases");
-            steps = FlyUntilHold(runtime, motion, farEnd, ref worstPitch, 60 * 900);
+            var outAndBack = new[] { cargoNode, 8, 9, 10, 11, 12, 2, 1, farEnd, 1, 2, 12, 11, 10, 9, 8, cargoNode };
+            var departed = new List<int>();
+            float slowest = float.MaxValue;
+            for (steps = 0; departed.Count < outAndBack.Length && steps < 60 * 900; steps++)
+            {
+                runtime.SimStep(dt);
+                worstPitch = Mathf.Max(worstPitch, Mathf.Abs(motion.PitchRad));
+                if (departed.Count == 0 || departed[^1] != motion.Follower.LegStartIndex)
+                    departed.Add(motion.Follower.LegStartIndex);
+                if (motion.Follower.LegStartIndex == farEnd)
+                    slowest = Mathf.Min(slowest, motion.Speed);
+            }
+
+            ctx.Check(departed.SequenceEqual(outAndBack),
+                $"the bare far end (node {farEnd}) turns it about, back past the cargo point in {steps / 60f:0} s nodes departed={string.Join(" ", departed)}");
+            ctx.Check(Mathf.IsEqualApprox(slowest, def.MaxSpeed),
+                $"…under full power all the way round, slowest {slowest:0.##} m/s of {def.MaxSpeed:0.##}");
             ctx.Check(worstPitch <= steepest + Mathf.DegToRad(4f),
                 $"pitch stayed inside the steepest leg's {Mathf.RadToDeg(steepest):0.#}° and the departure lag, worst {Mathf.RadToDeg(worstPitch):0.#}°, nowhere near a ring-up");
-            ctx.Check(motion.Follower.Holding && motion.Follower.CurrentIndex == farEnd,
-                $"the bare far end (node {farEnd}) holds it in {steps / 60f:0} s idx={motion.Follower.CurrentIndex} holding={motion.Follower.Holding}");
-            ctx.Check(motion.Follower.Advances == net.Nodes.Count - 2,
-                $"…having walked every edge from the near end, node 3, which it was seated leaving advances={motion.Follower.Advances}");
-
-            // Held for good: no shuttle back toward node 4, ever.
-            for (int i = 0; i < 60 * 20; i++)
-                runtime.SimStep(dt);
-            ctx.Same(farEnd, motion.Follower.CurrentIndex,
-                $"…and stays there, no shuttle back along the altitude swing it just flew");
-            ctx.Check(motion.Speed == 0f, $"…with the throttle cut speed={motion.Speed:0.##}");
         }
         finally
         {
@@ -1756,7 +1761,7 @@ internal static class ZeppelinSuites
                 if (i % 30 == 0)
                     session.Rigs[0].Controller!.PlaceHeld(hull.GlobalPosition + new Vector3(2000f, 2000f, 0f), hull.GlobalPosition);
                 session._Process(Utils.GameClock.FixedDt);
-                duel._PhysicsProcess(Utils.GameClock.FixedDt);
+                duel._Process(Utils.GameClock.FixedDt);
             }
             ctx.Check(AtEngine() && guns.All(t => t.HullArmor != null && t.TargetSource is not DestructibleRegistry.Instance { Gasbag: true }),
                 $"an armored hull's .30 turret fires at the other hull's engine ({guns.Count(t => t.TargetSource is DestructibleRegistry.Instance { HullEngine: true })} of {guns.Count} on one)");
@@ -1939,10 +1944,12 @@ internal static class ZeppelinSuites
     }
 
     [Suite("zeppelin-strafe-wires",
-        "Echo's model with its own wire ring at its gas bag seam, built twice in C1's free flight: asked for wires, the node "
+        "The flown Echo and its cranes are followed for every plane's contact test, their bodies on the hulls' layer. "
+        + "Echo's model with its own wire ring at its gas bag seam, built twice in C1's free flight: asked for wires, the node "
         + "shows, its hulls are solid and span no more than a post's side along the hull, the player's hulls strike a drawn cable of "
-        + "the ring moving head-on at the fleet's longest wire travel a sweep in every phase and never 0.3 m clear over the post, the AI's "
-        + "ray strikes a still ring's cables in every phase and nothing 0.3 m outside it, the player's own hulls swept along the spine through the ring's top post strike it and "
+        + "the ring moving head-on and across at the fleet's longest wire travel a sweep and turning in every phase and never 0.3 m clear over the post, the AI's "
+        + "contact test strikes it in every phase as well, which its own ray alone does not, and a still ring's with no ray more, a hull put down elsewhere is not swept over the jump, "
+        + "the player's own hulls swept along the spine through the ring's top post strike it and "
         + "swept 12 m over the post's top pass clear; not asked, the node is hidden, its hulls disabled, and neither sweep strikes. "
         + "Imperial, whose seams all foul an engine pod, is built for the Russian nation with its wires asked for: its rings, slid off "
         + "the seams, show with their hulls solid, and it wears the Worker paint job that owner always wears, its mask read")]
@@ -1950,7 +1957,7 @@ internal static class ZeppelinSuites
     {
         ctx.RequireData(ctx.ChapterGamez("C1"), $"C1's world");
         ctx.RequireData(ctx.MissionZrdr("C1", "IA1"), $"C1/IA1 zrdr");
-        FlyFlag(ctx, "--zeppelin=echo", session =>
+        FlyFlag(ctx, "--zeppelin=echo --ai=player_pfighter", session =>
         {
             var cls = ZeppelinCatalogue.Shipped.Classes["echo"];
             if (session.Rigs[0].Controller is not { } player || session.WorldRuntime is not { } world)
@@ -1958,6 +1965,8 @@ internal static class ZeppelinSuites
                 ctx.Check(false, $"the free flight has a player and a world");
                 return;
             }
+
+            HullsAreFollowed(ctx, session);
 
             float span = cls.LengthM * 0.3f;
             Session.Career.CargoHull.Forget();
@@ -2204,6 +2213,31 @@ internal static class ZeppelinSuites
         Grounding(ctx, sea: true);
     }
 
+    // Opens a free flight on C1/IA1 with one more flag, as a player starts it, and hands the built session to check.
+    // It is muted, or with audible at volume 0, which builds the world's sounds.
+    internal static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check, bool audible = false)
+    {
+        Fly(ctx, Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads" }.Concat(flag.Split(' ')).ToArray()), $"{flag}: the free flight", check);
+    }
+
+    // Builds one session of its own from the spec, hands it over and closes it.
+    internal static void Fly(TestContext ctx, Spec.SessionSpec spec, string what, System.Action<Launch.GameSession> check)
+    {
+        var ambient = NetCombatSuites.Ambient.Save();
+        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
+        try
+        {
+            ctx.Check(end.Built, $"{what} builds");
+            if (end.Built)
+                check(end.Session);
+        }
+        finally
+        {
+            end.Close();
+            ambient.Restore();
+        }
+    }
+
     private static void Grounding(TestContext ctx, bool sea)
     {
         var cls = ZeppelinCatalogue.Shipped.Classes["echo"];
@@ -2325,15 +2359,16 @@ internal static class ZeppelinSuites
         ctx.Check(want.SequenceEqual(seen), $"{cls.Name}'s rigged parts match the baseline: missing [{string.Join("; ", want.Except(seen))}], new [{string.Join("; ", seen.Except(want))}]");
     }
 
-    // A plane flies through Echo's ring at 160 m/s, sweep by sweep, from 24 phases over one sweep's closing distance.
-    // The player's hulls meet the ring moving toward them by the fleet's longest wire travel a sweep. They strike the
-    // drawn cable in every phase, and 0.3 m clear over the post's top in none. The AI's ray strikes a still cable in
-    // every phase and nothing 0.3 m outside the drawn ring. A moving cable it can pass between sweeps, which is reported.
+    // A plane flies through Echo's ring at 160 m/s, sweep by sweep, from 24 phases over one sweep. The player's hulls meet
+    // the ring moving toward them by the fleet's longest wire travel a sweep. They strike the drawn cable in every phase,
+    // and 0.3 m clear over the post's top in none. The AI's contact test strikes a cable in every phase too, whether the
+    // hull stands still, comes on, moves across the plane's path or turns. Clear of the ring it strikes no more than its own ray.
     private static void MovingWireStrikes(TestContext ctx, FlightController player, Node3D hull, Node3D wires, float top, System.Action sync)
     {
-        const int Phases = 24;
-        const float PlaneStep = 160f / 30f, Run = 80f, Clear = 0.3f;
-        var local = hull.GlobalTransform.AffineInverse();
+        const int Phases = 24, Lead = 8;
+        const float PlaneStep = 160f / 30f, Clear = 0.3f;
+        var home = hull.GlobalTransform;
+        var local = home.AffineInverse();
         var drawn = wires.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false).Append(wires).OfType<MeshInstance3D>()
             .SelectMany(m => m.Mesh.GetFaces().Select(v => local * m.GlobalTransform * v)).ToArray();
 
@@ -2350,40 +2385,54 @@ internal static class ZeppelinSuites
             return best;
         }
 
-        // How many phases strike the wire first, flying along `heading` from Run/2 before `at`. The hull drifts by `travel`
-        // a sweep along `drift`. The phases span one sweep's closing distance. All vectors are in the hull's frame.
-        int Strikes(Vector3 at, Vector3 heading, Vector3 drift, float travel, bool ray)
+        var moving = new MovingHull(hull, ZeppelinRigger.HullBox(hull));
+        var mark = hull.GetNode<StaticBody3D>("hull_motion");
+        void Stand(Transform3D pose)
         {
-            var home = hull.GlobalPosition;
-            var frame = hull.GlobalTransform;
-            var step = frame.Basis.Orthonormalized() * heading * PlaneStep;
-            var moved = frame.Basis.Orthonormalized() * drift * travel;
+            hull.GlobalTransform = pose;
+            sync();
+            PhysicsServer3D.BodySetState(mark.GetRid(), PhysicsServer3D.BodyState.Transform, mark.GlobalTransform);
+            moving.Note();
+        }
+
+        // World AI's contact conditions: its def's single origin probe, and hulls it does not sweep.
+        var query = new RayCount(new GodotWorldQuery(player));
+        var ai = new ContactConditions { Stats = new PlaneStats { CollisionProbes = new() { Vector3.Zero } }, Parts = player.Collider?.Parts };
+        var plain = new AircraftContactSweep(() => query);
+        var swept = new AircraftContactSweep(() => query, () => new[] { moving });
+
+        // How many phases strike the wire first, flying straight along `heading` past `at` on the hull. The hull stands at
+        // `motion` of the sweeps flown, in its own frame at home. The plane is over `at` at the phase's share of a sweep.
+        int Strikes(Vector3 at, Vector3 heading, System.Func<float, Transform3D> motion, System.Func<Vector3, Vector3, bool?> strike)
+        {
+            var step = home.Basis.Orthonormalized() * heading * PlaneStep;
             int struck = 0;
             for (int phase = 0; phase < Phases; phase++)
             {
-                var from = frame * (at - (heading * Run / 2f) + (heading * (PlaneStep + travel) * phase / Phases));
-                for (float flown = 0f; flown < Run; flown += PlaneStep)
+                float over = Lead + ((float)phase / Phases);
+                var start = (home * motion(over) * at) - (step * over);
+                Stand(home * motion(-0.5f));
+                Stand(home * motion(0f));
+                for (int i = 0; i < 2 * Lead; i++)
                 {
-                    var to = from + step;
-                    if (ray && player.WorldStruckAlong(from, to) is { } hit)
+                    Stand(home * motion(i + 0.5f));
+                    Stand(home * motion(i + 1f));
+                    if (strike(start + (step * i), start + (step * (i + 1))) is { } wire)
                     {
-                        struck += wires.IsAncestorOf(hit.Body) ? 1 : 0;
+                        struck += wire ? 1 : 0;
                         break;
                     }
-                    if (!ray && player.WorldBlocksHulls(from, to, frame.Basis.Orthonormalized()))
-                    {
-                        struck++;
-                        break;
-                    }
-                    from = to;
-                    hull.GlobalPosition += moved;
-                    sync();
                 }
-                hull.GlobalPosition = home;
-                sync();
             }
+            Stand(home);
             return struck;
         }
+
+        // What a sweep struck first: true a wire, false anything else, null nothing.
+        bool? Hulls(Vector3 from, Vector3 to) =>
+            query.Sweep(player.Collider!.Parts, new Transform3D(home.Basis.Orthonormalized(), from), to - from, CollisionLayers.World, null, out var hit) ? wires.IsAncestorOf(hit.Collider!) : null;
+        System.Func<Vector3, Vector3, bool?> By(AircraftContactSweep sweep) => (from, to) =>
+            sweep.Detect(from, to, home.Basis.Orthonormalized(), in ai, 2, out _, out var body) ? wires.IsAncestorOf(body!) : null;
 
         // The outer cable 3 m off the spine, met from above, and the starboard cable at mid-height, met from outboard.
         var spine = Drawn(new Vector3(3f, top + 5f, 0f), Vector3.Down);
@@ -2398,15 +2447,85 @@ internal static class ZeppelinSuites
         float edge = drawn.Max(v => v.Z);
         var onSpine = s + (Vector3.Down * 0.03f);
         var onFlank = f + (Vector3.Left * 0.03f);
-        int hullsIn = Strikes(onSpine, Vector3.Back, Vector3.Forward, WireTravelM, ray: false);
-        int hullsOut = Strikes(new Vector3(onSpine.X, top - lowest + Clear, 0f), Vector3.Back, Vector3.Forward, WireTravelM, ray: false);
-        int rayIn = Strikes(onSpine, Vector3.Back, Vector3.Forward, 0f, ray: true);
-        int rayOut = Strikes(s + (Vector3.Up * Clear), Vector3.Back, Vector3.Forward, 0f, ray: true);
-        int sideIn = Strikes(onFlank, Vector3.Left, Vector3.Right, 0f, ray: true);
-        int sideOut = Strikes(new Vector3(onFlank.X, onFlank.Y, edge + Clear), Vector3.Left, Vector3.Right, 0f, ray: true);
-        int rayMoving = Strikes(onSpine, Vector3.Back, Vector3.Forward, WireTravelM, ray: true);
-        ctx.Check(hullsIn == Phases && hullsOut == 0 && rayIn == Phases && rayOut == 0 && sideIn == Phases && sideOut == 0,
-            $"echo's ring struck in {Phases} phases: moving head-on at the fleet's top wire speed, by the player's hulls {hullsIn} through the cable and {hullsOut} clear over the post; still, by the AI's ray {rayIn} through the spine cable and {rayOut} {Clear} m over it, {sideIn} through the flank cable and {sideOut} {Clear} m beside the ring; moving, by the AI's ray {rayMoving} through the spine cable");
+        var overSpine = s + (Vector3.Up * Clear);
+        var besideFlank = new Vector3(onFlank.X, onFlank.Y, edge + Clear);
+
+        // The fastest yaw and pitch of any class (rules.json), a sweep, the bow rising into the plane's path.
+        var rules = ZeppelinCatalogue.Shipped.Rules;
+        float yaw = Mathf.DegToRad(rules.SizeClasses.Values.Max(c => c.MaxRateYawDeg)) / 30f;
+        float pitch = Mathf.DegToRad(rules.LiftBandPitchRate.Values.Max()) / 30f * (onSpine.Z < 0f ? 1f : -1f);
+        Transform3D Still(float t) => Transform3D.Identity;
+        Transform3D HeadOn(float t) => new(Basis.Identity, Vector3.Forward * WireTravelM * t);
+        Transform3D Across(float t) => new(Basis.Identity, Vector3.Up * WireTravelM * t);
+        Transform3D Turning(float t) => new(new Basis(Vector3.Up, yaw * t) * new Basis(Vector3.Right, pitch * t), Vector3.Zero);
+
+        int hullsIn = Strikes(onSpine, Vector3.Back, HeadOn, Hulls), hullsAcross = Strikes(onSpine, Vector3.Back, Across, Hulls), hullsTurning = Strikes(onSpine, Vector3.Back, Turning, Hulls);
+        int hullsOut = Strikes(new Vector3(onSpine.X, top - lowest + Clear, 0f), Vector3.Back, HeadOn, Hulls);
+        ctx.Check(hullsIn == Phases && hullsAcross == Phases && hullsTurning == Phases && hullsOut == 0,
+            $"echo's ring struck by the player's hulls in {hullsIn} of {Phases} phases moving head-on at the fleet's top wire speed, {hullsAcross} moving across and {hullsTurning} turning, and in {hullsOut} clear over the post");
+
+        foreach (var (name, at, clear, heading, motion) in new (string, Vector3, Vector3, Vector3, System.Func<float, Transform3D>)[]
+        {
+            ("standing still, at the spine", onSpine, overSpine, Vector3.Back, Still),
+            ("standing still, at the flank", onFlank, besideFlank, Vector3.Left, Still),
+            ("moving head-on, at the spine", onSpine, overSpine, Vector3.Back, HeadOn),
+            ("moving across, at the spine", onSpine, overSpine, Vector3.Back, Across),
+            ("turning, at the spine", onSpine, overSpine, Vector3.Back, Turning),
+        })
+        {
+            int own = Strikes(at, heading, motion, By(plain));
+            int plainRays = query.Rays;
+            int relative = Strikes(at, heading, motion, By(swept));
+            int relativeRays = query.Rays - plainRays;
+            query.Rays = 0;
+            int outside = Strikes(clear, heading, motion, By(swept)), ownOutside = Strikes(clear, heading, motion, By(plain));
+            query.Rays = 0;
+            bool still = motion(1f) == Transform3D.Identity;
+
+            // The plane's own motion alone misses a moving cable in some phase, or the row would prove nothing. Its ray meets
+            // the wire where it stands at the sweep's end, so one moving across is struck a little early either way.
+            ctx.Check(relative == Phases && outside == ownOutside && (still ? own == Phases && outside == 0 && relativeRays == plainRays : own < Phases),
+                $"echo's ring {name}, struck by the AI's probe in {relative} of {Phases} phases ({own} by its own motion alone) and in {outside} ({ownOutside}) {Clear} m clear of it, {relativeRays} ray(s) against {plainRays}");
+        }
+
+        // A hull put down somewhere else is not swept over the jump, and is swept again as it flies on from there.
+        Stand(home.Translated(Vector3.Forward * 20f));
+        bool jumped = moving.Carry(home * onSpine, home * onSpine, 1, out _);
+        Stand(home.Translated(Vector3.Forward * 20.5f));
+        bool flown = moving.Carry(home * onSpine, home * onSpine, 1, out _), overJump = moving.Carry(home * onSpine, home * onSpine, 2, out _);
+        bool far = moving.Carry(home * new Vector3(3000f, 0f, 0f), home * new Vector3(3000f, 0f, 0f), 1, out _);
+        ctx.Check(!jumped && flown && !overJump && !far,
+            $"a hull that jumped 20 m is swept over the jump {jumped} and {overJump}, over the half metre it flew next {flown}, and for a plane 3 km off {far}");
+        Stand(home);
+    }
+
+    // The session's own hull, flown and handed to the server step by step. Every body on it is on the hulls' layer. The
+    // player's plane and an AI plane read the runtime's list, whose hull is known to have moved.
+    private static void HullsAreFollowed(TestContext ctx, Launch.GameSession session)
+    {
+        var hosts = new List<Node3D>();
+        session.ZeppelinHulls?.CollectHosts(hosts);
+        var planes = session.FindChildren("*", nameof(Node3D), recursive: true, owned: false).OfType<FlightController>().ToList();
+        int cranes = hosts.Sum(h => ZeppelinRigger.Hooks(h).Count(hook => hook.Crane!.Visible));
+        if (session.ZeppelinHulls?.Hulls is not { } hulls || hosts.Count != 1 || hulls.Count != 1 + cranes)
+        {
+            ctx.Check(false, $"the flown echo and its {cranes} crane(s) are followed ({session.ZeppelinHulls?.Hulls.Count} moving hull(s) of {hosts.Count} host(s))");
+            return;
+        }
+
+        var bodies = hosts[0].FindChildren("*", nameof(StaticBody3D), recursive: true, owned: false).OfType<StaticBody3D>().ToList();
+        for (int i = 0; i < 4; i++)
+        {
+            foreach (var body in bodies)
+                PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+            session._PhysicsProcess(GameClock.FixedDt);
+        }
+
+        var at = hosts[0].GlobalPosition;
+        bool followed = hulls[0].Carry(at, at, 2, out var then);
+        int off = bodies.Count(body => body.CollisionLayer != 0 && (body.CollisionLayer & CollisionLayers.MovingHull) == 0);
+        ctx.Check(followed && planes.Count > 1 && planes.All(p => p.MovingHulls?.Invoke() == hulls) && off == 0,
+            $"the flown echo and its {cranes} crane(s) are followed ({followed}, {then.DistanceTo(at):0.00} m in two steps) for {planes.Count(p => p.MovingHulls?.Invoke() == hulls)} of {planes.Count} plane(s), {off} of its {bodies.Count} bodies off the hulls' layer");
     }
 
     // The cell of HullSlackM a point lies in.
@@ -2758,26 +2877,6 @@ internal static class ZeppelinSuites
         ctx.Check(launched.Count == keep && aloft <= MaxActive, $"with every plane down and the reserve spent none follows ({launched.Count} launched), and never more than max_active {MaxActive} flew at once ({aloft})");
     }
 
-    // Opens a free flight on C1/IA1 with one more flag, as a player starts it, and hands the built session to check.
-    // It is muted, or with audible at volume 0, which builds the world's sounds.
-    private static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check, bool audible = false)
-    {
-        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads", flag });
-        var ambient = NetCombatSuites.Ambient.Save();
-        var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
-        try
-        {
-            ctx.Check(end.Built, $"{flag}: the free flight builds");
-            if (end.Built)
-                check(end.Session);
-        }
-        finally
-        {
-            end.Close();
-            ambient.Restore();
-        }
-    }
-
     private static void Steps(ModelAnimations? animations, float seconds)
     {
         for (float t = 0f; t < seconds; t += Utils.GameClock.FixedDt)
@@ -3119,5 +3218,28 @@ internal static class ZeppelinSuites
         {
             zeps?.Free();
         }
+    }
+
+    // The world query, its rays counted.
+    private sealed class RayCount : IWorldQuery
+    {
+        private readonly IWorldQuery _query;
+
+        public RayCount(IWorldQuery query) => _query = query;
+
+        public int Rays { get; set; }
+
+        public bool Ray(Vector3 from, Vector3 to, uint mask, Godot.Collections.Array<Rid>? exclude, out RayReport report)
+        {
+            Rays++;
+            return _query.Ray(from, to, mask, exclude, out report);
+        }
+
+        public bool Sweep(IReadOnlyList<PlaneCollider.Part> parts, Transform3D baseTransform, Vector3 motion,
+            uint mask, Godot.Collections.Array<Rid>? exclude, out SweepReport report) =>
+            _query.Sweep(parts, baseTransform, motion, mask, exclude, out report);
+
+        public bool Overlaps(IReadOnlyList<PlaneCollider.Part> parts, Transform3D pose, uint mask, Godot.Collections.Array<Rid>? exclude) =>
+            _query.Overlaps(parts, pose, mask, exclude);
     }
 }

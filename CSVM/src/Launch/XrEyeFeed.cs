@@ -1,4 +1,5 @@
 using System.Threading;
+using CSVM.Display;
 using CSVM.Mech3;
 using Godot;
 
@@ -11,19 +12,24 @@ namespace CSVM.Launch;
 /// tracking-only interface is added after the headset's, so it reads the poses just located. It
 /// writes each eye's offset from the XR origin, and the origin itself, into global uniforms, which
 /// Godot uploads before it culls that same frame. The eyes' distance apart sizes the stereo cutscene
-/// pair (<see cref="InterocularM"/>); the interface is never primary and draws nothing.
+/// pair (<see cref="InterocularM"/>), and <see cref="StereoEyes"/> takes both eyes whole; the
+/// interface is never primary and draws nothing.
 /// </summary>
 public partial class XrEyeFeed : XRInterfaceExtension
 {
     /// <summary>The name the interface registers under with <see cref="XRServer"/>.</summary>
     public const string InterfaceName = "CSVM xr eye feed";
 
+    // The eyes' projections go to readers of directions and screen places alone, so the planes are nominal.
+    private const double NearM = 0.1;
+    private const double FarM = 10000.0;
+
     private static readonly StringName Left = SceneBuilder.XrEyeLeftGlobal;
     private static readonly StringName Right = SceneBuilder.XrEyeRightGlobal;
     private static readonly StringName Origin = SceneBuilder.XrOriginGlobal;
 
     // Written on the render thread, read on the main one.
-    private static float _interocularM = Display.StereoPair.DefaultInterocularM;
+    private static float _interocularM = StereoPair.DefaultInterocularM;
 
     private bool _initialized;
 
@@ -64,5 +70,16 @@ public partial class XrEyeFeed : XRInterfaceExtension
         RenderingServer.GlobalShaderParameterSet(Right, rightEye);
         RenderingServer.GlobalShaderParameterSet(Origin, origin.Origin);
         Volatile.Write(ref _interocularM, leftEye.DistanceTo(rightEye));
+        if (!StereoEyes.Wanted)
+        {
+            return;
+        }
+
+        // Asked for as the renderer asks a moment later, so a reader stands on the very same eyes.
+        var size = primary.GetRenderTargetSize();
+        double aspect = size.X / size.Y;
+        StereoEyes.Publish(
+            new StereoEye(primary.GetTransformForView(0, origin), primary.GetProjectionForView(0, aspect, NearM, FarM)),
+            new StereoEye(primary.GetTransformForView(1, origin), primary.GetProjectionForView(1, aspect, NearM, FarM)));
     }
 }

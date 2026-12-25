@@ -9,9 +9,13 @@
   "import_present": "すでに格納庫にある機体：{0}。",
   "delete": "削除",
   "inventory_prompt": "機体を編集または削除",
+  "manage_prompt": "機体を編集、削除または改名",
   "import": "インポート",
   "edit": "編集",
   "rename": "改名",
   "name_taken": "名前は使用中",
+  "not_saved": "機体を保存できなかった。",
+  "not_deleted": "機体を削除できなかった。",
+  "campaign_plane": "この機体は{0}のキャンペーンのもので、ここでは削除できない。",
   "delete_question": "{0}を格納庫から取り除く。本当に削除するか？"
 }

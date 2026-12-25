@@ -219,6 +219,9 @@ public sealed class NetLobby : INetTransport, INetTransportListener, IDisposable
     /// <summary>The co-op host's career as it last saved it (<see cref="CoopCareerKind.Saved"/>), or null while none has arrived.</summary>
     public CoopCareerMessage? CareerSaved { get; private set; }
 
+    /// <summary>The own decals the co-op host's career words name, by key, as they arrived ahead of the words.</summary>
+    public IReadOnlyDictionary<string, byte[]> CareerPictures => _decals.Career;
+
     /// <summary>The co-op host's last debrief (<see cref="CoopCareerKind.Debrief"/>), under the round it was sent in; null while none has arrived.</summary>
     public CoopCareerMessage? CareerDebrief { get; private set; }
 

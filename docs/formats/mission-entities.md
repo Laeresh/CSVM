@@ -246,18 +246,23 @@ before the airship comes to rest, and a hull seated on an armed node from the st
 flew a leg to be levelled on, begins at the record's own `pitch`, which all 58 instances author as
 0. Do not read `FUN_004bf500` as a levelling routine, and do not give it a settle term to make one.
 
-**A structural dead end, the current node's only edge is the one just flown, holds the same way in
-the remake, regardless of any authored stop-point id.** ⚠ That is a remake-only rule. `FUN_004bf9d0` reads the two halt flags and a debug freeze and nothing about edges, and
-`FUN_00431e40` hands a node of one edge back the edge just flown, so the original's hull turns about at
-an unarmed dead end. Some nets author their
-far node as an armed stop under an unaddressable id (id 0, which the script side rejects before it
-ever reaches a node lookup) so the existing stop-point mechanism already parks the airship there
-for good; a net that does not author that pattern at its far node (C1B/M03's `Klondike1`, ridden by
-`piratezep`) still holds there, because the dead-end rule is unconditional and does not depend on
-the file authoring anything at that node. Without it a follower reaching an unarmed dead end
-re-picks its only neighbour, the node it just left, and re-flies the route, which for a net whose
-nodes carry real altitude changes reads as the airship porpoising along its route and never
-levelling off at the end (`BL-529`).
+**An unarmed end turns the hull about.** `FUN_004bf9d0` reads the two halt flags and a debug freeze
+and nothing about edges. On arrival `FUN_00431e40` skips the edge just flown but keeps its default
+index of 0, so a node of one edge hands that same edge back. The next step is the plain leg law toward
+its other end (`FUN_004bf2c0`), with the full `max_speed` asked: nothing slows, levels or holds the hull
+there, and it comes round under its own yaw limit (a 344 m radius at 30 m/s and 5°/s).
+
+What parks an airship at a route's end is therefore always an armed stop. Most far nodes ship one
+under id 0, which the script side rejects before it ever reaches a node lookup, so nothing can release
+it. Under the file's own arming no record of the install reaches an unarmed end, and every Instant
+Action and Zeppelin vs Zeppelin route is a ring. Two campaign hulls reach one once a script has
+released the stop before it:
+
+- C1B/M03's `piratezep` on `Klondike1`, at node 0, once stop 8 is released. It comes back over the
+  cargo point if the mission is still being flown.
+- C1C/M01's `blackswanzep` on `SwanZep1`, at node 5, once `OBJECTIVE13` has woken it.
+  The route is level at 1250 m. With the Black Swan's planes down (groups 3 and 4, `OBJECTIVE20` and
+  `OBJECTIVE21`), `OBJECTIVE22` moves the hull onto `SwanZep2`, whose far end is armed under id 0.
 
 **A stop point can be a rendezvous with a moving vessel, so the hull has to rest on the node
 itself.** `Klondike1`, C1B/M03's `piratezep` route, ships two armed stops: node 5 (id 7) and

@@ -123,25 +123,13 @@ public sealed class CampaignWallet : IHangarWallet
 
     /// <summary>Deducts a completed build's total cost, records ownership and saves the profile.
     /// The build itself is already in <see cref="CustomPlaneStore"/> (the flow's own commit); this
-    /// only moves money and names the plane into the profile's ownership list.</summary>
+    /// only moves money and names the plane into the profile's ownership list. ⚠ Never call this for a
+    /// name already owned: a later sale would remove both records. <see cref="HangarFeature.Refusal"/>
+    /// refuses such a build.</summary>
     public void Purchase(string planeName, int airframe, int cost, string? modAirframe = null)
     {
         Profile.Funds -= cost;
-        var owned = Profile.Planes.FirstOrDefault(
-            p => string.Equals(p.Name, planeName, StringComparison.OrdinalIgnoreCase));
-
-        // ⚠ Do not add a second record for a name already owned. The commit writes one file per
-        // name, so two records would name one aeroplane twice and a later sale would remove both.
-        if (owned != null)
-        {
-            owned.Airframe = airframe;
-            owned.ModAirframe = modAirframe;
-        }
-        else
-        {
-            Profile.Planes.Add(new OwnedPlane { Name = planeName, Airframe = airframe, ModAirframe = modAirframe });
-        }
-
+        Profile.Planes.Add(new OwnedPlane { Name = planeName, Airframe = airframe, ModAirframe = modAirframe });
         _store.Save(Profile);
     }
 

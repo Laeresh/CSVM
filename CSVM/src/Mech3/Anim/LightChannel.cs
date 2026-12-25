@@ -62,6 +62,29 @@ internal sealed class LightChannel
 
     internal IEnumerable<string> Names => _lights.Keys.Select(k => k.Name).Distinct();
 
+    // The seconds from the event that switches a light on to the one in the same sequence that
+    // switches it off: an explosion's light. Zero for a light that loops or is left on, such as a
+    // fire's or a beacon's.
+    internal static float FlashLength(AnimDefinition def, AnimEvent on, string name)
+    {
+        if (def.SequenceOf(on) is not { } sequence)
+            return 0f;
+        float clock = 0f, runTime = 0f;
+        for (int i = sequence.Events.IndexOf(on) + 1; i < sequence.Events.Count; i++)
+        {
+            // ⚠ Never add the ramp before an event that counts from the sequence's or the animation's start:
+            // it does not wait for that ramp. Both starts are the light's own event in every authored flash.
+            var ev = sequence.Events[i];
+            clock = ev.StartOffset is null or "Event" ? clock + runTime + ev.StartTime : Mathf.Max(clock, ev.StartTime);
+            if (ev.Kind == "Loop")
+                return 0f;
+            if (ev.Kind == "LightState" && ev.Data.Str("name") == name && ev.Data.Has("active_state") && !ev.Data.Bool("active_state"))
+                return clock;
+            runTime = ev.Data.Num("run_time") ?? 0f;
+        }
+        return 0f;
+    }
+
     /// <summary>Every declared light's current state, for suites that pin an authored ramp.</summary>
     internal List<(string Name, bool Active, float RangeMin, float RangeMax, Color Color)> Snapshot() =>
         _lights.Select(kv => (kv.Key.Name, kv.Value.Active, kv.Value.RangeMin, kv.Value.RangeMax, kv.Value.Color))
@@ -107,7 +130,14 @@ internal sealed class LightChannel
         light.Diffuse = ev.Data.Num("diffuse") ?? light.Diffuse;
         if (ev.Data.Has("active_state"))
         {
+            bool wasActive = light.Active;
             light.Active = ev.Data.Bool("active_state");
+            if (light.Active && !wasActive)
+            {
+                light.FlashLength = ReduceFlashingSetting.Active ? FlashLength(def, ev, name) : 0f;
+                light.FlashAge = light.WidestMin = light.WidestMax = 0f;
+                light.FlashLit = false;
+            }
             light.TweenLeft = 0f; // switching a light re-arms it; a half-run pulse must not carry over
         }
     }
@@ -168,6 +198,12 @@ internal sealed class LightChannel
                 light.Color += light.ColorRate * step;
                 light.TweenLeft -= step;
             }
+            if (light.Active)
+            {
+                light.FlashAge += dt;
+                light.WidestMin = Mathf.Max(light.WidestMin, light.RangeMin);
+                light.WidestMax = Mathf.Max(light.WidestMax, light.RangeMax);
+            }
         }
         if (_contributesOnly())
         {
@@ -220,21 +256,31 @@ internal sealed class LightChannel
             _lights.Remove(key);
     }
 
-    // Every active light at its host's current world pose.
+    // Every active light at its host's current world pose. Reduce Flashing keeps a gun hit's dark and
+    // swells a flash over its own length.
     private void Submit(WorldLights lights)
     {
+        bool reduced = ReduceFlashingSetting.Active;
         foreach (var light in _lights.Values)
         {
-            if (!light.Active || light.Replaced || light.RangeMax <= 0f
-                || (light.GunHit && ReduceFlashingSetting.Active))
+            // A ramp can take the authored range below zero and back, which would cut a swell on its way.
+            bool soft = reduced && light.FlashLength > 0f;
+            float rangeMin = soft ? light.WidestMin : light.RangeMin, rangeMax = soft ? light.WidestMax : light.RangeMax;
+            if (!light.Active || light.Replaced || rangeMax <= 0f || (light.GunHit && reduced))
+                continue;
+            float swell = soft ? ReduceFlashingSetting.Swell(light.FlashAge, light.FlashLength) : 1f;
+            if (swell <= 0f)
                 continue;
             // ⚠ A light inside a deactivated subtree is off. A building's destroyed variant must
             // not keep lighting the ground through its healthy twin, and a retired burst copy
             // must not keep lighting its last site.
-            if (light.Host is not { } host || !GodotObject.IsInstanceValid(host) || !host.IsVisibleInTree())
+            if (light.Host is not { } host || !GodotObject.IsInstanceValid(host))
                 continue;
-            lights.Add(host.GlobalTransform * light.Offset, light.Color, light.RangeMin, light.RangeMax,
-                light.Ambient + light.Diffuse);
+            // A swell that has begun runs out all the same: an AP burst hides its cracks near the top of it.
+            if (!host.IsVisibleInTree() && !(soft && light.FlashLit))
+                continue;
+            light.FlashLit = true;
+            lights.Add(host.GlobalTransform * light.Offset, light.Color, rangeMin, rangeMax, (light.Ambient + light.Diffuse) * swell);
         }
     }
 }

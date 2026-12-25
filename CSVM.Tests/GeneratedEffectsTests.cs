@@ -133,6 +133,7 @@ public class GeneratedEffectsTests
 
         // One model of each class.
         Assert.Contains(GeneratedEffects.HouseBlast, GeneratedModels.EffectsOf("company_house").Death);
+        Assert.Same(GeneratedModels.EffectsOf("company_house"), GeneratedModels.EffectsOf("control_tower"));
         Assert.Contains(GeneratedEffects.LargeBlast, GeneratedModels.EffectsOf("tipple").Death);
         Assert.Contains(GeneratedEffects.SmallBlast, GeneratedModels.EffectsOf("boxcar").Death);
         Assert.Contains(GeneratedEffects.OilFire, GeneratedModels.EffectsOf("fuel_dump").Death);

@@ -63,6 +63,10 @@ public sealed partial class Puffer : Node3D
     // above it under 0.12. See docs/org/puffer.md.
     private const float SmokeLuminance = 16f / 255f;
 
+    // The most colour a grey sprite's alpha-weighted mean holds, as the spread of its three channels (0-1). It sits in
+    // the middle of the gap between the smoke sprites and the flames. See docs/org/puffer.md.
+    private const float GreySpread = 5f / 255f;
+
     // TUNE. The share of its speed along the ground a bouncing particle keeps (PufferState.Bounce).
     private const float BounceGrip = 0.6f;
 
@@ -93,7 +97,7 @@ public sealed partial class Puffer : Node3D
     // Baked atlases per archive, keyed by the frame list: a state many emitters share (a crash
     // rig builds 28 lgpuffers ahead) bakes and measures its frames once. Keyed by the archive so
     // a chapter change can never serve another chapter's frames.
-    private static readonly ConditionalWeakTable<TextureArchive, Dictionary<string, (ImageTexture Atlas, bool DiesDark)>> AtlasCache = new();
+    private static readonly ConditionalWeakTable<TextureArchive, Dictionary<string, (ImageTexture Atlas, bool DiesDark, bool[] Grey)>> AtlasCache = new();
 
     // Particle spread/size/life/frame jitter. One stream per emitter, drawn off the master seed's
     // puffer stream, so a run repeats and two emitters still scatter independently. Drawn in Init, the
@@ -243,7 +247,7 @@ public sealed partial class Puffer : Node3D
         bool sustained = false, bool? softParticles = null, EffectAmbience? ambience = null, string stream = Rng.Puffer)
     {
         var (frameNames, sequenced) = FramesOf(state);
-        var (atlas, diesDark) = BuildAtlas(frameNames, textures, sequenced);
+        var (atlas, diesDark, _) = BuildAtlas(frameNames, textures, sequenced);
         if (atlas == null)
             return null;
         // The whole blend verdict: the texture's own additive bit, read per frame because the
@@ -264,7 +268,8 @@ public sealed partial class Puffer : Node3D
 
         var puffer = new Puffer();
         puffer.Init(state, new MultiMeshEmitterRenderer(atlas, frameNames.Count, additive,
-            softParticles ?? state.SoftParticles ?? !(state.Colors.Count > 0 || diesDark), fire, smoke),
+            softParticles ?? state.SoftParticles ?? !(state.Colors.Count > 0 || diesDark), fire, smoke,
+            GreyFrames(state, textures), RampEnd(state)),
             activeDuration, sustained, ambience, fireColumns: fire, stream: stream);
         return puffer;
     }
@@ -415,7 +420,11 @@ public sealed partial class Puffer : Node3D
     /// it.</summary>
     public override void _Ready() => SetProcess(_active);
 
-    public override void _Process(double delta)
+    public override void _Process(double delta) => Advance(delta, RenderPoses.Fraction);
+
+    /// <summary>One frame, its hosts drawn at <paramref name="drawnTo"/> of the latest simulation step.
+    /// ⚠ A suite passes a fraction of its own. A headless frame's is 0, where every new puff waits.</summary>
+    public void Advance(double delta, float drawnTo)
     {
         using var _ = ProcessSiteCost.Enter(ProcessSite.Puffers);
         if (!_active)
@@ -463,6 +472,8 @@ public sealed partial class Puffer : Node3D
         var fireSum = Vector3.Zero;
         float fireSize = 0f;
         int fires = 0;
+        // Only the latest step's puffs can lie ahead of a drawn host, so each is held against this tick.
+        ulong tick = Engine.GetPhysicsFrames();
         // Enhanced alone lights a fire, read per frame so a live switch reaches a burning emitter.
         var fireColumns = GraphicsMode.Enhanced ? _fireColumns : null;
         for (int i = 0; i < _liveCount; i++)
@@ -508,6 +519,9 @@ public sealed partial class Puffer : Node3D
                     fires++;
                 }
             }
+            // A draw rule too: a puff laid ahead of where its host is drawn waits for the host.
+            if (!RenderPoses.Reached(p.Tick, p.Along, tick, drawnTo))
+                continue;
             float distAlpha = 1f;
             if (fading && !NearestViewerAlpha(world, viewers, farFactor, out distAlpha))
                 continue;
@@ -564,6 +578,20 @@ public sealed partial class Puffer : Node3D
     /// so a plain division keeps it. See <c>docs/org/puffer.md</c>.</summary>
     internal static float FarBandFactor(float globalFadeFactor, float reach) => globalFadeFactor / reach;
 
+    /// <summary>Which of <paramref name="state"/>'s frames are grey sprites, for a biome's night, or null for a state
+    /// that takes no night light. ⚠ The speed cue takes none: <c>SpeedCue.NightAlpha</c> already dims it, and both
+    /// together hide it.</summary>
+    internal static bool[]? GreyFrames(PufferState state, TextureArchive textures)
+    {
+        var (frameNames, sequenced) = FramesOf(state);
+        return IsSpeedCue(state) ? null : BuildAtlas(frameNames, textures, sequenced).Grey;
+    }
+
+    /// <summary>How bright <paramref name="state"/>'s <c>COLORS</c> ramp ends: the largest channel of its last stop, 1
+    /// for a state without one.</summary>
+    internal static float RampEnd(PufferState state) =>
+        state.Colors.Count > 0 && state.Colors[^1].Color is var end ? Mathf.Max(end.R, Mathf.Max(end.G, end.B)) : 1f;
+
     // A fade band's `1/width`, with the engine's own degenerate case: both of its
     // setters store the raw difference first and only invert it
     // when it is non-zero, so an equal-ended band keeps 0 rather than an infinity. The unauthored
@@ -576,13 +604,15 @@ public sealed partial class Puffer : Node3D
         : lifeFrac > FadeOutStart ? Mathf.Max(0f, 1f - (lifeFrac - FadeOutStart) / (1f - FadeOutStart))
         : 1f;
 
+    private static bool IsSpeedCue(PufferState state) => state.Name.StartsWith(SpeedCuePrefix, StringComparison.OrdinalIgnoreCase);
+
     // The cached form of BakeAtlas: one bake per (archive, frame list, sequenced).
     private static (List<string> Names, bool Sequenced) FramesOf(PufferState state) =>
         state.TextureSequence.Count > 0
             ? (state.TextureSequence.Select(f => f.Texture).ToList(), true)
             : (state.Textures.ToList(), false);
 
-    private static (ImageTexture? Atlas, bool DiesDark) BuildAtlas(IReadOnlyList<string> names,
+    private static (ImageTexture? Atlas, bool DiesDark, bool[] Grey) BuildAtlas(IReadOnlyList<string> names,
         TextureArchive textures, bool sequenced)
     {
         var cache = AtlasCache.GetOrCreateValue(textures);
@@ -591,7 +621,7 @@ public sealed partial class Puffer : Node3D
             return hit;
         var baked = BakeAtlas(names, textures, sequenced);
         if (baked.Atlas is { } atlas)
-            cache[key] = (atlas, baked.DiesDark);
+            cache[key] = (atlas, baked.DiesDark, baked.Grey);
         return baked;
     }
 
@@ -600,25 +630,26 @@ public sealed partial class Puffer : Node3D
     // measurement drives the soft-particle default alone (see SmokeLuminance), and distinguishes
     // "fire_n_smoke", whose flipbook ends near-black despite starting bright. Null atlas when a
     // frame is missing.
-    private static (ImageTexture? Atlas, bool DiesDark) BakeAtlas(IReadOnlyList<string> names,
+    private static (ImageTexture? Atlas, bool DiesDark, bool[] Grey) BakeAtlas(IReadOnlyList<string> names,
         TextureArchive textures, bool sequenced)
     {
-        var (image, diesDark) = BakeImage(names, textures, sequenced);
-        return (image == null ? null : TextureUpload.Create(image), diesDark);
+        var (image, diesDark, grey) = BakeImage(names, textures, sequenced);
+        return (image == null ? null : TextureUpload.Create(image), diesDark, grey);
     }
 
-    private static (Image? Atlas, bool DiesDark) BakeImage(IReadOnlyList<string> names,
+    private static (Image? Atlas, bool DiesDark, bool[] Grey) BakeImage(IReadOnlyList<string> names,
         TextureArchive textures, bool sequenced)
     {
+        var grey = new bool[names.Count];
         if (names.Count == 0)
-            return (null, false);
+            return (null, false, grey);
         var frames = new Image[names.Count];
         int fw = 0, fh = 0;
         for (int i = 0; i < names.Count; i++)
         {
             var tex = textures.Find(names[i]);
             if (tex == null)
-                return (null, false);
+                return (null, false, grey);
             var img = TextureUpload.ReadBack(tex);
             img.Convert(Image.Format.Rgba8);
             frames[i] = img;
@@ -633,38 +664,33 @@ public sealed partial class Puffer : Node3D
             if (f.GetWidth() != fw || f.GetHeight() != fh)
                 f.Resize(fw, fh);
             atlas.BlitRect(f, new Rect2I(0, 0, fw, fh), new Vector2I(i * fw, 0));
-            lastLum = MeanLuminance(f);
+            (lastLum, grey[i]) = Measure(f);
             meanLum += lastLum / frames.Length;
         }
-        return (atlas, (sequenced ? lastLum : meanLum) < SmokeLuminance);
+        return (atlas, (sequenced ? lastLum : meanLum) < SmokeLuminance, grey);
     }
 
-    // A sprite's mean luminance weighted by its own alpha, what it actually
-    // contributes when composited, rather than what its unmasked pixels contain.
-    private static float MeanLuminance(Image img)
+    // A sprite's mean luminance, and whether its mean colour is grey (GreySpread). Both are weighted by its own
+    // alpha, what it actually contributes when composited, rather than what its unmasked pixels contain.
+    private static (float Luminance, bool Grey) Measure(Image img)
     {
         int w = img.GetWidth(), h = img.GetHeight();
         if (w == 0 || h == 0)
-            return 0f;
-        float sum = 0f;
-        if (img.GetFormat() == Image.Format.Rgba8)
+            return (0f, false);
+        float sum = 0f, red = 0f, green = 0f, blue = 0f, alpha = 0f;
+        // Mip 0's bytes read here as GetPixel decodes them, without a call into the engine per texel. BakeImage converts to RGBA8.
+        byte[] data = img.GetData();
+        for (int k = 0; k < w * h * 4; k += 4)
         {
-            // Mip 0's bytes read here as GetPixel decodes them, without a call into the engine per texel.
-            byte[] data = img.GetData();
-            for (int k = 0; k < w * h * 4; k += 4)
-            {
-                float r = (float)(data[k] / 255.0), g = (float)(data[k + 1] / 255.0), b = (float)(data[k + 2] / 255.0), a = (float)(data[k + 3] / 255.0);
-                sum += (0.2126f * r + 0.7152f * g + 0.0722f * b) * a;
-            }
-            return sum / (w * h);
+            float r = (float)(data[k] / 255.0), g = (float)(data[k + 1] / 255.0), b = (float)(data[k + 2] / 255.0), a = (float)(data[k + 3] / 255.0);
+            sum += (0.2126f * r + 0.7152f * g + 0.0722f * b) * a;
+            red += r * a;
+            green += g * a;
+            blue += b * a;
+            alpha += a;
         }
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-            {
-                var c = img.GetPixel(x, y);
-                sum += (0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B) * c.A;
-            }
-        return sum / (w * h);
+        float spread = Mathf.Max(red, Mathf.Max(green, blue)) - Mathf.Min(red, Mathf.Min(green, blue));
+        return (sum / (w * h), spread <= GreySpread * alpha);
     }
 
     // Godot dispatches _Process to every processing node, and each C# callback crosses the managed
@@ -819,10 +845,12 @@ public sealed partial class Puffer : Node3D
         interval = Mathf.Max(interval, 1e-3f);
         float total = accumulator;
         int batches = (int)(total / interval);
+        ulong tick = Engine.GetPhysicsFrames();
         for (int b = 0; b < batches; b++)
         {
             float frac = (b + 1) * interval / total;
-            SpawnSustained(prev.Lerp(origin, frac), worldBasis, (1f - frac) * dt, sizeScale);
+            // An emitter that homes or stands lays its puff at the step's end pose.
+            SpawnSustained(prev.Lerp(origin, frac), worldBasis, (1f - frac) * dt, sizeScale, tick, prev == origin ? 1f : frac);
         }
         accumulator -= batches * interval;
     }
@@ -898,7 +926,7 @@ public sealed partial class Puffer : Node3D
         _nearRecip = Reciprocal(state.NearFadeEnd - state.NearFadeStart);
         _farRecip = Reciprocal(state.FarFadeEnd - state.FarFadeStart);
         _sizeFactor = 1f + PriorityScaleDefault * state.Priority;
-        if (state.Name.StartsWith(SpeedCuePrefix, StringComparison.OrdinalIgnoreCase))
+        if (IsSpeedCue(state))
             _sizeFactor *= SpeedCueSizeScale;
         if (state.DistanceInterval > 0f)
         {
@@ -933,7 +961,7 @@ public sealed partial class Puffer : Node3D
     // for this batch, already AT_NODE-offset and motion-interpolated (EmitBatches owns both).
     // `ageOffset` is the sub-frame `(1 - frac)·dt` correction, added to the start age even for a
     // puffer with no `START_AGE_RANGE` authored.
-    private void SpawnSustained(Vector3 origin, Basis worldBasis, float ageOffset, float sizeScale)
+    private void SpawnSustained(Vector3 origin, Basis worldBasis, float ageOffset, float sizeScale, ulong tick, float along)
     {
         var min = _state.MinRandomVelocity;
         var max = _state.MaxRandomVelocity;
@@ -981,6 +1009,8 @@ public sealed partial class Puffer : Node3D
                 Age = age,
                 Frame = frame,
                 BirthAlpha = BirthAlpha,
+                Tick = tick,
+                Along = along,
             };
         }
     }
@@ -1068,6 +1098,8 @@ public sealed partial class Puffer : Node3D
         public float BaseSize, Age, Life;
         public float Frame; // static-TEXTURES pool: the randomly picked atlas column
         public float BirthAlpha; // Puffer.BirthAlpha as it stood at spawn
+        public ulong Tick; // the physics tick that laid it, and how far along that tick's motion
+        public float Along;
     }
 
     // One particle's finished draw payload, buffered so the frame can be reordered before it

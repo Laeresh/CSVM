@@ -188,8 +188,8 @@ public sealed class SortieResult
 public sealed record RebelReport(int Pilot, int Plane, bool Downed, bool Bailed);
 
 /// <summary>One captured prize: a transport or a zeppelin by its world node, and the pilots taken
-/// prisoner aboard it. Its crates are in <see cref="SortieResult.Crates"/>.</summary>
-public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0);
+/// prisoner aboard it, then the ship's name. Its crates are in <see cref="SortieResult.Crates"/>.</summary>
+public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0, string? Name = null);
 
 /// <summary>What the career did with a sortie result, for the debrief to show. It holds the fee
 /// and bonus paid, the stock drawn from the hold and the wrecks. Each crashed flier's injury roll

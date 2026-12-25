@@ -348,21 +348,26 @@ public class CampaignWalletTests : IDisposable
         Assert.False(flow.IsNameTaken("Nothing Named This"));
     }
 
-    /// <summary>Rebuilding under a name the profile already owns leaves one ownership record: the
-    /// commit writes one file per name, so a second record would name one aeroplane twice and a
-    /// later sale would remove both.</summary>
+    /// <summary>A purchase under the name of a plane the profile owns is refused, a starter with no build
+    /// on file included. Its record, the funds and the store stay as they were.</summary>
     [Fact]
-    public void RebuildingAnOwnedNameKeepsOneOwnershipRecord()
+    public void APurchaseUnderAnOwnedNameIsRefusedAndTheRecordStays()
     {
         var profile = CampaignProfileDef.NewProfile("Zachary");
         profile.Funds = 10_000;
-        var campaign = new CampaignWallet(_profiles, profile, _planes);
+        profile.MissionsCompleted = 20;
+        string before = CampaignProfileStore.Serialize(profile);
+        var flow = CampaignFlow(profile);
+        flow.StartNewPlane();
+        flow.Scratch.Airframe = 10;
+        flow.Scratch.Engine = 0;
+        flow.Scratch.Name = "gypsy magic";
 
-        campaign.Purchase("Gypsy Magic", 7, 500);
+        Assert.False(flow.Commit());
 
-        Assert.Equal(2, profile.Planes.Count);
-        Assert.Equal(7, profile.Planes[0].Airframe);
-        Assert.Equal(9_500, profile.Funds);
+        Assert.Equal("CAN'T PURCHASE: NAME TAKEN", flow.Message);
+        Assert.Equal(before, CampaignProfileStore.Serialize(profile));
+        Assert.Empty(_planes.List());
     }
 
     /// <summary>A wallet-free deletion removes the file and credits nothing.</summary>

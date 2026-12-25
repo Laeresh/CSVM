@@ -427,10 +427,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
 
         // An EXPORT inside the campaign just crossed a plane into the shared roster. Those are
         // reached from the top level without another Activate to re-read the store on.
-        if (_planes != null)
-        {
-            _setup.SetRoster(OriginalRosters.Roster(_planes.List()));
-        }
+        _host.RefreshRosterFromStore();
     }
 
     /// <summary>The showing screen's rows.</summary>

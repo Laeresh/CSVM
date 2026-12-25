@@ -12,8 +12,8 @@ namespace CSVM.Session.Career;
 /// <summary>
 /// A contract's story, read from the committed <c>CSVM/data/career_prose.json</c>, which
 /// <c>CSVM/data/career_prose.py</c> writes. A template per job and employer faction kind is the employer's pitch,
-/// a template per event kind or base defence kind the crew chief's. Faction names, faction epithets and port areas fill its slots. Every
-/// pick is a draw on the contract's seed on <see cref="Stream"/>, so the board, the briefing and a reload read the same text.
+/// a template per event kind or base defence kind the crew chief's. Faction names, faction epithets, port areas and the ship's name fill
+/// its slots. Every pick is a draw on the contract's seed on <see cref="Stream"/>, so the board, the briefing and a reload read the same text.
 /// No other stream's draws move. A template whose slot this contract cannot fill is passed over.
 /// </summary>
 public sealed partial class CareerProse
@@ -23,6 +23,9 @@ public sealed partial class CareerProse
 
     /// <summary>The dice stream every pick is drawn on, keyed by the contract's seed.</summary>
     public const string Stream = "prose";
+
+    // The slot of the ship the story is about. The template writes its article, so it reads "the Night Heron" or "the zeppelin".
+    private const string ShipSlot = "ship";
 
     private static CareerProse? _shipped;
 
@@ -84,6 +87,7 @@ public sealed partial class CareerProse
         ArgumentNullException.ThrowIfNull(contract);
         var slots = Slots(contract);
         slots["fee"] = new[] { string.Format(CultureInfo.InvariantCulture, "${0:N0}", fee) };
+        Add(slots, ShipSlot, Ship(state, contract));
         if (contract.Event is { } kind and not EventSortieKind.CameraPlane)
         {
             Add(slots, "crew", state.Hands.Crew.Select(c => c.Name).ToArray());
@@ -142,6 +146,16 @@ public sealed partial class CareerProse
         }
     }
 
+    // The ship a story is about: the gang's own in a base defence, else the client's or the enemy's, named as MissionGenerator.Generate
+    // names it. A contract with a story has no scenario, whose own name would win. None for a job about no ship.
+    private static string[] Ship(CareerState state, Contract contract) => contract.Job switch
+    {
+        JobType.Defence => new[] { state.Zeppelin.Name },
+        JobType.ClientDefence or JobType.Escort => new[] { ShipNames.Shipped.Of(contract, enemy: false) ?? Lines.Text("career_sortie.zeppelin") },
+        JobType.ZeppelinAssault or JobType.CargoRaid => new[] { ShipNames.Shipped.Of(contract, enemy: true) ?? Lines.Text("career_sortie.zeppelin") },
+        _ => Array.Empty<string>(),
+    };
+
     private static string KindOf(Contract contract) => Factions.Shipped.Of(contract.EmployerFaction)?.Kind.ToString() ?? string.Empty;
 
     // A template whose every slot fills, then each slot's value, each a draw on the seed's own stream.
@@ -159,11 +173,14 @@ public sealed partial class CareerProse
         text = SlotPattern().Replace(text, m =>
         {
             var values = slots[m.Groups[1].Value];
-            return values[dice.Range(draw++, 0, values.Length - 1)];
+            return m.Groups[1].Value == ShipSlot ? m.Value : values[dice.Range(draw++, 0, values.Length - 1)];
         });
 
         // A slot that opens a sentence reads "the Black Hat gang"; the sentence starts in capitals.
-        return SentenceStart().Replace(text, m => m.Groups[1].Value + char.ToUpperInvariant(m.Groups[2].Value[0]));
+        text = SentenceStart().Replace(text, m => m.Groups[1].Value + char.ToUpperInvariant(m.Groups[2].Value[0]));
+
+        // The ship's name goes in last and takes no draw: no other word hangs on it, and "St. mary" stays as the player wrote it.
+        return slots.TryGetValue(ShipSlot, out var ship) ? text.Replace("{" + ShipSlot + "}", ship[0], StringComparison.Ordinal) : text;
     }
 
     [GeneratedRegex(@"\{(\w+)\}")]
@@ -204,6 +221,7 @@ public sealed partial class CareerProse
             _ => Texts("ports", port.Id, "areas"),
         });
         Add(slots, "crew", state.Hands.Crew.Select(c => c.Name).ToArray());
+        Add(slots, ShipSlot, Ship(state, contract));
         return Pick(contract.Seed, 0, Texts("defences", kind.ToString(), "story"), slots);
     }
 

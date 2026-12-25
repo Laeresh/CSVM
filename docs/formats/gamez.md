@@ -62,9 +62,10 @@ This page documents format facts only and contains no game asset data. The binar
   record offset 116, `model_bbox` at 140 and `child_bbox` at 164, each min xyz then max xyz in the node's
   own frame, and the word at 112 (`active_bbox`) picks one: 0 node, 1 model, 2 child. The original reads
   only the picked one (`FUN_004cd960`). A child box covers every child whatever its state, destroyed
-  pieces and shadow card included, so it cannot be rebuilt from what is drawn. `GameZNode.BoxHalfHeight`
-  is half the picked box's height, which an aircraft on a path stands at
-  ([org/flightModel.md](../org/flightModel.md)).
+  pieces and shadow card included, so it cannot be rebuilt from what is drawn. `GameZNode.BoxHalf`
+  is half the picked box. An aircraft on a path stands at its height
+  ([org/flightModel.md](../org/flightModel.md)), and the `healthy` box of an airframe, a patrol boat or a
+  truck sizes the sphere an AI's rounds are judged on ([org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)).
 - **`flags.can_modify` (node-flag bit 16) is the terrain-carve gate, and nothing in the install sets it** (decoded, [`../org/craters.md`](../org/craters.md)). The weapon's carve request `FUN_005ac690` tests the struck node's flag word for `0x10000` before it does anything else and returns false when it is clear, so a `CRATER` round in the shipped game never reaches the carving subsystem at all. Census over every `nodes.json` the extraction produces: 56,620 nodes across the eight chapters and `planes`, **zero** with the flag. Its sibling `flags.clip_to` (bit 17), which would keep a carve from undermining a node, is likewise never set. Engine-side: `GameZNode.CanModify` reads the flag (absent reads false), `SceneBuilder` stamps it on the node's colliders as `CanModifyMeta`, and `ProjectilePool`'s crater gate tests that stamp, so CSVM refuses every shipped node as the original does; `clip_to` is not read.
 - **A material's `flag` field (bit 1 of the material record's flags) marks a decal-receiving surface** (decoded, [`../org/weaponRay.md`](../org/weaponRay.md)). It selects the ray-vs-polygon routine that also interpolates the hit UV, and that stored UV is what the bullet-hole stamper blits a decal into. Population is small and unambiguous: 21 of C3's 483 materials, every one an aircraft or cockpit skin.
 - **`flags.unk12` (node-flag bit 12, raw `0x1000`) is the GameGen `fluff` keyword: foliage

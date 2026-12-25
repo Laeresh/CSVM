@@ -44,6 +44,15 @@ public sealed record HookApproach(Vector3 Offset, Vector3 From, float StartM, fl
 /// </summary>
 public sealed record ZeppelinRules
 {
+    /// <summary>The hook kind of a crane on a hull's flank, a key of <see cref="Hooks"/>.</summary>
+    public const string SideCrane = "side";
+
+    /// <summary>The hook kind of a crane under a hull's belly, a key of <see cref="Hooks"/>.</summary>
+    public const string TrapezeCrane = "trapeze";
+
+    /// <summary>The hook kind of a crane at a hull's tail, a key of <see cref="Hooks"/>.</summary>
+    public const string SternCrane = "stern";
+
     private static readonly string[] Keys =
     {
         "speed_bands", "mph_to_mps", "feet_to_m", "journal_scale", "tons_per_gas_bag", "gas_bag_round_up_from", "armor_words", "base_hp",

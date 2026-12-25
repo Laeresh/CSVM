@@ -394,6 +394,9 @@ public sealed class AnimDefinition
     /// gate").</summary>
     public bool InBand(float distanceSquared) => distanceSquared >= RangeMin && distanceSquared < RangeMax;
 
+    /// <summary>The sequence that authors <paramref name="ev"/>; null for a RESET_STATE's event.</summary>
+    public AnimSequence? SequenceOf(AnimEvent ev) => Sequences.Find(s => s.Events.Contains(ev));
+
     /// <summary>Every event the definition authors: its sequences and its RESET_STATE.</summary>
     public IEnumerable<AnimEvent> AllEvents()
     {

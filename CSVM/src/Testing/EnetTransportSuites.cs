@@ -30,22 +30,23 @@ internal static class EnetTransportSuites
     // send would have landed, short enough to cost the suite nothing.
     private const double QuietSeconds = 0.2;
 
-    // The stall suite's ENet timeout. Short, so a stall four times as long costs two seconds
-    // rather than the forty a shipped timeout would need.
-    private const int ShortTimeoutMs = 500;
+    // The stall suite's ENet timeout. Short beside the shipped fifteen seconds. ⚠ Do not shorten it
+    // to half a second: a loaded machine holds the whole process up for longer than that.
+    private const int ShortTimeoutMs = 1000;
 
-    // How long one end goes unstepped, four timeouts' worth.
-    private const double StallSeconds = 2.0;
+    // How long one end goes unstepped, two and a half timeouts' worth.
+    private const double StallSeconds = 2.5;
 
     // How often the stepped end sends into a stall, so ENet always has a reliable send awaiting
     // an acknowledgement.
     private const double SendEverySeconds = 0.05;
 
     // The give-up for a drop that must happen, three timeouts' worth.
-    private const double DropWithinSeconds = 1.5;
+    private const double DropWithinSeconds = 3.0;
 
-    // The service thread's ceiling in the hung-game check, well inside its stall.
-    private const double HungCeilingSeconds = 1.0;
+    // The service thread's ceiling in the hung-game check. ⚠ Keep it well above ShortTimeoutMs, or a
+    // link with no service thread at all passes the check.
+    private const double HungCeilingSeconds = 2.0;
 
     // The shaped-link suite's added latency each way. Far above a loopback socket's own delay, so
     // an arrival before it can only mean the shaping was skipped.
@@ -173,14 +174,15 @@ internal static class EnetTransportSuites
 
     [Suite("enet-load-stall",
         "an ENet end whose main thread stops stepping, as a blocking mission load does, keeps its "
-        + "link: a stall four times the timeout on either end drops nothing, and every reliable "
+        + "link: a stall well past the timeout on either end drops nothing, and every reliable "
         + "payload sent into it lands in order afterwards, and the unreliable state channel carries at "
         + "once. Without the service thread the same stall "
         + "drops the link, a frozen end is still dropped within the timeout, and so is one stalled "
-        + "past the ceiling")]
+        + "past the ceiling. A guest the service thread hears leave is not handed to ENet again before "
+        + "the next step, which would print an engine error")]
     internal static void LoadStallKeepsTheLink(TestContext ctx)
     {
-        ctx.Note($"the stall is driven by not stepping one end for {StallSeconds:0.0}s of wall time against a {ShortTimeoutMs} ms ENet timeout, over 127.0.0.1, whose round trip is near zero; the shipped keepalive keeps Godot's 5 to 30 s timeouts");
+        ctx.Note($"the stall is driven by not stepping one end for {StallSeconds:0.0}s of wall time against a {ShortTimeoutMs} ms ENet timeout, over 127.0.0.1, whose round trip is near zero; the shipped keepalive's timeouts are 15 to 30 s");
         using (var pair = Pair.Open(ctx, Short))
         {
             if (pair == null)
@@ -194,10 +196,35 @@ internal static class EnetTransportSuites
             // A process that dies takes its service thread with it, and ENet's own timeout is the
             // only thing left to notice.
             pair.Guest.Freeze();
-            double dropped = Stall(pair.Host, pair.Guest, pair.AtHost, pair.GuestPeer, StallSeconds, out _);
+            double dropped = Stall(pair.Host, pair.Guest, pair.AtHost, pair.GuestPeer, DropWithinSeconds + 1.0, out _);
             ctx.Check(!pair.Host.Peers.Contains(pair.GuestPeer) && dropped <= DropWithinSeconds,
                 $"a frozen guest, a crashed one, is still dropped by the host within the timeout (after {dropped:0.00}s, roster {Ids(pair.Host.Peers)})");
             ctx.Note($"frozen guest dropped after {dropped:0.00}s");
+        }
+
+        using (var gone = Pair.Open(ctx, Short))
+        {
+            if (gone == null)
+            {
+                return;
+            }
+
+            // The runner turns red on the engine error a send, a hang-up or an address lookup would print.
+            gone.Host.Send(gone.GuestPeer, Payload(1, 4), NetReliability.Reliable);
+            gone.Guest.Freeze();
+            var watch = Stopwatch.StartNew();
+            while (gone.Host.AddressOf(gone.GuestPeer) != null && watch.Elapsed.TotalSeconds < DropWithinSeconds)
+            {
+                Thread.Sleep(2);
+            }
+
+            bool unannounced = gone.Host.Peers.Contains(gone.GuestPeer) && gone.AtHost.Disconnected.Count == 0;
+            bool heard = gone.Host.AddressOf(gone.GuestPeer) == null;
+            gone.Host.Send(gone.GuestPeer, Payload(2, 4), NetReliability.Reliable);
+            gone.Host.Disconnect(gone.GuestPeer);
+            gone.Host.Step(0.001);
+            ctx.Check(heard && unannounced && gone.AtHost.Disconnected.Count == 1 && !gone.Host.Peers.Contains(gone.GuestPeer),
+                $"a guest lost between two steps has no address, takes no send and is reported once on the next step (heard {heard}, unannounced {unannounced}, reported {gone.AtHost.Disconnected.Count})");
         }
 
         using (var control = Pair.Open(ctx, Short with { Service = false }))
@@ -220,7 +247,7 @@ internal static class EnetTransportSuites
                 return;
             }
 
-            double dropped = Stall(hung.Host, hung.Guest, hung.AtHost, hung.GuestPeer, StallSeconds * 2.0, out _);
+            double dropped = Stall(hung.Host, hung.Guest, hung.AtHost, hung.GuestPeer, HungCeilingSeconds + DropWithinSeconds + 1.0, out _);
             ctx.Check(!hung.Host.Peers.Contains(hung.GuestPeer) && dropped >= HungCeilingSeconds
                       && dropped <= HungCeilingSeconds + DropWithinSeconds,
                 $"a guest stalled past the {HungCeilingSeconds:0.0}s ceiling, a hung game, is dropped after the ceiling and the timeout (after {dropped:0.00}s)");
