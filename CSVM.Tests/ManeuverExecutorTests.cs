@@ -136,6 +136,33 @@ public class ManeuverExecutorTests
         Assert.True(exec.Done);
     }
 
+    /// <summary>A mirrored program is the same flight seen in a mirror, on a step that mixes all three
+    /// axes. The fixed stick values of a corkscrew keep their side, as in the original.</summary>
+    [Fact]
+    public void AMirroredProgramFliesToTheOtherSideAndKeepsItsStickValues()
+    {
+        var turn = Hand("turn", new[] { new ManeuverStep(3f, 20f, 70f, 40f, Array.Empty<float>()) });
+        var ends = new List<Vector3>();
+        foreach (bool mirrored in new[] { false, true })
+        {
+            var (model, exec) = Launch(turn, aiForcePath: true, mirrored: mirrored);
+            FlyUntil(model, exec, () => exec.Done, maxSeconds: 3f);
+            ends.Add(model.Position);
+        }
+        Assert.True(ends[0].X < -20f, $"the authored side is left, flew to {ends[0]}");
+        Assert.Equal(-ends[0].X, ends[1].X, 1);
+        Assert.Equal(ends[0].Y, ends[1].Y, 1);
+        Assert.Equal(ends[0].Z, ends[1].Z, 1);
+
+        var path = ManeuverExecutor.PredictedPath(turn, Vector3.Zero, Basis.Identity)[0];
+        var other = ManeuverExecutor.PredictedPath(turn, Vector3.Zero, Basis.Identity, mirrored: true)[0];
+        Assert.True((other - new Vector3(-path.X, path.Y, path.Z)).Length() < 0.01f, $"{path} against {other}");
+
+        var corkscrew = Hand("corkscrew", new[] { new ManeuverStep(1f, 0f, 0f, 90f, new[] { 0.1f, 0f, 0.2f }) });
+        var (still, stick) = Launch(corkscrew, mirrored: true);
+        Assert.True(stick.Next(still, Dt).Roll > 0f);
+    }
+
     /// <summary>How long the shipped programs take a computer pilot's Bloodhawk, against the times a
     /// memory recording of the original gives for that airframe. The band is wide because a program's
     /// length moves with the attitude and speed it starts from.
@@ -249,11 +276,11 @@ public class ManeuverExecutorTests
 
     private static (FlightModel Model, ManeuverExecutor Exec) Launch(
         Maneuver maneuver, PlaneStats? stats = null, float altitude = 800f, float speed = 80f,
-        bool aiForcePath = false)
+        bool aiForcePath = false, bool mirrored = false)
     {
         var model = new FlightModel(stats ?? new PlaneStats(), aiForcePath);
         model.Reset(new Vector3(0f, altitude, 0f), Basis.Identity, speed, 0.85f);
-        return (model, new ManeuverExecutor(maneuver));
+        return (model, new ManeuverExecutor(maneuver, mirrored));
     }
 
     private static int FlyUntil(FlightModel model, ManeuverExecutor exec, Func<bool> stop, float maxSeconds)

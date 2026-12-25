@@ -335,7 +335,7 @@ public sealed class AiModeMachine
     private const double MinSteadyHandChance = 1e-6;
 
     private readonly Random _rng;
-    private readonly List<(Maneuver Maneuver, float Weight)> _eligible = new();
+    private readonly List<(Maneuver Maneuver, bool Mirrored, float Weight)> _eligible = new();
 
     private AiMode _returnMode = AiMode.Patrol;
     private AiMode? _lastTargetMode;
@@ -759,11 +759,11 @@ public sealed class AiModeMachine
     // marked engagement otherwise.
     private void StartReaction(string why)
     {
-        if (PickManeuver() is { } maneuver)
+        if (PickManeuver() is var (maneuver, mirrored))
         {
             _secondLastManeuver = _lastManeuver;
             _lastManeuver = maneuver.Name;
-            Executor = new ManeuverExecutor(maneuver);
+            Executor = new ManeuverExecutor(maneuver, mirrored);
             Transition(AiMode.EvasiveManeuver,
                 $"'{maneuver.Name}' natural touch {maneuver.Difficulty}/{NaturalTouch}, {why}");
         }
@@ -986,7 +986,7 @@ public sealed class AiModeMachine
     // The original's remaining term wants a roster value this machine does not carry. It is a point
     // for a program whose predicted end direction carries the aircraft toward its preferred
     // altitude.
-    private Maneuver? PickManeuver()
+    private (Maneuver Maneuver, bool Mirrored)? PickManeuver()
     {
         if (Library is not { Count: > 0 } library)
             return null;
@@ -1000,7 +1000,10 @@ public sealed class AiModeMachine
                 continue;
             if (m.Nitro && NitroUsable?.Invoke() != true)
                 continue;
-            if (!EndsSafely(m))
+            // The side is thrown ahead of the path check, as in the original. A blocked side takes
+            // the maneuver out of this draw even when the other side is free.
+            bool mirrored = _rng.NextDouble() < 0.5;
+            if (!EndsSafely(m, mirrored))
                 continue;
             float weight = m.Bias + 1f;
             if (m.Name == _lastManeuver)
@@ -1011,19 +1014,19 @@ public sealed class AiModeMachine
                 weight *= SignatureWeight;
             if (weight < 0f)
                 weight = MinSelectionWeight;
-            pool.Add((m, weight));
+            pool.Add((m, mirrored, weight));
             total += weight;
         }
         if (pool.Count == 0)
             return null;
         float roll = (float)_rng.NextDouble() * total;
-        foreach (var (maneuver, weight) in pool)
+        foreach (var (maneuver, mirrored, weight) in pool)
         {
             roll -= weight;
             if (roll <= 0f)
-                return maneuver;
+                return (maneuver, mirrored);
         }
-        return pool[^1].Maneuver;
+        return (pool[^1].Maneuver, pool[^1].Mirrored);
     }
 
     // The altitude veto, run before a program can be drawn: the candidate's PREDICTED end point
@@ -1032,9 +1035,9 @@ public sealed class AiModeMachine
     // swept segment by segment, and any blocked segment drops it.
     // ⚠ Do not fold this into the reactive arm. That one fires on an aeroplane already below the
     // floor; this one keeps a doomed program from ever starting.
-    private bool EndsSafely(Maneuver maneuver)
+    private bool EndsSafely(Maneuver maneuver, bool mirrored)
     {
-        var path = ManeuverExecutor.PredictedPath(maneuver, _lastPos, PredictionFrame());
+        var path = ManeuverExecutor.PredictedPath(maneuver, _lastPos, PredictionFrame(), mirrored);
         float endY = path[^1].Y;
         if (endY < AltitudeFloorM)
             return false;

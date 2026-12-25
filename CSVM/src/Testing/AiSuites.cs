@@ -2168,8 +2168,8 @@ internal static class AiSuites
         "the D11 nine-mode machine on a live AI plane: patrol activates into pursue inside " +
         "the shipped 2000 m radius, a scripted failed steady-hand roll on a real projectile " +
         "hit sets the evade flag and enters an evasive maneuver, a pursuer pointed elsewhere " +
-        "clears the flag and releases the reaction while a nose-on one holds it and a second " +
-        "program follows after the decoded pause, an ordered evade carries no flag and leaves the next hit its roll " +
+        "clears the flag and releases the reaction while a nose-on one holds it, is shot at " +
+        "during the maneuver, and a second program follows after the decoded pause, an ordered evade carries no flag and leaves the next hit its roll " +
         "while a hit with nothing eligible sets and holds one, a hit pilot whose dare devil test " +
         "passes dives into a danger-zone ribbon 300 m off its nose rather than flying the " +
         "engagement out, a failed " +
@@ -2307,10 +2307,10 @@ internal static class AiSuites
 
             // ⚠ Do not leave the hostile parked for a whole phase: the approach would ram it. The
             // body is moved by hand, since a suite runs inside one frame and physics syncs later.
-            void HostileAhead(bool noseOn)
+            void HostileAhead(bool noseOn, float range = 1500f)
             {
                 var ahead = (ai!.NoseDirection with { Y = 0f }).Normalized();
-                targetPos = ai.WorldPosition + (ahead * 1500f);
+                targetPos = ai.WorldPosition + (ahead * range);
                 target!.PlaceHeld(targetPos, noseOn ? ai.WorldPosition : targetPos + ahead);
                 if (target.Body is { } body)
                     PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
@@ -2381,6 +2381,13 @@ internal static class AiSuites
             var firstProgram = machine.Executor;
             ctx.Check(machine.Evading && firstProgram != null,
                 $"a nose-on pursuer leaves the flag set mode={AiModeMachine.NameOf(machine.Mode)}");
+
+            // A maneuver holds no fire of its own: with the hostile inside the gun's reach and cone
+            // the pilot shoots.
+            HostileAhead(noseOn: true, range: 500f);
+            Step(1);
+            ctx.Check(machine.Mode == AiMode.EvasiveManeuver && pilot.Gunner.WantsFire,
+                $"a hostile in the gun cone is shot at during the maneuver mode={AiModeMachine.NameOf(machine.Mode)} fires={pilot.Gunner.WantsFire}");
             void StepNoseOn()
             {
                 HostileAhead(noseOn: true);

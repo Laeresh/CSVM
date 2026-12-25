@@ -888,6 +888,42 @@ public class AiModeMachineTests
         }
     }
 
+    /// <summary>The side of a program is a coin flip thrown before its path is swept. A pilot with a
+    /// wall on its right flies left or not at all, never the authored side out of a blocked flip.</summary>
+    [Fact]
+    public void ACoinFlipPicksTheSideBeforeThePathIsSwept()
+    {
+        var left = new Maneuver
+        {
+            Name = "left",
+            Difficulty = 1,
+            Steps = new[] { new ManeuverStep(1f, 0f, 90f, 0f, Array.Empty<float>()) },
+        };
+        int mirrored = 0, refused = 0;
+        const int runs = 200;
+        for (int seed = 0; seed < runs; seed++)
+        {
+            foreach (bool wall in new[] { false, true })
+            {
+                var m = Machine(seed);
+                m.NaturalTouch = 9;
+                m.Library = new[] { left };
+                m.Update(Home, Level, null, null, 1f / 60f, attitude: Basis.Identity);
+                m.ProbeBlocked = (from, to) => wall && to.X > from.X + 1f ? "wall" : null;
+                m.NotifyDamage(0f, 8f, 0f, 8f);
+                if (!wall)
+                    mirrored += m.Executor!.Mirrored ? 1 : 0;
+                else if (m.Executor is { } flown)
+                    Assert.False(flown.Mirrored);
+                else
+                    refused++;
+            }
+        }
+
+        Assert.InRange(mirrored, runs / 3, runs * 2 / 3);
+        Assert.Equal(mirrored, refused); // the same seed throws the same coin
+    }
+
     [Fact]
     public void SignatureManeuversAreWeightedUpInTheDraw()
     {

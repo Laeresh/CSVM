@@ -40,14 +40,20 @@ public sealed class ManeuverExecutor
     private bool _begun;
     private float _stepElapsed;
 
-    public ManeuverExecutor(Maneuver maneuver)
+    /// <summary><paramref name="mirrored"/> flies every step's attitude to the other side.</summary>
+    public ManeuverExecutor(Maneuver maneuver, bool mirrored = false)
     {
         if (maneuver.IsStub)
             throw new ArgumentException($"'{maneuver.Name}' is a stub (no steps) and cannot be flown");
         Maneuver = maneuver;
+        Mirrored = mirrored;
     }
 
     public Maneuver Maneuver { get; }
+
+    /// <summary>Whether the program flies left for right. A step's fixed stick values keep their side,
+    /// as the original's mirror turns the attitudes alone (<c>FUN_0045f770</c>).</summary>
+    public bool Mirrored { get; }
 
     /// <summary>The step currently being flown; == <c>Maneuver.Steps.Count</c> once done.</summary>
     public int StepIndex { get; private set; }
@@ -66,14 +72,14 @@ public sealed class ManeuverExecutor
     /// step's own target forward, chained, the last point being the program's predicted end. This
     /// is what the maneuver library's altitude veto reads, so it composes the same steps onto the
     /// same entry frame <see cref="Next"/> flies rather than modelling the aircraft.</summary>
-    public static Vector3[] PredictedPath(Maneuver maneuver, Vector3 pos, Basis attitude)
+    public static Vector3[] PredictedPath(Maneuver maneuver, Vector3 pos, Basis attitude, bool mirrored = false)
     {
         var reference = ReferenceFrame(maneuver, attitude);
         var path = new Vector3[maneuver.Steps.Count];
         var at = pos;
         for (int i = 0; i < path.Length; i++)
         {
-            at -= TargetBasis(reference, maneuver.Steps[i]).Z * PredictedStepM;
+            at -= TargetBasis(reference, maneuver.Steps[i], mirrored).Z * PredictedStepM;
             path[i] = at;
         }
         return path;
@@ -100,7 +106,7 @@ public sealed class ManeuverExecutor
         }
         else
         {
-            var target = Done ? _reference : TargetBasis(_reference, step);
+            var target = Done ? _reference : TargetBasis(_reference, step, Mirrored);
             var q = (model.Attitude.Orthonormalized().Inverse() * target).GetRotationQuaternion();
             if (q.W < 0f)
                 q = -q; // the short way round
@@ -178,13 +184,16 @@ public sealed class ManeuverExecutor
             : new Basis(Vector3.Up, Mathf.DegToRad(AiPilot.HeadingDegOf(-att.Z)));
     }
 
-    // The step's target attitude in the world frame: entry frame · yaw · pitch · roll
-    // (degrees; body axes, pitch +up about X, yaw +left about Y, roll +left about Z).
-    // ⚠ Do not bake a side in here. The original mirrors the whole program on a coin flip at
-    // selection, which negates every step's yaw and roll at once (docs/org/aiPilot.md).
-    private static Basis TargetBasis(Basis reference, ManeuverStep step) =>
-        reference
-        * new Basis(Vector3.Up, Mathf.DegToRad(step.YawDeg))
-        * new Basis(Vector3.Right, Mathf.DegToRad(step.PitchDeg))
-        * new Basis(Vector3.Back, Mathf.DegToRad(step.RollDeg));
+    // The step's target attitude in the world frame: entry frame · yaw · pitch · roll. In degrees
+    // on the body axes: pitch +up about X, yaw +left about Y, roll +left about Z.
+    // Mirrored, the yaw and the roll change sign together, which is the exact left/right reflection
+    // of the whole attitude (docs/org/aiPilot.md).
+    private static Basis TargetBasis(Basis reference, ManeuverStep step, bool mirrored)
+    {
+        float side = mirrored ? -1f : 1f;
+        return reference
+            * new Basis(Vector3.Up, Mathf.DegToRad(side * step.YawDeg))
+            * new Basis(Vector3.Right, Mathf.DegToRad(step.PitchDeg))
+            * new Basis(Vector3.Back, Mathf.DegToRad(side * step.RollDeg));
+    }
 }
