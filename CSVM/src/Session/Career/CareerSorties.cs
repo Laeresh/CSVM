@@ -843,9 +843,9 @@ public static class CareerSorties
 
         string? enemy = Known(world.CareerEnemyZep, "--career-enemy-zep");
         string? fitting = world.CareerEnemyFitting;
-        if (fitting != null && (enemy != CargoHull.Node || !CargoHull.Fits(fitting)))
+        if (fitting != null && (enemy != CargoHull.Node || !CargoHull.FittingNames.Contains(fitting)))
         {
-            Log.Warn("core", $"--career-enemy-zep={world.CareerEnemyZep},{fitting}: only {CargoHull.Node} takes a fitting, side, trapeze, stern or deck; ignoring it");
+            Log.Warn("core", $"--career-enemy-zep={world.CareerEnemyZep},{fitting}: only {CargoHull.Node} takes a fitting ({string.Join(", ", CargoHull.FittingNames)}), ignoring it");
             fitting = null;
         }
 

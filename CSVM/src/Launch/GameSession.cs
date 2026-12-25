@@ -2940,7 +2940,7 @@ public partial class GameSession : Node3D
                 : factions.Of(flier) is { } flies ? flies with { Paint = factions.PaintOf(flier) } : null;
             var parent = hullWorld.WorldRoot ?? _worldRoot;
             _ = cls.Name == Session.Career.CargoHull.Node && !gang ? Session.Career.CargoHull.Build(parent, hullWorld, owner, _sessionTextures,
-                Session.Career.CargoHull.FittedSeed(_career.Contract.Seed, _spec.World.CareerSortie?.HullFitting), lands: _spec.World.CareerSortie?.HullFitting == Session.Career.Boarding.DeckPart)
+                Session.Career.CargoHull.SeedOf(_spec.World.CareerSortie?.HullFitting, _career.Contract.Seed), lands: _spec.World.CareerSortie?.HullFitting == Session.Career.Boarding.DeckPart)
                 : Session.Career.CargoHull.Build(cls, parent, hullWorld, owner, logo: Session.Career.CargoHull.LogoOf(owner, _sessionTextures), node: classed.Def.Node,
                     wires: gang && _spec.World.CareerSortie?.ZeppelinWires == true, paint: gang ? _spec.World.CareerSortie?.ZeppelinPaint : null, seeded: !gang, wear: gang ? Session.Career.CargoHull.GangWear : null);
         }

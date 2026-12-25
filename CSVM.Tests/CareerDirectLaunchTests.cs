@@ -56,7 +56,7 @@ public class CareerDirectLaunchTests
         var spec = CareerSorties.SeatFreshGang(Launch($"--career-contract-seed={seed}", "--career-job=cargo-raid", "--chapter=C2"), () => null);
         var sortie = spec.World.CareerSortie!.Value;
         Assert.Equal(("cargo_hull", null, null), (HullChoice.Choose(Flown(spec), original: false, ZeppelinCatalogue.Shipped.Classes.Values), sortie.HullClass, sortie.HullFitting));
-        var shown = CargoHull.Fittings(CargoHull.FittedSeed(seed, sortie.HullFitting));
+        var shown = CargoHull.Fittings(CargoHull.SeedOf(sortie.HullFitting, seed));
         Assert.Equal(("stern", deck), (shown.Crane, shown.Deck));
     }
 
@@ -84,22 +84,24 @@ public class CareerDirectLaunchTests
     }
 
     [Theory]
-    [InlineData("stern", false)]
-    [InlineData("side", false)]
-    [InlineData("trapeze", false)]
-    [InlineData("deck", true)]
-    public void AFittingPicksASeedShowingIt(string fitting, bool deck)
+    [InlineData("stern")]
+    [InlineData("side")]
+    [InlineData("trapeze")]
+    [InlineData("deck")]
+    public void AFittingPicksASeedShowingIt(string fitting)
     {
         foreach (ulong seed in new ulong[] { 0, 23, 57, 1000 })
         {
-            var shown = CargoHull.Fittings(CargoHull.FittedSeed(seed, fitting));
-            Assert.Equal(deck, shown.Deck);
-            Assert.True(deck || shown.Crane == fitting);
+            var shown = CargoHull.Fittings(CargoHull.SeedOf(fitting, seed));
+            Assert.True(fitting == "deck" ? shown.Deck : shown.Crane == fitting);
         }
 
-        Assert.Equal(23UL, CargoHull.FittedSeed(23, "stern"));
-        Assert.Equal(57UL, CargoHull.FittedSeed(57, "deck"));
-        Assert.Equal(23UL, CargoHull.FittedSeed(23, null));
+        Assert.Equal(23UL, CargoHull.SeedOf("stern", 23));
+        Assert.Equal(57UL, CargoHull.SeedOf("deck", 57));
+        Assert.Equal(23UL, CargoHull.SeedOf(null, 23));
+
+        // A decked hull docks on its crane, so its own seed shows the crane too.
+        Assert.Equal(57UL, CargoHull.SeedOf("stern", 57));
     }
 
     /// <summary>Every job flies on every chapter <see cref="CareerSorties.CannotFly"/> clears, with no board behind it; any

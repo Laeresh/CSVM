@@ -744,7 +744,7 @@ The shared `CSVM/data/zeppelins/rules.json` that every class resolves through: s
 factors, the gas bag rule, base hit points and the armor factor, weapon id to penetration tier,
 calibre to gun weapon, siege calibre to damage factor, size class and lift band limits, the role
 templates and each hook kind's approach (`HookApproach`: the hook-on frame over the hook point and the
-cylinder a plane deploys the crane from). Also holds `ArmorGrade`. `Mech3/ZeppelinClass` consumes it; `Session/World/ZeppelinCatalogue`
+cylinder a plane deploys the crane from), and the names of the three crane kinds. Also holds `ArmorGrade`. `Mech3/ZeppelinClass` consumes it; `Session/World/ZeppelinCatalogue`
 hands `PenetrationTiers` to the gas bag weapon gate. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
 
 ## src/Mech3/InstantAction.cs
