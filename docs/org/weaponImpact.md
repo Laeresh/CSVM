@@ -279,7 +279,7 @@ hull part the data gives no hit points, a gondola or a fin, therefore shows noth
 part refuses does not knock either: high-explosive, fragmentation, flak and seeker rockets hurt no armored gas bag, and their splash still costs the engines and turrets around it.
 A self-sealing gas bag keeps its tears as it fills again. An aircraft's own bullet holes, buildings and boats have no part in the rule.
 
-The rule holds in both graphics modes and both sound modes, so the campaign under Original graphics shows and sounds it too.
+The rule holds in both graphics modes and both sound modes, on the original's hulls and on ours. A story mission has none of it, a Legends act of the career included: there a hit looks and sounds as in the original.
 
 A mark finds its surface through the depth buffer, within a reach of the contact (`CSVM/src/Effects/HullMarks.cs`). A class hull's collision shape
 stands up to about 5 m inside its drawn canvas, so the reach on canvas is 6 m outward. An original hull's skin bends 45 degrees at a

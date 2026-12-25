@@ -2208,12 +2208,17 @@ internal static class ZeppelinSuites
     // It is muted, or with audible at volume 0, which builds the world's sounds.
     internal static void FlyFlag(TestContext ctx, string flag, System.Action<Launch.GameSession> check, bool audible = false)
     {
-        var spec = Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads" }.Concat(flag.Split(' ')).ToArray());
+        Fly(ctx, Spec.SessionSpec.Parse(new[] { "--fly", "--chapter=C1", "--mission=IA1", audible ? "--volume=0" : "--mute", "--no-pads" }.Concat(flag.Split(' ')).ToArray()), $"{flag}: the free flight", check);
+    }
+
+    // Builds one session of its own from the spec, hands it over and closes it.
+    internal static void Fly(TestContext ctx, Spec.SessionSpec spec, string what, System.Action<Launch.GameSession> check)
+    {
         var ambient = NetCombatSuites.Ambient.Save();
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, seed: 1, roster: null);
         try
         {
-            ctx.Check(end.Built, $"{flag}: the free flight builds");
+            ctx.Check(end.Built, $"{what} builds");
             if (end.Built)
                 check(end.Session);
         }

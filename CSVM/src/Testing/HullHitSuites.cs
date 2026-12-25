@@ -1,10 +1,13 @@
 using System.Linq;
 using CSVM.Effects;
+using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.World;
+using CSVM.Spec;
+using CSVM.UI.Menu;
 using CSVM.Utils;
 using Godot;
 
@@ -20,7 +23,7 @@ internal static class HullHitSuites
         + "armored Pandora a gun round at a gas bag leaves no mark and only knocks, a cannonball tears it, and a gun round holes a "
         + "turret and a cannon, and a rocket the bag refuses does not knock; an empty pool, a part with no pool, a hull of the round's own side, a prize that has struck its colours "
         + "and a turret of the hull itself only knock too; a choker that carries no damage and a body off the hull ask for nothing; "
-        + "and a guest sees its own hit while its pool waits for the host")]
+        + "a guest sees its own hit while its pool waits for the host; and a story mission's zeppelins watch no hit")]
     internal static void HullHitMarksSuite(TestContext ctx)
     {
         var weapons = WeaponDefs.Load(ctx.Zrdr, null);
@@ -31,6 +34,20 @@ internal static class HullHitSuites
         ctx.Check(gun.IsGun && !ball.IsGun, $"{gun.Id} is a gun and {ball.Id} is not");
         ZeppelinSuites.FlyFlag(ctx, "--zeppelin-lab=chicago", session => PiercedCanvas(ctx, session, gun, choker), audible: true);
         ZeppelinSuites.FlyFlag(ctx, "--zeppelin-lab=C1/M04:piratezep", session => ArmoredCanvas(ctx, session, gun, ball, rocket));
+        StoryMission(ctx);
+    }
+
+    // The Pandora's own mission, flown with the in-memory profile a co-op guest has, so nothing reaches the disk.
+    private static void StoryMission(TestContext ctx)
+    {
+        var mission = CampaignSequence.Load(ctx.Zrdr).First(m => m.ChapterFolder.Equals("C1", System.StringComparison.OrdinalIgnoreCase)
+            && m.MissionFolder.Equals("M04", System.StringComparison.OrdinalIgnoreCase));
+        var spec = SessionSpec.FromCampaign(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), string.Empty, mission.Seq,
+            new[] { StockAirframes.Node(CoopGuestPick.StarterAirframe) }, 1, new LoadoutChoice?[] { null });
+        ZeppelinSuites.Fly(ctx, spec, "the story mission C1/M04", session => ctx.Check(
+            session.Campaign != null && session.ZeppelinHulls is { } hulls && session.Projectiles is { WorldDamageGate: not null, StrikeSink: null }
+                && hulls.FindChild("hull_hits", recursive: false, owned: false) == null,
+            $"a story mission's zeppelins take damage and watch no hit (director {session.Campaign != null}, hulls {session.ZeppelinHulls?.LiveCount}, sink {session.Projectiles?.StrikeSink != null})"));
     }
 
     private static void PiercedCanvas(TestContext ctx, GameSession session, WeaponDef gun, WeaponDef choker)

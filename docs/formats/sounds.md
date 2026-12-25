@@ -578,7 +578,7 @@ at 1); they apply under Enhanced Sound alone, and a pack's entry replaces the sh
 The original answers a gun round on a zeppelin with its weapon row's one sound, `snd_grnd_bullet` for nearly every gun, a dull thud
 below about 100 Hz, whether the round costs the hull anything or not. In a recording of the mix 43 m from a running
 Pandora it rises above the engines' own sound in no band. CSVM keeps it for every round. A remake-only rule
-(`CSVM/src/Session/World/HullHits.cs`, `CSVM/src/Effects/HullHitSounds.cs`) lays a second sound over it, in both sound modes:
+(`CSVM/src/Session/World/HullHits.cs`, `CSVM/src/Effects/HullHitSounds.cs`) lays a second sound over it, in both sound modes and everywhere but in a story mission:
 
 | The round struck | Sound | From |
 |---|---|---|
