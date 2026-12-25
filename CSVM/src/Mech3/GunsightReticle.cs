@@ -7,14 +7,12 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The gunsight reticle of the stereo interior, drawn collimated as a reflector sight shows it.
-/// Each eye sees each line where the authored eye sees it, so the reticle reads at infinity, on a
-/// distant target without a double image. Every sight glass is one polygon and one texture,
-/// holding the tint, the frame line, the sight body and the reticle together. The split
-/// (<see cref="Split"/>) lifts the reticle off, so the glass keeps the rest at its true depth.
-/// An overlay in the glass's plane draws the reticle, looking each eye's ray up through the authored
-/// eye (<see cref="Look"/>). Survey and measurements: docs/org/cameraViews.md, "The gunsight under a
-/// headset".
+/// The stereo interior's gunsight, a reflex sight. Every sight glass is one polygon and one texture,
+/// which <see cref="Split"/> parts into the glass, kept at its depth, and the reticle. The reticle
+/// becomes the mark, drawn at infinity on the guns' line (<see cref="Overlay"/>), so both eyes see it
+/// in one direction. It shows while the head's centre sees all of it in the glass, and past that it
+/// fades as one (<see cref="Sight"/>). A stock glass is enlarged to widen that eye box
+/// (<see cref="FitStock"/>). Measurements: docs/org/cameraViews.md, "The gunsight under a headset".
 /// </summary>
 public static class GunsightReticle
 {
@@ -23,28 +21,71 @@ public static class GunsightReticle
     public const int TintTolerance = 6;
 
     /// <summary>The add gain on the reticle's colour under Enhanced, whose AgX tonemap compresses the
-    /// add that Original's linear one leaves as it is. TUNE: chosen so the reticle reads over the sky
-    /// at least as strongly as the flat cockpit pass's; measured in docs/org/cameraViews.md.</summary>
+    /// add that Original's linear one leaves as it is. TUNE: chosen so the ring reads over the sky at
+    /// least as strongly as under Original; measured in docs/org/cameraViews.md, "Its light".</summary>
     public const float EnhancedGain = 6.0f;
 
-    /// <summary>The stereo reticle's size against the authored one, scaled about its centre. TUNE: at
-    /// 0.7 the whole reticle stays in the glass's window for a head 9 to 25 mm off the authored eye.
-    /// At 1.0 that is 0.5 to 2 mm (docs/org/cameraViews.md).</summary>
-    public const float HeadsetScale = 0.7f;
+    /// <summary>The radius of the mark's ring in the headset, in degrees, on every airframe. TUNE: a
+    /// smaller mark has a wider eye box and thinner lines (docs/org/cameraViews.md).</summary>
+    public const float RingDeg = 1.75f;
+
+    /// <summary>The gain on the reticle texture's coverage, held to 1. The mark draws the authored lines
+    /// smaller than they are, and minified they thin out. TUNE: chosen at a headset's 21 pixels a
+    /// degree; measured in docs/org/cameraViews.md, "Its light".</summary>
+    public const float LineGain = 2.0f;
+
+    /// <summary>How far the seated head may move to either side and up, in metres, with the whole mark
+    /// in the glass. A stock glass is enlarged until it does, up to <see cref="MaxGlassScale"/>. TUNE:
+    /// about how far a seated pilot leans; the reach per airframe is in docs/org/cameraViews.md.</summary>
+    public const float EyeBoxM = 0.05f;
+
+    /// <summary>The same reach downward, in metres. A sight standing on a post slides down it for this.
+    /// One standing on the dash keeps its foot there. TUNE: more would take the largest glass's reach
+    /// upward, which it gives way to.</summary>
+    public const float EyeBoxBelowM = 0.02f;
+
+    /// <summary>The most a stock glass is enlarged about its foot. TUNE: 1.0 keeps every glass at its
+    /// authored size, 1.25 and 1.5 stop short of the eye box on the small sights
+    /// (docs/org/cameraViews.md).</summary>
+    public const float MaxGlassScale = 2.0f;
+
+    /// <summary>The head movement the mark fades over, in metres. It is gone as its edge meets the
+    /// frame line and at full strength this far inside. TUNE: long enough to fade, not flicker.</summary>
+    public const float FadeM = 0.008f;
 
     /// <summary>How far, 0-255, a reticle texel's red must stand above its green and blue to be the
     /// red index mark. The mark draws over the scene rather than adding to it.</summary>
     public const int MarkRedMargin = 40;
-
-    /// <summary>How far the overlay reaches past the glass's edge, in metres: half of a 100 mm IPD.
-    /// An eye beside the head centre still finds every line the head centre sees.</summary>
-    public const float EyeReachM = 0.05f;
 
     /// <summary>The overlay's sorting offset, metres of sort depth over the glass's. The two share
     /// a blend priority, and a lifted interior ties every geometry's sort depth. Without the offset
     /// the renderer picks their order, and any other transparent can swap it. It must exceed the
     /// interior's own depth extent.</summary>
     public const float SortAfterGlassM = 10f;
+
+    // The furthest the mark reaches from its centre, in ring radii: the index mark's tip.
+    internal const float MarkReach = 1.1f;
+
+    // The ring's half extents as UVs. The glass is wider than tall, so the ellipse is a circle on it.
+    internal static readonly Vector2 RingUv = new(40.5f / 128f, 56f / 128f);
+
+    // How near the gamez glass's box, in the interior's units, a drawn glass still is that one.
+    private const float StockPlaceTol = 0.01f;
+
+    // The step a stock glass is enlarged by.
+    private const float GlassScaleStep = 0.05f;
+
+    // The glass's clear window as UVs: inside the frame line, above the sight body, its corners cut.
+    // The corner's leg is a share of the glass's height. Texels: docs/org/cameraViews.md, "The mark".
+    private const float CornerLeg = 12f / 128f;
+
+    private static readonly Vector2 CrossUv = new(65.5f / 128f, 62.5f / 128f);
+
+    private static readonly Vector2 WindowCentre = new(64f / 128f, 61.25f / 128f);
+    private static readonly Vector2 WindowHalf = new(62.5f / 128f, 59.75f / 128f);
+
+    // The mark's furthest reach as a tangent.
+    private static readonly float MarkTan = Mathf.Tan(Mathf.DegToRad(RingDeg)) * MarkReach;
 
     // The two names the one sight-glass texture ships under, the Warhawk's being crosshair.
     private static readonly string[] GlassTextures = { "cockpit6", "crosshair" };
@@ -231,43 +272,43 @@ public static class GunsightReticle
         return new Vector2((Array.IndexOf(columns, Max(columns)) + 0.5f) / width, (Array.IndexOf(rows, Max(rows)) + 0.5f) / height);
     }
 
-    /// <summary>The overlay that draws <paramref name="glass"/>'s reticle collimated, in the
-    /// interior's own frame, to add as a direct child of the interior's root. Null when the glass
-    /// polygon is degenerate. It lies in the glass's plane, <paramref name="margin"/> units wider
-    /// each way, for an eye half an IPD off the head. The bias, <paramref name="depthBias"/>, is the
-    /// glass's own pull toward the eye, so the overlay hides where the glass hides. The reticle is
-    /// read as <paramref name="eye"/>, the interior's authored eye, sees it.</summary>
-    public static MeshInstance3D? Overlay(Glass glass, Layers layers, float margin, float depthBias, Vector3 eye = default)
+    /// <summary>The overlay that draws the mark <paramref name="glass"/> shows, in the interior's own
+    /// frame, to add as a direct child of the interior's root. Null when the glass polygon is
+    /// degenerate. Its vertices are directions from the eye, which the shader takes from either eye.
+    /// ⚠ Do not depth test it. An eye beside the head's centre looks past the glass, where a canopy
+    /// frame would cut the mark for that eye alone.</summary>
+    public static MeshInstance3D? Overlay(Glass glass, Layers layers, Vector3 eye = default)
     {
-        if (Look.For(glass.Corners, glass.Uvs) is not { } look)
+        if (Sight.For(glass, eye) is not { } sight)
         {
             return null;
         }
 
+        var look = sight.Glass;
+        var right = sight.Aim.Cross(Vector3.Up).Normalized();
+        var up = right.Cross(sight.Aim);
+        float tan = Mathf.Tan(Mathf.DegToRad(RingDeg));
+        float distance = sight.Distance(eye);
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        var pane = Pane(glass.Corners, look.N, margin);
-        foreach (int k in new[] { 0, 1, 2, 0, 2, 3 })
+        foreach (var uv in new Vector2[] { new(0f, 0f), new(1f, 0f), new(1f, 1f), new(0f, 0f), new(1f, 1f), new(0f, 1f) })
         {
-            st.AddVertex(pane[k]);
+            var at = (uv - layers.Centre) / RingUv * tan;
+            st.SetUV(uv);
+            st.AddVertex((sight.Aim + (right * at.X) - (up * at.Y)) * distance);
         }
 
         _shader ??= ShaderTwins.Make(ShaderCode, "gunsight-reticle", "gunsight-reticle");
         var material = ShaderTwins.Follow(new ShaderMaterial(), _shader);
         material.RenderPriority = SceneBuilder.XrInteriorBlendPriority;
         material.SetShaderParameter("reticle_tex", layers.Reticle);
-        material.SetShaderParameter("glass_tex", layers.Glass);
         material.SetShaderParameter("mark_tex", layers.Mark);
-        material.SetShaderParameter("centre_uv", layers.Centre);
-        material.SetShaderParameter("reticle_scale", HeadsetScale);
-        material.SetShaderParameter("tint_alpha", layers.TintAlpha);
         material.SetShaderParameter("grad_u", look.GradU);
         material.SetShaderParameter("grad_v", look.GradV);
         material.SetShaderParameter("uv_origin", look.Origin);
         material.SetShaderParameter("plane_n", look.N);
         material.SetShaderParameter("plane_h", look.H);
-        material.SetShaderParameter("depth_bias", depthBias);
-        material.SetShaderParameter("authored_eye", eye);
+        material.SetShaderParameter("aim", sight.Aim);
         return new MeshInstance3D
         {
             Name = "gunsight_reticle",
@@ -276,6 +317,101 @@ public static class GunsightReticle
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             SortingOffset = SortAfterGlassM,
         };
+    }
+
+    /// <summary>Enlarges each drawn glass of <paramref name="interior"/> that stands where the gamez put
+    /// it (<paramref name="original"/>), by <see cref="Fit"/>. A glass a rig's table moved or a pack
+    /// placed keeps its author's size. The seated eye stands <paramref name="seat"/> off the authored
+    /// <paramref name="eye"/>, in the interior's units of <paramref name="metresPerUnit"/>.</summary>
+    public static void FitStock(Node3D interior, IReadOnlyList<(ShaderMaterial Material, string TextureName)> materials,
+        IReadOnlyList<Glass> original, Vector3 eye, Vector3 seat, float metresPerUnit)
+    {
+        foreach (var (instance, surface, glass) in DrawnSurfaces(interior, materials))
+        {
+            var box = Bounds(glass.Corners);
+            if (!original.Any(g => Bounds(g.Corners) is var b && b.Position.DistanceTo(box.Position) < StockPlaceTol
+                && b.End.DistanceTo(box.End) < StockPlaceTol))
+            {
+                continue;
+            }
+
+            var mesh = (ArrayMesh)instance.Mesh;
+            var frame = NodeFrame.Under(instance, interior);
+            float post = PostUnder(mesh, surface, frame, box);
+            var (scale, drop) = Fit(glass, eye, seat, metresPerUnit, post);
+            if (scale == 1f && drop == 0f)
+            {
+                continue;
+            }
+
+            var into = new ArrayMesh();
+            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                if (s != surface && post == 0f)
+                {
+                    CockpitTransplant.CopySurface(mesh, s, into);
+                    continue;
+                }
+
+                // The post, the rest of a sight's own mesh, shortens under its glass. Its foot stays on the dash.
+                bool own = s == surface;
+                var arrays = mesh.SurfaceGetArrays(s);
+                arrays[(int)Mesh.ArrayType.Vertex] = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array().Select(v => frame * v)
+                    .Select(v => own ? Placed(v, box, scale, drop) : v with { Y = Mathf.Max(box.Position.Y - post, v.Y - drop) })
+                    .Select(v => frame.AffineInverse() * v).ToArray();
+                CockpitTransplant.CopySurface(mesh, s, into, arrays);
+            }
+
+            instance.Mesh = into;
+        }
+    }
+
+    /// <summary>The scale about its foot and the drop, in the interior's units, that
+    /// <paramref name="glass"/> needs. With them it holds the whole mark over the seated eye's box. The
+    /// sight goes down its <paramref name="post"/> while the box below the eye is short, unless that
+    /// costs the largest glass the box above. It goes past the post only as far as a low seat needs to
+    /// see the mark whole, with the fade's own length to spare. Engine-free, so it unit-tests.</summary>
+    public static (float Scale, float Drop) Fit(Glass glass, Vector3 eye, Vector3 seat, float metresPerUnit, float post)
+    {
+        var box = Bounds(glass.Corners);
+        // What the mark's clearance leaves over full strength, in units, for a head moved from the seat.
+        float Spare(float scale, float drop, Vector3 moved) =>
+            Sight.For(glass with { Corners = glass.Corners.Select(c => Placed(c, box, scale, drop)).ToList() }, eye) is { } sight
+                ? (sight.Margin(eye + seat + (moved / metresPerUnit), metresPerUnit) - FadeM) / metresPerUnit
+                : 0f;
+
+        for (int k = 0; ; k++)
+        {
+            float scale = Mathf.Min(1f + (k * GlassScaleStep), MaxGlassScale);
+            float seen = Mathf.Max(0f, -Spare(scale, 0f, Vector3.Down * FadeM));
+            float drop = Mathf.Max(seen, Mathf.Min(post, -Spare(scale, 0f, Vector3.Down * EyeBoxBelowM)));
+            float above = Spare(scale, drop, Vector3.Up * EyeBoxM);
+            float beside = Mathf.Min(Spare(scale, drop, Vector3.Left * EyeBoxM), Spare(scale, drop, Vector3.Right * EyeBoxM));
+            if (scale >= MaxGlassScale || Mathf.Min(above, beside) >= 0f)
+            {
+                return (scale, Mathf.Max(seen, drop + Mathf.Min(above, 0f)));
+            }
+        }
+    }
+
+    /// <summary>Where <see cref="Fit"/> puts a point of a glass that filled <paramref name="glass"/>:
+    /// scaled about the middle of its foot, then dropped.</summary>
+    public static Vector3 Placed(Vector3 point, Aabb glass, float scale, float drop)
+    {
+        var foot = glass.Position + new Vector3(glass.Size.X * 0.5f, 0f, glass.Size.Z * 0.5f);
+        return foot + ((point - foot) * scale) + (Vector3.Down * drop);
+    }
+
+    /// <summary>The smallest box holding <paramref name="points"/>.</summary>
+    public static Aabb Bounds(IReadOnlyList<Vector3> points)
+    {
+        var box = new Aabb(points[0], Vector3.Zero);
+        foreach (var point in points)
+        {
+            box = box.Expand(point);
+        }
+
+        return box;
     }
 
     /// <summary>The sight glass polygons of the interior rooted at <paramref name="interior"/>, read
@@ -295,43 +431,10 @@ public static class GunsightReticle
     /// <summary>The sight glass as the build drew it under <paramref name="interior"/>, in its own frame.
     /// Each surface wearing a glass texture's material from <paramref name="materials"/> is one glass,
     /// its vertices the corners. So the glass is found where a rig's table moved it, riding a moved
-    /// assembly, or as a model pack's texture-named surface. The priority is the gamez glass's of the same
-    /// texture in <paramref name="original"/>, else 0. Only a flat surface with affine UVs reads right.</summary>
-    public static List<Glass> Drawn(Node3D interior, IReadOnlyList<(ShaderMaterial Material, string TextureName)> materials,
-        IReadOnlyList<Glass> original)
-    {
-        var names = GlassMaterials(materials);
-        var found = new List<Glass>();
-        foreach (var instance in interior.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>())
-        {
-            if (instance.Mesh is not ArrayMesh mesh)
-            {
-                continue;
-            }
-
-            var frame = NodeFrame.Under(instance, interior);
-            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            {
-                if (instance.GetActiveMaterial(s) is not { } material || !names.TryGetValue(material.GetInstanceId(), out var name))
-                {
-                    continue;
-                }
-
-                var arrays = mesh.SurfaceGetArrays(s);
-                var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-                var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
-                if (uvs.Length == vertices.Length)
-                {
-                    string stem = System.IO.Path.GetFileNameWithoutExtension(name);
-                    int priority = original.FirstOrDefault(g => System.IO.Path.GetFileNameWithoutExtension(g.TextureName)
-                        .Equals(stem, StringComparison.OrdinalIgnoreCase))?.Priority ?? 0;
-                    found.Add(new Glass(vertices.Select(v => frame * v).ToList(), uvs, priority, name));
-                }
-            }
-        }
-
-        return found;
-    }
+    /// assembly, or as a model pack's texture-named surface. Only a flat surface with affine UVs reads
+    /// right.</summary>
+    public static List<Glass> Drawn(Node3D interior, IReadOnlyList<(ShaderMaterial Material, string TextureName)> materials) =>
+        DrawnSurfaces(interior, materials).Select(d => d.Glass).ToList();
 
     /// <summary>Godot's straight-alpha <see cref="Image"/> of <paramref name="source"/> split into its
     /// glass and reticle layers, each with a box-filtered mip chain. Null when it holds no reticle,
@@ -354,7 +457,7 @@ public static class GunsightReticle
         int w = image.GetWidth();
         int h = image.GetHeight();
         var rgba = image.GetData();
-        if (Split(rgba, w, h, out var glass, out var reticle, out byte tint) == 0)
+        if (Split(rgba, w, h, out var glass, out var reticle, out _) == 0)
         {
             return null;
         }
@@ -367,77 +470,107 @@ public static class GunsightReticle
             markRgba[(4 * i) + 0] = markRgba[(4 * i) + 3] = mark[i] ? (byte)255 : (byte)0;
         }
 
-        return new Layers(Texture(glass!, w, h), Texture(reticle!, w, h), Texture(markRgba, w, h), tint / 255f, Centre(mask, w, h));
+        return new Layers(Texture(glass!, w, h), Texture(reticle!, w, h), Texture(markRgba, w, h), Centre(mask, w, h));
     }
 
-    // The overlay's shader, placed as the stereo interior is (SceneBuilder's stereo variant).
-    // Each eye's ray takes the texel the authored eye sees along it, so both eyes agree on direction.
-    // It shows where the head centre looks through the glass along that ray, one window for both eyes.
-    // The opaque sight body at the fragment's own place on the glass covers it.
-    // Premultiplied, the lines add with alpha 0 and the index mark covers the scene, so it reads red.
-    // No sample sits under a branch, for the mip slope.
-    private static string ShaderCode() =>
-        "shader_type spatial;\n"
-        + "render_mode skip_vertex_transform, blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;\n"
-        + SceneBuilder.XrInteriorGlobals + "\n"
-        + "uniform sampler2D reticle_tex : source_color, filter_linear_mipmap, repeat_disable;\n"
-        + "uniform sampler2D glass_tex : source_color, filter_linear_mipmap, repeat_disable;\n"
-        + "uniform sampler2D mark_tex : filter_linear_mipmap, repeat_disable;\n"
-        + "uniform vec2 centre_uv = vec2(0.5);\nuniform float reticle_scale = 1.0;\n"
-        + "uniform float tint_alpha = 0.15;\n"
-        + "uniform vec3 grad_u;\nuniform vec3 grad_v;\nuniform vec2 uv_origin;\n"
-        + "uniform vec3 plane_n;\nuniform float plane_h;\n"
-        + "uniform float depth_bias = 0.0;\n"
-        + "uniform vec3 authored_eye = vec3(0.0);\n"
-        + "varying vec3 v_ray;\nvarying vec2 v_own;\nvarying vec3 v_head;\n"
-        + "float csky_inside(vec2 uv) { return step(0.0, uv.x) * step(0.0, uv.y) * step(uv.x, 1.0) * step(uv.y, 1.0); }\n"
-        + "void vertex() {\n"
-        + "    vec3 csky_rel = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n"
-        + $"    vec3 csky_eye = VIEW_INDEX == 0 ? {SceneBuilder.XrEyeLeftGlobal} : {SceneBuilder.XrEyeRightGlobal};\n"
-        + "    mat4 to_local = inverse(MODEL_MATRIX);\n"
-        + "    vec3 ray = VERTEX - (to_local * vec4(csky_eye, 1.0)).xyz;\n"
-        + $"    v_head = (to_local * vec4(0.5 * ({SceneBuilder.XrEyeLeftGlobal} + {SceneBuilder.XrEyeRightGlobal}), 1.0)).xyz;\n"
-        + "    v_ray = vec3(dot(grad_u, ray), dot(grad_v, ray), dot(plane_n, ray));\n"
-        + "    v_own = vec2(dot(grad_u, VERTEX), dot(grad_v, VERTEX)) + uv_origin;\n"
-        + "    VERTEX = mat3(VIEW_MATRIX) * (csky_rel - csky_eye) + EYE_OFFSET;\n"
-        + "    VERTEX = EYE_OFFSET + (VERTEX - EYE_OFFSET) * (1.0 - depth_bias);\n"
-        + "}\n"
-        + "void fragment() {\n"
-        + "    vec2 r = v_ray.xy / v_ray.z;\n"
-        + "    vec2 uv = (plane_h - dot(plane_n, authored_eye)) * r + vec2(dot(grad_u, authored_eye), dot(grad_v, authored_eye)) + uv_origin;\n"
-        + "    vec2 seen = (plane_h - dot(plane_n, v_head)) * r + vec2(dot(grad_u, v_head), dot(grad_v, v_head)) + uv_origin;\n"
-        + "    vec2 at = centre_uv + (uv - centre_uv) / reticle_scale;\n"
-        + "    vec4 t = texture(reticle_tex, at);\n"
-        + "    float mark = texture(mark_tex, at).r;\n"
-        + "    float window = csky_inside(uv) * csky_inside(seen) * smoothstep(0.0, tint_alpha, texture(glass_tex, seen).a);\n"
-        + "    float body = csky_inside(v_own) * clamp((texture(glass_tex, v_own).a - tint_alpha) / (1.0 - tint_alpha), 0.0, 1.0);\n"
-        + "    float cover = csky_inside(at) * t.a * window * (1.0 - body);\n"
-        + "    ALBEDO = cover * t.rgb * mix(" + (GraphicsMode.Enhanced ? EnhancedGain : 1f).ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture) + ", 1.0, mark);\n"
-        + "    ALPHA = cover * mark;\n"
-        + "}\n";
-
-    // The glass polygon's rectangle in its own plane, along its first edge and across it, grown by
-    // margin each way, as four corners in order. A drawn surface's corners can repeat, so the edge
-    // runs to the first corner off the first.
-    private static Vector3[] Pane(IReadOnlyList<Vector3> corners, Vector3 normal, float margin)
+    // Each surface wearing a glass texture's material, listed first: FitStock replaces their meshes.
+    private static List<(MeshInstance3D Instance, int Surface, Glass Glass)> DrawnSurfaces(Node3D interior,
+        IReadOnlyList<(ShaderMaterial Material, string TextureName)> materials)
     {
-        var a = (corners.First(c => !c.IsEqualApprox(corners[0])) - corners[0]).Normalized();
-        var b = normal.Normalized().Cross(a);
-        float aMin = float.MaxValue, aMax = float.MinValue, bMin = float.MaxValue, bMax = float.MinValue;
-        foreach (var corner in corners)
+        var names = GlassMaterials(materials);
+        var found = new List<(MeshInstance3D, int, Glass)>();
+        foreach (var instance in interior.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>())
         {
-            var at = corner - corners[0];
-            (aMin, aMax) = (Mathf.Min(aMin, at.Dot(a)), Mathf.Max(aMax, at.Dot(a)));
-            (bMin, bMax) = (Mathf.Min(bMin, at.Dot(b)), Mathf.Max(bMax, at.Dot(b)));
+            if (instance.Mesh is not ArrayMesh mesh)
+            {
+                continue;
+            }
+
+            var frame = NodeFrame.Under(instance, interior);
+            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+            {
+                if (instance.GetActiveMaterial(s) is not { } material || !names.TryGetValue(material.GetInstanceId(), out var name))
+                {
+                    continue;
+                }
+
+                var arrays = mesh.SurfaceGetArrays(s);
+                var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+                if (uvs.Length == vertices.Length)
+                {
+                    found.Add((instance, s, new Glass(vertices.Select(v => frame * v).ToList(), uvs, name)));
+                }
+            }
         }
 
-        Vector3 At(float s, float t) => corners[0] + (a * s) + (b * t);
-        return new[]
-        {
-            At(aMin - margin, bMin - margin), At(aMax + margin, bMin - margin),
-            At(aMax + margin, bMax + margin), At(aMin - margin, bMax + margin),
-        };
+        return found;
     }
+
+    // How far a sight's own mesh reaches below its glass: the post it stands on. A mesh that reaches
+    // past the glass's sides is the dash, and has none.
+    private static float PostUnder(ArrayMesh mesh, int glassSurface, Transform3D frame, Aabb glass)
+    {
+        float post = 0f;
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+        {
+            if (s == glassSurface)
+            {
+                continue;
+            }
+
+            var box = Bounds(mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Select(v => frame * v).ToList());
+            if (box.Position.X < glass.Position.X || box.End.X > glass.End.X)
+            {
+                return 0f;
+            }
+
+            post = Mathf.Max(post, glass.Position.Y - box.Position.Y);
+        }
+
+        return post;
+    }
+
+    // The overlay's shader. Its vertices are directions, so an eye's own place never enters and both
+    // eyes see the mark on one line. The fade is Sight.Margin for the head's centre, one value for
+    // the whole mark in both eyes. Premultiplied, the lines add with alpha 0 and the index mark
+    // covers the scene, so it reads red.
+    private static string ShaderCode() => $$"""
+        shader_type spatial;
+        render_mode skip_vertex_transform, blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
+        {{SceneBuilder.XrInteriorGlobals}}
+        uniform sampler2D reticle_tex : source_color, filter_linear_mipmap, repeat_disable;
+        uniform sampler2D mark_tex : filter_linear_mipmap, repeat_disable;
+        uniform vec3 grad_u;
+        uniform vec3 grad_v;
+        uniform vec2 uv_origin;
+        uniform vec3 plane_n;
+        uniform float plane_h;
+        uniform vec3 aim = vec3(0.0, 0.0, -1.0);
+        varying flat float v_fade;
+
+        void vertex() {
+            vec3 head = (inverse(MODEL_MATRIX) * vec4(0.5 * ({{SceneBuilder.XrEyeLeftGlobal}} + {{SceneBuilder.XrEyeRightGlobal}}), 1.0)).xyz;
+            float ahead = (plane_h - dot(plane_n, head)) / dot(plane_n, aim);
+            vec3 at = head + aim * ahead;
+            vec2 pane = 1.0 / vec2(length(grad_u), length(grad_v));
+            vec2 off = abs(vec2(dot(grad_u, at), dot(grad_v, at)) + uv_origin - vec2({{F(WindowCentre.X)}}, {{F(WindowCentre.Y)}})) * pane;
+            vec2 left = vec2({{F(WindowHalf.X)}}, {{F(WindowHalf.Y)}}) * pane - off;
+            float margin = min(min(left.x, left.y), (left.x + left.y - {{F(CornerLeg)}} * pane.y) * 0.70710678) - ahead * {{F(MarkTan)}};
+            v_fade = ahead > 0.0 ? smoothstep(0.0, {{F(FadeM)}}, margin * length(MODEL_MATRIX[0].xyz)) : 0.0;
+            VERTEX = mat3(VIEW_MATRIX) * (mat3(MODEL_MATRIX) * VERTEX) + EYE_OFFSET;
+        }
+
+        void fragment() {
+            vec4 t = texture(reticle_tex, UV);
+            float mark = min(1.0, texture(mark_tex, UV).r * {{F(LineGain)}});
+            float cover = min(1.0, t.a * {{F(LineGain)}}) * v_fade;
+            ALBEDO = cover * t.rgb * mix({{F(GraphicsMode.Enhanced ? EnhancedGain : 1f)}}, 1.0, mark);
+            ALPHA = cover * mark;
+        }
+        """;
+
+    private static string F(float value) => value.ToString("0.0#######", System.Globalization.CultureInfo.InvariantCulture);
 
     private static ImageTexture Texture(byte[] rgba, int width, int height)
     {
@@ -478,7 +611,7 @@ public static class GunsightReticle
                     corners.Add(at * mesh.Vertices[v]);
                 }
 
-                found.Add(new Glass(corners, uvs, polygon.Priority, name));
+                found.Add(new Glass(corners, uvs, name));
             }
         }
 
@@ -616,16 +749,64 @@ public static class GunsightReticle
         /// <summary>The UV at <paramref name="point"/>, a point on the plane.</summary>
         public Vector2 At(Vector3 point) => new Vector2(GradU.Dot(point), GradV.Dot(point)) + Origin;
 
-        /// <summary>The UV an eye at <paramref name="eye"/> sees along <paramref name="direction"/>.</summary>
-        public Vector2 Seen(Vector3 eye, Vector3 direction) =>
-            At(eye + (direction * ((H - N.Dot(eye)) / N.Dot(direction))));
+        /// <summary>The point of the plane wearing <paramref name="uv"/>, <see cref="At"/>'s inverse.</summary>
+        public Vector3 Point(Vector2 uv) =>
+            new Basis(GradU, GradV, N).Inverse().Transposed() * new Vector3(uv.X - Origin.X, uv.Y - Origin.Y, H);
     }
 
-    /// <summary>One sight glass polygon: its corners in the interior's frame, its UVs, its draw
-    /// priority and the texture name it wears.</summary>
-    public sealed record Glass(IReadOnlyList<Vector3> Corners, IReadOnlyList<Vector2> Uvs, int Priority, string TextureName);
+    /// <summary>The mark as one glass shows it: the glass's <see cref="Look"/> and the direction the mark
+    /// stands in, both in the interior's own frame. Engine-free, so it unit-tests.</summary>
+    public readonly record struct Sight(Look Glass, Vector3 Aim)
+    {
+        /// <summary>The sight of <paramref name="glass"/>, whose authored eye is <paramref name="eye"/>.
+        /// The mark stands on the guns' line, straight ahead. A pack's glass standing off that line
+        /// keeps the direction its own cross shows the authored eye. Null for a degenerate glass.</summary>
+        public static Sight? For(Glass glass, Vector3 eye)
+        {
+            if (Look.For(glass.Corners, glass.Uvs) is not { } look)
+            {
+                return null;
+            }
+
+            var guns = new Sight(look, Vector3.Forward);
+            var uv = look.At(eye + (Vector3.Forward * guns.Distance(eye)));
+            return guns.Distance(eye) > 0f && uv.X is >= 0f and <= 1f && uv.Y is >= 0f and <= 1f
+                ? guns
+                : new Sight(look, (look.Point(CrossUv) - eye).Normalized());
+        }
+
+        /// <summary>How far ahead along the aim the glass's plane stands from <paramref name="head"/>.</summary>
+        public float Distance(Vector3 head) => (Glass.H - Glass.N.Dot(head)) / Glass.N.Dot(Aim);
+
+        /// <summary>How far, in metres, the whole mark clears the glass's window for a head's centre at
+        /// <paramref name="head"/>. Negative with a part of it outside. The mark shows from 0 and is
+        /// at full strength from <see cref="FadeM"/>. The shader's own arithmetic.</summary>
+        public float Margin(Vector3 head, float metresPerUnit)
+        {
+            float ahead = Distance(head);
+            if (!(ahead > 0f))
+            {
+                return float.NegativeInfinity;
+            }
+
+            var pane = new Vector2(1f / Glass.GradU.Length(), 1f / Glass.GradV.Length());
+            return (Clearance(Glass.At(head + (Aim * ahead)), pane) - (ahead * MarkTan)) * metresPerUnit;
+        }
+
+        /// <summary>How far <paramref name="uv"/> stands inside the clear window of a glass measuring
+        /// <paramref name="pane"/>, in its units. Negative on the frame line and the sight body.</summary>
+        internal static float Clearance(Vector2 uv, Vector2 pane)
+        {
+            var left = (WindowHalf - (uv - WindowCentre).Abs()) * pane;
+            return Mathf.Min(Mathf.Min(left.X, left.Y), (left.X + left.Y - (CornerLeg * pane.Y)) * 0.70710678f);
+        }
+    }
+
+    /// <summary>One sight glass polygon: its corners in the interior's frame, its UVs and the texture
+    /// name it wears.</summary>
+    public sealed record Glass(IReadOnlyList<Vector3> Corners, IReadOnlyList<Vector2> Uvs, string TextureName);
 
     /// <summary>A sight glass texture's two layers (<see cref="Split"/>), the index mark's texels in red
-    /// (<see cref="IndexMark"/>), the tint's alpha, 0-1, and the reticle's centre UV.</summary>
-    public sealed record Layers(ImageTexture Glass, ImageTexture Reticle, ImageTexture Mark, float TintAlpha, Vector2 Centre);
+    /// (<see cref="IndexMark"/>) and the reticle's centre UV.</summary>
+    public sealed record Layers(ImageTexture Glass, ImageTexture Reticle, ImageTexture Mark, Vector2 Centre);
 }

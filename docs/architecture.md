@@ -57,7 +57,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/CockpitTransplant.cs`, the rig's gauge table: the named gauge assemblies and the cut-loose sight glass moved onto the airframe in a body cockpit, or inside `cockpit1` otherwise.
 - `src/Mech3/CockpitInstruments.cs`, CSVM's own cockpit compass and artificial horizon, mounted on the original instruments' nodes in every interior.
 - `src/Mech3/CockpitPlate.cs`, the head-and-shoulders plate behind the cockpit eye, selected by polygon, which the stereo interior leaves out.
-- `src/Mech3/GunsightReticle.cs`, the stereo interior's gunsight reticle lifted off the sight glass and drawn collimated at infinity.
+- `src/Mech3/GunsightReticle.cs`, the stereo interior's gunsight as a reflex sight: the reticle lifted off the glass and drawn at infinity on the guns' line, the glass enlarged for the head's movement.
 - `src/Mech3/RaceGhost.cs`, the race ghost's distance law, its shader line and the per-instance stamp that arms a race pilot's airframe.
 - `src/Mech3/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
 - `src/Mech3/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.

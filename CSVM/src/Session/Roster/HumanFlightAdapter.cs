@@ -240,6 +240,7 @@ internal sealed class HumanFlightAdapter
             raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor)
         {
             ReserveCopies = paintOwed,
+            SeatOffset = vrCockpit.EyeOffsetInAircraft,
         };
         var planeModel = planeBuilder.Build(planeName);
         var bodyCockpit = planeBuilder.Cockpit;
