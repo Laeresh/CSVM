@@ -74,8 +74,8 @@ internal sealed class ZeppelinWreck
     private int _shed;
 
     /// <summary>Starts the fall of <paramref name="host"/>, which <paramref name="motion"/> flew. <paramref name="dead"/> holds
-    /// the sections shot dead and the seconds since. <paramref name="last"/> is the one whose death
-    /// killed it, and <paramref name="debris"/> takes what falls off.</summary>
+    /// the sections shot dead and the seconds since, <paramref name="last"/> the one that killed it. What falls off goes to
+    /// <paramref name="debris"/>.</summary>
     public ZeppelinWreck(Node3D host, ZeppelinMotion motion, AnimRuntime? runtime, IReadOnlyDictionary<Node3D, float> dead, Node3D? last, ZeppelinDebris debris)
     {
         (_host, _motion, _runtime, _debris) = (host, motion, runtime, debris);
