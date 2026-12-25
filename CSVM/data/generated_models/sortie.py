@@ -14,8 +14,8 @@ armoured wagon whose four-barrel mount binds the original's train gunner (MSG_TU
 carries turret0, gun0 and the three empties as the battery's does, at its rig (RIGS).
 
 The machine-gun nest, mg_nest, is the light gun beside the battery: a sandbag ring with a twin machine gun on a
-pintle post. Its site binds the original's light AA gunner (ai.zrd's MSG_TUR_AAA entry on NODES maagun**, the
-30-calibre slug), with the same parts and empties at NEST_RIG.
+pintle post. Its site fires the original turret truck's machine gun (TurretDefs.AddNest, docs/formats/turrets.md),
+with the same parts and empties at NEST_RIG.
 
 The dump parts stand in for farm_town.py's tents and crates in SupplyDump's layout: dump_stack for crate_stack (the
 counted stack), dump_tarp for tent_wall and dump_drums for tent_bell. Each footprint is the part's it

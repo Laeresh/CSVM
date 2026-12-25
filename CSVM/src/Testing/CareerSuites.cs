@@ -6111,24 +6111,27 @@ internal static class CareerSuites
     }
 
     // A strike over a biome naming a light gun stands each flak place as Site.FlakModels says, a train's gun cars aside. Each
-    // is armed by its own ai.zrd entry. The battery fires the AA flak rocket, the light gun the 30-calibre slug.
+    // is armed by its own entry. The battery fires the AA flak rocket, the light gun the turret truck's slug in bursts.
     private static void FlakMix(TestContext ctx, CareerDirector career, string biome)
     {
         var sortie = BiomeProfile.Named(biome)!.Sortie;
         var flak = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab && t.Copy.Name.ToString().EndsWith("_battery", StringComparison.Ordinal)).ToList();
         var want = Site.FlakModels(career.Mission, sortie) ?? Array.Empty<string>();
-        string Round(string model) => model == sortie.Gun ? "wep_30" : "wep_27";
-        string seen = string.Join(", ", flak.Select(t => $"{t.Copy.Name} {string.Join("+", t.Guns.Select(g => g.Weapon.Id))}"));
+        string Round(string model) => model == sortie.Gun ? "wep_29 0.3-0.3 s" : "wep_27 1-1.8 s";
+        string Of(TurretController g) => Log.Format($"{g.Weapon.Id} {g.RefireWindow.Min:0.##}-{g.RefireWindow.Max:0.##} s");
+        string seen = string.Join(", ", flak.Select(t => $"{t.Copy.Name} {string.Join("+", t.Guns.Select(Of))}"));
         ctx.Check(flak.Count == want.Count && want.Contains(sortie.Gun!) && want.Contains(sortie.Battery!)
                 && flak.Zip(want).All(p => p.First.Copy.Name == $"pm_{p.Second}_battery" && p.First.Guns.Count == 1
-                    && p.First.Guns[0].Weapon.Id == Round(p.Second) && p.First.Guns[0].Activated),
-            $"{biome}'s threat {career.Mission.Threat} strike stands {want.Count(w => w == sortie.Battery)} {sortie.Battery} and {want.Count(w => w == sortie.Gun)} {sortie.Gun}, each awake on its own round ({seen})");
+                    && Of(p.First.Guns[0]) == Round(p.Second) && p.First.Guns[0].Activated),
+            $"{biome}'s threat {career.Mission.Threat} strike stands {want.Count(w => w == sortie.Battery)} {sortie.Battery} and {want.Count(w => w == sortie.Gun)} {sortie.Gun}, each awake on its own round and refire ({seen})");
     }
 
     // Every standalone gun of the session takes its own ai.zrd entry's DETECTION_RANGE times sight.
     private static void GunsSee(TestContext ctx, GameSession session, float sight, string label)
     {
-        var decoded = TurretDefs.Load(ctx.Zrdr).All;
+        var table = TurretDefs.Load(ctx.Zrdr);
+        table.AddNest(VehicleDefs.Load(ctx.Zrdr), WeaponDefs.Load(ctx.Zrdr, null));
+        var decoded = table.All;
         var guns = session.Emplacements;
         var off = guns.Where(g => !decoded.Any(d => d.Title == g.Def.Title && d.WeaponName == g.Def.WeaponName && d.DetectionRange * sight == g.Def.DetectionRange)).ToList();
         string seen = string.Join(", ", guns.Select(g => $"{g.Def.Title} {g.Def.DetectionRange:0} m").Distinct());

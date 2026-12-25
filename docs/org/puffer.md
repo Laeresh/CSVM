@@ -317,6 +317,7 @@ Everything here is a known, deliberate divergence, not a gap waiting to be close
 | **One alpha per particle across the panes** | The original evaluates the fade per particle per DRAW, so each splitscreen pane gets its own distances. Ours is one `MultiMesh` per emitter shared by every pane with the alpha written once per frame, so since `BL-339` the bands are run against EVERY pane's camera and the particle takes the most favourable answer: drawn if any pane should see it, at that pane's alpha. A pane can therefore see a puff its own camera would have faded further; per-pane alpha would take one MultiMesh per pane. Identical to the original wherever there is one viewer, which is every capture, freecam shot and single-player session. Relatedly, an emitter drawing on the very first frame of a session can beat the camera publish by one frame and draw unfaded, one frame of full alpha at session start, left alone rather than deferred |
 | **One draw ORDER across the panes, taken from pane 0** | The same seam, one field further on: the instance buffer carries one order, so the back-to-front sort runs against the first pane's camera and every pane draws that order. Deliberately pane 0 rather than a most-favourable rule, because there is no favourable order, only a different one per viewer. A pane looking along a different axis can therefore see a nearer puff painted under a farther one. Exact wherever there is one viewer, and a per-pane order would take one MultiMesh per pane, the same price as per-pane alpha. With no camera published at all the order is the emitter's own, unsorted, which is the session's first frame and every unwired lab |
 | **The mission's distance fog on a sprite** | The original's sprite quad is a pre-transformed vertex whose format (`0x1c4`, `FUN_005a4210`) carries a SPECULAR component, which is where D3D reads a per-vertex fog factor, and fog is enabled device-wide once at init (`FUN_005a0e00` sets state `0x1c` to 1 and `FUN_005a2f70(1)` sets LINEAR mode; nothing ever disables either). On the hardware path `FUN_0054ed10` writes that specular word as `0xff000000` on all four vertices, fog factor 255, so the original's sprite is unfogged. It rarely mattered: 238 puffers author `FADE_RANGE`, and every world emitter in C5 cuts off between 500 m and 1000 m against that zone's 1500–2250 m fog, so the particle is discarded before any fog could reach it. CSVM mixes the fog in anyway, because the cutoff only covers the emitters that author a band. A world `PUFFER_STATE` emitter is built with the session's own ambience, so it reads the mission wind and the pane cameras and its authored `FADE_RANGE` discards it short of the fog the way the original's did, but an unauthored range never culls, and such a puff reaches whatever distance its host and its lifetime carry it to. An unfogged puff out there would stand at full contrast against a hill that is already fog colour. Colour and cylinder are the sky's globals, so there is no second fog distance; at fog amount zero the mix is exact and an unfogged scene is byte-identical |
+| **A generated biome's night darkens smoke under Original** (`MultiMeshEmitterRenderer.NightLit`) | Remake-only, since the original has no such night: see "Smoke at a biome's night" below. In a chapter every sprite stays unlit, by day and by night |
 | **Enhanced Graphics: the far band follows View Distance** (`Utils/ViewDistance.cs`) | Under Enhanced alone, every puffer's far band (`FADE_RANGE`) is measured at its depth divided by the View Distance reach, the multiplier clutter takes: Normal 1, Far 2 (the default), Very Far 4, Unlimited infinite. Both ends of the band move out by the reach, so the ramp keeps its authored shape at the new far end; Unlimited measures every depth at 0 and never far-culls. It folds into the far band's depth factor beside `globalFadeFactor` (`Puffer.FarBandFactor`), and the near band is untouched. The reach is read per frame, so a VIDEO page change reaches emitters already burning. The mission fog still covers a far puff, so past the fog's end a longer reach draws nothing new. Original takes reach 1 and runs the factor unchanged, bit for bit |
 | ~~`puffer.fireRiseScale` / `fireLifetimeScale`~~ | **DELETED 2026-08-10.** The one invented multiplier this system carried, and it is gone, see below |
 
@@ -327,6 +328,46 @@ template the world-effects stage holds, in `CSVM/data/effect_pools.json`) have *
 the original**, which copies its templates per call and bounds its particles only by what can be
 born alive. Do not read any of those numbers back as an engine constant, and do not defend one by
 citing this page, they are TUNE values, sized against measured live counts.
+
+### Smoke at a biome's night
+
+The original draws every sprite unlit, and its night missions have no smoke darkening of their own. A generated biome's
+night dims the world by `csky_world_light` instead, so an unlit puff would stand at its day brightness over dark ground.
+While the zone in force is a biome's night (`WeatherState.Night`, never set in a chapter), Original's mixed sprites
+multiply their colour by that light, ahead of the fog. Each particle takes a share of it from 0 to 1
+(`MultiMeshEmitterRenderer.NightShare`), read off its sprite and its ramp's colour at that moment, never off a name:
+
+| Sprite | Ramp colour | Share | Families |
+|---|---|---|---|
+| grey | neither of the next two | 1 | exhaust, damage smoke, steam, dust, flung dirt, splashes and spray, the smoke screen |
+| grey | flame-coloured | 0 | the birth of the smoke screen, of the rocket and fire trails and of the nitro |
+| grey | a glow that dies down | 0 | the sonic rocket's burst and trail, the birth of torch and burning-stack smoke |
+| coloured | bright | 0 | the fire flipbook, explosions, flares, magnesium tips, burning scrap |
+| coloured | dark | 1 | the volcano's `bigsmoke1` after the first tenth of its life |
+
+- **Grey** is an alpha-weighted mean colour whose channels spread by 5/255 at most (`Puffer.GreySpread`). The smoke,
+  cloud, dust and spray sprites measure 0 to 4.0. The flames, bursts, flares, sparks and scraps measure 7.5
+  (`magnesiumtip` in C1's lowest tier) to 252, and the HD pack's `bit01` 6.3.
+- **Flame-coloured** is `max(R, G) + R - B` of the ramp. No shipped stop on a grey sprite lies between 268/255 and
+  338/255, and the share falls from 1 to 0 between the two.
+- **A glow that dies down** is a ramp colour whose channels spread by as much as the whole brightness the ramp ends at,
+  its last stop's largest channel (0.08 at least). It sees the glows that are not warm, which no test of the colour alone does: the
+  sonic burst's `131,150,200` sits beside the touchdown spray's `155,155,255`, but the burst ends at `10,10,10` and the
+  spray at `155,101,50`. The sonic rocket's coloured stops measure 1.17 to 3.38 times that end. Flung dirt, spray,
+  waterfalls and the smoke screen's green measure 0.68 at most, and the share falls from 1 at 0.75 to 0 at 1. The
+  incendiary's trail ends white, so it needs the test above.
+- **Dark** is a brightest ramp channel under 0.5, with the whole share under 0.1. `bigsmoke1` is the one shipped state
+  that pairs a coloured sprite with a ramp that dark. The damage effects `sputter_black_smoke`,
+  `sputter_fire_smoke` and `sputter_fire_smoke_obj` draw the flipbook's late frames (`fire_f03` to `fire_f06`) with no
+  ramp, so they stay as they are.
+
+The suite `puffer-night-census` holds the verdict on every compiled `PUFFER_STATE` of every chapter and mission and of
+the generated effects, by family. It does not read the 14 states that stand in reader files alone, `trailpuffer9`,
+`aa_car_puffer` and `spurtpuffer1` to `3` among them. The rule sorts those as it should too.
+
+⚠ The speed cue takes no share. `SpeedCue.NightAlpha` already dims it, and both together hide it. The projectile pool's
+sprites (tracers, muzzle flash and muzzle smoke) are not puffers and stay unlit. Dusk and dawn are not nights here, so
+their smoke stays unlit too. Enhanced grades its smoke by its own rules and reads none of this.
 
 ### The fire pair, measured and then DELETED (2026-08-10)
 

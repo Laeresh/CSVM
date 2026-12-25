@@ -670,8 +670,8 @@ at its own distance.
   strike's or a ground defence's flak battery stands as, its gun bound by the chapter AA gun's gunner, and its
   presence buys flak over a borrowed chapter that ships no gun. `gun`, beside a battery and null for none, is a
   lighter generated gun that stands in some of the flak places (`Site.FlakModels`, `Site.Heavy`): guns are the common
-  defence, and batteries take a growing share as the threat rises, none at one skull. Appalachia's `mg_nest` binds the
-  original's light AA gunner (`ai.zrd` `MSG_TUR_AAA` on `maagun**`, the 30-calibre slug `wep_30`). `dump` maps each
+  defence, and batteries take a growing share as the threat rises, none at one skull. Appalachia's `mg_nest` fires
+  the original turret truck's machine gun ([formats/turrets.md](formats/turrets.md#the-machine-gun-nest)). `dump` maps each
   supply dump part (`crate_stack`, `crate`, `tent_wall`, `tent_bell`) to the biome's own model, the layout spacing
   each by that model's footprint. A biome that names none, `"sortie": { "battery": null, "dump": {} }` (`gun` may be
   left out), places the shared tents and crates and the chapter's gun, or no flak where the chapter has none. A new

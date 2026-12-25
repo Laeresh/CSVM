@@ -37,6 +37,9 @@ public sealed partial class GeneratedModels : Node
     /// each its own file sharing the first's wreck.</summary>
     public const int HouseNames = 3;
 
+    /// <summary>The machine-gun nest's gun site, a Remake-only name that no original entry or animation matches.</summary>
+    internal const string NestSite = "mg_nest_gun";
+
     /// <summary>TUNE. Metres from the camera within which a standing smoke is kept up, where its puffs have faded out.</summary>
     internal const float StandingRange = 3200f;
 
@@ -165,8 +168,8 @@ public sealed partial class GeneratedModels : Node
     private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
     private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
 
-    // The machine-gun nest's rig (sortie.py's NEST_RIG). Its site binds the light AA gunner (ai.zrd MSG_TUR_AAA on maagun**, wep_30).
-    private static readonly Rig NestRig = new(new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.2f, 0f), new Vector3(0f, 1.2f, -1.45f), "maagun");
+    // The machine-gun nest's rig (sortie.py's NEST_RIG). No ai.zrd entry names its site: TurretDefs.AddNest gives it the turret truck's gun.
+    private static readonly Rig NestRig = new(new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.2f, 0f), new Vector3(0f, 1.2f, -1.45f), NestSite);
 
     // Stacked timber and fences catch without a fireball and smoulder long.
     private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
@@ -1809,8 +1812,9 @@ public sealed partial class GeneratedModels : Node
     internal sealed record LampGlass(Vector3 At, float Radius, float Half);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
-    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its ai.zrd gunner's NODES bind
-    /// the name <paramref name="Site"/>. A gun its placer binds by the model's root (<c>FlakBattery</c>) has none.</summary>
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its gunner's
+    /// entry, an ai.zrd row or <c>TurretDefs.AddNest</c>'s, binds the name <paramref name="Site"/>. A gun its placer
+    /// binds by the model's root (<c>FlakBattery</c>) has none.</summary>
     internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle, string? Site = null);
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.

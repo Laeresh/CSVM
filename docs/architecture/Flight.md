@@ -110,8 +110,8 @@ split (`CREATE_STANDALONE` present and zero means carried, looked up by `TITLE` 
 `NODES` patterns mean world emplacements), the `PARTS` kinematic chain, the `WEAPON` sub-block whose
 `NAME` is a BALLISTICS id, the arcs, the attack and bored duty-cycle windows, and `SOUNDS.CANNON`. It
 tolerates the eight engine-accepted keys nothing authors, and `FindByTitle` mirrors the engine's
-lookup, where a titleless entry matches unconditionally. `TeamId` carries the decoded loader default.
-`ScaleDetection` shortens a session copy's `DetectionRange`s on a career night (`CareerDirector.SightOf`).
+lookup, where a titleless entry matches unconditionally. `TeamId` carries the decoded loader default. `AddNest` appends the generated
+machine-gun nest's gunner, a remake-only copy of the turret truck's with the truck's vehicle gun. `ScaleDetection` shortens a session copy's `DetectionRange`s on a career night (`CareerDirector.SightOf`).
 Schema: [../formats/turrets.md](../formats/turrets.md); teams: [../org/targeting.md](../org/targeting.md). Read `TurretController.cs` next.
 
 ## src/Flight/Weapons/TurretController.cs

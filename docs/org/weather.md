@@ -371,7 +371,8 @@ under the fog rule and whether its dome draws a sun card too.
 
 **A generated biome's own sky is decided by its time.** `WeatherRig` marks every zone of such a sky
 night or day by the state's time (`WeatherState.SetNight`), and `IsNightZone` reads that mark before
-the fog colour, the moonlit flag and `NightOff`. Every chapter's mark is unset, so the rules above
+the fog colour, the moonlit flag and `NightOff`. Under Original the same mark darkens smoke with the world
+([puffer.md](puffer.md), "Smoke at a biome's night"). Every chapter's mark is unset, so the rules above
 hold for them ([`../generated-biomes.md`](../generated-biomes.md), "A biome's sky").
 
 **The lighting tune adjusts the night path; it does not replace it.** A zone block's energy
