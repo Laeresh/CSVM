@@ -90,8 +90,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         TabKeyPrefix, LogCoverKey, ClosedLogKey, CareerChartPage.ComingKey, CareerChartPage.PortRowPrefix, CareerContractsPage.OfferRowPrefix,
         CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
-        CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerMarketSpread.FilterPrefix, CareerMarketSpread.ItemRowPrefix,
-        CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
+        CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerCrewSpread.RecruitRowPrefix, CareerMarketSpread.FilterPrefix,
+        CareerMarketSpread.ItemRowPrefix, CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
         CareerZeppelinSpread.CellsRowPrefix, CareerStandingSpread.StandingRowPrefix,
     };
 
@@ -1516,18 +1516,28 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The Crew spread's poses over the crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
     // member. Crew-trait is crew-picked with the cursor on its Gunslinger, wearing its tag. Crew-hire spends the cash
     // below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
-    // Crew-brig and brig pick the brig aid's last captive, the rival ace.
+    // Crew-brig and brig pick the brig aid's last captive, the rival ace, and crew-recruit opens the first recruit's file.
     private bool PoseCrew(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
-            || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-hire" or "crew-picked" or "crew-trait" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
+        if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-recruit" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
+            || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-hire" or "crew-recruit" or "crew-picked" or "crew-trait" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
         {
             return false;
         }
 
         var state = _career.Current!;
         var crew = (CareerCrewSpread)_pages[3];
+
+        // Seven fill the list's window, so two more pilots in quarters raised to hold them make it scroll.
+        for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
+        {
+            state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+        }
+
+        // The aids add hands without the save that files them.
+        state.FileHands();
         if (page is "crew-brig" or "brig")
         {
             OpenTab(3);
@@ -1537,20 +1547,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // Seven fill the list's window, so two more pilots in quarters raised to hold them make it scroll.
-        for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
-        {
-            state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
-        }
-
         int? pick = page switch
         {
             "crew-picked" or "crew-trait" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
             "crew-scrolled" => state.Hands.Crew.Count - 1,
             _ => null,
         };
-        string key = pick is { } at ? CareerCrewSpread.MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture) : page == "articles" ? CareerCrewSpread.ChangeKey : string.Empty;
+        string key = pick is { } at ? CareerCrewSpread.MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture)
+            : page switch { "articles" => CareerCrewSpread.ChangeKey, "crew-recruit" => CareerCrewSpread.RecruitRowPrefix + "0", _ => string.Empty };
         if (key.Length > 0)
         {
             crew.Activate(new OriginalRow(key, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));

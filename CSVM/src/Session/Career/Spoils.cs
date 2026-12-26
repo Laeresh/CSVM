@@ -280,6 +280,15 @@ public sealed class Spoils
     /// rebel taken in the hub's settling.</summary>
     internal void Imprison(Captive captive) => _captives.Add(captive);
 
+    /// <summary>Gives each captive the personnel file <paramref name="file"/> answers for the member it would become.</summary>
+    internal void FileCaptives(Func<CrewMember, PersonnelFile> file)
+    {
+        for (int i = 0; i < _captives.Count; i++)
+        {
+            _captives[i] = _captives[i] with { File = file(_captives[i].Recruit(CapturedAce(_captives[i]), AceNames.Shipped, Tunes)) };
+        }
+    }
+
     /// <summary>Adds <paramref name="n"/> crates of <paramref name="kind"/>, or takes them when negative; a kind at zero
     /// leaves the list.</summary>
     internal void StowCrates(GoodsKind kind, int n)

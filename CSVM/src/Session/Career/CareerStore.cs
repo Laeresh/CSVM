@@ -419,6 +419,7 @@ public sealed class CareerStore
                         w.WriteString("faction", captive.Faction);
                     }
 
+                    WriteFile(w, captive.File);
                     w.WriteEndObject();
                 }
 
@@ -699,7 +700,8 @@ public sealed class CareerStore
                     c.GetProperty("ransom").GetInt32(),
                     c.TryGetProperty("ace", out var ace) ? ace.GetInt32() : null,
                     c.TryGetProperty("aceName", out var aceName) ? aceName.GetString() : null,
-                    c.TryGetProperty("faction", out var faction) ? faction.GetString() : null)).ToList());
+                    c.TryGetProperty("faction", out var faction) ? faction.GetString() : null,
+                    ReadFile(c))).ToList());
             }
 
             // The Legends calendar is optional: a file without it keeps the default one Restore laid, its passed acts skipped.
@@ -1007,6 +1009,7 @@ public sealed class CareerStore
                 w.WriteString("traits", m.Traits.ToString());
             }
 
+            WriteFile(w, m.File);
             w.WriteEndObject();
         }
 
@@ -1241,6 +1244,7 @@ public sealed class CareerStore
             Downed = m.TryGetProperty("downed", out var downed) && downed.GetBoolean(),
             Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
             MoraleCause = Word<MoraleCause>("moraleCause"),
+            File = ReadFile(m),
         };
         if (m.TryGetProperty("morale", out var morale))
         {
@@ -1267,6 +1271,38 @@ public sealed class CareerStore
 
         return member;
     }
+
+    // Optional, written only once drawn: a hand without it is given one when the career opens or saves (CareerState.FileHands).
+    private static void WriteFile(Utf8JsonWriter w, PersonnelFile? file)
+    {
+        if (file == null)
+        {
+            return;
+        }
+
+        w.WriteStartObject("file");
+        if (file.Photo != null)
+        {
+            w.WriteString("photo", file.Photo);
+        }
+
+        w.WriteNumber("town", file.Town);
+        w.WriteNumber("outfit", file.Outfit);
+        w.WriteNumber("from", file.From);
+        w.WriteNumber("before", file.Before);
+        w.WriteString("trait", file.Trait.ToString());
+        w.WriteNumber("like", file.Like);
+        w.WriteEndObject();
+    }
+
+    private static PersonnelFile? ReadFile(JsonElement hand) => !hand.TryGetProperty("file", out var f) ? null : new PersonnelFile(
+        f.TryGetProperty("photo", out var photo) ? photo.GetString() : null,
+        f.GetProperty("town").GetInt32(),
+        f.GetProperty("outfit").GetInt32(),
+        f.GetProperty("from").GetInt32(),
+        f.GetProperty("before").GetInt32(),
+        Enum.Parse<PilotTraits>(f.GetProperty("trait").GetString() ?? string.Empty),
+        f.GetProperty("like").GetInt32());
 
     // Optional, written only once rolled: a pilot without it rolls them on load, an ace without it has none.
     private static void WriteHidden(Utf8JsonWriter w, HiddenStats? hidden)
@@ -1607,6 +1643,21 @@ public sealed class CareerStore
         }
 
         w.WriteEndArray();
+
+        // Optional, one entry a slot, written only once the gang has moored here this week.
+        if (port.Recruits.Slots.Any(r => r.File != null))
+        {
+            w.WriteStartArray("files");
+            foreach (var recruit in port.Recruits.Slots)
+            {
+                w.WriteStartObject();
+                WriteFile(w, recruit.File);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
         w.WriteStartObject("board");
         w.WriteNumber("nextId", port.Board.NextId);
@@ -1659,6 +1710,13 @@ public sealed class CareerStore
             }
 
             port.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
+            if (recruits.TryGetProperty("files", out var files))
+            {
+                foreach (var (recruit, file) in port.Recruits.Slots.Zip(files.EnumerateArray()))
+                {
+                    recruit.File = ReadFile(file);
+                }
+            }
         }
 
         var board = owner.GetProperty("board");

@@ -683,7 +683,7 @@ public sealed class Jobs
             else if (report.Bailed && _career.Spoils.Captives.Count < _career.Zeppelin.BrigCap)
             {
                 ulong seed = CareerDice.For(_career.Seed, Captive.Stream, _career.Day, -3, member.Id).Next(0);
-                _career.Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, contract.Threat), AceName: member.Name));
+                _career.Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, contract.Threat), AceName: member.Name, File: member.File));
                 fates.Add(new TraitorOutcome(member, AceFate.Captured));
             }
             else

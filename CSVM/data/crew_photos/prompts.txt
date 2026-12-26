@@ -1,0 +1,60 @@
+# The crew photos' prompts, one a line as "stem: person". The full prompt is the person, then the style line.
+# Every person is invented. Never name or describe a real one.
+
+style: Head-and-shoulders identity photograph taken in 1937, printed on matte paper with a warm sepia tone. The person faces the camera with a calm, unsmiling look. Plain pale wall behind, flat window light from the left, fine film grain, natural skin with pores and lines. Portrait format 5:6, face in the upper middle, shoulders cut by the lower edge. No writing, no border, no badges, no jewellery.
+
+# Pilots, men: flying gear
+pilot_man_01: A lean man of about 45 with a long jaw, deep creases beside the mouth and thinning fair hair, in a worn leather flying jacket with a sheepskin collar, goggles pushed up on a leather helmet.
+pilot_man_02: A broad-faced Hawaiian man of about 30 with thick black hair combed back and a flat nose, in a canvas flying overall with the collar open.
+pilot_man_03: A narrow-faced man of about 22 with large ears, freckles and cropped red hair, in an oversized leather jacket and a knitted scarf.
+pilot_man_04: A Black man of about 35 with a square jaw, a thin moustache and a small scar through one eyebrow, in a leather flying helmet with the straps hanging loose.
+pilot_man_05: A heavy-set man of about 50 with a grey walrus moustache, pouched eyes and a sunburnt nose, in a sheepskin flying coat.
+pilot_man_06: A Mexican man of about 28 with wavy black hair, heavy eyebrows and a cleft chin, in a leather jacket over a white shirt and a dark tie.
+pilot_man_07: A gaunt man of about 38 with sunken cheeks, a broken nose and dark stubble, bare-headed, in a grease-marked flying overall.
+pilot_man_08: A Japanese-American man of about 26 with a round face, neat short hair and thin wire spectacles, in a leather jacket with a woollen collar.
+pilot_man_09: A blond man of about 33 with a wide forehead, pale eyelashes and a burn scar on one cheek, with a silk scarf knotted at the throat of a flying coat.
+pilot_man_10: A Filipino man of about 40 with greying temples, high cheekbones and a pencil moustache, in a leather helmet with goggles on the forehead.
+pilot_man_11: A bald man of about 55 with a grey beard cut short and bushy eyebrows, in a cracked leather jacket and a roll-neck jumper.
+pilot_man_12: A Native American man of about 31 with a strong straight nose and black hair parted in the middle, in a canvas flying jacket with a blanket lining.
+
+# Pilots, women: flying gear
+pilot_woman_01: A square-shouldered woman of about 34 with a strong chin, short dark waved hair and wind-reddened cheeks, in a leather flying jacket with the collar turned up.
+pilot_woman_02: A small woman of about 23 with a pointed face, freckles and fair hair escaping from a leather flying helmet, goggles on her forehead.
+pilot_woman_03: A Black woman of about 29 with high cheekbones and hair pinned close to the head, in a sheepskin flying coat.
+pilot_woman_04: A woman of about 48 with grey-streaked hair in a plain bun, crow's feet and a long nose, in a buttoned canvas flying overall.
+pilot_woman_05: A Mexican woman of about 26 with a round face, thick eyebrows and a black plait over one shoulder, in a man's leather jacket.
+pilot_woman_06: A tall thin woman of about 37 with hollow cheeks, pale eyes and straight fair hair cut at the jaw, in a leather coat and a wool scarf.
+pilot_woman_07: A Chinese-American woman of about 31 with a broad forehead and a short straight fringe, in a leather helmet with the chin strap undone.
+pilot_woman_08: A stout woman of about 42 with a double chin, curly auburn hair and a gap between the front teeth, lips slightly parted, in a sheepskin jacket.
+pilot_woman_09: A Hawaiian woman of about 35 with a wide face and long black hair tied back, in a canvas flying jacket with rolled sleeves.
+pilot_woman_10: A dark-haired woman of about 28 with a hooked nose, a mole on the cheek and tired eyes, in a leather jacket over a striped jumper.
+pilot_woman_11: A woman of about 56 with short white hair, a lined tanned face and thin lips, with old goggles hanging round the neck of a leather coat.
+pilot_woman_12: A red-haired woman of about 21 with a snub nose, a chapped lower lip and a healing cut on the forehead, in a flying overall too large for her.
+
+# Ground crew, men: work clothes
+ground_man_01: A thickset man of about 47 with a bull neck, a flattened nose and oil on one cheek, in dungarees over a collarless shirt.
+ground_man_02: A Black man of about 52 with close grey hair, round steel spectacles and a trimmed moustache, in a waistcoat and rolled shirtsleeves.
+ground_man_03: A skinny man of about 20 with a prominent Adam's apple, acne scars and a flat cap, in a patched work shirt.
+ground_man_04: A man of about 60 with a white moustache stained by tobacco, watery eyes and a woollen cap, in a boiler suit.
+ground_man_05: A Chinese-American man of about 36 with a long face and hair brushed straight back, in a clean storekeeper's apron over a shirt and tie.
+ground_man_06: A sharp-featured man of about 41 with slicked dark hair, a widow's peak and shadows under the eyes, in a white doctor's coat over a waistcoat.
+ground_man_07: A Mexican man of about 33 with a heavy jaw, a thick moustache and a neckerchief, in a denim work jacket.
+ground_man_08: A plump man of about 29 with a soft chin, thinning blond hair and radio headphones round the neck, in shirt and braces.
+ground_man_09: A Samoan man of about 38 with a very broad neck and tightly curled hair, in a sleeveless work vest.
+ground_man_10: A man of about 54 with a weathered face, one clouded eye and a navy pea coat buttoned to the neck.
+ground_man_11: An Indian man of about 44 with a full black beard and a dark plain turban, in a tweed jacket.
+ground_man_12: A freckled man of about 25 with a crooked jaw, sandy hair and a pencil behind the ear, in a warehouse coat.
+
+# Ground crew, women: work clothes
+ground_woman_01: A strong woman of about 39 with a broad nose, a headscarf knotted at the front and grease on the chin, in dungarees.
+ground_woman_02: A woman of about 58 with grey hair in a tight bun, half-moon spectacles and a stern mouth, in a dark buttoned cardigan.
+ground_woman_03: A Black woman of about 32 with a round face and a headwrap, in a denim work shirt with rolled sleeves.
+ground_woman_04: A thin woman of about 27 with a long neck, dark bobbed hair and radio headphones round the neck, in a plain blouse.
+ground_woman_05: A Japanese-American woman of about 45 with short greying hair and a level gaze, in a white doctor's coat.
+ground_woman_06: A heavy woman of about 50 with ruddy cheeks, a hooked nose and curly brown hair under a flat cap, in a canvas work jacket.
+ground_woman_07: A Mexican woman of about 36 with a scar on the chin and black hair pinned up, in a boiler suit with the collar open.
+ground_woman_08: A pale woman of about 22 with a high forehead, light eyebrows and fair plaits pinned round the head, in an apron over a work dress.
+ground_woman_09: A Hawaiian woman of about 53 with a broad lined face and white-streaked hair tied back, in a man's checked shirt.
+ground_woman_10: A sharp-chinned woman of about 41 with round spectacles, dark hair with a white streak and a pencil in it, in a waistcoat and tie.
+ground_woman_11: A freckled woman of about 30 with a wide mouth, a chipped front tooth and cropped auburn hair, in a welder's leather apron.
+ground_woman_12: A Native American woman of about 47 with a long face, deep-set eyes and a black plait, in a heavy wool coat.

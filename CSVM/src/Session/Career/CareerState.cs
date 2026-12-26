@@ -242,6 +242,39 @@ public sealed class CareerState
         return def;
     }
 
+    /// <summary>Gives every hand on show the personnel file they keep (<see cref="CrewFiles"/>): the crew but the captain,
+    /// the moored port's recruits and the captives. One with a file keeps it. A photo is shared only once its
+    /// group is used up, over every port's recruits.
+    /// ⚠ Never call it for a followed career: a guest shows the host's files and draws none.</summary>
+    public void FileHands(CrewFiles? files = null)
+    {
+        files ??= CrewFiles.Shipped;
+        if (files == CrewFiles.None)
+        {
+            return;
+        }
+
+        var inUse = Hands.Crew.Concat(Voyage.Ports.SelectMany(p => p.Recruits.Candidates)).Select(m => m.File)
+            .Concat(Spoils.Captives.Select(c => c.File)).Select(f => f?.Photo).OfType<string>().ToHashSet();
+        foreach (var hand in Hands.Crew.Where(c => c.Role != CrewRole.Captain).Concat(Voyage.Recruits.Candidates))
+        {
+            hand.File = FileOf(hand);
+        }
+
+        Spoils.FileCaptives(FileOf);
+
+        PersonnelFile FileOf(CrewMember hand)
+        {
+            var file = files.For(Seed, hand, inUse);
+            if (file.Photo is { } photo)
+            {
+                inUse.Add(photo);
+            }
+
+            return file;
+        }
+    }
+
     /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and
     /// works the queue. It brings each hurt member and the shipyard's work a day nearer done. Each
     /// payday charges wages, upkeep and the debt, then restocks every port's shelf and recruit pool.

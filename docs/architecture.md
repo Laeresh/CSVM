@@ -822,7 +822,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerRefitBlueprint.cs`, REFIT's blueprint on the table: the plane's smoothed top view with its pins, the work order's slot lit, a one-line parts list and the armour and hardpoints.
 - `src/UI/Menu/Original/CareerRefitPage.cs`, REFIT's visit on the Hangar tab: the blueprint and the work order's clipboard, its parts, presses and paint sheets, the name box, BOOK THE WORK and SCRAP IT.
 - `src/UI/Menu/Original/CareerStandingSpread.cs`, the logbook's Standing tab: a gauge row per faction, the rival gangs with their aces on the right page, each page's list scrolled, on the reputation page's standing keys.
-- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's personnel file laid over them with FIRE and the raises, on the crew page's keys and actions.
+- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's, captive's or recruit's personnel file laid over them with its photo, notes and actions, on the crew page's keys.
 - `src/UI/Menu/Original/CareerMarketSpread.cs`, the logbook's Market tab: one Hold, Item, Shelf and Price table under four filter tabs on the left page, the picked line's text, figures, facts and BUY, BUY ALL, SELL and SELL ALL on the right, with the double-click and Shift-click trades.
 - `src/UI/Menu/Original/CareerMarketContent.cs`, what the Market tab trades and says: one line a stock across the shelf and the hold, its prices, buys and sales, flavour text, figures and fits.
 - `src/UI/Menu/Original/CareerMarketTexts.cs`, the Market tab's own flavour texts from `CSVM/data/market_texts.json`, overriding the original's prose.
@@ -1187,6 +1187,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CareerTunes.cs`, every economy number the career uses, each a tune, in one class, and a career's tunes derived from its options.
 - `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
+- `src/Session/Career/PersonnelFile.cs`, a hand's photo and three file notes: the saved picks, and the committed remake-authored lists they are drawn from by seed and name.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.
 - `src/Session/Career/Notoriety.cs`, the gang's heat and fame as an owned module of the career state: the region and week a gain marks, the lines' facts, the law's fee and the weekly decay.

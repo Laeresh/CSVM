@@ -485,7 +485,7 @@ public sealed class Hands
             }
 
             ulong seed = CareerDice.For(_career.Seed, Captive.Stream, _career.Day, -2, id).Next(0);
-            _career.Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction));
+            _career.Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction, File: traitor.File));
             return new TraitorOutcome(traitor, AceFate.Captured);
         }
 

@@ -1,0 +1,54 @@
+{
+  "about": "The career's personnel files, read by src/Session/Career/PersonnelFile.cs and written for the remake. A file is a photo and three notes: from (where the hand is from), before (what they did, by role) and like (what they are like, by a trait they hold, None without one). {town} and {outfit} are filled from their lists. A note is a file clerk's short sentence with no he or she. A save keeps each pick as its place in the list, so append only: a line may be reworded where it stands. men, women and either mark every first name of CrewMember, which picks the photo's group. photos lists the stems of CSVM/data/crew_photos by group; a group with none leaves the box empty.",
+  "men": ["Jack", "Frank", "Hank", "Eddie", "Buck", "Walt", "Gus", "Otis", "Amos", "Floyd", "Virgil", "Roscoe", "Cyrus", "Elmer", "Abe", "Ike", "Hector", "Mack", "Wes", "Tom", "Chester", "Luis", "Earl", "Joe", "Rufus", "Nate"],
+  "women": ["Betty", "Rosa", "Mabel", "Vera", "Ruby", "Ida", "June", "Clara", "Hazel", "Nell", "Edna", "Opal", "Lena", "Pearl", "Dot", "Marta", "Lottie", "Fern", "Inez", "Greta", "Alma", "Bea", "Winnie", "Agnes", "Myrtle", "Cora", "Tillie"],
+  "either": ["Lou", "Sam", "Dex"],
+  "towns": [
+    "Tacoma", "Fresno", "Pueblo", "Laramie", "Duluth", "Baton Rouge", "Savannah", "Albany", "Scranton", "Tulsa",
+    "El Paso", "Boise", "Eureka", "Bakersfield", "Wichita", "Omaha", "Peoria", "Toledo", "Mobile", "Macon",
+    "Knoxville", "Buffalo", "Halifax", "Winnipeg", "Veracruz", "Hilo", "Butte", "Galveston", "Norfolk", "Bangor"
+  ],
+  "outfits": [
+    "Hollis Brothers", "Dunmore Air Freight", "Sawtooth Air Mail", "Ames & Pryor", "Great Basin Mail",
+    "the Corley Circus", "Tidemark Freight", "Voss Air Cargo", "Merritt & Daughters", "the Quinlan Line"
+  ],
+  "from": [
+    "Born in {town}.",
+    "Grew up over a feed store in {town}.",
+    "Raised by an aunt in {town}.",
+    "Gives {town} as home. No papers."
+  ],
+  "before": {
+    "Pilot": [
+      "Two years on the mail run for {outfit}.",
+      "Flew escort for {outfit}. Left over back pay.",
+      "Dusted cotton until the farm was sold.",
+      "Learned on a borrowed trainer. No licence on file."
+    ],
+    "Mechanic": ["Rebuilt engines for {outfit}."],
+    "Quartermaster": ["Kept the stores at {outfit}. Books in order."],
+    "Surgeon": ["Ship's doctor on a grain freighter."],
+    "Gunner": ["Four years on a coast battery."],
+    "Navigator": ["Plotted freight routes for {outfit}."],
+    "RadioOperator": ["Worked the night key at a rail depot."]
+  },
+  "like": {
+    "None": [
+      "Sends money home every payday.",
+      "Reads in the bunk. Seldom goes ashore.",
+      "Plays cards most nights and pays what is owed."
+    ],
+    "Gunslinger": ["Shoots well. Uses a lot of ammunition."],
+    "Careful": ["Checks the plane twice before every flight."],
+    "Hothead": ["Fined twice for leaving formation."],
+    "Greedy": ["Asked about the pay first."],
+    "Loyal": ["Turned down better pay to stay with a crew."],
+    "RivalAce": ["Flew for another gang until this year."]
+  },
+  "photos": {
+    "pilot_man": [],
+    "pilot_woman": [],
+    "ground_man": [],
+    "ground_woman": []
+  }
+}
