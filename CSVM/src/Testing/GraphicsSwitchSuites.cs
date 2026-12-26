@@ -91,7 +91,7 @@ internal static class GraphicsSwitchSuites
         + "under Enhanced and not at all on the faithful path, and no omni is left lit there; at water quality waves the "
         + "switch to Original takes the ocean out of the tree with the hide's mask globals at their no-sea defaults, "
         + "and back in Enhanced exactly one ocean stands, the sheet's hide stepping aside at the coverage the ocean discards "
-        + "below; on the same flight a live View Distance move to Very Far reaches farther, Unlimited leaves no cell a range "
+        + "below; the terrain shadow published again for the same sun writes no texture global; on the same flight a live View Distance move to Very Far reaches farther, Unlimited leaves no cell a range "
         + "and back at the launch distance the cells are the first build's, the map edge's clutter copies following each "
         + "move; a live Water Quality move to flat drops the ocean and back to waves builds exactly one; and closing the "
         + "session leaves no ocean in the tree")]
@@ -136,6 +136,11 @@ internal static class GraphicsSwitchSuites
                 var cells = Cells(enhanced);
                 var builtFresh = FirstOcean(ctx.Host);
                 HideReadsTheMask(ctx, enhanced, builtFresh);
+                // A sandstorm re-applies its zone at up to 32 heights, and each write of a texture global froze 0.3 s.
+                int writes = TerrainShadow.TextureWrites;
+                TerrainShadow.Live?._EnterTree();
+                ctx.Check(TerrainShadow.Live != null && writes > 0 && TerrainShadow.TextureWrites == writes,
+                    $"the terrain shadow published again for the same sun writes no texture global (standing {TerrainShadow.Live != null}, {writes} then {TerrainShadow.TextureWrites} writes)");
                 var stamps = MoveStamps(enhanced);
                 string movedHeld = StampsHeld(enhanced, stamps);
                 Switch(enhanced, false);
