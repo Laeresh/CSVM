@@ -830,7 +830,7 @@ public static class GeneratedCamps
         float inner = g.HalfExtent - g.BorderMetres - Q;
         if (MathF.Abs(p.X - g.Centre.X) > inner || MathF.Abs(p.Y - g.Centre.Y) > inner || g.WaterAt(p.X, p.Y) || g.RockAt(p.X, p.Y)
             || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Y).Length() < (1.15f * pad.Radius) + 40f)
-            || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)))
+            || g.Blocks.Any(b => b.Grow(60f).HasPoint(p)))
             return false;
         if (g.Taken.Near(p, TownKeep) || g.Taken.Survey.Holds(p, 0f) || camps.Any(c => c.Reach.HasPoint(p)))
             return false;

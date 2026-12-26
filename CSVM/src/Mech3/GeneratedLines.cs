@@ -170,11 +170,11 @@ public sealed class GeneratedLines
         return null;
     }
 
-    /// <summary>Floods the valley behind a dam at <paramref name="dam"/>, a point of the river, to <paramref name="level"/>.
-    /// The lake is every grid sample under the level joined to the river just upstream of the dam's line. A line's
+    /// <summary>Floods the valley behind a dam at <paramref name="dam"/> to <paramref name="level"/>. The dam is a point of the river, or with
+    /// <paramref name="ownValley"/> one of a set piece's valley. The lake is every grid sample under the level joined to the valley just upstream of the dam's line. A line's
     /// own water above the level stays the line's, so the river enters at the lake's head. The dam's line runs across the
     /// course out to where the ground passes the level and holds it (<see cref="WallHold"/>). The lake is added to <see cref="Lakes"/> and returned.</summary>
-    public Lake Flood(LinePoint dam, float level)
+    public Lake Flood(LinePoint dam, float level, bool ownValley = false)
     {
         int n = _grid.Samples;
         float x0 = _grid.Centre.X - _grid.HalfExtent, z0 = _grid.Centre.Y - _grid.HalfExtent, sp = _grid.Spacing;
@@ -194,8 +194,7 @@ public sealed class GeneratedLines
             // A line's water at or over the level is its own, not the lake's.
             return NearestIndexed(p.X, p.Y, Reach) is not { } line || line.Distance > (0.5f * line.Point.Width) + Fade(line) || line.Point.Water < level;
         }
-        var river = River ?? throw new InvalidOperationException("no river to dam");
-        var start = At(river, dam.Along - 96f).At;
+        var start = ownValley ? dam.At - (96f * dam.Direction) : At(River ?? throw new InvalidOperationException("no river to dam"), dam.Along - 96f).At;
         var wet = new bool[n * n];
         var queue = new Queue<(int, int)>();
         int si = (int)MathF.Round((start.X - x0) / sp), sj = (int)MathF.Round((start.Y - z0) / sp);

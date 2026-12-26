@@ -30,9 +30,9 @@ import numpy as np
 sys.dont_write_bytecode = True
 # After the flag, so no __pycache__ lands beside the tiles.
 from tile_core import (AIRFIELD_CELLS, AIRFIELD_OBJECTS, AIRFIELD_PAINT, AIRFIELD_PAVED, BAND_IN, BAND_OUT,  # noqa: E402
-                       BASE_CELLS, BASE_EDGES, BASE_OBJECTS, CELL, CORNERS, LATTICE_SHIFT, N, PAVED, QUADS, ROCK,
+                       BASE_CELLS, BASE_EDGES, BASE_OBJECTS, CELL, CORNERS, HARBOUR_CELLS, LATTICE_SHIFT, N, PAVED, QUADS, ROCK,
                        SAND, SCRUB, SPACING, WATER, airfield_pad, base_pad, bend, coarse, coast, corner_mask,
-                       curve_distance, fbm, load_profile, outer_edges, outline, parse, patterns, reverse,
+                       curve_distance, fbm, harbour, harbour_edges, load_profile, outer_edges, outline, parse, patterns, reverse,
                        segment_distance, settle, shares, smoothstep, value_noise, write)
 
 # This module is the landform tile_core reads.
@@ -484,6 +484,18 @@ def upper(cells, lobes, radii, cap, seed):
     return h, ground(h, wash)
 
 
+def port(west, east, seed):
+    """The harbour's ground on this coast, its apron paved."""
+    h, paved = harbour(LAND, west, east, seed)
+    out = list(ground(h, np.zeros_like(h)))
+    for a0, b0, a1, b1 in paved:
+        for b in range(b0, b1):
+            for a in range(a0, a1):
+                assert np.ptp(h[2 * b:2 * b + 3, 2 * a:2 * a + 3]) == 0, (a, b)
+                out[b * 2 * QUADS + a] = PAVED
+    return h, "".join(out)
+
+
 def jobs():
     """The desert's tiles in seed order: each kind added went last, so every older tile kept its seed
     and the solver its old worlds."""
@@ -521,6 +533,9 @@ def jobs():
         cells = [(cx, cz) for cz in range(size[1]) for cx in range(size[0])]
         out.append((f"upper-{size[0]}x{size[1]}-{v + 1}", cells, ["HH"] * (2 * (size[0] + size[1])), UPPER_WEIGHT,
                     partial(upper, cells, lobes, radii, cap)))
+    # Weight 0: a set piece the game lays by rule, one tile per shape of coast it meets.
+    for west, east in itertools.product("LS", repeat=2):
+        out.append((f"harbour-{west}{east}", HARBOUR_CELLS, harbour_edges(west, east), 0.0, partial(port, west, east)))
     return out
 
 

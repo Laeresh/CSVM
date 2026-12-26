@@ -165,6 +165,8 @@ public sealed record BiomeProfile
 
     public required PadTune Pads { get; init; }
 
+    public required SetPieceTune SetPieces { get; init; }
+
     public required BreaksTune Breaks { get; init; }
 
     public required ButteTune Buttes { get; init; }
@@ -285,6 +287,14 @@ public sealed record BiomeProfile
         CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
         CheckTownsAndBelts(p);
         CheckForest(p);
+        if (p.SetPieces.DamShare > 0 && (p.SetPieces.DamTile.Length == 0 || p.ParallelRidges.SeedShare <= 0 || p.SetPieces.DamLength <= 0f || p.SetPieces.DamCrest <= p.SetPieces.DamLevel))
+        {
+            throw new JsonException("a biome profile that lays dams (set_pieces.dam_share) lays parallel ridges and names the dam's tile, length, and a crest over its level");
+        }
+        if (p.SetPieces.HarbourShare > 0 && (p.SetPieces.HarbourTiles.Count == 0 || p.Sea.Layouts.All(l => l == Landlocked)))
+        {
+            throw new JsonException("a biome profile that lays harbours (set_pieces.harbour_share) names their tiles and has a sea");
+        }
         if (p.Tumbleweeds.Count > 0 && (p.Tumbleweeds.Folder.Length == 0 || p.Tumbleweeds.Model.Length == 0))
         {
             throw new JsonException("a biome profile that rolls tumbleweeds names their model's folder and file");
@@ -1228,6 +1238,24 @@ public sealed record BiomeProfile
         public required float FadeMetres { get; init; }
         public required float Relief { get; init; }
         public required float Spacing { get; init; }
+    }
+
+    /// <summary>The designed blocks a world lays after its large pads, at most one of a kind, each on its share of the seeds
+    /// (<see cref="GeneratedSetPieces"/>). Each is a tile of weight 0. The dam's block names its wall's middle on the unturned tile
+    /// (<see cref="DamLineX"/>, <see cref="DamLineZ"/>), the wall running along x with the lake toward -z. Its crest and lake
+    /// stand <see cref="DamCrest"/> and <see cref="DamLevel"/> over the ground there. The harbour's tiles are one design for each
+    /// shape of coast it meets.</summary>
+    public sealed record SetPieceTune
+    {
+        public required double DamShare { get; init; }
+        public required string DamTile { get; init; }
+        public required float DamLineX { get; init; }
+        public required float DamLineZ { get; init; }
+        public required float DamLength { get; init; }
+        public required float DamCrest { get; init; }
+        public required float DamLevel { get; init; }
+        public required double HarbourShare { get; init; }
+        public required IReadOnlyList<string> HarbourTiles { get; init; }
     }
 
     /// <summary>The breaks, on <see cref="SeedShare"/> of the seeds: one dry draw crossing the map, bent

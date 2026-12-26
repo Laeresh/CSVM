@@ -103,6 +103,10 @@
     "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
     "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
   },
+  "set_pieces": {
+    "dam_share": 0, "dam_tile": "dam", "dam_line_x": 1536, "dam_line_z": 1984, "dam_length": 315, "dam_crest": 46, "dam_level": 41,
+    "harbour_share": 0, "harbour_tiles": []
+  },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,
     "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1, "crossing_share": 0, "crossing_grade": 0

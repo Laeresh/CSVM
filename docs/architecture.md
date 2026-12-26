@@ -150,6 +150,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
 - `src/Mech3/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
 - `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
+- `src/Mech3/GeneratedSetPieces.cs`, where a generated world lays its designed blocks, a dam or a harbour.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
 - `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.

@@ -432,6 +432,10 @@ public static class GeneratedWorld
         {
             Log.Info("world", $"generated world: a pinned tile covers x {area.Position.X:0}..{area.End.X:0} z {area.Position.Y:0}..{area.End.Y:0}");
         }
+        foreach (var (kind, box) in terrain.SetPieces.Select(p => (p.Kind, p.Box)))
+        {
+            Log.Info("world", $"generated world: a {kind} covers x {box.Position.X:0}..{box.End.X:0} z {box.Position.Y:0}..{box.End.Y:0}");
+        }
 
         float left = terrain.Centre.X - half;
         float highZ = terrain.Centre.Y + half;
@@ -760,7 +764,12 @@ public static class GeneratedWorld
             int col = c % n, row = c / n;
             want[c] = (Sea(col + 1, row) ? 1 : 0) | (Sea(col + 1, row + 1) ? 2 : 0) | (Sea(col, row + 1) ? 4 : 0) | (Sea(col, row) ? 8 : 0);
         }
-        return (cell, p) => corners[(p.Tile * 4) + p.Rotation] == want[cell];
+        // A block with a shore of its own answers for the corners its outer edges end at, not for those inside it.
+        var shore = tiles.Tiles.Select(t => t.Cells.Count > 1 && t.Edges.Any(e => e.Contains('S', StringComparison.Ordinal))).ToArray();
+        return (cell, p) => shore[p.Tile]
+            ? Enumerable.Range(0, 4).All(k => tiles.EdgeOf(p.Tile, p.Rotation, k, p.Dx, p.Dz) is not { } e
+                || (e[0] == 'S' == ((want[cell] >> k & 1) != 0) && e[1] == 'S' == ((want[cell] >> ((k + 1) % 4) & 1) != 0)))
+            : corners[(p.Tile * 4) + p.Rotation] == want[cell];
     }
 
     /// <summary>The lattice corners [x, z] a coastal world's sea covers: the open-sea strip, and coast cell corners where
@@ -1131,6 +1140,7 @@ public static class GeneratedWorld
             int large = new Random(unchecked((seed * 7919) + 43)).Next(pads.LargeMin, Math.Max(pads.LargeMin, pads.LargeMax) + 1);
             kept = TileSolver.Lay(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, allow), ChunksPerSide, border,
                 tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile), large, seed, allow);
+            kept = GeneratedSetPieces.Lay(tiles, kept, ChunksPerSide, border, seed, coast, allow, solved => Grid.RidgesOf(tiles, solved, seed, border));
         }
         return new Grid(tiles, kept, seed, border);
     }
@@ -2857,18 +2867,18 @@ public static class GeneratedWorld
     public sealed class Grid
     {
         private readonly float[] _h;
-        private readonly float[] _wash;
+        private readonly float[] _wash = Array.Empty<float>();
         private readonly byte[] _ground;
 
         // Each quad's ground as its tile wrote it, before the beach, rock and crater rules.
-        private readonly byte[] _tileGround;
+        private readonly byte[] _tileGround = Array.Empty<byte>();
         private readonly int _quads;
         private readonly int _fold;
         private readonly SeamTiles _tiles;
         private readonly BiomeProfile _profile;
 
         // The volcanic cones the grid laid (B10), empty where the profile lays none.
-        private readonly List<Cone> _cones;
+        private readonly List<Cone> _cones = new();
 
         // The mean height round each sample within the jungle's valley metres, the sea as 0 (B12); null where the profile lays none.
         private readonly float[]? _valley;
@@ -2944,22 +2954,10 @@ public static class GeneratedWorld
         private float _scourCut = float.NaN;
 
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
+            : this(tiles, solved, (seed, repeat))
         {
-            _tiles = tiles;
-            _profile = tiles.Profile!;
-            Centre = CentreOf(_profile);
             int per = tiles.Samples - 1;
-            Seed = seed;
-            Spacing = tiles.CellMetres / per;
-            Samples = (ChunksPerSide * per) + 1;
-            HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
-            _quads = ChunksPerSide * tiles.Quads;
-            _fold = repeat * per;
-            _h = new float[Samples * Samples];
-            _ground = new byte[_quads * _quads];
             var placed = solved.Cells;
-            Placements = placed;
-            Solved = solved;
             for (int cell = 0; cell < placed.Length; cell++)
             {
                 // A multi-cell tile's cell reads its own part of the tile's box.
@@ -2982,35 +2980,8 @@ public static class GeneratedWorld
                     }
                 }
             }
-            var pinned = new List<Rect2>();
-            foreach (var pin in solved.Pins)
-            {
-                var (w, d) = tiles.SizeOf(pin.Tile, pin.Rotation);
-                pinned.Add(new Rect2(Centre.X - HalfExtent + (pin.Col * tiles.CellMetres), Centre.Y - HalfExtent + (pin.Row * tiles.CellMetres),
-                    w * tiles.CellMetres, d * tiles.CellMetres));
-            }
-            Pinned = pinned;
-
-            // Each large pad TileSolver.Lay laid, by its box's low cell. The fields hold off it as off a pin.
-            int padTile = tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile);
-            var pads = new List<Pad>();
-            _held = new List<Rect2>(pinned);
-            for (int cell = 0; cell < placed.Length; cell++)
-            {
-                var (tile, rot, dx, dz) = placed[cell];
-                if (tile != padTile || dx != 0 || dz != 0)
-                {
-                    continue;
-                }
-                var (w, d) = tiles.SizeOf(tile, rot);
-                var box = new Rect2(Centre.X - HalfExtent + (cell % ChunksPerSide * tiles.CellMetres), Centre.Y - HalfExtent + (cell / ChunksPerSide * tiles.CellMetres),
-                    w * tiles.CellMetres, d * tiles.CellMetres);
-                if (!pinned.Contains(box))
-                {
-                    _held.Add(box);
-                    pads.Add(new Pad(PadSize.Large, new Vector3(box.GetCenter().X, 0f, box.GetCenter().Y), _profile.Pads.LargeMetres));
-                }
-            }
+            var pads = new List<Pad>(Pads);
+            var dams = SetPieces.Where(s => s.Kind == SetPieceKind.Dam).ToList();
 
             // A world-scale swell and hill country over the tiles, functions of position and the tile height, so every
             // seam still meets. The swell is too gentle to change any quad's ground. Both fade out toward sea level.
@@ -3067,10 +3038,8 @@ public static class GeneratedWorld
             {
                 _breaks = PlanBreaks(holdBeyond);
             }
-            // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
-            _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges, RidgeHolds(pinned.Count)) : null;
             // The lines plan over the ridge field and cut their gaps before the heights solve; they draw on layers 800 and up.
-            _lines = GeneratedLines.Plan(this, _ridged, _profile.Lines, RidgeHolds(pinned.Count));
+            _lines = GeneratedLines.Plan(this, _ridged, _profile.Lines, RidgeHolds(Blocks.Count));
             _carve = _breaks != null || butte || mesas || _ridged != null ? new float[Samples * Samples] : null;
 
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
@@ -3207,6 +3176,7 @@ public static class GeneratedWorld
                     objects.Add(new PlacedObject(o.Kind, o.Name, new Vector3(x, HeightAt(x, z), z), o.Heading, o.Radius, o.Chapter));
                 }
             }
+            objects.AddRange(dams.SelectMany(LayDam));
             Objects = objects;
             TileObjects = objects.Count;
             Paths = paths;
@@ -3302,6 +3272,65 @@ public static class GeneratedWorld
             }
         }
 
+        // What the ridges stand on, before any height: the frame, the boxes every field holds off, and the ridges themselves.
+        private Grid(SeamTiles tiles, TileSolver.Solution solved, (int Seed, int Repeat) of)
+        {
+            var (seed, repeat) = of;
+            _tiles = tiles;
+            _profile = tiles.Profile!;
+            Centre = CentreOf(_profile);
+            int per = tiles.Samples - 1;
+            Seed = seed;
+            Spacing = tiles.CellMetres / per;
+            Samples = (ChunksPerSide * per) + 1;
+            HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
+            _quads = ChunksPerSide * tiles.Quads;
+            _fold = repeat * per;
+            _h = new float[Samples * Samples];
+            _ground = new byte[_quads * _quads];
+            var placed = solved.Cells;
+            Placements = placed;
+            Solved = solved;
+            var pinned = new List<Rect2>();
+            foreach (var pin in solved.Pins)
+            {
+                var (w, d) = tiles.SizeOf(pin.Tile, pin.Rotation);
+                pinned.Add(new Rect2(Centre.X - HalfExtent + (pin.Col * tiles.CellMetres), Centre.Y - HalfExtent + (pin.Row * tiles.CellMetres),
+                    w * tiles.CellMetres, d * tiles.CellMetres));
+            }
+            Pinned = pinned;
+            SetPieces = GeneratedSetPieces.Read(tiles, placed, ChunksPerSide, new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent));
+            var dams = SetPieces.Where(s => s.Kind == SetPieceKind.Dam).ToList();
+            var blocks = pinned.Concat(SetPieces.Select(s => s.Box)).ToList();
+            Blocks = blocks;
+
+            // Each large pad TileSolver.Lay laid, by its box's low cell. The fields hold off it as off a pin.
+            int padTile = tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile);
+            var pads = new List<Pad>();
+            _held = new List<Rect2>(blocks);
+            for (int cell = 0; cell < placed.Length; cell++)
+            {
+                var (tile, rot, dx, dz) = placed[cell];
+                if (tile != padTile || dx != 0 || dz != 0)
+                {
+                    continue;
+                }
+                var (w, d) = tiles.SizeOf(tile, rot);
+                var box = new Rect2(Centre.X - HalfExtent + (cell % ChunksPerSide * tiles.CellMetres), Centre.Y - HalfExtent + (cell / ChunksPerSide * tiles.CellMetres),
+                    w * tiles.CellMetres, d * tiles.CellMetres);
+                if (!pinned.Contains(box))
+                {
+                    _held.Add(box);
+                    pads.Add(new Pad(PadSize.Large, new Vector3(box.GetCenter().X, 0f, box.GetCenter().Y), _profile.Pads.LargeMetres));
+                }
+            }
+            Pads = pads;
+
+            // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
+            _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges,
+                RidgeHolds(blocks.Count).Where(b => !dams.Exists(d => d.Box == b)).ToList(), dams.ConvertAll(d => GeneratedSetPieces.DamCore(d, _profile.SetPieces))) : null;
+        }
+
         /// <summary>The lumber camps and pirate hideouts, with their models, plots and landing strips; empty where the profile lays none.</summary>
         public IReadOnlyList<GeneratedCamps.Camp> Camps { get; } = Array.Empty<GeneratedCamps.Camp>();
 
@@ -3342,10 +3371,10 @@ public static class GeneratedWorld
         public bool Drought => !float.IsNaN(_scourCut);
 
         /// <summary>The placed tiles' AI path pieces as world (x, z) polylines, port to hub. Meeting tiles' ports coincide.</summary>
-        public IReadOnlyList<Vector2[]> Paths { get; }
+        public IReadOnlyList<Vector2[]> Paths { get; } = Array.Empty<Vector2[]>();
 
         /// <summary>The objects the placed tiles stand on the ground, at their world positions and headings.</summary>
-        public IReadOnlyList<PlacedObject> Objects { get; }
+        public IReadOnlyList<PlacedObject> Objects { get; } = Array.Empty<PlacedObject>();
 
         /// <summary>The generated models <see cref="Apply"/> built, for <see cref="GeneratedModels.Wire"/>; empty on a
         /// grid laid with no mesh.</summary>
@@ -3398,6 +3427,9 @@ public static class GeneratedWorld
         /// <summary>The world area (x, z) each pinned tile's box covers, where the solve laid it.</summary>
         public IReadOnlyList<Rect2> Pinned { get; }
 
+        /// <summary>The designed blocks this world holds, at most one of each kind.</summary>
+        public IReadOnlyList<SetPiece> SetPieces { get; }
+
         /// <summary>The quads along one side of the grid.</summary>
         public int Quads => _quads;
 
@@ -3427,7 +3459,7 @@ public static class GeneratedWorld
 
         /// <summary>The volcanic cones as landmarks a mission can name, the active volcano first on a seed that has one
         /// (PLAN-generated-biomes B10). Empty where the profile lays no cone.</summary>
-        public IReadOnlyList<Landmark> Landmarks { get; }
+        public IReadOnlyList<Landmark> Landmarks { get; } = Array.Empty<Landmark>();
 
         /// <summary>The flat base pads the world laid (PLAN-generated-biomes C15), the large ones first, then medium and small.
         /// A cone's pad is its landmark's, not listed here.</summary>
@@ -3437,7 +3469,7 @@ public static class GeneratedWorld
         public ButteSite? Butte { get; }
 
         /// <summary>The caprock mesas the grid laid, empty on a seed with none.</summary>
-        public IReadOnlyList<ButteSite> Mesas { get; }
+        public IReadOnlyList<ButteSite> Mesas { get; } = Array.Empty<ButteSite>();
 
         /// <summary>The parallel ridges' field on a seed that lays them (its strike and steep side), null elsewhere.</summary>
         public ParallelRidges? ParallelRidges => _ridged;
@@ -3460,6 +3492,9 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>Every box a feature keeps off: the pinned tiles', then the set pieces'.</summary>
+        internal IReadOnlyList<Rect2> Blocks { get; }
 
         /// <summary>The section tracks' ways down through the breaks (<see cref="GeneratedDescents"/>). Empty where none are open.</summary>
         internal IReadOnlyList<GeneratedDescents.Descent> Descents { get; } = Array.Empty<GeneratedDescents.Descent>();
@@ -3582,6 +3617,9 @@ public static class GeneratedWorld
 
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
+
+        /// <summary>The ridges of the world <paramref name="solved"/> gives, uncut by its river, without building the rest of it.</summary>
+        internal static ParallelRidges? RidgesOf(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat) => new Grid(tiles, solved, (seed, repeat))._ridged;
 
         /// <summary>Whether a world point lies on a base pad's level ground, out to its ragged rim's middle (C15).</summary>
         internal bool PadAt(float x, float z) => Pads.Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < 1.15f * p.Radius);
@@ -4836,6 +4874,12 @@ public static class GeneratedWorld
                     float edge = ridges.RegionAbove - ridges.RegionSoft;
                     float high = ridges.Lift <= 0f && ridges.Depth <= 0f ? 0f : Mathf.SmoothStep(edge - r.RegionSoft, edge, Noise(x, z, ridges.RegionMetres, 16));
                     reach[(j * Samples) + i] = 2f * r.Metres * (share[(j * Samples) + i] - r.Share - 1f + (reef * (1f - high)));
+                    // A harbour's roads stay open: the reef line bends in to the shore each side of its block.
+                    foreach (var harbour in SetPieces.Where(s => s.Kind == SetPieceKind.Harbour))
+                    {
+                        var past = (new Vector2(x, z) - harbour.Box.GetCenter()).Abs() - (0.5f * harbour.Box.Size);
+                        reach[(j * Samples) + i] -= 4f * r.Metres * Mathf.SmoothStep(r.Metres, 0f, past.Max(Vector2.Zero).Length());
+                    }
                 }
             });
             return reach;
@@ -4965,7 +5009,7 @@ public static class GeneratedWorld
                 float Ring(int k) => k == 0 ? 0f : k <= 32 ? 0.5f * foot : foot;
                 bool clear = cones.All(c => new Vector2(c.X - x, c.Z - z).Length() >= v.Spacing)
                     && Enumerable.Range(0, 65).All(k => Highland(x + (Ring(k) * MathF.Cos(k * MathF.PI / 16f)), z + (Ring(k) * MathF.Sin(k * MathF.PI / 16f))) <= 0f)
-                    && Enumerable.Range(0, _held.Count).All(k => Hold(k, x, z, foot + (k < Pinned.Count ? holdBeyond : 0f)) <= 0f);
+                    && Enumerable.Range(0, _held.Count).All(k => Hold(k, x, z, foot + (k < Blocks.Count ? holdBeyond : 0f)) <= 0f);
                 if (clear)
                 {
                     bool active = cones.Count == 0 && Hash(Seed, 0, 301) < v.ActiveShare;
@@ -5481,12 +5525,29 @@ public static class GeneratedWorld
             return high;
         }
 
-        // The boxes the parallel ridges hold off: each pin's box, and the square a large pad offers round its middle. A
-        // pad's whole tile is two cells, wider than a ridge gap should be.
-        private List<Rect2> RidgeHolds(int pins)
+        // Floods the dam's lake and gives its models: the wall's blocks at the crest's height, the works on the ground.
+        private List<PlacedObject> LayDam(SetPiece dam)
+        {
+            var t = _profile.SetPieces;
+            float half = 0.5f * t.DamLength;
+            var middle = dam.At(t.DamLineX, t.DamLineZ);
+            float floor = HeightAt(middle.X, middle.Y), crest = floor + t.DamCrest;
+            var depth = Enumerable.Range(0, (int)(t.DamLength / 5f) + 1).Select(i => dam.At(t.DamLineX - half + (i * 5f), t.DamLineZ)).Select(p => crest - HeightAt(p.X, p.Y)).ToArray();
+            _lines?.Flood(new GeneratedLines.LinePoint(middle, floor, 20f, dam.At(t.DamLineX, t.DamLineZ + 1f) - middle, 0f, 120f, false), floor + t.DamLevel, ownValley: true);
+            return SetPieceKit.Dam(t.DamLength, depth).ConvertAll(p =>
+            {
+                var at = dam.At(t.DamLineX - half + p.Along, t.DamLineZ + p.Across);
+                bool ground = float.IsNaN(p.Y);
+                return new PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground ? HeightAt(at.X, at.Y) : crest + p.Y, at.Y), dam.Heading(p.Heading), 8f, Origin: !ground);
+            });
+        }
+
+        // The boxes the parallel ridges hold off: each pin's and set piece's box, and the square a large pad offers round its
+        // middle. A pad's whole tile is two cells, wider than a ridge gap should be.
+        private List<Rect2> RidgeHolds(int blocks)
         {
             float r = _profile.Pads.LargeMetres;
-            return _held.Select((box, k) => k < pins ? box : new Rect2(box.GetCenter() - new Vector2(r, r), new Vector2(2f * r, 2f * r))).ToList();
+            return _held.Select((box, k) => k < blocks ? box : new Rect2(box.GetCenter() - new Vector2(r, r), new Vector2(2f * r, 2f * r))).ToList();
         }
 
         // 1 within 0.7 of held box k's half-size on both axes, 0 past its box widened by `beyond` metres.

@@ -196,6 +196,8 @@ Copy the values from the biome in the last column.
 | Section tracks down through the breaks, fording the river | `breaks.crossing_share` above 0 | The survey grid, `breaks` and `breaks.crossing_grade` | Plains |
 | A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
+| A dam with its lake, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, at share 0 |
+| A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, and a tile for each shape of coast in `set_pieces.harbour_tiles` | desert, islands, at share 0 |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
 with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, the
@@ -266,7 +268,8 @@ itself and enters nothing it gave up.
 The survey grid's fields and tracks are in `Survey`, which the valley farms, camps, coal towns and the forest ask,
 their clearance being inside the plots. Ask it with `Survey.Holds(p, 0f)` where the points lie closer together than the
 9 m a track takes there, and with `Survey.Overlaps(plot)` for a whole box, since a track passes between points 16 m apart.
-Pads, pins, rivers, the rail and yard quads keep their own records, which a placer asks too.
+Pads, pins, set pieces, rivers, the rail and yard quads keep their own records, which a placer asks too. `Grid.Blocks`
+holds the boxes of the pins and the set pieces together; `Grid.Pinned` holds the pins alone, which a strike reads as its site.
 
 ### The two farm layouts
 

@@ -144,7 +144,7 @@ internal static class MixedBiomes
 
     /// <summary>No two features share ground. They are settlements, coal towns, camps and farms with their roads, a
     /// hideout's quiet ground, and the survey's fields and tracks. Roads may meet each other and run into a coal town. A
-    /// settlement clears the survey fields it stands on. At least <paramref name="least"/> pairs lie near each other.</summary>
+    /// settlement clears the survey fields it stands on, and a quiet ground may lie on a set piece, whose hills its approach clears. At least <paramref name="least"/> pairs lie near each other.</summary>
     internal static void AssertApart(GeneratedWorld.Grid g, ITestOutputHelper output, int least)
     {
         var all = Grounds(g);
@@ -164,7 +164,7 @@ internal static class MixedBiomes
                 if (!b.Bounds.Intersects(reach) || ReferenceEquals(owner, whose) || (kind == "farm" && other == "farm"))
                     continue;
                 bool way = b.Crop == GeneratedFarms.Crop.Lane;
-                if ((kind == "quiet ground" && other == "survey") || (kind == "settlement" && other == "survey") || (road && other != "survey" && way) || (kind == "coal town" && way && other != "survey"))
+                if ((kind == "quiet ground" && (other == "survey" || other == "set piece")) || (kind == "settlement" && other == "survey") || (road && other != "survey" && way) || (kind == "coal town" && way && other != "survey"))
                     continue;
                 near++;
                 if (GeneratedFarms.Overlap(a, b))
@@ -185,6 +185,7 @@ internal static class MixedBiomes
         var all = new List<(string Kind, object Owner, GeneratedFarms.Plot Plot)>();
         all.AddRange(g.Camps.Where(c => c.Quiet != null).Select(c => ("quiet ground", (object)c, c.Quiet!)));
         all.AddRange(g.Settlements.Select(s => ("settlement", (object)s, Plot(s.Area))));
+        all.AddRange(g.SetPieces.Select(p => ("set piece", (object)p, Plot(p.Box))));
         foreach (var town in g.CoalTowns)
         {
             Vector2 World(float u, float v) => town.Origin + (town.Along * u) + (town.Up * v);
