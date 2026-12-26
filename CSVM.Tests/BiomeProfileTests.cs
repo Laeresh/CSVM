@@ -172,6 +172,22 @@ public class BiomeProfileTests
         BiomeProfile.Parse((a with { Trees = p.Trees with { BeltShare = 0 } }).ToJson());
     }
 
+    /// <summary>A harbour with no tile, no yard ground or no sea is refused, with the key.</summary>
+    [Fact]
+    public void AHarbourAWorldCannotHoldIsRefused()
+    {
+        var p = BiomeProfile.Named("islands")!;
+        foreach (var bad in new[]
+        {
+            p with { SetPieces = p.SetPieces with { HarbourTiles = Array.Empty<string>() } },
+            p with { Grounds = p.Grounds with { Yard = null } },
+            p with { Sea = p.Sea with { Layouts = new[] { BiomeProfile.Landlocked } } },
+        })
+        {
+            Assert.Contains("set_pieces.harbour_share", Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message);
+        }
+    }
+
     /// <summary>A forest with no tree set, no floor picture or a length that divides at 0 is refused, with the profile and the
     /// key. So are cut-overs with no line to lie by. A profile that lays none may leave them all out.</summary>
     [Fact]

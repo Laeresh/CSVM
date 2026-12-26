@@ -75,9 +75,10 @@ Original graphics reads a point light at the ground's corners alone. Each
 Appalachia lumber camp and hideout and each Plains pirate base stands one such pole lamp by its tents or cookhouse. A
 struck airfield's runway shows a row of edge light glow points down each side, 64 m apart, under a `dusk` or `night`
 state only; they light no ground. Its control tower lights every window then, as it is manned wherever it stands, and a red
-obstruction light on its mast, which lights no ground either. Apart from an airfield, the desert and the islands light nothing on their ground. A race course over a generated world holds
-its gates lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
-by day.
+obstruction light on its mast, which lights no ground either. A harbour lights its street lamps, some of the windows
+of its sheds, cranes, ships, quarters and offices, and a green light on its pier's end. Apart from an airfield and a
+harbour, the desert and the islands light nothing on their ground. A race course over a generated world holds its gates
+lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as by day.
 
 To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced
 light in the lighting tune as `"<STATE>": { "ZONE1": { ... } }`, the state's name in capitals. It sits over the biome's
@@ -197,7 +198,7 @@ Copy the values from the biome in the last column.
 | A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
 | A dam with its lake and creek, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, on half the worlds |
-| A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, and a tile for each shape of coast in `set_pieces.harbour_tiles` | desert, islands, at share 0 |
+| A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, `grounds.yard`, and a tile for each shape of coast in `set_pieces.harbour_tiles` | desert's coast and islands, on half the worlds |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
 with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, the
@@ -280,7 +281,7 @@ set of inputs, and a profile may lay either or both:
   `hay_share`, stubble the rest) and its picture and cover from the kind's `grounds` entry. Corn and hay need theirs
   named; `field_ground.py` draws both (`field_corn`, `field_hay`), and no biome owns them. Pasture is each layout's own
   (`fields.pasture_share` per quarter section, `farms.pasture_share` per field).
-- **Yards.** `grounds.yard` is the farmyard of both, and `grounds.waste` a coal town's ground beside it. A biome whose
+- **Yards.** `grounds.yard` is the farmyard of both and a harbour's yard, and `grounds.waste` a coal town's ground beside it. A biome whose
   coal towns take `grounds.yard` names the valley farms' own in `farms.yard_texture`, with its edge under the same stem
   and `_edge`.
 - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road. It is a

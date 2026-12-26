@@ -396,8 +396,6 @@ public static class GeneratedWorld
                     AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand),
                     profile.Fields.CornShare > 0 ? AddMaterial(gamez, g.Corn!.Texture, sand) : -1, profile.Fields.HayShare > 0 ? AddMaterial(gamez, g.Hay!.Texture, sand) : -1 },
                 Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
-                Yard = g.Yard != null ? AddMaterial(gamez, g.Yard.Texture, sand) : -1,
-                YardEdge = g.Yard?.Edge != null ? AddMaterial(gamez, g.Yard.Edge, sand) : -1,
                 TrackEdge = AddMaterial(gamez, profile.TrackPicture, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
@@ -411,6 +409,10 @@ public static class GeneratedWorld
                     TownJunction = AddMaterial(gamez, road + JunctionSuffix, sand),
                 };
             }
+        }
+        if (terrain.Gravelled && g.Yard is { } gravel)
+        {
+            palette = palette with { Yard = AddMaterial(gamez, gravel.Texture, sand), YardEdge = gravel.Edge != null ? AddMaterial(gamez, gravel.Edge, sand) : -1 };
         }
         if (terrain.CoalTowns.Count > 0 && profile.Waste is { } waste)
         {
@@ -3388,6 +3390,9 @@ public static class GeneratedWorld
         /// streets. Each draws in the picture of its half width: a track's, or the town road's or street's.</summary>
         public IReadOnlyList<GeneratedRoads.Road> Roads { get; } = Array.Empty<GeneratedRoads.Road>();
 
+        /// <summary>Whether any quad is gravelled, a farmyard's, a harbour's or a coal town's.</summary>
+        public bool Gravelled => _gravel != null;
+
         /// <summary>Whether the seed lays the survey grid.</summary>
         public bool Fielded => _fields != null;
 
@@ -5561,12 +5566,22 @@ public static class GeneratedWorld
             return SetPieceKit.Dam(t.DamLength, depth).ConvertAll(p => Placed(dam, p with { Along = t.DamLineX - half + p.Along, Across = t.DamLineZ + p.Across }, crest));
         }
 
-        // The harbour's models: the quay, the pier and what stands on them at the deck's height, the rest on the apron.
+        // Gravels the harbour's yard and gives its models. The quay, the pier and what stands on them lie at the deck's height, the
+        // rest on the yard.
         private List<PlacedObject> LayHarbour(SetPiece harbour)
         {
+            bool mirrored = Hash(Seed, 0, 232) < 0.5f;
+            foreach (var box in SetPieceKit.HarbourYard(mirrored))
+            {
+                for (var p = box.Position; p.Y < box.End.Y; p = p.X + MeshMetres < box.End.X ? new Vector2(p.X + MeshMetres, p.Y) : new Vector2(box.Position.X, p.Y + MeshMetres))
+                {
+                    var quad = (harbour.At(p.X + (0.5f * MeshMetres), p.Y + (0.5f * MeshMetres)) - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
+                    Yard((int)quad.X, (int)quad.Y);
+                }
+            }
             var apron = harbour.At(SetPieceKit.ApronMiddle.X, SetPieceKit.ApronMiddle.Y);
             float deck = HeightAt(apron.X, apron.Y);
-            return SetPieceKit.Harbour(2 + (int)(2f * Hash(Seed, 0, 231))).ConvertAll(p => Placed(harbour, p, deck));
+            return SetPieceKit.Harbour(2 + (int)(2f * Hash(Seed, 0, 231)), mirrored).ConvertAll(p => Placed(harbour, p, deck));
         }
 
         // A kit's piece in the world, its along and across metres from the block's low corner: over the datum, or on the ground.

@@ -64,6 +64,10 @@ public static class SetPieceKit
     private const float PierAt = 1090f, PierHalf = 18f;
     private const int PierBays = 7;
 
+    // The yard behind the quay: its two streets' middles, half a street with its kerbs (harbour.py's STREET_HALF) and a
+    // siding's rail head over the gravel. The streets lie two bays apart, kerb to kerb.
+    private const float StreetHalf = 5.5f, FrontStreet = QuayLine + 14f, BackStreet = FrontStreet + (2f * StreetHalf) + (2f * QuayBay), RailTop = 0.62f;
+
     // The most ramp bays at a trestle's end, 12 m of fall.
     private const int RampMost = 8;
 
@@ -243,13 +247,13 @@ public static class SetPieceKit
     }
 
     /// <summary>The harbour in its block's frame: along from the block's low corner, across from the open sea to the land, heights from
-    /// the quay's deck. The quay covers the slope before the apron, and the finger pier runs out from it with a shed on it. One
-    /// steamer lies at the quay under the cranes, and one or two (<paramref name="ships"/> less that one) at the pier.</summary>
-    public static List<Piece> Harbour(int ships)
+    /// the quay's deck. The quay covers the slope before the yard, and the finger pier runs out from it with a shed on it. One
+    /// steamer lies at the quay under the cranes, and one or two (<paramref name="ships"/> less that one) at the pier. A
+    /// <paramref name="mirrored"/> port has its pier left of the middle. Only places are mirrored, as every piece's front keeps its side.</summary>
+    public static List<Piece> Harbour(int ships, bool mirrored)
     {
         const float face = QuayLine - QuayDeep, water = -QuayDeck, crane = face + CraneMiddle, sidings = QuayLine - 46f;
-        var pieces = Enumerable.Range(0, (int)((QuayTo - QuayFrom) / QuayBay))
-            .Select(k => new Piece("quay_bay", QuayFrom + ((k + 0.5f) * QuayBay), QuayLine, 0f, 0f)).ToList();
+        var pieces = Row("quay_bay", QuayFrom, QuayTo, QuayLine);
         pieces.AddRange(Enumerable.Range(0, PierBays).Select(k => new Piece("pier_bay", PierAt, face - ((k + 0.5f) * QuayBay), 0f, 270f)));
         float end = face - (PierBays * QuayBay);
         pieces.Add(new Piece("pier_head", PierAt, end - 8f, 0f, 270f));
@@ -267,39 +271,96 @@ public static class SetPieceKit
         foreach (float along in new[] { berth - 16f, berth + 19f, 960f, 1330f })
             pieces.Add(new Piece("harbour_crane", along, crane, 0f, 0f));
 
-        // The transit sheds: a row on the quay behind the sidings, a second across the port's street, one on the pier.
+        // The transit sheds: a row on the quay behind its sidings, a second across the front street, one on the pier.
         foreach (float along in new[] { 600f, 684f, 768f, 852f, 1240f, 1324f })
             pieces.Add(new Piece("transit_shed", along, QuayLine - 18f, 0f, 0f));
-        foreach (float along in new[] { 600f, 684f, 768f })
+        foreach (float along in new[] { 600f, 684f, 768f, 1324f })
             pieces.Add(new Piece("transit_shed", along, QuayLine + 42f, float.NaN, 0f));
         pieces.Add(new Piece("transit_shed", PierAt, face - 116f, 0f, 270f));
 
-        // The tank farm at the back, a bund's breadth and a road between each two.
-        foreach (float along in new[] { 1330f, 1376f, 1422f })
+        // The front and back streets, joined by two short ones that part the yard's sidings.
+        pieces.AddRange(Row("yard_street", 528f, 1520f, FrontStreet).Concat(Row("yard_street", 528f, 1520f, BackStreet)));
+        foreach (float along in new[] { 904f, 1200f })
         {
-            foreach (float across in new[] { 150f, 196f })
-                pieces.Add(new Piece("oil_tank", along, QuayLine + across, float.NaN, 0f));
+            for (int k = 0; k < 2; k++)
+                pieces.Add(new Piece("yard_street", along, FrontStreet + StreetHalf + ((k + 0.5f) * QuayBay), 0f, 90f));
+        }
+        foreach (float line in new[] { QuayLine + 67f, QuayLine + 74f })
+        {
+            foreach (var (from, to) in new[] { (560f, 880f), (928f, 1184f), (1216f, 1504f) })
+            {
+                pieces.AddRange(Row("yard_track", from, to, line));
+                pieces.Add(new Piece("buffer_stop", from + 2f, line, 0.3f, 0f));
+                pieces.Add(new Piece("buffer_stop", to - 2f, line, 0.3f, 0f));
+            }
         }
 
-        // The port's power, water and office, and what waits on the quay.
-        pieces.Add(new Piece("powerhouse", 960f, QuayLine + 130f, float.NaN, 0f));
-        pieces.Add(new Piece("water_tower", 1040f, QuayLine + 130f, float.NaN, 0f));
-        pieces.Add(new Piece("company_store", 1120f, QuayLine + 60f, float.NaN, 180f));
-        foreach (var (first, count, line) in new[] { (640f, 6, 0f), (900f, 3, 0f), (1200f, 4, 5.5f) })
-            pieces.AddRange(Enumerable.Range(0, count).Select(k => new Piece("boxcar", first + (k * 13.4f), sidings + line, 0f, 0f)));
+        // The wagons on the quay's flush sidings and on the yard's, whose rails stand higher.
+        foreach (var (model, first, count, line, rail) in new[]
+        {
+            ("boxcar", 640f, 6, sidings, 0f), ("boxcar", 900f, 3, sidings, 0f), ("boxcar", 1200f, 4, sidings + 5.5f, 0f),
+            ("hopper_loaded", 600f, 7, QuayLine + 67f, RailTop), ("boxcar", 760f, 5, QuayLine + 74f, RailTop), ("hopper_empty", 960f, 6, QuayLine + 74f, RailTop),
+            ("locomotive", 1246f, 1, QuayLine + 67f, RailTop), ("boxcar", 1266f, 5, QuayLine + 67f, RailTop), ("caboose", 1332f, 1, QuayLine + 67f, RailTop),
+            ("hopper_loaded", 1390f, 5, QuayLine + 74f, RailTop),
+        })
+        {
+            pieces.AddRange(Enumerable.Range(0, count).Select(k => new Piece(model, first + (k * (model == "boxcar" ? 14.4f : 12.6f)), line, rail, 0f)));
+        }
+
+        // The tank farm at the back, a bund's breadth and a road between each two, and its drums.
+        foreach (float along in new[] { 1336f, 1382f, 1428f })
+        {
+            foreach (float across in new[] { 152f, 198f })
+                pieces.Add(new Piece("oil_tank", along, QuayLine + across, float.NaN, 0f));
+        }
+        foreach (float along in new[] { 1296f, 1302f, 1308f })
+            pieces.Add(new Piece("dump_drums", along, QuayLine + 104f, float.NaN, 0f));
+
+        // Along the back street, fronts to it: the seamen's quarters, the port's power and water, and its offices.
+        foreach (var (model, along, across) in new[]
+        {
+            ("bunkhouse", 836f, 107f), ("bunkhouse", 862f, 107f), ("cookhouse", 888f, 107f), ("powerhouse", 976f, 124f), ("water_tower", 1024f, 112f),
+            ("company_store", 1104f, 112f), ("store_a", 1134f, 106f), ("store_b", 1146f, 108f), ("store_c", 1158f, 109f), ("tie_stack", 1230f, 106f), ("tie_stack", 1252f, 106f),
+        })
+        {
+            pieces.Add(new Piece(model, along, QuayLine + across, float.NaN, 180f));
+        }
+
+        // The timber yard, and the open storage between the sheds.
+        for (int k = 0; k < 16; k++)
+            pieces.Add(new Piece("lumber_stacks", 604f + (k % 8 * 20f), QuayLine + 108f + (k / 8 * 22f), float.NaN, k % 3 == 1 ? 90f : 0f));
+        foreach (float along in new[] { 616f, 650f, 690f })
+            pieces.Add(new Piece("log_deck", along, QuayLine + 160f, float.NaN, 0f));
+        for (int k = 0; k < 14; k++)
+            pieces.Add(new Piece(k % 4 == 1 ? "dump_tarp" : k % 4 == 3 ? "lumber_stacks" : "crate_stack", 940f + (k % 7 * 36f), QuayLine + 32f + (k / 7 * 18f), float.NaN, k % 3 == 0 ? 90f : 0f));
         foreach (var (along, across) in new[] { (642f, -18f), (726f, -14f), (726f, -22f), (810f, -18f), (960f, -20f), (970f, -26f), (1180f, -20f), (1282f, -18f) })
             pieces.Add(new Piece("crate_stack", along, QuayLine + across, 0f, 0f));
         foreach (float out_ in new[] { 40f, 66f, 170f, 192f })
             pieces.Add(new Piece("crate_stack", PierAt + (out_ > 100f ? 8f : -8f), face - out_, 0f, 90f));
+
         for (float along = 570f; along < QuayTo; along += 60f)
         {
             if (MathF.Abs(along - PierAt) > PierHalf)
                 pieces.Add(new Piece("street_lamp", along, QuayLine - 34f, 0f, 0f));
         }
+        for (float along = 560f; along < QuayTo; along += 64f)
+        {
+            pieces.Add(new Piece("street_lamp", along, FrontStreet + StreetHalf + 1f, 0f, 0f));
+            pieces.Add(new Piece("street_lamp", along + 24f, BackStreet + StreetHalf + 1f, 0f, 0f));
+        }
         for (float at = 24f; at < PierBays * QuayBay; at += 50f)
             pieces.Add(new Piece("street_lamp", PierAt + PierHalf - 2f, face - at, 0f, 0f));
-        return pieces;
+        return mirrored ? pieces.ConvertAll(p => p with { Along = (2f * ApronMiddle.X) - p.Along }) : pieces;
+
+        static List<Piece> Row(string model, float from, float to, float across) =>
+            Enumerable.Range(0, (int)((to - from) / QuayBay)).Select(k => new Piece(model, from + ((k + 0.5f) * QuayBay), across, 0f, 0f)).ToList();
     }
+
+    /// <summary>The harbour's gravel yard in its block's frame, in whole ground quads. It runs from under the quay's deck to past the
+    /// back street, with the timber yard and the tank farm behind.</summary>
+    public static Rect2[] HarbourYard(bool mirrored) =>
+        new[] { new Rect2(512f, 960f, 1024f, 192f), new Rect2(576f, 1152f, 896f, 64f), new Rect2(576f, 1216f, 192f, 64f), new Rect2(1280f, 1216f, 192f, 64f) }
+            .Select(r => mirrored ? new Rect2((2f * ApronMiddle.X) - r.End.X, r.Position.Y, r.Size) : r).ToArray();
 
     /// <summary>Metres downstream of the dam's upstream face its toe stands, <paramref name="depth"/> under the crest.</summary>
     public static float Toe(float depth) => CrestZ + (Slope * Math.Max(depth - CrestDrop, 0f));

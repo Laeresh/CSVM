@@ -47,7 +47,8 @@ world is the same in every job and every game mode, and a co-op guest builds wha
 | 11 | In which order? | **Plain ground for the dam and the harbour first**, judged by the user, then shared placement and seed tables, the harbour's models, the fort, the ruins, the jobs |
 | 12 | New seams? | **None.** Both ground blocks meet their neighbours on seams the biome has. If the harbour cannot, the user decides before any seam is added |
 | 13 | Shipped worlds? | A seed that gains a piece changes, and its goldens are re-pinned. Race courses and saved contracts are checked first |
-| 14 | Landing? | The work stays on branch `set-pieces` until the user says to land it |
+| 14 | Is the harbour joined to the land behind it? | **By a dirt road, not by rail** (D17), once the fort and the ruins give it somewhere to lead. A port with nothing in reach has no road |
+| 15 | Landing? | The work stays on branch `set-pieces` until the user says to land it |
 
 ## ⚠ Read this before implementing anything
 
@@ -60,7 +61,7 @@ world is the same in every job and every game mode, and a co-op guest builds wha
 |---|---|---|
 | **Traced to an exact mechanism in code** | B3, B5, D9, E13 | Confirm the trace, then implement. |
 | **Direction sound, magnitude a judgement call** | A1, B4, C6, F16 | The *what* is settled; sizes and shares are TUNE. |
-| **Leads only** | A2, C7, C8, D10, D11, D12, E14, E15 | Budget for investigation. A2 may end in a disproof. |
+| **Leads only** | A2, C7, C8, D10, D11, D12, D17, E14, E15 | Budget for investigation. A2 may end in a disproof. |
 
 **⚠ Worktree hazard.** `git stash` is repo-global and shared across worktrees, never use it in a
 worktree session here; use a local commit or a file copy.
@@ -126,7 +127,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 6. ☑ C6 The dam assembled: its models, works and forest on the block
 7. ☑ C7 Harbour models: quay, pier, warehouse, crane, fuel tank, freighter, with wrecks
-8. ☐ C8 The harbour assembled on its block
+8. ☑ C8 The harbour assembled on its block
 
 ### Wave D, fort and ruins
 
@@ -134,25 +135,26 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 10. ☐ D10 The desert's adobe mission and the islands' stone temple
 11. ☐ D11 The Plains' burnt-out grain town and Appalachia's abandoned ironworks
 12. ☐ D12 The ruins laid as landmarks, one kind per biome
+13. ☐ D17 A dirt road from the harbour inland to the nearest fort or ruin
 
 ### Wave E, jobs
 
-13. ☐ E13 The pieces in the site catalogue, with circuits for patrols
-14. ☐ E14 Strike and ground defence at a piece, on a world that holds it
-15. ☐ E15 Recon and patrol past a piece, and the board, briefing and story lines that name it
+14. ☐ E13 The pieces in the site catalogue, with circuits for patrols
+15. ☐ E14 Strike and ground defence at a piece, on a world that holds it
+16. ☐ E15 Recon and patrol past a piece, and the board, briefing and story lines that name it
 
 ### Wave F, close
 
-16. ☐ F16 Shares, frame cost on the Steam Deck, documentation, and the closing of #439 and #618
+17. ☐ F16 Shares, frame cost on the Steam Deck, documentation, and the closing of #439 and #618
 
 ## Dependency and parallelism notes
 
 A1 and A2 come first and each ends at the user's look. A rejected prototype stops only its own
 piece. B3 waits for whichever prototype is accepted, B4 for A1 and B3, B5 for B3. C6 needs B4, C8
 needs B3 and C7. C7, D9, D10 and D11 write models in separate scripts and may run in parallel. E13
-needs B5, E14 and E15 need E13.
+needs B5, E14 and E15 need E13. D17 needs C8, D9 and D12.
 
-File contention: B3, B4, C6, C8 and D12 all edit `GeneratedWorld.cs`, so they run one after another.
+File contention: B3, B4, C6, C8, D12 and D17 all edit `GeneratedWorld.cs`, so they run one after another.
 E13 to E15 all edit `GeneratedSites.cs` and `MissionGenerator.cs`. Two agents never write the same
 biome's `<biome>_tiles.py` and `<biome>.json` at once, since the JSON is generated whole.
 
@@ -432,7 +434,24 @@ the pattern. No harbour or ship model exists.
 **⚠ Traps.** Nothing from the original game's files goes into the repo. A sunk freighter needs a wreck
 that sits in water, which no wreck does yet.
 
-## C8 ☐ The harbour assembled
+## C8 ☑ The harbour assembled
+
+**Landed.** Half the desert coasts and half the island worlds hold a harbour
+(`harbour_share` 0.5). Behind the quay lies a gravelled yard with two streets, sidings with wagons, a second
+row of sheds, a tank farm, a timber yard, quarters, offices and a powerhouse. The kit gained `yard_street`,
+`yard_track` and `buffer_stop`. The seed draws two or three steamers and which side the pier is on
+(`SetPieceKit.Harbour(ships, mirrored)`). The yard is `grounds.yard`, not paving, so its edge is a farmyard's.
+At night the street lamps, some windows and a green light on the pier's end are lit. No sortie's ground site
+stands on a designed block. `SetPieceWorlds` lists 15 island worlds and 12 desert coasts of the first 30 seeds.
+The harbour is not a strike site yet: E13 and E14 choose its targets and words.
+
+**Verified.** The user accepted the port on six worlds of both biomes, by day and by night. The surf meets the quay wall with no ring on it, and breakers draw on the beaches beside it alone. No
+shipped race course's world holds a block. `HangarFootprints` clears one hull per mesh of a stood model: at one per
+mesh piece a harbour made 227,682 outlines and half a second of each build, now 2,648 and under 0.1 s. That moves some
+Rich plants beside the generated models of every biome. The goldens have not run, and a Steam Deck frame cost is not
+measured.
+
+**Original approach (kept for reference).**
 
 **Goal.** The port stands on its block on desert coasts and on the islands.
 
@@ -507,6 +526,32 @@ the hideouts already find open ground by a seeded walk (`Grid.SeededSites`, `Gri
 **Verify.** The same sweep as D9.
 
 **⚠ Traps.** A ruin is no target and offers no strike site.
+
+## D17 ☐ The harbour's road
+
+**Goal.** A dirt road runs from the port's back street inland to the nearest fort or ruin. A port with
+none in reach has no road, so no road ends in open country.
+
+**Evidence (confidence: lead-only).** The yard's two streets stop at the edge of the gravel, and neither
+biome has a road, a town or a farm. `GeneratedRoads` plans curved roads and knows no biome, but it finds
+no way: its callers give it the nodes. Straight inland from the port the land rises 94 m to 300 m in the
+first 2 km, measured on the 12 desert coasts in `SetPieceWorlds`. The rail is no way out either. The
+islands have none, none of those 12 coasts lays one, and `rail_grade` climbs 30 m in 2 km. The port is
+not what keeps the rail away: `TrainWorlds`' coast row is the same with and without harbours.
+
+**Approach.** Count first: how many of `SetPieceWorlds`' harbour worlds have a way to a fort or a ruin
+at a grade a road can take, and how long it is. Report that before drawing anything. Then find the way
+on a coarse lattice, as `RailRoute`'s corridor is found, hand its corners to `GeneratedRoads`, and give
+both biomes `roads` values and a track picture.
+
+**Model recommendation.** High: the way finder is new, and the look is judged.
+
+**Verify.** The count per biome. A sweep holds the road's grade and keeps it off the sea, the reefs,
+washes, pads and rock. A montage on several seeds of both biomes passes the user's look.
+
+**⚠ Traps.** The airfield is no destination to count on: `GeneratedSites.PinsFor` pins it for a strike
+alone. A biome with `roads.width` above 0 turns on every feature that asks for it, so read
+`docs/generated-biomes.md`'s feature table first. The vegetation needs the road's clearance key.
 
 # Wave E, jobs
 

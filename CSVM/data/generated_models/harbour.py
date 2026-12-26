@@ -7,9 +7,10 @@ starting SETPIECES: the bake, the export and the render cells are setpieces.py's
 The node contract is there too.
 
 Frames, metres, Y up. A quay bay runs along X with its deck at y = 0 and the sea toward -Z. Its landward edge
-is z = 0, where the paved apron begins, and its deck reaches QUAY_DEEP out over the ground quad that falls to
-the sea bed. A pier piece runs along X with its deck at y = 0. The shed, the crane and the tank stand on their
-foot; the crane's jib reaches toward -Z. The steamer's y = 0 is her waterline and her bow points along +X.
+is z = 0, where the level yard begins, and its deck reaches QUAY_DEEP out over the ground quad that falls to
+the sea bed. A pier piece runs along X with its deck at y = 0. The yard's street and siding run along X too, their
+foot on the gravel at y = 0. The shed, the crane and the tank stand on their foot; the crane's jib reaches
+toward -Z. The steamer's y = 0 is her waterline and her bow points along +X.
 The sea lies DECK under the deck and its bed BED under it.
 """
 
@@ -70,6 +71,8 @@ A.GLYPHS.update({
 DECK, BED = 5.0, 13.0
 QUAY_BAY, QUAY_DEEP = 32.0, 64.0
 PIER_BAY, PIER_HALF, PIER_HEAD = 32.0, 18.0, 16.0
+# Half the street's width, kerbs included.
+STREET_HALF = 5.5
 # The crane's rails, metres in from the quay's face, and its gauge.
 CRANE_FRONT, GAUGE = 3.0, 10.0
 SEA = -DECK
@@ -99,7 +102,23 @@ def open_rail(m, p, q, k, h=1.0, gap=2.0, t=0.05):
         beam(m, p + UP * y, q + UP * y, k, t * 0.8)
 
 
-# ---- the quay and the pier: landmarks, no wreck
+def slabs(m, rng, x0, x1, z0, z1, y, deep):
+    """Concrete cast in slabs 8 m along and deep across, a joint between each two. Each slab takes its own cut of the
+    photo and one of three shades, so no pattern runs across the paving."""
+    for x in np.arange(x0, x1, 8.0):
+        for b in np.arange(z1, z0 - 1.2, -deep):
+            a = max(b - deep, z0)
+            if b - a < 0.1:
+                continue
+            cast = Mesh()
+            poly(cast, [(x + 0.03, y, a + 0.03), (x + 7.97, y, a + 0.03), (x + 7.97, y, b - 0.03), (x + 0.03, y, b - 0.03)],
+                 (QD, QD, M["quay_deck_2"], M["quay_deck_3"])[int(rng.integers(4))], UP)
+            pts, uvs, k = cast.faces[0]
+            du, dv, turn = rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform() < 0.5
+            m.faces.append((pts, [((v if turn else u) + du, (u if turn else v) + dv) for u, v in uvs], k))
+
+
+# ---- the quay, the pier and the yard behind them: landmarks, no wreck
 
 def quay_bay():
     """32 m of quay: a paved deck with two flush sidings and the crane's rails, a concrete face with a coping, timber
@@ -112,18 +131,9 @@ def quay_bay():
         # The face in three courses: dry concrete, the weed between the tides, and the bed's foot.
         for y0, y1, k in ((SEA + 0.5, -0.6, M["quay_face"]), (SEA - 1.0, SEA + 0.5, M["weed"]), (-BED - 1.0, SEA - 1.0, M["wet"])):
             box(m, -hx, hx, y0, y1, face, 0.0, k, top=False)
-    # The deck in cast slabs, 8 m by 8 m, with open joints, behind the coping. Each slab takes its own cut of the photo
-    # and one of three shades, so no pattern runs across the quay.
+    # The deck in cast slabs behind the coping, their joints open.
     poly(n, [(-hx, -0.02, face + 1.2), (hx, -0.02, face + 1.2), (hx, -0.02, 0.0), (-hx, -0.02, 0.0)], M["cinder"], UP)
-    for x in np.arange(-hx, hx, 8.0):
-        for z1 in np.arange(0.0, face, -8.0):
-            z0 = max(z1 - 8.0, face + 1.2)
-            cast = Mesh()
-            poly(cast, [(x + 0.03, 0.0, z0 + 0.03), (x + 7.97, 0.0, z0 + 0.03), (x + 7.97, 0.0, z1 - 0.03), (x + 0.03, 0.0, z1 - 0.03)],
-                 (QD, QD, M["quay_deck_2"], M["quay_deck_3"])[int(rng.integers(4))], UP)
-            pts, uvs, k = cast.faces[0]
-            du, dv, turn = rng.uniform(0, 1), rng.uniform(0, 1), rng.uniform() < 0.5
-            n.faces.append((pts, [((v if turn else u) + du, (u if turn else v) + dv) for u, v in uvs], k))
+    slabs(n, rng, -hx, hx, face + 1.2, 0.0, 0.0, 8.0)
     for x in np.arange(-hx, hx, 4.0):
         box(n, x + 0.02, x + 3.98, -0.6, 0.18, face - 0.15, face + 1.2, M["quay_deck_3"], bottom=True)
     for z in (face + CRANE_FRONT, face + CRANE_FRONT + GAUGE):
@@ -148,6 +158,54 @@ def quay_bay():
     for mid in (-46.0, -40.5, face + CRANE_FRONT + GAUGE / 2):
         poly(f, [(-hx, 0.02, mid - 0.9), (hx, 0.02, mid - 0.9), (hx, 0.02, mid + 0.9), (-hx, 0.02, mid + 0.9)], M["wet"], UP)
     md.cols.append(col_box(-hx, hx, -BED - 1.0, 0.0, face, 0.0))
+    return md
+
+
+def yard_street():
+    """32 m of the port's street on the yard's gravel: two rows of cast slabs between kerbs, along X, its middle at z = 0."""
+    rng = S.seeded("yard_street")
+    md = Model()
+    n, f = md.near, md.far
+    hx, hz, top = QUAY_BAY / 2, STREET_HALF, 0.08
+    for m in (n, f):
+        for s in (-1, 1):
+            box(m, -hx, hx, -0.4, top + 0.12, *sorted((s * (hz - 0.35), s * hz)), M["quay_deck_3"])
+    poly(n, [(-hx, top - 0.02, -hz), (hx, top - 0.02, -hz), (hx, top - 0.02, hz), (-hx, top - 0.02, hz)], M["cinder"], UP)
+    slabs(n, rng, -hx, hx, -hz + 0.35, hz - 0.35, top, hz - 0.35)
+    poly(f, [(-hx, top, -hz + 0.35), (hx, top, -hz + 0.35), (hx, top, hz - 0.35), (-hx, top, hz - 0.35)], QD, UP)
+    md.cols.append(col_box(-hx, hx, -0.4, top, -hz, hz))
+    return md
+
+
+def yard_track():
+    """32 m of siding on ballast, along X, its rails' heads 0.62 m over the yard."""
+    md = Model()
+    hx = QUAY_BAY / 2
+    S.track(md.near, -hx, hx, spacing=0.8, ballast=M["cinder"])
+    S.track(md.far, -hx, hx, ties=False, ballast=M["cinder"])
+    poly(md.far, [(-hx, 0.42, -1.3), (hx, 0.42, -1.3), (hx, 0.42, 1.3), (-hx, 0.42, 1.3)], M["ties"], UP)
+    md.cols.append(col_box(-hx, hx, -0.2, 0.46, -1.9, 1.9))
+    return md
+
+
+def buffer_stop():
+    """A siding's end: a crib of old ties filled with ballast, a beam across it either way."""
+    md = Model()
+    n, f = md.near, md.far
+    hx, hz, high = 1.1, 1.5, 1.7
+    for i in range(6):
+        y = 0.1 + i * 0.27
+        for s in (-1, 1):
+            if i % 2:
+                box(n, -hx - 0.2, hx + 0.2, y, y + 0.25, *sorted((s * hz, s * (hz - 0.25))), CR, bottom=True)
+            else:
+                box(n, *sorted((s * hx, s * (hx - 0.25))), y, y + 0.25, -hz - 0.2, hz + 0.2, CR, bottom=True)
+    box(n, -hx + 0.2, hx - 0.2, 0.0, high - 0.15, -hz + 0.2, hz - 0.2, M["cinder"])
+    for m in (n, f):
+        for s in (-1, 1):
+            box(m, *sorted((s * hx, s * (hx + 0.22))), 1.25, 1.6, -1.3, 1.3, M["boot_red"], bottom=True)
+    box(f, -hx, hx, 0.0, high, -hz, hz, CR)
+    md.cols.append(col_box(-hx - 0.2, hx + 0.2, 0.0, high, -hz - 0.2, hz + 0.2))
     return md
 
 
@@ -983,8 +1041,10 @@ def freighter():
 
 
 S.LANDMARKS = [("quay_bay", quay_bay, "Quay bay, 32 m", "harbour"), ("pier_bay", pier_bay, "Pier bay, 32 m", "harbour"),
-               ("pier_head", pier_head, "Pier head, 16 m", "harbour")]
+               ("pier_head", pier_head, "Pier head, 16 m", "harbour"), ("yard_street", yard_street, "Yard street, 32 m", "harbour"),
+               ("yard_track", yard_track, "Yard siding, 32 m", "harbour"), ("buffer_stop", buffer_stop, "Buffer stop", "harbour")]
 S.KIT_ATLAS = {"harbour": 2048}
+S.LIT = ("transit_shed", "harbour_crane", "freighter")
 S.WORKS = [
     ("transit_shed", transit_shed, "Transit shed, 64 by 24 m", 2048, 512),
     ("harbour_crane", harbour_crane, "Portal crane", 1024, 512),

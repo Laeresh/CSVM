@@ -187,8 +187,8 @@ public sealed partial class GeneratedModels : Node
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
 
-    // TUNE. An obstruction light's red. A purer one goes orange past the tonemap's shoulder.
-    private static readonly Color ObstructionRed = new(1f, 0.06f, 0.03f);
+    // TUNE. An obstruction light's red, and the green of a pier's end. A purer one shifts its hue past the tonemap's shoulder.
+    private static readonly Color ObstructionRed = new(1f, 0.06f, 0.03f), HarbourGreen = new(0.05f, 1f, 0.35f);
 
     // Hit points, blast, effects and footprint per model, the one place each is stated. Hit points follow the comparable
     // chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models"). A hideout keeps a rounded-up reach
@@ -303,7 +303,11 @@ public sealed partial class GeneratedModels : Node
         ["dam_intake"] = Landmark,
         ["quay_bay"] = Landmark,
         ["pier_bay"] = Landmark,
-        ["pier_head"] = Landmark,
+        // Its lantern's glass is harbour.py's, 9 m over the deck: a harbour light, green to starboard of the way in.
+        ["pier_head"] = Landmark with { Lamp = new(new Vector3(5f, 9.03f, 0f), 0.36f, 0.4f, HarbourGreen) },
+        ["yard_street"] = Landmark,
+        ["yard_track"] = Landmark,
+        ["buffer_stop"] = Landmark,
         // The harbour's works (harbour.py), all TUNE. The tank has C4's helium dock tanks' 60 hit points. The steamer has
         // twice the 75 of C1B's freighter, whose hold alone they are.
         ["transit_shed"] = new(80f, 0f, 0f, House, Foot: new(-32.6f, 32.6f, -14.8f, 14.8f)),

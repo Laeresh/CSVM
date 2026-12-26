@@ -9,6 +9,7 @@
     "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
     "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
     "paved": { "texture": "airfield_paved" },
+    "yard": { "texture": "farm_yard", "edge": "farm_yard_edge" },
     "beach": { "texture": "desert_beach", "edge": "desert_beach_edge" }
   },
   "rock_slope": 0.7,
@@ -97,7 +98,7 @@
   },
   "set_pieces": {
     "dam_share": 0, "dam_tile": "", "dam_line_x": 0, "dam_line_z": 0, "dam_length": 0, "dam_crest": 0, "dam_level": 0,
-    "harbour_share": 0, "harbour_tiles": ["harbour-LL", "harbour-LS", "harbour-SL", "harbour-SS"]
+    "harbour_share": 0.5, "harbour_tiles": ["harbour-LL", "harbour-LS", "harbour-SL", "harbour-SS"]
   },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,

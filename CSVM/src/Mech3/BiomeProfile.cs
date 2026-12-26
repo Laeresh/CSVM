@@ -291,9 +291,9 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays dams (set_pieces.dam_share) lays parallel ridges and names the dam's tile, length, and a crest over its level");
         }
-        if (p.SetPieces.HarbourShare > 0 && (p.SetPieces.HarbourTiles.Count == 0 || p.Sea.Layouts.All(l => l == Landlocked)))
+        if (p.SetPieces.HarbourShare > 0 && (p.SetPieces.HarbourTiles.Count == 0 || p.Grounds.Yard == null || p.Sea.Layouts.All(l => l == Landlocked)))
         {
-            throw new JsonException("a biome profile that lays harbours (set_pieces.harbour_share) names their tiles and has a sea");
+            throw new JsonException("a biome profile that lays harbours (set_pieces.harbour_share) names their tiles and grounds.yard, and has a sea");
         }
         if (p.Tumbleweeds.Count > 0 && (p.Tumbleweeds.Folder.Length == 0 || p.Tumbleweeds.Model.Length == 0))
         {

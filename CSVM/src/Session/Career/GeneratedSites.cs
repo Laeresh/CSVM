@@ -907,8 +907,8 @@ public static class GeneratedSites
         return lead.Concat(order.Except(lead)).ToList();
     }
 
-    // The solved grid as the placer reads ground: its sea quads are water. A footprint meeting paving
-    // or the ground a tile object covers is occupied.
+    // The solved grid as the placer reads ground: its sea quads are water. A footprint meeting paving, a
+    // designed block or the ground a tile object covers is occupied.
     private sealed class GridProbe : IGroundProbe
     {
         private readonly GeneratedWorld.Grid _grid;
@@ -921,6 +921,6 @@ public static class GeneratedSites
         public GroundSample? Sample(float x, float z) => new GroundSample(_grid.HeightAt(x, z), _grid.WaterAt(x, z));
 
         public bool Occupied(float x, float z, float radius) =>
-            _grid.PavedNear(x, z, radius) || _grid.Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < radius + o.Radius);
+            _grid.PavedNear(x, z, radius) || _grid.SetPieces.Any(s => s.Box.Grow(radius).HasPoint(new Vector2(x, z))) || _grid.Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < radius + o.Radius);
     }
 }

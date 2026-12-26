@@ -387,9 +387,9 @@ public class GeneratedWorldTests
         Assert.Null(refused.World.GeneratedSeed);
         Assert.Contains(refused.Warnings, n => n.Message.Contains("tundra") && n.Message.Contains($"({string.Join(", ", BiomeProfile.Known)})"));
 
-        // A biome whose profile offers no coast lays its plain stage alone.
+        // A biome whose profile offers no coast lays its plain stage alone, and may lay no harbour.
         string json = System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "desert_profile.json"));
-        var inland = BiomeProfile.Parse(json.Replace("\"layouts\": [\"landlocked\", \"coast\"]", "\"layouts\": [\"landlocked\"]")) with { Biome = "dunes" };
+        var inland = BiomeProfile.Parse(json.Replace("\"layouts\": [\"landlocked\", \"coast\"]", "\"layouts\": [\"landlocked\"]").Replace("\"harbour_share\": 0.5", "\"harbour_share\": 0")) with { Biome = "dunes" };
         BiomeProfile? Named(string biome) => biome.Equals("dunes", StringComparison.OrdinalIgnoreCase) ? inland : null;
         Assert.Equal(new GeneratedStage("dunes", 3, false), GeneratedWorld.Parse("dunes,3", Named));
         Assert.Null(GeneratedWorld.Parse("dunes-coast,3", Named));

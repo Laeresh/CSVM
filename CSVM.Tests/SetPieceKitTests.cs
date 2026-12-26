@@ -168,11 +168,11 @@ public class SetPieceKitTests
     /// <summary>A harbour's works stand clear of each other and inside its block, on the quay, the pier or the apron. Its
     /// steamers float at their waterline, clear of the quay and the pier.</summary>
     [Theory]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void HarbourStandsClearOfItself(int ships)
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void HarbourStandsClearOfItself(int ships, bool mirrored)
     {
-        var pieces = SetPieceKit.Harbour(ships);
+        var pieces = SetPieceKit.Harbour(ships, mirrored);
         Assert.Equal(ships, pieces.Count(p => p.Model == "freighter"));
         Assert.All(pieces.Where(p => p.Model == "freighter"), p => Assert.Equal(-5f, p.Y));
         var works = pieces.Where(p => GeneratedModels.FootingOf(p.Model) != null && p.Model != "street_lamp").Select(p => (p.Model, Box: Box(p))).ToArray();
@@ -185,8 +185,14 @@ public class SetPieceKitTests
         }
 
         // The quay's deck, and the finger pier's with its head.
-        var decks = new[] { new Rect2(512f, 960f, 1024f, 64f), new Rect2(1072f, 720f, 36f, 240f) };
+        var decks = new[] { new Rect2(512f, 960f, 1024f, 64f), new Rect2(mirrored ? 940f : 1072f, 720f, 36f, 240f) };
         Assert.All(works.Where(w => w.Model == "freighter"), s => Assert.DoesNotContain(decks, d => d.Intersects(s.Box)));
+
+        // Nothing stands on a street, and what stands behind the quay stands on the gravel.
+        var streets = pieces.Where(p => p.Model == "yard_street").Select(p => p.Heading == 0f ? new Rect2(p.Along - 16f, p.Across - 5.5f, 32f, 11f) : new Rect2(p.Along - 5.5f, p.Across - 16f, 11f, 32f)).ToArray();
+        Assert.All(works, w => Assert.DoesNotContain(streets, s => s.Intersects(w.Box.Grow(-0.1f))));
+        var yard = SetPieceKit.HarbourYard(mirrored);
+        Assert.All(works.Where(w => w.Box.Position.Y > 1024f), w => Assert.All(new[] { w.Box.Position, w.Box.End }, c => Assert.Contains(yard, y => y.HasPoint(c))));
 
         // Quarter turns alone: at 270 a piece's +X runs out to sea.
         static Rect2 Box(SetPieceKit.Piece p)

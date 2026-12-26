@@ -369,8 +369,8 @@ def harbour_edges(west, east):
 
 
 def harbour(land, west, east, seed):
-    """The harbour's heights, and its paved quads (a0, b0, a1, b1). Within COAST_BAND of the box's edges the cut follows the
-    corners' mask, as coast's does, so every seam meets."""
+    """The harbour's heights. Within COAST_BAND of the box's edges the cut follows the corners' mask, as coast's does, so every
+    seam meets."""
     rng = np.random.default_rng(seed)
     side = 2 * CELL
     x, z = np.meshgrid(np.arange(2 * N + 1) * SPACING, np.arange(2 * N + 1) * SPACING)
@@ -399,8 +399,7 @@ def harbour(land, west, east, seed):
     inside = np.where(off == 0, HARBOUR_DECK, np.where((x >= x0) & (x <= x1) & (z < z0), -land.SEA_DEPTH, inside))
     d = np.minimum.reduce([x, side - x, z, side - z])
     edge = 1 - smoothstep(BAND_IN, land.COAST_BAND, d)
-    quad = CELL / QUADS
-    return rim * edge + inside * (1 - edge), [tuple(int(c / quad) for c in HARBOUR_APRON)]
+    return rim * edge + inside * (1 - edge)
 
 
 # The dam's block: 3 x 3 cells of hills on the plain seam, falling to it before every edge. A winding valley with two side

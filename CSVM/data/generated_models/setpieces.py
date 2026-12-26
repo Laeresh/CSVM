@@ -1753,6 +1753,8 @@ WORKS = [
     ("trestle_ramp", trestle(TRESTLE_DROP), "Road trestle ramp, 18 m", 1024, 512),
 ]
 
+# The works whose windows light at dusk and night; none of this module's.
+LIT = ()
 KIT_ATLAS = {"viaduct": 2048, "tunnel": 2048, "dam": 2048}
 
 
@@ -1870,6 +1872,7 @@ def parse_args():
     p.add_argument("--data-root", default=os.environ.get("CSVM_DATA_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
     p.add_argument("--photos", help="the Poly Haven downloads (MATERIALS.md); default <data-root>/build-inputs/polyhaven, fetched by scripts/FetchPhotos.ps1")
     p.add_argument("--chapter")
+    p.add_argument("--panes", action="store_true", help="write only the lit works' <model>.panes.json, with no bake")
     return p.parse_args(argv)
 
 
@@ -1885,6 +1888,14 @@ def report(name, md, objs, path):
 def main():
     import model_bake as B
     args = parse_args()
+    if args.panes:
+        for name, build, *_ in WORKS:
+            if name in LIT and (not args.only or name in args.only):
+                lit, near = Mesh(), build().near
+                # A strip of roof glazing is no window: as one it would burn as a single long lamp.
+                lit.faces = [f for f in near.faces if np.ptp([V(p) for p in f[0]], axis=0).max() < 6.0]
+                print("SETPIECES %s: %d window(s)" % (name, K.write_panes(os.path.join(args.out, name + ".panes.json"), lit, {M["glass"]: [(0, 0, 1, 1)]})))
+        return
     folder = args.photos or os.path.join(args.data_root, "build-inputs", "polyhaven")
     if not os.path.isdir(folder):
         raise SystemExit("no Poly Haven downloads at %s (scripts/FetchPhotos.ps1 fetches them)" % folder)

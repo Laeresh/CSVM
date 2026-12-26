@@ -167,15 +167,9 @@ def set_piece(cells, pad_at, paved, seed):
 
 
 def port(west, east, seed):
-    """The harbour's ground on this coast, its apron paved."""
-    h, paved = harbour(LAND, west, east, seed)
-    out = list(ground(h, np.full_like(h, -np.inf)))
-    for a0, b0, a1, b1 in paved:
-        for b in range(b0, b1):
-            for a in range(a0, a1):
-                assert np.ptp(h[2 * b:2 * b + 3, 2 * a:2 * a + 3]) == 0, (a, b)
-                out[b * 2 * QUADS + a] = PAVED
-    return h, "".join(out)
+    """The harbour's ground on this coast. The game gravels its yard (SetPieceKit.HarbourYard)."""
+    h = harbour(LAND, west, east, seed)
+    return h, ground(h, np.full_like(h, -np.inf))
 
 
 def jobs():

@@ -9,6 +9,7 @@
     "scrub": { "replaces": "forest1", "texture": "island_jungle", "bare": "island_jungle_bare", "edge": "island_jungle_edge" },
     "rock": { "replaces": "rockbase", "texture": "island_rock", "edge": "island_rock_edge" },
     "paved": { "texture": "island_paved" },
+    "yard": { "texture": "farm_yard", "edge": "farm_yard_edge" },
     "beach": { "texture": "island_beach", "edge": "island_beach_edge" }
   },
   "rock_slope": 0.7,
@@ -97,7 +98,7 @@
   },
   "set_pieces": {
     "dam_share": 0, "dam_tile": "", "dam_line_x": 0, "dam_line_z": 0, "dam_length": 0, "dam_crest": 0, "dam_level": 0,
-    "harbour_share": 0, "harbour_tiles": ["harbour-LL", "harbour-LS", "harbour-SL", "harbour-SS"]
+    "harbour_share": 0.5, "harbour_tiles": ["harbour-LL", "harbour-LS", "harbour-SL", "harbour-SS"]
   },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,

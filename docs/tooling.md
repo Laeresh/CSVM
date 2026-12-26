@@ -1096,7 +1096,7 @@ contract for the destructible path:
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
 - A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
   its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
-  models in `farm_town.py`, `farms.py`, `coal_town.py` and `airfield.py`, and `model_kit.write_panes` cuts them from
+  models in `farm_town.py`, `farms.py`, `coal_town.py`, `airfield.py` and `harbour.py`, and `model_kit.write_panes` cuts them from
   the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
   writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
@@ -1190,8 +1190,9 @@ script's own `main()` over a model list of one, so its lines start `COAL_TOWN` a
 
 The generated harbour is `harbour.py` beside it (`-Species harbour`), on `setpieces.py`'s material table
 and `main()`, so its lines start `SETPIECES` and its cells land in `<folder>/setpieces/`: the quay and the
-finger pier as a kit on one atlas (`quay_bay`, `pier_bay`, `pier_head`), and `transit_shed`,
-`harbour_crane`, `oil_tank` and `freighter`, each with a wreck. The freighter's y = 0 is her waterline, and
+finger pier with the yard's street and siding as a kit on one atlas (`quay_bay`, `pier_bay`, `pier_head`,
+`yard_street`, `yard_track`, `buffer_stop`), and `transit_shed`, `harbour_crane`, `oil_tank` and `freighter`,
+each with a wreck. `-Panes` writes the lit windows of its `LIT` works alone. The freighter's y = 0 is her waterline, and
 her wreck lies on the harbour's bed 8 m under it.
 
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
