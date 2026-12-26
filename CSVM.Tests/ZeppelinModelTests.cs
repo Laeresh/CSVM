@@ -123,8 +123,9 @@ public sealed class ZeppelinModelTests
         }
     }
 
-    /// <summary>Every class model places its turrets and nacelles from the part kit. Its own file keeps only each nacelle's
-    /// struts of them, and every turret mount carries the clear elevation its part swings to.</summary>
+    /// <summary>Every class model places its turrets and whole engines from the part kit, struts and hulls included. They
+    /// share only the fixed parts and the mid stand-in with its own file. Every turret mount carries the clear elevation its
+    /// part swings to.</summary>
     [Fact]
     public void EachModelPlacesItsPartsFromTheKit()
     {
@@ -137,9 +138,10 @@ public sealed class ZeppelinModelTests
             var baked = Baked(path).Select(n => n.Name).ToHashSet(StringComparer.Ordinal);
             var placed = Mounted(path);
             Assert.NotEmpty(placed);
-            Assert.DoesNotContain(placed, m => baked.Contains(m.Node) && !System.Text.RegularExpressions.Regex.IsMatch(m.Node, @"^[lr]eng\d+(_wreck)?$"));
+            Assert.DoesNotContain(placed, m => baked.Contains(m.Node) && m.Node is not ("near0" or "mid"));
+            Assert.DoesNotContain(baked, n => System.Text.RegularExpressions.Regex.IsMatch(n, @"^(col_)?[lr]eng\d"));
             using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Models, name + "_mounts.json.bin")));
-            foreach (var mount in doc.RootElement.EnumerateArray().Where(m => !m.GetProperty("part").GetString()!.StartsWith("nacelle_", StringComparison.Ordinal)))
+            foreach (var mount in doc.RootElement.EnumerateArray().Where(m => m.GetProperty("node").GetString()!.Contains("turret", StringComparison.Ordinal)))
             {
                 float clear = mount.GetProperty("clear").GetSingle();
                 Assert.True(clear is < 0f and > -90f, $"{name}'s {mount.GetProperty("node").GetString()} swings clear down to {clear} degrees");
@@ -414,13 +416,12 @@ public sealed class ZeppelinModelTests
         foreach (var mount in doc.RootElement.EnumerateArray())
         {
             string part = mount.GetProperty("part").GetString()!;
-            float[] foot = mount.GetProperty("at").EnumerateArray().Select(v => v.GetSingle()).ToArray();
-            float[][] rows = mount.GetProperty("basis").EnumerateArray().Select(r => r.EnumerateArray().Select(v => v.GetSingle()).ToArray()).ToArray();
+            float[] at = mount.GetProperty("places")[0].EnumerateArray().Select(v => v.GetSingle()).ToArray();
             foreach (var name in mount.GetProperty("names").EnumerateObject())
             {
                 string piece = $"{part}__{name.Name}";
                 Assert.True(kit.ContainsKey(piece), $"{Path.GetFileName(mounts)} places {piece}, which the part kit lacks");
-                float[]? mark = kit[piece] is { } p ? rows.Select((r, i) => foot[i] + (r[0] * p[0]) + (r[1] * p[1]) + (r[2] * p[2])).ToArray() : null;
+                float[]? mark = kit[piece] is { } p ? Enumerable.Range(0, 3).Select(i => at[i] + (at[3 + (3 * i)] * p[0]) + (at[4 + (3 * i)] * p[1]) + (at[5 + (3 * i)] * p[2])).ToArray() : null;
                 placed.Add((name.Value.GetString()!, piece, mark));
             }
         }

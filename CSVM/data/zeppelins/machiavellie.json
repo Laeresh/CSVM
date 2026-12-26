@@ -10,12 +10,13 @@
       { "count": 1, "kind": "gun", "place": "nose", "calibre": ".50", "barrels": 2 },
       { "count": 1, "kind": "gun", "place": "tail", "calibre": ".50", "barrels": 2, "mount": "ball" },
       { "count": 4, "kind": "gun", "place": "dorsal", "calibre": ".50", "barrels": 2 },
-      { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 }
+      { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 },
+      { "count": 4, "kind": "gun", "place": "side", "calibre": ".50", "barrels": 2, "mount": "ball" }
     ]
   },
   "shape": {
     "canvas": "patched",
-    "engine": "tandem",
+    "engine": "shaft",
     "beam": 58,
     "height": 58,
     "bow": 0.14,
@@ -97,6 +98,7 @@
     }
   },
   "overrides": {
-    "gas_bags": 6
+    "gas_bags": 6,
+    "engine_hp": 210
   }
 }

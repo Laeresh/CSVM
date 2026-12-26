@@ -81,10 +81,10 @@ Each entry of `turrets` is one journal turret line and becomes `count` turrets, 
 |---|---|---|
 | `count` | whole number 1 to 99 | how many turrets the line lists |
 | `kind` | `gun` or `flak` | a gun turret has a calibre; "rocket pods" and "AA Defence" are flak turrets |
-| `place` | a `turret_places` entry | where the journal places it: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal` or `pod` |
+| `place` | a `turret_places` entry | where the journal places it: `engine`, `outrigger`, `nose`, `tail`, `gondola`, `dorsal`, `pod` or `side` |
 | `calibre` | a `gun_weapons` key | a gun turret's calibre (`.50`); a flak turret takes none |
 | `barrels` | 1 or 2 | a gun turret's barrels, 2 for the journal's "Double"; default 1; a flak turret takes none |
-| `mount` | `top` or `ball` | how an `outrigger` or `tail` turret is hung: on top of its gangway's platform, or as a ball turret in an open socket at the gangway's end; default `top`, and any other place takes `top` alone |
+| `mount` | `top` or `ball` | how an `outrigger`, `tail` or `side` turret is hung: on top of its gangway's platform, or as a ball turret in an open socket at the gangway's end or, for `side`, in a drum on the flank; default `top`, and any other place takes `top` alone |
 | `part` | a kit design | the part the mount takes from the part kit (below), in place of the class default its kind, barrels and mount give |
 
 A gun turret fires the weapon `gun_weapons` maps its calibre to, a flak turret fires `flak_weapon`.
@@ -102,6 +102,8 @@ ahead, astern at the tail:
 |---|---|---|---|
 | `engine` | 10° down to 55° up | outboard, from 10° past dead ahead to 130° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT`, held off its own nacelle and propeller |
 | `outrigger`, `pod` | 30° down to 55° up | outboard, from 10° past dead ahead to 170° | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT` |
+| `side`, top | 30° down to 55° up | outboard, from dead ahead to dead astern | `MSG_TUR_LEFT`, `MSG_TUR_RIGHT`, held off the envelope |
+| `side`, ball | the half outside the plane square to its socket's axis | all round its socket's axis | the same |
 | a ball turret, `outrigger` or `tail` | every way but a cone back into its mount, measured about its socket's axis: 56° half-angle for a single gun, 53.5° for a double | all round its socket's axis | none; the original has no ball turret |
 | `nose`, `tail` | 22.5° down to 85° up | 90° to either side | `MSG_TUR_NOSE` |
 | `dorsal` | 30° down to 60° up | all round | `MSG_TUR_TOP` |
@@ -125,6 +127,7 @@ each kind from 0 in the class file's order, and the rigger reads them back in th
 | `engine` | in the deck of an engine pod's nacelle, behind its exhaust, one a pod: the first half of them on `leng1` on, the rest on `reng1` on, so fewer turrets than pods leave the last pods of both sides bare; more than the pods is refused |
 | `outrigger` | on a platform at the end of a railed gangway off an engine pod's nacelle, out from its middle only as far as its guns' line of fire, swung as far inboard of dead astern as its arcs reach, passes 1 m outside the propeller's disc in the disc's plane (`outrigger_out`; 5.6 m for a single ball and 6.0 m for a double on a `medium` engine), one a pod on the pods each side after those carrying an `engine` turret, the first half of them on the port side, at 0.6 of the other mounts' size, after the Pandora's; more `engine` and `outrigger` turrets on a side than its pods is refused. A ball turret takes no platform: the gangway runs on to within 0.1 m of its socket's ring, and girder arms off the gangway's edges and underside hold the ring and ball out past its end, the upper pair a handhold, its axis outboard 0.4 m under the gangway's deck (`socket_base`'s bracket, `BRACKET_DECK`). The kit's drum and sponson bases stand off a platform instead |
 | `pod` | in the deck of a gun pod of its own, starboard and port in turn, each pair at a station spread evenly from 30% to 70% of the length; refused where a pod would run into an engine's nacelle |
+| `side` | on the envelope's flank, clear of any engine, starboard and port in turn, each pair at `shape.side`'s station and height, or spread evenly from 10% to 81% of the length at the waist, where the original's hulls of four a side carry theirs. A ball stands in a drum let into the canvas, its axis square to the envelope, so the hull curves away from its fire, and its barrels rest toward the bow; a top turret stands on a platform 4.7 m out, at the end of a short gangway, at 0.6 of the other mounts' size. Refused where its guns' sweep meets an engine, a gun pod or a siege gun, or its foot an engine's struts or condensers. It dies with its own pool or its gas bag, never with an engine |
 | `nose` | on the bow's back at 4% of the length, or further aft where the back's slope has eased to 0.36, looking ahead; one at most |
 | `tail` | as an outrigger's turned aft: a railed gangway leaves a doorway in a small plated housing on the stern cone, where the cone falls inside the housing's top 2.7 m over the axis, and runs aft along the axis to a platform, or for a ball to the outrigger's bracket with the socket's axis astern on the hull's axis, at 0.6 of the other mounts' size. The platform stands at least its radius past the stern's point and as near it as keeps the guns' sweep 1 m off every fin and rudder face within the arcs, and the turret's body 1 m off them everywhere (`tail_platform`): 2.7 to 3.9 m past the point on most tails, 19.7 m on Scimitar's and 21.4 m on Sealth's, whose fins run that far past the stern with their roots 2.4 to 2.9 m off the axis all the way, so no station nearer the point clears them. The stern closes on its own taper. One at most; refused on a class that also has a stern crane |
 | `dorsal` | on the spine, spread evenly from 25% to 65% of the length, or at `shape.dorsal`'s stations |
@@ -148,13 +151,22 @@ fork down to the cone it cannot fire into. A dead one leaves the whole ball burn
 (`zeppelin.py --kit`). Each piece is a node `<part>__<piece>`, each mark `<part>__<mark>`, about the part's foot. A
 part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` and `flak_top` stand in a seat,
 `gun1_ball` and `gun2_ball` in a socket, with `_bracket`, `_drum` or `_sponson` for the base an outrigger's socket
-stands in (`socket_base`; bracket is the default), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body, propeller, wreck
-and loose pieces. A class
-model keeps each nacelle's struts and each turret's seat, and its mounts file, `<class>_mounts.json.bin`, lists each
-mount's node, part, foot, frame, the names its pieces and marks take and a turret's clear elevation. Reading the model,
-`GeneratedModels` places each piece on its mount under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
-`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_pod_wreck`, `leng<n>_loose<i>`, `leng<n>_hub`), so a nacelle's body joins its struts and a
-dead part shows its kit wreck. The class default is the kind's design, and a mount line's `part` names another.
+stands in (`socket_base`; bracket is the default, drum a side turret's), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body
+with its turret's seat, propeller, wreck, collision hull and loose pieces. `strut_steel`, `strut_girder` and `strut_plate` are one timber each, `condenser` one condenser panel,
+and `walk_<engine size>_<turret design>` the gangway of an outrigger turret (`walk_hull_<turret design>` a side turret's).
+
+Everything an engine is made of is placed: its nacelle, its struts, each a timber stretched to its length, its condensers, and its box
+in the `mid` stand-in. A class model keeps the seats of the turrets on its envelope, gondolas and gun pods. Its mounts file,
+`<class>_mounts.json.bin`, lists for each part on a node the names its pieces and marks take, a turret's clear elevation and
+`places`, each twelve numbers: the foot and the frame's three rows. Reading the model,
+`GeneratedModels` places each piece at each place under today's names (`turret<n>`, `gun<n>`, `turret<n>_wreck`,
+`col_turret<n>`, `leng<n>`, `leng<n>_prop`, `leng<n>_wreck`, `leng<n>_pod_wreck`, `leng<n>_loose<i>`, `leng<n>_hub`, `col_leng<n>`), so a nacelle's body joins its struts and a
+dead part shows its kit wreck.
+
+A change of a class's engine design, size, rows or engine, outrigger and side turrets therefore writes its mounts file alone
+(`-MountsOnly`, seconds) and leaves the hull's bake as it is. It is refused where the strafe wires, which are the hull's own, would move
+clear of the new parts; then the class takes a bake. A part the kit does not hold yet is named, and `-Kit` bakes the kit. Moved
+engines also move their soot, which `-PaintOnly` draws. The class default is the kind's design, and a mount line's `part` names another.
 
 **What a turret stands on.** Every turret stands in a seat: a steel ring collar round the turret's foot, 3.35 m in
 radius and 0.25 m over the traverse pivot, on a plinth that fairs from the surface under it in to the collar. The plinth
@@ -221,7 +233,7 @@ What the model generator (`CSVM/data/generated_models/zeppelin.py`) needs and th
 The C# reader reads `hooks`, the count of `hangars`, `wires` and each mask's `name` and `owners` alone; the generator refuses an unknown or missing key or a malformed value, naming
 the file and the key (`chicago.json shape.fins: unknown fin form ...`). A class with an empty `shape` has no
 model. A station is a share of the hull's length, 0 at the bow and 1 at the stern. Every key is required
-except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, an engine row's `size`, `dorsal`, `nose`, `hooks`, `bay_doors`, `hangars` and `wires`, and
+except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `name` where it stands alone), a gondola's `decks` and `form`, an engine row's `size`, `dorsal`, `side`, `nose`, `hooks`, `bay_doors`, `hangars` and `wires`, and
 `batteries` on a class with no siege guns.
 
 | Key | Form | Meaning |
@@ -242,6 +254,7 @@ except an area's `above` and `below`, a mask's `gallery` and `owners` (and its `
 | `hangars` | list of `{at}` | the hangar bays a plane launches from, below; default none |
 | `wires` | `true` or `false` | the class's hull stands with its strafe wires, below; default `false` |
 | `dorsal` | list of stations | where each `dorsal` turret stands, in the class file's order; default the even spread of "Where a mount lands" |
+| `side` | list of `{at, height}` | where each pair of `side` turrets stands, one entry a pair in the class file's order: its station and its `height` × half the envelope's height there (-0.8 to 0.8, negative below the waist); default the even spread of "Where a mount lands" |
 | `canvas` | `strips`, `taped`, `patched` or `ribbed` | how the canvas looks, below |
 | `engine` | `barrel`, `egg`, `radial`, `tandem` or `shaft` | the design of the class's engines, below |
 | `seams` | `true` or `false` | a line runs round the hull between each two gas bags, as on Imperial and Kyritz; default `false` |
@@ -661,27 +674,27 @@ has none, and the three nearest parts.
 | Model | Seams | Strung | Nearest part to a strung ring |
 |---|---|---|---|
 | `echo` | 0.5 | at the seam | the logos, 5.9 m |
-| `chicago` | 0.25, 0.5, 0.75 | all at the seam | `leng2_prop`, 17.7 m; the logos, 2.5 m; `leng7_prop`, 3.7 m |
+| `chicago` | 0.25, 0.5, 0.75 | all at the seam | the struts of `leng2`, 16.2 m; the logos, 2.5 m; the struts of `leng7`, 2.3 m |
 | `stonewall` | 0.25, 0.5, 0.75 | 0.25 slid 6 m forward, clear of an engine pod; 0.5 and 0.75 at the seam | `leng1_shell`, 2.9 m; the middle siege guns' line of fire, 8.3 m; the aft siege guns' line of fire, 16.3 m |
-| `imperial` | eight | the first slid 18 m forward, clear of the nose turret; the third, fourth and fifth slid 1 to 9 m forward and the sixth and seventh 8 and 16 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.7 m; `leng3_shell`, 2.4 m; `leng4_shell`, 2.5 m; `leng5_shell`, 2.6 m; `leng6_prop`, 2.6 m; `leng8_prop`, 2.9 m |
+| `imperial` | eight | the first slid 18 m forward, clear of the nose turret; the third, fourth and fifth slid 1 to 9 m forward and the sixth and seventh 8 and 14 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.7 m; `leng3_prop`, 2.3 m; `leng4_prop`, 2.4 m; `leng5_prop`, 2.5 m; `leng6_prop`, 2.6 m; `leng8_prop`, 2.1 m |
 | `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m and 0.6 slid 10 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.6 m; the first siege guns' line of fire, 12.7 m; `leng4_shell`, 2.2 m |
-| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.6 at the seam; 0.2 slid 22 m aft, between its engine pods; 0.8 slid 6 m forward, clear of the fins | `leng1_prop`, 2.5 m; `leng5_shell`, 14.3 m; `leng8_prop`, 4.9 m; the fins, 2.0 m |
+| `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.6 at the seam; 0.2 slid 22 m aft, between its engine pods; 0.8 slid 6 m forward, clear of the fins | `leng1_prop`, 2.5 m; `leng5_shell`, 14.1 m; `leng8_prop`, 4.9 m; the fins, 2.0 m |
 | `zodiac` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m forward and 0.6 slid 15 m aft, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.7 m; `lbroad3`'s line of fire, 12.9 m; `leng4_prop`, 2.2 m |
-| `zephir` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.6 slid 10 m forward, clear of an engine pod (0.2 meets a logo and an engine pod, and 0.8 the fins, within their reach) | `lbroad3`'s line of fire, 12.6 m; `leng4_shell`, 2.2 m |
-| `river` | 0.2, 0.4, 0.6, 0.8 | as Zephir's | `lbroad3`'s line of fire, 12.5 m; `leng4_shell`, 2.3 m |
+| `zephir` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.6 slid 10 m forward, clear of an engine pod (0.2 meets a logo and an engine pod, and 0.8 the fins, within their reach) | `lbroad3`'s line of fire, 12.6 m; `leng4_shell`, 2.0 m |
+| `river` | 0.2, 0.4, 0.6, 0.8 | as Zephir's | `lbroad3`'s line of fire, 12.5 m; `leng4_shell`, 2.1 m |
 | `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 17.3 m; `leng5_prop`, 15.9 m |
 | `legacy` | six | the first three slid 5 to 13 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1_shell`, 2.1 m; `leng3_prop`, 2.6 m; `leng5_prop`, 3.0 m; `leng7_prop`, 4.3 m; `leng9_prop`, 11.6 m |
 | `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.5 m and 7.8 m |
 | `ridgerunner` | 0.5 | at the seam | `leng3_shell`, 6.9 m |
 | `altsoba` | 0.5 | slid 5 m forward, clear of a spine turret | `gun9`, 3.0 m |
 | `paladin` | 0.2, 0.4, 0.6, 0.8 | slid 13 m forward, then 10 m, 7 m and 1 m aft, clear of the engines and the broadside's casemates | `leng1_shell`, 2.8 m; `lbroad3`'s line of fire, 2.4 m; `leng4_prop`, 2.9 m; `lbroad6`, 2.4 m |
-| `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m from both of the first two, as it runs under both; `leng5_prop`, 9.0 m |
+| `lorain` | 0.25, 0.5, 0.75 | all at the seam | the gondola, 18.1 m from both of the first two, as it runs under both; the struts of `leng5`, 7.6 m |
 | `stratoliner` | 0.2, 0.4, 0.6, 0.8 | the first three at the seam; 0.8 slid 20 m forward, clear of the spine mast | the keel mast, 34.9 m; `leng1_shell`, 18.1 m; `leng3_shell`, 18.1 m; the spine mast, 2.0 m |
-| `cleveland` | five | the first four at the seam; the last slid 11 m aft, clear of an engine pod | `leng1_prop`, 4.7 m; `leng2_shell`, 10.4 m; `gun0`, 21.4 m; the logos, 2.9 m; `leng4_prop`, 2.5 m |
+| `cleveland` | five | the first four at the seam; the last slid 7 m forward, clear of an engine's struts | the struts of `leng1`, 3.3 m, and of `leng2`, 17.9 m; `gun0`, 21.4 m; the logos, 2.9 m; the struts of `leng4`, 2.3 m |
 | `hercules` | 0.25, 0.5, 0.75 | 0.25 slid 9 m and 0.5 slid 14 m forward, each clear of an engine pod; 0.75 at the seam | `leng1_shell`, 2.3 m; `leng2_shell`, 2.5 m; the fins, 34.9 m |
-| `machiavellie` | five | the first, second and fourth at the seam; the third slid 9 m aft, clear of a turret (the last meets the fins within its reach) | the fore gondola, 27.9 m; `leng2_shell`, 8.0 m; `gun4`, 2.2 m; `leng5_prop`, 7.9 m |
+| `machiavellie` | five | the first, second and fourth at the seam; the third slid 9 m aft, clear of a turret (the last meets the fins within its reach) | the fore gondola, 27.9 m; the struts of `leng2`, 15.5 m; `gun4`, 2.2 m; the struts of `leng5`, 6.5 m |
 | `scimitar` | 0.5 | at the seam | `gun1`, 9.3 m |
-| `sentinel` | 1/3, 2/3 | the first slid 11 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.9 m; `leng3_prop`, 7.5 m |
+| `sentinel` | 1/3, 2/3 | the first slid 11 m forward, clear of a spine turret; the second at the seam | `gun0`, 2.9 m; the struts of `leng3`, 6.1 m |
 | `cargo_hull` | z −194, −64, 64, 194 | −194 at the seam; −64 slid 32 m forward, clear of the deck; 194 slid 1 m forward, clear of the fins (64 crosses the deck within its reach) | `gun0`, 32.4 m; the deck, 2.6 m; the fins, 2.8 m |
 
 A built hull shows `wires` where its class's `shape.wires` is `true` (Kyritz, Sealth) and its owner strings them, or where
@@ -760,10 +773,12 @@ Any resolved number, keyed by the record's field name in snake case: `length_m`,
 `gas_bags`, `engines`, `bag_hp`, `engine_hp`, `turret_hp`, `batteries_per_flank`, `battery_guns`,
 `battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`
 and `price`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
-hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. Of the
-journal classes only Imperial sets one: its `gas_bags` 9, the original hull's count, where its 420 tons
-derive 7. Its bags keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once
-five are burnt instead of four. `price` has no derivation: the shipyard's price
+hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. The armed classes with `shaft`
+engines (Machiavellie, Scimitar, Sentinel) set `engine_hp` to one and a half times the derived value, since a shaft engine
+stands inside the hull behind its armor and only its propeller leg hangs outside. The classes whose journal prints no
+lift set `gas_bags`. Imperial's `gas_bags` 9 is the original hull's count, where its 420 tons derive 7. Its bags
+keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once five are burnt
+instead of four. `price` has no derivation: the shipyard's price
 in dollars, before the career's cost scale, where it is not the size class's. Legacy sets 120000, under the Large
 Stonewall's 150000, since an Extra Large hull at 250000 would cost more than the stronger Stonewall.
 
@@ -969,7 +984,8 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   Cleveland's, Hercules's, Machiavellie's, Scimitar's (the journal's "Scimatar") and Sentinel's are read off their journal
   pictures, with leaner bows than drawn on Machiavellie and Scimitar. For these five the journal prints the maker and the
   role, Cleveland's and Scimitar's engines and Scimitar's turret places; their lengths, sizes, gas bags and gun calibres
-  are guesses. Sentinel's picture droops its nose and Machiavellie's mounts a gun on each flank fore and aft; the kit draws neither.
+  are guesses. Machiavellie's picture mounts a ball turret on each flank at the waist fore and aft, at about 0.09 and 0.80 of the length, which are its
+  `side` turrets. Sentinel's picture droops its nose, which the kit does not draw.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

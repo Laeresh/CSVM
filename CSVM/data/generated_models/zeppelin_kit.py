@@ -82,12 +82,10 @@ def tube(m, x, y, z0, z1, r0, r1, k, n=10, cap0=None, cap1=None):
         poly(m, b, cap1, (0, 0, 1 if z0 < z1 else -1))
 
 
-def lattice(m, a, b, k, panels, t=0.5, lace=0.25):
-    """A lattice girder: chords from each point of a to the same of b, laced zigzag between neighbouring chords."""
+def lattice_runs(a, b, panels, t=0.5, lace=0.25):
+    """lattice()'s timbers, each (from, to, thickness)."""
     a, b = [V(p) for p in a], [V(p) for p in b]
-    n = len(a)
-    for p, q in zip(a, b):
-        beam(m, p, q, k, t)
+    n, out = len(a), [(p, q, t) for p, q in zip(a, b)]
     for c in range(n):
         d = (c + 1) % n
         if n == 2 and c == 1:
@@ -96,7 +94,14 @@ def lattice(m, a, b, k, panels, t=0.5, lace=0.25):
             u0, u1 = i / panels, (i + 1) / panels
             p0, p1 = (a[c], a[d]) if i % 2 == 0 else (a[d], a[c])
             q0, q1 = (b[c], b[d]) if i % 2 == 0 else (b[d], b[c])
-            beam(m, p0 + (q0 - p0) * u0, p1 + (q1 - p1) * u1, k, lace)
+            out.append((p0 + (q0 - p0) * u0, p1 + (q1 - p1) * u1, lace))
+    return out
+
+
+def lattice(m, a, b, k, panels, t=0.5, lace=0.25):
+    """A lattice girder: chords from each point of a to the same of b, laced zigzag between neighbouring chords."""
+    for p, q, w in lattice_runs(a, b, panels, t, lace):
+        beam(m, p, q, k, w)
 
 
 def rail(m, p, q, k, h=1.1, step=2.5, t=0.08):
@@ -200,6 +205,12 @@ class Hull:
     def hull(self, th, z, s=1.0, off=0.0):
         k = self.prof(z) * s
         return V(((self.RX * k + off) * math.cos(th), (self.RY * k + off) * math.sin(th), z))
+
+    def normal(self, side, y, z):
+        """The envelope's outward normal on flank side at height y and station z."""
+        k, x = self.prof(z), flank(self, side, y, z, 1.0)
+        d = V((x / (self.RX * k) ** 2, y / (self.RY * k) ** 2, (self.prof(z - 0.1) - self.prof(z + 0.1)) / (0.2 * k)))
+        return d / np.linalg.norm(d)
 
     def under(self, x, z):
         """The envelope's underside over (x, z)."""
@@ -565,22 +576,49 @@ def nacelle(H, at, side, seat=False, size="large"):
     return put(nacelle_shell(at, seat, size), struts(H, at, side, size))
 
 
-def struts(H, at, side, size="large", design="barrel", top=50.0):
-    """The struts a nacelle at at stands off the envelope on: the hull's own, where the nacelle is a part. A walkway joins
-    them, but for a shaft-driven propeller, whose drive leaves the hull and whose condensers climb the flank to top degrees."""
-    m, f = Mesh(), ENGINE_SIZES[size]
-    if design == "shaft":
-        shaft_legs(m, H, at, side, f)
-        condensers(m, H, at, side, f, top)
-    else:
-        outrigger(m, H, at, side, FS, FG, f)
+def struts(H, at, side, size="large"):
+    """The struts a nacelle at at stands off the envelope on, with a walkway, for a hull that draws its own (legs() places the
+    kit's)."""
+    m = Mesh()
+    outrigger(m, H, at, side, FS, FG, ENGINE_SIZES[size])
     return m
+
+
+# A strut part as drawn: its length and its side. A mount stretches it to any length and section.
+STRUT = (8.0, 0.6)
+STRUTS = {"strut_steel": FS, "strut_girder": FG, "strut_plate": FP}
+
+
+def laid(p, q, high, wide):
+    """A strut part's frame and foot from p to q, high the way up and wide across, as beam() turns a timber."""
+    p, d = V(p), V(q) - V(p)
+    n = np.linalg.norm(d)
+    x = d / n
+    y = UP - x * np.dot(UP, x)
+    y = y / np.linalg.norm(y) if np.linalg.norm(y) > 1e-6 else V((0.0, 0.0, 1.0))
+    return np.column_stack((x * n / STRUT[0], y * high / STRUT[1], np.cross(x, y) * wide / STRUT[1])), p
+
+
+def legs(H, at, side, size, design, top):
+    """What holds an engine at at on the envelope, each (part, frame, foot): the struts with a walkway along them, or a
+    shaft-driven propeller's legs and drive with the condensers over it, which climb the flank to top degrees."""
+    f = ENGINE_SIZES[size]
+    runs = shaft_legs(H, at, side, f) if design == "shaft" else outrigger_legs(H, at, side, f)
+    return [(part, *laid(p, q, high, wide)) for part, p, q, high, wide in runs] + (condensers(H, at, side, f, top) if design == "shaft" else [])
 
 
 def nacelle_shell(at, seat=False, size="large", design="barrel"):
     """A nacelle of a design (ENGINES) at at without its struts, sized: the part a class's engine mount takes. With seat
-    its back is nacelle_body's."""
-    return sized(drawn_shell(at, seat, design), at, ENGINE_SIZES[size])
+    its back is nacelle_body's and holds the turret's seat (deck_seat)."""
+    m = sized(drawn_shell(at, seat, design), at, ENGINE_SIZES[size])
+    return put(m, deck_seat(at, size)) if seat else m
+
+
+def deck_seat(at, size):
+    """The seat a turret stands in on the deck of the nacelle at at, at the nacelle's width."""
+    m, w = Mesh(), ENGINE_SIZES[size][0]
+    turret_seat(m, V(at) + V(ENGINE_SEAT), foot=nacelle_body(at).top, r=DECK_SEAT, k=FS)
+    return sized(m, at, (w, w))
 
 
 def drawn_shell(at, seat, design):
@@ -720,26 +758,32 @@ def strut_runs(H, at, side, f=(1.0, 1.0, 1.0)):
     return [(a, b, 0.8 * r) for a, b in zip(feet, pod)] + [upper]
 
 
-def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
-    """A pod's struts, and a walkway along the lower pair."""
+def outrigger_legs(H, at, side, f=(1.0, 1.0, 1.0)):
+    """A pod's struts, and a walkway along the lower pair, each (strut part, from, to, height, width)."""
     runs, r = strut_runs(H, at, side, f), f[2]
-    for a, b, t in runs:
-        beam(m, a, b, k, t)
-    lattice(m, [a for a, _, _ in runs[:2]], [b for _, b, _ in runs[:2]], lace, 6, t=0.2 * r, lace=0.2 * r)
+    walk = lattice_runs([a for a, _, _ in runs[:2]], [b for _, b, _ in runs[:2]], 6, t=0.2 * r, lace=0.2 * r)
+    return [("strut_steel", a, b, t, t) for a, b, t in runs] + [("strut_girder", a, b, t, t) for a, b, t in walk]
 
 
-def shaft_legs(m, H, at, side, f):
-    """A shaft-driven propeller's outrigger: a pyramid of four legs, and the drive shaft in its fairing along its axis."""
+def outrigger(m, H, at, side, k, lace, f=(1.0, 1.0, 1.0)):
+    """outrigger_legs() drawn into m, its struts of k and its walkway of lace."""
+    for part, a, b, t, _ in outrigger_legs(H, at, side, f):
+        beam(m, a, b, k if part == "strut_steel" else lace, t)
+
+
+def shaft_legs(H, at, side, f):
+    """A shaft-driven propeller's outrigger, each (strut part, from, to, height, width): a pyramid of four legs, the drive
+    shaft in its fairing along its axis and the plate it leaves the hull through."""
     x, y, z = at
     _, l, r = f
     zg, edge = z + SHAFT_AT * l, 0.94 * H.RY * H.prof(z)
+    root, out = flank(H, side, y, zg), []
     for dy in (-1, 1):
         h = max(-edge, min(edge, y + dy * 0.55 * ENG_OUT * r))
-        for dz in (-1, 1):
-            beam(m, (flank(H, side, h, zg + dz * 6.0 * l), h, zg + dz * 6.0 * l), (x, y + dy * 0.5 * r, zg + dz * 1.2 * l), FS, 0.5 * r)
-    beam(m, (flank(H, side, y, zg), y, zg), (x, y, zg), FP, 1.3 * r)
-    root = flank(H, side, y, zg)
-    box(m, *sorted((root - side * 0.8 * r, root + side * 1.6 * r)), y - 1.6 * r, y + 1.6 * r, zg - 2.4 * l, zg + 2.4 * l, FS, bottom=True)
+        out += [("strut_steel", (flank(H, side, h, zg + dz * 6.0 * l), h, zg + dz * 6.0 * l), (x, y + dy * 0.5 * r, zg + dz * 1.2 * l), 0.5 * r, 0.5 * r)
+                for dz in (-1, 1)]
+    return out + [("strut_plate", (root, y, zg), (x, y, zg), 1.3 * r, 1.3 * r),
+                  ("strut_steel", (root - side * 0.8 * r, y, zg), (root + side * 1.6 * r, y, zg), 3.2 * r, 4.8 * l)]
 
 
 # The water condensers up the flank over a shaft-driven propeller, metres: a panel's width along the hull and height, the
@@ -747,24 +791,35 @@ def shaft_legs(m, H, at, side, f):
 CONDENSER = (2.6, 2.6, 0.45, 0.35, 3.0)
 
 
-def condensers(m, H, at, side, f, top):
-    """Dark ribbed panels up the flank from a shaft-driven propeller's root to top degrees over the waist."""
+def condensers(H, at, side, f, top):
+    """The condenser panels up the flank from a shaft-driven propeller's root to top degrees over the waist, each
+    ("condenser", frame, foot)."""
     _, y, z = at
-    w, h, gap, off, start = CONDENSER
-    zg, k = z + SHAFT_AT * f[1], H.prof(z)
+    w, h, gap, _, start = CONDENSER
+    zg, k, out = z + SHAFT_AT * f[1], H.prof(z), []
     th = math.asin(max(-1.0, min(1.0, (y + start) / (H.RY * k))))
     while th + h / (H.RY * k) <= math.radians(top):
-        a, b = (t if side > 0 else math.pi - t for t in (th, th + h / (H.RY * k)))
-        foot, face = ([H.hull(t, zz, off=o) for t, zz in ((a, zg - w / 2), (a, zg + w / 2), (b, zg + w / 2), (b, zg - w / 2))] for o in (-0.1, off))
-        out = V((side * math.cos(th), math.sin(th), 0.0))
-        poly(m, face, DK, out)
-        mid = sum(face) / 4
-        for i in range(4):
-            j = (i + 1) % 4
-            poly(m, [foot[i], foot[j], face[j], face[i]], FS, (face[i] + face[j]) / 2 - mid)
-        for u in (1 / 3, 2 / 3):
-            beam(m, face[0] + (face[3] - face[0]) * u, face[1] + (face[2] - face[1]) * u, FS, 0.14)
+        a, b = (V(H.hull(t if side > 0 else math.pi - t, zg)) for t in (th, th + h / (H.RY * k)))
+        up = (b - a) / np.linalg.norm(b - a)
+        along = V(H.hull(th if side > 0 else math.pi - th, zg - side * w / 2)) - V(H.hull(th if side > 0 else math.pi - th, zg + side * w / 2))
+        face = np.cross(along, up)
+        face /= np.linalg.norm(face)
+        out.append(("condenser", np.column_stack((np.cross(up, face), up, face)), (a + b) / 2))
         th += (h + gap) / (H.RY * k)
+    return out
+
+
+def condenser(m):
+    """One dark ribbed panel into m about its foot on the canvas, facing +Z, its height up +Y."""
+    w, h, _, off, _ = CONDENSER
+    corners = ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2))
+    foot, face = ([V((x, y, z)) for x, y in corners] for z in (-0.1, off))
+    poly(m, face, DK, V((0.0, 0.0, 1.0)))
+    for i in range(4):
+        j = (i + 1) % 4
+        poly(m, [foot[i], foot[j], face[j], face[i]], FS, (face[i] + face[j]) / 2 - V((0.0, 0.0, off)))
+    for u in (1 / 3, 2 / 3):
+        beam(m, face[0] + (face[3] - face[0]) * u, face[1] + (face[2] - face[1]) * u, FS, 0.14)
 
 
 # A turret on an engine stands this far over, and aft of, the nacelle's middle; the nacelle's back rises into a deck round it.
@@ -1073,7 +1128,8 @@ def shell_wreck(at, rng, seat=False, size="large", design="barrel"):
     x, y, z = at
     shaft = Mesh()
     tube(shaft, x, y, z + ENG_HALF - 0.4, z + ENG_HALF + 0.9, 0.5, 0.35, FG, 6, cap1=CA)
-    return put(m, both_ends(at_hub(shaft, at, size), at, design))
+    put(m, both_ends(at_hub(shaft, at, size), at, design))
+    return put(m, scorched(deck_seat(at, size), rng)) if seat else m
 
 
 def hub(at, size="large"):
@@ -1081,15 +1137,21 @@ def hub(at, size="large"):
     return tuple(at + V((0.0, 0.0, (ENG_HALF + 0.6) * ENGINE_SIZES[size][1])))
 
 
-def nacelle_stand_in(m, H, at, side, size="large", design="barrel"):
-    """A nacelle and its outrigger as a box and a beam, for the mid stand-in."""
+def stand_in_runs(H, at, side, size="large", design="barrel"):
+    """An engine at at in the mid stand-in, its nacelle's box and one strut, each (from, to, thickness)."""
     x, y, z = at
     w, l, r = ENGINE_SIZES[size]
     half, fore = (1.8, -2.6) if design == "shaft" else (3.4, ENG_HALF)
-    box(m, x - half * w, x + half * w, y - half * w, y + half * w, z - fore * l, z + ENG_HALF * l, ST, top=True, bottom=True)
     k = H.prof(z)
     y0 = max(y - ENG_OUT * r, -0.94 * H.RY * k)
-    beam(m, (side * H.RX * k * math.sqrt(1.0 - (y0 / (H.RY * k)) ** 2), y0, z), (x - side * 3.0 * w, y, z), ST, 1.2 * r)
+    foot = (side * H.RX * k * math.sqrt(1.0 - (y0 / (H.RY * k)) ** 2), y0, z)
+    return [((x, y, z - fore * l), (x, y, z + ENG_HALF * l), 2.0 * half * w), (foot, (x - side * 3.0 * w, y, z), 1.2 * r)]
+
+
+def nacelle_stand_in(m, H, at, side):
+    """stand_in_runs() drawn into m, for what the hull itself holds."""
+    for p, q, t in stand_in_runs(H, at, side):
+        beam(m, p, q, ST, t)
 
 
 def nacelle_collision(at, size="large", design="barrel"):
@@ -1254,11 +1316,13 @@ SOCKET = (2.0, 2.4)   # a ball's bearing out from the socket's foot, and the bal
 LIP = (-1.8, -1.6, 0.6, 0.75, 1.3, 1.15)   # the socket's lip off the ball's middle: its foot and its rim, inside and out
 
 
-def socket_frame(axis):
+def socket_frame(axis, ahead=False):
     """What turns a turret drawn about its foot, axis up and barrels toward -Z, onto a socket whose free end points along
-    axis: barrels at rest toward -Z on an upright socket, else straight down."""
+    axis: barrels at rest toward -Z on an upright socket or where ahead, else straight down."""
     d = V(axis) / np.linalg.norm(axis)
-    z = V((0.0, 0.0, 1.0)) if abs(d[1]) > 0.9 else V((0.0, 1.0, 0.0))
+    z = V((0.0, 0.0, 1.0)) if ahead or abs(d[1]) > 0.9 else V((0.0, 1.0, 0.0))
+    z = z - d * np.dot(z, d)
+    z /= np.linalg.norm(z)
     return np.column_stack((np.cross(d, z), d, z))
 
 
@@ -1397,7 +1461,8 @@ def part_id(design, size):
 
 
 def design_of(t, base):
-    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's or a tail's ball on base."""
+    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's or a tail's ball on base and
+    a side turret's on the drum, which stands in the envelope."""
     if "part" in t:
         return t["part"]
     if t["kind"] == "flak":
@@ -1405,7 +1470,7 @@ def design_of(t, base):
     gun = "gun%d" % t.get("barrels", 1)
     if t.get("mount") != "ball":
         return gun + "_top"
-    return gun + "_ball" + ("_" + base if t["place"] in ("outrigger", "tail") else "")
+    return gun + "_ball" + ("_" + base if t["place"] in ("outrigger", "tail") else "_drum" if t["place"] == "side" else "")
 
 
 def socket_base(m, kind):
@@ -1561,13 +1626,21 @@ def check_clear(design, pitch):
 
 def part_pieces(pid):
     """A part's meshes by piece and its marks by name, about its foot, at its size: a turret's cupola, guns, wreck,
-    col, its socket's base and its marks at, gun_at and firepoint; a nacelle's shell, prop, wreck and hub. A nacelle's
-    hull stays the hull's, sized to its pod."""
+    col, its socket's base and its marks at, gun_at and firepoint; a nacelle's shell, prop, wreck, col and its hub; a
+    strut's or a condenser's body and its burnt wreck."""
     rng = seeded(PARTS, pid)
+    if pid in STRUTS or pid == "condenser":
+        body = Mesh()
+        if pid == "condenser":
+            condenser(body)
+        else:
+            box(body, 0.0, STRUT[0], -STRUT[1] / 2, STRUT[1] / 2, -STRUT[1] / 2, STRUT[1] / 2, STRUTS[pid], bottom=True)
+        return {"body": body, "wreck": scorched(body, rng)}, {}
     if pid.startswith("nacelle_"):
         _, design, size, kind = pid.split("_")
         at, seat = V((0.0, 0.0, 0.0)), kind == "seated"
-        return ({"shell": nacelle_shell(at, seat, size, design), "prop": propeller(at, size, design), "wreck": shell_wreck(at, rng, seat, size, design)},
+        return ({"shell": nacelle_shell(at, seat, size, design), "prop": propeller(at, size, design), "wreck": shell_wreck(at, rng, seat, size, design),
+                 "col": nacelle_collision(at, size, design)},
                 {"hub": hub(at, size)})
     design, size = pid.rsplit("_", 1)
     f = int(size) / 100.0
@@ -1585,10 +1658,15 @@ def part_pieces(pid):
 
 def piece_names(node, pid):
     """Where each piece and mark of part pid lands in a hull, at the mount node names: turret<i> (or flak_turret<i>) for a
-    turret, <l or r>eng<i> for a nacelle. A nacelle's shell and wreck join the hull's struts of those names."""
+    turret, <l or r>eng<i> for a nacelle and for what holds it, whose bodies join the nacelle's and whose burnt ones stay up.
+    A strut at mid is the stand-in's alone, and an outrigger turret's gangway is fixed structure whose hull takes node."""
+    if pid.startswith("walk_"):
+        return {"body": "near0", "col": node}
+    if pid in STRUTS or pid == "condenser":
+        return {"body": node} if node == "mid" else {"body": node, "wreck": node + "_wreck"}
     if pid.startswith("nacelle_"):
         loose = {"loose%d" % i: "%s_loose%d" % (node, i) for i in range(loose_count(pid.split("_")[1]))}
-        return {"shell": node, "prop": node + "_prop", "wreck": node + "_pod_wreck", "hub": node + "_hub", **loose}
+        return {"shell": node, "prop": node + "_prop", "wreck": node + "_pod_wreck", "col": "col_" + node, "hub": node + "_hub", **loose}
     prefix, i = node.split("turret")
     names = {"cupola": node, "guns": "%sgun%s" % (prefix, i), "wreck": node + "_wreck", "col": "col_" + node,
              "at": node + "_at", "gun_at": "%sgun%s_at" % (prefix, i), "firepoint": "%sfirepoint%s" % (prefix, i)}

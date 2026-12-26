@@ -119,6 +119,16 @@ public sealed class ZeppelinClassTests
         Assert.Equal(new[] { "pod", "pod" }, pod.Turrets.Select(t => t.Place));
     }
 
+    /// <summary>A side turret stands on the hull's flank, on top of a platform or as a ball. A spine turret takes no ball.</summary>
+    [Fact]
+    public void ASideTurretIsATurretPlaceWithEitherMount()
+    {
+        const string Line = "\"turrets\": [{ \"count\": 2, \"kind\": \"gun\", \"place\": \"side\", \"calibre\": \".50\"";
+        Assert.All(Resolve(Journal(Line + " }]")).Turrets, t => Assert.Equal(("side", false), (t.Place, t.Ball)));
+        Assert.All(Resolve(Journal(Line + ", \"mount\": \"ball\" }]")).Turrets, t => Assert.Equal(("side", true), (t.Place, t.Ball)));
+        Assert.Throws<InvalidDataException>(() => Resolve(Journal(Line.Replace("side", "dorsal") + ", \"mount\": \"ball\" }]")));
+    }
+
     [Fact]
     public void ASetOfSiegeGunsIsABatteryOfThreeOnEachFlank()
     {
@@ -221,7 +231,7 @@ public sealed class ZeppelinClassTests
         Assert.Equal((708, 5, 8, 18f, 0, 0), Of("stratoliner"));
         Assert.Equal((563, 6, 8, 18f, 1, 0), Of("cleveland"));
         Assert.Equal((483, 4, 4, 18f, 2, 0), Of("hercules"));
-        Assert.Equal((684, 6, 10, 18f, 10, 0), Of("machiavellie"));
+        Assert.Equal((684, 6, 10, 18f, 14, 0), Of("machiavellie"));
         Assert.Equal((322, 2, 4, 34f, 4, 0), Of("scimitar"));
         Assert.Equal((382, 3, 8, 34f, 3, 0), Of("sentinel"));
         var paladin = Shipped("paladin");
