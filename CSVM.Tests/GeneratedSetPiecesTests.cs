@@ -127,7 +127,7 @@ public class GeneratedSetPiecesTests
         var g = GeneratedWorld.Solve(Everywhere(biome), seed, null, coast)!;
         var harbour = Assert.Single(g.SetPieces);
         var deck = Enumerable.Range(0, 60).Select(k => harbour.At(576f + (k % 10 * 100f), 1088f + (k / 10 * 50f))).Select(p => g.HeightAt(p.X, p.Y)).ToList();
-        Assert.True(deck.Max() - deck.Min() < 1.5f && deck.Min() > 2f, $"the apron runs from {deck.Min()} to {deck.Max()}");
+        Assert.True(deck.Max() < 5.1f && deck.Min() > 4.9f, $"the apron runs from {deck.Min()} to {deck.Max()}");
         for (int k = 0; k < 60; k++)
         {
             var p = harbour.At(576f + (k % 10 * 100f), 200f + (k / 10 * 130f));

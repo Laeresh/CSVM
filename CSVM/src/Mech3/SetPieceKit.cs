@@ -6,8 +6,8 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The set pieces as a kit of <c>data/generated_models/setpieces.py</c>'s fixed piece files. It says which stand where
-/// for a viaduct, a tunnel or a dam of a given length over a given ground. A span differs per world, so pieces are
+/// The set pieces as a kit of <c>data/generated_models/setpieces.py</c>'s and <c>harbour.py</c>'s fixed piece files. It says which
+/// stand where for a harbour, or a viaduct, a tunnel or a dam of a given length over a given ground. A span differs per world, so pieces are
 /// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
 /// The numbers here are the generator's; keep them in step.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/SetPieceKit.cs.
@@ -45,6 +45,9 @@ public static class SetPieceKit
     /// alternating from +Z. The glass hangs at this height, this far out from the wall.</summary>
     public const float LampFirst = 6f, LampPitch = 12f, LampHeight = 4.0f, LampOff = 0.75f;
 
+    /// <summary>The middle of a harbour's level apron, metres from its block's low corner.</summary>
+    public static readonly Vector2 ApronMiddle = new(1024f, 1216f);
+
     // The dam's downstream face: plumb this far out for CrestDrop, then battered Slope across per metre down.
     private const float CrestZ = 7f, CrestDrop = 4f, Slope = 0.75f;
 
@@ -53,6 +56,13 @@ public static class SetPieceKit
 
     // Where the viaduct's and tunnel's works stand, metres from the abutment or portal, and across the line.
     private const float BoxBack = 30f, BoxAcross = 13f, TowerBack = 64f, TowerAcross = -15f;
+
+    // The harbour's quay along its block (tile_core.py's HARBOUR_APRON and HARBOUR_DECK): its ends, its line at the apron
+    // and the deck over the sea. A bay's length and depth and the cranes' middle from the face are harbour.py's
+    // QUAY_BAY, QUAY_DEEP, and CRANE_FRONT with half of GAUGE. Then the finger pier's middle along the quay and its half width.
+    private const float QuayFrom = 512f, QuayTo = 1536f, QuayLine = 1024f, QuayDeck = 5f, QuayBay = 32f, QuayDeep = 64f, CraneMiddle = 8f;
+    private const float PierAt = 1090f, PierHalf = 18f;
+    private const int PierBays = 7;
 
     // The most ramp bays at a trestle's end, 12 m of fall.
     private const int RampMost = 8;
@@ -229,6 +239,65 @@ public static class SetPieceKit
         pieces.Add(new Piece("transformer_yard", middle - (side * 23f), toe + 87f, float.NaN, 0f));
         pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 110f, float.NaN, 90f));
         pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 290f, float.NaN, 90f));
+        return pieces;
+    }
+
+    /// <summary>The harbour in its block's frame: along from the block's low corner, across from the open sea to the land, heights from
+    /// the quay's deck. The quay covers the slope before the apron, and the finger pier runs out from it with a shed on it. One
+    /// steamer lies at the quay under the cranes, and one or two (<paramref name="ships"/> less that one) at the pier.</summary>
+    public static List<Piece> Harbour(int ships)
+    {
+        const float face = QuayLine - QuayDeep, water = -QuayDeck, crane = face + CraneMiddle, sidings = QuayLine - 46f;
+        var pieces = Enumerable.Range(0, (int)((QuayTo - QuayFrom) / QuayBay))
+            .Select(k => new Piece("quay_bay", QuayFrom + ((k + 0.5f) * QuayBay), QuayLine, 0f, 0f)).ToList();
+        pieces.AddRange(Enumerable.Range(0, PierBays).Select(k => new Piece("pier_bay", PierAt, face - ((k + 0.5f) * QuayBay), 0f, 270f)));
+        float end = face - (PierBays * QuayBay);
+        pieces.Add(new Piece("pier_head", PierAt, end - 8f, 0f, 270f));
+
+        // A steamer's middle lies this far off a face: half her beam, the fenders and a metre of water.
+        const float off = 9f, berth = 740f;
+        var berths = new[]
+        {
+            new Piece("freighter", berth, face - off, water, 0f),
+            new Piece("freighter", PierAt + PierHalf + off, end + 84f, water, 270f),
+            new Piece("freighter", PierAt - PierHalf - off, end + 118f, water, 90f),
+        };
+        pieces.AddRange(berths.Take(ships));
+        // Two cranes work the quay's steamer at a hold either end of her, clear of her masts. The others stand idle.
+        foreach (float along in new[] { berth - 16f, berth + 19f, 960f, 1330f })
+            pieces.Add(new Piece("harbour_crane", along, crane, 0f, 0f));
+
+        // The transit sheds: a row on the quay behind the sidings, a second across the port's street, one on the pier.
+        foreach (float along in new[] { 600f, 684f, 768f, 852f, 1240f, 1324f })
+            pieces.Add(new Piece("transit_shed", along, QuayLine - 18f, 0f, 0f));
+        foreach (float along in new[] { 600f, 684f, 768f })
+            pieces.Add(new Piece("transit_shed", along, QuayLine + 42f, float.NaN, 0f));
+        pieces.Add(new Piece("transit_shed", PierAt, face - 116f, 0f, 270f));
+
+        // The tank farm at the back, a bund's breadth and a road between each two.
+        foreach (float along in new[] { 1330f, 1376f, 1422f })
+        {
+            foreach (float across in new[] { 150f, 196f })
+                pieces.Add(new Piece("oil_tank", along, QuayLine + across, float.NaN, 0f));
+        }
+
+        // The port's power, water and office, and what waits on the quay.
+        pieces.Add(new Piece("powerhouse", 960f, QuayLine + 130f, float.NaN, 0f));
+        pieces.Add(new Piece("water_tower", 1040f, QuayLine + 130f, float.NaN, 0f));
+        pieces.Add(new Piece("company_store", 1120f, QuayLine + 60f, float.NaN, 180f));
+        foreach (var (first, count, line) in new[] { (640f, 6, 0f), (900f, 3, 0f), (1200f, 4, 5.5f) })
+            pieces.AddRange(Enumerable.Range(0, count).Select(k => new Piece("boxcar", first + (k * 13.4f), sidings + line, 0f, 0f)));
+        foreach (var (along, across) in new[] { (642f, -18f), (726f, -14f), (726f, -22f), (810f, -18f), (960f, -20f), (970f, -26f), (1180f, -20f), (1282f, -18f) })
+            pieces.Add(new Piece("crate_stack", along, QuayLine + across, 0f, 0f));
+        foreach (float out_ in new[] { 40f, 66f, 170f, 192f })
+            pieces.Add(new Piece("crate_stack", PierAt + (out_ > 100f ? 8f : -8f), face - out_, 0f, 90f));
+        for (float along = 570f; along < QuayTo; along += 60f)
+        {
+            if (MathF.Abs(along - PierAt) > PierHalf)
+                pieces.Add(new Piece("street_lamp", along, QuayLine - 34f, 0f, 0f));
+        }
+        for (float at = 24f; at < PierBays * QuayBay; at += 50f)
+            pieces.Add(new Piece("street_lamp", PierAt + PierHalf - 2f, face - at, 0f, 0f));
         return pieces;
     }
 

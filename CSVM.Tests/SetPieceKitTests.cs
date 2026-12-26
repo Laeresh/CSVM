@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -162,6 +163,40 @@ public class SetPieceKitTests
         var house = pieces.Single(p => p.Model == "hydro_powerhouse");
         Assert.All(spill, a => Assert.True(Math.Abs(a - house.Along) >= 7.5f + 24f));
         Assert.True(house.Across > SetPieceKit.Toe(0f));
+    }
+
+    /// <summary>A harbour's works stand clear of each other and inside its block, on the quay, the pier or the apron. Its
+    /// steamers float at their waterline, clear of the quay and the pier.</summary>
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void HarbourStandsClearOfItself(int ships)
+    {
+        var pieces = SetPieceKit.Harbour(ships);
+        Assert.Equal(ships, pieces.Count(p => p.Model == "freighter"));
+        Assert.All(pieces.Where(p => p.Model == "freighter"), p => Assert.Equal(-5f, p.Y));
+        var works = pieces.Where(p => GeneratedModels.FootingOf(p.Model) != null && p.Model != "street_lamp").Select(p => (p.Model, Box: Box(p))).ToArray();
+        var block = new Rect2(500f, 640f, 1048f, 790f);
+        Assert.All(works, w => Assert.True(block.Encloses(w.Box), $"{w} leaves the port"));
+        for (int i = 0; i < works.Length; i++)
+        {
+            for (int j = i + 1; j < works.Length; j++)
+                Assert.False(works[i].Box.Grow(-0.1f).Intersects(works[j].Box.Grow(-0.1f)), $"{works[i]} stands in {works[j]}");
+        }
+
+        // The quay's deck, and the finger pier's with its head.
+        var decks = new[] { new Rect2(512f, 960f, 1024f, 64f), new Rect2(1072f, 720f, 36f, 240f) };
+        Assert.All(works.Where(w => w.Model == "freighter"), s => Assert.DoesNotContain(decks, d => d.Intersects(s.Box)));
+
+        // Quarter turns alone: at 270 a piece's +X runs out to sea.
+        static Rect2 Box(SetPieceKit.Piece p)
+        {
+            var foot = GeneratedModels.FootingOf(p.Model)!;
+            var turned = new[] { new Vector2(foot.X0, foot.Z0), new Vector2(foot.X1, foot.Z1) }
+                .Select(c => p.Heading switch { 90f => new Vector2(-c.Y, c.X), 180f => -c, 270f => new Vector2(c.Y, -c.X), _ => c }).ToArray();
+            var low = turned[0].Min(turned[1]);
+            return new Rect2(p.Along + low.X, p.Across + low.Y, turned[0].Max(turned[1]) - low);
+        }
     }
 
     /// <summary>The debug assemblies stand by name; another name is not one.</summary>

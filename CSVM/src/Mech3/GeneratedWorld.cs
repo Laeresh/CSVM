@@ -3010,7 +3010,10 @@ public static class GeneratedWorld
             float Inward(int i, int j) => inland == null ? 1f : Mathf.SmoothStep(0.5f, 1f, inland[(Math.Clamp(j, 0, Samples - 1) * Samples) + Math.Clamp(i, 0, Samples - 1)]);
             float Rise(int i, int j) => inland == null ? 0f : swell.InlandRise * Inward(i, j);
             int Sample(float metres, float centre) => (int)MathF.Round((metres - centre + HalfExtent) / Spacing);
-            var held = _held.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
+            // A harbour's quay is built to stand at its tile's height over the sea, so its block takes no swell and no hill's level.
+            var harbours = SetPieces.Where(s => s.Kind == SetPieceKind.Harbour).ToList();
+            bool Quayed(Rect2 box) => harbours.Exists(h => h.Box == box);
+            var held = _held.ConvertAll(a => Quayed(a) ? 0f : Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
             // Hills thin out where the ground within their clear metres stands over the basin (ramped over 40 m), so buttes and
             // cliffs keep their feet.
             var hills = _profile.Hills;
@@ -3027,6 +3030,8 @@ public static class GeneratedWorld
             var level = new float[held.Length];
             for (int k = 0; k < level.Length && hills.HoldMean > 0f; k++)
             {
+                if (Quayed(_held[k]))
+                    continue;
                 double sum = 0.0;
                 int count = 0;
                 float band = 2f * holdBeyond;
@@ -3195,6 +3200,7 @@ public static class GeneratedWorld
                 }
             }
             objects.AddRange(dams.SelectMany(LayDam));
+            objects.AddRange(harbours.SelectMany(LayHarbour));
             Objects = objects;
             TileObjects = objects.Count;
             Paths = paths;
@@ -5552,12 +5558,23 @@ public static class GeneratedWorld
             float floor = HeightAt(middle.X, middle.Y), crest = floor + t.DamCrest;
             var depth = Enumerable.Range(0, (int)(t.DamLength / 5f) + 1).Select(i => dam.At(t.DamLineX - half + (i * 5f), t.DamLineZ)).Select(p => crest - HeightAt(p.X, p.Y)).ToArray();
             _lines?.Flood(new GeneratedLines.LinePoint(middle, floor, 20f, dam.At(t.DamLineX, t.DamLineZ + 1f) - middle, 0f, 120f, false), floor + t.DamLevel, ownValley: true);
-            return SetPieceKit.Dam(t.DamLength, depth).ConvertAll(p =>
-            {
-                var at = dam.At(t.DamLineX - half + p.Along, t.DamLineZ + p.Across);
-                bool ground = float.IsNaN(p.Y);
-                return new PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground ? HeightAt(at.X, at.Y) : crest + p.Y, at.Y), dam.Heading(p.Heading), 8f, Origin: !ground);
-            });
+            return SetPieceKit.Dam(t.DamLength, depth).ConvertAll(p => Placed(dam, p with { Along = t.DamLineX - half + p.Along, Across = t.DamLineZ + p.Across }, crest));
+        }
+
+        // The harbour's models: the quay, the pier and what stands on them at the deck's height, the rest on the apron.
+        private List<PlacedObject> LayHarbour(SetPiece harbour)
+        {
+            var apron = harbour.At(SetPieceKit.ApronMiddle.X, SetPieceKit.ApronMiddle.Y);
+            float deck = HeightAt(apron.X, apron.Y);
+            return SetPieceKit.Harbour(2 + (int)(2f * Hash(Seed, 0, 231))).ConvertAll(p => Placed(harbour, p, deck));
+        }
+
+        // A kit's piece in the world, its along and across metres from the block's low corner: over the datum, or on the ground.
+        private PlacedObject Placed(SetPiece block, SetPieceKit.Piece p, float datum)
+        {
+            var at = block.At(p.Along, p.Across);
+            bool ground = float.IsNaN(p.Y);
+            return new PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground ? HeightAt(at.X, at.Y) : datum + p.Y, at.Y), block.Heading(p.Heading), 8f, Origin: !ground);
         }
 
         // The boxes the parallel ridges hold off: each pin's and set piece's box, and the square a large pad offers round its

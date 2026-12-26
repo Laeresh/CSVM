@@ -125,7 +125,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, the dam and the harbour complete
 
 6. ☑ C6 The dam assembled: its models, works and forest on the block
-7. ☐ C7 Harbour models: quay, pier, warehouse, crane, fuel tank, freighter, with wrecks
+7. ☑ C7 Harbour models: quay, pier, warehouse, crane, fuel tank, freighter, with wrecks
 8. ☐ C8 The harbour assembled on its block
 
 ### Wave D, fort and ruins
@@ -399,7 +399,22 @@ viaducts and tunnels are already strike sites (`GeneratedSettlements.Works`).
 **⚠ Traps.** The dam cannot be destroyed (decision 10). The closed forest clears ground by keys, and
 the lake and the works need theirs.
 
-## C7 ☐ Harbour models
+## C7 ☑ Harbour models
+
+**Landed.** `harbour.py` bakes the quay and pier kit (`quay_bay`, `pier_bay`, `pier_head`)
+and four works with wrecks: `transit_shed`, `harbour_crane`, `oil_tank` and the 100 m steamer `freighter`.
+Her wreck lies on the harbour's bed, down by the stern, with the burnt upperworks over the water.
+`SetPieceKit.Harbour` lays the port and `Grid.LayHarbour` stands it on the block, both ahead of C8, so the
+models are judged in place. The block takes no swell and no hill's level (`harbours`, `Quayed`): with them
+the deck stood 7.5 m to 8.5 m over the sea on the islands, and the steamers floated clear of the water. The
+breakers' run-up no longer draws on steep faces (`SceneBuilder.GroundSwashLines`).
+
+**Verified.** The user accepted the look on a contact sheet, on the port in two island worlds and one desert
+coast, and on the burning wrecks. The deck is 5.00 m over the sea in all three worlds. The engine suite
+`generated-models` destroys every model without an error, and `RunTests -Quick` passes. The goldens have not
+run since the run-up changed, and a Steam Deck frame cost is not measured.
+
+**Original approach (kept for reference).**
 
 **Goal.** A quay, a finger pier, a warehouse, a crane, a fuel tank and a freighter in our own style,
 each destructible one with a wreck.

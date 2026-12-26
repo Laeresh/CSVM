@@ -301,6 +301,15 @@ public sealed partial class GeneratedModels : Node
         ["dam_spillway_50"] = Landmark,
         ["dam_abutment"] = Landmark,
         ["dam_intake"] = Landmark,
+        ["quay_bay"] = Landmark,
+        ["pier_bay"] = Landmark,
+        ["pier_head"] = Landmark,
+        // The harbour's works (harbour.py), all TUNE. The tank has C4's helium dock tanks' 60 hit points. The steamer has
+        // twice the 75 of C1B's freighter, whose hold alone they are.
+        ["transit_shed"] = new(80f, 0f, 0f, House, Foot: new(-32.6f, 32.6f, -14.8f, 14.8f)),
+        ["harbour_crane"] = new(60f, 0f, 0f, Small, Foot: Centred(5.6f, 6f)),
+        ["oil_tank"] = new(60f, 35f, 40f, Fuel, Foot: Centred(19f, 18f)),
+        ["freighter"] = new(150f, 0f, 0f, Works, Foot: Centred(51f, 7.2f)),
         // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),

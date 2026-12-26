@@ -321,7 +321,7 @@ public class GraphicsModeTests
     }
 
     /// <summary>The generated ground's normal arm is Enhanced's alone. Original text is a plain ground's, and Enhanced
-    /// text is a plain ground's plus the map's sampler and its fragment lines. It also takes the swash that climbs a shore.</summary>
+    /// text is a plain ground's plus the map's sampler and its fragment lines. It also takes the swash that climbs a shore, on no steep face.</summary>
     [Fact]
     public void AGroundNormalMapIsEnhancedOnly()
     {
@@ -335,7 +335,7 @@ public class GraphicsModeTests
             Assert.DoesNotContain("ground_normal_tex", plain);
             Assert.DoesNotContain("csky_ocean_swash", plain);
             Assert.Contains("NORMAL = normalize(gn_n", relief);
-            Assert.Contains("ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);", relief);
+            Assert.Contains("ALBEDO = mix(ALBEDO, csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp), swash_up);", relief);
             Assert.Equal(plain, relief.Replace(CSVM.Mech3.SceneBuilder.GroundNormalDeclaration + Environment.NewLine, "")
                 .Replace(CSVM.Mech3.SceneBuilder.GroundNormalLines + Environment.NewLine, "")
                 .Replace(CSVM.Mech3.SceneBuilder.OceanInclude + Environment.NewLine, "")

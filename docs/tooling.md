@@ -1188,6 +1188,12 @@ script's own `main()` over a model list of one, so its lines start `COAL_TOWN` a
 `<folder>/coal_town/`. Its checks repeat the hangar roofs' of C1, which stand beside it on the tile
 (`AIRFIELD_OBJECTS` in `tile_core.py`). `GeneratedModels.Specs` repeats its `LIGHT_Y` as the lit glass.
 
+The generated harbour is `harbour.py` beside it (`-Species harbour`), on `setpieces.py`'s material table
+and `main()`, so its lines start `SETPIECES` and its cells land in `<folder>/setpieces/`: the quay and the
+finger pier as a kit on one atlas (`quay_bay`, `pier_bay`, `pier_head`), and `transit_shed`,
+`harbour_crane`, `oil_tank` and `freighter`, each with a wreck. The freighter's y = 0 is her waterline, and
+her wreck lies on the harbour's bed 8 m under it.
+
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 
 The career's cargo airship (#589) is one file, `models/cargo_hull.glb.bin`, built by
