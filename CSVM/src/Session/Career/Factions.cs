@@ -21,7 +21,7 @@ public enum FactionKind
 }
 
 /// <summary>One faction of the table. Its <see cref="Livery"/> is the Instant Action militia its planes
-/// are painted as, null for the shipped skins. Its <see cref="Enemies"/> are faction ids. Its
+/// are painted as, null for a map nation, which has a paint instead. Its <see cref="Enemies"/> are faction ids. Its
 /// <see cref="Jobs"/> are the jobs it offers as an employer. A nation's <see cref="RivalNations"/> are the nation ids it
 /// hires the gang against (F51), drawn apart from its enemies so no enemy draw moves. Its <see cref="Paint"/>, where it
 /// has one, is worn over its livery's paint; the livery still names its airframes.</summary>

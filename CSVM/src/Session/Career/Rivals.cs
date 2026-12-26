@@ -446,7 +446,7 @@ public sealed class Rivals
     // The faction's place in the table, the key its rival draws are made on; -1 for none.
     private int TableIndex(string faction) => _factions.All.ToList().FindIndex(f => f.Id == faction);
 
-    // The militia a rival's aces wear: its faction's livery, else a stand-in for a map nation. The stand-in is drawn
+    // The militia whose planes a rival's aces fly: its faction's livery, else a stand-in for a map nation. The stand-in is drawn
     // on HatedStream from the Instant Action militias that neither a pirate gang nor the player wears.
     private string? LiveryOf(string gang)
     {

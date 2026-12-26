@@ -1014,9 +1014,9 @@ an event sortie abandons without it.
 assault, cargo raid, escort, client defence or ground defence aims it at one of those rivals at
 `CareerTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
 roll moves. The sortie flies the rival's planes and livery where the rival has an Instant Action
-group (the British, Russians and Germans); a map nation flies the unlocked airframes in the shipped
-skins until it has a livery (#489). The employer's standing rises and the rival's falls as for any
-target, and a nation target draws `HeatNationTarget`. The pairs are proposals for the user to
+group (the British, Russians and Germans); a map nation flies the unlocked airframes in a livery of
+its own, its `paint` in `career_factions.json`. The employer's standing rises and the rival's falls
+as for any target, and a nation target draws `HeatNationTarget`. The pairs are proposals for the user to
 confirm: the Kingdom of Hawaii and the British, the Nation of Hollywood with Pacifica and with the
 Republic of Texas, Texas and the Colorado Free State, the Empire State with the British and with
 the Confederation of Dixie, and the British, Russians and Germans with each other.
@@ -1059,10 +1059,10 @@ The pirate gangs are rivals from the start. A **security company or a nation** b
 when the gang's standing with it falls to hated: it names a leader and lieutenant aces in its own
 planes and colours, starts at the grudge line so it flies after the gang in its home region (a
 nation's is the region of its first port), and appears on STANDING's RIVALS. A map nation has no
-Instant Action livery, so its aces share one stand-in militia that no pirate gang wears. It
-stops being a rival when its standing climbs back above hated; its aces stay on the roster and fly
-for it again if it is hated again. A nation's law ace for the heat hunt is never one of its rival
-aces.
+Instant Action group, so its aces fly the planes of one stand-in militia that no pirate gang wears,
+in the nation's own livery. It stops being a rival when its standing climbs back above hated; its
+aces stay on the roster and fly for it again if it is hated again. A nation's law ace for the heat
+hunt is never one of its rival aces.
 
 **Strength and alliances.** A rival's strength is its fleet plus `CareerTunes.RivalStrengthPerAce`
 for each living ace; a jailed ace no longer counts. Each of its planes the gang downs takes
@@ -1538,7 +1538,6 @@ phase builds on it.
    issues, each planned when it is picked:
    - portraits and biographies (#485);
    - retirement and its endings (#487);
-   - liveries for the map nations (#489);
    - a 3D planning room (#490);
    - an economy retune, salvage value first, after the plan's jobs are in (#494).
 
@@ -1715,7 +1714,7 @@ says so.
 | 11 | When the collectors come | **After a warning**: the first missed debt instalment is a warning event (pay now with a penalty, or not); a second missed instalment while the first is unpaid sends the collectors, a base defence at the mooring; winning clears the penalty and leaves their wrecks as salvage |
 | 12 | What standing changes | **Board, negotiation points, shelves, mooring and support**, with the user's change: "faction with bad standing offer contracts too so we can back into good standing. but at worse conditions". A disliked faction never offers nothing, only worse terms |
 | 13 | Where the new state shows | **One new Reputation page** from the ledger (heat, fame, standing per faction, the rivals with their grudge and aces); the Articles and morale on the crew page; events in the existing message box with two or three buttons |
-| 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation with no Instant Action livery flies a default one. Heat stays one gang-wide number |
+| 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation, which has no Instant Action livery, flies its own `paint` of `career_factions.json`. Heat stays one gang-wide number |
 | 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
 | 16 | Heat 75 with every port lawful (all eight ports belong to a nation, so closed lawful ports would refuse every trip and the hunted region could never be reached) | **Sky Haven is lawless**: the Colorado port answers to no nation, never charges the law's fee, never closes and never refuses a mooring, so a wanted gang can always run there to lie low; more lawless ports can come as data later |
 | 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`CareerTunes.RivalCount` 4). The user: "all four" |
