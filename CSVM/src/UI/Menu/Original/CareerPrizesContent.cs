@@ -115,7 +115,7 @@ internal static class CareerPrizesContent
             var tag = new[] { Utils.Lines.Format("career.captured_zeppelin", prize.Title), Utils.Lines.Format("career_market.sold_for_or_ransomed", Money(prize.Price), Money(ransom)) };
             lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_sell", name), prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
             lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_ransom", name), ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
-            if (Spoils.CanKeep(prize))
+            if (prize.CanKeep)
             {
                 int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
                 var keepTag = tag.Append(Utils.Lines.Format("career_market.keep_old_hull", Money(sale))).ToArray();
@@ -134,7 +134,7 @@ internal static class CareerPrizesContent
         ArgumentNullException.ThrowIfNull(state);
         var spoils = state.Spoils;
         return (2 * (spoils.FoundPlanes.Count + spoils.Crates.Count(c => c.Value > 0)))
-            + spoils.ZeppelinPrizes.Sum(p => Spoils.CanKeep(p) ? 3 : 2);
+            + spoils.ZeppelinPrizes.Sum(p => p.CanKeep ? 3 : 2);
     }
 
     /// <summary>Each captive's three rows, RANSOM, RECRUIT then RELEASE, with what a press does and its tag; the sale

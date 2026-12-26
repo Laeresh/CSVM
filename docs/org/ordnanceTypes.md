@@ -833,10 +833,9 @@ and sound a row binds and how rows are filled. It does not cover what a detonati
   surface. CSVM: `ProjectilePool.SurfaceUpBasis` on the slot `ImpactOutcome.SurfaceOriented` names,
   handed to `AnimRuntime.PlayEffectAt` and the gamez-model spawn as the template's basis.
 
-### The upper ring in Enhanced Graphics
+### The burst's rings, and the pressure wave in Enhanced Graphics
 
-⚠ **Remake-only, and Enhanced Graphics only. The faithful presentation is the decoded rule above and
-nothing here touches it.** The rocket burst's second ring is not a slot the `IMPACT` row names at
+The rocket burst's second ring is not a slot the `IMPACT` row names at
 all: `he_ground_effect` reaches it through `CALL_ANIMATION call_he_ring1 AT_NODE he_ring, 0, 12, 0`,
 twelve metres over the hit, while its ground ring (`call_he_ring`) is called at the hit itself. The
 ring definitions carry scale and opacity and no rotation of any kind
@@ -846,19 +845,12 @@ ring on the fixed world axis whatever the round's flight path, and `Crimson Skie
 (`he_ringer`) is flat in its node's XZ plane, while the upper ring's (`he_ringer1`, model box
 ±4.24 m in X and Y, ±0.5 m in Z) stands in its XY plane with its disc facing along Z. So the
 original's upper ring is a standing disc facing world Z, and a ring seen edge-on reads as a bright
-line rather than a ring, which is what the enhanced presentation changes and the faithful one keeps.
+line rather than a ring.
 
-Under Enhanced Graphics the remake places that one callee with the ring's own disc normal (node Z,
-`ProjectilePool.UpperRingDiscNormal`) rotated onto the reverse of the round's own flight direction,
-so the ring faces back up the path the rocket came down. Rotating world up instead turns the disc a
-quarter turn off the trail, since up lies in the disc's plane. Nothing
-else moves: the ground ring, the fireball, the trail columns and the `SURFACE_ANIMATION` rule above
-all keep their decoded placement, and the switch is the ordinary `graphics.mode` setting
-(`GraphicsMode.Enhanced`), so the faithful path is bit-identical with or without this rule. CSVM:
-`ProjectilePool.UpperRingOrient` decides and hands the basis through `EffectSink`;
-`AnimRuntime.OrientedCallAnimNames` (from `EffectCatalogue.ImpactUpperRingAnimNames`) is the one
-callee name it may re-base; the `impact-orientation` suite pins both presentations, measuring the
-drawn mesh's disc normal against the reversed flight vector.
+Under Enhanced Graphics one ball of pressure stands in for both rings (`Effects/BlastWave.cs`,
+started at the upper ring's call, twelve metres over the hit), so the blast reads the same from
+every side. The switch is the ordinary `graphics.mode` setting, and the faithful path keeps both
+rings as decoded.
 
 ### The burst light in Enhanced Graphics
 

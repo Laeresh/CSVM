@@ -516,7 +516,7 @@ internal static class GunHitRateSuites
                     // The shooter slides across its own line, so the round's path is not the line it was aimed along.
                     var slide = Vector3.Right * 100f;
                     var burst = Vector3.Inf;
-                    pool.EffectSink = (_, at, _, _, _) => burst = at;
+                    pool.EffectSink = (_, at, _, _) => burst = at;
                     int spent = Lands(JudgedRound.Replayed(200f), slide);
                     pool.EffectSink = null;
                     var path = (Vector3.Forward * (gun!.Velocity ?? ProjectilePool.DefaultVelocity)) + slide;

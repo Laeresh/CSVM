@@ -1239,7 +1239,9 @@ writes `models/<class>.glb.bin` in the cargo hull's frame and node contract: `en
 section per gas bag, cut evenly), the pods `leng<n>`/`reng<n>` with `_prop`, `_wreck` and the empty `_hub` (one
 per engine, half a side), `fins` (the class's one fin form), `near0` (the gondolas), `mid` and `far`,
 `collision<n>`, `col_<pod>` and `col_fins<n>`, `debris<n>`, and the logo squares `logo_r`, `logo_l`,
-`logo_fin_r` and `logo_fin_l`. Each gun turret is `turret<n>` (its cupola) and `gun<n>` (one or two barrels) with
+`logo_fin_r` and `logo_fin_l`. The pods, their hulls and boxes in `mid`, the turrets and the outriggers' gangways are not in that file:
+`models/<class>_mounts.json.bin` places them off the part kit `zeppelin_parts`, which `-Kit` bakes and `-MountsOnly` places anew on
+a baked hull ([formats/zeppelin-classes.md](formats/zeppelin-classes.md), "The part kit"). Each gun turret is `turret<n>` (its cupola) and `gun<n>` (one or two barrels) with
 `turret<n>_wreck`, `col_turret<n>` and the empties `turret<n>_at`, `gun<n>_at` and `firepoint<n>`; a flak turret is
 the same under `flak_` with a rack of six rockets for its guns. Each hook of `shape.hooks` is `crane_<kind>` with
 `crane_<kind>_arm`, `col_crane_<kind>_arm` and the empty `hookpoint_<kind>`, and each bay door of `shape.bay_doors`

@@ -60,9 +60,11 @@ public sealed class CockpitReseat
 
     /// <summary>Seats the copies on one built model whose <paramref name="interior"/> is still its
     /// child, before any pass re-parents it. Null when nothing on this airframe moves. Call after
-    /// <see cref="PlaneBuilder.Build"/>, whose flare walk the copies must not join.</summary>
+    /// <see cref="PlaneBuilder.Build"/>, whose flare walk the copies must not join.
+    /// <paramref name="holdsAirframe"/> (<see cref="PlaneBuilder.InteriorHoldsAirframe"/>) puts every
+    /// light's copy at the light's own place and leaves the props as built.</summary>
     public static CockpitReseat? Bind(Node3D? planeModel, Node3D? interior, string planeName,
-        Dictionary<string, (List<Vector3> Interior, List<Vector3> Outside)>? peaksByPlane = null)
+        Dictionary<string, (List<Vector3> Interior, List<Vector3> Outside)>? peaksByPlane = null, bool holdsAirframe = false)
     {
         if (planeModel == null || interior == null
             || FindGroup(planeModel, "dontmove", Transform3D.Identity) is not var (dontmove, above))
@@ -72,13 +74,14 @@ public sealed class CockpitReseat
 
         var pairs = new List<(Node3D, Node3D, Basis)>();
         var hidden = new List<Node3D>();
-        if (peaksByPlane == null || !peaksByPlane.TryGetValue(planeName, out var peaks))
+        (List<Vector3> Interior, List<Vector3> Outside) peaks = (new(), new());
+        if (!holdsAirframe && peaksByPlane?.TryGetValue(planeName, out peaks) != true)
         {
             peaks = (FinPeaks(interior), FinPeaks(planeModel));
             peaksByPlane?.Add(planeName, peaks);
         }
         var (interiorPeaks, outsidePeaks) = peaks;
-        var props = PropSeats.GetValueOrDefault(planeName);
+        var props = holdsAirframe ? null : PropSeats.GetValueOrDefault(planeName);
         foreach (var (node, parent) in Parts(dontmove, above))
         {
             string name = node.Name.ToString();
@@ -86,7 +89,8 @@ public sealed class CockpitReseat
             if (WingLights.IsFlare(name))
             {
                 // A light on its outside fin's peak moves to the same side's interior fin peak.
-                var seat = outsidePeaks.Any(p => p.DistanceTo(at.Origin) < OnFinPeak)
+                var seat = holdsAirframe ? interior.Transform.AffineInverse() * at.Origin
+                    : outsidePeaks.Any(p => p.DistanceTo(at.Origin) < OnFinPeak)
                     ? interiorPeaks.Where(p => Mathf.Sign(p.X) == Mathf.Sign(at.Origin.X))
                         .Select(p => (Vector3?)p).FirstOrDefault()
                     : null;

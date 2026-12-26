@@ -250,7 +250,7 @@ internal static class CraterSuites
             var plays = new List<string>();
             var live = new ProjectilePool(textures, null, null)
             {
-                EffectSink = (name, at, orient, ringOrient, ttl) => plays.Add(name),
+                EffectSink = (name, at, orient, ttl) => plays.Add(name),
                 ScorchSink = (at, normal, effectName, carved) =>
                     ProjectileStage.RegisterScorch(field, at, normal, effectName, carved),
             };
@@ -394,7 +394,7 @@ internal static class CraterSuites
                 asked++;
                 return field.TryCarve(at, struck);
             },
-            EffectSink = (name, at, orient, ring, ttl) => plays.Add((name, at)),
+            EffectSink = (name, at, orient, ttl) => plays.Add((name, at)),
             ScorchSink = (at, normal, effectName, carved) => scorches.Add((effectName, carved)),
         };
         bool armed = CraterGate.Enabled;
@@ -465,7 +465,7 @@ internal static class CraterSuites
                 asked++;
                 return !declineAll && liveField.TryCarve(at, struck);
             },
-            EffectSink = (name, at, orient, ring, ttl) => plays.Add((name, at)),
+            EffectSink = (name, at, orient, ttl) => plays.Add((name, at)),
         };
         StaticBody3D? plate = null;
         try

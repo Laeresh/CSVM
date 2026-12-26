@@ -167,6 +167,9 @@ public sealed class PlaneBuilder
 
     public int MeshInstanceCount => _scene.MeshInstanceCount + (_interiorScene?.MeshInstanceCount ?? 0);
 
+    /// <summary>The airframe's meshes a model pack or a mod's file drew, the interior's not counted.</summary>
+    public int ReplacedMeshCount => _scene.ReplacedMeshCount;
+
     /// <summary>The interior's polygons the build left out: the head plate's under the stereo path
     /// (<see cref="CockpitPlate"/>), none on every other build.</summary>
     public int InteriorOmittedPolygons => _interiorScene?.OmittedPolygonCount ?? 0;
@@ -213,6 +216,11 @@ public sealed class PlaneBuilder
     /// hidden and mounted at <see cref="CockpitCameraOffset"/>; null unless the builder was asked
     /// for one. <c>Flight.Hud.CockpitVisibility</c> is what shows it, per view mode.</summary>
     public Node3D? CockpitInterior { get; private set; }
+
+    /// <summary>Whether the model pack's interior carries the airframe's own control surfaces
+    /// (<see cref="SceneBuilder.AddPackSurfaces"/>). Its wings are then the real ones at their true
+    /// place, so lights and stores keep their true poses beside them.</summary>
+    public bool InteriorHoldsAirframe { get; private set; }
 
     /// <summary>The <c>cockpit</c> section of the rig <see cref="Build"/> applied, or null: no rig,
     /// no section, or a rig that failed its checks and was flown without.</summary>
@@ -648,6 +656,12 @@ public sealed class PlaneBuilder
                 is not { } n3d)
             {
                 return;
+            }
+            // A body cockpit shows the airframe's own surfaces, and a copied interior is another aircraft's.
+            InteriorHoldsAirframe = !body && !copied && _interiorScene.AddPackSurfaces(n3d, node, root) > 0;
+            if (!body)
+            {
+                _interiorScene.AddPackControls(n3d, node);
             }
             if (_interiorScene.ReplacedMeshCount > replacedBefore)
             {

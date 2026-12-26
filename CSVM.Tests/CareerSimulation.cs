@@ -345,7 +345,7 @@ public static class CareerSimulation
         state.Spoils.EndSalvage();
 
         if (plan.KeepZeppelins && state.Spoils.ZeppelinPrizes.Count > 0 && state.Notoriety.Heat < plan.KeepUnderHeat
-            && Spoils.CanKeep(state.Spoils.ZeppelinPrizes[0])
+            && state.Spoils.ZeppelinPrizes[0].CanKeep
             && state.Zeppelin.ClassPrice(state.Spoils.ZeppelinPrizes[0].Node) > state.Zeppelin.ClassPrice(state.Zeppelin.Class))
         {
             state.Spoils.KeepZeppelinPrize(0);

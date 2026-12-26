@@ -171,12 +171,9 @@ public sealed class Spoils
         return true;
     }
 
-    /// <summary>Whether the gang may keep <paramref name="prize"/>: a class with a hangar deck, never an original mission hull.</summary>
-    public static bool CanKeep(ZeppelinPrize prize) => Zeppelin.ClassesForSale.Contains(prize.Node);
-
     /// <summary>Why <see cref="KeepZeppelinPrize"/> refuses captured zeppelin <paramref name="index"/>, or null when it keeps it.</summary>
     public string? KeepRefusal(int index) =>
-        index < 0 || index >= _zeppelinPrizes.Count || !CanKeep(_zeppelinPrizes[index]) ? Lines.Text("career_zeppelin.cannot_keep")
+        index < 0 || index >= _zeppelinPrizes.Count || !_zeppelinPrizes[index].CanKeep ? Lines.Text("career_zeppelin.cannot_keep")
         : _career.Zeppelin.InYard ? Lines.Text("career_zeppelin.keep_in_yard")
         : null;
 

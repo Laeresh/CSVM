@@ -923,8 +923,8 @@ public sealed partial class GeneratedModels : Node
         return parts;
     }
 
-    // Places the part kit's parts on a model's mounts (<model>_mounts.json.bin). Each piece joins the node of its name,
-    // so a nacelle's shell joins the hull's struts. A model with no mounts file is as baked.
+    // Places the part kit's parts on a model's mounts (<model>_mounts.json.bin), each at every place its mount lists. A piece
+    // joins the node of its name, so a nacelle and its struts draw as one. A model with no mounts file is as baked.
     private static void Mount(string model, Dictionary<string, List<Part>> parts, Dictionary<string, Vector3> marks)
     {
         string path = $"{Folder}/{model}_mounts.json.bin";
@@ -936,15 +936,12 @@ public sealed partial class GeneratedModels : Node
             return;
         }
 
-        static Vector3 Of(System.Text.Json.JsonElement e) => new(e[0].GetSingle(), e[1].GetSingle(), e[2].GetSingle());
         var clears = Clears[model] = new Dictionary<string, float>(StringComparer.Ordinal);
         using var file = System.Text.Json.JsonDocument.Parse(FileAccess.GetFileAsString(path));
         foreach (var mount in file.RootElement.EnumerateArray())
         {
             string part = mount.GetProperty("part").GetString()!;
-            var at = Of(mount.GetProperty("at"));
-            var rows = mount.GetProperty("basis").EnumerateArray().Select(Of).ToArray();
-            var basis = new Basis(new Vector3(rows[0].X, rows[1].X, rows[2].X), new Vector3(rows[0].Y, rows[1].Y, rows[2].Y), new Vector3(rows[0].Z, rows[1].Z, rows[2].Z));
+            var places = mount.GetProperty("places").EnumerateArray().Select(Place).ToArray();
             if (mount.GetProperty("clear").ValueKind == System.Text.Json.JsonValueKind.Number)
                 clears[mount.GetProperty("node").GetString()!] = mount.GetProperty("clear").GetSingle();
             foreach (var name in mount.GetProperty("names").EnumerateObject())
@@ -954,14 +951,26 @@ public sealed partial class GeneratedModels : Node
                 {
                     if (!parts.TryGetValue(node, out var list))
                         parts[node] = list = new List<Part>();
-                    list.AddRange(surfaces.Select(s => s with { Points = s.Points.Select(v => at + (basis * v)).ToArray(), Normals = s.Normals.Select(n => basis * n).ToArray() }));
+                    foreach (var place in places)
+                    {
+                        // A strut is stretched to its length, so its normals take the inverse transpose.
+                        var turn = place.Basis.Inverse().Transposed();
+                        list.AddRange(surfaces.Select(s => s with { Points = s.Points.Select(v => place * v).ToArray(), Normals = s.Normals.Select(n => (turn * n).Normalized()).ToArray() }));
+                    }
                 }
                 else if (Marks[PartsKit].TryGetValue(piece, out var mark))
                 {
-                    marks[node] = at + (basis * mark);
+                    marks[node] = places[0] * mark;
                 }
             }
         }
+    }
+
+    // A mount's place: its foot, then its frame's three rows.
+    private static Transform3D Place(System.Text.Json.JsonElement place)
+    {
+        float[] v = place.EnumerateArray().Select(e => e.GetSingle()).ToArray();
+        return new(new Basis(new Vector3(v[3], v[6], v[9]), new Vector3(v[4], v[7], v[10]), new Vector3(v[5], v[8], v[11])), new Vector3(v[0], v[1], v[2]));
     }
 
     // Godot's own glTF import builds the animations, generating the file's scene once and freeing it. Each track is put

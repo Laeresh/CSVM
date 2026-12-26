@@ -311,7 +311,7 @@ and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a ster
 The remake-only fix for the Cockpit view's floating wingtip lights and prop discs, in both
 presentations. `Bind` copies lights (onto interior fin peaks, `FinPeaks`) and hand-fitted prop
 stations (`PropSeats`) onto the interior while it is still a child of the plane model, so the
-copies follow it into the cockpit pass, and lists open-air lights (`OpenAirFlares`) to hide. `Sync`
+copies follow it into the cockpit pass, and lists open-air lights (`OpenAirFlares`) to hide. With `holdsAirframe` (`PlaneBuilder.InteriorHoldsAirframe`) each light's copy takes the light's own place and no prop moves. `Sync`
 mirrors each original's visibility and spin onto its copy; `FirstPersonDressing` calls it while the
 interior is drawn, and `CockpitVisibility` takes `Hidden` out of the pilot's own pane. Copies come
 from `Utils.SceneCopy`, unindexed, on `ShaderTwins.Copy` materials. A body cockpit binds none, since
@@ -1545,6 +1545,15 @@ mount flip and poses a canard from `ControlSurfaceMix.CanardAngle` for the side 
 A cockpit-interior surface turns about its mesh's leading edge (`LeadingEdge`), remake-only: its
 origin sits up to 0.67 m off the hinge. `--fly` only, frozen while paused or crashed, reset on
 respawn. `FlightController` passes `IsHumanPiloted` as the guard: AI surfaces stay frozen.
+
+## src/Flight/Airframe/CockpitControlAnimator.cs
+Moves the cockpit controls a model pack adds (`SceneBuilder.AddPackControls`), remake-only: no original
+interior has any. `Build` collects the nodes by name under `PlaneBuilder.CockpitInterior`, null for none, and
+poses each absolutely about its own origin, as `ControlSurfaceAnimator` does. Stick and pedals settle at
+`ControlSurfaceMix.SmoothPerSec`, so they move with the surfaces; nitro handle and trigger are quicker; the
+throttle shows the live lever. `FlightController` advances it beside the surfaces, frozen while paused or
+crashed, and resets it on respawn. Names and axes: [../formats/model-packs.md](../formats/model-packs.md),
+"Added cockpit controls".
 
 ## src/Flight/Airframe/WingLightBlinker.cs
 Flashes the wingtip flares for `FlashDuration` (about one frame of the original's own footage) each

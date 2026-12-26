@@ -327,6 +327,7 @@ public partial class FlightController : Node3D
     private CanopyHoleCue? _canopyHoles;         // the canopy-glass cue's decoded cadence
     private System.Random? _canopyRng;           // built on the first round that lands, not at Setup
     private FlightInput _lastInput;              // this physics frame's stick input (drives the surfaces)
+    private bool _triggerHeld;                   // the gun trigger as the last step read it (drives the cockpit's)
     // s until auto-rematch on a finished race (scripted hold runs only). Not the lifecycle's
     // respawn timer: this one belongs to a results board, which no aircraft state reaches.
     private float _autoRerunIn = AircraftLifecycle.AutoRespawnDelay;
@@ -1172,6 +1173,7 @@ public partial class FlightController : Node3D
         _model.ClearChoke(); // nor with the last airframe's engine still choked
         Presentation.WingLights?.Reset(); // flares off; the cycle restarts from this spawn
         Presentation.Surfaces?.Reset();   // control surfaces back to neutral
+        Presentation.CockpitControls?.Reset();
         Damage?.Reset();     // every part back to full HP
         _canopyHoles?.Reset(); // pristine glass, which is what reset_bulletholes does at spawn
         _warningShots?.Reset(); // and a fresh airframe's shield, which the constructor arms
@@ -2129,6 +2131,7 @@ public partial class FlightController : Node3D
             // trigger; without one the raw controls (--fire's AutoFire included) decide.
             fireInputs.FireHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Gunner is { } g ? g.WantsFire : FirePressed());
+            _triggerHeld = fireInputs.FireHeld;
             fireInputs.RocketHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Rocketeer is { } r ? r.WantsFire : RocketFirePressed());
             // The assist's forget + catch-up pass (docs/org/aim-assist.md "Per frame"), ticked on
@@ -2484,6 +2487,7 @@ public partial class FlightController : Node3D
             Presentation.WingLights?.Advance(simDt);
             Presentation.Surfaces?.Advance(simDt, _lastInput, IsHumanPiloted,
                 _model.ReverseAuthorityAt(_model.Speed));
+            Presentation.CockpitControls?.Advance(simDt, _lastInput, _model.Throttle, _triggerHeld);
             // damage-stage trails need no per-frame feed: the rig runtime's emitters follow
             // their pdpN/prop1 host nodes themselves
         }

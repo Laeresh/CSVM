@@ -47,9 +47,10 @@ public class CareerFactionsTests
             Assert.DoesNotContain(JobType.Defence, f.Jobs);
         });
 
-        // A map nation is a polygon's name, flies the shipped skins and owns a port.
+        // A map nation is a polygon's name, wears a paint of its own and owns a port.
         var mapNations = Table.All.Where(f => f.Kind == FactionKind.Nation && f.Livery == null).ToList();
         Assert.All(mapNations, f => Assert.Contains(f.Id, polygons));
+        Assert.All(mapNations, f => Assert.NotNull(f.Paint));
         // A port's nation is the polygon it stands in, and a map nation of the table.
         Assert.All(CareerPorts.All, p => Assert.Contains(p.Nation, polygons));
         Assert.All(CareerPorts.All, p => Assert.Equal(FactionKind.Nation, Table.Of(p.Nation)?.Kind));
@@ -162,7 +163,7 @@ public class CareerFactionsTests
     }
 
     [Fact]
-    public void TheSortie_CarriesTheTargetsLivery_AndAMapNationFliesTheShippedSkins()
+    public void TheSortie_CarriesTheTargetsLivery_AndNoneForAMapNation()
     {
         var contract = ContractBoard.FirstOffer(Seed);
         Assert.Equal(Table.Of(contract.TargetFaction)!.Livery, CareerSorties.SortieOf(contract, 0).Livery);

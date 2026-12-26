@@ -16,7 +16,7 @@
   },
   "shape": {
     "canvas": "patched",
-    "engine": "tandem",
+    "engine": "shaft",
     "beam": 55,
     "height": 55,
     "bow": 0.22,
@@ -80,6 +80,7 @@
     }
   },
   "overrides": {
-    "gas_bags": 2
+    "gas_bags": 2,
+    "engine_hp": 160
   }
 }

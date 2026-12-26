@@ -61,7 +61,7 @@ public sealed class RecordingEmitterRenderer : IEmitterRenderer
 
     public void SetBandMidpoint(float? localY) => BandMidpoint = localY;
 
-    public void Write(int index, Vector3 position, float size, float frame, float alpha, Color color)
+    public void Write(int index, Vector3 position, float size, float frame, float alpha, Color color, float lifeFrac)
     {
         _pending.Add(new Particle(index, position, size, frame, alpha, color));
         if (index > MaxIndex)
