@@ -2,9 +2,9 @@ using Godot;
 
 namespace CSVM.Effects;
 
-/// <summary>The pressure wave of a high-explosive rocket under the enhanced presentation, where the original spreads two
-/// flat rings. It is a ball that rushes out and thins. Its skin bends the picture behind it, carries mist and raises dust
-/// where it runs over something. One of <see cref="AirBlasts"/>' pool, which starts and steps it.
+/// <summary>The pressure wave of a high-explosive rocket or a torpedo under the enhanced presentation, where the original
+/// spreads flat rings. It is a ball that rushes out and thins. Its skin bends the picture behind it, carries mist and
+/// raises dust, or spray from the water, where it runs over something. One of <see cref="AirBlasts"/>' pool, which starts and steps it.
 /// The shader works the ball out for each pixel, so it has no edges, and an eye inside it sees it too.</summary>
 internal sealed partial class BlastWave : MeshInstance3D
 {
@@ -17,6 +17,7 @@ internal sealed partial class BlastWave : MeshInstance3D
         uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
         uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
         instance uniform float strength = 0.0;
+        instance uniform float on_water = 0.0;
         varying vec3 at;
 
         float hash31(vec3 p) {
@@ -92,7 +93,7 @@ internal sealed partial class BlastWave : MeshInstance3D
             float haze = csky_fog_amount(centre, CAMERA_POSITION_WORLD);
             vec3 fog = csky_fog_color_at(CAMERA_POSITION_WORLD);
             vec3 white = mix((light_at(near) * mist.x + light_at(far) * mist.y) / max(mist.x + mist.y, 1e-4), fog, haze);
-            vec3 earth = mix(mix(behind, vec3(0.92, 0.84, 0.7) * light_at(vec3(0.0, 1.0, 0.0)), 0.7), fog, haze);
+            vec3 earth = mix(mix(behind, mix(vec3(0.92, 0.84, 0.7), vec3(1.0), on_water) * light_at(vec3(0.0, 1.0, 0.0)), 0.7), fog, haze);
             // From the back to the front: the bent picture, the dust, the mist.
             vec3 lit = mix(behind * bent, earth, dust);
             float cover = 1.0 - (1.0 - bent) * (1.0 - dust);
@@ -101,13 +102,10 @@ internal sealed partial class BlastWave : MeshInstance3D
         }
         """;
 
-    // TUNE. The ball's last radius, about what the data's upper ring reaches before it is gone, and the seconds it takes there.
-    private const float Reach = 46f, Seconds = 1f;
-
-    private static readonly StringName Strength = "strength";
+    private static readonly StringName Strength = "strength", OnWater = "on_water";
     private static Shader? _shader;
 
-    private float _age = Seconds;
+    private float _reach, _seconds, _age;
 
     /// <summary>A wave at rest.</summary>
     public BlastWave()
@@ -122,23 +120,25 @@ internal sealed partial class BlastWave : MeshInstance3D
         Visible = false;
     }
 
-    /// <summary>Starts it round <paramref name="at"/>.</summary>
-    public void Start(Vector3 at)
+    /// <summary>Starts it round <paramref name="at"/>, to grow to a radius of <paramref name="reach"/> in
+    /// <paramref name="seconds"/>.</summary>
+    public void Start(Vector3 at, float reach, float seconds, bool onWater)
     {
         GlobalPosition = at;
-        _age = 0f;
+        SetInstanceShaderParameter(OnWater, onWater ? 1f : 0f);
+        (_reach, _seconds, _age) = (reach, seconds, 0f);
         Step(0f);
     }
 
     /// <summary>Spreads it, fast at first and slower as it thins.</summary>
     public void Step(float dt)
     {
-        if (_age >= Seconds)
+        if (_age >= _seconds)
             return;
         _age += dt;
-        float t = Mathf.Min(_age / Seconds, 1f);
+        float t = Mathf.Min(_age / _seconds, 1f);
         Visible = t < 1f;
-        Scale = Vector3.One * (2.2f * Reach * Mathf.Max(0.05f, Mathf.Pow(t, 0.55f)));
+        Scale = Vector3.One * (2.2f * _reach * Mathf.Max(0.05f, Mathf.Pow(t, 0.55f)));
         SetInstanceShaderParameter(Strength, Mathf.Pow(1f - t, 1.4f));
     }
 }

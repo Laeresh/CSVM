@@ -63,6 +63,9 @@ public static class EffectCatalogue
     // vehicle named `player`. Same NAME as the crash root, so it needs no anchor of its own.
     public const string PlayerDestroyAnim = "player";
 
+    /// <summary>What a torpedo plays where it goes into the water.</summary>
+    public const string TorpedoWater = "torpedo_water_effect";
+
     /// <summary>What a vehicle def naming no <c>spin_props_anim</c> spins its propellers with.</summary>
     public const string DefaultSpinPropsAnim = "spinprops";
 
@@ -279,10 +282,10 @@ public static class EffectCatalogue
     // only where a bound def really names it and the gamez pair carries it as a root.
     public static readonly string[] CrashActivatedRoots = { "cpilot" };
 
-    /// <summary>Whether <paramref name="animName"/> is a weapon's blast that calls the fireball or the ball of smoke the
-    /// buildings call too.</summary>
+    /// <summary>Whether <paramref name="animName"/> is a weapon's blast that calls something the enhanced presentation draws
+    /// itself: a fireball, a ball of smoke, a splash or a ring.</summary>
     public static bool IsWeaponBlast(string? animName) =>
-        animName is "he_ground_effect" or "flak_effect" or "scatter_effect" or "call_scatter_trails" or "torpedo_water_effect";
+        animName is "he_ground_effect" or "flak_effect" or "scatter_effect" or "call_scatter_trails" or "torpedo_ground_effect" or TorpedoWater;
 
     /// <summary>Whether a played impact effect throws a fireball that lights the world around it
     /// and heats the air over it (<see cref="BurstLightAnimNames"/>): the burst light and the heat

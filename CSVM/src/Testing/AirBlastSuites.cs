@@ -24,7 +24,7 @@ internal static class AirBlastSuites
 
     // ⚠ The damaged plane is the case that fails quietly: it burns from a puffer named as the wreck's.
     [Suite("air-blasts",
-        "under Enhanced every airframe's death in the air draws our fireballs and smoke in place of the data's, a damaged plane still flying keeps the data's own fire, a respawn ends ours, and a live switch to Original gives the rest of a death back to the data, which under Original draws all of it. The own plane burns ours, then blows up once where its data breaks it up, a rocket's fireball is ours where a building's is not, and so is the splash of a plane, which keeps its sound, and of a torpedo (#495)")]
+        "under Enhanced every airframe's death in the air draws our fireballs and smoke in place of the data's, a damaged plane still flying keeps the data's own fire, a respawn ends ours, and a live switch to Original gives the rest of a death back to the data, which under Original draws all of it. The own plane burns ours, then blows up once where its data breaks it up, a rocket's fireball is ours where a building's is not, and so is the splash of a plane, which keeps its sound, and of a torpedo. One pressure wave stands in for the rings of a high-explosive rocket and of a torpedo (#495)")]
     internal static void AirBlastsReplaceTheData(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -214,6 +214,8 @@ internal static class AirBlastSuites
         ctx.Check(!takes(Def("large_30sec_fire"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"a building's stays the data's");
         int waves = blasts.WaveCount;
         ctx.Check(takes(Def("he_ground_effect"), "call_he_ring", Vector3.Zero) && takes(Def("he_ground_effect"), "call_he_ring1", Vector3.Zero) && blasts.WaveCount == waves + 1, $"one pressure wave stands in for the blast's two rings");
+        ctx.Check(takes(Def("torpedo_ground_effect"), "call_car_ring", Vector3.Zero) && blasts.WaveCount == waves + 2, $"one for the ring of a torpedo on the ground");
+        ctx.Check(takes(Def(EffectCatalogue.TorpedoWater), "call_car_ring", Vector3.Zero) && blasts.WaveCount == waves + 3, $"and one for its ring on the water");
         for (float t = 0f; t < 6f; t += Dt)
             blasts._Process(Dt);
     }

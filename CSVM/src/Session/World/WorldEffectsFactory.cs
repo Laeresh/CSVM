@@ -321,7 +321,7 @@ public sealed class WorldEffectsFactory
         if (projectiles != null && projectiles.EffectSink == null)
         {
             // A weapon's own fireball, and those its blast's definition calls, are ours where air blasts stand.
-            effects.TakesCall = (caller, name, at) => EffectCatalogue.IsWeaponBlast(caller.AnimName) && _airBlasts?.Weapon(name, at) == true;
+            effects.TakesCall = (caller, name, at) => EffectCatalogue.IsWeaponBlast(caller.AnimName) && _airBlasts?.Weapon(name, at, onWater: caller.AnimName == EffectCatalogue.TorpedoWater) == true;
             projectiles.EffectSink = (name, pt, orient, ttl) =>
             {
                 if (_airBlasts?.Weapon(name, pt) == true)
