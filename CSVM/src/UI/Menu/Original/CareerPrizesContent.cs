@@ -119,7 +119,7 @@ internal static class CareerPrizesContent
             {
                 int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
                 var keepTag = tag.Append(Utils.Lines.Format("career_market.keep_old_hull", Money(sale))).ToArray();
-                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", name, CareerZeppelinContent.Title(kept)), sale), state.Spoils.KeepRefusal(index),
+                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", CareerZeppelinContent.Title(kept)), sale), state.Spoils.KeepRefusal(index),
                     () => career.KeepZeppelinPrize(index), keepTag));
             }
         }
