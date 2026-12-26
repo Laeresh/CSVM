@@ -157,9 +157,10 @@ internal static class InstantActionNetSeatSuites
     }
 
     [Suite("instant-action-wave-target-limit",
-        "a wave of six from the actor build over C1/IA1's own data, flown for 20 s against one player and two wingmen, settles at three "
-        + "on the player and never more, every other member on a wingman; each of the three shot down has its place taken on the "
-        + "next step while a member is left to take it; with both wingmen down as well, a member without a target flies the chapter's net")]
+        "a wave of six from the actor build over C1/IA1's own data, flown for 20 s against one player and two wingmen, puts three "
+        + "on the player and never more, every other member on a wingman; a member whose hold on the player runs out leaves it for a "
+        + "wingman, and its place is taken when another's hold runs out, not before, as is the place of one shot down; with both "
+        + "wingmen down, three are on the player and a member without a target flies the chapter's net")]
     internal static void InstantActionWaveTargetLimit(TestContext ctx)
     {
         const float Dt = 1f / 60f;
@@ -217,24 +218,39 @@ internal static class InstantActionNetSeatSuites
             ctx.Check(Flying().All(e => e.Pilot!.Gunner!.Target is FlightController { InPlay: true, Team: AimAssist.PlayerTeam }),
                 $"the others hold a wingman: {Held()}");
 
-            for (int left = 5; left >= 3; left--)
+            // The suite's clock stands still, so a hold runs out only where this ends it.
+            FlightController Holder() => Flying().First(e => ReferenceEquals(e.Pilot!.Gunner!.Target, player));
+            void EndHolds(IEnumerable<FlightController> of)
             {
-                Flying().First(e => ReferenceEquals(e.Pilot!.Gunner!.Target, player)).DebugForceCrash(player.PlayerIndex);
-                Step(1);
-                ctx.Check(Flying().Count == left && OnPlayer() == 3, $"a holder down, another of the {left} left takes its place: {Held()}");
-                if (left == 5)
+                foreach (var e in of.ToList())
                 {
-                    foreach (var wingman in squad.Wingmen)
-                    {
-                        wingman.DebugForceCrash(null);
-                    }
-
-                    Step(60);
-                    var idle = Flying().Where(e => e.Pilot!.Gunner!.Target == null).ToList();
-                    ctx.Check(idle.Count == 2 && idle.All(e => e.Pilot!.SteeringPatrol) && OnPlayer() == 3,
-                        $"with the wingmen down the {idle.Count} without a place fly the net: {Held()}");
+                    e.Pilot!.Gunner!.TargetHoldUntil = 0.0;
                 }
             }
+
+            var leaver = Holder();
+            EndHolds(new[] { leaver });
+            Step(1);
+            ctx.Check(OnPlayer() == 2 && leaver.Pilot!.Gunner!.Target is FlightController { IsHumanPiloted: false, Team: AimAssist.PlayerTeam },
+                $"a member whose hold on the player ran out is on a wingman: {Held()}");
+            Step(60);
+            ctx.Check(OnPlayer() == 2, $"and no other leaves its own target for the free place mid-hold: {Held()}");
+            EndHolds(Flying().Where(e => e != leaver && !ReferenceEquals(e.Pilot!.Gunner!.Target, player)));
+            Step(1);
+            ctx.Check(OnPlayer() == 3, $"the place is taken as another's hold runs out: {Held()}");
+
+            Holder().DebugForceCrash(player.PlayerIndex);
+            Step(1);
+            ctx.Check(Flying().Count == 5 && OnPlayer() == 2, $"a holder shot down leaves its place free: {Held()}");
+            foreach (var wingman in squad.Wingmen)
+            {
+                wingman.DebugForceCrash(null);
+            }
+
+            Step(60);
+            var idle = Flying().Where(e => e.Pilot!.Gunner!.Target == null).ToList();
+            ctx.Check(idle.Count == 2 && idle.All(e => e.Pilot!.SteeringPatrol) && OnPlayer() == 3 && worst == 3,
+                $"with the wingmen down three are on the player and the {idle.Count} without a place fly the net: {Held()}");
         }
         finally
         {

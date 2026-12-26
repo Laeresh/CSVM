@@ -197,6 +197,17 @@ public sealed class AiGunner
         TargetHoldUntil = now + TargetHoldSeconds;
     }
 
+    /// <summary>Turns onto the human whose round started an evade, held like a picked target
+    /// (<c>0x004b9f92</c>). The next step's re-score then judges it as any other, so a human three
+    /// pilots already hold sheds one of the four.</summary>
+    public void TurnOn(FlightController human, double now) => TakeTarget(human, new RankedTargetCandidate
+    {
+        IsPlayer = true,
+        IsAircraft = true,
+        ClassBias = human.Stats?.AiTargetBias ?? 0f,
+        ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(AiTargetRanking.PlayerRole, RatingBiases),
+    }, now);
+
     /// <summary>Orders <paramref name="target"/> with no rank snapshot, as a bot's objective does.
     /// The acquisition's hold then keeps it while it lives, however many others hold it, unless it is
     /// also the assigned target. A rule that picks for itself asks <see cref="GunnerAcquisition.IsFull"/> first.</summary>

@@ -352,6 +352,10 @@ clear. It then reads the flag at `0x004b9efa`:
 0x004b9ff8   FUN_004201a0(-1)                    THE MANEUVER PICKER
 ```
 
+`DAT_00a1d7c8` is the launcher node of the round being resolved, which `FUN_005ad440` returns. So the
+re-target runs only for a round the **player** fired: a wingman's or a turret's round starts the same
+evade and leaves the victim on the target it had.
+
 `FUN_004201a0` is the maneuver library's selector, and its last act is
 `MOV dword ptr [EDI + 0x358], 1` at **`0x004208f7`**, with the program index `+0x9b0` reset to `-1`
 and the step deadline `+0x89c` set to the clock. Mode 1 is the maneuver executor `FUN_004209b0`.
@@ -426,7 +430,7 @@ Every read of `+0xBA` in the image, with what it decides. The set is closed.
 | Address | Function | What it decides |
 |---|---|---|
 | `0x0041da1b` | `FUN_0041d9f0`, entry | In mode 0, with `clock >= +0x8a0`, runs the **dare-devil danger-zone search** `FUN_004210e0(0,0)`: a `dare_devil_chance` roll (`+0x954`) over the level's danger zones, which on success writes mode 2 and **nulls the target**, and on failure sets `+0x8a0 = clock + 5.0` and retries in 5 s |
-| `0x0041db7c` | `FUN_0041d9f0`, mode 0 | With `clock >= +0x89c` (the maneuver step deadline), re-enters `FUN_004201a0(-1)`. **A maneuver that runs out while the flag still stands chains straight into the next one** |
+| `0x0041db7c` | `FUN_0041d9f0`, mode 0 | With `clock >= +0x89c`, re-enters `FUN_004201a0(-1)`. The executor leaves that stamp 3.5 s ahead when a program ends, so **an evading aircraft flies its engagement for 3.5 s between two maneuvers** ([The maneuver executor](#the-maneuver-executor)) |
 | `0x0041dc02` | `FUN_0041d9f0`, mode 0 | Suppresses the bearing callouts `FUN_004afd00(0x19/0x1a)` and the clock-position call `FUN_004b86a0` |
 | `0x0041dd91` | `FUN_0041d9f0`, mode 0 | Suppresses the **lay-off branch**: the flag is one of the five conditions that force the normal-engagement arm, so an evading aircraft cannot break off and cannot claim `DAT_0064ee4d` |
 | `0x0041de58` | `FUN_0041d9f0`, mode 0 | Guards the clear test below |
@@ -448,7 +452,8 @@ stamp as the evade's duration is the mistake to avoid.
 
 ### The clear
 
-At `0x0041de58`-`0x0041deaf`, in mode 0, once per frame:
+At `0x0041de58`-`0x0041deaf`, in mode 0, once per frame, and only while this aircraft's target **is the
+player** (`0x0041de56` skips the block for any other target):
 
 ```
 dot = unit(targetPos - selfPos) . [DAT_0071c298 + 0x198 … + 0x1a0]     the player's BACKWARD row
@@ -457,15 +462,22 @@ if dot < 0.85:  FUN_004afd00(0x1b, 0);  +0xba = 0
 
 Because that row is backward (see step 4 above), the expression is the cosine between the **player's
 nose** and the line from the player to this aircraft, so the flag holds while the player keeps its
-nose within about 31.8° of the evader and drops the moment it does not. Note the two sides are not
-symmetric: the separation is measured to this aircraft's **own target**, while the axis is always
-the player's, which is only the clean reading because the damage handler has just pointed the target
-at the player. `FUN_004afd00(0x1b)` is the TA-SucShk callout, and it fires here and nowhere else.
+nose within about 31.8° of the evader and drops the moment it does not. With any other target there
+is no alignment test, and the flag stands until that target dies (the `0x004a5da0` thunk above). The
+driver runs the picker of `0x0041db7c` before this test in the same frame, so an aircraft whose
+3.5 s are over starts one more maneuver even with the player's nose already off it.
+`FUN_004afd00(0x1b)` is the TA-SucShk callout, and it fires here and nowhere else.
+
+**What CSVM implements.** `AiModeMachine.UpdateEvade` runs the picker and then the clear, in the three
+modes that stand for the original's mode 0 with a target. Every human-piloted aircraft counts as the
+player. `PursuerDied` is the thunk. `FlightController.TakeProjectileHit` re-targets onto the shooter
+when a human's round set the flag.
 
 ### How the picker weights the library
 
 `FUN_004201a0` walks the 17-entry table at `DAT_0071b210` (stride `0x1c`), culls on
-`natural_touch` (`+0x958` against table `+0`), builds a weight per survivor and takes one
+`natural_touch` (`+0x958` against table `+0`) and, for an autogyro, on table `+0x06`
+(`0x00420205`), builds a weight per survivor and takes one
 `rand()/32768`-scaled draw over the running sum:
 
 | Term | Value | Address |
@@ -477,14 +489,55 @@ at the player. `FUN_004afd00(0x1b)` is the TA-SucShk callout, and it fires here 
 | a roster signature entry (`+0x994`…`+0x998`) | `× 6.0` | `0x004205ca` |
 | negative after all of it | replaced by `0.1` | `0x00420607` |
 
-The two repeat penalties are what keep a chained evade from flying one program over and over, and
-they are the reason the chain reads as a varied sequence rather than a loop.
+The two repeat penalties are what keep a long evade from flying one program over and over, and they
+are the reason its maneuvers read as a varied sequence rather than a loop.
+
+⚠ `+0x9b4` and `+0x9b8` hold the index into this table, whose order is the executable's own
+(`Maneuvers.ExeTableOrder`) and not the order of the entries in `maneuvers.zrd`.
+
+### The maneuver executor
+
+`FUN_004209b0` runs once per frame in mode 1 and flies the program the picker chose. A step is 0x20
+bytes: the attitude quaternion at `+0x00`, the duration at `+0x10` and three stick values at `+0x14`
+(pitch), `+0x18` (yaw) and `+0x1c` (roll). One frame does, in order:
+
+1. **Throttle** (`0x00420a03`): the lever `+0x124` moves by 0.35 per second, up below 80.4672 m/s and
+   down from it, inside the patrol table's 0.8 to 1.1.
+2. **Channels.** A step with any stick value (`0x00420a86`-`0x00420abf`) writes the three values
+   (`0x00420e60`) and sets the attitude error to none. Every other step steers on the rotation from
+   the current attitude to the step's (`FUN_0053f8d0`, `FUN_0053f920`): with its pitch and yaw parts
+   both under 0.05 the rudder takes the yaw part alone. Otherwise the nose direction the step wants,
+   seen from the aircraft (the forward axis at `0x006034c8`, turned by that rotation), drives a bank
+   toward it and a pull once the bank is close, under the cruise table's 0.06, 0.06 and 0.35
+   (`0x0061fb70`, `0x0061fb74`, `0x0061fb80`). The largest channel is never smaller than 0.05.
+3. **Output**: the scales and limits `+0x8c4`…`+0x8d8` and the factor `+0x974`, as in the law.
+4. **The step's end** (`0x00421028`-`0x00421070`): the length of the error's half-angle vector
+   (`FUN_0053fca0`) under **0.15** (`0x006036a8`) **and** the clock past the deadline `+0x89c`. A
+   duration is therefore the shortest time a step lasts, and **no step times out**. At most one step
+   ends per frame, and the next deadline is the clock plus that step's duration.
+5. **The program's end** (`0x00421098`): mode 0, and `+0x89c = clock + 3.5` (`0x006036a4`), which is
+   the earliest next maneuver.
+
+An interruption leaves `+0x89c` alone, so after a climb-out the picker waits for the deadline of the
+step that was cut.
+
+`ManeuverExecutor` is the port. Flown by a computer pilot's Bloodhawk under 2000 m, its programs take
+as long as the ones recorded from the running original: `roll` 3.0 s against 3.0, `barrel_roll` 4.5
+against 4.4, `bank_turn` 9.9 against 9.5, `jinking` 9.2 against 11.0, `scissors` 14.1 against 17.3 and
+`rolling_scissors` 25.8 against 25.5 and 26.8. Ours are medians over 36 starting attitudes and speeds,
+and each recorded time is one flight. ⚠ Above 2000 m the thin air roughly doubles the banked programs.
+
+⚠ **The port drops a program whose step has waited 25 s past its duration for its attitude**
+(`ManeuverExecutor.GiveUpS`), where the original waits for good. An airframe that rolls slowly can
+drift out of the 0.06 window before its wings follow and then circles the target attitude: in the
+port the autogyro does so in most `jinking` programs and the Warhawk in some. Every wait that ends by
+itself is under 19 s. The recording holds neither aircraft, so whether the original circles there is
+open.
 
 ### What this section does not settle
 
 - **`+0xf8`**, the byte that gates the whole reaction block (`0x004b9eec`) and also the stun handler
   (`0x004200f6`). Written by the constructor and by `FUN_00497990`/`FUN_00498170`.
-- **`DAT_00a1d7c8`**, the global the re-target guard compares the player's `+0xc` against.
 - The **`+1.0` altitude term** above, which needs the maneuver's flown-out end state
   (`FUN_00422840`, `FUN_004221e0`) to evaluate.
 
@@ -497,6 +550,12 @@ call at `0x004b9ff8`, three instructions after the set, which is the maneuver pi
 mode write at `0x004208f7` inside it. Read on its own the row supports "the original only sets a
 flag where CSVM flies a maneuver", which is the opposite of what the damage path does.
 
+### ⚠ A finished maneuver chains straight into the next one — RETIRED (2026-12-25)
+
+The `0x0041db7c` row read `+0x89c` as the deadline of the step just flown, which has passed when a
+program ends, so the picker looked free to run on the next frame. The executor's own exit writes
+`clock + 3.5` over it at `0x004210ab`, and the picker reads that stamp.
+
 ## The other channel writers
 
 Every write to `+0x100`, `+0x108` and `+0x10c` in the image, by function. The set is closed.
@@ -504,7 +563,7 @@ Every write to `+0x100`, `+0x108` and `+0x10c` in the image, by function. The se
 | Function | What it writes, and when |
 |---|---|
 | `FUN_0041b560` | The law above. All three, plus the throttle |
-| `FUN_004209b0` | The **maneuver executor**, mode 1. Steps a program at `obj+0x9a4`…`+0x9a8` (stride 0x20), index `+0x9b0`, step deadline `+0x89c`; drives the three channels toward the step's attitude, or copies the step's own three values verbatim when it carries them. Applies the **same** `+0x8c4`…`+0x8d8` scales and limits and the same `+0x974` factor, so the maneuver library and the law share one output stage. Its throttle is bang-bang toward 80.4672 m/s against the patrol table's 0.8/1.1. Exhausting the program sets mode back to 0 |
+| `FUN_004209b0` | The **maneuver executor**, mode 1. Steps a program at `obj+0x9a4`…`+0x9a8` (stride 0x20), index `+0x9b0`, step deadline `+0x89c`; drives the three channels toward the step's attitude, or takes the step's own three stick values when it carries them. Applies the **same** `+0x8c4`…`+0x8d8` scales and limits and the same `+0x974` factor, so the maneuver library and the law share one output stage. In full: [The maneuver executor](#the-maneuver-executor) |
 | `FUN_0041c080` | The class-1 (`heli`) law, which the `autogyro` (class 0) does not fly. A different channel set (`+0xfc`, `+0x100`, `+0x104`): heading error scaled by `3/pi` and clamped to ±1, so full deflection at 60° of error, plus a `fpatan` elevation angle |
 | `FUN_0041d1f0` | The class-3/5 surface-vehicle branch, the same heading-error law written straight into `+0xfc`/`+0x100` |
 | `FUN_0041d9f0` | Its class-1 branch, a hover-style law writing `+0xfc`/`+0x100` |
