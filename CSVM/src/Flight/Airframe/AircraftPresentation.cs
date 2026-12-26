@@ -58,6 +58,10 @@ public sealed class AircraftPresentation
     /// advanced each frame. Null if the model has no control-surface nodes.</summary>
     public ControlSurfaceAnimator? Surfaces { get; set; }
 
+    /// <summary>Moves the stick, pedals and levers a model pack puts in the cockpit; advanced each
+    /// frame beside <see cref="Surfaces"/>. Null where the interior has none.</summary>
+    public CockpitControlAnimator? CockpitControls { get; set; }
+
     /// <summary>Visible damage: torn-skin pdpanel flips and the authored damage-stage anims,
     /// driven from the data's injure_anims thresholds through the rig runtime. Optional.</summary>
     public DamageVisuals? Visuals { get; set; }

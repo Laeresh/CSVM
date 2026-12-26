@@ -1546,6 +1546,15 @@ A cockpit-interior surface turns about its mesh's leading edge (`LeadingEdge`), 
 origin sits up to 0.67 m off the hinge. `--fly` only, frozen while paused or crashed, reset on
 respawn. `FlightController` passes `IsHumanPiloted` as the guard: AI surfaces stay frozen.
 
+## src/Flight/Airframe/CockpitControlAnimator.cs
+Moves the cockpit controls a model pack adds (`SceneBuilder.AddPackControls`), remake-only: no original
+interior has any. `Build` collects the nodes by name under `PlaneBuilder.CockpitInterior`, null for none, and
+poses each absolutely about its own origin, as `ControlSurfaceAnimator` does. Stick and pedals settle at
+`ControlSurfaceMix.SmoothPerSec`, so they move with the surfaces; nitro handle and trigger are quicker; the
+throttle shows the live lever. `FlightController` advances it beside the surfaces, frozen while paused or
+crashed, and resets it on respawn. Names and axes: [../formats/model-packs.md](../formats/model-packs.md),
+"Added cockpit controls".
+
 ## src/Flight/Airframe/WingLightBlinker.cs
 Flashes the wingtip flares for `FlashDuration` (about one frame of the original's own footage) each
 `WingLights.BlinkPeriod`, and toggles a matching `OmniLight3D` per flare, its range and colour from
