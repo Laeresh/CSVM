@@ -74,6 +74,10 @@ public sealed class WorldEffectsFactory
     // first fireball without those. The faithful presentation leaves this null.
     private HeatShimmer? _shimmer;
 
+    // The session's planes blown up in the air, built and freed with the shimmer, and what builds them on a live switch.
+    private AirBlasts? _airBlasts;
+    private Action? _buildAirBlasts;
+
     // The builder for the planes-gamez half of a crash rig's template stage. Kept for the session
     // rather than per rig so all rigs share one material cache, the way every rig already shares
     // the world scene builder. Unpainted: the chute is not livery-bearing.
@@ -115,6 +119,9 @@ public sealed class WorldEffectsFactory
     /// <summary>The session's heat-shimmer pool, null on the faithful presentation always.
     /// Observation only; the pool stays owned here.</summary>
     internal HeatShimmer? Shimmer => _shimmer;
+
+    /// <summary>The session's planes blown up in the air, null on the faithful presentation always. Observation only.</summary>
+    internal AirBlasts? AirBlasts => _airBlasts;
 
     /// <summary>The effect-template ROOT names the world-effects stage builds, the set
     /// <see cref="EffectPools"/> sizes, exposed so the committed pool config can be checked
@@ -291,6 +298,8 @@ public sealed class WorldEffectsFactory
                 _worldEffects = BuildWorldEffectsRuntime(gamez, worldScene, textures, worldProgram);
                 // Built here rather than per rig: one level, one touchdown vector (see the property).
                 TouchdownDefs = EffectCatalogue.TouchdownDefTable(worldProgram);
+                _buildAirBlasts = () => _airBlasts = AirBlasts.Attach(_worldRoot, _ambience,
+                    at => RegisterBurstLight(worldRuntime.Lights, "large_fireball", at, static () => true));
                 WarmShimmer();
             }
             catch (Exception e)
@@ -396,7 +405,7 @@ public sealed class WorldEffectsFactory
     }
 
     /// <summary>A live graphics-mode switch. The world-effects runtime takes the replaced-light set of
-    /// the mode now standing. The faithful mode frees the heat shimmer pool, which it never builds.
+    /// the mode now standing. The faithful mode frees the heat shimmer pool and the air blasts, which it never builds.
     /// Enhanced builds and warms a fresh one, as a fresh session does.</summary>
     internal void FollowGraphicsMode()
     {
@@ -407,6 +416,12 @@ public sealed class WorldEffectsFactory
             _shimmer.GetParent()?.RemoveChild(_shimmer);
             _shimmer.QueueFree();
             _shimmer = null;
+            if (_airBlasts != null)
+            {
+                _airBlasts.GetParent()?.RemoveChild(_airBlasts);
+                _airBlasts.QueueFree();
+                _airBlasts = null;
+            }
         }
         else if (_worldEffects != null)
         {
@@ -720,6 +735,7 @@ public sealed class WorldEffectsFactory
             return;
         _shimmer = HeatShimmer.Attach(_worldRoot);
         _shimmer.Warm();
+        _buildAirBlasts?.Invoke();
     }
 
     /// <summary>One per-plane crash rig, mid-build. The four steps are the build's own natural
@@ -955,12 +971,17 @@ public sealed class WorldEffectsFactory
             // Scoped crash runtime: no ambient start, puffers via the session textures, non-portable
             // crash-def node ptrs resolved by name.
             // ⚠ The emitter factory parents at the world root, not the crash root, see its own doc.
+            IEmitterFactory emitters = new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience);
+            // The own ship's death is another choreography, with no fireball in the air.
+            var death = OwnShip ? null : new AirDeath(emitters, () => _factory._airBlasts);
             var crashRuntime = AnimRuntime.ForCrashRig(
                 NewCrashTemplateStage(_factory._spec.Labs.DebugAnim),
                 _crashSeed,
-                new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience),
+                death ?? emitters,
                 _factory._spec.Labs.DebugAnim);
             _crashRuntime = crashRuntime;
+            if (death != null)
+                crashRuntime.ExternalEffect = (name, at, _, _) => death.Take(name, at, crashRuntime.WreckVelocity?.Invoke() ?? Vector3.Zero);
             // ⚠ Deliberately asymmetric, do not "fix" into one branch. Every other plane's boom is its
             // def's own authored Sound events, played positionally. Own-ship crash audio has one owner
             // in FlightAudio.OnCrash, and letting that rig play here would double it.

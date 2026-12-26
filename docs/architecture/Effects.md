@@ -268,6 +268,16 @@ cruise fraction of `PlaneStats.FdSpeed`, rising with the speed fraction plus a t
 `FlightModel.LoadFactorDemand`, length growing with airspeed, and the drift accumulated on the CPU
 rather than off a clock, since the rate changes with airspeed. Every constant is TUNE.
 
+## src/Effects/AirBlasts.cs
+Remake-only planes blown up in the air, built only under `GraphicsMode.Enhanced`: sprite fire (`Mech3/GeneratedEffects.cs`) inside baked smoke.
+An `AirDeath` wraps the emitter factory of every crash rig but the own ship's. It takes the rig's `large_fireball` calls through
+`AnimRuntime.ExternalEffect`. From the first of them to the next respawn it also takes the trails the data runs from `lgpuffer` and `squeezpuffer*`.
+Before that call the plane is only damaged, and burns from the data's own puffer of the same name. With no `AirBlasts` standing the data draws everything, so a live switch
+needs no work per plane. The smoke of one death is one `MultiMesh`, sorted back to front for the first pane. Its puffs play a flipbook from
+`data/air_blast`, which `bake.py` there simulates and writes: three takes, light from six sides, heat, and motion vectors between frames. The shader lights it at the
+level the zone's ground takes (`csky_vegetation_sun`), with half the authored light's colour. The cloud band's gate is read puff by puff, because a trail can fall
+through it. Reduce Flashing leaves out the first flash. Its dice are `Rng.AirBlast`, so no other effect's draws move.
+
 ## src/Effects/HeatShimmer.cs
 Remake-only heat shimmer over a fireball, built only under `GraphicsMode.Enhanced` and only where
 `WorldEffectsFactory.RegisterHeatShimmer` decides: one billboard quad per burst from a fixed pool,

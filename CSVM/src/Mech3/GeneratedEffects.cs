@@ -248,6 +248,49 @@ public static class GeneratedEffects
     /// <summary>Each effect's definition: its root shown, then each puffer switched on and off at its second.</summary>
     internal static IReadOnlyList<AnimDefinition> Definitions() => Effects.Select(Define).ToArray();
 
+    /// <summary>The sprites of a plane blown up in the air, <paramref name="s"/> times a whole plane's, each emitted once.
+    /// The flash comes first, then embers that fall and fire that goes to every side. Its smoke is baked (<c>Effects.AirBlasts</c>).</summary>
+    internal static IEnumerable<PufferState> AirBlast(float s) => new[]
+    {
+        new Puff("flash", Burst[..1])
+        {
+            Size = (7f * s, 8f * s), Life = (0.1f, 0.13f), Growth = 1.6f, Fades = true,
+            Ramp = new[] { (0f, Rgba(255, 252, 235, 0.95f)), (0.5f, Rgba(255, 228, 160, 0.6f)), (1f, Rgba(255, 180, 80, 0f)) },
+        },
+        new Puff("embers", Ember)
+        {
+            Number = 46, Size = (0.13f, 0.32f), Life = (1.2f, 3f), Growth = 0.5f, Friction = 0.7f, Spread = 2f * s,
+            VelMin = new Vector3(-42f, -30f, -42f) * s, VelMax = new Vector3(42f, 44f, 42f) * s, Push = new Vector3(0f, -9.8f, 0f),
+            Ramp = Cooling, Far = (700f, 900f),
+        },
+        new Puff("lumps", Burst)
+        {
+            Times = BurstTimes, Number = 13, Size = (2.8f * s, 4.6f * s), Life = (0.75f, 1.2f), Growth = 2.5f, Friction = 6f, Spread = 3f * s,
+            Wind = new Vector3(0f, 2f, 0f), VelMin = new Vector3(-44f, -34f, -44f) * s, VelMax = new Vector3(44f, 40f, 44f) * s, Fades = true,
+            Far = (2000f, 2400f),
+        },
+        new Puff("core", Burst)
+        {
+            Times = BurstTimes, Number = 2, Size = (5f * s, 6f * s), Life = (0.9f, 1.05f), Growth = 1.9f, Friction = 3f, Spread = 1f * s,
+            VelMin = new Vector3(-3f, -2f, -3f) * s, VelMax = new Vector3(3f, 4f, 3f) * s, Fades = true, Far = (2000f, 2400f),
+        },
+    }.Select(p => PufferState.FromAnimEvent(new AnimData(p.On("air_blast"))));
+
+    /// <summary>The sprites of a shot-down plane's burning trail, its flame and its sparks, laid by the metre flown.</summary>
+    internal static IEnumerable<PufferState> AirTrail() => new[]
+    {
+        new Puff("trail_fire", Burst)
+        {
+            Times = BurstTimes, Metres = true, Every = 0.9f, Size = (0.9f, 2.1f), Life = (0.18f, 0.55f), Growth = 1.9f, Friction = 1.5f, Spread = 1f,
+            Wind = new Vector3(0f, 1.5f, 0f), VelMin = new Vector3(-3f, -2f, -3f), VelMax = new Vector3(3f, 3.5f, 3f), Fades = true, Far = (1600f, 2000f),
+        },
+        new Puff("trail_sparks", Ember)
+        {
+            Metres = true, Every = 3f, Size = (0.07f, 0.16f), Life = (0.5f, 1.3f), Growth = 0.5f, Friction = 0.6f, Spread = 0.8f,
+            VelMin = new Vector3(-6f, -4f, -6f), VelMax = new Vector3(6f, 6f, 6f), Push = new Vector3(0f, -9.8f, 0f), Ramp = Cooling, Far = (500f, 700f),
+        },
+    }.Select(p => PufferState.FromAnimEvent(new AnimData(p.On("air_trail"))));
+
     private static Effect Find(string name) => Effects.First(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // A fireball s times a house's, called at the ground. The core and the lumps are born together and cool
@@ -437,6 +480,9 @@ public static class GeneratedEffects
 
         public float Every { get; init; } = 1f;
 
+        // Whether Every counts metres flown, not seconds.
+        public bool Metres { get; init; }
+
         public (float Min, float Max) Size { get; init; }
 
         public (float Min, float Max) Life { get; init; }
@@ -508,7 +554,7 @@ public static class GeneratedEffects
                 ["unk16"] = c.Color.A,
             }).ToList(),
             ["growth_factors"] = new List<object?> { Range(0f, 1f), Range(1f, Growth) },
-            ["interval_garbage"] = new Dictionary<string, object?> { ["interval_type"] = "Time", ["interval_value"] = Every },
+            ["interval_garbage"] = new Dictionary<string, object?> { ["interval_type"] = Metres ? "Distance" : "Time", ["interval_value"] = Every },
         };
     }
 }

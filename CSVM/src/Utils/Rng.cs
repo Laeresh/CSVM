@@ -103,6 +103,8 @@ public static class Rng
     // The bail-out roll at every aircraft's down (FlightController.BailedOut). Its own stream, not the
     // voice's: the fact must not depend on whether a session built a voice to cry it.
     public const string Bail = "bail";
+    // A plane's death in the air (Effects.AirBlasts). Its own stream, not Rng.Puffer's, for WindStreaks' reason: only Enhanced builds it.
+    public const string AirBlast = "airblast";
     // A career gang plane's part-break rolls (GangFlight), read through IntSeedFor, one System.Random per plane.
     public const string PartDamage = "partdamage";
     // A zeppelin hit's pitch and choice of rip (HullHitSounds), read through IntSeedFor. Its own stream, since what a machine hears may not shift what it flies.
