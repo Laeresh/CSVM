@@ -7088,7 +7088,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         Assert.False(state.Voyage.Moored.Shipyard);
         state.Zeppelin.WreckGasCells();
-        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("multiplayer1zep", 9000, "Eismöwe") });
+        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("kyritz", 9000, "Eismöwe") });
         Press(shell, OriginalLogbookScreen.TabKey(6));
         Press(shell, CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(System.Globalization.CultureInfo.InvariantCulture));
 

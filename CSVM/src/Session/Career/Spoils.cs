@@ -171,18 +171,16 @@ public sealed class Spoils
         return true;
     }
 
-    /// <summary>The class <paramref name="prize"/> becomes when the gang keeps it: an original hull's by <see cref="CareerTunes.KeptZeppelinClasses"/>,
-    /// a class hull's its own. Null for one that cannot be kept, a class without a hangar deck among them.</summary>
-    public string? KeptClass(ZeppelinPrize prize) =>
-        Tunes.KeptZeppelinClasses.GetValueOrDefault(prize.Node) ?? (Zeppelin.ClassesForSale.Contains(prize.Node) ? prize.Node : null);
+    /// <summary>Whether the gang may keep <paramref name="prize"/>: a class with a hangar deck, never an original mission hull.</summary>
+    public static bool CanKeep(ZeppelinPrize prize) => Zeppelin.ClassesForSale.Contains(prize.Node);
 
     /// <summary>Why <see cref="KeepZeppelinPrize"/> refuses captured zeppelin <paramref name="index"/>, or null when it keeps it.</summary>
     public string? KeepRefusal(int index) =>
-        index < 0 || index >= _zeppelinPrizes.Count || KeptClass(_zeppelinPrizes[index]) == null ? Lines.Text("career_zeppelin.cannot_keep")
+        index < 0 || index >= _zeppelinPrizes.Count || !CanKeep(_zeppelinPrizes[index]) ? Lines.Text("career_zeppelin.cannot_keep")
         : _career.Zeppelin.InYard ? Lines.Text("career_zeppelin.keep_in_yard")
         : null;
 
-    /// <summary>Makes captured zeppelin <paramref name="index"/> the gang's hull as its <see cref="KeptClass"/>.
+    /// <summary>Makes captured zeppelin <paramref name="index"/> the gang's hull, of the class it is.
     /// Every module keeps its level, the gas cells start wrecked and the old hull sells for <see cref="CareerTunes.OldHullSaleShare"/>
     /// of its class's price. The owner loses standing and the law hears of it. False, changing nothing, for any <see cref="KeepRefusal"/>.</summary>
     public bool KeepZeppelinPrize(int index)
@@ -198,7 +196,7 @@ public sealed class Spoils
         string old = zeppelin.Class;
         int sale = (int)Math.Round(zeppelin.ClassPrice(old) * Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
         _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, sale, "old zeppelin " + old);
-        zeppelin.Class = KeptClass(prize)!;
+        zeppelin.Class = prize.Node;
         zeppelin.Paint = null;
         zeppelin.WreckGasCells();
         _career.Standing.Change(prize.Owner, -Tunes.KeptZeppelinStanding);

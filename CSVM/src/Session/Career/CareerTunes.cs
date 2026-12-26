@@ -517,24 +517,6 @@ public sealed record CareerTunes
 
     public double ZeppelinRansomShare { get; init; } = 0.6;
 
-    /// <summary>TUNE. The class a kept captured zeppelin becomes, by the original mission hull's node, one with hangars. A class hull is kept as itself.</summary>
-    public IReadOnlyDictionary<string, string> KeptZeppelinClasses { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["piratezep"] = "ridgerunner",
-        ["multiplayer1zep"] = "sealth",
-        ["multiplayer2zep"] = "sealth",
-        ["vostokzep"] = "kyritz",
-        ["workersvoyagezep"] = "sealth",
-        ["blackswanzep"] = "echo",
-        ["geminizep"] = "san_jacinto",
-        ["cargozep1"] = "stonewall",
-        ["cargozep2"] = "stonewall",
-        ["cargozep3"] = "stonewall",
-        ["blackhatzep"] = "paladin",
-        ["beowulfzep"] = "imperial",
-        ["dantezep"] = "legacy",
-    };
-
     /// <summary>TUNE. The share of its class's price the old hull sells for when the gang keeps a captured zeppelin.</summary>
     public double OldHullSaleShare { get; init; } = 0.5;
 

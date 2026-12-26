@@ -383,21 +383,16 @@ public class CareerCargoTests
     }
 
     [Fact]
-    public void ACapturedClassHull_IsKeptAsItself_UnlessItHasNoHangarDeck()
+    public void OnlyAClassWithAHangarDeck_IsKept()
     {
         var state = Gang(2);
         string bare = ZeppelinCatalogue.Shipped.Classes.Values.First(c => c.Reserve == 0).Name;
-        state.Spoils.RestorePrizes(new System.Collections.Generic.Dictionary<GoodsKind, int>(), System.Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("kyritz", 9000), new ZeppelinPrize(bare, 9000) });
+        state.Spoils.RestorePrizes(new System.Collections.Generic.Dictionary<GoodsKind, int>(), System.Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("kyritz", 9000), new ZeppelinPrize(bare, 9000), new ZeppelinPrize("piratezep", 9000) });
 
         Assert.NotNull(state.Spoils.KeepRefusal(1));
+        Assert.NotNull(state.Spoils.KeepRefusal(2));
         Assert.True(state.Spoils.KeepZeppelinPrize(0));
         Assert.Equal("kyritz", state.Zeppelin.Class);
-    }
-
-    [Fact]
-    public void EveryKeptZeppelinClass_IsOneTheShipyardsSell()
-    {
-        Assert.All(CareerTunes.Default.KeptZeppelinClasses.Values, c => Assert.Contains(c, Zeppelin.ClassesForSale));
     }
 
     [Fact]
@@ -438,7 +433,7 @@ public class CareerCargoTests
         new() { PrimaryMet = false, Crates = crates.ToDictionary(c => c.Kind, c => c.N) };
 
     private static SortieResult Prize(PrizeKind kind) =>
-        new() { PrimaryMet = false, Prizes = { new CapturedPrize(kind, kind == PrizeKind.Zeppelin ? "multiplayer1zep" : "cargozep1", 1) } };
+        new() { PrimaryMet = false, Prizes = { new CapturedPrize(kind, kind == PrizeKind.Zeppelin ? "sealth" : "cargozep1", 1) } };
 
     // Flies the moored board's first offer with the capture of every part merged into one result.
     private static SortieOutcome Fly(CareerState state, params SortieResult[] parts)
