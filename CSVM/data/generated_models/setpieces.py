@@ -1,6 +1,7 @@
 """The ridge-and-valley biome's set pieces, as a kit of pieces the world's placer assembles in code
 (SetPieceKit.cs): a stone-arch rail viaduct, a rail tunnel's portals and lining in two bores, and a
-concrete gravity dam; and their works, each a destructible with a wreck and a far stand-in.
+concrete gravity dam; and their works and a road trestle, each a destructible with a wreck and a far
+stand-in.
 
 Run headless through scripts/MakeVegetationModel.ps1 -Folder generated_models -Species setpieces.
 Writes models/<piece>.glb.bin beside the coal-town set, and the baked textures: one shared atlas per
@@ -16,7 +17,7 @@ lamps and not a sunlit tube.
 Frames, metres, Y up. A viaduct or tunnel piece runs along X: its y = 0 is the rail formation
 (GeneratedRail's span height, the ballast's foot), the track's middle at z = 0. A dam piece runs
 along X with its crest road at y = 0 and the lake toward -Z. A pier's, a starling's and a works
-model's origin is at its foot. The kit's numbers below are SetPieceKit's; keep them in step.
+model's origin is at its foot. A trestle piece runs along X, its origin on the river's bed. The kit's numbers below are SetPieceKit's; keep them in step.
 """
 
 import argparse
@@ -77,6 +78,8 @@ MATS = A.MATS + [
     ("letters_portal", ("dressed", ("B.H.& L. R.R.", "BLACK HOLLOW", "1911"), (0.07, 0.065, 0.06)), None, (1.55, 1.52, 1.45), None, 0.0),
     ("letters_box", ("trim_brown", ("BX",), (0.84, 0.83, 0.79)), None, (1, 1, 1), None, 0.0),
     ("letters_dam", ("formed", ("1931",), (0.10, 0.10, 0.09)), None, (1, 1, 1), None, 0.0),
+    # Deck planks silvered by the sun.
+    ("deck", "weathered_planks", 2.0, (1.0, 1.0, 1.0), (0.56, 0.53, 0.48), 0.65),
 ]
 M = {name: i for i, (name, *_) in enumerate(MATS)}
 CH = M["char"]
@@ -1570,6 +1573,101 @@ def tie_stack():
     return md
 
 
+# ---- the road trestle, laid bay by bay (SetPieceKit.Trestle)
+
+# A bay's length, its deck over the bed and what a ramp falls along it (SetPieceKit holds the same), half its deck.
+TRESTLE, TRESTLE_DECK, TRESTLE_DROP, TRESTLE_HALF = 18.0, 5.6, 1.5, 3.3
+BENTS = (-6.0, 0.0, 6.0)
+
+
+def trestle_piles(x):
+    """A bent's five piles at x as (foot, head) pairs, the outer two battered."""
+    head = TRESTLE_DECK - 0.85
+    return [((x, -1.5, z * (1.0 + (0.3 if abs(z) > 2.0 else 0.0))), (x, head, z)) for z in (-2.7, -1.35, 0.0, 1.35, 2.7)]
+
+
+def trestle(drop):
+    """One bay of a county road's timber trestle: a plank deck 6.6 m wide on five stringers, wheel boards along it,
+    white rails, and three pile bents 6 m apart with sway braces. A ramp is the same bay sheared down along +X, so
+    its piles stay upright. The wreck: the deck fallen in between burnt piles, a gap a bay long."""
+    def build():
+        rng = seeded("trestle_%g" % drop)
+        md = Model()
+        n = md.near
+        L, F, W = TRESTLE / 2, TRESTLE_DECK, TRESTLE_HALF
+        WH, DK = M["trim_white"], M["deck"]
+        for i in range(30):
+            x0, y = -L + i * 0.6, F + rng.uniform(-0.03, 0.0)
+            box(n, x0 + 0.015, x0 + 0.585, y - 0.1, y, -W - rng.uniform(0.0, 0.08), W + rng.uniform(0.0, 0.08), TI if rng.uniform() < 0.12 else DK, bottom=True)
+        for s in (-1, 1):
+            for x0 in (-L, -L + 6.0, -L + 12.0):
+                box(n, x0 + 0.02, x0 + 5.98, F, F + 0.05, s * 0.95 - 0.38, s * 0.95 + 0.38, TI)
+        for z in (-2.7, -1.35, 0.0, 1.35, 2.7):
+            box(n, -L, L, F - 0.5, F - 0.1, z - 0.13, z + 0.13, TI, top=False, bottom=True)
+        for x in BENTS:
+            box(n, x - 0.18, x + 0.18, F - 0.85, F - 0.5, -3.35, 3.35, TI, bottom=True)
+            for foot, head in trestle_piles(x):
+                beam(n, foot, head, TI, 0.3)
+            for s in (-1, 1):
+                beam(n, (x + s * 0.2, 0.7, -s * 3.2), (x + s * 0.2, F - 1.0, s * 2.6), TI, 0.16)
+        for s in (-1, 1):
+            beam(n, (-L, 2.0, s * 3.25), (L, 2.0, s * 3.25), TI, 0.18)
+            beam(n, (BENTS[0], 2.0, s * 3.25), (BENTS[1], F - 0.7, s * 2.95), TI, 0.16)
+            beam(n, (BENTS[2], 2.0, s * 3.25), (BENTS[1], F - 0.7, s * 2.95), TI, 0.16)
+            # The kerb, and the rail's posts and boards.
+            box(n, -L, L, F, F + 0.2, *sorted((s * 3.0, s * 3.2)), DK)
+            for j in range(8):
+                x = -L + 1.125 + j * 2.25
+                box(n, x - 0.07, x + 0.07, F - 0.45, F + 1.1, *sorted((s * 3.3, s * 3.44)), WH)
+            for y in (F + 0.55, F + 0.95):
+                box(n, -L, L, y, y + 0.16, *sorted((s * 3.24, s * 3.3)), WH, bottom=True)
+        f = md.far
+        box(f, -L, L, F - 0.5, F, -W, W, DK, bottom=True)
+        for s in (-1, 1):
+            box(f, -L, L, F + 0.5, F + 1.1, *sorted((s * 3.24, s * 3.34)), WH, bottom=True)
+        for x in BENTS:
+            for foot, head in trestle_piles(x):
+                beam(f, foot, (head[0], F - 0.5, head[2]), TI, 0.3)
+        md.cols.append(col_box(-L, L, F - 0.5, F + 0.05, -W - 0.1, W + 0.1))
+        md.cols += [col_box(-L, L, F, F + 1.1, *sorted((s * 3.2, s * 3.45))) for s in (-1, 1)]
+        md.cols += [col_box(x - 0.3, x + 0.3, -1.5, F - 0.5, -3.4, 3.4) for x in BENTS]
+
+        w = md.wreck
+        for x in BENTS:
+            for foot, head in trestle_piles(x):
+                a, b = V(foot), V(head)
+                top = a + (b - a) * rng.uniform(0.42, 1.0)
+                joint = a + (top - a) * rng.uniform(0.55, 0.8)
+                beam(w, a, joint, TI, 0.3)
+                beam(w, joint, top, CH, 0.28)
+                beam(md.wreck_far, a, top, CH, 0.3)
+        # The deck: a length hung from the next bay at either end, its foot on the bed, and one lying across the middle.
+        for x, length, lean, roll in ((-L, 6.6, -44.0, 4.0), (L, 5.4, 52.0, -7.0), (-0.6, 5.2, 14.0, 24.0)):
+            hung = Mesh()
+            for i in range(int(length / 0.6)):
+                if rng.uniform() < 0.82:
+                    box(hung, i * 0.6 + 0.02, i * 0.6 + 0.57, -0.1, 0.0, -W * rng.uniform(0.7, 1.0), W * rng.uniform(0.7, 1.0), CH if rng.uniform() < 0.55 else DK, bottom=True)
+            for z in (-2.7, 0.0, 2.7):
+                box(hung, 0.0, length * rng.uniform(0.85, 1.05), -0.5, -0.1, z - 0.13, z + 0.13, CH, bottom=True)
+            turn, at = rot(rx=roll, rz=lean), (x, F - 0.05, 0.0)
+            if x > 0:
+                turn, at = rot(ry=180) @ rot(rx=roll, rz=-lean), at
+            elif x > -1.0:
+                at = (x - length / 2, 1.5, 0.3)
+            put(w, hung, turn, at)
+            put(md.wreck_far, col_box(0.0, length, -0.5, 0.0, -W * 0.8, W * 0.8), turn, at)
+            md.wreck_cols.append(moved(col_box(0.0, length, -0.5, 0.0, -W, W), turn, at))
+        md.wreck_far.faces = [(p, u, CH) for p, u, _ in md.wreck_far.faces]
+        md.wreck_cols += [col_box(x - 0.3, x + 0.3, -1.5, 2.4, -3.4, 3.4) for x in BENTS]
+        for i in range(8):
+            md.debris.append(K.plank(CH if i % 2 else DK, rng.uniform(2.2, 4.8), 0.45, 0.12, rot(rng.uniform(-20, 20), rng.uniform(0, 180), rng.uniform(-15, 15)),
+                                     (rng.uniform(-7, 7), F - 0.4, rng.uniform(-2.5, 2.5))))
+        for m in [n, f, w, md.wreck_far] + md.cols + md.debris + md.wreck_cols:
+            m.faces = [([V((p[0], p[1] - drop * (p[0] + L) / TRESTLE, p[2])) for p in pts], uvs, k) for pts, uvs, k in m.faces]
+        return md
+    return build
+
+
 # ---- the towns' street lamps. Each lantern's glass is GeneratedModels' Spec.Lamp point; keep them in step.
 
 STREET_LAMP_H = 4.6
@@ -1647,6 +1745,8 @@ WORKS = [
     ("tie_stack", tie_stack, "Tie and rail stacks", 512, 256),
     ("street_lamp", street_lamp, "Street lamp", 256, 128),
     ("pole_lamp", pole_lamp, "Company town pole lamp", 256, 128),
+    ("trestle_bay", trestle(0.0), "Road trestle bay, 18 m", 1024, 512),
+    ("trestle_ramp", trestle(TRESTLE_DROP), "Road trestle ramp, 18 m", 1024, 512),
 ]
 
 KIT_ATLAS = {"viaduct": 2048, "tunnel": 2048, "dam": 2048}

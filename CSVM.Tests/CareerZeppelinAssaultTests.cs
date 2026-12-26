@@ -101,7 +101,7 @@ public class CareerZeppelinAssaultTests
         var lines = CareerBriefing.Lines(spec);
         _out.WriteLine(string.Join("\n", lines));
 
-        Assert.StartsWith("Zeppelin assault, threat 3 of 5: bring down the multiplayer1zep.", lines[0]);
+        Assert.StartsWith($"Zeppelin assault, threat 3 of 5: bring down the {spec.EnemyZeppelinName}.", lines[0]);
         Assert.Contains("Primary: bring the hull down or capture it.", lines);
         Assert.Contains("Secondary: destroy the zeppelin's cannons.", lines);
         Assert.Equal("Zeppelin assault", CareerBriefing.Title(JobType.ZeppelinAssault));

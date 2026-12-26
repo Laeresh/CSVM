@@ -452,12 +452,12 @@ tiling materials (`farm_town.py`'s) keep the chapter sets.
 
 | Class | Death | Models |
 |---|---|---|
-| House | `genfx_house_blast`, `genfx_house_fire`, `genfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter |
+| House | `genfx_house_blast`, `genfx_house_fire`, `genfx_house_smoke` | houses, the store, church, depot, signal box, vent house, barn, camp buildings, plane shelter, control tower |
 | Works | `genfx_large_blast`, `genfx_large_fire`, `genfx_large_smoke` | tipple, headframe, powerhouse, sawmill, hydro powerhouse, transformer yard, tipple ruin |
 | Small | `genfx_small_blast`, `genfx_small_fire`, `genfx_small_smoke` | the cars of a train, sheds and small props |
 | Engine | `genfx_house_blast`, `genfx_small_fire`, `genfx_house_smoke` | locomotive |
 | Fuel | `genfx_oil_blast`, `genfx_oil_fire`, `genfx_oil_smoke`, then three `genfx_small_blast` | fuel dump, still |
-| Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, fences |
+| Timber | `genfx_timber_fire`, `genfx_timber_smoke`, no fireball | log deck, lumber stacks, tie stack, road trestle, fences |
 | Mast | `genfx_small_fire`; the model tips over whole and lands in `genfx_collapse_dust` | pylon, radio mast, lookout, water tower, silo |
 
 Each set also names the original sounds its death plays (`ModelEffects.Sounds`, `GeneratedModels.SoundsOf`),
@@ -533,7 +533,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | house, town houses, stores, barn, big_barn | 60 | C1 `s_build`/`m_build` |
 | elevator_timber | 60 | C1 `ap_transmitter`, `ap_h2otwr` |
 | elevator_concrete | 120 | twice the strongest chapter building (TUNE) |
-| company_house, company_store, church, depot | 60 | C1 `s_build`/`m_build` |
+| company_house, company_store, church, depot, control_tower | 60 | C1 `s_build`/`m_build` |
 | water_tower | 60 | C1 `ap_h2otwr` |
 | tipple | 120 | as elevator_concrete (TUNE) |
 | headframe | 100 | (TUNE), steel |
@@ -548,7 +548,7 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | corn_crib, chicken_house, log_deck, lumber_stacks, lookout, still | 15 | (TUNE); the still a 12 m blast of 10 |
 | pump_trough, fence_split, fence_wire | 5 | as a crate (TUNE) |
 | flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
-| mg_nest | 30 | C5 M01 `maagun01` (`destroy_aagun01`'s `health`); ammunition cooking off. Its gun site `maagun` takes the light AA gunner (`MSG_TUR_AAA` on `maagun**`, `wep_30`) |
+| mg_nest | 30 | C5 M01 `maagun01` (`destroy_aagun01`'s `health`); ammunition cooking off. Its gun site takes the turret truck's gunner with a plane's .30 ([turrets.md](turrets.md#the-machine-gun-nest)) |
 | flak_car, quad_car | 40 | a car's (TUNE); ammunition cooking off. The flak car's gun site `aagun` takes the chapter AA gunner, the quad car's `tcargun` the original's train gunner (`MSG_TUR_TRAIN`, the 60-calibre slug gun held at 20 to 80 degrees of elevation; its 2.5 s refire is one barrel's, so the career's train fires every 0.625 s) |
 | dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 

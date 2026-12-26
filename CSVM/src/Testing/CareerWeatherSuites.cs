@@ -19,11 +19,12 @@ internal static class CareerWeatherSuites
         "CSVM/data/career_weather.json lists exactly, per world, whether its Instant Action weather is a night zone by its fog "
         + "colour, and each campaign mission whose weather.json differs from IA1's and from every earlier one, in campaign order, "
         + "with its label derived from how it differs, and each variant's below-cloud zone keeps its world's day or night, so a "
-        + "career sortie flying it claims no night the world lacks; on a mismatch the measured file is written to the scratch folder")]
+        + "career sortie flying it claims no night the world lacks, and each world whose IA1 authors precipitation and each variant "
+        + "authoring precipitation or a nearer fog is marked wet; the weather kinds' weights are carried from the committed file; on a mismatch the measured file is written to the scratch folder")]
     internal static void CareerWeatherTable(TestContext ctx)
     {
         var missions = CampaignSequence.Load(ctx.Zrdr);
-        var measured = new Dictionary<string, (bool Night, IReadOnlyList<WeatherVariant> Variants)>();
+        var measured = new Dictionary<string, (bool Night, bool Wet, IReadOnlyList<WeatherVariant> Variants)>();
         foreach (string chapter in Worlds)
         {
             var host = ctx.Data.LoadMissionZrdr(chapter, CareerDirector.HostMission);
@@ -40,17 +41,18 @@ internal static class CareerWeatherSuites
                 if (zrdr.Exists && zrdr.HasFile("weather.json") && seen.Add(Text(zrdr)))
                 {
                     var variant = WeatherState.Load(zrdr)!;
-                    variants.Add(new WeatherVariant(mission, Label(hostWeather, variant, mission)));
+                    variants.Add(new WeatherVariant(mission, Label(hostWeather, variant, mission), Wet(hostWeather, variant)));
                     // A career sortie flies the variant under the world's day or night (full-board decision 11).
                     ctx.Check(NightOf(variant) == night, $"{chapter}/{mission}'s weather keeps the world's {(night ? "night" : "day")}");
                 }
             }
 
-            measured[chapter] = (night, variants);
+            measured[chapter] = (night, hostWeather.Precip != null, variants);
             ctx.Note($"{chapter}: {(night ? "night" : "day")}, {variants.Count} weather variant(s): {string.Join("; ", variants.Select(v => v.Mission + " " + v.Label))}");
         }
 
-        string fresh = CareerWeather.Write(measured);
+        // The weather kinds' weights are no measurement, so the committed file's are kept.
+        string fresh = CareerWeather.Write(measured, CareerWeather.Load());
         // Through res://, since an exported build has no checkout to read. A missing file reads as empty, which differs too.
         if (Godot.FileAccess.GetFileAsString(CareerWeather.DefaultPath).Replace("\r\n", "\n", StringComparison.Ordinal) != fresh)
         {
@@ -64,6 +66,10 @@ internal static class CareerWeatherSuites
 
     // The reader's whole weather.json as text, so two missions compare as the files they ship.
     private static string Text(ZrdrSet zrdr) => JsonSerializer.Serialize(zrdr.LoadFile("weather.json"));
+
+    // Whether a variant authors its own wet weather: precipitation, or a nearer fog than IA1's in any zone.
+    private static bool Wet(WeatherState host, WeatherState variant) =>
+        variant.Precip != null || variant.ZoneNames.Intersect(host.ZoneNames).Any(z => variant.Zone(z).FogFar < host.Zone(z).FogFar);
 
     // A coarse label against IA1, zone by zone, never a claim about the look. It names a changed
     // precipitation, a nearer ("fog") or farther ("clear") fog limit, a stronger ("bright") or

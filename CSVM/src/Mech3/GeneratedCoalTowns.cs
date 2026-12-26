@@ -540,7 +540,7 @@ public static class GeneratedCoalTowns
                 return false;
 
             // Its quads are cut and cleared, so none may hold a survey field or a track, which the samples above could step over.
-            if (heap.Quads(_g).Any(q => _g.FieldAt(q.Qx, q.Qz) != GeneratedWorld.Field.None || new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.Any(s => _g.TrackAt(q.Qx, q.Qz, s.Item1, s.Item2))))
+            if (heap.Quads(_g).Any(q => _g.FieldAt(q.Qx, q.Qz) != GeneratedWorld.Field.None || new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }.Any(s => _g.TrackAt(q.Qx, q.Qz, s.Item1, s.Item2)) || _g.RoadsOn(q.Qx, q.Qz).Length > 0))
                 return false;
 
             // No crest end in a hollow deeper than a quarter of its height under the ground beside the foot, so it reads as a heap.

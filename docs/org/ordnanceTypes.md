@@ -301,10 +301,12 @@ already written at `0x005af0ea`, and `FUN_005389a0` builds the round's velocity 
 
 under no flag gate at all. The motion step moves the round by `dt * velocity` and rebuilds `+0x60`
 only while the speed is below its cap, so a round seeded AT its cap is never rebuilt and carries the
-launcher's velocity for its whole flight. **This is what every gun does**: all 31 `CANNON` entries
+launcher's velocity for its whole flight. **This is what every aircraft gun does**: all 31 `CANNON` entries
 author neither `ACCELERATION` nor `LOCK_ON`, and nothing in this install authors `INSTANT`. The gun
 aim assist's relative-velocity intercept and the pipper's `muzzle + 0.5 * (VELOCITY * nose +
 planeVelocity)` ([`aim-assist.md`](aim-assist.md)) are both built on this round, and both are right.
+A turret hands the spawn a launcher velocity of zero, so its round inherits nothing
+([`turrets.md`](../formats/turrets.md), "Aiming").
 
 **`+0x30` is the motor round's base vector, not the inheritance.** A weapon authoring
 `ACCELERATION` takes the other arm and has its `+0x60` rebuilt every frame as
@@ -406,7 +408,8 @@ ballistics keys. In order:
    than instant.
 3. **Target proximity.** A round with a target that comes within `DETONATION_DISTANCE` of it
    detonates. This is a **second, per-round fuse path** alongside the list sweep in `FUN_004b5fb0`:
-   the sweep catches anything passing near any aircraft, this one catches the round's own target.
+   the sweep catches anything passing near any aircraft, this one catches the round's own target,
+   whatever class it is ("What a round holds as its target", below).
 
 The three are not symmetric, and the branch structure is what says so. Range is tested first and
 wins outright: neither fuse is consulted once the path is spent. Under range, the target fuse is
@@ -414,6 +417,59 @@ gated on `LOCK_ON` **and** a held target **and** a non-zero `+0x44`, and the tim
 round failing any of those three falls through to (`LAB_005b029a`). All three positions are read
 from the round's **un-advanced** position: the motion step computes the frame's delta and ends the
 round before `FUN_005af720` applies it, so a round that ends this frame neither moves nor collides.
+
+#### What a round holds as its target
+
+A round carries two pointers, `+0x70` to its target's position and `+0x74` to its velocity. Neither
+the guidance step nor the fuse knows what is behind them, so **the target fuse works on every class
+that can be selected**: an aircraft, a boat or truck, a turret, a building, a zeppelin engine, gas
+bag or cannon, and a torpedo in flight.
+
+- **The hand-off tests no class.** `FUN_004b6820` calls `FUN_005ac0a0(&count, vehicle + 0x290)`
+  (`0x004b6ba1`) for every vehicle, player or computer pilot, before it spawns anything. The spawn
+  `FUN_005aef40` copies that block into the round's `+0x6c`, `+0x70` and `+0x74`
+  (`0x005af616` to `0x005af646`) when the weapon carries `LOCK_ON` and the count is above zero.
+- **The player's block** is written every frame by `FUN_004b5fb0` (`0x004b621e`, zeroed at
+  `0x004b6246`) from the selected object's vtable slots 0 and 1.
+- **A computer pilot's block** is zeroed on each decision pass of `FUN_0041f420` (`0x0041f5e4`) and
+  filled from its standing target's same two slots when a `LOCK_ON` slot fires
+  (`0x0041f767` to `0x0041f788`).
+- **A turret's shot** hands over the block at turret `+0x1f0` (`FUN_004aabb0`, call at `0x004ab385`),
+  with the count at `+0x1ec` that its constructor sets to 1 (`0x004a9c5f`). The target's position and
+  velocity stand in it at `+0x1f4` and `+0x1f8`. A zeppelin's cannons (`FUN_004bfe00`,
+  `FUN_004c0d00`) hand over nothing.
+
+Slot 0 of each class is the point the fuse measures to: `0x004a36e0` for a structure or a zeppelin
+part, `0x004b4420` for a boat or truck, `0x004acbb0` for a turret
+([`targeting.md`](targeting.md) "Where a mission structure is") and `0x004416e0` for a torpedo in
+flight, which answers the round's own position `+0x48` (vtable `0x006063c4`; slot 1, `0x004416f0`,
+answers its velocity `+0x60`).
+
+**The fuse comes before the strike.** `FUN_005af720` runs the motion step, with the fuse in it, and
+only then advances and sweeps the round. A 1200 m/s rocket covers 20 m per tick at 60 Hz, so a
+straight shot at a selected target often bursts up to 15 m short and pays splash instead of the
+direct hit. Which shots do depends on where the ticks fall, and so on the frame rate. No rule arms
+the fuse late.
+
+**A dead target.** `FUN_005ac0c0` zeroes both pointers in every live round that holds them. Only a
+vehicle's death (`FUN_004b82d0`, `0x004b836a`) and its removal (`FUN_0047bab0`, `0x0047bb3b`) call
+it. The original therefore still bursts at the last point of a structure, a turret or a torpedo that
+is already destroyed.
+
+CSVM reads a held target through `TargetPool.TryTargetGeometry`, which the computer pilots' aim and
+the HUD read too. Two remake-only rules stand on it:
+
+- **A destroyed structure, turret or torpedo is held no longer**, so a round flies on past it. The
+  next rocket of a salvo would otherwise burst up to its fuse distance short of whatever stands
+  behind the wreck, at a point with nothing left to hurt.
+- **A Danger Zone or Course gate fuses nothing.** In a race the next Course gate selects itself, so every
+  rocket fired through it at a rival would burst inside it. The original hands every selected
+  object over; which object a zone selects there is not traced.
+
+⚠ **A turret's round holds no target in CSVM.** `TurretController` passes none to the spawn, so the
+flak rocket `wep_27` (`LOCK_ON`, 20 m) and the `wep_06` of one `MSG_TUR_NOSE` have no fuse on the
+target their own gun aims at. Near a hostile aircraft, boat or truck the list sweep still bursts
+them. Past a structure, a zeppelin part or a torpedo they fly on.
 
 **Reaching `RANGE` does not always detonate.** The expiry branch takes `LAB_005b02ba`, which writes
 the detonation position and calls `FUN_005ac3a0`, only when
@@ -447,8 +503,9 @@ the burst through `FUN_005ac3a0`, and the loop breaks.
 
 CSVM keeps two departures. It detonates at the closest approach within the round's swept step
 rather than at the first frame in range, since several rockets author a trigger distance equal to their
-blast radius and a burst at first entry would deal nothing. An aircraft is measured to its airframe hulls and a surface hull to its
-origin, the decoded point. Both branches skip the round's side as the original does, by plain id
+blast radius and a burst at first entry would deal nothing. An aircraft is measured to its airframe
+hulls and a surface hull to its slot-0 point, as decoded ([targeting.md](targeting.md) "Where a
+vehicle and a turret are"). Both branches skip the round's side as the original does, by plain id
 equality with no neutral clause, and the aircraft branch also skips the shooter's own plane, which
 only matters for a shooter whose team changed while its round was in flight.
 
@@ -471,9 +528,8 @@ initialised by `FUN_004bd8d0`) and pushes it only onto the `ZeppelinList` vector
 `VehicleList` first and falls back to a separate `ZeppelinList` search (`FUN_004bd3e0`), naming the
 two in one message, "can't find vehicle or zeppelin". The fuse's dot test also reads the candidate
 at `+0x198`, past the end of a 0xfc-byte zeppelin record. **So the list sweep never fuses on a
-zeppelin**, its hull, gasbags or cannons; a round passing close by flies on. The per-round
-target-proximity path above is a separate question, since it reads the round's own held target
-rather than a list.
+zeppelin**, its hull, gasbags or cannons; a round passing close by flies on unless the part is its
+own held target, which the per-round path above tests without any list.
 
 When the weapon carries `DETONATION_DOT_PRODUCT` (`0x80000`), passing the range test is not enough.
 The routine normalises the vector between the two and dots it against **the candidate's** orientation
@@ -692,11 +748,13 @@ pre-hook) accounts for it is open, and this page does not tune to it.
 ### `PROJECTILE_BBOX` is a node flag, and its default is ON
 
 `FUN_005ad630` at `0x005ae132`–`0x005ae155` reads the key into bit 0 of def `+0x78`: **absent sets
-the bit**, present sets it to `value != 0`. `FUN_005aeca0` then passes that bit to `FUN_004cd2a0`,
-which sets node flag `0x20` on the pooled round node. `wep_14` authors `PROJECTILE_BBOX [0]` and is
-therefore the one entry in the table that turns the flag **off**, every other round carrying it by
-default. The flag's consumer inside the collision database was not read, but the shape of the data
-says what it is for: the one round anything can shoot at is the one round taken off the cheap path.
+the bit**, present sets it to `value != 0`. `FUN_005aeca0` calls `FUN_004cd2a0`, which sets node flag
+`0x20` on the pooled round node, only when that bit is 1 (`0x005aecf6` to `0x005aed03`).
+
+⚠ **`wep_14`'s authored `[0]` does not turn the flag off.** The pool's initialisation `FUN_005ae690`
+already sets `0x20` on every round node, and nothing clears it, so the torpedo carries the flag like
+every other round. The key has no effect in this install. The flag's consumer inside the collision
+database was not read.
 
 ### How the flyout's health is spent, and what happens at zero
 
@@ -726,6 +784,9 @@ is the detonation, and it is the branch taken only when no `DESTROY_ANIMATION` i
 never spent. And the test runs **after** the per-frame retarget callback at `+0x688` and **before**
 the guidance gate and the motion step, so a round whose health reached zero neither steers nor moves
 on the frame it dies.
+
+In a network session the host alone decides that a torpedo is shot down, and names it to every machine
+([`multiplayer-messages.md`](multiplayer-messages.md#ordnance-and-the-torpedo), a remake rule).
 
 ## Detonation: the impact, then the splash
 
@@ -833,6 +894,29 @@ that same remake-only, Enhanced-only layer: it reads the fireball names alone
 (`EffectCatalogue.BurstLightAnimNames`, not the seeker or flash) and the same liveness, so every
 fireball refracts the air over it, and the faithful presentation carries no shimmer.
 
+**Three of these effects end before their light's envelope is spent.** Reduce Flashing fits its swell
+into that time ([`../reduce-flashing.md`](../reduce-flashing.md)), so `BurstLightShapes` holds each one's
+run time as `Life`. It is the definition's own and no tuning value:
+
+- `large_fireball` and `small_fireball`: 0.3 s. `activate_puffer` and `fly_flare` stop their trail then.
+- `torpedo_ground_effect`: 1.75 s. Its calls wait 0.2 s and 0.4 s, and `fire_n_smoke` then holds for its
+  `LOOP 70`, 70 authored frames or 1.17 s. That is 1.77 s, and played at 60 steps a second it stands 1.75 s.
+
+The other effects stand at least as long as their envelope.
+
+### How long an authored burst light burns
+
+- **`ap_light` and `torp_light` go out before their run times add up.** Each authors one ramp at
+  `ANIMATION_OFFSET 0.25`, which fires with the ramp before it and not after it
+  ([`sequences.md`](sequences.md#three-clocks-and-which-origin-reads-which)). The run times add up to
+  0.45 s and 0.95 s, and the lights are switched off after 0.40 s and 0.80 s.
+- **An AP burst is dark for a tenth of a second.** `call_cracks` fades `ap_cracks` out over 0.2 s and
+  switches the node off. `ap_light` hangs on that node and goes dark with it. `ap_light1` hangs on
+  `ap_effect`, is called at 0.3 s and burns for 0.1 s.
+- **The flash rocket's range falls through zero.** `flash_light1` (`flash_control.zrd`) ramps its
+  outer range from 10 m to 110 m over 0.5 s and then by -200 m over 0.25 s. It passes zero at 0.64 s and
+  is switched off at 0.75 s.
+
 ### Which row a burst reads
 
 The surface id `FUN_005ac7a0` indexes the table with comes off the hit record it is handed
@@ -864,8 +948,8 @@ that record differently:
   50 m fuse, draw `flak_effect` from `default`.
 
 CSVM: `ProjectilePool.Impact` reads the struck id for a ray hit only and `default` for every
-self-ended round; the fused aircraft rides along as the beeper's tag target and the blast's damage
-anchor, never as the row.
+self-ended round and every judged landing, whatever the target; the fused aircraft rides along as the
+beeper's tag target and the blast's damage anchor, never as the row.
 
 ### Half two, the splash (`FUN_005aca30` then `FUN_005acac0`)
 
@@ -882,6 +966,12 @@ quantities (see [the squared-radius convention](#the-engine-stores-radii-squared
 at the radius and scales both pools by the same factor. At half the radius a linear curve would give
 0.5 and this gives **0.75**, so the original is markedly more generous close in and falls away faster
 near the edge.
+
+⚠ **A torpedo in flight is never in the gather, so splash cannot hurt one.** The gather takes a node
+only with flags `0x40` and `0x100` both set. A round's node is created with `0x0108001c`
+(`FUN_004cc4f0`), and none of the callers of `0x40`'s one setter `FUN_004cd310` is a round's path
+(`FUN_005abbf0`, `FUN_004d7b90`, `FUN_005b80a0`). Only a direct hit spends the torpedo's health, and
+a rocket fused beside a selected torpedo does nothing to it.
 
 The per-entry `dSurface²` is computed inside the gather, `FUN_004cb420`, and it is the one place on
 this path that takes a square root:
@@ -1295,7 +1385,9 @@ is empty and the airframe def carries `stop_props_anim` at `def+0x190`, starts t
 (`FUN_004edda0`) into `+0x6cc` and installs `LAB_00480820` as its completion callback
 (`FUN_004ee160`). That callback is four instructions: on event code 0, the code the anim runtime's
 own release emits, it writes zero back into the vehicle's `+0x6cc`, so a finished wind-down leaves no
-stale handle behind. `FUN_004b1630` is the mirror without a callback: release `+0x6cc`, and if
+stale handle behind. The runtime's step makes that release itself (`0x004ecf95`) once every sequence
+of the instance has ended, so a death after a choke's wind-down has run out starts the definition, and
+its sound, a second time; one inside it finds the slot occupied and starts nothing. `FUN_004b1630` is the mirror without a callback: release `+0x6cc`, and if
 `+0x6c8` is empty and `def+0x18c` (`spin_props_anim`) is set, start that into `+0x6c8`. Both keys are
 authored, parsed by `FUN_00479240` at `0x0047b13c` and `0x0047b163` from the strings at `0x006280dc`
 and `0x006280ec` and resolved by name through `FUN_00523820`. Twenty-three defs author the pair: 21
@@ -1355,6 +1447,14 @@ Those are the native sites. The data has one more: the zeppelin hookup film `hoo
 through the same definition, with its `snd_propstop`
 ([cutscenes.md](../formats/anim-definitions/cutscenes.md), "The Pandora's launch and hookup").
 
+**That call leaves the engine loop playing.** The compiled `stopprops` holds only a `Sound`,
+`ObjectActiveState`, `ObjectOpacityFromTo` and `ObjectMotion` events and no `CALLBACK`, and the film
+starts it on the anim runtime without passing through `FUN_004b15c0`. So neither the mask `+0x2dc` nor
+a sound handle `+0x70` to `+0x7c` is written, and `FUN_004b18a0` goes on stepping the slot at the
+posed aircraft. A recording of a docking in the original shows the same: the engine's own lines (42
+and 57 Hz, the loop's 46 and 61 Hz at one pitch) hold their level from before the cue until the
+film's cut to the hull's interior 1.9 s later.
+
 `FUN_004b1630` (`spinprops`) also has exactly two. `0x004b1739` is the falling edge in the same mask
 setter, the choke timer running out. `0x0047b9ac` is the tail of `FUN_0047b790`, the `start_anims`
 (re)start, which starts every `def+0x170` entry on the `+0x38c` node handle and then spins the discs
@@ -1389,8 +1489,17 @@ with its `OBJECT_MOTION` suppressed (`AnimRuntime.SuppressedMotionAnims`), becau
 already turns those discs procedurally at the same `-220`/`60` rates and two writers on one transform
 is one too many; the restart also puts the discs' opacity back, which the wind-down took to zero and
 the definition itself never writes. The stop call refuses while the stopped presentation already
-holds the slot, which is the original's own `+0x6cc` occupancy test, and is what keeps a choked
-aircraft's later crash from replaying the fade and re-firing `snd_propstop`.
+holds the slot, the original's own `+0x6cc` occupancy test but held for the whole choke, so a choked
+aircraft's later crash never replays the fade.
+
+**`snd_propstop` on the own ship is the own-ship mix's.** The crash rig of a person's aircraft is
+muted on the machine that flies it, so
+`FlightController.StopPropellers`, which the choke, the hookup film and the death all call, plays
+`FlightAudio.OnEngineStop` when the wind-down starts. It is the one-shot alone and stops no loop. A death after a choke's wind-down has ended sounds
+it again and a death inside one does not (`PropellerSlot.WindingDown`), as the original's slot has it.
+An AI's rig, and another person's in a network session, plays the definition's own positional event.
+Its death after an ended wind-down starts no definition, so `FlightController.EndFlightSystems` plays
+the one-shot at the aircraft.
 
 **The spawn is the `start_anims` tail, so it is the spin definition too**, `agyro_rotors` on an
 autogyro and `spinprops` on every other airframe. `FlightController.Respawn` plays
@@ -1403,10 +1512,10 @@ either. The scripted-path handoff (`FUN_0048a110`) never reaches `FUN_004b0f40`,
 nothing.
 
 **The death runs it from the once-per-death shutdown, beside the cue.** `EndFlightSystems` is the
-one site that ends a spent aircraft's flight systems, so `FlightAudio.OnEngineStop` and the
-`stopprops` call stand on consecutive lines there and the wind-down's two halves cannot be raised
-apart: the discs fade to the still blade wherever `snd_propstop` sounds, whether the aircraft was
-shot down, rammed or flown into the world, and whether or not its airframe def binds a destroy def.
+one site that ends a spent aircraft's flight systems, and it calls `StopPropellers`: the discs fade to
+the still blade under `snd_propstop`, whether the aircraft was shot down, rammed or flown into the
+world, and whether or not its airframe def binds a destroy def. An aircraft already choked shows the
+still blade, so its death has no fade.
 That is also the original's order, the death routine's own `stopprops` call standing ahead of the
 def's destroy anim, so the destroy choreography deactivates the healthy hull's propeller nodes over
 a wind-down that has already run rather than being undone by it. A wreck's ground contact raises
@@ -1506,14 +1615,46 @@ original reports seeing after a torpedo drop.
 
 ## What a round collides with
 
-`FUN_005b03f0` advances a round to its next hit and has two modes. If the spawn built a **precomputed
-hit list** along the flight path (`+0x608`, the sorted list `FUN_005aef40` fills for a round whose
-weapon takes that path), the step just consumes entries in order, comparing each entry's stored
-squared distance against the distance travelled so far. Otherwise it runs a live swept query
-(`FUN_004c8ec0`) from the round's current position. Either way the result goes to `FUN_005ad330`,
-which is the hit resolve already documented in [`weaponImpact.md`](weaponImpact.md), including its
-water special case. When both a list entry and a live hit are available, the **nearer** of the two
-wins, compared by squared distance.
+`FUN_005b03f0` answers what a round has met this step. The round carries one of three rules:
+
+- **A round decided at the shot** (`+0x608` = 1). It lands as soon as the path it has flown
+  (`+0x664`), squared, reaches the distance stored at `+0x60c`, and it hands back the hit record
+  stored at `+0x610`. Until then the routine returns nothing and tests no geometry. Terrain, a third
+  aircraft and the player in the line do not stop it. A miss stores `FLT_MAX` there, so the round
+  flies to its `RANGE` through everything. `RANGE` is tested first, in the motion step
+  (`FUN_005afd50`), so a hit stored beyond it never lands.
+- **A round with a precomputed hit list** (`+0x78` = 1, the sorted list `FUN_005aef40` fills: count
+  `+0x80`, entries `+0x84`, cursor `+0x604`). The step consumes entries in order, comparing each
+  entry's squared distance against the path flown, and also runs the live query. The **nearer** of the
+  two wins, compared by squared distance.
+- **Any other round** (both clear). A live swept query (`FUN_004c8ec0`) from its current position.
+
+The hit goes to `FUN_005ad330`, the hit resolve documented in [`weaponImpact.md`](weaponImpact.md) with
+its water special case.
+
+`FUN_005aef40` takes the first rule's three values as its last arguments, and two callers pass them:
+
+- *An AI vehicle's gun* (`FUN_004b6820`), for **every target that is not the player**: aircraft,
+  turrets, mission structures, gas bags and `TARGETABLE` rounds in flight alike. See
+  [`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves). Its rounds at the
+  player are swept.
+- *A turret's `CANNON` round* (`FUN_004aabb0`), for any target, the player included, when the shot
+  falls inside the sphere. A shot outside it leaves as an ordinary swept round.
+
+**CSVM ports the first caller.** `ProjectilePool.Spawn` takes a `JudgedRound`, and `SimStep` lands it by
+the path flown and casts nothing for it. A computer pilot's gun round carries one at an aircraft no
+person flies, a patrol boat, a truck, a turret, a structure and a gas bag, in every mode, bot seats included. A hit is spent on
+the target's own node, through the damage gate and the sink a swept hit takes. The rest is swept:
+
+- A round at any person's aircraft is swept against its hulls, on every machine. The original has one
+  player, and its AI rounds at that player are swept too.
+- A computer pilot's round at a `TARGETABLE` round in flight, a torpedo, is swept. The original judges
+  it on the fixed 15 m sphere.
+- A stunt race bot's rounds are swept at any target. Races are a remake-only mode.
+- ⚠ **A zeppelin's ring guns and every other turret are swept**, where the original judges their
+  `CANNON` rounds on the sphere. At 400 m that sphere takes about 24 % of a ring gun's rounds at a
+  person, and the visible hull 4 to 10 %. The hull test is a remake-only rule. Do not judge these
+  rounds in passing, because every zeppelin would become clearly more dangerous.
 
 ## Still open
 
@@ -1538,6 +1679,8 @@ engine sees; its per-polygon test (`FUN_004c9a00`) was not opened.
 - `FUN_004b9bc0` was read in full. It handles hits **on an aircraft**; whether ground objects and
   zeppelins route through the same function is unread, so the "four types deal no damage" finding is
   stated for aircraft targets.
+- `FUN_005b03f0` was read in full. `+0x608` was traced from the argument each caller of
+  `FUN_005aef40` passes to this routine's test, and `+0x78` to the list built in the same spawn.
 - `FUN_004b6820`, `FUN_004b5fb0`, `FUN_004b9770`, `FUN_005aef40`, `FUN_005af960`, `FUN_005af720`,
   `FUN_005abcf0`, `FUN_00441830`, `FUN_00441780`, `FUN_004b8b50`, `FUN_004b8ad0`, `FUN_004b89c0`,
   `FUN_004b7670`, `FUN_004b1690`, `FUN_005afd50`, `FUN_00480f50`, `FUN_005ac3a0`, `FUN_005ac7a0`,
@@ -1552,6 +1695,9 @@ engine sees; its per-polygon test (`FUN_004c9a00`) was not opened.
   `SOUND` slots rests on an instruction sweep over the `+0x124`/`+0x128` operand forms plus the
   `LEA`s forming `+0xf8`; a reader reaching the slot through an unrelated base register would be
   outside that sweep.
+- `FUN_005ac0a0`, `FUN_005ac0c0`, `FUN_004cd310` and `FUN_005abbf0` were read in full for the
+  hand-off, the dead target and the gather's flag, and every caller of each was enumerated. The four
+  slot-0 accessors and the torpedo's vtable were read from the image.
 - The impact hook `LAB_004ba660` was read from its disassembly (Ghidra has it as a label, not a
   function), and its cloud's builder `FUN_004b94e0`, list walker `FUN_004b96d0`, per-cloud step
   `FUN_004b9590` and list init/teardown `FUN_004b9440`/`FUN_004b9680` in full. `FUN_005ac7a0`'s

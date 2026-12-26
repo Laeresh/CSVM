@@ -427,10 +427,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
 
         // An EXPORT inside the campaign just crossed a plane into the shared roster. Those are
         // reached from the top level without another Activate to re-read the store on.
-        if (_planes != null)
-        {
-            _setup.SetRoster(OriginalRosters.Roster(_planes.List()));
-        }
+        _host.RefreshRosterFromStore();
     }
 
     /// <summary>The showing screen's rows.</summary>
@@ -471,10 +468,7 @@ public sealed class OriginalCampaignScreen : IOriginalScreenModule
     /// over the screen, then the contents' mission list.</summary>
     public void Lists(List<OriginalList> lists)
     {
-        if (OpenCombo is { } combo && CampaignBoards.ComboWindow(combo) is { } open)
-        {
-            lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", open, top => combo.ScrollTo(top)));
-        }
+        OriginalWidgets.ComboList(OpenCombo, lists);
 
         if (_flow == null)
         {

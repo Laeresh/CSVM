@@ -71,7 +71,7 @@ internal sealed class CareerContractsPage : CareerActionPage
                 if (Career.Accept(picked.Id, _terms))
                 {
                     (_pick, _terms) = (null, Negotiation.None);
-                    CareerSortieDraft.Warm(taking.Jobs.ActiveContract);
+                    SortieGround.Warm(taking.Jobs.ActiveContract, Host.Data);
                 }
 
                 break;
@@ -83,7 +83,7 @@ internal sealed class CareerContractsPage : CareerActionPage
                 Router.Bridge.FightRaiders();
                 break;
             case FlyKey:
-                Router.OpenSortie(CareerSortieDraft.Open(Career, Host.Data));
+                Router.FlyContract();
                 break;
         }
     }

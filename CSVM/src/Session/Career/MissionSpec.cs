@@ -169,7 +169,7 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     ThirdParty? Party = null, int Net = -1, int Stage = 0,
     Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
     int GuestAce = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f,
-    float Ring = 0f, // A scenario plane circles at this radius where its Route finds no net, 0 for none (Opposition.SpawnEnemy).
+    float Ring = 0f, // A scenario plane circles at this radius where its Route finds no net, 0 for no patrol (Opposition.StepRings).
     float Engage = 0f, float Leash = 0f, // A patrolling scenario plane's ranges off its patrol, Engage 0 the default, Leash 0 for none (Opposition.StepLeashes).
     bool AtEntry = false); // Placed at a scenario's entry marker: a reserve plane then rings its spawn, not the centre.
 
@@ -271,6 +271,13 @@ public sealed record MissionSpec
     /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 
+    /// <summary>The name of <see cref="Client"/>'s ship, its scenario's or one of its owner's (<see cref="ShipNames.Of"/>). Null
+    /// with no client's hull.</summary>
+    public string? ClientName { get; init; }
+
+    /// <summary>The name of <see cref="EnemyZeppelin"/>'s ship, as <see cref="ClientName"/> is had. Null with no enemy hull.</summary>
+    public string? EnemyZeppelinName { get; init; }
+
     /// <summary>The contract's ace on a bounty or a duel, null on every other job: a rival's roster ace (B12) or one rolled
     /// from the seed. Its <see cref="RolledAce.Value"/> is in <see cref="Spent"/>.</summary>
     public RolledAce? Ace { get; init; }
@@ -290,6 +297,10 @@ public sealed record MissionSpec
     /// <summary>Whether the sortie flies the night its contract rolled (<see cref="ContractModifiers.RolledNight"/>), which pays
     /// as a weather does.</summary>
     public bool RolledNight { get; init; }
+
+    /// <summary>Whether the sortie flies the weather kind its contract rolled (<see cref="ContractModifiers.Overlay"/>), not one a
+    /// flag named, which pays the kind's share.</summary>
+    public bool OverlayFlown { get; init; }
 
     /// <summary>The contract's rolled bonus objectives (<see cref="ContractModifiers.Bonuses"/>), in roll
     /// order. ⚠ Never in <see cref="Objectives"/>: the ending waits for every objective, and a bonus is

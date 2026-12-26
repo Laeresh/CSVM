@@ -36,6 +36,9 @@ public sealed partial class GeneratedTrack : Node3D
     // Metres out from the middle the poles stand on the side away from the river, and how far they are drawn.
     private const float PoleOffset = 11f, PoleRange = 1500f;
 
+    // Metres a pole keeps off the middle of a road over the rail: the road's paint and a metre.
+    private const float PoleRoadKeep = 4.5f;
+
     // Past an abutment's pier line its quarter cone's rows: their spacing and count, and their crest's offset from the
     // middle, outside the deck's spandrels. The end fill's crest lies FillUnder under the formation, beneath the abutment's own ballast.
     private const float ConeStep = 8f, ConeOffset = 5.5f, FillUnder = 0.05f;
@@ -129,14 +132,15 @@ public sealed partial class GeneratedTrack : Node3D
     }
 
     /// <summary>The telegraph poles by 1,024 m cell, one every PoleSpacing metres beside the built track. They stand on the
-    /// ground on the side away from the river, or on one seeded side with none. None stand on a bridge, a viaduct or in a tunnel.</summary>
+    /// ground on the side away from the river it runs beside, or on one seeded side across open country. None stand on a bridge, a viaduct, in a
+    /// tunnel or in a road over the rail.</summary>
     internal static Dictionary<(int, int), List<Transform3D>> Poles(GeneratedWorld.Grid grid)
     {
         var cells = new Dictionary<(int, int), List<Transform3D>>();
         if (grid.Lines?.Rail is not { } rail)
             return cells;
-        var river = grid.Lines.River;
-        // With no river the poles keep one seeded side of the line.
+        var river = grid.Profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute ? null : grid.Lines.River;
+        // On open country the poles keep one seeded side of the line.
         float open = grid.Hash(grid.Seed, 6, 850) < 0.5f ? -1f : 1f;
         for (float a = 0.5f * PoleSpacing; a < rail.Line.Points[^1].Along; a += PoleSpacing)
         {
@@ -145,6 +149,8 @@ public sealed partial class GeneratedTrack : Node3D
             var (at, _, dir, side) = Frame(rail, a);
             float s = river == null ? open : grid.Lines.NearestOn(river, at.X, at.Y) is { } r && (at - r.Point.At).Dot(side) < 0f ? -1f : 1f;
             var p = at + (side * s * PoleOffset);
+            if (GeneratedSettlements.TrackNear(grid, p, PoleRoadKeep))
+                continue;
             var basis = new Basis(new Vector3(side.X, 0f, side.Y), Vector3.Up, new Vector3(-dir.X, 0f, -dir.Y));
             var cell = Cell(grid, p);
             if (!cells.TryGetValue(cell, out var list))

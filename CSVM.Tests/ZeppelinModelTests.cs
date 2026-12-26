@@ -35,7 +35,7 @@ public sealed class ZeppelinModelTests
 
             int perSide = cls.Engines / 2;
             Assert.Equal(cls.Engines, nodes.Count(n => Numbered(n, "leng") || Numbered(n, "reng")));
-            var parts = from side in new[] { "l", "r" } from n in Enumerable.Range(1, perSide) from part in new[] { string.Empty, "_prop", "_wreck", "_hub" }
+            var parts = from side in new[] { "l", "r" } from n in Enumerable.Range(1, perSide) from part in new[] { string.Empty, "_prop", "_pod_wreck", "_wreck", "_hub", "_loose0", "_loose1", "_loose2" }
                         select $"{side}eng{n}{part}";
             foreach (string node in parts.Concat(new[] { "fins", "near0", "mid", "far", "collision0", "debris0", "logo_r", "logo_l", "logo_fin_r", "logo_fin_l" }))
             {

@@ -81,10 +81,6 @@ public sealed class InstantActionDirector
     /// included, is set here where a suite can drive it.</summary>
     internal delegate FlightController? SpawnAuthoredAircraft(AiSpawn spawn);
 
-    /// <summary>SessionVoices.RegisterAi: the voice runtime serves non-mission spawns too.</summary>
-    internal delegate void RegisterAiVoice(FlightController? ai, int? accentId, int? talkerOverride,
-        int? constitutionOverride);
-
     /// <summary>The engine-free mission runtime: the loaded def, the objective bookkeeping and
     /// the decoded actor rules. Never null on a built director.</summary>
     public InstantActionRuntime Runtime { get; }
@@ -240,22 +236,21 @@ public sealed class InstantActionDirector
                 var fwd = new Basis(Vector3.Up, Mathf.DegToRad(sp.HeadingDeg)) * Vector3.Forward;
                 var pilot = AiPilot.HoldingCourse(sp.Position, sp.Position + fwd);
                 armIaPatrol(pilot);
-                int rating = InstantActionRuntime.RepresentativeRating(ia.Def.AceStats);
                 // shippedSkins for the same reason as a wave member below: the ace flies for an
                 // enemy militia, so an ia.json without ace_pattern (hand-authored only) falls back
                 // to its own textures, never the player militia's Fortune Hunters default.
                 var ace = inputs.Spawn(new AiSpawn(aceNode, sp.Position, sp.Position + fwd, pilot,
                     ia.Def.AceLivery, InstantActionRuntime.EnemyTeam, Inert: false,
-                    ShippedSkins: true, AttackRating: rating, PilotName: ia.Def.AceName,
-                    Difficulty: Flight.Hangar.Difficulty.Parse(ia.Def.AceSkill),
-                    Bait: false));
-                inputs.RegisterVoice(ace, ia.Def.AceAccentId, rating, rating);
+                    ShippedSkins: true, RosterSkills: ia.Def.AceStats, PilotName: ia.Def.AceName,
+                    // ace_skill scales the hull alone: the ace flag keeps the offset off all nine ratings.
+                    Difficulty: Flight.Hangar.Difficulty.Parse(ia.Def.AceSkill), Ace: true));
+                inputs.RegisterVoice(ace, ia.Def.AceAccentId);
                 SeatWalk(ace);
                 _ace = ace;
                 InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
                 if (ace != null)
                 {
-                    Log.Info("core", $"ia: ace '{ia.Def.AceName}' ({aceNode}) rating={rating} team={InstantActionRuntime.EnemyTeam} spawn #{spIndex} of {aceSpawns.Count}");
+                    Log.Info("core", $"ia: ace '{ia.Def.AceName}' ({aceNode}) team={InstantActionRuntime.EnemyTeam} spawn #{spIndex} of {aceSpawns.Count}");
                     what += " + IA ace";
                 }
             }
@@ -301,17 +296,16 @@ public sealed class InstantActionDirector
                     // demotes it out of wingman mode, so the escort chain below is a target
                     // assignment and not a flown formation (docs/org/aiPilot.md).
                     armIaPatrol(pilot);
-                    // ⚠ Pass an explicit rating, never null: a wingman's Gunner and Machine are only
-                    // built when one resolves, and null would arm them solely on a launch that
-                    // happened to carry --ai-attack= (docs/formats/instant-action.md).
+                    // ⚠ Pass an empty vector, never null. The original's block authors no rating, so the
+                    // def's pilot record flies, and null would leave the gunner unarmed.
 
                     // The wizard's one wingman fit, covering the whole flight as the original's
                     // Player/Wingman radio does. Passed per spawn, never as a blanket default: the
                     // stock-table branch it lands in also catches enemies on player airframes.
                     var wingman = inputs.Spawn(new AiSpawn(wingmanNode, pos, pos + wmFwd, pilot,
                         wingmanScheme, AimAssist.PlayerTeam, Inert: false, ShippedSkins: false,
-                        Fit: _spec.World.IaWingmanLoadout, AttackRating: 5, PilotName: slot.TitleKey,
-                        Difficulty: null)); // on the player's team, so the scale never reaches it
+                        Fit: _spec.World.IaWingmanLoadout, PilotName: slot.TitleKey,
+                        RosterSkills: default(AiSkillVector), Difficulty: null)); // on the player's team, so the scale never reaches it
                     wingmen[i] = wingman;
                     if (wingman == null)
                         continue;
@@ -328,7 +322,7 @@ public sealed class InstantActionDirector
                     // An Instant Action actor's volumes are all authored far wider than the airframe
                     // defaults the roster spawn arms (docs/formats/instant-action.md).
                     InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
-                    inputs.RegisterVoice(wingman, slot.AccentId, null, null);
+                    inputs.RegisterVoice(wingman, slot.AccentId);
                 }
                 int wmSpawned = wingmen.Count(w => w != null);
                 if (wmSpawned > 0)
@@ -369,31 +363,29 @@ public sealed class InstantActionDirector
                         // member from the PLAIN AI def of its aircraft. An unnamed militia keeps
                         // its own skins, never the Fortune Hunters default.
                         var waveScheme = WaveMilitiaScheme(inputs, wave.EnemyName);
-                        int rating = InstantActionRuntime.RepresentativeRating(
-                            InstantActionRuntime.RandomPilotStats(Rng.Stream(Rng.Ai).Randi()));
-                        // The wave's skill is not a pilot rating: its whole effect is standing in
-                        // as the difficulty for this one spawn (docs/formats/instant-action.md).
-                        // enemy_name names the member on its marker as well as choosing its paint.
+                        // One draw for the pilot and its voice.
+                        var stats = InstantActionRuntime.RandomPilotStats(Rng.Stream(Rng.Ai).Randi());
+                        bool pinned = _spec.Aircraft.AiAttackSkillExplicit;
+                        int? skill = Flight.Hangar.Difficulty.Parse(wave.EnemySkill);
+                        // ⚠ Pass no RosterSkills under --ai-attack=N: a roster slot outranks the pin.
+                        // The wave's skill only stands in as the difficulty for this one spawn
+                        // (docs/formats/instant-action.md). enemy_name also names the marker.
                         var enemy = inputs.Spawn(new AiSpawn(waveNode, Vector3.Zero,
                             Vector3.Forward, pilot, waveScheme, InstantActionRuntime.EnemyTeam,
-                            Inert: true, ShippedSkins: waveScheme == null, AttackRating: rating,
-                            PilotName: wave.EnemyName,
-                            Difficulty: Flight.Hangar.Difficulty.Parse(wave.EnemySkill)));
+                            Inert: true, ShippedSkins: waveScheme == null, PilotName: wave.EnemyName,
+                            RosterSkills: pinned ? null : stats, Difficulty: skill));
                         if (enemy == null)
                         {
                             continue;
                         }
                         SeatWalk(enemy);
-                        if (pilot.Gunner != null)
-                        {
-                            pilot.Gunner.PrimaryTargetName = "player";
-                        }
-                        // The same authored actor volumes as the ace and wingmen
+                        // ⚠ Assign no primary target: the original's block names the player, but nothing ever
+                        // resolves the name. The volumes are the ace's and the wingmen's
                         // (docs/formats/instant-action.md).
                         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
                         int accentId = InstantActionRuntime.ResolveWaveAccentId(
                             wave.EnemyAccentId, Rng.Stream(Rng.Ai).Randi());
-                        inputs.RegisterVoice(enemy, accentId, rating, rating);
+                        inputs.RegisterVoice(enemy, accentId);
                         roster.Add(enemy);
                     }
                 }
@@ -927,7 +919,7 @@ public sealed class InstantActionDirector
         public LiveryResolver LiveryResolver = null!;
         public NetTrailerTargets NetTrailers = null!;
         public SpawnAuthoredAircraft Spawn = null!;
-        public RegisterAiVoice RegisterVoice = null!;
+        public Action<FlightController?, int?> RegisterVoice = null!;
     }
 
     /// <summary>What the end-condition wiring, the spectate hand-off and the wrap-up read from the

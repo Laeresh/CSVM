@@ -100,6 +100,13 @@ public static class GeneratedSites
     /// A sortie's own loop is built under a third kind, which names no landmark.</summary>
     public const string ViaductKind = "viaduct", PortalKind = "portal", LoopKind = "loop";
 
+    /// <summary>The landmark kinds of a river outside a valley world. They are a road trestle, at its deck's middle, and the
+    /// river's lane, at its head.</summary>
+    public const string TrestleKind = "trestle", RiverKind = "river";
+
+    /// <summary>TUNE. The reach round a trestle's middle whose bays a strike must bring down, metres: three or four of them.</summary>
+    public const float TrestleSpan = 28f;
+
     /// <summary>TUNE. How far from a sortie's loop the lane point its link leaves may lie, metres.</summary>
     public const float LoopReach = 3000f;
 
@@ -215,9 +222,16 @@ public static class GeneratedSites
             settlements.AddRange(Works(built, grid.HeightAt));
         }
 
+        foreach (var b in grid.Trestles)
+        {
+            // Its middle bays, over the water, are the site a strike names; the box's half diagonal is the site's reach.
+            marks.Add(new GeneratedWorld.Landmark(TrestleKind, new Vector3(b.Middle.X, b.Deck, b.Middle.Y), ElevatorRing, 0f));
+            settlements.Add(new GeneratedSettlements.Settlement(GeneratedSettlements.Works, b.Middle, new Rect2(b.Middle, Vector2.Zero).Grow(TrestleSpan / MathF.Sqrt(2f)), Vector2.Zero));
+        }
+
         var catalogue = Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, marks, grid.Pads,
-            settlements, valleys, grid.Profile.ValleyClearance, passes);
+            settlements, valleys, grid.Profile.ValleyClearance, passes, valleys == null ? RiverPath(grid, area) : null);
         if (grid.Lines?.Rail != null)
         {
             catalogue = catalogue.WithTrain(seed => Train.Run(grid, seed, (tunes ?? CareerTunes.Default).TrainRunMostMinutes * 60f * Train.Speed));
@@ -233,6 +247,38 @@ public static class GeneratedSites
         return catalogue.WithSettlements(catalogue.Settlements.Select(s => s.Kind == GeneratedSettlements.Base
             && strips.FirstOrDefault(c => new Vector2(s.Position.X, s.Position.Z).DistanceTo(c.Bounds.GetCenter()) < 1f) is { } camp
             ? s with { Strip = Departing(grid, camp.Strip!.Value) } : s));
+    }
+
+    /// <summary>The river's stretch a patrol flies down, a point every half <see cref="MaxLeg"/>. It lies in a square of four tile
+    /// cells round the trestle, or round the river's point nearest the map's middle. Null on a world with no river.</summary>
+    public static Vector2[]? RiverPath(GeneratedWorld.Grid grid, Rect2 area)
+    {
+        ArgumentNullException.ThrowIfNull(grid);
+        if (grid.Lines?.River is not { } river)
+        {
+            return null;
+        }
+
+        var on = river.Points.Select(p => p.At).Where(area.HasPoint).ToList();
+        if (on.Count == 0)
+        {
+            return null;
+        }
+
+        var middle = grid.Trestles.Count > 0 ? grid.Trestles[0].Middle : on.MinBy(p => p.DistanceSquaredTo(area.GetCenter()));
+        const float side = (RouteCells + 1) * GeneratedWorld.ChunkMetres;
+        var window = new Rect2(middle, Vector2.Zero).Grow(side / 2f);
+        window.Position = window.Position.Clamp(area.Position, area.End - window.Size);
+        var path = new List<Vector2>();
+        foreach (var p in on.Where(window.HasPoint))
+        {
+            if (path.Count == 0 || path[^1].DistanceTo(p) >= MaxLeg / 2f)
+            {
+                path.Add(p);
+            }
+        }
+
+        return Eased(path.ToArray());
     }
 
     /// <summary><paramref name="strip"/> turned so its <see cref="GeneratedCamps.Strip.B"/> is the end whose departure the
@@ -362,12 +408,12 @@ public static class GeneratedSites
     /// <paramref name="bases"/>, they are points within <see cref="BaseRadius"/> of a base's middle. Each joined point moves by <paramref name="wander"/>'s (x, z)
     /// and lifts by its third value, never under its <see cref="Clear"/> at the <paramref name="clearance"/>. Of <paramref name="hulls"/>, one record per hull node keeps its name, mission and team, placed
     /// from the tile lanes and the ground alone. It names <paramref name="landmarks"/> with a route circling each, and offers <paramref name="pads"/> and
-    /// <paramref name="settlements"/>' towns and pirate bases. With <paramref name="valleys"/> the routes are joined from those, unmoved, at <paramref name="valleyClearance"/>, each of <paramref name="passes"/> one more.</summary>
+    /// <paramref name="settlements"/>' towns and pirate bases. With <paramref name="valleys"/> the routes are joined from those, unmoved, at <paramref name="valleyClearance"/>, each of <paramref name="passes"/> and the <paramref name="river"/> one more.</summary>
     public static SiteCatalogue Build(IReadOnlyList<Vector2[]> paths, IGroundProbe ground, Func<float, float, bool> rock, Rect2 area, float clearance,
         CareerTunes? tunes = null, IReadOnlyList<Rect2>? bases = null, Func<Vector2, Vector3>? wander = null, IEnumerable<ZeppelinSite>? hulls = null,
         IReadOnlyList<GeneratedWorld.Landmark>? landmarks = null, IReadOnlyList<GeneratedWorld.Pad>? pads = null,
         IReadOnlyList<GeneratedSettlements.Settlement>? settlements = null, IReadOnlyList<Vector2[]>? valleys = null, float valleyClearance = 0f,
-        IReadOnlyList<Vector2[]>? passes = null)
+        IReadOnlyList<Vector2[]>? passes = null, Vector2[]? river = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(ground);
@@ -450,7 +496,7 @@ public static class GeneratedSites
             // Several towns each name an elevator, and a world may have several portals, so those circuits are numbered; the one volcano's is not.
             string name = mark.Kind is ElevatorKind or PortalKind ? $"gen_{mark.Kind}_{named.Count(n => n.Kind == mark.Kind)}" : "gen_" + mark.Kind;
             var circuit = lanes == 0 ? null
-                : mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name)
+                : mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind or TrestleKind ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name)
                 : mark.Kind is ViaductKind or PortalKind && valleys != null ? Circuit(nets.Take(lanes).ToList(), mark, ground, valleyClearance, nets.Count, name, valley: true)
                 : null;
             if (circuit != null)
@@ -459,6 +505,16 @@ public static class GeneratedSites
             }
 
             named.Add(new LandmarkSite(mark.Kind, mark.Position, mark.Radius, circuit?.Name));
+        }
+
+        if (river != null)
+        {
+            var (at, on) = Join(new[] { river });
+            if (Route(at, on, new float[at.Count], area, ground, clearance, LaneLook, EndLift) is { } lane)
+            {
+                nets.Add(new AiNet { Id = nets.Count, Name = "gen_" + RiverKind, Nodes = lane.Nodes, Edges = lane.Edges });
+                named.Add(new LandmarkSite(RiverKind, new Vector3(river[0].X, ground.Sample(river[0].X, river[0].Y)?.Height ?? 0f, river[0].Y), 0f, "gen_" + RiverKind));
+            }
         }
 
         // A landmark's pad (96 m on the islands) holds a few buildings. A caldera's floor is crater rock, which the ground
@@ -558,7 +614,7 @@ public static class GeneratedSites
         var open = new List<(AiNet Net, int Start, float Level)>();
         foreach (var net in lanes)
         {
-            // A dead end would hold a flying hull for good: its follower halts on one.
+            // A dead end would turn a flying hull about, off the lane its height was cleared over.
             if (Enumerable.Range(0, net.Nodes.Count).Any(i => net.Edges.Count(e => e.A == i || e.B == i) < 2) || net.Nodes.Any(n => NearBase(n.Position)))
             {
                 continue;

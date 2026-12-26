@@ -17,7 +17,8 @@ namespace CSVM.Flight.Hangar;
 ///
 /// <para>Duplicate names: the name IS the identity, as in the original (its writer runs
 /// <c>sprintf("Planes\%s", name)</c> and overwrites). Saving over an existing name replaces its
-/// file; two names that sanitise to the same filename are the same stored plane.</para>
+/// file; two names that sanitise to the same filename are the same stored plane. A file whose inner
+/// name leads elsewhere, as in a copy made by hand, is the plane its own file name says.</para>
 /// </summary>
 public sealed class CustomPlaneStore
 {
@@ -63,14 +64,20 @@ public sealed class CustomPlaneStore
         return safe;
     }
 
+    /// <summary>Whether two names lead to one file (<see cref="FileKey"/>) on a disk that folds case. Linux
+    /// keeps two there.</summary>
+    public static bool SameFile(string a, string b) =>
+        string.Equals(FileKey(a), FileKey(b), StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The production store, <c>Planes/</c> in <see cref="Utils.UserData.Root"/>.</summary>
     public static CustomPlaneStore UserPlanes() =>
         new(Path.Combine(Utils.UserData.Root, "Planes"));
 
     /// <summary>The canonical JSON text for <paramref name="def"/>. Field order and formatting
-    /// are fixed so that load then save reproduces a file byte for byte; the def is clamped
-    /// first, so a file on disk is always in range.</summary>
-    public static string Serialize(CustomPlaneDef def)
+    /// are fixed so that load then save reproduces a file byte for byte. The def is clamped
+    /// first, so a file on disk is always in range. An own decal is written whole, or as the text
+    /// <paramref name="picture"/> gives it, null for none.</summary>
+    public static string Serialize(CustomPlaneDef def, Func<byte[], string?>? picture = null)
     {
         def.Clamp();
         using var stream = new MemoryStream();
@@ -135,13 +142,13 @@ public sealed class CustomPlaneStore
                 w.WriteStartArray("customDecals");
                 foreach (var pixels in def.CustomDecals)
                 {
-                    if (pixels != null)
+                    if (pixels != null && picture == null)
                     {
                         w.WriteBase64StringValue(Mech3.DecalPixels.Deflate(pixels));
                     }
                     else
                     {
-                        w.WriteNullValue();
+                        w.WriteStringValue(pixels == null ? null : picture!(pixels));
                     }
                 }
 
@@ -176,8 +183,9 @@ public sealed class CustomPlaneStore
 
     /// <summary>The def a JSON text describes, clamped into range, or null when the text is not
     /// valid JSON, not an object, or not <see cref="Version"/>. A field the file omits keeps the
-    /// model's default rather than failing the whole plane.</summary>
-    public static CustomPlaneDef? Deserialize(string json)
+    /// model's default rather than failing the whole plane. An own decal reads
+    /// from its own text, or through <paramref name="picture"/>.</summary>
+    public static CustomPlaneDef? Deserialize(string json, Func<string, byte[]?>? picture = null)
     {
         try
         {
@@ -256,7 +264,7 @@ public sealed class CustomPlaneStore
                     ReadInts(paint, "colours", def.PaintColours);
                     ReadInts(paint, "shades", def.PaintShades);
                     ReadDecals(def, paint);
-                    ReadCustomDecals(def, paint);
+                    ReadCustomDecals(def, paint, picture ?? Mech3.DecalPixels.FromText);
                     def.PaintJob = paint.TryGetProperty("job", out var job) && job.ValueKind == JsonValueKind.String ? job.GetString() : null;
                 }
             }
@@ -277,9 +285,17 @@ public sealed class CustomPlaneStore
         }
     }
 
-    /// <summary>Every loadable plane in the directory, sorted by name. A missing directory is an
-    /// empty list (a first run has built nothing); an unreadable or malformed file is skipped,
-    /// never a crash.</summary>
+    /// <summary>A copy of <paramref name="def"/> sharing its own decals, which no code writes into.</summary>
+    public static CustomPlaneDef Copy(CustomPlaneDef def)
+    {
+        var copy = Deserialize(Serialize(def, static _ => null))!;
+        def.CustomDecals.CopyTo(copy.CustomDecals, 0);
+        return copy;
+    }
+
+    /// <summary>Every loadable plane in the directory, sorted by name, no two under one name. A missing
+    /// directory is an empty list (a first run has built nothing). An unreadable or malformed file is
+    /// skipped, never a crash, and so is one whose name has a space at either end.</summary>
     public IReadOnlyList<CustomPlaneDef> List()
     {
         var planes = new List<CustomPlaneDef>();
@@ -301,6 +317,10 @@ public sealed class CustomPlaneStore
 
     /// <summary>The stored plane of that name, or null when its file is absent or malformed.</summary>
     public CustomPlaneDef? Load(string name) => TryRead(PathFor(name));
+
+    /// <summary>Whether the file <paramref name="name"/> leads to holds exactly <paramref name="plane"/>,
+    /// its name included.</summary>
+    public bool Holds(string name, CustomPlaneDef plane) => Load(name) is { } stored && Serialize(stored) == Serialize(plane);
 
     /// <summary>Writes <paramref name="def"/> to its name's file, creating the directory on first
     /// save and replacing any existing plane of the same name (the duplicate-name policy above).
@@ -355,11 +375,25 @@ public sealed class CustomPlaneStore
     /// the original writes the raw name and simply cannot save such a plane, ours can.</summary>
     public string PathFor(string name) => Path.Combine(_dir, FileKey(name) + ".json");
 
+    // A plane goes by its file, so every name is one plane's. Where the name inside does not lead to that
+    // file, as in a copy made by hand, the file's own name stands. Nothing is written here. A file no name
+    // leads to, with a space at either end, reads as nothing.
     private static CustomPlaneDef? TryRead(string path)
     {
         try
         {
-            return File.Exists(path) ? Deserialize(File.ReadAllText(path)) : null;
+            string file = Path.GetFileNameWithoutExtension(path);
+            if (file.Length == 0 || FileKey(file) != file || !File.Exists(path) || Deserialize(File.ReadAllText(path)) is not { } def)
+            {
+                return null;
+            }
+
+            if (!string.Equals(FileKey(def.Name), file, OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+            {
+                def.Name = file;
+            }
+
+            return def;
         }
         catch (IOException)
         {
@@ -381,7 +415,7 @@ public sealed class CustomPlaneStore
     }
 
     // A slot whose text is not a deflated decal keeps its index, as a slot never given a picture does.
-    private static void ReadCustomDecals(CustomPlaneDef def, JsonElement paint)
+    private static void ReadCustomDecals(CustomPlaneDef def, JsonElement paint, Func<string, byte[]?> picture)
     {
         if (!paint.TryGetProperty("customDecals", out var arr) || arr.ValueKind != JsonValueKind.Array)
         {
@@ -396,8 +430,7 @@ public sealed class CustomPlaneStore
                 break;
             }
 
-            def.CustomDecals[slot++] = value.ValueKind == JsonValueKind.String && value.TryGetBytesFromBase64(out var deflated)
-                && Mech3.DecalPixels.TryInflate(deflated, out var pixels) ? pixels : null;
+            def.CustomDecals[slot++] = value.ValueKind == JsonValueKind.String ? picture(value.GetString()!) : null;
         }
     }
 

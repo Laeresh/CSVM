@@ -40,8 +40,9 @@ public readonly record struct ScenarioRead(Scenario? Scenario, IReadOnlyList<str
 public sealed record ScenarioMarker(ScenarioMarkerKind Kind, double X, double Z, string? Id = null, int? Heading = null, int? Height = null, int? Wave = null);
 
 /// <summary>A zeppelin in a scenario's air: the class it flies (<see cref="Scenario.ZeppelinTypes"/>), null for the career's pick.
-/// It also holds where it starts, null for the generator's place.</summary>
-public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At);
+/// It also holds where it starts, null for the generator's place, and the ship's name, null for one drawn from the contract
+/// (<see cref="ShipNames.Of"/>).</summary>
+public sealed record ScenarioZeppelin(string? Type, (double X, double Z)? At, string? Name = null);
 
 /// <summary>One flight of a scenario, which may name its ace: a count of planes of a stock airframe by its Instant Action name.
 /// The militia is who they fly for, null for none, and the wave is 1 to <see cref="Scenario.MaxWave"/>. The pilots rate by a tier or by
@@ -80,7 +81,8 @@ public sealed record Scenario(
     ScenarioZeppelin? AllyZeppelin,
     ScenarioZeppelin? GangZeppelin,
     IReadOnlyList<ScenarioWave>? Waves = null,
-    BiomeProfile.SkyTime Time = BiomeProfile.SkyTime.Day)
+    BiomeProfile.SkyTime Time = BiomeProfile.SkyTime.Day,
+    BiomeProfile.WeatherKind? Weather = null)
 {
     /// <summary>The file format this build reads and writes.</summary>
     public const int Format = 1;
@@ -134,6 +136,21 @@ public sealed record Scenario(
     /// <summary>The sky a generated map flies: its biome's default sky of <see cref="Time"/>, else its day. Null over a chapter and a
     /// biome with no sky of its own. The file stores the time, so a sky added to a time later moves no file.</summary>
     public BiomeProfile.SkyState? Sky => BiomeProfile.Named(Map)?.Sky is { } sky ? sky.Default(Time) ?? sky.Default(BiomeProfile.SkyTime.Day) : null;
+
+    /// <summary>The weather kinds a scenario over <paramref name="map"/> may name: a biome's own, none without a sky of its own.
+    /// A chapter offers its fixed set, its authored sky first.</summary>
+    public static IReadOnlyList<BiomeProfile.WeatherKind> WeatherKinds(string map) => BiomeProfile.Named(map) is { } biome
+        ? (biome.Sky.States.Count > 0 ? biome.Sky.Kinds : Array.Empty<BiomeProfile.WeatherKind>())
+        : BiomeProfile.ChapterKinds;
+
+    /// <summary>The weather <paramref name="map"/> flies when a scenario names none: a biome's own sky, a chapter's authored one.</summary>
+    public static BiomeProfile.WeatherKind DefaultWeather(string map) =>
+        BiomeProfile.Known.Contains(map, StringComparer.Ordinal) ? BiomeProfile.WeatherKind.Light : BiomeProfile.WeatherKind.Authored;
+
+    /// <summary><paramref name="weather"/> as a scenario over <paramref name="map"/> holds it: null for the map's default or a kind
+    /// the map does not offer, which then flies the default.</summary>
+    public static BiomeProfile.WeatherKind? WeatherOn(string map, BiomeProfile.WeatherKind? weather) =>
+        weather is { } kind && kind != DefaultWeather(map) && WeatherKinds(map).Contains(kind) ? kind : null;
 
     /// <summary>Whether <paramref name="map"/> can fly <paramref name="job"/>: an exhibition needs a world with danger zones.</summary>
     public static bool CanHost(string map, JobType job) => job != JobType.Exhibition || ZoneMaps.Contains(map);
@@ -232,6 +249,12 @@ public sealed record Scenario(
         if (Time != BiomeProfile.SkyTime.Day)
         {
             o["world"]!["time"] = Lower(Time);
+        }
+
+        // Written only off the map's default, so a file without a weather round-trips unchanged.
+        if (WeatherOn(Map, Weather) is { } weather)
+        {
+            o["world"]!["weather"] = BiomeProfile.NameOf(weather);
         }
 
         if (DelaySeconds is { } delay)
@@ -338,6 +361,11 @@ public sealed record Scenario(
         }
 
         var o = new JsonObject();
+        if (z.Name != null)
+        {
+            o["name"] = z.Name;
+        }
+
         if (z.Type != null)
         {
             o["type"] = z.Type;
@@ -369,9 +397,10 @@ public sealed record Scenario(
             string map = string.Empty;
             int? seed = null;
             var time = BiomeProfile.SkyTime.Day;
+            BiomeProfile.WeatherKind? weather = null;
             if (world is { } w)
             {
-                Keys(w, "world", "map", "seed", "time");
+                Keys(w, "world", "map", "seed", "time", "weather");
                 map = Text(w, "map", "world", 40, required: true, line: true) ?? string.Empty;
                 bool biome = BiomeProfile.Known.Contains(map, StringComparer.Ordinal);
                 if (map.Length > 0 && !biome && !ZbdManifest.Chapters.Any(c => c.Chapter == map))
@@ -394,6 +423,15 @@ public sealed record Scenario(
                 {
                     Fault("world.time", "a chapter's world takes no time");
                 }
+
+                var fallback = CSVM.Session.Career.Scenario.DefaultWeather(map);
+                var kind = EnumOf(w, "weather", "world", Enum.GetValues<BiomeProfile.WeatherKind>(), BiomeProfile.NameOf, required: false, fallback);
+                if (kind != fallback && !CSVM.Session.Career.Scenario.WeatherKinds(map).Contains(kind))
+                {
+                    Fault("world.weather", $"{map} has no {BiomeProfile.NameOf(kind)} weather");
+                }
+
+                weather = CSVM.Session.Career.Scenario.WeatherOn(map, kind);
             }
 
             int faults = Reasons.Count;
@@ -493,7 +531,7 @@ public sealed record Scenario(
             }
 
             return new Scenario(name, map, seed, job, briefing, placement, captain, seats, markers, enemies, trigger, delay,
-                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null, time);
+                enemyZeppelin, allies, allyZeppelin, gangZeppelin, waves.Count > 0 ? waves : null, time, weather);
         }
 
         private static string Path(string parent, string key) => parent.Length == 0 ? key : $"{parent}.{key}";
@@ -958,7 +996,16 @@ public sealed record Scenario(
             }
 
             string path = Path(parent, key);
-            Keys(z, path, "type", "at");
+
+            // The player names the gang's own ship, so its entry takes no name.
+            bool gang = key == "gangZeppelin";
+            Keys(z, path, gang ? new[] { "type", "at" } : new[] { "name", "type", "at" });
+            string? name = gang ? null : Text(z, "name", path, ShipNames.MaxLength, required: false, line: true);
+            if (name != null && (ShipNames.Clean(name) == null || name.Any(c => !char.IsControl(c) && !ShipNames.Takes(c))))
+            {
+                Fault(Path(path, "name"), "letters, digits, blanks and - ' . & expected");
+            }
+
             string? type = Text(z, "type", path, 40, required: false, line: true);
             if (type != null && !ZeppelinTypes.Contains(type))
             {
@@ -973,7 +1020,7 @@ public sealed record Scenario(
                 at = (Coordinate(p, "x", atPath), Coordinate(p, "z", atPath));
             }
 
-            return new ScenarioZeppelin(type, at);
+            return new ScenarioZeppelin(type, at, name);
         }
     }
 }

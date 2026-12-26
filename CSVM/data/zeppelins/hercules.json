@@ -12,6 +12,8 @@
     ]
   },
   "shape": {
+    "canvas": "strips",
+    "engine": "radial",
     "beam": 81,
     "height": 80,
     "bow": 0.3,

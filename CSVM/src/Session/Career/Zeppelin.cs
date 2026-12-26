@@ -100,6 +100,9 @@ public sealed class Zeppelin
         internal set => _class = value;
     }
 
+    /// <summary>The ship's name, <see cref="ShipNames.Gang"/> until the player gives it one. It stays with the gang whatever class it buys.</summary>
+    public string Name { get; private set; } = ShipNames.Gang;
+
     /// <summary>The id of the faction whose livery the gang's hull wears, one of <see cref="Liveries"/>; the gang's own until one is picked.</summary>
     public string Livery { get; internal set; } = CargoHull.Gang.Id;
 
@@ -109,6 +112,13 @@ public sealed class Zeppelin
     /// <summary>The paint jobs the gang's hull may wear: its class's for its livery's owner kind, empty where the kind has one.</summary>
     public IReadOnlyList<string> PaintJobs =>
         Figures.PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(Livery))) is { Count: > 1 } jobs ? jobs.Select(j => j.Name!).ToList() : Array.Empty<string>();
+
+    /// <summary>The stock decal the gang chose for its hull's logo, an index into the fifty; null for none chosen.</summary>
+    public int? LogoDecal { get; private set; }
+
+    /// <summary>The own picture the gang chose for its hull's logo (<see cref="DecalPixels"/>); null for none. With neither
+    /// this nor <see cref="LogoDecal"/> the hull wears its livery's logo.</summary>
+    public byte[]? LogoPicture { get; private set; }
 
     /// <summary>Whether strafe wires are strung around the gang's hull, bought once whatever its class.</summary>
     public bool Wires { get; internal set; }
@@ -197,6 +207,35 @@ public sealed class Zeppelin
 
         Pay(LedgerCategory.Fitting, ClassPrice(name), FormattableString.Invariant($"{name} zeppelin"));
         Class = name;
+        return true;
+    }
+
+    /// <summary>Names the ship <paramref name="name"/> as <see cref="ShipNames.Clean"/> leaves it; a name with nothing left goes back to
+    /// <see cref="ShipNames.Gang"/>. False when that is its name already.</summary>
+    public bool Rename(string? name)
+    {
+        string was = Name;
+        Name = ShipNames.Clean(name) ?? ShipNames.Gang;
+        return Name != was;
+    }
+
+    /// <summary>Makes stock decal <paramref name="decal"/> or the own picture <paramref name="picture"/> the hull's logo, free of
+    /// charge; neither goes back to the livery's own. It is the gang's mark, so no other livery or class takes it off.
+    /// False, changing nothing, for the logo worn already, an index off the sheet or a picture of another size.</summary>
+    public bool PickLogo(int? decal, byte[]? picture = null)
+    {
+        if (decal is < 0 or >= Flight.Hangar.HangarPaintTables.DecalCount || picture is { Length: not DecalPixels.Bytes })
+        {
+            return false;
+        }
+
+        picture = picture == null ? null : DecalPixels.Shared(picture);
+        if ((decal, picture) == (LogoDecal, LogoPicture))
+        {
+            return false;
+        }
+
+        (LogoDecal, LogoPicture) = (picture == null ? decal : null, picture);
         return true;
     }
 

@@ -13,8 +13,8 @@ namespace CSVM.Flight.Hud;
 /// offset in metres. The offset runs along the mount's Z (positive aft) and its Y (positive up). All
 /// of it stays on the interior, never on <c>XRServer.WorldScale</c>, which would resize the sky and
 /// every other aircraft with it. No lateral offset exists: the authored eye, the
-/// <c>cockpit_camera</c> marker read in interior units, centres every tub. The collimated reticle (<c>Mech3/GunsightReticle.cs</c>) stays on the guns from any eye, and a
-/// vertical offset only moves where the glass frames it. The store fields place the pylon stores'
+/// <c>cockpit_camera</c> marker read in interior units, centres every tub. The gunsight's
+/// glass (<c>Mech3/GunsightReticle.cs</c>) is fitted to the seated eye when the plane is built. The store fields place the pylon stores'
 /// stereo copies, since the interior is not the airframe scaled (<see cref="XrCockpit.Placed"/>);
 /// engine-free.
 /// </summary>

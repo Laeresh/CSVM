@@ -286,10 +286,12 @@ AIRFIELD_RAG = 50.0
 AIRFIELD_PAVED = [(14, 24, 34, 25), (30, 22, 31, 24), (26, 18, 34, 22)]
 
 # What stands on each set piece: (kind, name, x, z, heading, radius[, chapter]), as a landform's OBJECTS. A node with no
-# chapter is C2's. The base is a small outpost round the pad's middle. The airfield's hangars stand on the apron's
-# south side under a row of lamps, C2's two big sound stages beside C1's airport hangars, each heading turning its
-# doors and signboard toward the runway (+z), so a pilot on the field sees the fronts. C1's radio tower and water tower stand past the apron's east end, C2's
-# radio masts beyond them, and C1's fuel depot well south-west. TUNE.
+# chapter is C2's, and a model is one of GeneratedModels'. The base is a small outpost round the pad's middle. The
+# airfield's hangars stand on the apron's south side under a row of lamps, C2's two big sound stages beside C1's airport
+# hangars, each heading turning its doors and signboard toward the runway (+z), so a pilot on the field sees the fronts.
+# The control tower (airfield.py) stands on the grass past the apron's east end, its front to the runway too, clear of the
+# paving and of every path flown there. C1's water tower and C2's radio masts stand beyond it, and C1's fuel depot well
+# south-west. TUNE.
 BASE_OBJECTS = [
     ("node", "filmbuild08.flt", 860.0, 1150.0, 90.0, 60.0),
     ("node", "filmbuild01.flt", 760.0, 980.0, 0.0, 36.0),
@@ -310,7 +312,7 @@ AIRFIELD_OBJECTS = [
     ("node", "apbuild01.flt", 2005.0, 1248.0, 270.0, 12.0, "C1"),
     ("node", "apbuild01.flt", 2035.0, 1248.0, 270.0, 12.0, "C1"),
     ("node", "aphngr02.flt", 2100.0, 1240.0, 0.0, 34.0, "C1"),
-    ("node", "ap_radiotwr", 2230.0, 1330.0, 0.0, 8.0, "C1"),
+    ("model", "control_tower", 2230.0, 1330.0, 0.0, 8.0),
     ("node", "ap_h2otwr.flt", 2280.0, 1220.0, 0.0, 6.0, "C1"),
     ("node", "radiofarm", 2330.0, 1400.0, 0.0, 50.0),
     ("node", "fuel_station.flt", 1000.0, 640.0, 0.0, 150.0, "C1"),

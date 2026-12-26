@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
@@ -59,6 +60,10 @@ internal static class WorldFidelitySuites
     private const string AreaChapter = "C3";
 
     private const string AreaMission = "M01";
+
+    // The airframe C1/M04's roster parks on its paths and every shipped airfield generator launches
+    // (blakepeace, britpeace).
+    private const string RunPlane = "player_peacemaker";
 
     // The chapter and mission whose roster puts four aircraft on takeoff paths, and the path the
     // first of them is given.
@@ -262,7 +267,7 @@ internal static class WorldFidelitySuites
 
     [Suite("scripted-path",
         "the second movement law (BL-361) over C1's authored pp1 takeoff path: a placed " +
-        "vehicle sits frozen on its first waypoint however long the mission runs, START_TAXI " +
+        "vehicle sits frozen its ride height over its first waypoint however long the mission runs, START_TAXI " +
         "releases it onto a 40 mph taxi, the final leg accelerates past that speed and lifts " +
         "it off the strip, and reaching the final leg's decoded 300 m point hands it back at " +
         "the speed it reached")]
@@ -285,11 +290,13 @@ internal static class WorldFidelitySuites
             // the spawn pose.
             body.GlobalPosition = path.Waypoints[0] + new Vector3(700f, 200f, -400f);
             var registry = new ScriptedPathVehicles(name => world.Runtime.FindNodes(name));
-            float handoffSpeed = -1f;
-            ctx.Check(registry.Place(PathVehicle, PathName, body, s => handoffSpeed = s),
-                $"'{PathVehicle}' is placed on its authored path");
-            ctx.Check(body.GlobalPosition.IsEqualApprox(path.Waypoints[0]),
-                $"'{PathVehicle}' is snapped onto waypoint 0, not left at its roster pose");
+            var handoff = Vector3.Zero;
+            float ride = AiFlightAssembler.AiModelBoxesOf(ctx.Planes, RunPlane).RideHeight;
+            var onStrip = path.Waypoints[0] + (Vector3.Up * ride);
+            ctx.Check(ride > 1f && registry.Place(PathVehicle, PathName, body, v => handoff = v, rideHeight: ride),
+                $"'{PathVehicle}' is placed on its authored path at a ride height of {ride:0.000} m");
+            ctx.Check(body.GlobalPosition.IsEqualApprox(onStrip),
+                $"'{PathVehicle}' is snapped onto waypoint 0 at its ride height, not left at its roster pose");
             var firstLeg = path.Waypoints[1] - path.Waypoints[0];
             ctx.Check(Mathf.Abs(Mathf.Wrap(
                     body.GlobalRotation.Y - Mathf.Atan2(-firstLeg.X, -firstLeg.Z),
@@ -316,23 +323,26 @@ internal static class WorldFidelitySuites
             ctx.Check(rolled > 0f && rolled <= PathFollower.TaxiSpeed + 0.01f,
                 $"'{PathVehicle}' rolls on release, never faster than the taxi speed");
 
-            float peak = 0f, topY = body.GlobalPosition.Y;
+            float peak = 0f, topY = body.GlobalPosition.Y, lowY = topY;
             for (int i = 0; i < 6000 && registry.Count > 0; i++)
             {
                 var was = body.GlobalPosition;
                 registry.Step(1f / 30f);
+                lowY = Mathf.Min(lowY, body.GlobalPosition.Y);
                 peak = Mathf.Max(peak, was.DistanceTo(body.GlobalPosition) * 30f);
                 topY = Mathf.Max(topY, body.GlobalPosition.Y);
             }
 
-            ctx.Note($"run: peak {peak:F2} m/s, climbed to y={topY:F1} from y={path.Waypoints[0].Y:F1}, handoff at {handoffSpeed:F2} m/s");
+            ctx.Note($"run: peak {peak:F2} m/s, climbed to y={topY:F1} from y={path.Waypoints[0].Y:F1}, handoff at {handoff.Length():F2} m/s, {handoff.Y:F2} m/s of it upward");
             ctx.Same(0, registry.Count, $"vehicles left on a path '{PathName}' has finished");
-            ctx.Check(handoffSpeed > PathFollower.TaxiSpeed,
-                $"the final leg hands '{PathVehicle}' over above the taxi speed");
+            ctx.Check(handoff.Length() > PathFollower.TaxiSpeed && handoff.Y > PathFollower.HandoffUpwardSpeed + 1f,
+                $"the final leg hands '{PathVehicle}' over above the taxi speed, still climbing: {handoff}");
             ctx.Check(peak > PathFollower.TaxiSpeed,
                 $"'{PathVehicle}' really moves faster on the final leg than while taxiing");
-            ctx.Check(topY > path.Waypoints[0].Y,
+            ctx.Check(topY > path.Waypoints[0].Y + 20f,
                 $"the final leg's climb term lifts '{PathVehicle}' off the strip");
+            ctx.Check(lowY > onStrip.Y - 0.05f,
+                $"'{PathVehicle}' keeps its ride height down the whole level strip: lowest {lowY - path.Waypoints[0].Y:0.000} m over it");
             body.QueueFree();
         });
     }
@@ -343,10 +353,12 @@ internal static class WorldFidelitySuites
     [Suite("generator-takeoff-run",
         "a surface generator's launch flies its take-off run (BL-522) over C1/M02's eairg31: " +
         "the launched aircraft is held on the run from the decoded launch pose, passes every " +
-        "eag31_aip point in order at the taxi law's speeds, and at the final leg's decoded " +
+        "eag31_aip point in order at the taxi law's speeds, up at its ride height with its wheels on " +
+        "the strip by the third point, and at the final leg's decoded " +
         "300 m overshoot point, well past the last point and climbing, is released into the " +
-        "flight model well above the taxi speed with the lever open, nose up, its patrol net " +
-        "reseated where it arrived")]
+        "flight model well above the taxi speed with the lever open, its nose at the first leg's " +
+        "pitch the whole way and only its motion climbing, its patrol net reseated where it arrived; " +
+        "with the first point dropped 1 m the launch holds that leg's climbing pitch the same way")]
     internal static void GeneratorTakeOffRun(TestContext ctx)
     {
         WithGeneratorLaunch(ctx, collision: false, (points, generators, rig) =>
@@ -357,6 +369,9 @@ internal static class WorldFidelitySuites
             Array.Fill(nearest, float.MaxValue);
             int reachedInOrder = 0;
             float peak = 0f, held = 0f;
+            float drawn = LowestDrawn(rig);
+            float legPitch = (points[1] - points[0]).Normalized().Y, tilt = 0f;
+            var over = new List<float>();
             for (int i = 0; i < 60 * 120 && rig.Held; i++)
             {
                 var was = rig.WorldPosition;
@@ -368,6 +383,7 @@ internal static class WorldFidelitySuites
                 rig.SimStep(dt);
                 var now = rig.WorldPosition;
                 peak = Mathf.Max(peak, was.DistanceTo(now) / dt);
+                tilt = Mathf.Max(tilt, Mathf.Abs(rig.NoseDirection.Y - legPitch));
                 held += dt;
                 for (int p = 0; p < points.Count; p++)
                 {
@@ -378,6 +394,7 @@ internal static class WorldFidelitySuites
                     && new Vector2(now.X - points[reachedInOrder].X, now.Z - points[reachedInOrder].Z).Length()
                         <= PathFollower.LegAdvanceDistance + 1f)
                 {
+                    over.Add(now.Y - points[reachedInOrder].Y);
                     reachedInOrder++;
                 }
             }
@@ -386,8 +403,16 @@ internal static class WorldFidelitySuites
             var lastLeg = (points[^1] - points[^2]).Normalized();
             float past = (end - points[^1]).Dot(lastLeg);
             ctx.Note($"run: {held:0.0} s held, peak {peak:0.0} m/s, nearest per point [{string.Join(", ", Array.ConvertAll(nearest, n => n.ToString("0.0")))}] m, points in order {reachedInOrder}/{points.Count}, released {past:0} m past the last point at y={end.Y:0.0} (strip y={points[^1].Y:0.0})");
+            ctx.Note($"ride height {rig.RideHeight:0.000} m, origin over each point [{string.Join(", ", over.ConvertAll(o => o.ToString("0.00")))}] m, lowest drawn point {drawn:0.000} m from the origin");
             ctx.Check(held > 5f && held < 60f, $"the run takes a taxi's while: {held:0.0} s");
             ctx.Same(points.Count, reachedInOrder, $"run points passed in authored order");
+            // The launch comes up from its own 0.2 m lift and is still short of its ride height at
+            // the second point. It climbs out before the last. The points between are judged.
+            for (int p = 2; p < over.Count - 1; p++)
+            {
+                ctx.Check(Mathf.Abs(over[p] - rig.RideHeight) < 0.05f && Mathf.Abs(over[p] + drawn) < 0.1f,
+                    $"…rolling at its ride height at point {p}, the wheels on the strip: {over[p] + drawn:0.00} m over it");
+            }
             ctx.Check(peak <= PathFollower.TaxiSpeed * 3f,
                 $"the run never exceeds a plausible final-leg speed: peak {peak:0.0} m/s");
             ctx.Check(!rig.Held && rig.InPlay, $"the final leg's overshoot point hands the aircraft to the flight model");
@@ -404,10 +429,27 @@ internal static class WorldFidelitySuites
                 $"…with the decoded open lever: {rig.Throttle:0.##}");
             ctx.Check(rig.Pilot?.Patrol is { CurrentIndex: -1 },
                 $"…and its patrol net reseated at the release point");
-            ctx.Check(rig.NoseDirection.Y > 0.05f && new Vector2(rig.NoseDirection.X, rig.NoseDirection.Z).Normalized()
+            ctx.Check(Mathf.Max(tilt, Mathf.Abs(rig.NoseDirection.Y - legPitch)) < 0.001f
+                    && new Vector2(rig.NoseDirection.X, rig.NoseDirection.Z).Normalized()
                     .Dot(new Vector2(lastLeg.X, lastLeg.Z).Normalized()) > 0.9f,
-                $"…nose up along the final leg: {rig.NoseDirection}");
+                $"…its nose along the final leg at the first leg's pitch ({legPitch:0.000}), {tilt:0.0000} off it at most: {rig.NoseDirection}");
+            ctx.Check(rig.WorldVelocity.Y > PathFollower.HandoffUpwardSpeed + 1f,
+                $"…while its motion climbs at {rig.WorldVelocity.Y:0.0} m/s");
         });
+
+        // eag31's own first leg is level, which a nose held at 0 would match too.
+        WithGeneratorLaunch(ctx, collision: false, (points, generators, rig) =>
+        {
+            float legPitch = (points[1] - points[0]).Normalized().Y, tilt = Mathf.Abs(rig.NoseDirection.Y - legPitch);
+            for (int i = 0; i < 60 * 120 && rig.Held; i++)
+            {
+                generators.SimStep(1f / 60f);
+                tilt = Mathf.Max(tilt, Mathf.Abs(rig.NoseDirection.Y - legPitch));
+            }
+
+            ctx.Check(!rig.Held && legPitch > 0.05f && tilt < 0.001f,
+                $"off a first leg climbing at {legPitch:0.000} the nose holds that pitch to the release, {tilt:0.0000} off it at most: {rig.NoseDirection}");
+        }, firstPointDrop: 1f);
     }
 
     // The same launch on the real airfield with the world's colliders up, flown on for thirty
@@ -714,7 +756,8 @@ internal static class WorldFidelitySuites
         + "rig writes the zone's fog at build, playing the intro raises its RESET_STATE fog "
         + "through the runtime's own dispatch, the three fog globals change to the event's "
         + "authored 'drop_fog' values, an event raised before the rig has built lands after "
-        + "the zone, and a field the event omits is left as the zone wrote it")]
+        + "the zone, a field the event omits is left as the zone wrote it, and under --weather=storm "
+        + "the event's range, altitude and colour take the storm's factors and stay a day fog")]
     internal static void FogStateEvent(TestContext ctx)
     {
         ctx.WithWorld(DoorChapter, collision: false, DoorMission, world =>
@@ -778,6 +821,19 @@ internal static class WorldFidelitySuites
                 rig.ApplyFogState(new AnimRuntime.FogStateChange("range_only", null, null, new Vector2(2000f, 2500f)));
                 ctx.Check(rig.FogGlobals.Range == new Vector2(2000f, 2500f) && rig.FogGlobals.Altitude == FogAltitude,
                     $"a range-only event leaves the altitude global alone");
+
+                // Under a weather kind the event takes the kind's factors, as the zone did, so it cannot wipe the weather.
+                var stormy = SessionSpec.Parse(new[] { $"--chapter={DoorChapter}", $"--mission={DoorMission}", "--mute", "--weather=storm" });
+                var storm = WeatherState.Overlay.Of(BiomeProfile.WeatherKind.Storm);
+                var under = new WeatherRig(stormy, world.Stage, sun);
+                under.Build(missionZrdr, Array.Empty<PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
+                under.ApplyFogState(received[0]);
+                var laid = storm.Clouded(received[0].Color!.Value).SrgbToLinear();
+                ctx.Note($"under a storm: range {under.FogGlobals.Range.X:0}–{under.FogGlobals.Range.Y:0} m, altitude {under.FogGlobals.Altitude.X:0}–{under.FogGlobals.Altitude.Y:0} m, colour {under.FogGlobals.ColorLinear.X:0.000} (linear)");
+                ctx.Check(under.FogGlobals.Range == FogRange * storm.FogRange && under.FogGlobals.Altitude == FogAltitude * storm.FogAltitude,
+                    $"under a storm the event's range and altitude take the storm's x{storm.FogRange:0.##} and x{storm.FogAltitude:0.##}");
+                ctx.Check(Mathf.IsEqualApprox(under.FogGlobals.ColorLinear.X, laid.R) && !WeatherRig.IsNightZone(new WeatherState.ZoneWeather { FogColor = storm.Clouded(received[0].Color!.Value) }),
+                    $"under a storm the event's gray is greyed and dimmed as a zone's is, and stays a day fog");
             }
             finally
             {
@@ -786,6 +842,27 @@ internal static class WorldFidelitySuites
                 sun.Free();
             }
         });
+    }
+
+    // The lowest vertex the rig draws, in its own frame: negative is below the origin.
+    internal static float LowestDrawn(FlightController rig)
+    {
+        float lowest = float.MaxValue;
+        foreach (var node in rig.FindChildren("*", nameof(MeshInstance3D), true, false))
+        {
+            if (node is not MeshInstance3D { Mesh: { } mesh } mi || !mi.IsVisibleInTree())
+            {
+                continue;
+            }
+
+            var toRig = rig.GlobalTransform.AffineInverse() * mi.GlobalTransform;
+            foreach (var v in mesh.GetFaces())
+            {
+                lowest = Mathf.Min(lowest, (toRig * v).Y);
+            }
+        }
+
+        return lowest;
     }
 
     private static Node3D? First(IReadOnlyList<Node3D> found) => found.Count > 0 ? found[0] : null;
@@ -876,11 +953,11 @@ internal static class WorldFidelitySuites
         return travel;
     }
 
-    // The surface launch rig both suites share: C1/M02 with eairg31 alone on a real FlightRoster,
-    // stepped at the sim rate until the uncredited cycle launches, then handed to the body held
-    // at the decoded launch pose on its run.
+    // The surface launch rig both suites share: C1/M02 with eairg31 alone on a real FlightRoster.
+    // It is stepped at the sim rate until the uncredited cycle launches. The body gets the aircraft
+    // held at the decoded launch pose on its run. A firstPointDrop lowers the path's first point, metres.
     private static void WithGeneratorLaunch(TestContext ctx, bool collision,
-        Action<List<Vector3>, AiGeneratorRuntime, FlightController> body)
+        Action<List<Vector3>, AiGeneratorRuntime, FlightController> body, float firstPointDrop = 0f)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -913,6 +990,8 @@ internal static class WorldFidelitySuites
                 {
                     break;
                 }
+
+                point.GlobalPosition += Vector3.Down * (i == 0 ? firstPointDrop : 0f);
                 points.Add(point.GlobalPosition);
             }
             ctx.Same(5, points.Count, $"points on '{RunGenerator}'s take-off run");
@@ -953,10 +1032,10 @@ internal static class WorldFidelitySuites
                     new HumanRosterBindings());
                 generators = new AiGeneratorRuntime(new[] { def },
                     (name, scope) => world.Runtime.FindNodes(name, scope) is { Count: > 0 } hits ? hits[0] : null,
-                    nets, ctx.PlaneName,
+                    nets, RunPlane,
                     (EnemyGeneratorDef d, Vector3 pos, Vector3 look, AiPilot pilot) =>
                     {
-                        var rig = roster.SpawnAi(new AiSpawn(ctx.PlaneName, pos, look, pilot, ShippedSkins: true));
+                        var rig = roster.SpawnAi(new AiSpawn(RunPlane, pos, look, pilot, ShippedSkins: true));
                         spawned.Add(rig);
                         launched ??= rig;
                         return rig;

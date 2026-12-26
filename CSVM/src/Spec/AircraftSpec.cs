@@ -103,8 +103,9 @@ public sealed record AircraftSpec
     /// glass already struck. Null when the flag was absent.</summary>
     public int? CanopyHoles { get; private set; }
     /// <summary><c>--ai-attack[=&lt;1-9&gt;]</c>: arm every AI plane this session spawns with the
-    /// D14 forward-gun gunnery at the given skill rating, default 5. Dead-eye and quick-draw are
-    /// interpolated from <c>ai_skill_parameters</c>. Each auto-targets the nearest hostile aircraft.
+    /// D14 forward-gun gunnery at the given skill rating. Bare, each plane flies its def's own
+    /// ratings (<see cref="AiAttackSkillExplicit"/> false). Dead-eye and quick-draw are interpolated
+    /// from <c>ai_skill_parameters</c>. Each auto-targets the nearest hostile aircraft.
     /// Null when the flag was absent.</summary>
     public int? AiAttackSkill { get; private set; }
 
@@ -117,7 +118,8 @@ public sealed record AircraftSpec
 
     /// <summary>True only for <c>--ai-attack=&lt;N&gt;</c>, the typed rating. Bare <c>--ai-attack</c>
     /// arms the gunnery without an opinion on skill, so each plane flies its own vehicle def's
-    /// authored slots. A typed rating pins every plane to it instead.</summary>
+    /// authored slots. A typed rating stands in for those, unshifted by the difficulty; a rating
+    /// the spawn brings itself stays ahead of it.</summary>
     public bool AiAttackSkillExplicit { get; private set; }
 
     /// <summary><c>--difficulty=&lt;normal|hard|hardest&gt;</c> (or <c>game.difficulty</c>): the

@@ -32,8 +32,11 @@ public sealed partial class GeneratedWater : Node3D
     // The water's metres along a line between its points (GeneratedLines' step).
     private const float Step = 16f;
 
-    // Ribbon columns across a river and a creek.
-    private const int RiverColumns = 16, CreekColumns = 4;
+    // Ribbon columns across a river, a creek and a river in threads, whose shores cross the ribbon.
+    private const int RiverColumns = 16, CreekColumns = 4, BraidColumns = 24;
+
+    // The depth under which the shader draws nothing, its shoals' wander included.
+    private const float DryUnder = -0.75f;
 
     // Each cell's mesh, which its copies past the edge share; the tier's material lies on the mesh so they follow it.
     private readonly Dictionary<(int, int), ArrayMesh> _cells = new();
@@ -103,6 +106,16 @@ public sealed partial class GeneratedWater : Node3D
             }
             : null;
 
+    /// <summary>Has a river between open sandbars mirror the sky's own dome, <paramref name="zenith"/> overhead, while the sun
+    /// is low. The horizon's colour alone is the sand's then, and the water reads as a track. A valley's river keeps its look.</summary>
+    public void MirrorLowSun(Color? zenith)
+    {
+        if (zenith is not { } z || _grid.Profile.Lines.BraidShare <= 0f)
+            return;
+        foreach (var material in new[] { _rich, _plain })
+            material.SetShaderParameter("zenith", z);
+    }
+
     public override void _Process(double delta)
     {
         if (_richOn != Rich)
@@ -146,7 +159,8 @@ public sealed partial class GeneratedWater : Node3D
             return;
         bool river = line.Kind == GeneratedLines.LineKind.River;
         float edgeOut = river ? t.WaterEdgeMetres : t.CreekWaterEdgeMetres, deepest = river ? t.Depth : t.CreekDepth;
-        int cols = river ? RiverColumns : CreekColumns;
+        bool braided = river && t.BraidShare > 0f;
+        int cols = braided ? BraidColumns : river ? RiverColumns : CreekColumns;
 
         // The direction averaged over 7 points, so a ribbon's sides turn smoothly.
         var dir = new Vector2[n];
@@ -252,7 +266,7 @@ public sealed partial class GeneratedWater : Node3D
             float hw = 0.5f * p[k].Width;
             // Each bank wanders on its own: coves and points of 5 to 30 m over a broad swing, cut steep on a bend's outside.
             float Rag(float seed) => (0.22f * ((2f * grid.Fbm(p[k].Along, (line.Id * 53f) + seed, 160f, 84, 2)) - 1f)) + (0.12f * ((2f * grid.Fbm(p[k].Along, (line.Id * 59f) + seed, 45f, 84, 1)) - 1f));
-            float reach = (1.3f * hw) + edgeOut;
+            float reach = braided ? hw : (1.3f * hw) + edgeOut;
             var side = Side(k);
             // Turning toward the side (+) or away (-), radians a metre; the bend's inside takes a gravel bar.
             float kappa = (dir[Math.Min(n - 1, k + 2)] - dir[Math.Max(0, k - 2)]).Dot(side) / (4f * Step);
@@ -273,6 +287,12 @@ public sealed partial class GeneratedWater : Node3D
                 if (o * kappa > 0f)
                     depth -= bar * deepest * Mathf.SmoothStep(0.15f * hw, 0.75f * hw, MathF.Abs(o));
                 depth -= island * deepest * 1.8f * (1f - Mathf.SmoothStep(0.06f * hw, 0.32f * hw, MathF.Abs(o)));
+                if (braided)
+                {
+                    (e, float half) = Threads(grid, line, p[k].Along, o, hw, t.BraidShare);
+                    // Damp sand for a few metres beside the water.
+                    depth = e < 0f ? 0.1f * e : deepest * Mathf.SmoothStep(0f, Math.Max(t.ShelfShare * half, 2f), e);
+                }
                 var at = p[k].At + (o * side);
                 var sky = new Vector4(horizon[k].X, horizon[k].Y, p[k].Along - ledge.Along - (ledge.Skew * o), (o / Math.Max(hw, 1f)) - ledge.Chute);
                 var v = new Vertex(new Vector3(at.X, drawn[k], at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
@@ -288,6 +308,8 @@ public sealed partial class GeneratedWater : Node3D
             for (int c = 0; c < cols; c++)
             {
                 var corners = new[] { rows[k] + c, rows[k + 1] + c, rows[k + 1] + c + 1, rows[k] + c + 1 };
+                if (braided && corners.All(i => pool[i].Depth.X < DryUnder))
+                    continue;
                 var mid = corners.Aggregate(Vector3.Zero, (s, i) => s + pool[i].Position) / 4f;
                 float water = Math.Min(drawn[k], drawn[k + 1]);
                 // Under a lake the line's water is drowned; a creek's mouth inside its stem's water is the stem's.
@@ -329,6 +351,24 @@ public sealed partial class GeneratedWater : Node3D
             pool.Add(v with { Position = new Vector3(grid.Centre.X + x, v.Position.Y, grid.Centre.Y + z), Flow = flow });
             return unfolded[(i, farX, farZ)] = pool.Count - 1;
         }
+    }
+
+    // How far inside a braided river's water a place lies, metres, below 0 on a bar. With it comes the half width of the
+    // nearest thread. The first thread wanders from bank to bank. The second leaves it to round a bar and comes back, so the river
+    // runs in one thread or two. Each shore wanders on its own, or the water would read as a road.
+    private static (float Inside, float Half) Threads(GeneratedWorld.Grid grid, GeneratedLines.Line line, float along, float off, float hw, float share)
+    {
+        float Wave(float row, float metres) => Math.Clamp((grid.Fbm(along, (line.Id * 67f) + row, metres, 85, 2) - 0.5f) / 0.15f, -1f, 1f);
+        float half = share * hw, room = hw - half - 2f, a = 0.9f * room * Wave(0f, 340f), split = Wave(7f, 480f);
+        float b = Math.Clamp(a + (MathF.Sign(split) * hw * Mathf.SmoothStep(0.1f, 0.5f, MathF.Abs(split))), -room, room);
+        (float, float) In(float middle, float row, float size)
+        {
+            float wide = half * size * (1f + (0.45f * Wave(row, 190f)) + (0.35f * Wave(row + (off < middle ? 1f : 2f), 60f)));
+            // Shoaling out before the bed's edge, where the ribbon ends.
+            return (Math.Min(wide - MathF.Abs(off - middle), hw - 3f - MathF.Abs(off)), wide);
+        }
+        var (first, second) = (In(a, 11f, 1f), In(b, 21f, 0.6f));
+        return first.Item1 >= second.Item1 ? first : second;
     }
 
     // A lake's sheet: a 32 m cell at the level wherever it holds a corner, split low corner to high as the ground is. So its
@@ -406,6 +446,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled{(rich ? ", ambient_light_
 {(shadows ? SceneBuilder.TerrainShadowInclude : "")}
 uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+// The dome's colour overhead, alpha 0 where the water does not mirror it (MirrorLowSun).
+uniform vec4 zenith : source_color = vec4(0.0);
 varying vec3 v_world;
 varying vec3 v_flow;
 varying vec4 v_sky;
@@ -465,7 +507,8 @@ void fragment() {{
     float sun_path = smoothstep(0.985, 0.999, dot(normalize(v_world.xz - CAMERA_POSITION_WORLD.xz), normalize(csky_sun_dir.xz + vec2(1e-5))) + 2.0 * smoothstep(0.5, 0.9, csky_sun_dir.y))
         * (1.0 - creek * smoothstep(150.0, 600.0, eye_metres));
     // The facets keep their contrast three mip levels further out, so the far band is sparkles and not a sheen.
-    float facet = texture(foam_tex, q1 * vec2(0.5, 1.0), -3.0).g;" + (rich ? $@"
+    float facet = texture(foam_tex, q1 * vec2(0.5, 1.0), -3.0).g;
+    float low_sun = zenith.a * (1.0 - smoothstep(0.15, 0.45, csky_sun_dir.y));" + (rich ? $@"
     // Rocks break the surface along each ledge outside its chute, few elsewhere; white water piles round each one.
     float ledge_rock = (1.0 - smoothstep(2.0, 9.0, abs(below))) * step(0.28, chute);
     float keep = 0.06 * (f1.r - 0.5) + 0.1 * ledge_rock - 0.075 - (1.0 - onrapid) - step(edge, 1.5) - creek;
@@ -493,6 +536,11 @@ void fragment() {{
     float elev = r.y / max(length(r.xz), 1e-3);
     float light = csky_world_light_at(CAMERA_POSITION_WORLD);
     vec3 sky = csky_fog_color_at(CAMERA_POSITION_WORLD) * mix(vec3(1.0), vec3(0.78, 0.87, 1.08), smoothstep(0.05, 0.6, elev)) * light;
+    // The dome's own gradient under a low sun, the ripples bringing in some horizon. More of it shows from above too:
+    // the bed gives little light back then.
+    sky = mix(sky, mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith.rgb, 0.93 - 0.93 * pow(1.0 - clamp(r.y, 0.0, 1.0), 4.0)), low_sun);
+    fres = max(fres, 0.35 * low_sun);
+    col *= 1.0 - fres * low_sun;
     vec3 refl = mix(vec3(0.05, 0.06, 0.03) * light, sky, smoothstep(rise - 0.015, rise + 0.03, elev));
     refl *= mix(0.55, 1.0, smoothstep(0.0, 15.0, edge));
     col = mix(col, vec3(0.08, 0.075, 0.065), rock);
@@ -506,7 +554,8 @@ void fragment() {{
     // The same broken band without a normal map: the flow picture's cells stand in for the facets.
     ROUGHNESS = mix(mix(1.0, 0.24, sun_path * smoothstep(0.52, 0.6, facet)), 0.8, foam);
     SPECULAR = {F(SceneBuilder.WaterSpecular)};
-    EMISSION = csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12 * (1.0 - foam) * (1.0 - 0.8 * far_creek);") + $@"
+    col *= 1.0 - 0.4 * low_sun;
+    EMISSION = mix(csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12, mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith.rgb, 0.85) * 0.35, low_sun) * (1.0 - foam) * (1.0 - 0.8 * far_creek);") + $@"
     col = mix(col, vec3(0.62, 0.65, 0.64), foam);
     col = mix(col, vec3(0.42, 0.38, 0.30), rim);
     ALPHA = max(max(alpha, foam * 0.95), rim);

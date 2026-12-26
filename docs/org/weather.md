@@ -371,7 +371,8 @@ under the fog rule and whether its dome draws a sun card too.
 
 **A generated biome's own sky is decided by its time.** `WeatherRig` marks every zone of such a sky
 night or day by the state's time (`WeatherState.SetNight`), and `IsNightZone` reads that mark before
-the fog colour, the moonlit flag and `NightOff`. Every chapter's mark is unset, so the rules above
+the fog colour, the moonlit flag and `NightOff`. Under Original the same mark darkens smoke with the world
+([puffer.md](puffer.md), "Smoke at a biome's night"). Every chapter's mark is unset, so the rules above
 hold for them ([`../generated-biomes.md`](../generated-biomes.md), "A biome's sky").
 
 **The lighting tune adjusts the night path; it does not replace it.** A zone block's energy
@@ -407,7 +408,7 @@ faithful path keep the authored fade.
 
 Enhanced also gives the vegetation the zone's light: the Rich cards, their near models, the canopy
 clumps and a listed card at Vegetation Quality Original. It draws unshaded, so the real sun never
-reaches it. It multiplies in `csky_vegetation_light` (`WeatherRig.VegetationLightOf`), the linear
+reaches it, and of the lamps only a headlight does, through a table (`Mech3/VegetationBeams.cs`). It multiplies in `csky_vegetation_light` (`WeatherRig.VegetationLightOf`), the linear
 light a level surface takes from the scene sun and ambient at the world light's mean incidence, times
 `VegetationLightGain` (3.6) and clamped to one per channel. A white day light clamps to one, so
 there is no step at the night key. Three day zones author their light in colour and keep one channel
@@ -598,7 +599,8 @@ within a few units of black like their own fog. Only C3 disagrees in hue, where 
 carries almost exactly the fog's luminance (204 against 201) without its neutrality. No zone block
 carries a sky colour of its own, so nothing finer is decoded: the dome's colours live in its
 textures and vertex data, per chapter, not per zone. Enhanced mode paints its Environment sky this
-colour (`WeatherRig.WriteSkyColor`), which is what a reflection reads.
+colour (`WeatherRig.WriteSkyColor`), which is what a reflection reads. Original paints it under a
+biome's own dome, which is transparent and so missing from the screen copy the mixed sprites blend over.
 
 ## The cloud deck's two regimes
 

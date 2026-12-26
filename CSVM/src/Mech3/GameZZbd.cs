@@ -345,6 +345,10 @@ public static class GameZZbd
             uint flags = r.U32(at + 36);
             uint kind = r.U32(at + 52);
             int slot = r.I32(at + 60);
+            // The active box is the node's own (0), its model's (1) or its children's (2), 24 bytes each.
+            uint active = r.U32(at + 112);
+            Expect(active <= 2, "active bounding box", at + 112);
+            int box = at + 116 + ((int)active * 24);
             var node = new GameZNode
             {
                 Kind = KindName(kind, at + 52),
@@ -355,6 +359,7 @@ public static class GameZZbd
                 CanModify = (flags & 0x10000) != 0,
                 ZoneId = (sbyte)r.Data[at + 48],
                 MissionTargetWord = r.U32(at + 40),
+                BoxHalf = new Vector3(r.F32(box + 12) - r.F32(box), r.F32(box + 16) - r.F32(box + 4), r.F32(box + 20) - r.F32(box + 8)) * 0.5f,
             };
             if (slot >= 0)
             {

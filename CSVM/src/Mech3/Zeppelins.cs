@@ -291,9 +291,9 @@ public sealed record ZeppelinDef
     /// them: there an engine's pool comes from its compiled definition alone.</summary>
     public float? EngineHp { get; init; }
 
-    /// <summary>A hull of our own sinks once it is killed, until its keel, this far under its node, meets the ground.
+    /// <summary>A hull of our own burns from end to end once it is killed, and falls as <c>Session.World.ZeppelinWreck</c> steps it.
     /// An original hull's fall is its own authored definition, so no original record sets this.</summary>
-    public float? SinkKeel { get; init; }
+    public bool Burns { get; init; }
 
     /// <summary>Per-gasbag hit points and destruction anims. Authored on 57 of 58.</summary>
     public required IReadOnlyList<ZeppelinGasbag> Gasbags { get; init; }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.UI.Screens;
 using CSVM.Utils;
@@ -131,6 +132,60 @@ internal static class SourceScreenSuites
         }
     }
 
+    [Suite("source-flash-warning",
+        "the photosensitivity warning opens with Continue focused and no data folder line, its Reduce Flashing button "
+        + "turns the word over in place and saves it at once, the warning is saved as shown, Continue hands back once, "
+        + "and its text and buttons fit a 4:3 and a 16:9 window in English, German and Japanese")]
+    internal static void SourceFlashWarning(TestContext ctx)
+    {
+        string root = Scratch(ctx);
+        string language = Lines.Language;
+        try
+        {
+            var source = new InstallFolderSource(Install(root));
+            string data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
+            var store = new OptionsStore(Directory.CreateDirectory(Path.Combine(root, "user")).FullName);
+            Lines.Use(Lines.English);
+            var screen = Screen(ctx, new SourceFlow(data, source, string.Empty, store, ask: true, warn: true), out var handbacks);
+            try
+            {
+                ctx.Check(screen.Shown == SourceView.FlashWarning && Focused(screen) == screen.Button("Continue") && screen.Button("Quit") != null,
+                    $"the warning opens with Continue focused and Quit beside it ({string.Join(", ", screen.ButtonLabels)})");
+                ctx.Check(!screen.FolderShown && !screen.FieldShown, $"with no data folder line and no field");
+                ctx.Check(store.Load().FlashWarningShown == true, $"and is saved as shown");
+                var choice = screen.Button("Reduce Flashing: Off");
+                screen.Press("Reduce Flashing: Off");
+                ctx.Check(choice?.Text == "Reduce Flashing: On" && store.Load().Words[ReduceFlashingSetting.Lookup] == ReduceFlashingSetting.On,
+                    $"a press turns the same button to On and saves it ({choice?.Text}, {store.Load().Words[ReduceFlashingSetting.Lookup]})");
+                screen._Process(0);
+                ctx.Check(handbacks[0] == 0 && choice?.Text == "Reduce Flashing: On", $"the warning stays up");
+                screen.Press("Continue");
+                screen._Process(0);
+                ctx.Check(handbacks[0] == 1, $"Continue hands back once ({handbacks[0]})");
+                ctx.Check(new SourceFlow(data, source, string.Empty, store, ask: true, warn: true).View == SourceView.Done,
+                    $"and the next start does not warn again");
+            }
+            finally
+            {
+                Drop(ctx, screen);
+            }
+
+            foreach (string each in new[] { "en", "de", "ja" })
+            {
+                Lines.Use(each);
+                foreach (var size in new[] { new Vector2I(1280, 720), new Vector2I(800, 600) })
+                {
+                    FlashWarningFits(ctx, new SourceFlow(data, source, string.Empty, null, ask: false, warn: true), each, size);
+                }
+            }
+        }
+        finally
+        {
+            Lines.Use(language);
+            TryDelete(root);
+        }
+    }
+
     [Suite("source-picker",
         "the picker is Godot's own folder-or-disc-image dialog over the whole file system, opens on the folder "
         + "it is given, the left shoulder goes up a folder, Y takes the folder shown into the field with the "
@@ -192,6 +247,35 @@ internal static class SourceScreenSuites
         var screen = UI.Screens.SourceScreen.Build(flow, () => count[0]++, () => { });
         ctx.Host.AddChild(screen);
         return screen;
+    }
+
+    // The warning's column, measured at the width a window of that size leaves it. A container sorts on a
+    // deferred call a suite inside one frame never reaches, so each row takes its width here.
+    private static void FlashWarningFits(TestContext ctx, SourceFlow flow, string language, Vector2I size)
+    {
+        var window = new SubViewport { Size = size };
+        var screen = UI.Screens.SourceScreen.Build(flow, () => { }, () => { });
+        window.AddChild(screen);
+        ctx.Host.AddChild(window);
+        try
+        {
+            var column = screen.Content;
+            var room = size - (2 * UI.Screens.SourceScreen.EdgeMarginPx * Vector2I.One);
+            foreach (var row in column.GetChildren().OfType<Control>())
+            {
+                row.Size = new Vector2(room.X, 0f);
+                row.Notification((int)Container.NotificationSortChildren);
+                row.GetMinimumSize(); // wraps a label at the width just set
+            }
+
+            var needs = column.GetCombinedMinimumSize();
+            ctx.Check(needs.X <= room.X && needs.Y is > 100f && needs.Y <= room.Y,
+                $"the warning fits {size.X}x{size.Y} in {language} (needs {needs.X:0}x{needs.Y:0} of {room.X}x{room.Y})");
+        }
+        finally
+        {
+            window.Free();
+        }
     }
 
     private static Control? Focused(UI.Screens.SourceScreen screen) => screen.GetViewport().GuiGetFocusOwner();

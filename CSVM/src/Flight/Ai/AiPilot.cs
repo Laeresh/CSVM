@@ -7,16 +7,16 @@ namespace CSVM.Flight.Ai;
 
 /// <summary>The non-player <see cref="FlightModel"/> driver: standing orders in, one
 /// <see cref="FlightInput"/> per sim step out. A <see cref="FlightController"/> with
-/// <see cref="FlightController.Pilot"/> set reads this instead of the keyboard/pad, so an AI
-/// aircraft flies the exact same flight model, collision sweep and damage path a player does.
-/// Orders are plain mutable fields by design: the mission script retargets an AI at runtime
-/// (<c>SET_AI_NET</c>, <c>ADD_OTHER_TARGET</c>, …), so nothing here is read once at spawn.
+/// <see cref="FlightController.Pilot"/> set reads this instead of the keyboard/pad. An AI aircraft
+/// therefore flies the exact same flight model, collision sweep and damage path a player does.
+/// Orders are plain mutable fields, never read once at spawn: the mission script retargets an AI
+/// at runtime (<c>SET_AI_NET</c>, <c>ADD_OTHER_TARGET</c>, …).
 /// The steering law is the original's own,
 /// <see cref="AiControlLaw"/> (docs/org/aiControlLaw.md); this class only drives it.</summary>
 public sealed class AiPilot
 {
     /// <summary>Invented: how fast lay off walks the throttle toward the ease-off speed, per
-    /// second (the decoded constant is the speed factor, not a lever rate).</summary>
+    /// second.</summary>
     public const float LayOffThrottleRatePerS = 0.4f;
 
     /// <summary>Invented: the throttle floor while laying off, the pilot slows down, it does
@@ -82,6 +82,13 @@ public sealed class AiPilot
     /// ⚠ A leader out of play is CSVM's own case (docs/org/aiPilot.md, "The escort law"): the host
     /// seats the pilot on that leader's net instead.</summary>
     public AiEscort? Escort;
+
+    /// <summary>The two ratings the voice reads, how often the pilot speaks and how likely it is to
+    /// bail out. The spawn resolves them with its flight ratings; null on a pilot nothing spawned.</summary>
+    public int? Talker;
+
+    /// <inheritdoc cref="Talker"/>
+    public int? Constitution;
 
     /// <summary>The nine-mode state machine, or null for the bare-orders pilot above.
     /// When set, each <see cref="Next"/> steps the machine and dispatches on its mode: patrol
@@ -650,7 +657,9 @@ public sealed class AiPilot
                     return FlyPatrol(model, dt);
 
                 case AiMode.EvasiveManeuver when machine.Executor is { } executor:
-                    return executor.Next(model, dt);
+                    var flown = executor.Next(model, dt, Throttle, machine.SixthSenseFactor);
+                    Throttle = flown.Throttle;
+                    return flown;
 
                 // The evade flag with nothing eligible to fly: the engagement stands, marked.
                 case AiMode.Evade when quarry is { } marked:
@@ -686,6 +695,27 @@ public sealed class AiPilot
         if ((objective ?? rearm) is { } ordered)
             return FlyRearm(model, dt, ordered);
         return quarry is { } bare ? FlyPursuit(model, dt, bare) : FlyPatrol(model, dt);
+    }
+
+    // Lay off (the rubber-band assist): steers the course captured at mode entry on the cruise
+    // table. It then walks the lever toward LayOffSpeedFactor × the pursuer's speed.
+    // ⚠ That walk is remake-only: the original's lay-off keeps the table's 0.8 lever floor and
+    // matches no speed. ⚠ Walk the lever held BEFORE Fly, which stores the law's own at that floor.
+    // A fast airframe outruns its pursuer on 0.8.
+    internal FlightInput FlyLayOff(FlightModel model, float dt, AiModeMachine machine,
+        in PursuitQuarry pursuer)
+    {
+        TargetHeadingDeg = machine.LayOffHeadingDeg;
+        TargetAltitude = machine.LayOffAltitude;
+        float lever = Throttle;
+        var input = Fly(model, dt, OrderAim(model), Vector3.Zero, AiLawParams.Cruise);
+        float desired = AiModeMachine.LayOffSpeedFactor * pursuer.Velocity.Length();
+        float step = LayOffThrottleRatePerS * dt;
+        Throttle = model.Speed > desired
+            ? Mathf.Max(LayOffMinThrottle, lever - step)
+            : Mathf.Min(1f, lever + step);
+        input.Throttle = Throttle;
+        return input;
     }
 
     // The stun mask: stick and rudder neutral, the throttle lever left where it was. The
@@ -799,25 +829,6 @@ public sealed class AiPilot
             TargetHeadingDeg = HeadingDegOf(toStation);
         TargetAltitude = station.Y;
         return Fly(model, dt, station, aimVelocity, AiLawParams.Wingman, stationKeeping: true);
-    }
-
-    // Lay off (the rubber-band assist): steers the course captured at mode entry on the cruise
-    // table, then OVERRIDES the law's lever with a walk toward SixthSenseFactor × the pursuer's
-    // speed. ⚠ That override is a remake-only assist, not the original's lay-off, which flies the
-    // same table with a flat 0.8 lever floor and no speed match, keep it, landed and playtested.
-    private FlightInput FlyLayOff(FlightModel model, float dt, AiModeMachine machine,
-        in PursuitQuarry pursuer)
-    {
-        TargetHeadingDeg = machine.LayOffHeadingDeg;
-        TargetAltitude = machine.LayOffAltitude;
-        var input = Fly(model, dt, OrderAim(model), Vector3.Zero, AiLawParams.Cruise);
-        float desired = machine.SixthSenseFactor * pursuer.Velocity.Length();
-        float step = LayOffThrottleRatePerS * dt;
-        Throttle = model.Speed > desired
-            ? Mathf.Max(LayOffMinThrottle, Throttle - step)
-            : Mathf.Min(1f, Throttle + step);
-        input.Throttle = Throttle;
-        return input;
     }
 
     // Patrol: the node is a point with no velocity, which is the shape the law wants, but it is

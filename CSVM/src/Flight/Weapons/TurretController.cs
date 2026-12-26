@@ -31,9 +31,9 @@ public enum TurretGate
 /// <summary>One <c>ai.zrd</c> turret gunner (docs/formats/turrets.md), carried on an aircraft
 /// (<see cref="BuildCarried"/>) or placed at an entry's <c>NODES</c> (<see cref="BuildEmplacements"/>).
 /// Per sim tick it acquires the cheapest hostile inside <c>DETECTION_RANGE</c> (<see cref="Cost"/>).
-/// It solves a constant-velocity intercept (<see cref="AimAssist.TryIntercept"/>) and clamps it to
-/// the authored arcs. It slews the barrel, poses the <c>PARTS</c> nodes and fires through the shared
-/// <see cref="ProjectilePool"/>. Hits are geometric, <c>INACCURACY</c> a scatter cone, never a roll.
+/// It leads that target with a <c>CANNON</c> weapon and aims straight at it with any other
+/// (<see cref="AimAt"/>), clamped to the authored arcs. It slews the barrel, poses the <c>PARTS</c>
+/// nodes and fires through the shared <see cref="ProjectilePool"/>. Hits are geometric, <c>INACCURACY</c> a scatter cone, never a roll.
 /// A plain class, not a Node: a carried gunner is ticked by its host's <c>SimStep</c>, an
 /// emplacement by <c>Session.World.TurretEmplacementRuntime</c>.</summary>
 public sealed class TurretController
@@ -100,16 +100,21 @@ public sealed class TurretController
     public const string ArcMeta = "arc";
 
     /// <summary>What a hull's turret or cannon adds to its distance for a gun that cannot pierce the hull's gas bags.
-    /// Every engine in reach and arc ranks first. A remake-only rule: the original's guns never meet an armored hull.</summary>
+    /// Every engine in reach and arc ranks first. A remake-only rule: the original keeps the nearest part.</summary>
     public const float ArmoredPartTerm = 10000f;
 
-    /// <summary>How long a gun keeps its verdict on whether a gas bag hides a hull's part, in seconds of sim time.</summary>
+    /// <summary>How long a <c>CANNON</c> gun keeps its own sight verdict on one target, in seconds of sim time.
+    /// It is the literal <c>FUN_004a5850</c> adds, with no random draw.</summary>
+    public const float CannonSightRecheckS = 3f;
+
+    /// <summary>How long a gun keeps its verdict on whether anything hides a hull's part, in seconds of sim time.</summary>
     public const float PartSightRecheckS = 1.5f;
 
     // WorldBlocksEmplacementLine's ray and its empty exclusion, shared by every emplacement.
     private static PhysicsRayQueryParameters3D? _emplacementRay;
     private static PhysicsRayQueryParameters3D? _partRay;
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
+    private static Godot.Collections.Array<Rid>? _hidden;    // BodiesHiddenFor's list, refilled for each cast
 
     private readonly FlightController? _host;
     private readonly IWorldQuery? _worldQuery; // the carried case's line-of-sight seam; null on an emplacement
@@ -120,7 +125,6 @@ public sealed class TurretController
     private readonly Transform3D _pitchRest;
     private readonly Node3D? _healthyNode; // emplacement kill switch; null on a carried turret
     private readonly Node3D? _site;        // emplacement placement node; null on a carried turret
-    private readonly Node3D? _platform;    // the hull section the emplacement is mounted on
     private readonly Dictionary<object, (double Until, bool Blocked)> _partSight = new(); // per armored hull part, see PartBlocked
 
     private int _team;           // team id: the authored TEAM or the host's, until a record fans one
@@ -135,15 +139,19 @@ public sealed class TurretController
     private Vector3 _platformVel;
     private Vector3 _lastPos;
     private bool _hasLastPos;
+    private Vector3? _localCentre; // Centre in the site's frame, taken once
     private bool _firstShotLogged;
     private FlightController? _acquisitionReported; // the human this gunner has already warned about
-    private Godot.Collections.Array<Rid>? _platformColliders;
     private Godot.Collections.Array<Rid>? _siteColliders;
+    private object? _cannonTarget; // whose line _cannonBlocked is the verdict on
+    private double _cannonNext;    // game-time s that verdict expires
+    private bool _cannonBlocked;
+    private GodotWorldQuery? _cannonQuery; // an emplacement's; a carried gunner casts through _worldQuery
 
     private TurretController(TurretDef def, WeaponDef weapon, FlightController? host,
         IWorldQuery? worldQuery, ProjectilePool pool, Node3D? yawNode, Node3D pitchNode,
         Node3D[] firepoints, RandomNumberGenerator rng, int team, bool activated,
-        Node3D? healthyNode, Node3D? site, Node3D? platform, string label,
+        Node3D? healthyNode, Node3D? site, string label,
         GunVoiceHome? voices = null)
     {
         Def = def;
@@ -161,7 +169,6 @@ public sealed class TurretController
         Activated = activated;
         _healthyNode = healthyNode;
         _site = site;
-        _platform = platform ?? site;
         Label = label;
         _yawRest = yawNode?.Transform ?? Transform3D.Identity;
         _pitchRest = pitchNode.Transform;
@@ -284,8 +291,14 @@ public sealed class TurretController
         : _healthyNode == null || (GodotObject.IsInstanceValid(_healthyNode)
             && (_healthyNode.IsInsideTree() ? _healthyNode.IsVisibleInTree() : _healthyNode.Visible));
 
-    /// <summary>Where the turret is, for the aim assist's candidate list and the detection gate.</summary>
+    /// <summary>Where the turret's pivot is, for the detection gate and the sight lines that start here.</summary>
     public Vector3 WorldPosition => (YawNode ?? PitchNode).GlobalPosition;
+
+    /// <summary>Where the turret is as a target: the middle of the box its own node draws. The original publishes
+    /// the same point (<c>0x004acbb0</c>, turret <c>+0x220</c>). A carried gun has no node of its own and answers its pivot.
+    /// ⚠ Never aim at <see cref="WorldPosition"/>. The pivot lies on the ground or the hull the gun stands on, so a
+    /// sight line to it ends in that surface.</summary>
+    public Vector3 Centre => _site == null ? WorldPosition : _site.GlobalTransform * (_localCentre ??= DestructibleRegistry.Instance.LocalCentre(_site));
 
     /// <summary>The barrel direction in world space, <see cref="BarrelLocal"/> through the base
     /// frame. What a viewer (and the in-engine suite) sees the gun pointing along.</summary>
@@ -362,7 +375,7 @@ public sealed class TurretController
             // sight goes through IWorldQuery, not through a cast back to the host's own type.
             built.Add(new TurretController(def, weapon, host, new GodotWorldQuery(host), pool, yaw,
                 pitch, fps.ToArray(), rng, host.Team, activated: true, healthyNode: null, site: null,
-                platform: null, label: mount.Title, voices));
+                label: mount.Title, voices));
         }
         return built.ToArray();
     }
@@ -398,7 +411,7 @@ public sealed class TurretController
     /// builds only its subtree's sites, for one added after the session started.</summary>
     public static TurretController[] BuildEmplacements(TurretDefs defs, WeaponDefs weapons,
         Func<string, Node3D?, IReadOnlyList<Node3D>> findNodes, ProjectilePool pool,
-        Node3D? worldRoot = null, GunVoiceHome? voices = null, Node3D? under = null)
+        GunVoiceHome? voices = null, Node3D? under = null)
     {
         var built = new List<TurretController>();
         foreach (var def in defs.All)
@@ -476,11 +489,11 @@ public sealed class TurretController
 
                     var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
                     // No host, so no IWorldQuery either: an emplacement's line of sight goes
-                    // through WorldRayBlocked, which skips the gun's own mounting clutter.
+                    // through WorldRayBlocked, which skips the gun's own rig.
                     var arc = site.HasMeta(ArcMeta) ? site.GetMeta(ArcMeta).AsVector4() : default;
                     var gunner = new TurretController(site.HasMeta(ArcMeta) ? def.WithArc(arc.X, arc.Y, arc.Z, arc.W) : def, own, host: null, worldQuery: null, pool,
                         yaw, pitch, fps.ToArray(), rng, def.TeamId,
-                        def.Activated, healthy, site, PlatformOf(site, worldRoot), label, voices);
+                        def.Activated, healthy, site, label, voices);
 
                     gunner.Pace(null);
                     built.Add(gunner);
@@ -488,22 +501,6 @@ public sealed class TurretController
             }
         }
         return built.ToArray();
-    }
-
-    /// <summary>The structure an emplacement is mounted on: the node its site hangs off (a
-    /// zeppelin ring's own gasbag group, a balloon's canopy), or the gun's own node when the site is
-    /// already a top-level world child. What a round this gun fires owns, so its own flak neither
-    /// strikes nor splashes its mount (docs/formats/turrets.md "Hit resolution is geometric").
-    /// ⚠ Not the line-of-sight test's business. A mounting group holds the far side of the same
-    /// hull, so excluding it there is how a ring shoots through its own zeppelin.</summary>
-    public static Node3D? PlatformOf(Node3D? site, Node3D? worldRoot)
-    {
-        if (site == null || worldRoot == null || site.GetParent() is not Node3D parent
-            || parent == worldRoot)
-        {
-            return site;   // a gun standing on the ground: its own body is the whole platform
-        }
-        return parent;
     }
 
     /// <summary>The pitch clamp, plain, and only when the axis is limited at all: the engine
@@ -703,19 +700,10 @@ public sealed class TurretController
         var toBase = baseBasis.Transposed(); // inverse of an orthonormal basis
         var muzzlePos = Firepoints[_fpNext].GlobalPosition;
 
-        // Lead: a true intercept from the muzzle, the round's speed, and the target's velocity
-        // relative to the platform. No solution ⇒ the turret tracks the raw bearing and holds
-        // fire, it never falls back to a straight shot.
-        bool solution = AimAssist.TryIntercept(muzzlePos, Weapon.Velocity ?? ProjectilePool.DefaultVelocity,
-            targetPos, targetVel - PlatformVelocity, out var aimWorld, out _);
-        if (!solution)
+        var aimWorld = AimAt(Weapon, muzzlePos, targetPos, targetVel - PlatformVelocity, out bool solution, out float flight);
+        if (aimWorld == Vector3.Zero)
         {
-            var bearing = targetPos - muzzlePos;
-            if (bearing.LengthSquared() < 1e-6f)
-            {
-                return;
-            }
-            aimWorld = bearing.Normalized();
+            return;
         }
 
         var solvedLocal = (toBase * aimWorld).Normalized();
@@ -724,8 +712,8 @@ public sealed class TurretController
         SlewToward(desired, dt);
         ApplyNodePose();
 
-        // Fire gates, in the engine's order: awake spell, a real intercept, the shot clock,
-        // ammo, the cached line of sight, and the 15° barrel-on-solution cone.
+        // Fire gates, in the original's order: awake spell, a led shot's intercept, the shot clock, ammo.
+        // Then the cached line of sight, the 15° barrel-on-solution cone and the cannon's own line.
         if (!Attacking || !solution || _fireIn > 0f || Ammo <= 0)
         {
             Gate = !Attacking ? TurretGate.Bored
@@ -744,18 +732,26 @@ public sealed class TurretController
             Gate = TurretGate.Slewing;
             return;
         }
+        if (Weapon.IsCannon && CannonLineBlocked(muzzlePos, targetPos + (targetVel * flight)))
+        {
+            Gate = TurretGate.Blocked;
+            return;
+        }
         Gate = TurretGate.Firing;
         var fp = Firepoints[_fpNext];
         _fpNext = (_fpNext + 1) % Firepoints.Length; // round-robin, one muzzle per shot
         // INACCURACY perturbs the SHOT after the pose is written: the turret aims true and the
         // rounds spread. Same uniform-polar cone as the player assist's launch scatter.
         var dir = AimAssist.Scatter(aimWorld, Mathf.DegToRad(ScatterDeg), _rng);
+        // A led round takes the platform's velocity, which its lead allows for. That velocity would carry any other round past
+        // a target it was aimed straight at.
+        var inherited = Weapon.IsCannon ? PlatformVelocity : Vector3.Zero;
         // ⚠ Pass team explicitly. A world emplacement has no seat's shooter id, so the shooter-id default
-        // reads its rounds as neutral in the aim assist's ordnance candidate list. Its own mount
-        // rides along as the round's owner: the flak must not strike or splash the gun firing it.
-        _pool.Spawn(Weapon, fp.GlobalTransform, PlatformVelocity,
+        // reads its rounds as neutral in the aim assist's ordnance candidate list. Its own rig rides
+        // along as the round's owner. The hull it stands on does not, so a round can strike that hull.
+        _pool.Spawn(Weapon, fp.GlobalTransform, inherited,
             _host?.PlayerIndex ?? RoundShooter, fp, dir, team: _team,
-            ownerBodies: _host == null ? PlatformColliderRids() : null);
+            ownerBodies: _host == null ? SiteColliderRids() : null);
         // A carried gunner's round belongs to the aeroplane carrying it, so it crosses the wire
         // with that aeroplane's own fire. A world emplacement has no host and reports nothing:
         // every machine runs the same emplacements.
@@ -774,6 +770,23 @@ public sealed class TurretController
         _fireIn = RandRange(_refireMin, _refireMax);
     }
 
+    /// <summary>Where the gun points, zero with the target on the muzzle. Only a <c>CANNON</c> weapon is led, against
+    /// <paramref name="relVel"/>, the target's velocity relative to the platform, and <paramref name="flight"/> is that round's
+    /// time to the target. Any other aims at the target's own position. <paramref name="solved"/> is false for a led target
+    /// with no intercept, which holds the shot (docs/formats/turrets.md "Aiming").</summary>
+    internal static Vector3 AimAt(WeaponDef weapon, Vector3 muzzle, Vector3 target, Vector3 relVel, out bool solved, out float flight)
+    {
+        flight = 0f;
+        solved = !weapon.IsCannon;
+        if (weapon.IsCannon && AimAssist.TryIntercept(muzzle, weapon.Velocity ?? ProjectilePool.DefaultVelocity, target, relVel, out var lead, out flight))
+        {
+            solved = true;
+            return lead;
+        }
+        var bearing = target - muzzle;
+        return bearing.LengthSquared() < 1e-6f ? Vector3.Zero : bearing.Normalized();
+    }
+
     /// <summary>One candidate's cost, minimised: distance plus weight times 1200 (<c>0x004ac720</c>),
     /// plus the bias the picker <c>FUN_0041f9c0</c> adds, a vehicle's <c>target_bias</c> and 0 elsewhere.
     /// Pass the weight from <see cref="VehicleWeight"/>, <see cref="OrdnanceWeight"/> or 1.0
@@ -785,48 +798,78 @@ public sealed class TurretController
     internal static float VehicleWeight(bool human, bool wingman) =>
         human ? PlayerWeight : wingman ? WingmanWeight : 1f;
 
-    /// <summary>The mounting section's own colliders, collected once: the RIDs a round this gunner
-    /// fires owns. Internal so the suite can read the set rather than infer it
-    /// from behaviour. RIDs are stable for the world's lifetime and the subtree gains no
-    /// colliders after the build (a destroyed part hides, it is not re-parented). Empty for a
-    /// section that resolved to nothing.</summary>
-    internal Godot.Collections.Array<Rid> PlatformColliderRids() =>
-        _platformColliders ??= ColliderRidsUnder(_platform);
+    /// <summary>Adds the collider RIDs of <paramref name="node"/> and everything under it to <paramref name="into"/>.</summary>
+    internal static void CollectRids(Node? node, Godot.Collections.Array<Rid> into)
+    {
+        if (!GodotObject.IsInstanceValid(node))
+        {
+            return;
+        }
+        if (node is CollisionObject3D body)
+        {
+            into.Add(body.GetRid());
+        }
+        // By index: GetChildren() is an engine array per node (PERF-20).
+        for (int i = 0, count = node.GetChildCount(); i < count; i++)
+        {
+            CollectRids(node.GetChild(i), into);
+        }
+    }
 
-    /// <summary>This gunner's own rig: the collider RIDs under its site, collected once. The
-    /// line-of-sight exclusion, since a gun never counts the thing it is bolted to as its own
-    /// cover. ⚠ Narrower than <see cref="PlatformColliderRids"/> on purpose: a site's parent
-    /// group holds whatever else was modelled beside it, from a second gun on the same pad to an
-    /// airbase, and that geometry blocks (docs/formats/turrets.md "Acquiring").</summary>
-    internal Godot.Collections.Array<Rid> SiteColliderRids() =>
-        _siteColliders ??= ColliderRidsUnder(_site);
+    /// <summary>The bodies a cast at <paramref name="target"/> ignores: the target's own, and
+    /// <paramref name="own"/>, the caster's. An aircraft asks too (<see cref="FlightController.ShotLineBlocked"/>).
+    /// ⚠ Good for one cast: every caster refills the one list, since a list per cast is an engine array to
+    /// finalize (PERF-20). A structure or a hull is walked each time, because its death and injury stages
+    /// swap parts.</summary>
+    internal static Godot.Collections.Array<Rid>? BodiesHiddenFor(object? target, Godot.Collections.Array<Rid>? own)
+    {
+        var hidden = _hidden ??= new();
+        hidden.Clear();
+        switch (target)
+        {
+            case FlightController { Body: { } plane }:
+                hidden.AddRange(plane.ExcludeSelf);
+                break;
+            case TurretController gun:
+                hidden.AddRange(gun.SiteColliderRids());
+                break;
+            case DestructibleRegistry.Instance pool:
+                CollectRids(pool.DamageNode, hidden);
+                break;
+            case SurfaceVehicle vessel:
+                CollectRids(vessel.Body, hidden);
+                break;
+            default:
+                return own; // a round in flight has no body
+        }
+
+        if (own != null)
+        {
+            hidden.AddRange(own);
+        }
+
+        return hidden;
+    }
+
+    /// <summary>This gunner's own rig: the collider RIDs under its site, collected once. Its rounds
+    /// pass through them and its sight lines ignore them, as the original hides the turret's own node.
+    /// ⚠ Never widen it to the site's PARENT. That group holds the rest of the hull, a second gun on
+    /// the same pad or an airbase, and all of it blocks (docs/formats/turrets.md "Acquiring").</summary>
+    internal Godot.Collections.Array<Rid> SiteColliderRids()
+    {
+        if (_siteColliders == null)
+        {
+            _siteColliders = new();
+            CollectRids(_site, _siteColliders);
+        }
+
+        return _siteColliders;
+    }
 
     /// <summary>Whether this gunner's own sight-line rule reads <paramref name="target"/> as
     /// blocked right now, uncached. Internal for the suite that proves a ground gun sees past its
     /// own rig and not past a stranger's.</summary>
     internal bool OwnSightLineBlocked(Vector3 target) => WorldRayBlocked(WorldPosition, target + Vector3.Up * 0.2f);
-
-    private static Godot.Collections.Array<Rid> ColliderRidsUnder(Node3D? root)
-    {
-        var rids = new Godot.Collections.Array<Rid>();
-        if (root == null || !GodotObject.IsInstanceValid(root))
-        {
-            return rids;
-        }
-        void Walk(Node node)
-        {
-            if (node is CollisionObject3D body)
-            {
-                rids.Add(body.GetRid());
-            }
-            foreach (var child in node.GetChildren())
-            {
-                Walk(child);
-            }
-        }
-        Walk(root);
-        return rids;
-    }
 
     private static ArmorGrade? ArmorOf(object? source) => source switch
     {
@@ -894,7 +937,7 @@ public sealed class TurretController
                 continue;
             }
             float d = here.DistanceTo(c.Position);
-            if (d > Def.DetectionRange)
+            if (d > WeatherSight.Range(Def.DetectionRange, here.Y, c.Position.Y))
             {
                 continue;
             }
@@ -943,26 +986,33 @@ public sealed class TurretController
         foreach (var c in candidates)
         {
             float d = here.DistanceTo(c.Position);
-            if (!Admits(c) || d > Def.DetectionRange)
+            if (!Admits(c) || d > WeatherSight.Range(Def.DetectionRange, here.Y, c.Position.Y))
             {
                 continue;
             }
 
-            // A hull's gun against a hull whose gas bags it cannot pierce: an engine first, then a turret or cannon, each in arc and sight.
+            // A hull's gun against another hull. One that cannot pierce its gas bags, or whose CANNON sight test would hold its fire,
+            // takes only a part in arc and sight. One that cannot pierce them takes an engine first, then a turret or cannon.
             float term = distanceTerm;
-            if (hullParts && HullArmor != null && ArmorOf(c.Source) is { } armor && !ZeppelinDamage.MayDamageGasbag(Weapon, armor))
+            if (hullParts && HullArmor != null && ArmorOf(c.Source) is { } armor)
             {
-                toBase ??= BaseBasis().Transposed();
-                if (!InArc(toBase.Value * (c.Position - here)) || PartBlocked(c.Source!, c.Position))
-                    continue;
-                term += c.Source is DestructibleRegistry.Instance { HullEngine: true } ? 0f : ArmoredPartTerm;
+                bool pierces = ZeppelinDamage.MayDamageGasbag(Weapon, armor);
+                if (!pierces || Weapon.IsCannon)
+                {
+                    toBase ??= BaseBasis().Transposed();
+                    if (!InArc(toBase.Value * (c.Position - here)) || PartBlocked(c.Source!, c.Position))
+                        continue;
+                }
+                if (!pierces && c.Source is not DestructibleRegistry.Instance { HullEngine: true })
+                    term += ArmoredPartTerm;
             }
 
             pick.Offer(c, Cost(d + term, weight));
         }
     }
 
-    // Whether a gas bag stands between this gun and a hull's part. Each verdict is kept for PartSightRecheckS, so a part costs one ray a spell.
+    // Whether a gas bag stands between this gun and a hull's part. For a CANNON gun any other body counts too, because its own sight
+    // test would hold its fire. Each verdict is kept for PartSightRecheckS, so a part costs one ray a spell.
     private bool PartBlocked(object part, Vector3 at)
     {
         double now = Utils.GameClock.Current?.Time ?? 0.0;
@@ -976,9 +1026,9 @@ public sealed class TurretController
             var query = _partRay ??= new() { CollisionMask = CollisionLayers.World };
             query.From = from + ((at - from) * (MountSkirtM / len));
             query.To = at;
-            query.Exclude = PlatformColliderRids(); // the bodies its own rounds pass through
+            query.Exclude = BodiesHiddenFor(part, SiteColliderRids());
             using var hit = space.IntersectRay(query);
-            blocked = hit.Count > 0 && registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true };
+            blocked = hit.Count > 0 && (Weapon.IsCannon || registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true });
         }
         _partSight[part] = (now + PartSightRecheckS, blocked);
         return blocked;
@@ -1026,6 +1076,19 @@ public sealed class TurretController
             _losBlocked = SightLineBlocked(targetPos);
         }
         return _losBlocked;
+    }
+
+    // The CANNON sight test (0x004ab115 to 0x004ab172, FUN_004a5850): the muzzle to the lead point, any target, blind to the
+    // gun's own node and the target's. A verdict stands CannonSightRecheckS on one target, and a new target takes a fresh one.
+    // ⚠ Hide the target's own bodies here: the line ends inside them.
+    private bool CannonLineBlocked(Vector3 muzzle, Vector3 leadPoint)
+    {
+        double now = Utils.GameClock.Current?.Time ?? 0.0;
+        if (now < _cannonNext && ReferenceEquals(TargetSource, _cannonTarget))
+            return _cannonBlocked;
+        (_cannonTarget, _cannonNext) = (TargetSource, now + CannonSightRecheckS);
+        return _cannonBlocked = (_worldQuery ?? (_cannonQuery ??= new GodotWorldQuery(PitchNode)))
+            .Ray(muzzle, leadPoint, CollisionLayers.World, BodiesHiddenFor(TargetSource, SiteColliderRids()), out _);
     }
 
     // The cast itself, either family's rule: a carried gunner reads the host's IWorldQuery seam,

@@ -94,23 +94,6 @@ public static class KeelClearance
         return at => down(at) is { } hit && ProjectilePool.SurfaceIsWater(hit.Collider);
     }
 
-    /// <summary>The hull's drawn extent in its own frame, y up. Hidden parts are a destroyed state's or a story's pods.</summary>
-    public static Aabb HullBox(Node3D host)
-    {
-        ArgumentNullException.ThrowIfNull(host);
-        var to = host.GlobalTransform.AffineInverse();
-        Aabb box = default;
-        bool any = false;
-        foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
-        {
-            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
-            box = any ? box.Merge(local) : local;
-            any = true;
-        }
-
-        return box;
-    }
-
     // The first hit of a ray down through the world layer at a point's (x, z), passing the hulls' own bodies.
     private static Func<Vector3, RayReport?> Down(IWorldQuery query, IEnumerable<Node3D> hulls)
     {

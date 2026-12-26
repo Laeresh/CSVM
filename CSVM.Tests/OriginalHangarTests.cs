@@ -702,8 +702,148 @@ public class OriginalHangarTests : IDisposable
 
         Assert.Null(_store.Load("Old"));
         Assert.Equal(2, _store.Load("New")!.Airframe);
-        Assert.Equal(("Old", "New"), host.Followed);
+        Assert.Equal(("Old", "New", true), host.Followed);
         Assert.Equal(0, host.RosterRefreshes);
+    }
+
+    /// <summary>A commit the disk refused says so on the totals page until the build changes, by its name or
+    /// on another tab. What stands in the way then is the live refusal.</summary>
+    [Fact]
+    public void ARefusedWriteLeavesTheTotalsPageOnceTheBuildChanges()
+    {
+        const string NotSaved = "The plane could not be saved.";
+        _store.Save(new CustomPlaneDef { Name = "Old", Airframe = 2, Engine = 1 });
+        var host = Host(out var hangar);
+        host.Module.OpenPlaneList();
+        Click(host, OriginalHangarScreen.InventoryEditKey);
+        Click(host, OriginalHangarScreen.ReadyKey);
+        hangar.Scratch.Name = "New";
+        Directory.CreateDirectory(_store.PathFor("New") + ".tmp");
+        bool Says(string line) => Compose(host).Lines.Any(l => l.Text == line);
+
+        Click(host, OriginalHangarScreen.PurchaseNowKey);
+        Assert.True(host.Screen == OriginalScreen.HangarPurchase && Says(NotSaved));
+        Click(host, OriginalHangarScreen.HubNameFieldKey);
+        Type(host, "er");
+        Assert.Equal("Newer", hangar.Scratch.Name);
+        Assert.False(Says(NotSaved));
+
+        hangar.Scratch.Name = "New";
+        Click(host, OriginalHangarScreen.PurchaseNowKey);
+        Assert.True(Says(NotSaved));
+        hangar.SetEngine(CustomPlaneDef.EngineNone);
+        Back(host);
+        Click(host, OriginalHangarScreen.ReadyKey);
+        Assert.True(Says("CAN'T PURCHASE: No Engine Selected") && !Says(NotSaved));
+    }
+
+    /// <summary>The plane list opens with no name typed and no build behind it. Rename stands on
+    /// Import's strip and opens the name screen on the plane's own name, without the default-build
+    /// box. Done returns to the screen the door was pressed on.</summary>
+    [Fact]
+    public void ThePlaneListRenamesAPlaneAndReturnsToTheScreenItWasOpenedFrom()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Old", Airframe = 2, Engine = 1 });
+        _store.Save(new CustomPlaneDef { Name = "Spare", Airframe = 3, Engine = 1 });
+        var host = Host(out var hangar);
+        host.Module.OpenPlaneList();
+
+        Assert.Equal(OriginalScreen.HangarInventory, host.Screen);
+        Assert.Equal(OriginalHangarScreen.InventoryPlanesKey, host.FocusedKey);
+        Assert.Equal(
+            new[] { OriginalHangarScreen.InventoryPlanesKey, OriginalHangarScreen.InventoryEditKey, OriginalHangarScreen.InventorySellKey, OriginalHangarScreen.InventoryRenameKey, OriginalHangarScreen.InventoryDoneKey },
+            host.Rows.Select(r => r.Key));
+        Assert.Equal("Rename", Row(host, OriginalHangarScreen.InventoryRenameKey).Label);
+
+        Click(host, OriginalHangarScreen.InventoryRenameKey);
+        Assert.True(host.Screen == OriginalScreen.PlaneName && host.Module.CapturingText && host.Module.Renaming);
+        Assert.Equal(("Old", OriginalHangarScreen.NameFieldKey), (host.Module.HangarName, host.FocusedKey));
+        Assert.DoesNotContain(host.Rows, r => r.Key == OriginalHangarScreen.NameDefaultsKey);
+
+        // An empty name and another plane's are refused in the box, both planes standing.
+        for (int i = 0; i < 3; i++)
+        {
+            Erase(host);
+        }
+
+        Accept(host);
+        Assert.Equal(EmptyNameRefusal, host.Dialog!.Message);
+        Click(host, OriginalShell.DialogOkKey);
+        Type(host, "spare");
+        Click(host, OriginalHangarScreen.NameOkKey);
+        Assert.Equal("NAME TAKEN", host.Dialog!.Message);
+        Click(host, OriginalShell.DialogOkKey);
+        Assert.Equal((OriginalScreen.PlaneName, OriginalHangarScreen.NameFieldKey), (host.Screen, host.FocusedKey));
+        Assert.Equal(new[] { "Old", "Spare" }, _store.List().Select(p => p.Name));
+
+        Type(host, " two");
+        Accept(host);
+        Assert.Equal(OriginalScreen.HangarInventory, host.Screen);
+        Assert.Equal(new[] { "Spare", "spare two" }, _store.List().Select(p => p.Name));
+        Assert.Equal((1, "spare two"), (host.Module.InventoryIndex, host.Rows[0].Label));
+        Assert.Equal(("Old", "spare two", false), host.Followed);
+
+        Click(host, OriginalHangarScreen.InventoryDoneKey);
+        Assert.Equal(OriginalScreen.InstantAction, host.Screen);
+        Assert.False(hangar.IsOpen);
+        Assert.Equal(1, host.InstantActionRefreshes);
+    }
+
+    /// <summary>An Edit off the plane list comes back to the list, by CANCEL as by Export, and the
+    /// rename box's Cancel does too. Back on the list leaves it. The hub's SELL PLANES is still the
+    /// inventory whose Done returns to the build.</summary>
+    [Fact]
+    public void EveryWayOutOfAnEditReturnsToThePlaneListItWasPressedOn()
+    {
+        _store.Save(new CustomPlaneDef { Name = "Old", Airframe = 2, Engine = 1 });
+        _store.Save(new CustomPlaneDef { Name = "Spare", Airframe = 3, Engine = 1 });
+        var host = Host(out var hangar);
+        host.Module.OpenPlaneList();
+        Right(host);
+
+        Click(host, OriginalHangarScreen.InventoryRenameKey);
+        Click(host, OriginalHangarScreen.NameCancelKey);
+        Assert.Equal((OriginalScreen.HangarInventory, "Spare"), (host.Screen, host.Rows[0].Label));
+
+        Click(host, OriginalHangarScreen.InventoryEditKey);
+        Click(host, OriginalHangarScreen.CancelBuildKey);
+        Assert.Equal((OriginalScreen.HangarInventory, "Spare"), (host.Screen, host.Rows[0].Label));
+
+        Click(host, OriginalHangarScreen.InventoryEditKey);
+        Click(host, OriginalHangarScreen.SellPlanesKey);
+        Assert.Contains(host.Rows, r => r.Key == OriginalHangarScreen.InventoryImportKey);
+        Click(host, OriginalHangarScreen.InventoryDoneKey);
+        Assert.Equal((OriginalScreen.HangarAirframe, "Spare"), (host.Screen, hangar.EditingName));
+        hangar.Scratch.Name = "Ace";
+        Click(host, OriginalHangarScreen.ReadyKey);
+        Click(host, OriginalHangarScreen.PurchaseNowKey);
+        Assert.Equal((OriginalScreen.HangarInventory, "Ace"), (host.Screen, host.Rows[0].Label));
+        Assert.Equal(new[] { "Ace", "Old" }, _store.List().Select(p => p.Name));
+
+        Click(host, OriginalHangarScreen.InventorySellKey);
+        Click(host, OriginalShell.DialogYesKey);
+        Assert.Equal(new[] { "Old" }, _store.List().Select(p => p.Name));
+        Assert.Equal(OriginalScreen.HangarInventory, host.Screen);
+
+        Back(host);
+        Assert.Equal(OriginalScreen.InstantAction, host.Screen);
+
+        // Build Custom Plane after it is the build door again.
+        OpenHub(host, "Next");
+        Click(host, OriginalHangarScreen.CancelBuildKey);
+        Assert.Equal(OriginalScreen.InstantAction, host.Screen);
+    }
+
+    [Fact]
+    public void ThePlaneListOverAnEmptyStoreOffersOnlyDone()
+    {
+        var host = Host(out _);
+        host.Module.OpenPlaneList();
+
+        Assert.Equal(new[] { OriginalHangarScreen.InventoryDoneKey }, host.Rows.Where(r => r.Enabled).Select(r => r.Key));
+        Assert.Equal(OriginalHangarScreen.InventoryDoneKey, host.FocusedKey);
+        Accept(host);
+        Assert.Equal(OriginalScreen.InstantAction, host.Screen);
     }
 
     /// <summary>The wallet-free inventory's Import copies the original install's saved planes into

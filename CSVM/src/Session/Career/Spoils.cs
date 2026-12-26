@@ -212,7 +212,7 @@ public sealed class Spoils
 
         var prize = _zeppelinPrizes[index];
         _zeppelinPrizes.RemoveAt(index);
-        _career.Ledger.Earn(_career.Day, ransom ? LedgerCategory.Ransom : LedgerCategory.Sale, ransom ? prize.Ransom(Tunes) : prize.Price, "zeppelin " + prize.Node);
+        _career.Ledger.Earn(_career.Day, ransom ? LedgerCategory.Ransom : LedgerCategory.Sale, ransom ? prize.Ransom(Tunes) : prize.Price, "zeppelin " + prize.Title);
         return true;
     }
 
@@ -431,7 +431,7 @@ public sealed class Spoils
             var prize = result.Prizes[i];
             if (prize.Kind == PrizeKind.Zeppelin)
             {
-                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero), owner));
+                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero), prize.Name, owner));
             }
             else if (Cargo.FoundAirframe(_career.Seed, _career.Day, i, Tunes) is { } airframe)
             {

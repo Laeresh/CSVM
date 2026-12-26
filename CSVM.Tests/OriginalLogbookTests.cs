@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
@@ -1408,21 +1408,25 @@ public class OriginalLogbookTests
         Assert.EndsWith("50 % of the costs, about $1,000", CareerContractsContent.TermText(state, dirty, new Negotiation(0, 0, 2), 2), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken()
+    [Theory]
+    [InlineData(JobType.Patrol)]
+    [InlineData(JobType.ClientDefence)]
+    [InlineData(JobType.Escort)]
+    [InlineData(JobType.ZeppelinAssault)]
+    [InlineData(JobType.CargoRaid)]
+    public void TheJobsLines_NeverOverlap_UnderTheLongestStoryInThePool_PickedOrTaken(JobType job)
     {
         var shell = Bridge(out var career);
         var state = career.Current!;
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
 
-        // The longest story a nation's patrol or client defence draws over a run of seeds, the pool's longest templates.
+        // The longest story a nation's job draws over a run of seeds, the pool's longest templates, with its ship's name in it.
         var offer = state.Voyage.Board.Offers[0];
-        var longest = new[] { JobType.Patrol, JobType.ClientDefence }
-            .SelectMany(job => Enumerable.Range(0, 300).Select(s => offer with
+        var longest = Enumerable.Range(0, 300).Select(s => offer with
             {
                 Id = 300, Job = job, Seed = (ulong)s, Employer = EmployerKind.Nation, EmployerFaction = "Pacifica", TargetFaction = "hollywood-knight",
-            }))
+            })
             .MaxBy(c => CareerContractsContent.Story(state, c, career.Weather)?.Length ?? 0)!;
         Assert.True(CareerContractsContent.Story(state, longest, career.Weather)!.Length > 380);
         state.Voyage.Board.Restore(400, new[] { longest });
@@ -2481,6 +2485,165 @@ public class OriginalLogbookTests
         Assert.Equal("CANCEL READY", Row(shell, CareerSortieFlightCheck.ReadyKey).Label);
     }
 
+    // A guest that still makes its host's world stands under the same box: none of the rows a host's leave keeps live acts.
+    // In the end the link goes, or the world is made while LEAVE's question stands.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACareerCoopGuest_MakingItsHostsWorld_StandsUnderTheLoadingBox_AndItsLeaveAsksFirst(bool made)
+    {
+        using var gate = new System.Threading.ManualResetEventSlim();
+        var shell = Bridge(out var career);
+        TakeGenerated(career);
+        var lucy = Shell(out _, out _, data: Gated(gate));
+        var mesh = CSVM.Net.LoopbackTransport.Mesh(2, CSVM.Net.LoopbackConditions.Perfect, new Random(1));
+        var host = new NetPlayFeature((_, _, _) => mesh[0], (_, _) => mesh[0]);
+        var door = new NetPlayFeature((_, _, _) => mesh[1], (_, _) => mesh[1]);
+        shell.StandInNetDoor(host);
+        lucy.StandInNetDoor(door);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                shell.StepNet(0.0);
+                lucy.StepNet(0.0);
+            }
+        }
+
+        try
+        {
+            host.OpenCoopHost(1);
+            door.OpenJoin();
+            Run(40);
+            Assert.True(lucy.Logbook!.OpenGuest());
+            host.HostFlow.SetGuestActs(Assert.Single(host.CoopGuests).Peer, true);
+            Run(20);
+            lucy.Logbook.OpenTab(4);
+            var market = lucy.Rows.Select(r => (r.Key, r.Enabled)).ToList();
+            Assert.Contains((CareerMarketSpread.BuyKey, true), market);
+
+            // The draft arrives while she stands on the Market.
+            void HostOpens()
+            {
+                shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 200));
+                Run(10);
+            }
+
+            HostOpens();
+            Assert.Equal((OriginalScreen.CareerPort, true), (lucy.Screen, LoadingStands(lucy)));
+
+            // LEAVE asks, as it does on the briefing, and No stands the box again.
+            Press(lucy, OriginalShell.DialogCancelKey);
+            Assert.Equal(new[] { OriginalShell.DialogYesKey, OriginalShell.DialogNoKey }, lucy.Rows.Select(r => r.Key));
+            Assert.Equal(OriginalShell.DialogNoKey, lucy.FocusedKey);
+            Press(lucy, OriginalShell.DialogNoKey);
+            Run(1);
+            Assert.True(LoadingStands(lucy));
+
+            // The host leaves its sortie: the page is hers again. The same sortie opened once more stands the box again.
+            shell.Logbook!.OpenTab(1);
+            Run(10);
+            Assert.Equal(market, lucy.Rows.Select(r => (r.Key, r.Enabled)));
+            HostOpens();
+            Assert.True(LoadingStands(lucy));
+
+            if (made)
+            {
+                // The briefing waits for the answer, so the cursor stays on No.
+                Press(lucy, OriginalShell.DialogCancelKey);
+                gate.Set();
+                Assert.True(System.Threading.SpinWait.SpinUntil(
+                    () =>
+                    {
+                        Run(1);
+                        return !lucy.Logbook.Sortie.AwaitsWorld;
+                    },
+                    TimeSpan.FromSeconds(60)));
+                Run(5);
+                Assert.Equal((OriginalScreen.CareerPort, OriginalShell.DialogNoKey), (lucy.Screen, lucy.FocusedKey));
+                Press(lucy, OriginalShell.DialogNoKey);
+                Run(1);
+                Assert.Equal((OriginalScreen.CareerBriefing, false), (lucy.Screen, lucy.Dialog != null));
+                return;
+            }
+
+            // The link ends under the box: she lands on the games list without it.
+            host.Close();
+            Run(10);
+            Assert.Equal((OriginalScreen.Connection, false), (lucy.Screen, LoadingStands(lucy)));
+        }
+        finally
+        {
+            gate.Set();
+            door.Discard();
+            host.Discard();
+        }
+    }
+
+    // A contract or a page changed under the box ends the wait, and the world made later opens nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheLoadingBox_ComesDownWithNothingOpened_WhenTheContractOrThePageChangesUnderIt(bool page)
+    {
+        using var gate = new System.Threading.ManualResetEventSlim();
+        var shell = Loading(gate, out var career);
+        try
+        {
+            var jobs = career.Current!.Jobs;
+            if (page)
+            {
+                shell.Logbook!.OpenTab(4);
+            }
+            else
+            {
+                jobs.ActiveContract = jobs.ActiveContract! with { Id = jobs.ActiveContract.Id + 1 };
+            }
+
+            var stands = (page ? OriginalScreen.CareerPort : OriginalScreen.CareerContracts, false);
+            shell.Logbook!.Advance(1d / 60d);
+            Assert.Equal(stands, (shell.Screen, LoadingStands(shell)));
+            Assert.Equal(page ? OriginalLogbookScreen.TabKey(0) : CareerContractsPage.FlyKey, shell.FocusedKey);
+
+            gate.Set();
+            System.Threading.Thread.Sleep(50);
+            for (int i = 0; i < 3; i++)
+            {
+                shell.Logbook.Advance(1d / 60d);
+            }
+
+            Assert.Equal(stands, (shell.Screen, LoadingStands(shell)));
+            Assert.Null(shell.Logbook.Draft);
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
+    [Fact]
+    public void AWorldThatFailsOnItsWorker_OpensTheBriefingWithNoMission_AndTheNextFlyMakesItAgain()
+    {
+        using var gate = new System.Threading.ManualResetEventSlim();
+        var shell = Loading(gate, out _);
+        try
+        {
+            gate.Set();
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => shell.Logbook!.Advance(1d / 60d) && !LoadingStands(shell), TimeSpan.FromSeconds(30)));
+            Assert.Equal(OriginalScreen.CareerBriefing, shell.Screen);
+            Assert.Null(shell.Logbook!.Draft!.Mission);
+
+            gate.Reset();
+            shell.Logbook.OpenTab(1);
+            Press(shell, CareerContractsPage.FlyKey);
+            Assert.True(LoadingStands(shell));
+        }
+        finally
+        {
+            gate.Set();
+        }
+    }
+
     // #482: a guest picks another AI wingman's seat on its flight check, the host's roster shows it there and the launch seats
     // it there. Two guests asking for one seat at once leave it to the first, and the host's own pick overrides a guest's.
     [Fact]
@@ -3118,10 +3281,15 @@ public class OriginalLogbookTests
 
             Assert.Contains("Player 2: Gull", Lines(shell));
             Assert.Equal("GULL ACTS: OFF", Row(shell, CareerCoopPage.GuestKey(0)).Label);
+            Assert.Equal("CUSTOM DECALS: OFF", Row(shell, CareerCoopPage.DecalsKey).Label);
+            Press(shell, CareerCoopPage.DecalsKey);
+            Assert.True(host.HostFlow.AllowDecals);
+            Assert.Equal("CUSTOM DECALS: ON", Row(shell, CareerCoopPage.DecalsKey).Label);
             Press(shell, CareerCoopPage.NetworkKey);
             Assert.False(host.IsCoopHost);
             Assert.Equal(CoopDoorText.HostCoopButton, Row(shell, CareerCoopPage.NetworkKey).Label);
-            Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCoopPage.GuestsKey, StringComparison.Ordinal));
+            Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCoopPage.GuestsKey, StringComparison.Ordinal) || r.Key == CareerCoopPage.DecalsKey);
+            Assert.False(host.HostFlow.AllowDecals);
 
             shell.StepSeat(0, new MenuCommands { Back = true });
             Assert.Equal((OriginalScreen.CareerBridge, CareerChartPage.CoopKey), (shell.Screen, shell.FocusedKey));
@@ -5067,7 +5235,7 @@ public class OriginalLogbookTests
         var shade = tables.Resolve(build.PaintColours[0], build.PaintShades[0]);
         var box = Row(shell, CareerRefitPage.PaintKey(4));
         Assert.Contains(board.Overlays.SelectMany(o => o.Fills), f => Math.Abs(f.X - box.X - 2f) < 0.01f && !f.Border && (f.R, f.G, f.B) == (shade.R, shade.G, shade.B));
-        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerRefitPage.DecalArt && p.Frame == 12);
+        Assert.Contains(board.Overlays.SelectMany(o => o.Pictures), p => p.Art.Name == CareerDecalGrid.DecalArt && p.Frame == 12);
 
         // A colour's list holds every swatch in its default shade, as the tab's 27-row list.
         Press(shell, CareerRefitPage.PaintKey(1));
@@ -5085,7 +5253,7 @@ public class OriginalLogbookTests
         Assert.Equal(CareerRefitPage.ItemKey(12), shell.FocusedKey);
         var sheet = CareerClipboard<CareerRefitPage.RefitSheet>.Sheet;
         Assert.All(tiles, t => Assert.True(t.Y >= sheet.Y && t.Y + t.Height <= sheet.Y + sheet.Height && t.X + t.Width <= sheet.X + sheet.Width, t.Key));
-        var frames = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name == CareerRefitPage.DecalArt).Select(p => p.Frame).ToHashSet();
+        var frames = shell.Compose().Overlays.SelectMany(o => o.Pictures).Where(p => p.Art.Name == CareerDecalGrid.DecalArt).Select(p => p.Frame).ToHashSet();
         Assert.True(Enumerable.Range(0, HangarPaintTables.DecalCount).All(frames.Contains));
     }
 
@@ -6797,6 +6965,82 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void TheZeppelinSpreadsNameBox_RenamesTheShip_AndAnEmptiedOneIsThePandoraAgain()
+    {
+        var shell = Bridge(out var career);
+        Press(shell, OriginalLogbookScreen.TabKey(6));
+        Assert.False(shell.CapturingText);
+        Assert.Equal("Pandora", Row(shell, CareerZeppelinSpread.NameKey).Label);
+        Assert.True(OnPage(Row(shell, CareerZeppelinSpread.NameKey), right: false));
+
+        // The keyboard's and the pad's step up from the first module both reach the box, which takes typing once it is pressed.
+        foreach (bool pad in new[] { false, true })
+        {
+            Press(shell, CareerZeppelinSpread.ModuleRowPrefix + "0");
+            ((IOriginalScreenHost)shell).FocusKey(CareerZeppelinSpread.ModuleRowPrefix + "0");
+            shell.Step(new MenuCommands { MoveY = -1, OnPad = pad });
+            Assert.Equal(CareerZeppelinSpread.NameKey, shell.FocusedKey);
+            Assert.False(shell.CapturingText);
+            shell.Step(new MenuCommands { Typed = "s" });
+            Assert.Equal("Pandora", career.Current!.Zeppelin.Name);
+            shell.Step(new MenuCommands { Accept = true, OnPad = pad });
+            Assert.True(shell.CapturingText);
+
+            // Back gives the ship the name it had and stays on the page; a second press keeps the new one.
+            shell.Step(new MenuCommands { Typed = "s" });
+            Assert.Equal("Pandoras", career.Current.Zeppelin.Name);
+            shell.Step(new MenuCommands { Back = true, OnPad = pad });
+            Assert.Equal((false, OriginalScreen.CareerZeppelin, "Pandora"), (shell.CapturingText, shell.Screen, career.Current.Zeppelin.Name));
+            shell.Step(new MenuCommands { Accept = true, OnPad = pad });
+            shell.Step(new MenuCommands { Typed = "x" });
+            shell.Step(new MenuCommands { Accept = true, OnPad = pad });
+            Assert.Equal((false, "Pandorax"), (shell.CapturingText, career.Current.Zeppelin.Name));
+            Assert.True(career.RenameZeppelin(string.Empty));
+        }
+
+        shell.Step(new MenuCommands { Accept = true });
+
+        void Erase(int times)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                shell.Step(new MenuCommands { Erase = true });
+            }
+        }
+
+        // Emptied, the box stays empty under the cursor while the ship is the Pandora again; each keystroke is saved.
+        Erase(40);
+        Assert.Equal("Pandora", career.Current!.Zeppelin.Name);
+        Assert.DoesNotContain("Pandora", Lines(shell));
+        shell.Step(new MenuCommands { Typed = "Grüße <1> " });
+        Assert.Equal("Grüße 1", career.Current.Zeppelin.Name);
+        shell.Step(new MenuCommands { Typed = "x" });
+        Assert.Equal("Grüße 1 x", Row(shell, CareerZeppelinSpread.NameKey).Label);
+        shell.Step(new MenuCommands { Typed = new string('y', 40) });
+        Assert.Equal(ShipNames.MaxLength, career.Current.Zeppelin.Name.Length);
+        string name = career.Current.Zeppelin.Name;
+        Assert.True(career.Open(career.Current.Name));
+        Assert.Equal(name, career.Current!.Zeppelin.Name);
+
+        // Off the box, typing goes nowhere and an emptied box shows the ship's name.
+        Erase(40);
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.False(shell.CapturingText);
+        Assert.Contains("Pandora", Lines(shell));
+        shell.Step(new MenuCommands { Typed = "z" });
+        Assert.Equal("Pandora", career.Current.Zeppelin.Name);
+
+        // Back on the box, the cursor alone does not open it again.
+        shell.Step(new MenuCommands { MoveY = -1 });
+        Assert.Equal((CareerZeppelinSpread.NameKey, false), (shell.FocusedKey, shell.CapturingText));
+
+        // A finished career renames nothing, so its box greys.
+        Assert.True(Row(shell, CareerZeppelinSpread.NameKey).Enabled);
+        career.Current.Finished = true;
+        Assert.False(Row(shell, CareerZeppelinSpread.NameKey).Enabled);
+    }
+
+    [Fact]
     public void TheZeppelinSpread_UpgradesAndRepairsAtAShipyard_WithTheCashChecked()
     {
         var shell = Bridge(out var career);
@@ -6844,7 +7088,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         Assert.False(state.Voyage.Moored.Shipyard);
         state.Zeppelin.WreckGasCells();
-        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("multiplayer1zep", 9000) });
+        state.Spoils.RestorePrizes(Array.Empty<System.Collections.Generic.KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("multiplayer1zep", 9000, "Eismöwe") });
         Press(shell, OriginalLogbookScreen.TabKey(6));
         Press(shell, CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
@@ -6864,6 +7108,7 @@ public class OriginalLogbookTests
         // The captured zeppelin's SELL, RANSOM and KEEP in the sale page's words; RANSOM pays its ransom and the rows go.
         var prizes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.PrizeRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerPrizesContent.ZeppelinLines(career, state).Select(p => p.Text), prizes.Select(r => r.Label));
+        Assert.Contains("Eismöwe: SELL", prizes[0].Label, StringComparison.Ordinal);
         Assert.All(prizes, r => Assert.True(OnPage(r, right: false), r.Key));
         int cash = state.Ledger.Cash, ransom = state.Spoils.ZeppelinPrizes[0].Ransom(state.Tunes);
         Press(shell, CareerZeppelinSpread.PrizeRowPrefix + "1");
@@ -7487,6 +7732,39 @@ public class OriginalLogbookTests
         Rimage = TestExtracted.Rimage(TestData.DataRoot),
         Sounds = sounds ? CSVM.Mech3.SoundZbd.Load(GameFilesData.Source, Spec.GameData.SoundsPath) : null,
     });
+
+    // FLY pressed on a contract over a generated world whose making waits for `gate` and then fails: the Loading box stands.
+    private static OriginalShell Loading(System.Threading.ManualResetEventSlim gate, out CareerFeature career)
+    {
+        var shell = Shell(out career, out _, data: Gated(gate));
+        Press(shell, OriginalShell.CareerKey);
+        StartGang(shell, "Rusty Gulls");
+        TakeGenerated(career);
+        shell.Logbook!.OpenTab(1);
+        Press(shell, CareerContractsPage.FlyKey);
+        Assert.Equal((OriginalScreen.CareerContracts, true), (shell.Screen, LoadingStands(shell)));
+        return shell;
+    }
+
+    // An install whose chapters read only once `gate` opens, and then do not read.
+    private static Spec.GameData Gated(System.Threading.ManualResetEventSlim gate) => new()
+    {
+        LoadChapter = (_, _) =>
+        {
+            gate.Wait();
+            throw new InvalidDataException("no chapter");
+        },
+    };
+
+    // The first offer taken, over a generated world.
+    private static void TakeGenerated(CareerFeature career)
+    {
+        var jobs = career.Current!.Jobs;
+        Assert.True(career.Accept(career.Current.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id));
+        jobs.ActiveContract = jobs.ActiveContract! with { Generated = new CSVM.Mech3.GeneratedStage("desert", 5, false) };
+    }
+
+    private static bool LoadingStands(OriginalShell shell) => shell.Rows.Count == 1 && shell.Rows[0].Key == OriginalShell.DialogCancelKey;
 
     // The heading on the roster's open log's left page: the picked gang's name.
     private static string OpenLogHeading(OriginalShell shell)

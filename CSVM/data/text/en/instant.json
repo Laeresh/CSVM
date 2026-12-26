@@ -9,5 +9,6 @@
   "race_bots": "Bots:",
   "course": "Course:",
   "join_board": "[join board ...]",
-  "import_planes": "Import Planes"
+  "import_planes": "Import Planes",
+  "manage_planes": "Manage Planes"
 }

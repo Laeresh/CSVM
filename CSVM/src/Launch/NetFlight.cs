@@ -376,7 +376,8 @@ internal sealed class NetFlight
         if (_career != null && _isHost && Door != null && told is { } word)
         {
             _career = word;
-            Door.TellCoopCareer(Session.Career.CareerCoop.Write(word));
+            var pictures = new Dictionary<string, byte[]>();
+            Door.TellCoopCareer(Session.Career.CareerCoop.Write(word, Door.HostFlow.DecalText(pictures)), pictures);
         }
     }
 

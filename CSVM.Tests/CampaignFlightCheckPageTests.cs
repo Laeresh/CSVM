@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
@@ -104,6 +105,17 @@ public class CampaignFlightCheckPageTests
         Assert.Contains(".50-cal", lines[0]);
     }
 
+    [Fact]
+    public void TheHoplitesTwoRocketsStandOnePerWing()
+    {
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        profile.Planes[0].Airframe = 0;
+        var page = NewPage(out _, out _, wingman: false, profile);
+
+        var rockets = page.Detail(0).Split('\n').Select(line => line.Split("    ")[1]).ToList();
+        Assert.Equal(new[] { 0, 4 }, Enumerable.Range(0, 8).Where(row => rockets[row] != $"{row + 1})"));
+    }
+
     // A gun row is the calibre short name and the ammunition, nothing else. The maker's name
     // (IDS_GUNLONGNAME, langui 3310) belongs to the hangar and the ammo screen; the flight check
     // reads IDS_GUNSHORTNAME at 3320, whose string owns the leading space the row draws.
@@ -132,7 +144,7 @@ public class CampaignFlightCheckPageTests
         flow.SetMission(0);
         var planes = new CustomPlaneStore(Path.Combine(TestData.TempDir(), "Planes"));
         var page = new CampaignFlightCheckPage(flow, planes, Stock, wingman: false);
-        var ammo = new CampaignAmmoPage(flow, planes, Stock);
+        var ammo = new CampaignAmmoPage(new CampaignAmmoSource(flow, planes, Stock), flow.Layout);
         flow.SetAmmoSlot(0);
 
         // An untouched pylon is the universal high-explosive stock fit on both screens.

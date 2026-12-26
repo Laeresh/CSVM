@@ -178,7 +178,7 @@ public class CareerCargoRaidTests
         var lines = CareerBriefing.Lines(spec);
         _out.WriteLine(string.Join("\n", lines));
 
-        Assert.StartsWith("Cargo raid, threat 3 of 5: the cargozep1 carries cargo.", lines[0]);
+        Assert.StartsWith($"Cargo raid, threat 3 of 5: the {spec.EnemyZeppelinName} carries cargo.", lines[0]);
         Assert.Contains("Primary: board the transport once it strikes and take its cargo.", lines);
         Assert.Equal("Cargo raid", CareerBriefing.Title(JobType.CargoRaid));
         Assert.Equal(ObjectiveKind.CaptureCargo, CareerBriefing.Primary(JobType.CargoRaid).Kind);

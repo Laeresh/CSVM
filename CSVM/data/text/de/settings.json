@@ -50,7 +50,7 @@
   "crosshair_pick_range": "Am nächsten",
   "crosshair_pick_angle": "Am Fadenkreuz",
   "crosshair_pick_detail": "Welches Ziel die Taste für das Ziel am Fadenkreuz in ihrem Kegel wählt: das nächste oder das, das der Nase am nächsten liegt.",
-  "reduce_flashing_detail": "Schaltet die Lichter ab, die mit dem Geschützfeuer blitzen: Mündungen, Geschosse im Flug und Treffer.",
+  "reduce_flashing_detail": "Schaltet die Lichter des Geschützfeuers ab. Explosionslichter und Bildschirmblitze sind sanfter, und Stürme blitzen seltener.",
   "render_scale_detail": "Rendert die Welt unter der nativen Auflösung, um die GPU zu schonen, oder darüber für sauberere Kanten. Gilt sofort.",
   "shadow_distance_detail": "Wie weit die Sonne Schatten wirft, damit auch ein ferner Zeppelin den Boden verdunkelt. Mehr Weite kostet Bildrate. Gilt sofort.",
   "sun_shadow_original": "Nur mit Erweiterter Grafik. In der Originalwelt wirft die Sonne keine Schatten.",

@@ -12,3 +12,43 @@ SHA-256:  65c1d1f1ae1b2a5e82d32dae57c3fa4e3517d24dd797261824537d420ce0d9d3
 Format:   MP3, 2.1 s, 44.1 kHz stereo, 34689 bytes
 Edits:    none. The bytes are the downloaded file's; only the name differs, and the .bin
           suffix keeps Godot's importer off it.
+
+weather_rain.mp3.bin
+
+The rain loop a weather kind with rain plays while it falls.
+
+Title:    Rain Indoor Cabin (loop)
+Uploader: PhilllChabbb
+Page:     https://freesound.org/people/PhilllChabbb/sounds/232731/
+Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
+Uploader's description: "This clip loops on itself"
+Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
+SHA-256:  848727a21b2868f51f19c97dbcf5e0c45697887200eb10ba3d2c423f99fb09cc
+Format:   MP3 preview, 128 kbps, 367914 bytes; the original is WAV, 0:16.285, 44.1 kHz stereo
+Edits:    none. The bytes are the preview's; only the name differs.
+
+weather_wind.mp3.bin
+
+The wind loop a storm and a sandstorm play.
+
+Title:    Polar Wind
+Uploader: Fission9
+Page:     https://freesound.org/people/Fission9/sounds/521820/
+Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
+Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
+SHA-256:  fae6285207720a732f249048e093772d75a0bbdcc160746f0010aeb32c69af6f
+Format:   MP3 preview, 128 kbps, 1404480 bytes; the original is WAV, 1:01.638, 48 kHz stereo
+Edits:    none. Not marked as a loop by its author, so its seam is uncut.
+
+weather_thunder.mp3.bin
+
+The thunder clap after a lightning flash.
+
+Title:    Heavy Thunder Strike, no Rain
+Uploader: BlueDelta
+Page:     https://freesound.org/people/BlueDelta/sounds/446753/
+Licence:  Creative Commons 0 (http://creativecommons.org/publicdomain/zero/1.0/)
+Fetched:  2026-12-19, the page's high-quality preview (the original needs a login)
+SHA-256:  343c8e7a6d24b7f71fd65117cb0120bb01460127cbfdf00668c42a0b69ad9c00
+Format:   MP3 preview, 128 kbps stereo, 1435584 bytes; the original is WAV, 1:02.001, 48 kHz, 4 channels
+Edits:    none. The tail is untrimmed.

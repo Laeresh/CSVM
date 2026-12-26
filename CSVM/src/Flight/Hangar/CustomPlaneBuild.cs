@@ -142,24 +142,12 @@ public static class CustomPlaneBuild
             CustomDecals = customDecals?.Any(d => d != null) == true ? customDecals.ToArray() : null,
         };
 
-    /// <summary>The pylons two hardpoint counts open: the left wing's first <paramref name="left"/>
-    /// of <see cref="Loadout.LeftWingPylons"/>, then the right wing's first <paramref name="right"/>
-    /// of <see cref="Loadout.RightWingPylons"/>. Each carries <see cref="Loadout.StockOrdnance"/>.</summary>
-    public static List<int> OpenPylons(int left, int right)
-    {
-        var open = new List<int>();
-        Take(Loadout.LeftWingPylons, left);
-        Take(Loadout.RightWingPylons, right);
-        return open;
-
-        void Take(int[] wing, int count)
-        {
-            for (int i = 0; i < wing.Length && i < count; i++)
-            {
-                open.Add(wing[i]);
-            }
-        }
-    }
+    /// <summary>The pylons two hardpoint counts open: the left wing's from pylon 1 up, then the
+    /// right wing's from pylon 5 up. The original's commit fills the record's cells so
+    /// (docs/org/hangar.md). Each carries <see cref="Loadout.StockOrdnance"/>.</summary>
+    public static List<int> OpenPylons(int left, int right) =>
+        Enumerable.Range(1, Math.Clamp(left, 0, CustomPlaneDef.MaxHardpointsPerWing))
+            .Concat(Enumerable.Range(5, Math.Clamp(right, 0, CustomPlaneDef.MaxHardpointsPerWing))).ToList();
 
     /// <summary>The damage ledger for a custom plane: the airframe's own zones with the bought
     /// armour standing in for each zone's armour pool, structure (hit points) untouched. The
@@ -310,10 +298,10 @@ public static class CustomPlaneBuild
         return kept.Count > 0 ? kept : wanted;
     }
 
-    // The hardpoint join: a wing's own count opens that many of its pylons, outboard first, and
-    // each carries the high explosive the hangar's commit writes into every cell inside the
-    // count. The airframe's stock fit bounds nothing here, it is the AI's and Instant Action's
-    // fit, while the original reads the record's two counts alone.
+    // The hardpoint join: a wing's own count opens that many of its cells' pylons. Each carries
+    // the high explosive the hangar's commit writes into every cell inside the count. The
+    // airframe's stock fit bounds nothing here, it is the AI's and Instant Action's fit, while the
+    // original reads the record's two counts alone.
     private static HardpointSpec? HardpointsFor(CustomPlaneDef def)
     {
         var chosen = new HashSet<int>(OpenPylons(def.LeftHardpoints, def.RightHardpoints));

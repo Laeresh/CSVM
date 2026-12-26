@@ -1,8 +1,9 @@
-# Game disc image (ISO 9660)
+# Game disc image (ISO 9660, UDF)
 
 The Crimson Skies disc, as an `.iso` file or a raw CD image, is a game-file source read in place.
 CSVM reads the volume with `CSVM/src/Extraction/IsoImage.cs`, which `GameFileSource.Open` picks
-for a path ending `.iso`; a raw image (`.cue` with its `.bin`/`.img`, or CloneCD `.ccd` with its
+for a path ending `.iso`. An image with a UDF volume and no ISO 9660 one is walked by
+`UdfVolume.cs` instead, into the same table of files. A raw image (`.cue` with its `.bin`/`.img`, or CloneCD `.ccd` with its
 `.img`) goes through `RawCdImage.cs` and `CueSheet.cs` to the same reader. Either is wrapped in the
 cabinet layer: the disc ships each chapter folder as an LZX cabinet, described in
 [cabinet.md](cabinet.md).
@@ -12,6 +13,7 @@ cabinet layer: the disc ships each chapter folder as an LZX cabinet, described i
 - [Conceptual model](#conceptual-model)
 - [Layout](#layout)
 - [Reader rules and edge cases](#reader-rules-and-edge-cases)
+- [UDF-only images](#udf-only-images)
 - [Raw CD images](#raw-cd-images)
 - [Where the cabinet layer plugs in](#where-the-cabinet-layer-plugs-in)
 - [Evidence and limits](#evidence-and-limits)
@@ -64,7 +66,7 @@ little-endian halves only.
   A path's `.` or `..` segment matches no stored name, so no lookup leaves the image.
 - **Repeats.** A second record with a name already taken in its directory is ignored.
 - **Refused images.** `IsoImage.Read` throws `InvalidDataException` when no primary descriptor is
-  found in the first 32 descriptor sectors, the block size is not 512, 1,024 or 2,048, a record is
+  found in the first 32 descriptor sectors and the image has no UDF anchor, the block size is not 512, 1,024 or 2,048, a record is
   shorter than 34 bytes or overruns its directory, an extent runs past the end of the file, a
   directory claims more than 1 MB, or a file spans several extents. `GameFileSource.Open` answers
   null for such an image, as for a folder that is not an install.
@@ -75,6 +77,41 @@ little-endian halves only.
 - **Reading.** Opening walks the tree once and keeps each file's offset and length. Each
   `Open(path)` returns a seekable window over its own handle on the image, so a 128 MB sound
   archive is never loaded whole and two readers never share a file position.
+
+## UDF-only images
+
+A disc image made from a copy of the disc's files can hold a UDF volume and no ISO 9660 one;
+Windows' own image writer makes such an image when asked for UDF alone. Windows mounts it like any
+other. An image that holds both volumes is read by its ISO 9660 one. Numbers are little-endian and
+a block is 2,048 bytes.
+
+Every descriptor starts with a 16-byte tag: its number at `0x00` (2 bytes) and at `0x04` a checksum,
+the sum of the tag's other 15 bytes. CSVM takes a descriptor with a wrong checksum as absent. It does
+not check the CRC over the descriptor's body.
+
+| Tag | Descriptor | Fields read |
+|---|---|---|
+| 2 | anchor, at block 256 | 16: the volume descriptors' length in bytes; 20: their first block |
+| 5 | partition | 22 (2 bytes): its number; 188: its first block |
+| 6 | logical volume | 212: block size; 252: the file set's block; 268: number of partition maps; 440: the first map's type (1 byte), 444: its partition number (2 bytes) |
+| 8 | terminator | ends the volume descriptors |
+| 256 | file set | 404: the root directory's file entry |
+| 261, 266 | file entry, extended file entry | 34 (2 bytes): the low three bits are the allocation kind; 56 (8 bytes): length; 168 or 208: the extended attributes' length; 172 or 212: the allocation list's length |
+| 257 | file name record | 18: flags, `0x02` directory, `0x04` deleted, `0x08` parent; 19: name length; 24: its file entry; 36 (2 bytes): implementation use length |
+
+Block numbers from the file set down count from the partition's first block. A file entry's
+allocation list follows its extended attributes, which start at byte 176 (tag 261) or 216 (tag 266).
+Kind 0 lists extents as length and block (8 bytes each), kind 1 the same two in 16 bytes, and kind 3
+holds the contents themselves. The top two bits of an extent's length are zero for a recorded one.
+
+A directory's contents are file name records, each padded to 4 bytes. The name follows the 38 fixed
+bytes and the implementation use. Its first byte is 8 for one byte a character or 16 for two,
+big-endian. Names are kept as stored, since UDF adds no version.
+
+Refused, with the reason: a block size other than 2,048; any partition layout but one type 1 map (a
+UDF 2.50 metadata partition is a second map); a file whose extents do not lie end to end or are not
+recorded; an allocation list continued in another block; a length past the extents or the image; a
+directory over 1 MB; and a missing or damaged descriptor.
 
 ## Raw CD images
 
@@ -154,6 +191,13 @@ cabinet layer every ZBD archive in it parses, and all but the two localised soun
 the English install's bytes. `IsoImageDataTests` runs that check when `CSVM_TEST_ISO` names an
 image (an `.iso`, or a `.cue`/`.ccd`) or `CSVM_TEST_DISC` a disc folder
 ([cabinet.md](cabinet.md#evidence-and-limits)).
+
+`CSVM.Tests/UdfVolumeTests.cs` builds UDF-only images in code, with each allocation kind and both
+file entry forms, and covers the lookups, a directory loop, adjoining extents and the refusals. An
+IMAPI2 image (UDF 1.02 only) of the German file copy passes `IsoImageDataTests`. The archive.org
+"Modernized Edition" image `Crimson Skies v.1.02.iso` (CRC-32 `f97c74b0`) is UDF 1.02 alone with
+every file in one extent. It passes the same test with all 184 archives byte-identical to the
+English install, and a flight and a copy run from it.
 
 `CSVM.Tests/RawCdImageTests.cs` stores that built image as `MODE1/2352`, `MODE2/2352`,
 `MODE2/2336` and `MODE1/2048` tracks, with noise in every header and error-correction byte, and

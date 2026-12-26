@@ -39,6 +39,9 @@ public static class Rng
     // A host's bot field at launch (a Random plane, the callsign draw). Its own stream, read through
     // IntSeedFor, so seating bots takes nothing out of Rng.Bots, which the pilots then draw from.
     public const string BotField = "botfield";
+    // A network bot's personality (BotSeats.RatingsOf), one name per seat with the seat appended. Read
+    // through IntSeedFor, off no stream: the host's pilot and every machine's voice must agree on it.
+    public const string BotPersonality = "botpersonality";
     public const string Puffer = "puffer";
     public const string Clouds = "clouds";
     // The cloud field's per-sprite fade band (FogVolumeClutter). Its own stream, not
@@ -62,6 +65,9 @@ public static class Rng
     // Rng.Puffer is drawn per emitter at spawn, sharing one would make every puffer's scatter a
     // function of how many frames the wind had been blowing.
     public const string Wind = "wind";
+    // A storm's lightning flashes (Effects.Lightning). Its own stream, so no other stream moves under a storm.
+    // It opens only while a weather kind names a strike rate: a sky without lightning draws nothing here.
+    public const string Lightning = "lightning";
     // The plane wobble's random kick steps (PlaneShake's fire walk and its component blocks).
     // Its own stream, so a draw here never shifts what another subsystem rolls. Under --det it
     // is a pure function of the master, so the wobble replays exactly.
@@ -99,6 +105,8 @@ public static class Rng
     public const string Bail = "bail";
     // A career gang plane's part-break rolls (GangFlight), read through IntSeedFor, one System.Random per plane.
     public const string PartDamage = "partdamage";
+    // A zeppelin hit's pitch and choice of rip (HullHitSounds), read through IntSeedFor. Its own stream, since what a machine hears may not shift what it flies.
+    public const string HullHits = "hullhits";
 
     private static readonly Dictionary<string, RandomNumberGenerator> Streams = new(StringComparer.Ordinal);
 

@@ -322,7 +322,7 @@ public static class CareerSorties
             ? Enum.GetValues<JobType>().Select(j => (JobType?)j)
                 .FirstOrDefault(j => string.Equals(j.ToString(), asked.Replace("-", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
             : first.Job;
-        if (CannotFly(job, chapter, stage, world.CareerDirect) is { } why)
+        if (CannotFly(job, chapter, stage) is { } why)
         {
             string flag = world.CareerJob is { } given ? $"--career-job={given}" : $"the offer's {first.Job}";
             Log.Warn("core", $"{flag} cannot fly on {(stage != null ? $"generated {stage.Biome} over {chapter}" : chapter)}: {why}; flying {(world.CareerDirect ? "a patrol" : "the plain offer")}");
@@ -333,25 +333,33 @@ public static class CareerSorties
     }
 
     /// <summary>Why <paramref name="job"/> cannot fly over <paramref name="chapter"/> (and <paramref name="stage"/>), or null when it can.
-    /// A <paramref name="direct"/> launch flies no air race, which is a Stunt Race the career board launches.</summary>
-    public static string? CannotFly(JobType? job, string chapter, GeneratedStage? stage, bool direct = false) => job switch
+    /// An air race over a stage needs a course laid on that world, whatever the chapter it borrows ships.</summary>
+    public static string? CannotFly(JobType? job, string chapter, GeneratedStage? stage) => job switch
     {
         null => $"it is no job type ({string.Join(", ", Enum.GetValues<JobType>())})",
         JobType.TrainDefence or JobType.TrainAttack when stage == null || !TrainWorlds.WorldsOf(stage.Biome).Contains(stage) =>
             "a train job needs a train world's --stage=generated:<biome>,<seed>",
-        JobType.AirRace when direct => "an air race flies as a Stunt Race from the career board",
+        JobType.AirRace => RaceFile(chapter, 0, stage) == null ? "the world has no race course" : null,
         JobType.Defence or JobType.Exhibition => "it is only ever a unique contract",
-        { } other when !CanFly(chapter, other) => other == JobType.AirRace ? "the world has no race course" : "the world ships no model for a strike's targets",
+        { } other when !CanFly(chapter, other) => "the world ships no model for a strike's targets",
         _ => null,
     };
 
     /// <summary>A contract and its wingmen as the plain values a launch spec carries, with no seats. Its generated world
-    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky the board names.</summary>
-    public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null) =>
-        new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
+    /// rides along, which <c>SessionSpec.FromCareer</c> builds the stage from, and the sky and weather kind the contract rolled.</summary>
+    public static CareerSortieSpec SortieOf(Contract contract, int wingmen, CareerTunes? tunes = null)
+    {
+        var rolled = ContractModifiers.Roll(contract, CareerWeather.Shipped, tunes ?? CareerTunes.Default);
+        return new((int)contract.Job, contract.Threat, contract.Seed, wingmen, Livery: Factions.Shipped.Of(contract.TargetFaction)?.Livery, Target: contract.TargetFaction,
             Employer: contract.EmployerFaction, Support: contract.Support, DoubleCross: contract.DoubleCross, Event: (int?)contract.Event, Generated: contract.Generated,
             Preset: contract.Preset, Scenario: contract.Scenario, ScenarioHash: contract.ScenarioHash,
-            Sky: ContractModifiers.Roll(contract, CareerWeather.None, tunes ?? CareerTunes.Default).Sky?.Name, Haul: contract.Haul);
+            Sky: rolled.Sky?.Name, Weather: (rolled.Overlay ?? ScenarioWeather(contract.Scenario, contract.ScenarioHash)) is { } kind ? BiomeProfile.NameOf(kind) : null, Haul: contract.Haul);
+    }
+
+    /// <summary>The weather a board scenario's file names, null for its map's default or no scenario. A scenario contract rolls
+    /// none, so this is its only kind. A co-op guest reads it from its own copy of the file, as it reads the mission.</summary>
+    public static BiomeProfile.WeatherKind? ScenarioWeather(string? id, string? hash) =>
+        UniqueContracts.ScenarioOf(id, hash) is { } scenario ? Scenario.WeatherOn(scenario.Map, scenario.Weather) : null;
 
     /// <summary>A flight check's <paramref name="order"/> as the launch spec: its contract and wingmen,
     /// and a seat per ordered plane of <paramref name="career"/> with its damage, loads and pilot. After
@@ -399,10 +407,13 @@ public static class CareerSorties
             PilotDeath = career.Options.PilotDeath,
             SecondChances = career.Options.SecondChances,
             Ironman = career.Options.Ironman,
+            ZeppelinName = career.Zeppelin.Name,
             ZeppelinClass = career.Zeppelin.Class,
             ZeppelinLivery = career.Zeppelin.Livery,
             ZeppelinWires = career.Zeppelin.Wires,
             ZeppelinPaint = career.Zeppelin.Paint,
+            ZeppelinDecal = career.Zeppelin.LogoDecal,
+            ZeppelinPicture = career.Zeppelin.LogoPicture,
         };
     }
 
@@ -668,6 +679,31 @@ public static class CareerSorties
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }
 
+    /// <summary>A <c>--career-seed=</c> or <c>--career-contract-seed=</c> launch whose <see cref="SeedOffer"/> is an air race, as the career board
+    /// launches one: the <see cref="RaceSpec(SessionSpec, Contract, string, LoadoutChoice?, CustomPlaneDef?, CareerTunes, IReadOnlyList{CareerSeatSpec}?)"/>
+    /// of the wing <see cref="SeatFreshGang"/> seats, for no stake. Any other launch is unchanged. ⚠ Resolve it before the launch seats its
+    /// field, since the wingmen and rivals are the race's bots.</summary>
+    public static SessionSpec SeedRace(SessionSpec spec, Func<StockLoadouts?> stock)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        if (spec is not { Kind.Fly: true, World.CareerSeed: { } seed } || SeedOffer(spec, seed) is not { Job: JobType.AirRace } race)
+        {
+            return spec;
+        }
+
+        if (spec.World.CareerOwnZep is { } own)
+            Log.Warn("core", $"--career-own-zep={own}: an air race flies no gang hull");
+        if (spec.World.CareerWingmanSkill is { } skill)
+            Log.Warn("core", $"--career-wingman-skill={skill}: an air race's wingmen fly at the rivals' skill");
+        if (spec.Aircraft.Players > 1)
+            Log.Warn("core", $"--players={spec.Aircraft.Players}: an air race seats the captain alone on this machine");
+        var seated = SeatFreshGang(spec, stock);
+        var wing = seated.World.CareerSortie!.Value;
+        var captain = seated.Aircraft;
+        return RaceSpec(spec, race, captain.PlaneName, captain.MenuLoadouts.ElementAtOrDefault(0), captain.MenuCustomPlanes.ElementAtOrDefault(0),
+            CareerTunes.Default, wing.Seats).WithCareerRace(secondChances: true, wing.Sky, wing.Weather);
+    }
+
     /// <summary>A wingman's nine original stats from its pilot. Each of the six tabletop stats sets the AI stat of its
     /// name; the hidden three set the other three. A pilot without hidden stats, a rolled ace,
     /// flies DareDevil at its SteadyHand, StunRecovery at its Constitution and the tunes' Talker. A Gunslinger adds its
@@ -702,6 +738,13 @@ public static class CareerSorties
             .Append(CareerDirector.HostMission)
             .Select(mission => (mission, missionZrdr(chapter, mission)))
             .ToList());
+
+    /// <summary>The same sites read off <paramref name="data"/>'s install.</summary>
+    public static SiteCatalogue HarvestSites(string chapter, Spec.GameData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return HarvestSites(chapter, data.Zrdr, data.LoadChapter(chapter, CareerDirector.HostMission).ChapterZrdr, data.LoadMissionZrdr);
+    }
 
     /// <summary><paramref name="mission"/> with its rolled ambush in <paramref name="target"/>'s planes when <paramref name="ambush"/>.
     /// On a generated stage its start and every aircraft are lifted clear of <paramref name="grid"/>'s ground (<see cref="GeneratedSites.Lift"/>).
@@ -828,9 +871,9 @@ public static class CareerSorties
 
         string? enemy = Known(world.CareerEnemyZep, "--career-enemy-zep");
         string? fitting = world.CareerEnemyFitting;
-        if (fitting != null && (enemy != CargoHull.Node || !CargoHull.Fits(fitting)))
+        if (fitting != null && (enemy != CargoHull.Node || !CargoHull.FittingNames.Contains(fitting)))
         {
-            Log.Warn("core", $"--career-enemy-zep={world.CareerEnemyZep},{fitting}: only {CargoHull.Node} takes a fitting, side, trapeze, stern or deck; ignoring it");
+            Log.Warn("core", $"--career-enemy-zep={world.CareerEnemyZep},{fitting}: only {CargoHull.Node} takes a fitting ({string.Join(", ", CargoHull.FittingNames)}), ignoring it");
             fitting = null;
         }
 

@@ -279,7 +279,7 @@ internal static class MenuPlayerSetupSuites
 
         Press(host, picking, Accept);
         Press(host, picking, Right);
-        ctx.Check(WalkTo(host, picking, shell, CSVM.UI.Menu.Original.OriginalInstantActionScreen.LoadoutAcceptKey),
+        ctx.Check(WalkTo(host, picking, shell, nameof(CSVM.UI.Boards.BoardButton.AcceptLoadout)),
             $"the cursor reaches ACCEPT LOADOUT ({shell.FocusedKey})");
         Press(host, picking, Accept);
         ctx.Check(shell.Screen == CSVM.UI.Menu.Original.OriginalScreen.SeatPlane && !seat.Fit.IsStock,

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
@@ -267,8 +268,10 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
     /// then the sides' gauges. A pick's points come last, never above <see cref="PointsY"/>, with its terms under them.</summary>
     internal static (float Lines, float Sides, float Points) Flow(CareerState state, Contract job, CareerWeather weather)
     {
+        // The gang's ship may be named in capitals alone, and a capital is up to twice as wide as the mean glyph.
+        string name = state.Zeppelin.Name, wide = Regex.Replace(name, @"\p{Lu}", "$0$0");
         float lines = JobLinesTop + (Story(state, job, weather) is { } story
-            ? (WordRows(story, TextWidth, ChromeType.Size(ChromeSize.Note), StoryGlyph) * StoryPitch) + FlowGap : 0f);
+            ? (WordRows(story.Replace(name, wide, StringComparison.Ordinal), TextWidth, ChromeType.Size(ChromeSize.Note), StoryGlyph) * StoryPitch) + FlowGap : 0f);
         float sides = lines + (JobLines(state, job, weather).Count * JobPitch) + FlowGap;
         int named = (job.Sponsor != null ? 1 : 0) + (job.TargetFaction != null ? 1 : 0);
         return (lines, sides, Math.Max(PointsY, sides + (named * SidePitch)));

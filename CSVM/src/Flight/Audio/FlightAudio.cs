@@ -159,6 +159,12 @@ public partial class FlightAudio : Node
     /// <summary>How many hit confirms have sounded on this mix.</summary>
     internal int HitConfirms { get; private set; }
 
+    /// <summary>How many times <c>snd_propstop</c> has played on this mix.</summary>
+    internal int EngineStops { get; private set; }
+
+    /// <summary>How many times a plane explosion has played on this mix.</summary>
+    internal int CrashSounds { get; private set; }
+
     /// <summary>The pitch scale the hit confirm's player stands at, 1 before its first play.</summary>
     internal float HitConfirmPitchScale => _hitConfirm?.PitchScale ?? 1f;
 
@@ -468,6 +474,7 @@ public partial class FlightAudio : Node
         float gain = volume * MixGain;
         _crash.VolumeDb = Mathf.LinearToDb(Mathf.Max(SilenceThreshold, gain));
         _crash.Play();
+        CrashSounds++;
         // Which of the four explosions played, plus D32's computed gain, the only
         // trace this pick leaves outside the speakers.
         Log.Info("sound", $"crash sound: {name} MixGain={MixGain:0.00} vol={gain:0.000}");
@@ -579,34 +586,33 @@ public partial class FlightAudio : Node
         Log.Info("sound", $"start count: {cue} {(cue == StartCountCue.Go ? CountGoFile : CountBeatFile)} vol={MixGain:0.00}");
     }
 
-    /// <summary>Engine wind-down: plays snd_propstop and kills the loops. It layers over the crash
-    /// explosion one-shot (<see cref="OnCrash"/>) rather than replacing it. FlightController calls
-    /// both at the same moment, snd_propstop right after the boom, so the loops end on the cue.
-    /// The loop-restart hook in <see cref="Update"/> starts the loop again on the next
-    /// respawn.</summary>
+    /// <summary>The propeller wind-down's snd_propstop, for a death, a choke and the hookup film.
+    /// ⚠ Do not stop a loop here: the original's stopprops touches none, and the engine plays on
+    /// through the film (docs/org/ordnanceTypes.md). A death's loops end in <see cref="OnCrash"/>,
+    /// a choke's in <see cref="Update"/>.</summary>
     public void OnEngineStop()
     {
-        ResetEngineSlot();
-        _whine?.Stop();
-        _rattle?.Stop();
-        // D32: fires right after OnCrash's boom, the same crash instant, MixGain for
-        // the same pile-up reason.
+        if (_propStop != null)
+            EngineStops++;
+        // MixGain, since a death plays it over the crash explosion.
         float gain = _propStopVol * MixGain;
         PlayOneShot(_propStop, gain);
         Log.Info("sound", $"engine stop: snd_propstop MixGain={MixGain:0.00} vol={gain:0.000}");
     }
 
-    private static void PlayOneShot(AudioStreamPlayer? player, float volume)
+    // The weather's loops and claps (WeatherAudio) play through these two as well.
+    internal static void PlayOneShot(AudioStreamPlayer? player, float volume, float from = 0f)
     {
         if (player == null)
             return;
         player.VolumeDb = Mathf.LinearToDb(Mathf.Max(SilenceThreshold, volume));
-        player.Play();
+        player.Play(from);
     }
 
-    private static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
+    internal static void UpdateLoop(AudioStreamPlayer? player, float volume, float pitch)
     {
-        if (player == null)
+        // A held loop reads as not playing, so starting it here would play it through the pause menu.
+        if (player == null || player.StreamPaused)
             return;
         if (volume <= SilenceThreshold)
         {

@@ -271,6 +271,10 @@ public sealed class ClutterBuilder
     /// <see cref="Build"/>, which bakes the Rich and added stamps.</summary>
     public HangarFootprints Hangars { get; init; } = HangarFootprints.None;
 
+    /// <summary>A generated world's tracks and roads (<see cref="GeneratedWorld.Grid.Ways"/>), which the Rich stamps and the added
+    /// ones stand off as they do a hangar's floor. The ground cover keeps off them by its own mask.</summary>
+    public HangarFootprints Ways { get; init; } = HangarFootprints.None;
+
     /// <summary>Added sets stamped on every ground their weight reaches, each candidate kept by its weight at a world (x, z)
     /// instead of the brush mask. A weight of 0 grows none, and 1 keeps every candidate, twice the set's density. A
     /// generated world lines its plateau channels with them (<see cref="GeneratedWorld.BedPlants"/>). Set before <see cref="Build"/>.</summary>
@@ -303,8 +307,8 @@ public sealed class ClutterBuilder
     /// <inheritdoc cref="AddedCandidates"/>
     public int AddedKept { get; private set; }
 
-    /// <summary>The stamps the last bake kept off a hangar's floor (<see cref="Hangars"/>): the original stamps' Rich
-    /// variant and the added candidates. A stamp reaches the floor when its card's half width does.</summary>
+    /// <summary>The stamps the last bake kept off a hangar's floor (<see cref="Hangars"/>) or a road (<see cref="Ways"/>). They are the
+    /// original stamps' Rich variant and the added candidates. A stamp reaches the floor when its card's half width does.</summary>
     public int RichOffHangars { get; private set; }
 
     /// <inheritdoc cref="RichOffHangars"/>
@@ -1235,7 +1239,7 @@ public sealed class ClutterBuilder
     private static string ShaderCode(bool lit, bool fogged, bool clampUv, bool spherical, bool blend, bool rich = false, bool veg = false)
     {
         // A listed vegetation card takes the zone's light under Enhanced at either Vegetation Quality.
-        string vegLight = (rich || veg) && GraphicsMode.Enhanced ? "    ALBEDO *= csky_vegetation_light;\n" : "";
+        string vegLight = (rich || veg) && GraphicsMode.Enhanced ? "    ALBEDO *= csky_vegetation_light;\n" + VegetationBeams.Lines("col.rgb") : "";
         // Enhanced only: a blended card draws after the fog volume's body, so it greys itself.
         bool volumeFog = blend && fogged && GraphicsMode.Enhanced;
         string volumeDecls = volumeFog ? "#include \"res://shaders/csky_fog_volume.gdshaderinc\"\nvarying flat float v_fog_row;" : "";
@@ -1257,7 +1261,7 @@ public sealed class ClutterBuilder
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_mip_bias.gdshaderinc"
-        {{(spherical ? FacadeInclude : "")}}
+        {{(spherical ? FacadeInclude : "")}}{{(rich || veg ? VegetationBeams.Include : "")}}
 
         // ⚠ Never declare an instance uniform below this include. Godot indexes them by declaration
         // order and merges the mapping across one GeometryInstance3D's materials, so two shaders
@@ -1682,7 +1686,7 @@ public sealed class ClutterBuilder
                 // Brushed ground is every unpicked texture, and an along set's every texture, so the overlay bins hold them.
                 // The painter or the weight steers instead.
                 bool covered = !picked.Brushed && weight == null && overlays.Covers(foot);
-                bool onHangar = Hangars.Covers(foot, member.Width / 2f);
+                bool onHangar = Hangars.Covers(foot, member.Width / 2f) || Ways.Covers(foot, member.Width / 2f);
                 bool kept = !onHangar && (weight != null || (picked.Brushed ? VegetationScatter.BrushKeeps(cand, density, v.Keep)
                     : !covered && VegetationScatter.Keeps(cand, density, v.Keep)));
                 overlaid += covered ? 1 : 0;
@@ -1769,7 +1773,7 @@ public sealed class ClutterBuilder
             var origin = s.Tri.World(v.U, v.V) + s.Lift;
             // One draw decides both the mask and the kind's keep, so neither moves a stream.
             float density = _mask?.At(origin.X, origin.Z) ?? 1f;
-            bool onHangar = Hangars.Covers(origin, s.Scale * s.Target.Width / 2f);
+            bool onHangar = Hangars.Covers(origin, s.Scale * s.Target.Width / 2f) || Ways.Covers(origin, s.Scale * s.Target.Width / 2f);
             bool kept = VegetationVariation.Kept(v, veg, density) && !onHangar;
             bool maskKept = VegetationMask.Keeps(density, v.Keep, added: false);
             RichOffHangars += onHangar ? 1 : 0;

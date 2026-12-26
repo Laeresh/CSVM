@@ -21,12 +21,18 @@ namespace CSVM.Launch;
 /// Module entry: docs/architecture/Launch.md on src/Launch/SkyStage.cs.</summary>
 internal sealed class SkyStage
 {
+    /// <summary>The shader global a chapter's dome greys by under a weather kind's deck (shaders/csky_atmosphere.gdshaderinc).</summary>
+    public const string DeckSkyParam = "csky_deck_sky";
+
     private const float HorizonScale = 2.5f;
 
     // The fraction of the camera's far plane the scaled skydome may reach. Past it the dome clips
     // and the clear colour shows through. 0.9 leaves room for the one-frame anchor lag.
     // See HorizonScaleFor.
     private const float HorizonFarFraction = 0.9f;
+
+    // TUNE: the power of the sun's share through a sandstorm's dust the lens flare keeps, the dome's own for the disc's blue.
+    private const float DustFlareFade = 2.6f;
 
     private static readonly string[] InstanceShaderParams =
         { "node_bias", "csky_fog_on", "csky_light_fade", SceneBuilder.OpacityParam };
@@ -96,6 +102,22 @@ internal sealed class SkyStage
     public static float GlareOf(Mech3.BiomeProfile.SkyTime? time) =>
         time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
 
+    /// <summary>Steps whichever flare rig stands. Under a sandstorm its glare first takes the share of the sun reaching
+    /// the first eye through the dust (<see cref="WeatherRig.SunThroughDust"/>). The murk then draws no flare.</summary>
+    public void TickFlares(double delta)
+    {
+        if (Weather?.SunThroughDust is { } through)
+        {
+            float glare = GlareOf(_spec.World.SkyTime) * MathF.Pow(through, DustFlareFade);
+            if (Flare != null)
+                Flare.Glare = glare;
+            if (WorldFlare != null)
+                WorldFlare.Glare = glare;
+        }
+        Flare?.Tick(delta);
+        WorldFlare?.Tick(delta);
+    }
+
     /// <summary>Follow a live graphics-mode switch. When the mode now asks for the other flare rig,
     /// the built one is dropped and the other is built. A stereo session never swaps.</summary>
     public void FollowGraphicsMode()
@@ -141,6 +163,8 @@ internal sealed class SkyStage
         // The Environment outlives its session, and a zone apply writes its colour into a panorama alone.
         if (GraphicsMode.Enhanced && _env?.Sky?.SkyMaterial is ProceduralSkyMaterial)
             _env.Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial() };
+        else if (!GraphicsMode.Enhanced && _env?.Sky?.SkyMaterial is PanoramaSkyMaterial)
+            ShowDefaultSky(); // a biome flown before this session painted it (WeatherRig.ApplyFaithfulLighting)
         if (_spec.Kind.Fly || _spec.Kind.Freecam || _spec.Look.SkyZoneExplicit)
         {
             BuildWeather(state, builder);
@@ -209,12 +233,12 @@ internal sealed class SkyStage
             return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
-            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead) { Glare = GlareOf(_spec.World.SkyTime) };
+            WorldFlare = new WorldFlareRig(_spec.Look, _xrHead) { Glare = GlareOf(_spec.World.SkyTime), Weather = Weather?.Mission };
             WorldFlare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter, _worldRoot);
         }
         else
         {
-            Flare = new LensFlareRig(_spec.Look) { Glare = GlareOf(_spec.World.SkyTime) };
+            Flare = new LensFlareRig(_spec.Look) { Glare = GlareOf(_spec.World.SkyTime), Weather = Weather?.Mission };
             Flare.Build(_rigs, _flareTextures!, _flareInterp, _spec.World.Chapter);
         }
     }
@@ -253,6 +277,9 @@ internal sealed class SkyStage
         // the viewer set carries each pane's camera pose for the puffer distance fade.
         var weather = new WeatherRig(_spec, _worldRoot, _sun, _ambience, _viewers, _env);
         Weather = weather;
+        // A lightning bolt ends on a generated world's ground, or on its sea at height 0.
+        if (state.Gamez?.Generated is { } generated)
+            weather.GroundAt = (x, z) => MathF.Max(generated.HeightAt(x, z), 0f);
         // The deck's own zone_id, the one gated population that cannot ride a visual layer (it
         // is a per-rig camera-anchored copy, see WeatherRig.SetDeckZoneId).
         weather.SetDeckZoneId(builder.CloudDeckZoneId);
@@ -278,6 +305,7 @@ internal sealed class SkyStage
             var own = BiomeSky.Weather(_spec.World.GeneratedBiome!, sky);
             Log.Info("world", $"sky state: {own.Archive}, the biome's own weather and dome in place of {_spec.World.Chapter}'s");
             weather.Build(own, _rigs, Array.Empty<HorizonZone>(), zone => BuildBiomeDomes(weather.Mission!, zone));
+            state.Water?.MirrorLowSun(weather.Mission?.Zenith);
             var mist = weather.Mission is { } read && !_spec.Look.NoFog ? BiomeSky.Mist(read, state.Gamez?.Generated?.Lines?.River) : Vector4.Zero;
             if (mist.Z > 0f)
             {
@@ -313,12 +341,23 @@ internal sealed class SkyStage
     {
         var zones = builder.HorizonZones();
         var domeZones = WorldBuilder.DomeZonesToBuild(zones, activeZone);
+        // Under a kind's deck the painted sky greys and dims as the flown zone's fog does, so far ground still fades into it.
+        // Shortcut: one dim for every dome, so a zone with darker fog than the flown one's shows an edge under a storm.
+        // Upgrade to a value per dome when a chapter shows one.
+        bool decked = false;
+        if (Weather?.Mission is { Overlaid: { FogGrey: > 0f } or { FogDim: < 1f } } sky)
+        {
+            decked = true;
+            var zone = sky.Zone(activeZone);
+            var climb = sky.DeckClimb ?? (1e8f, 1e9f);
+            RenderingServer.GlobalShaderParameterSet(DeckSkyParam, new Vector4(sky.Overlaid.FogGrey, sky.Overlaid.SkyDim(zone.ClearFog ?? zone.FogColor), climb.Bottom, climb.Top));
+        }
         foreach (var rig in _rigs)
         {
             var anchor = new Node3D { Name = "horizon" };
             foreach (string zoneName in domeZones)
             {
-                var dome = builder.BuildHorizon(zoneName);
+                var dome = builder.BuildHorizon(zoneName, decked);
                 if (dome == null)
                     continue;
                 dome.Name = $"dome_{zoneName}";

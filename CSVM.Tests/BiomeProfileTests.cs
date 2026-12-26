@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -69,6 +70,10 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("[0.18, 0.30, 0.34]", "[0.18, 0.30]")));
         // A survey grid with no field grounds named.
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"seed_share\": 0, \"section_metres\"", "\"seed_share\": 1, \"section_metres\"")));
+        // A town road with no survey grid under it.
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"town_road\": \"\"", "\"town_road\": \"gravel_road\"")));
+        // Ways through the breaks with no survey lines to follow.
+        Assert.Throws<JsonException>(() => BiomeProfile.Parse(json.Replace("\"crossing_share\": 0", "\"crossing_share\": 0.5")));
         const string layouts = "[\"landlocked\", \"coast\"]";
         Assert.Equal(new[] { BiomeProfile.Landlocked, BiomeProfile.Coast }, BiomeProfile.Parse(json).Sea.Layouts);
         foreach (var bad in new[] { "[]", "[\"landlocked\", \"coastal\"]", "[\"coast\", \"coast\"]" })
@@ -113,6 +118,24 @@ public class BiomeProfileTests
         string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(Json(kinds))).Message;
         Assert.All(new[] { biome, "farms.lines", says }, part => Assert.Contains(part, refused));
         BiomeProfile.Parse(Json(biome switch { "appalachia" => "valley_floors rivers rails", "plains" => "rails section_lines", _ => string.Empty }));
+    }
+
+    /// <summary>A river runs down ridges or breaks, and any other source is refused, with the profile and the key. So are
+    /// breaks the profile never cuts, or beside a rail that follows a river.</summary>
+    [Fact]
+    public void ARiverAWorldCannotHoldIsRefused()
+    {
+        var p = BiomeProfile.Named("plains")!;
+        foreach (var bad in new[]
+        {
+            p with { Breaks = p.Breaks with { SeedShare = 0 } },
+            p with { Lines = p.Lines with { RailRoute = BiomeProfile.LineTune.RiverRoute } },
+            p with { Lines = p.Lines with { RiverSource = "gullies" } },
+        })
+        {
+            string refused = Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message;
+            Assert.All(new[] { "plains", "lines.river_source" }, part => Assert.Contains(part, refused));
+        }
     }
 
     /// <summary>Coal towns with no rail, no siding or no waste ground of their own are refused, with the profile and the key. So
@@ -353,6 +376,8 @@ public class BiomeProfileTests
             Assert.NotNull(weather.Zenith);
             var zone = weather.Zone("zone1");
             Assert.True(zone.FogFar > zone.FogNear && zone.FogHigh > zone.FogLow && weather.CloudLayer is { } layer && layer.Top > layer.Bottom);
+            // A deck fills the layer's lowest 150 m, and a plane stalls in the thin air over 2,000 m. This leaves 350 m to fly over it.
+            Assert.True(weather.CloudLayer!.Value.Bottom <= 1500f, $"{biome} {state}: a cloud floor at {weather.CloudLayer.Value.Bottom} m");
             // Night's fog is dark enough for the shaders' own fog-colour night test, every other time's bright enough not to be.
             Assert.Equal(time == BiomeProfile.SkyTime.Night, WeatherRig.IsNightZone(zone));
             var facing = WeatherRig.OrientationToward(BiomeSky.SunDirection(zone));
@@ -406,24 +431,10 @@ public class BiomeProfileTests
         Assert.Throws<JsonException>(() => BiomeProfile.Parse(text.Replace("\"time\": \"day\"", "\"time\": \"dusk\"", StringComparison.Ordinal)));
 
         BiomeProfile.SkyState S(string name, BiomeProfile.SkyTime time) => new() { Name = name, Time = time };
-        var sky = new BiomeProfile.SkyTune { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day), S("haze", BiomeProfile.SkyTime.Dawn) } };
+        var sky = new BiomeProfile.SkyTune { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day), S("haze", BiomeProfile.SkyTime.Dawn) }, Weather = new Dictionary<string, int>(), DustColour = null };
         Assert.Equal(("noon", "mist", null), (sky.Default(BiomeProfile.SkyTime.Day)?.Name, sky.Default(BiomeProfile.SkyTime.Dawn)?.Name, sky.Default(BiomeProfile.SkyTime.Night)?.Name));
         var more = sky with { States = sky.States.Append(S("storm", BiomeProfile.SkyTime.Day)).ToList() };
         Assert.Equal(("noon", "mist"), (more.Default(BiomeProfile.SkyTime.Day)?.Name, more.Default(BiomeProfile.SkyTime.Dawn)?.Name));
-
-        // A plain stage over a biome whose dawn is listed first flies the default day. The islands' own sky comes back
-        // in the finally, so no other test reads the one put in here.
-        var islands = BiomeProfile.Named("islands")!;
-        try
-        {
-            BiomeProfile.Replace(islands with { Sky = sky });
-            var world = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
-            Assert.Equal(("noon", BiomeProfile.SkyTime.Day), (world.Sky, world.SkyTime));
-        }
-        finally
-        {
-            BiomeProfile.Replace(islands);
-        }
     }
 
     /// <summary>A biome's own sky is night by its time, whatever its fog. A chapter zone keeps the dark-fog rule.</summary>
@@ -447,6 +458,36 @@ public class BiomeProfileTests
         finally
         {
             WeatherRig.NightOff = false;
+        }
+    }
+}
+
+/// <summary>The biome profiles are one table for the whole process, so a test that replaces one runs alone.</summary>
+[CollectionDefinition(nameof(SharedBiomeProfiles), DisableParallelization = true)]
+public class SharedBiomeProfiles
+{
+}
+
+/// <summary>A plain stage over a biome whose dawn is listed first flies the default day. It replaces the islands' profile
+/// for a moment, so it runs alone.</summary>
+[Collection(nameof(SharedBiomeProfiles))]
+[Trait("Tier", "Quick")]
+public class BiomeDefaultSkyTests
+{
+    [Fact]
+    public void APlainStageFliesTheDefaultDay_WhereADawnIsListedFirst()
+    {
+        BiomeProfile.SkyState S(string name, BiomeProfile.SkyTime time) => new() { Name = name, Time = time };
+        var islands = BiomeProfile.Named("islands")!;
+        try
+        {
+            BiomeProfile.Replace(islands with { Sky = islands.Sky with { States = new[] { S("mist", BiomeProfile.SkyTime.Dawn), S("noon", BiomeProfile.SkyTime.Day) } } });
+            var world = SessionSpec.Parse(new[] { "--stage=generated:islands,1" }).World;
+            Assert.Equal(("noon", BiomeProfile.SkyTime.Day), (world.Sky, world.SkyTime));
+        }
+        finally
+        {
+            BiomeProfile.Replace(islands);
         }
     }
 }

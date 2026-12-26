@@ -30,9 +30,13 @@ public enum PrizeKind
 }
 
 /// <summary>A captured zeppelin waiting for the captain's call, by its world node, and what it sells
-/// for: <see cref="CareerTunes.ZeppelinPrizePerThreat"/> times the contract's skulls. <c>Owner</c> is the target faction's id.</summary>
-public sealed record ZeppelinPrize(string Node, int Price, string? Owner = null)
+/// for: <see cref="CareerTunes.ZeppelinPrizePerThreat"/> times the contract's skulls. <c>Name</c> is the ship's, null in a save
+/// without one, and <c>Owner</c> the target faction's id.</summary>
+public sealed record ZeppelinPrize(string Node, int Price, string? Name = null, string? Owner = null)
 {
+    /// <summary>What the pages call it: its name, else its node.</summary>
+    public string Title => Name ?? Node;
+
     /// <summary>What its owner pays to have it back, <see cref="CareerTunes.ZeppelinRansomShare"/> of the price.</summary>
     public int Ransom(CareerTunes tunes) => (int)Math.Round(Price * tunes.ZeppelinRansomShare, MidpointRounding.AwayFromZero);
 }

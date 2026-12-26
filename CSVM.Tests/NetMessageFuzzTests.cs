@@ -63,6 +63,21 @@ public sealed class NetMessageFuzzTests
         Assert.Contains("Allocating allocated", failure.Message, StringComparison.Ordinal);
     }
 
+    // Able to fail: the one infinity the finite check lets past is a judged miss's landing distance.
+    [Theory]
+    [InlineData(200f, 1f, true)]
+    [InlineData(float.PositiveInfinity, 1f, true)]
+    [InlineData(float.NegativeInfinity, 1f, false)]
+    [InlineData(float.NaN, 1f, false)]
+    [InlineData(float.PositiveInfinity, float.PositiveInfinity, false)]
+    [InlineData(float.PositiveInfinity, float.NaN, false)]
+    public void The_finite_check_lets_only_a_judged_miss_be_infinite(float landsAt, float x, bool finite)
+    {
+        var origin = new Vector3(x, 0f, 0f);
+        Assert.Equal(finite, Finite(new FireMessage(1, 2, 3, origin, Vector3.Forward, NetMessage.NoSeat, landsAt)));
+        Assert.Equal(finite, Finite(new AiFireMessage(1, 2, origin, Vector3.Forward, landsAt)));
+    }
+
     [Fact]
     [Trait("Tier", "Release")]
     public void A_random_payload_of_every_length_is_refused_or_reads_back_whole()
@@ -327,8 +342,16 @@ public sealed class NetMessageFuzzTests
     // A NaN re-encodes bit for bit, so the round trip above passes one; the consumers do not.
     private static void AssertFinite(Subject subject, object value, string what)
     {
-        Assert.True(Floats(value).All(double.IsFinite), $"{subject.Name} read {what} as a value holding a NaN or an infinity");
+        Assert.True(Finite(value), $"{subject.Name} read {what} as a value holding a NaN or an infinity");
     }
+
+    // A judged miss lands at positive infinity by contract (NetMessage.UnpackLanding). No other field may.
+    private static bool Finite(object value) => Floats(value switch
+    {
+        FireMessage { LandsAtM: float.PositiveInfinity } fire => fire with { LandsAtM = null },
+        AiFireMessage { LandsAtM: float.PositiveInfinity } fire => fire with { LandsAtM = null },
+        _ => value,
+    }).All(double.IsFinite);
 
     // Every float a read value holds, through nested structs, nullables and lists.
     private static IEnumerable<double> Floats(object? value, int depth = 0)

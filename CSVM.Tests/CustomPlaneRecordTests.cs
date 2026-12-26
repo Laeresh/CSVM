@@ -100,6 +100,22 @@ public class CustomPlaneRecordTests
         Assert.Equal(2, store.List().Count);
     }
 
+    /// <summary>The import meets a stored plane by the name every list shows it under, which is its file's.</summary>
+    [Fact]
+    public void ImportInto_AStoredTwinCountsUnderItsFilesName()
+    {
+        string planes = TestData.TempDir();
+        File.WriteAllBytes(Path.Combine(planes, "Ace"), Record("Ace"));
+        var store = new CustomPlaneStore(TestData.TempDir());
+        CustomPlaneRecord.ImportInto(store, One(planes));
+        File.WriteAllText(store.PathFor("Ace"), File.ReadAllText(store.PathFor("Ace")).Replace("\"Ace\"", "\"Zulu\"", StringComparison.Ordinal));
+
+        var again = CustomPlaneRecord.ImportInto(store, One(planes));
+
+        Assert.Equal(new[] { "Ace" }, again.AlreadyThere);
+        Assert.Equal(new[] { "Ace" }, store.List().Select(p => p.Name));
+    }
+
     /// <summary>A short file and one carrying an out-of-range airframe are skipped and named; the
     /// good file beside them still imports.</summary>
     [Fact]

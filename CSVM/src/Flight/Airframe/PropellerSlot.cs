@@ -6,12 +6,15 @@ namespace CSVM.Flight.Airframe;
 
 /// <summary>One aircraft's propeller presentation slot, the original's <c>+0x6cc</c>. Either the
 /// spin definition turns the blur discs, or the stop definition has wound them down to the still
-/// blade and its <c>snd_propstop</c>. The engine-out edges, the death routine and the spawn are its
-/// only writers. Each passes the rig and the model it acts on. The slot asks for the rig only when
+/// blade and its <c>snd_propstop</c>. The engine-out edges, the hookup film, the death routine and
+/// the spawn are its only writers. Each passes the rig and the model it acts on. The slot asks for the rig only when
 /// it changes, so a slot already in the wanted state never forces an armed rig's build.
 /// Decode: docs/org/ordnanceTypes.md.</summary>
 public sealed class PropellerSlot
 {
+    // ANIM_STATE RUNNING in AnimRuntime.AnimStateOf's numbering.
+    private const int AnimStateRunning = 2;
+
     private PlaneStats? _stats;
 
     /// <summary>Whether the stopped presentation holds the slot, the still blade shown and the blur
@@ -30,33 +33,32 @@ public sealed class PropellerSlot
     /// the defaults.</summary>
     public void Bind(PlaneStats? stats) => _stats = stats;
 
-    /// <summary>Both bit-2 edges of the original's disabled-systems mask, read off the engine-out
-    /// state. A dead engine winds the slot down, and a running one spins a stopped slot back up.
-    /// <paramref name="rig"/> is asked only on a change.</summary>
-    public void Sync(bool engineDead, Node3D? model, Func<AnimRuntime?> rig)
+    /// <summary>The falling bit-2 edge of the original's disabled-systems mask: an engine running
+    /// again spins a stopped slot back up. <paramref name="rig"/> is asked only on a change.</summary>
+    public void Restart(Node3D? model, Func<AnimRuntime?> rig)
     {
-        if (engineDead)
-        {
-            Stop(model, rig);
-            return;
-        }
-
-        if (!Stopped || model == null || rig() is not { } spinRig)
-            return;
-        Spin(spinRig, model);
+        if (Stopped && model != null && rig() is { } spinRig)
+            Spin(spinRig, model);
     }
 
-    /// <summary>The wind-down half. ⚠ It refuses while the stopped presentation already holds the
-    /// slot. The original starts nothing when its stop handle is occupied. That keeps a choked
-    /// aircraft's crash from replaying the fade and its <c>snd_propstop</c>.</summary>
-    public void Stop(Node3D? model, Func<AnimRuntime?> rig)
+    /// <summary>The wind-down. ⚠ It refuses while the stopped presentation already holds the slot.
+    /// The original starts nothing when its stop handle is occupied. That keeps a choked aircraft's
+    /// crash from replaying the fade. Returns whether it started. ⚠ Call it through
+    /// <see cref="FlightController.StopPropellers"/>, which adds the cue a muted rig lacks.</summary>
+    public bool Stop(Node3D? model, Func<AnimRuntime?> rig)
     {
         if (Stopped || model == null || rig() is not { } stopRig)
-            return;
+            return false;
         stopRig.Stop(SpinAnim);
         stopRig.Play(StopAnim, model);
         Stopped = true;
+        return true;
     }
+
+    /// <summary>Whether the stop definition is still running on <paramref name="builtRig"/>. The
+    /// original's death starts no second one while it is, and does once it has ended.</summary>
+    public bool WindingDown(AnimRuntime? builtRig) =>
+        Stopped && builtRig?.AnimStateOf(StopAnim) == AnimStateRunning;
 
     /// <summary>The spin start, silent and instant, shared by the spawn and the choke's restart.
     /// The original's falling edge runs the spin definition and never <c>startprops</c>. Its

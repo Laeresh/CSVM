@@ -8,18 +8,16 @@ using Godot;
 
 namespace CSVM.Flight.Ai;
 
-/// <summary>
-/// The gun a <c>mode ship</c> hull carries: the acquisition, the mount and the fire decision a
-/// patrol boat and a turret truck run, decoded in docs/org/aiPilot.md ("What a <c>mode ship</c>
-/// vehicle runs") and docs/org/aiPilot/aiWeapons.md. One per armed
-/// <see cref="SurfaceVehicle"/>, stepped by it.
-/// ⚠ A hull NEVER pursues and NEVER applies the quick draw, so this carries neither
-/// <see cref="FlightController"/>'s Pursue-only gate nor a call to <see cref="AiGunner.Solve"/>,
-/// whose first act is that gate. It shoots while flying its net. What it shares with the aircraft
-/// path is the lead solver and the aim-quality threshold, not the gate order.
+/// <summary>The gun of a <c>mode ship</c> hull, a patrol boat or a turret truck, stepped by its
+/// <see cref="SurfaceVehicle"/>. Decode: docs/org/aiPilot.md ("What a <c>mode ship</c> vehicle runs") and
+/// docs/org/aiPilot/aiWeapons.md.
+/// ⚠ A hull NEVER pursues or applies the quick draw, so this has no Pursue-only gate and never
+/// calls <see cref="AiGunner.Solve"/>, which opens with it. It shoots while flying its net, and
+/// shares only the lead solver and the aim-quality threshold with the aircraft path.
+/// ⚠ NEVER cast for a clear line: the original does for aircraft alone (<c>0x004b696e</c>,
+/// docs/org/aiPilot.md), so a hull fires at a hidden target.
 /// ⚠ The def's <c>attack_dwell</c> and <c>not_pursuit_dwell</c> are deliberately unread: both feed
-/// the no-pursuit-before timestamp, which a class that never pursues never reaches.
-/// </summary>
+/// the no-pursuit-before timestamp, which a class that never pursues never reaches.</summary>
 internal sealed class SurfaceGunner
 {
     /// <summary>How long a picked target is held before the sweep may replace it, seconds, the
@@ -110,7 +108,7 @@ internal sealed class SurfaceGunner
 
     /// <summary>Where a round actually leaves: the model's own <c>firepoint</c> marker. Exposed so
     /// the suite can read the muzzle rather than infer it from where rounds appear, the same
-    /// reason <see cref="TurretController.PlatformColliderRids"/> is reachable.</summary>
+    /// reason <see cref="TurretController.SiteColliderRids"/> is reachable.</summary>
     public Vector3 MuzzlePosition => _firepoint.GlobalPosition;
 
     /// <summary>The two nodes the mount poses, for the suite's rotated-from-rest reading.</summary>
@@ -236,19 +234,6 @@ internal sealed class SurfaceGunner
         return null;
     }
 
-    private static void CollectRids(Node node, Godot.Collections.Array<Rid> into)
-    {
-        if (node is CollisionObject3D body)
-        {
-            into.Add(body.GetRid());
-        }
-        // By index: a hull walk per shot through GetChildren() is an engine array per node (PERF-20).
-        for (int i = 0, count = node.GetChildCount(); i < count; i++)
-        {
-            CollectRids(node.GetChild(i), into);
-        }
-    }
-
     // Guards the desired direction into the mount's elevation band, slews the mount toward it and
     // writes the pose onto the two nodes, so the barrel a player sees is the barrel that shoots.
     private void AimAt(Basis basis, Vector3 desiredLocal, float dt)
@@ -357,7 +342,6 @@ internal sealed class SurfaceGunner
                 // spends nothing.
                 ClassBias = (c.Source as FlightController)?.Stats?.AiTargetBias ?? 0f,
                 ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(name, null, isTurret),
-                AlliedAttackers = 0,
             });
             _sources.Add(c);
         }
@@ -386,13 +370,12 @@ internal sealed class SurfaceGunner
         _fireIn = _slot.RefireSeconds;
     }
 
-    // The hull's own colliders, walked fresh rather than cached: a hull's subtree changes as the
-    // injure ladder and the death sequence swap parts, where an emplacement's mounting section
-    // does not.
+    // The hull's own colliders, walked fresh rather than cached. A hull's subtree changes as the
+    // injure ladder and the death sequence swap parts, where an emplacement's own rig does not.
     private Godot.Collections.Array<Rid> HullColliderRids()
     {
         var rids = new Godot.Collections.Array<Rid>();
-        CollectRids(_vessel.Body, rids);
+        TurretController.CollectRids(_vessel.Body, rids);
         return rids;
     }
 }

@@ -16,6 +16,10 @@ public sealed class SweepCadence
     private Vector3? _skippedFrom;
     private Vector3? _heldFrom;
 
+    /// <summary>How many sim steps the last sweep's motion spans: 1 after a reset, 2 once it carries a
+    /// skipped step. It is 0 from a held origin, whose motion spans a whole grace.</summary>
+    public int Steps { get; private set; }
+
     /// <summary>Back to the phase a fresh airframe starts on: the next step sweeps, from wherever
     /// it enters.</summary>
     public void Reset()
@@ -47,6 +51,7 @@ public sealed class SweepCadence
         }
 
         from = _heldFrom ?? _skippedFrom ?? entering;
+        Steps = _heldFrom != null ? 0 : _skippedFrom != null ? 2 : 1;
         _skippedFrom = null;
         if (suppressed)
         {

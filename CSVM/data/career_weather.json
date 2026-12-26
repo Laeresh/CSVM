@@ -14,7 +14,15 @@
         "mission": "M05",
         "label": "clear, bright"
       }
-    ]
+    ],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C1B": {
     "night": true,
@@ -23,16 +31,34 @@
         "mission": "M03",
         "label": "bright"
       }
-    ]
+    ],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C1C": {
     "night": false,
+    "wet": true,
     "weather": [
       {
         "mission": "M01",
-        "label": "bright"
+        "label": "bright",
+        "wet": true
       }
-    ]
+    ],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C2": {
     "night": false,
@@ -49,36 +75,81 @@
         "mission": "M03",
         "label": "bright"
       }
-    ]
+    ],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C2B": {
     "night": false,
+    "wet": true,
     "weather": [
       {
         "mission": "M04",
-        "label": "bright"
+        "label": "bright",
+        "wet": true
       }
-    ]
+    ],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C3": {
     "night": false,
-    "weather": []
+    "weather": [],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C4": {
     "night": false,
+    "wet": true,
     "weather": [
       {
         "mission": "M01",
-        "label": "fog"
+        "label": "fog",
+        "wet": true
       },
       {
         "mission": "M05",
-        "label": "rain, fog"
+        "label": "rain, fog",
+        "wet": true
       }
-    ]
+    ],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   },
   "C5": {
     "night": true,
-    "weather": []
+    "weather": [],
+    "kinds": {
+      "clear": 35,
+      "authored": 20,
+      "medium": 15,
+      "heavy": 10,
+      "rain": 13,
+      "storm": 7
+    }
   }
 }

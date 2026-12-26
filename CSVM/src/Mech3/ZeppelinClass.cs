@@ -112,10 +112,6 @@ public sealed record ZeppelinClass
     /// <c>pirate</c>), first the kind's own mask. A kind the shape does not list has none here and one mask of its own.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<ZeppelinPaintJob>> PaintJobs { get; init; } = new Dictionary<string, IReadOnlyList<ZeppelinPaintJob>>();
 
-    /// <summary>How far under its node the hull's lowest part lies, m, where the dead hull comes to rest. Null where the
-    /// class file gives none.</summary>
-    public float? KeelM { get; init; }
-
     /// <summary>The class in <paramref name="json"/>, read from <paramref name="file"/>. Throws <see cref="InvalidDataException"/>
     /// naming the file and key on an unknown key, an unknown word or a number neither the class nor its role resolves.</summary>
     public static ZeppelinClass Resolve(string file, byte[] json, ZeppelinRules rules)
@@ -163,7 +159,6 @@ public sealed record ZeppelinClass
             ["max_accel"] = sizeClass.MaxAccel,
             ["max_rate_yaw_deg"] = sizeClass.MaxRateYawDeg,
             ["max_rate_pitch_deg"] = template.Lift is { } lift ? rules.LiftBandPitchRate[lift] : null,
-            ["keel_m"] = null,
             ["price"] = null,
         };
 
@@ -219,7 +214,6 @@ public sealed record ZeppelinClass
             MaxRatePitchDeg = (float)Value("max_rate_pitch_deg"),
             RouteMotion = root.TryGetProperty("route_motion", out var route)
                 && (route.ValueKind is JsonValueKind.True or JsonValueKind.False ? route.GetBoolean() : throw Fail($"{file} route_motion", "is not true or false")),
-            KeelM = numbers["keel_m"] is { } keel ? (float)keel : null,
             Hooks = root.TryGetProperty("shape", out var shape) && shape.ValueKind == JsonValueKind.Object && shape.TryGetProperty("hooks", out var hooks)
                 ? HookList(hooks, rules, $"{file} shape.hooks")
                 : Array.Empty<ZeppelinHookMount>(),

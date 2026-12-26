@@ -351,6 +351,12 @@ public sealed class GameZ
     public List<GameZNode> ChildrenOf(GameZNode node) =>
         node.Children.FindAll(c => c >= 0 && c < Nodes.Count).ConvertAll(c => Nodes[c]);
 
+    /// <summary>The <see cref="GameZNode.BoxHalf"/> of the <c>healthy</c> node under a vehicle model's
+    /// <paramref name="root"/>, zero without one. It sizes the sphere a computer pilot's rounds are judged on
+    /// (docs/org/aiPilot/aiWeapons.md).</summary>
+    public Vector3 HealthyBoxHalfOf(GameZNode root) =>
+        ChildrenOf(root).Find(n => n.Name == "healthy")?.BoxHalf ?? Vector3.Zero;
+
     /// <summary>The world-space transform of a node, accumulated up its parent chain (the
     /// nodes.json children lists, parent is a flat list position, so we invert those).
     /// Nodes without a transformation contribute identity. Robust to nesting, though most
@@ -494,6 +500,7 @@ public sealed class GameZ
             IntersectSurface = node.IntersectSurface,
             Active = node.Active,
             ZoneId = node.ZoneId,
+            BoxHalf = node.BoxHalf,
             Local = node.Local,
             LodRangeMin = node.LodRangeMin,
             Index = Nodes.Count,
@@ -568,6 +575,10 @@ public sealed class GameZ
             // zone_id: -1 (absent too) means always draw. See ZoneGate and docs/formats/gamez.md.
             if (header.TryGetProperty("zone_id", out var zn) && zn.ValueKind == JsonValueKind.Number)
                 node.ZoneId = zn.GetInt32();
+            // "Node", "Model" or "Child" names the stored box the original measures the node by.
+            if (header.TryGetProperty("active_bbox", out var ab) && ab.ValueKind == JsonValueKind.String
+                && header.TryGetProperty(ab.GetString()!.ToLowerInvariant() + "_bbox", out var box) && box.ValueKind == JsonValueKind.Object)
+                node.BoxHalf = (ParseVec3(box.GetProperty("b")) - ParseVec3(box.GetProperty("a"))) * 0.5f;
             // The mission-target word. Serialized only where non-zero, so absent = no flags.
             if (header.TryGetProperty("field040", out var mt) && mt.ValueKind == JsonValueKind.Number)
                 node.MissionTargetWord = mt.GetUInt32();
@@ -861,6 +872,11 @@ public sealed class GameZNode
     /// per-state buckets (docs/formats/gamez.md, docs/formats/weather.md's deck census). Absent,
     /// it defaults to -1 = ungated.</summary>
     public int ZoneId = -1;
+    /// <summary>Half the node's stored active bounding box, metres, in its own frame. That box counts
+    /// pieces nobody sees, so the drawn meshes do not give it. An aircraft on a path rides its height over
+    /// the points (docs/org/flightModel.md). An airframe's or a surface hull's whole box sizes the sphere a
+    /// computer pilot's rounds land on. An absent box reads zero.</summary>
+    public Vector3 BoxHalf;
     /// <summary>The node's mission-target word (<c>field040</c>, absent from the JSON when zero).
     /// Bit 31 marks the node as a mission structure, bit 22 marks a gasbag, and bits 0-21 hold
     /// eleven two-bit ownership slots, one per mission of the chapter, which is where the team

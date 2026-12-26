@@ -211,6 +211,9 @@ internal static class CampaignCabbieSuites
             {
                 released = true;
                 handoffRespawns = cabbie.RespawnCount;
+                var v = cabbie.WorldVelocity;
+                ctx.Check(v.Y > PathFollower.HandoffUpwardSpeed && v.Length() > PathFollower.TaxiSpeed && Mathf.IsEqualApprox(cabbie.Throttle, PathFollower.HandoffThrottle),
+                    $"the take-off hands '{Cabbie}' its climb and an open lever: {v} m/s at y={cabbie.WorldPosition.Y:0.0}, lever {cabbie.Throttle:0.00}");
                 report.AppendLine(Log.Format($"t={step * StepDt:0.0}s handed off at {cabbie.WorldPosition}, walk {pilot.Patrol!.LegStartIndex} -> {pilot.Patrol.CurrentIndex}, respawns {spawnRespawns} at spawn, {heldRespawns} on the path, {handoffRespawns} after the handoff"));
             }
             else if (!released)
@@ -257,7 +260,7 @@ internal static class CampaignCabbieSuites
         ctx.Check(heldRespawns > spawnRespawns,
             $"…the wake on the roof respawned it ({spawnRespawns} at spawn, {heldRespawns} on the path)");
         ctx.Same(heldRespawns, handoffRespawns,
-            $"…and the handoff re-ran no respawn, since FUN_0048a110 only clears the path flag");
+            $"…and the handoff re-ran no respawn, since FUN_0048a110 respawns nothing at its handoff");
         SpawnPropsSuites.CheckSilentSpawn(ctx, cabbie, "the wake and the handoff");
         ctx.Check(!cabbie.Crashed, $"'{Cabbie}' flew without ramming anything (at {cabbie.WorldPosition})");
         ctx.Check(locked, $"'{Cabbie}' reached the tagged node and locked '{StreetRun}'");
@@ -304,6 +307,7 @@ internal static class CampaignCabbieSuites
         {
             PlaneModel = model,
             Collider = PlaneCollider.Build(model),
+            RideHeight = human ? 0f : AiFlightAssembler.AiModelBoxesOf(planesGamez, planeNode).RideHeight,
             Damage = stats.DestroyableParts.Count > 0 || stats.VehicleHealth is > 0f ? PlaneDamage.For(stats) : null,
             CollideDamageSink = runtime.CollideDamageAt,
             PlayerIndex = shooterId,

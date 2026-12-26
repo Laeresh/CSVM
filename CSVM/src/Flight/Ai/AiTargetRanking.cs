@@ -70,11 +70,11 @@ public struct RankedTargetCandidate
     /// (<see cref="AiTargetRanking.ObjectiveBiasFor"/>).</summary>
     public float ObjectiveBias;
 
-    /// <summary>How many ALLIES already hold this candidate as their standing target, the
-    /// deconfliction input. Zero whenever every pilot sits on its own default team (free flight,
-    /// <c>--vs</c>); it counts real allies once a mission puts two AI on the same
-    /// <see cref="Airframe.FlightController.Team"/>.</summary>
-    public int AlliedAttackers;
+    /// <summary>How many OTHER AI pilots, of any team, hold this candidate as their target. A
+    /// <see cref="AiScorer.Jet"/> scorer refuses it at <see cref="AiTargetRanking.MaxHolders"/>.
+    /// ⚠ Never count the asking pilot here, or a third holder drops its target every tick. The sweep adds
+    /// that share itself (<see cref="AiTargetRanking.SelectBest"/>).</summary>
+    public int Holders;
 }
 
 /// <summary>One candidate's rank and the inputs that made it, the observability shape the
@@ -100,19 +100,19 @@ public readonly struct TargetScore
     public float Bias { get; }
 
     /// <summary>weight × 1200 + distance + objectiveBias, minimised; <see
-    /// cref="AiTargetRanking.NotRanked"/> beyond the attack radius.</summary>
+    /// cref="AiTargetRanking.NotRanked"/> beyond the attack radius or with
+    /// <see cref="AiTargetRanking.MaxHolders"/> other pilots on it.</summary>
     public float Rank { get; }
 }
 
 /// <summary>The decoded target-ranking formula (<c>FUN_00421ad0</c>, docs/org/aiPilot.md "Target
-/// acquisition"): <c>rank = weight × 1200 + distance + objectiveBias</c>, MINIMISED, player base
-/// weight 0.7, others 1.0, +0.4 on a wingman, ±0.2 terms for ahead/behind, altitude sign and
-/// closing, −0.5 on a gasbag, <c>1e21</c> beyond the attack radius. <see cref="SelectBest"/>
-/// prefers a candidate no ally already holds (<see cref="RankedTargetCandidate.AlliedAttackers"/>),
-/// falling back to the overall best when the pool is exhausted, the design's deconfliction, a
-/// minimum reading. The class biases go in raw beside the objective one
-/// (<see cref="RankedTargetCandidate.ClassBias"/>). ⚠ Unported: the attack volume is the
-/// engine's cylinder (horizontal radius and an altitude band); this scores a sphere.</summary>
+/// acquisition"): <c>rank = weight × 1200 + distance + objectiveBias</c>, MINIMISED. The base weight
+/// is 0.7 for a player and 1.0 for others, +0.4 on a wingman and −0.5 on a gasbag. Ahead/behind,
+/// altitude sign and closing add ±0.2 each. Out of the attack radius, or with
+/// <see cref="MaxHolders"/> other pilots on it, a target scores <c>1e21</c>. The class biases go in raw
+/// beside the objective one (<see cref="RankedTargetCandidate.ClassBias"/>). ⚠ Unported: the attack
+/// volume is the original's cylinder (horizontal radius and an altitude band); this scores a
+/// sphere.</summary>
 public static class AiTargetRanking
 {
     /// <summary>The decoded weight scale: one weight unit is worth 1200 m of distance.</summary>
@@ -142,8 +142,13 @@ public static class AiTargetRanking
     /// <summary>The weight taken off a zeppelin gasbag, 600 m in its favour.</summary>
     public const float GasbagWeight = 0.5f;
 
-    /// <summary>The engine's own out-of-activation score: never picked.</summary>
+    /// <summary>The original's own score for a target out of the attack volume or with no place left: never picked.</summary>
     public const float NotRanked = 1e21f;
+
+    /// <summary>How many AI pilots may hold one target. The <c>jet</c>/<c>wingman</c> scorer refuses a
+    /// target three others hold (<c>FUN_00421ad0</c>, <c>0x00421ae5</c>). The test comes before the
+    /// attack volume and any bias (docs/org/aiPilot.md "Three pilots to a target").</summary>
+    public const int MaxHolders = 3;
 
     /// <summary>The name a human-piloted candidate answers to in a roster's <c>primary_target</c>
     /// and <c>rating_biases</c>. A role, not a node name (C22): the roster's own player block is
@@ -184,7 +189,9 @@ public static class AiTargetRanking
         var to = c.Position - ownPos;
         float dist = to.Length();
         float bias = c.ObjectiveBias + c.ClassBias;
-        if (dist > attackRange)
+        // The weather cuts an aeroplane's notice alone; a surface hull's guns keep their radius, as they do at night.
+        if (dist > (scorer == AiScorer.Jet ? WeatherSight.Range(attackRange, ownPos.Y, c.Position.Y) : attackRange)
+            || (scorer == AiScorer.Jet && c.Holders >= MaxHolders))
             return new TargetScore(0f, dist, bias, NotRanked);
         float weight = c.IsPlayer && playersPreferred ? PlayerWeight : BaseWeight;
         if (c.IsWingman)
@@ -209,48 +216,43 @@ public static class AiTargetRanking
         return new TargetScore(weight, dist, bias, weight * WeightScale + dist + bias);
     }
 
-    /// <summary>The pick: the minimal-rank candidate no ally already holds; when every ranked
-    /// candidate is held, the minimal-rank candidate outright (the design's exhausted-pool
-    /// fallback). Returns the candidate's index and its score, or −1 when nothing ranks.
+    /// <summary>The minimal-rank candidate's index and score, or −1 when nothing ranks.
     /// The <paramref name="aircraftFirst"/> flag engages the preference (<see cref="AircraftFirst"/>).
     /// It has no default: a picker that silently took the wrong one would disagree with its neighbours.
-    /// The <paramref name="playersPreferred"/> flag is the shooter's own, as <see cref="Score"/> reads it.</summary>
+    /// The <paramref name="playersPreferred"/> flag is the shooter's own, as <see cref="Score"/> reads it.
+    /// The candidate at <paramref name="standing"/> is the scorer's own target: it counts one holder more.</summary>
     public static int SelectBest(Vector3 ownPos, Vector3 ownForward, float attackRange,
         AiScorer scorer, bool aircraftFirst, IReadOnlyList<RankedTargetCandidate> candidates,
-        out TargetScore best, bool playersPreferred = true)
+        out TargetScore best, bool playersPreferred = true, int standing = -1)
     {
         bool dropStructures = aircraftFirst
             && AnyAircraftRanks(ownPos, ownForward, attackRange, scorer, candidates);
-        int bestAny = -1, bestFree = -1;
-        TargetScore scoreAny = default, scoreFree = default;
+        int pick = -1;
+        best = default;
         for (int i = 0; i < candidates.Count; i++)
         {
             if (dropStructures && WithdrawnByAircraftFirst(candidates[i]))
                 continue;
-            var s = Score(ownPos, ownForward, attackRange, scorer, candidates[i], playersPreferred);
-            if (s.Rank >= NotRanked)
-                continue;
-            if (bestAny < 0 || s.Rank < scoreAny.Rank)
+            var c = candidates[i];
+            if (i == standing)
+                c.Holders++;
+            var s = Score(ownPos, ownForward, attackRange, scorer, c, playersPreferred);
+            if (s.Rank < NotRanked && (pick < 0 || s.Rank < best.Rank))
             {
-                bestAny = i;
-                scoreAny = s;
-            }
-
-            if (candidates[i].AlliedAttackers == 0 && (bestFree < 0 || s.Rank < scoreFree.Rank))
-            {
-                bestFree = i;
-                scoreFree = s;
+                pick = i;
+                best = s;
             }
         }
 
-        if (bestFree >= 0)
-        {
-            best = scoreFree;
-            return bestFree;
-        }
-
-        best = scoreAny;
-        return bestAny;
+        if (pick >= 0 || standing < 0)
+            return pick;
+        // Remake-only: the original drops the target for one frame here and takes it again on the next.
+        // That frame costs a pilot its chase for the lost-target dwell (AiModeMachine.NotPursuitDwellS).
+        var kept = Score(ownPos, ownForward, attackRange, scorer, candidates[standing], playersPreferred);
+        if (kept.Rank >= NotRanked)
+            return -1;
+        best = kept;
+        return standing;
     }
 
     /// <summary>Whether a standing target survives this tick's re-score, the decoded hold's own
@@ -305,9 +307,9 @@ public static class AiTargetRanking
     }
 
     // Whether one live aircraft is in reach, which is what withdraws the turret and structure
-    // candidates under the preference. Ranking is the reach test: it carries the attack radius
-    // and an authored hard exclusion alike, so an aircraft nobody may shoot does not shield a
-    // structure from being picked.
+    // candidates under the preference. Ranking is the reach test: it carries the attack radius, an
+    // authored hard exclusion and the holder limit alike. An aircraft this pilot may not take
+    // therefore shields no structure from being picked.
     private static bool AnyAircraftRanks(Vector3 ownPos, Vector3 ownForward, float attackRange,
         AiScorer scorer, IReadOnlyList<RankedTargetCandidate> candidates)
     {

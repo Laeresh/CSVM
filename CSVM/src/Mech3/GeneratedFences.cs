@@ -15,8 +15,8 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class GeneratedFences
 {
-    // How far a fence stands inside its yard's side: past a track's paint where one runs, else just inside.
-    private const float TrackInset = 5f, Inset = 2.5f;
+    // How far a fence stands inside its yard's side: past a track's paint where one runs, or the town road's, else just inside.
+    private const float TrackInset = 5f, TownRoadInset = TrackInset + GeneratedWorld.TownRoadHalf - GeneratedWorld.TrackHalf, Inset = 2.5f;
 
     // The gate's half width round the lane, a span's length, and a post's and a pen post's height.
     private const float GateHalf = 8f, SpanMetres = 3f, PostHeight = 1.3f;
@@ -33,23 +33,7 @@ public static class GeneratedFences
     // TUNE. How far the meshes draw.
     private const float DrawMetres = 1800f;
 
-    // Unshaded, as the vertex colours carry a fixed sun's shade. Dimmed as the unshaded trees are, a fence darkens with the
-    // ground at dusk and night. Both terms are 1 in a white-lit day zone, so a day frame is a plain unshaded one.
-    private const string ShaderCode = """
-        shader_type spatial;
-        render_mode unshaded, cull_disabled;
-
-        uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
-        uniform vec4 albedo : source_color = vec4(1.0);
-        uniform bool srgb_colour = false;
-
-        #include "res://shaders/csky_atmosphere.gdshaderinc"
-
-        void fragment() {
-            vec3 colour = srgb_colour ? mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) : COLOR.rgb;
-            ALBEDO = colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
-        }
-        """;
+    private static ModeShader? _shader;
 
     /// <summary>What a prop in a pen is.</summary>
     public enum PropKind
@@ -75,7 +59,7 @@ public static class GeneratedFences
         var old = Material("wood_derelict", new Color(0.44f, 0.41f, 0.37f));
         var tin = Material("galvanised", new Color(0.6f, 0.62f, 0.63f));
         // The coats and the water are colours picked in sRGB.
-        var plain = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
+        var plain = NewMaterial();
         plain.SetShaderParameter("srgb_colour", true);
         int spans = 0, pens = 0, cattle = 0;
         foreach (var s in steads)
@@ -120,6 +104,17 @@ public static class GeneratedFences
         return root;
     }
 
+    /// <summary>A fence part's material: <paramref name="texture"/> from the generated models' folder, else <paramref name="fallback"/>.</summary>
+    internal static ShaderMaterial Material(string texture, Color fallback)
+    {
+        var material = NewMaterial();
+        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
+            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
+        else
+            material.SetShaderParameter("albedo", fallback);
+        return material;
+    }
+
     /// <summary>Each farmstead's fence, pen and props on <paramref name="g"/>, clear of <paramref name="trees"/>. Pure:
     /// it draws only on streams seeded by a farmstead's own place. It works in the yard's frame, whose sides are axes.</summary>
     internal static List<Farmstead> Lay(GeneratedWorld.Grid g, IReadOnlyList<GeneratedTrees.Tree> trees)
@@ -143,8 +138,9 @@ public static class GeneratedFences
             // The fence's corners, each side in from the yard's by its inset, round from the low corner.
             // A track runs along a side where one passes the middle of a quad's length of it.
             int quads = (int)MathF.Round(yard.Size.X / GeneratedWorld.MeshMetres);
-            float InsetOf(int sx, int sz) => Enumerable.Range(0, quads).Any(k => trackNear(frame * (yard.Position + (yard.Size * new Vector2(
-                sx > 0 ? 1f : sx < 0 ? 0f : (k + 0.5f) / quads, sz > 0 ? 1f : sz < 0 ? 0f : (k + 0.5f) / quads))), 1f)) ? TrackInset : Inset;
+            bool Tracked(int sx, int sz, float inside, float metres) => Enumerable.Range(0, quads).Any(k => trackNear(frame * (yard.Position + (yard.Size * new Vector2(
+                sx > 0 ? 1f : sx < 0 ? 0f : (k + 0.5f) / quads, sz > 0 ? 1f : sz < 0 ? 0f : (k + 0.5f) / quads)) - (new Vector2(sx, sz) * inside)), metres));
+            float InsetOf(int sx, int sz) => !Tracked(sx, sz, 0f, 1f) ? Inset : Tracked(sx, sz, TrackInset, TrackClear) ? TownRoadInset : TrackInset;
             float x0 = yard.Position.X + InsetOf(-1, 0), x1 = yard.End.X - InsetOf(1, 0), z0 = yard.Position.Y + InsetOf(0, -1), z1 = yard.End.Y - InsetOf(0, 1);
             var corners = new[] { new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1) };
             var sides = new[] { new Vector2(0f, -1f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(-1f, 0f) };
@@ -223,6 +219,29 @@ public static class GeneratedFences
             }
         }
     }
+
+    // Unshaded, as the vertex colours carry a fixed sun's shade. Dimmed as the unshaded trees are, a fence darkens with the
+    // ground at dusk and night. Both terms are 1 in a white-lit day zone, so a day frame is a plain unshaded one.
+    // It takes a sandstorm's dust along the sight line and none of the zone's fog; with no dust the mix is by 0.
+    private static string ShaderCode() => $$"""
+        shader_type spatial;
+        render_mode unshaded, cull_disabled;
+
+        uniform sampler2D albedo_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
+        uniform vec4 albedo : source_color = vec4(1.0);
+        uniform bool srgb_colour = false;
+
+        #include "res://shaders/csky_atmosphere.gdshaderinc"{{VegetationBeams.Include}}
+
+        void fragment() {
+            vec3 colour = srgb_colour ? mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) : COLOR.rgb;
+            ALBEDO = colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb * csky_vegetation_light * csky_world_light_at(CAMERA_POSITION_WORLD);
+        {{VegetationBeams.Lines("colour * albedo.rgb * texture(albedo_tex, UV * 0.5).rgb")}}    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_dusted(0.0, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
+        }
+        """;
+
+    private static ShaderMaterial NewMaterial() =>
+        ShaderTwins.Follow(new ShaderMaterial(), _shader ??= ShaderTwins.Make(ShaderCode, "fence", "fence"));
 
     // A farmstead's own hash; the places are multiples of a quad, so its low bits are mixed in from the high ones.
     private static int Hash(int seed, Vector2 at)
@@ -342,16 +361,6 @@ public static class GeneratedFences
         float s = t * 4f;
         int side = Math.Min(3, (int)s);
         return Corner(side).Lerp(Corner((side + 1) % 4), s - side);
-    }
-
-    private static ShaderMaterial Material(string texture, Color fallback)
-    {
-        var material = new ShaderMaterial { Shader = new Shader { Code = ShaderCode } };
-        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
-            material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
-        else
-            material.SetShaderParameter("albedo", fallback);
-        return material;
     }
 
     // A feed rack: a trough on the ground under a slatted frame, along one level unit way and across the other.

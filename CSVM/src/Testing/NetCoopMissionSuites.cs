@@ -44,6 +44,10 @@ internal static class NetCoopMissionSuites
     // The longest a guest's door is stepped for its host's opener to arrive.
     private const int OpenerSteps = 600;
 
+    // How long the old flight's last samples travel in a restart. The lossy link's slowest pick takes 40 ms
+    // and a send interval is 50 ms, so the last sample always lands behind the pick.
+    private const double OldSampleSeconds = 0.15;
+
     private const string GuestName = "Lucy";
 
     // Lucy's place in the Voice list, Black Swan.
@@ -98,6 +102,10 @@ internal static class NetCoopMissionSuites
     private const string HutDef = "grasshut";
     private const int ShotSteps = 60 * 10;
     private const int HutDeathSteps = 60 * 6;
+
+    // How far above the hut a rocket at it passes, and how often one may leave: longer than a lost one flies.
+    private const float HutPassM = 8f;
+    private const int RocketGapSteps = 60;
 
     // How far off the struck collider the guest's held aeroplane is pinned, well inside gun range.
     private const float PerchM = 150f;
@@ -181,7 +189,8 @@ internal static class NetCoopMissionSuites
         "a co-op mission restarted from the host's pause sheet, host and one guest over a lossy "
         + "loopback: the guest's sheet offers no Restart while the host's does, and the host's "
         + "restart relaunches both machines into the same mission through the door, with no second "
-        + "session bound on the carrier and the guest's seat flying in the new field")]
+        + "session bound on the carrier, and a link that hands over the guest's pick before its old "
+        + "flight's last samples leaves the guest's plane flying on the host, no new sample stale")]
     internal static void BCoopRestartTakesTheGuestAlong(TestContext ctx)
     {
         var mission = Mission(ctx);
@@ -221,7 +230,14 @@ internal static class NetCoopMissionSuites
                 $"ABLE-TO-FAIL CONTROL: the host's pause sheet offers Restart");
             ctx.Check(guestEnd.Session.Boards?.PauseRestart == null && !guestEnd.Session.RestartOffered,
                 $"a guest's pause sheet offers no Restart in a network session");
-            (hostEnd, guestEnd) = Restart(ctx, mission, stock, hostEnd, guestEnd, host, guest);
+
+            // Long enough that an old sample taken into the new flight holds the guest's plane still past
+            // the end of the check on it.
+            var ends = new[] { hostEnd, guestEnd };
+            var doors = new[] { host, guest };
+            SkipAcross(ctx, "the host", hostEnd, ends, doors);
+            Fly(TravelSteps * 2, ends, doors);
+            (hostEnd, guestEnd) = Restart(ctx, mission, stock, hostEnd, guestEnd, host, guest, mesh);
         }
         finally
         {
@@ -565,7 +581,9 @@ internal static class NetCoopMissionSuites
         "CM01 (C3/M01) flown by a host and one guest over a lossy loopback: the guest's own guns fire "
         + "on a grass hut, a PERSIST_LOG object, the host decides the kill from the rounds it rebuilds "
         + "and credits the guest's seat, and both machines end with the same pools destroyed, the hut "
-        + "in one destroyed pose, and the same persist-log capture, the one the host commits on a win")]
+        + "in one destroyed pose, and the same persist-log capture, the one the host commits on a win; "
+        + "a rocket of the guest's and one of a computer pilot's, each passing a hut its pilot has selected, "
+        + "burst beside it on both machines, and the host spends each on it once")]
     internal static void CCoopGuestShotKillsOnEveryMachine(TestContext ctx) =>
         CoopPair(ctx, MissionAt(ctx, BridgeChapter, BridgeEarlierMission), 2409, GuestShotKillMatches);
 
@@ -1166,6 +1184,110 @@ internal static class NetCoopMissionSuites
         }
 
         SameWorld(ctx, "the guest's kill", new[] { hostWorld, guestWorld }, new[] { hostPool, guestPool }, standing);
+
+        SelectedHutMatches(ctx, ends, doors, new[] { hostWorld, guestWorld }, gunner, copy);
+    }
+
+    // A rocket of the guest's and one of the wingman's, each at a second hut its pilot has selected.
+    private static void SelectedHutMatches(TestContext ctx, Ends[] ends, NetPlayFeature[] doors, AnimRuntime[] worlds,
+        FlightController gunner, FlightController copy)
+    {
+        gunner.Held = false;
+        var wingmen = ends.Select(e => e.Session.Campaign?.Roster.GetValueOrDefault(CampaignDirector.WingmanName)).ToArray();
+        (Vector3 From, Vector3 At)? aim = null;
+        int index = worlds[1].Destructibles.All.ToList().FindIndex(i =>
+            i.Def.Name.StartsWith(HutDef, StringComparison.OrdinalIgnoreCase) && !i.Dormant
+            && Live(worlds[1], i).Status == DestructibleRegistry.State.Healthy && (aim = Aim(worlds[1], i, gunner)) != null);
+        ctx.Check(aim != null && wingmen[0]?.Pilot?.Gunner != null && wingmen[1] != null,
+            $"a second hut stands in the guest's sights, and both machines fly the wingman, with a gunner on the host");
+        if (aim is not { } perch || wingmen[0] is not { Pilot.Gunner: { } wingGunner } wingman || wingmen[1] is not { } wingCopy)
+        {
+            return;
+        }
+
+        var huts = worlds.Select(w => Live(w, w.Destructibles.All.ElementAt(index))).ToArray();
+        // More health than the rockets take, so that a round spent twice still shows.
+        foreach (var hut in huts)
+            hut.Reseed(1000f);
+        PassingRocketMatches(ctx, "the guest's rocket", ends, doors, worlds, huts, perch, new[] { copy, gunner }, 1, hut =>
+        {
+            gunner.Targeting.Selection = new TargetSelection();
+            gunner.Targeting.Selection.Rebuild(new AimCandidateSet(), null, gunner.Team, gunner, gunner.WorldPosition, gunner.Attitude,
+                new[] { new AimCandidate { Position = hut.Centre, Live = true, Source = hut } });
+        });
+        wingman.Pilot.Rocketeer = null;
+        wingGunner.AutoTarget = false;
+        PassingRocketMatches(ctx, "a computer pilot's rocket", ends, doors, worlds, huts, perch, new[] { wingman, wingCopy }, 0, hut => wingGunner.Target = hut);
+    }
+
+    // One rocket at a time, past the hut its shooter has selected, until one has crossed the lossy link. A copy that
+    // was sent no target would fly on past the hut.
+    private static void PassingRocketMatches(TestContext ctx, string who, Ends[] ends, NetPlayFeature[] doors,
+        AnimRuntime[] worlds, DestructibleRegistry.Instance[] huts, (Vector3 From, Vector3 At) perch, FlightController[] rigs,
+        int owner, Action<DestructibleRegistry.Instance> select)
+    {
+        var shooter = rigs[owner];
+        var rocket = OrdnanceSuites.PickWeapon(ctx, WeaponDefs.Load(ctx.Zrdr), "wep_06", w => w.HighExplosive && ProjectilePool.CarriesLockOn(w));
+        if (rocket == null || shooter.Weapons.Loadout is not { Hardpoints.Count: > 0 } fit)
+        {
+            ctx.Check(false, $"{who}: the HE rocket resolves and its aircraft carries a pylon ({rocket?.Id}, {shooter.Weapons.Loadout?.Hardpoints.Count})");
+            return;
+        }
+
+        foreach (var hp in fit.Hardpoints)
+            (hp.Weapon, hp.Capacity, hp.Ammo) = (rocket, 1, 1);
+        shooter.Weapons.InfiniteAmmo = true;
+        shooter.Held = true;
+        shooter.PlaceHeld(perch.From + (Vector3.Up * HutPassM), perch.At + (Vector3.Up * HutPassM));
+        // The other machine's round inherits the velocity its own copy shows, so the stop has to reach it first.
+        Fly(SettleSteps, ends, doors);
+
+        var last = new Vector3?[2];
+        var landed = new int[2];
+        int spent = 0;
+        void Count(DestructibleRegistry.Instance inst) => spent += ReferenceEquals(inst, huts[0]) ? 1 : 0;
+        // A spend raises the one event or the other, by whether it moves the hut a damage stage.
+        worlds[0].DestructibleDamaged += Count;
+        worlds[0].DestructibleChipped += Count;
+        bool Flying(int e)
+        {
+            var held = new List<object?>();
+            var rounds = new List<(Vector3 Pos, Vector3 Velocity)>();
+            rigs[e].Weapons.Projectiles!.CollectHeldTargets(held);
+            rigs[e].Weapons.Projectiles!.CollectLiveRounds(rounds);
+            int at = held.FindIndex(t => e == owner ? ReferenceEquals(t, huts[e]) : t is FireTarget sent && sent.At.DistanceTo(huts[e].Centre) < 1f);
+            if (at >= 0)
+                last[e] = rounds[at].Pos;
+            return at >= 0;
+        }
+
+        var before = new bool[2];
+        for (int i = 0; i < ShotSteps && landed[1 - owner] == 0; i++)
+        {
+            select(huts[owner]);
+            shooter.Weapons.AutoFireRockets = !before[0] && !before[1] && i % RocketGapSteps == 0;
+            FlyAnimated(ends, doors, worlds);
+            for (int e = 0; e < 2; e++)
+            {
+                bool flying = Flying(e);
+                landed[e] += before[e] && !flying ? 1 : 0;
+                before[e] = flying;
+            }
+        }
+
+        shooter.Weapons.AutoFireRockets = false;
+        // A second spend asked for by the other machine would arrive some steps after its round ends.
+        Fly(SettleSteps, ends, doors);
+        // Out of the next shooter's line, which starts from the same place.
+        shooter.PlaceHeld(perch.From + (Vector3.Up * PerchM), perch.At);
+        worlds[0].DestructibleDamaged -= Count;
+        worlds[0].DestructibleChipped -= Count;
+        float fuse = rocket.DetonationDistance ?? 0f;
+        var off = huts.Select((h, e) => last[e]?.DistanceTo(h.Centre) ?? float.NaN).ToArray();
+        ctx.Check(landed.All(n => n > 0) && off.All(m => m <= fuse),
+            $"{who} passing the hut its pilot has selected bursts within {fuse:0} m of it on both machines (host {off[0]:0.0} m, guest {off[1]:0.0} m, rockets {landed[0]} and {landed[1]})");
+        ctx.Check(landed[0] > 0 && spent == landed[0],
+            $"the host spends each rocket on the hut once ({spent} spend(s) for {landed[0]} rocket(s), {huts[0].Health:0.#} of {huts[0].MaxHealth:0} left)");
     }
 
     // A break no pool spend makes: the host's objective wakes the gate's own death definition. Only
@@ -1362,10 +1484,13 @@ internal static class NetCoopMissionSuites
 
     // The host's restart in the launcher's order: its session freed, the door's relaunch, the new
     // field on the same carrier. The guest then flies on until the new round reaches it, and
-    // follows the way its menu does.
+    // follows the way its menu does. Its last samples travel slower than its pick, so they land behind it.
     private static (Ends Host, Ends Guest) Restart(TestContext ctx, CampaignMission mission, StockLoadouts stock,
-        Ends hostEnd, Ends guestEnd, NetPlayFeature hostDoor, NetPlayFeature guestDoor)
+        Ends hostEnd, Ends guestEnd, NetPlayFeature hostDoor, NetPlayFeature guestDoor, IReadOnlyList<LoopbackTransport> mesh)
     {
+        // One send interval first, so a sample is on the slow link however soon the new round arrives.
+        mesh[1].SetConditions(0, new LoopbackConditions(OldSampleSeconds, 0.0, 0.0));
+        Fly(AircraftStateCadence.SendStepInterval, new[] { hostEnd, guestEnd }, new[] { hostDoor, guestDoor });
         hostEnd.Close();
         var launch = NetFlight.CoopRelaunch(hostDoor);
         ctx.Check(!NetFlight.CoopGuestFlightOver(guestDoor),
@@ -1398,6 +1523,11 @@ internal static class NetCoopMissionSuites
             next.Session._PhysicsProcess(GameClock.FixedDt);
             hostDoor.Step(GameClock.FixedDt);
             guestEnd.Session._PhysicsProcess(GameClock.FixedDt);
+            if (NetFlight.CoopGuestFlightOver(guestDoor))
+            {
+                mesh[1].SetConditions(0, new LoopbackConditions(0.03, 0.01, 0.25));
+            }
+
             guestDoor.Step(GameClock.FixedDt);
         }
 
@@ -1410,6 +1540,7 @@ internal static class NetCoopMissionSuites
         guestDoor.LeaveCoopMission();
         guestEnd.Close();
         guestDoor.Reclaim();
+        OldSamplesTrail(ctx, mesh[0], launch!, next, hostDoor);
         var again = Follow(ctx, mission, stock, guestDoor, default, next, hostDoor);
         ctx.Check(again.Built && guestDoor.CoopFlow?.MissionSeq == mission.Seq,
             $"the guest follows into the restarted mission (built {again.Built}, seq {guestDoor.CoopFlow?.MissionSeq} of {mission.Seq})");
@@ -1427,7 +1558,51 @@ internal static class NetCoopMissionSuites
             $"the guest's seat stands in the restarted field on both machines and flies on the host ({next.Session.NetSeats.Count}, {again.Session.NetSeats.Count} seat(s))");
         ctx.Check(hostDoor.CoopGuests.All(g => !g.Left) && guestDoor.Stage == NetDoorStage.Joined,
             $"and the guest was never taken as walking out, nor its door failed ({guestDoor.Stage}, \"{guestDoor.Fault}\")");
+        RestartedGuestFlies(ctx, next, again, hostDoor, guestDoor);
         return (next, again);
+    }
+
+    // The host alone, as it waits while the guest loads. The guest's pick lands first, and the old flight's
+    // last samples after it.
+    private static void OldSamplesTrail(TestContext ctx, LoopbackTransport wire, MenuNetLaunch launch, Ends host, NetPlayFeature door)
+    {
+        // The guest's last sample left within the send interval before its flight ended, on this clock.
+        double latest = wire.Now + OldSampleSeconds;
+        double earliest = latest - AircraftStateCadence.SampleSeconds;
+        double picked = double.PositiveInfinity;
+        for (int i = 0; i < SettleSteps; i++)
+        {
+            host.Session._PhysicsProcess(GameClock.FixedDt);
+            door.Step(GameClock.FixedDt);
+            if (double.IsInfinity(picked) && launch.Transport is NetLobby lobby
+                && lobby.Picks.TryGetValue(1, out var pick) && pick.Epoch == door.CoopEpoch)
+            {
+                picked = wire.Now;
+            }
+        }
+
+        ctx.Check(picked < earliest && wire.Now > latest,
+            $"ABLE-TO-FAIL CONTROL: the host hears the guest's new pick at least {(earliest - picked) * 1000.0:0} ms before the old flight's last sample lands, and that lands before the guest has loaded");
+    }
+
+    // The guest's plane on the host, over the first second both machines fly past the opening film.
+    private static void RestartedGuestFlies(TestContext ctx, Ends host, Ends guest, NetPlayFeature hostDoor, NetPlayFeature guestDoor)
+    {
+        var ends = new[] { host, guest };
+        var doors = new[] { hostDoor, guestDoor };
+        SkipAcross(ctx, "the host", host, ends, doors);
+        var own = guest.Session.SeatRigs[1].Controller!;
+        var copy = host.Session.SeatRigs[1].Controller!;
+        var from = copy.WorldPosition;
+        Fly(TravelSteps / 2, ends, doors);
+        float travel = copy.WorldPosition.DistanceTo(from);
+        float gap = copy.WorldPosition.DistanceTo(own.WorldPosition);
+        var taken = copy.RemotePoses?.Tally ?? default;
+        ctx.Check(taken.Accepted > 0 && taken.Stale == 0,
+            $"the host takes the restarted guest's samples and drops none as stale ({taken.Accepted} taken, {taken.Stale} stale)");
+        ctx.Check(travel > SeatTravelM / 2f && gap < SeatReplicaM,
+            $"and the guest's plane moves with the guest there within a second ({travel:0} m flown, {gap:0.0} m from where the guest flies it)");
+        ctx.Note($"the restarted guest on the host: {travel:0} m flown in {TravelSteps / 2} steps, {gap:0.0} m from the guest, {taken.Accepted} samples taken, {taken.Stale} stale");
     }
 
     // Three seats: the fits and names reach every machine, Lucy walks out, and the host's loss

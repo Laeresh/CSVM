@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
@@ -30,19 +31,28 @@ public readonly record struct AiWeaponsShooter(
 public sealed class AiWeaponsDrive
 {
     private const int VerdictLogCap = 12;          // verdict changes logged per shooter
+    private const float LineRecheckS = 3f;         // how long a line-of-fire verdict stands (FUN_004b6820)
 
     private readonly GunnerAcquisition _acquisition;
+    private readonly Func<Vector3, object, bool> _lineBlocked;
     private readonly List<RocketPylonView> _pylonViews = new();          // the AI rocketeer's pylon walk
     private bool _gunnerLoggedFire;              // verification breadcrumb: the AI gunner's first open fire
     private bool _rocketeerLoggedFire;           // verification breadcrumb: the AI's first ordnance launch
     private string _rocketeerLastVerdict = "";   // the last rocketeer verdict KEY logged, so a repeat is silent
     private int _rocketeerVerdictsLogged;        // capped per shooter: a flight of twelve must not flood the log
+    private object? _lineTarget;                 // whom the standing line-of-fire verdict is for
+    private bool _lineHeld;                      // that verdict: something stands in the line
+    private float _lineRecheckIn;                // s until it is taken again
 
-    /// <summary>Builds the drive over the aircraft's own target acquisition.</summary>
-    public AiWeaponsDrive(GunnerAcquisition acquisition)
+    /// <summary>Builds the drive over the aircraft's own target acquisition.
+    /// <paramref name="lineBlocked"/> answers whether anything but the target stands between the
+    /// aircraft and a point.</summary>
+    public AiWeaponsDrive(GunnerAcquisition acquisition, Func<Vector3, object, bool> lineBlocked)
     {
         ArgumentNullException.ThrowIfNull(acquisition);
+        ArgumentNullException.ThrowIfNull(lineBlocked);
         _acquisition = acquisition;
+        _lineBlocked = lineBlocked;
     }
 
     /// <summary>One tick of <paramref name="pilot"/>'s gunner, then its rocketeer if it has one.
@@ -52,6 +62,7 @@ public sealed class AiWeaponsDrive
     {
         ArgumentNullException.ThrowIfNull(pilot);
         ArgumentNullException.ThrowIfNull(gunner);
+        _lineRecheckIn -= dt;
         DriveGunner(pilot, gunner, shooter);
         // The ordnance half runs off the gunner's target, never its own acquisition. The two weapon
         // classes then cannot chase different aircraft, as the original's never do.
@@ -61,6 +72,31 @@ public sealed class AiWeaponsDrive
 
     // The gunner's one standing target of any class, which AiPilot reads as its pursuit quarry.
     private static object? StandingTarget(AiGunner gunner) => gunner.Target;
+
+    // The target a clear line is asked for: any, a person included, because the original casts for every
+    // target (FUN_004b6820). The remake leaves out a race bot's targets (AiGunner.FiresInAnyMode) and a
+    // TARGETABLE round in flight, and the pool sweeps the rounds at both.
+    private static object? LineTestedTarget(AiGunner gunner) =>
+        gunner.FiresInAnyMode || gunner.Target is ProjectilePool.Flyout ? null : gunner.Target;
+
+    // An evading pilot shoots too, through its maneuvers and between them (FUN_0041d9f0 calls the
+    // trigger routine after either). The gates alone make a maneuver's fire rare.
+    private static bool Shoots(AiPilot pilot) =>
+        pilot.Machine is not { Mode: not (AiMode.Pursue or AiMode.Evade or AiMode.EvasiveManeuver) };
+
+    // Whether the rounds at a line-tested target are decided as they are fired, or left to meet its hull.
+    private static bool IsJudged(object target) => target switch
+    {
+        FlightController plane => !plane.IsHumanPiloted && plane.SphereHalfBox != Vector3.Zero,
+        TurretController gun => gun.Site != null,
+        _ => target is DestructibleRegistry.Instance or SurfaceVehicle,
+    };
+
+    // The original's zeppelin match (0x004b692d): a gun is silent at a gas bag whose armor refuses its rounds.
+    // A bag off any hull carries no grade and reads as an original hull's.
+    private static bool WastedOnGasbag(object? target, WeaponDef gun) =>
+        target is DestructibleRegistry.Instance { Gasbag: true } bag
+        && !ZeppelinDamage.MayDamageGasbag(gun, bag.HullArmor ?? ArmorGrade.Heavy);
 
     // One AI-gunner tick: the acquisition keeps or re-acquires the standing target. The gunner then
     // gets the SELECTED gun group's weapon and muzzle midpoint, the sim pose (never the render
@@ -72,13 +108,14 @@ public sealed class AiWeaponsDrive
             return;
         if (!_acquisition.Step(gunner, out var targetPos, out var targetVel, out var targetFwd))
             return;
-        // ⚠ Only Pursue shoots. Lay off holds fire deliberately (the rubber-band assist) even
+        // ⚠ Only an engagement or an evade shoots. Lay off holds fire deliberately (the rubber-band assist) even
         // though the target stays acquired in every mode. A race bot's gunner is the one exception.
-        if (pilot.Machine is { } modes && modes.Mode != AiMode.Pursue && !gunner.FiresInAnyMode)
+        if (!Shoots(pilot) && !gunner.FiresInAnyMode)
             return;
-        if (shooter.SelectedGun is not { } group)
+        if (shooter.SelectedGun is not { } group || WastedOnGasbag(gunner.Target, group.Weapon))
             return;
-        // The same convergence point the reticle and the original's own barrel averaging use.
+        // The gates are read from the muzzles' middle, where the player's reticle also starts (FUN_00426570).
+        // Each round is led again from its own barrel (AiGunner.ShotDirection).
         var muzzlePos = group.MuzzleMidpoint();
         // The engagement window is a property of the weapon slot, not of the pilot. A group whose AI
         // def authored one flies that one; a stock fit authors none and keeps the gunner's own.
@@ -90,12 +127,40 @@ public sealed class AiWeaponsDrive
         gunner.Solve(muzzlePos, shooter.Velocity, shooter.Attitude,
             targetPos, targetVel, targetFwd,
             group.Weapon.Velocity ?? ProjectilePool.DefaultVelocity);
+        if (gunner.WantsFire && LineTestedTarget(gunner) is { } quarry)
+        {
+            // ⚠ Never skip the line for a judged round: it tests nothing on its way, and computer pilots
+            // would shoot through hills. A round at a person is swept, but the original casts for it too.
+            if (LineHeld(gunner.InterceptPoint, quarry))
+            {
+                gunner.HoldFire();
+                return;
+            }
+
+            if (IsJudged(quarry))
+                gunner.JudgeOnSphere(shooter.Position, quarry);
+        }
+
         if (gunner.WantsFire && !_gunnerLoggedFire)
         {
             _gunnerLoggedFire = true; // verification breadcrumb: the gates first opened
             Log.Info("flight",
                 $"ai gunner: shooter {shooter.ShooterId} opens fire on {TargetPool.TargetLabel(StandingTarget(gunner))} at {shooter.Position.DistanceTo(targetPos):0} m ({group.Weapon.Id})");
         }
+    }
+
+    // The original's own cache: one cast per target every three seconds, and a new target takes a
+    // fresh one. A verdict that says blocked holds fire until the next cast.
+    private bool LineHeld(Vector3 intercept, object target)
+    {
+        if (!ReferenceEquals(_lineTarget, target) || _lineRecheckIn <= 0f)
+        {
+            _lineTarget = target;
+            _lineRecheckIn = LineRecheckS;
+            _lineHeld = _lineBlocked(intercept, target);
+        }
+
+        return _lineHeld;
     }
 
     // One AI-rocketeer tick. The lockout ages unconditionally: it is a vehicle timer, not one that
@@ -111,9 +176,9 @@ public sealed class AiWeaponsDrive
         if (!TargetPool.TryTargetGeometry(StandingTarget(gunner), out var targetPos, out var targetVel,
                 out var targetFwd, out bool targetLive) || !targetLive)
             return;
-        // ⚠ Only Pursue shoots, the same deliberate hold the guns take. The original restricts
-        // neither, so revisiting this is one change for both classes, not two.
-        if (pilot.Machine is { } modes && modes.Mode != AiMode.Pursue)
+        // ⚠ The same deliberate hold the guns take. The original also shoots in avoid crash and
+        // stunned, so revisiting this is one change for both classes, not two.
+        if (!Shoots(pilot))
             return;
         _pylonViews.Clear();
         for (int i = 0; i < fit.Hardpoints.Count; i++)

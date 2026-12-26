@@ -241,6 +241,41 @@ public class AiPilotTests
         Assert.True(pilot.SteeringPatrol, "the seated pilot is not flying the net it was given");
     }
 
+    /// <summary>The rubber-band assist's purpose, flown: an ace Fury laying off in front of a
+    /// Firebrand at its own top speed is caught. The Fury is the faster aeroplane by a third. A speed
+    /// factor above 1 fails this, and so does a lever held at the law's cruise floor.</summary>
+    [ExtractedDataFact]
+    public void AFuryLayingOffIsCaughtByAFirebrand()
+    {
+        const float FirebrandTopMps = 92.4f;
+        var model = new FlightModel(PlaneStats.Load(ZrdrPath, "player_fury"));
+        model.Reset(new Vector3(0f, 800f, 0f), Basis.Identity, 110f, 1f);
+        var machine = new AiModeMachine(new System.Random(3)) { SixthSenseFactor = 1.07f };
+        var pilot = new AiPilot { Throttle = 1f, Machine = machine };
+        var chaser = new Vector3(0f, 800f, 600f);
+        machine.Enter(AiMode.Pursue, "test: chased from astern");
+
+        bool laidOff = false;
+        float gap = 0f;
+        for (int i = 0; i < (int)(90f / Dt); i++)
+        {
+            var velocity = (model.Position - chaser).Normalized() * FirebrandTopMps;
+            var mode = machine.Update(model.Position, model.VelocityDir * model.Speed, chaser, null, Dt,
+                velocity, targetIsHuman: true, nose: -model.Attitude.Z, quarryIsPrimary: true);
+            gap = model.Position.DistanceTo(chaser);
+            if (laidOff && mode != AiMode.LayOff)
+                break;
+            laidOff |= mode == AiMode.LayOff;
+            var quarry = new PursuitQuarry { Position = chaser, Velocity = velocity, IsHumanPiloted = true };
+            model.Step(pilot.FlyLayOff(model, Dt, machine, quarry), Dt);
+            chaser += velocity * Dt;
+        }
+
+        Assert.True(laidOff, "the chase never entered lay off");
+        Assert.True(gap < AiModeMachine.LayOffCaughtUpRangeM,
+            $"the Firebrand did not catch the Fury: gap {gap:0} m, Fury at {model.Speed:0.0} m/s on lever {pilot.Throttle:0.00}");
+    }
+
     /// <summary>The stun mask (<c>FUN_004200d0</c>): a stunned pilot hands back neutral stick and
     /// rudder with the throttle lever left where it was, for exactly the seconds asked, and then
     /// steers again; a second stun while stunned overwrites the clock. With a mode machine the

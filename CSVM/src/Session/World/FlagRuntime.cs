@@ -666,7 +666,8 @@ internal sealed class FlagRuntime
     }
 
     // One bot's order on its pilot. A bot breaking off to rearm keeps that run, unless it carries a
-    // flag, which goes home first. A defender is tethered to its flag and steered back over it.
+    // flag, which goes home first. A defender is tethered to its flag and steered back over it. A chaser
+    // whose carrier three other pilots hold flies after it with its gunner left to its own ranking.
     private void Steer(int seat, FlightController bot, AiPilot pilot, CtfBotOrder order)
     {
         bool straight = order.Straight && (order.Role == CtfBotRole.Carrier || pilot.RearmOrder is not { Flying: true });
@@ -677,9 +678,17 @@ internal sealed class FlagRuntime
         }
 
         pilot.Tether = null;
-        if (order is { Role: CtfBotRole.Chaser, Target: { } carrier } && pilot.Gunner is { AutoTarget: true, Disengaged: false } gunner)
+        if (order is { Role: CtfBotRole.Chaser, Target: FlightController carrier } && pilot.Gunner is { AutoTarget: true, Disengaged: false } gunner)
         {
-            gunner.OrderTarget(carrier);
+            if (!bot.Acquisition.IsFull(carrier))
+            {
+                gunner.OrderTarget(carrier);
+            }
+            else
+            {
+                pilot.TargetHeadingDeg = AiPilot.HeadingDegOf(carrier.WorldPosition - bot.WorldPosition);
+                pilot.TargetAltitude = carrier.WorldPosition.Y;
+            }
         }
         else if (order is { Role: CtfBotRole.Defender, Goal: { } over })
         {

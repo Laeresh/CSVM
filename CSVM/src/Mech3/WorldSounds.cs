@@ -100,6 +100,11 @@ public sealed partial class WorldSounds : Node3D
     /// <summary>The listener source <see cref="SetListeners"/> took, for a suite that restores it.</summary>
     internal Func<IReadOnlyList<Vector3>>? Listeners => _listeners;
 
+    /// <summary>The MP3 the repository ships at a <c>res://</c> path, repeating end to start with <paramref name="loop"/>,
+    /// or null when the file is missing.</summary>
+    public static AudioStreamMP3? Shipped(string path, bool loop = false) =>
+        FileAccess.FileExists(path) ? new AudioStreamMP3 { Data = FileAccess.GetFileAsBytes(path), Loop = loop } : null;
+
     /// <summary>Clears every <see cref="SoundGroup"/>'s last-picked memory. That memory is mutable
     /// state outside the RNG, so a re-seeded replay diverges on the first weighted pick without
     /// this, the caller re-seeding its generator calls it in the same breath.</summary>
@@ -190,15 +195,49 @@ public sealed partial class WorldSounds : Node3D
             return known != null;
         }
 
-        var stream = _defs.TryGetValue(like, out var def) && FileAccess.FileExists(path) ? new AudioStreamMP3 { Data = FileAccess.GetFileAsBytes(path) } : null;
-        _streams[name] = stream;
-        if (stream == null)
+        return Add(name, Shipped(path), like, path);
+    }
+
+    /// <summary>Makes a stream that is no sound definition's playable under <paramref name="name"/> with
+    /// <paramref name="like"/>'s definition, as <see cref="AddShipped"/> does. <paramref name="source"/> names it in the log.</summary>
+    public bool Add(string name, AudioStream? stream, string like, string? source = null)
+    {
+        if (stream == null || !_defs.TryGetValue(like, out var def))
         {
-            Log.Info("sound", $"sound: '{name}' stays silent, {path} or the definition '{like}' is missing");
+            _streams[name] = null;
+            Log.Info("sound", $"sound: '{name}' stays silent, {source ?? "its stream"} or the definition '{like}' is missing");
             return false;
         }
 
-        _defs[name] = def!;
+        (_streams[name], _defs[name]) = (stream, def);
+        return true;
+    }
+
+    /// <summary>Plays a sound at a world point on a caller's own <paramref name="voice"/>, cutting off what that was
+    /// playing. A one-shot that makes no node, for a caller that caps its voices. It starts
+    /// <paramref name="from"/> seconds in. False, the voice left alone, when the name has no definition or stream or every
+    /// listener is past its range.</summary>
+    public bool PlayOn(AudioStreamPlayer3D voice, string name, Vector3 worldPos, float pitch = 1f, float from = 0f)
+    {
+        if (!_defs.TryGetValue(name, out var def) || StreamFor(name) is not { } stream)
+        {
+            return false;
+        }
+
+        var ears = _listeners?.Invoke();
+        if (def.Is3D && ears is { Count: > 0 } && NearestEar(ears, worldPos).Range > def.RangeMax)
+        {
+            return false;
+        }
+
+        voice.Stream = stream;
+        voice.Bus = def.Bus;
+        voice.PitchScale = pitch;
+        voice.PanningStrength = def.Is3D ? 1f : 0f;
+        voice.VolumeDb = SoundFalloff.VolumeDb(def.Volume);
+        voice.GlobalPosition = worldPos;
+        ApplyFalloff(voice, ears, def.Is3D, def.RangeMin, def.RangeMax, def.Volume);
+        voice.Play(from);
         return true;
     }
 

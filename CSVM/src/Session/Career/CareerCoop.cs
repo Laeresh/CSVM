@@ -104,7 +104,7 @@ public static class CareerCoop
         {
             return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
                     CareerTunes.Default, world: word.Sortie.Generated)
-                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky);
+                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky, word.Sortie.Weather);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
@@ -113,10 +113,12 @@ public static class CareerCoop
             : SessionSpec.FromCareerGuest(cli, word.Chapter, word.CareerSeed, word.Sortie, flown);
     }
 
-    /// <summary><paramref name="word"/> as one line of JSON.</summary>
-    public static string Write(CareerCoopWord word)
+    /// <summary><paramref name="word"/> as one line of JSON, each own decal as the text <paramref name="picture"/> gives it
+    /// (<see cref="CustomPlaneStore.Serialize"/>).</summary>
+    public static string Write(CareerCoopWord word, Func<byte[], string?>? picture = null)
     {
         ArgumentNullException.ThrowIfNull(word);
+        picture ??= static p => Convert.ToBase64String(DecalPixels.Deflate(p));
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, WriterOptions))
         {
@@ -134,8 +136,8 @@ public static class CareerCoop
             w.WriteNumber("threat", s.Threat);
             w.WriteNumber("seed", s.Seed);
             w.WriteNumber("wingmen", s.Wingmen);
-            WriteSeats(w, "seats", s.Seats);
-            WriteSeats(w, "rebels", s.Rebels);
+            WriteSeats(w, "seats", s.Seats, picture);
+            WriteSeats(w, "rebels", s.Rebels, picture);
             if (s.Defence is { } d)
             {
                 w.WriteStartObject("defence");
@@ -186,19 +188,28 @@ public static class CareerCoop
             w.WriteBoolean("pilotDeath", s.PilotDeath);
             w.WriteBoolean("secondChances", s.SecondChances);
             w.WriteBoolean("ironman", s.Ironman);
+            w.WriteString("zeppelinName", s.ZeppelinName);
             w.WriteString("zeppelinClass", s.ZeppelinClass);
             w.WriteString("zeppelinLivery", s.ZeppelinLivery);
             w.WriteBoolean("zeppelinWires", s.ZeppelinWires);
             w.WriteString("zeppelinPaint", s.ZeppelinPaint);
+            WriteInt(w, "zeppelinLogo", s.ZeppelinDecal);
+            if (s.ZeppelinPicture is { } own && picture(own) is { } text)
+            {
+                w.WriteString("zeppelinPicture", text);
+            }
+
             w.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    /// <summary>The word <see cref="Write"/> wrote, or null for text that is not one, which a guest refuses to fly.</summary>
-    public static CareerCoopWord? Read(string json)
+    /// <summary>The word <see cref="Write"/> wrote, or null for text that is not one, which a guest refuses to fly. A decal
+    /// <paramref name="picture"/> does not know, or that this machine hides, is the stock one.</summary>
+    public static CareerCoopWord? Read(string json, Func<string, byte[]?>? picture = null)
     {
+        picture ??= DecalPixels.FromText;
         try
         {
             using var doc = JsonDocument.Parse(json);
@@ -212,16 +223,20 @@ public static class CareerCoop
                     g.TryGetProperty("cells", out var cells) ? new SavedGrid(Strings(cells), Strings(g.GetProperty("pins"))) : null)
                 : null;
             var sortie = new CareerSortieSpec(o.GetProperty("job").GetInt32(), o.GetProperty("threat").GetInt32(), o.GetProperty("seed").GetUInt64(),
-                o.GetProperty("wingmen").GetInt32(), ReadSeats(o, "seats"), defence, o.GetProperty("shown").GetInt32(), Text(o, "livery"),
+                o.GetProperty("wingmen").GetInt32(), ReadSeats(o, "seats", picture), defence, o.GetProperty("shown").GetInt32(), Text(o, "livery"),
                 Text(o, "target"), Text(o, "employer"), o.GetProperty("support").GetBoolean(), o.GetProperty("heat").GetInt32(), Text(o, "rival"),
                 o.GetProperty("grudge").GetInt32(), o.GetProperty("fame").GetInt32(), ReadAce(o, "ace"), ReadAce(o, "rivalAce"),
-                o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels"), stage,
+                o.GetProperty("doubleCross").GetBoolean(), Int(o, "traitor"), Int(o, "event"), ReadSeats(o, "rebels", picture), stage,
                 o.GetProperty("pilotDeath").GetBoolean(), o.GetProperty("secondChances").GetBoolean(), o.GetProperty("ironman").GetBoolean(),
                 o.TryGetProperty("huntersQuiet", out var quiet) && quiet.GetBoolean(), Int(o, "preset"), Text(o, "ally"),
-                Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
-                ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"), Sky: Text(o, "sky"),
+                Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinName: ShipNames.Clean(Text(o, "zeppelinName")), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
+                ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"),
+                ZeppelinDecal: Int(o, "zeppelinLogo"), ZeppelinPicture: Text(o, "zeppelinPicture") is { } own ? picture(own) : null, Sky: Text(o, "sky"),
                 Haul: Int(o, "haul") ?? 0);
-            return new CareerCoopWord(o.GetProperty("chapter").GetString() ?? string.Empty,
+            // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
+            string chapter = o.GetProperty("chapter").GetString() ?? string.Empty;
+            sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie, chapter) };
+            return new CareerCoopWord(chapter,
                 o.TryGetProperty("careerSeed", out var careerSeed) ? careerSeed.GetUInt64() : null, sortie, Int(o, "legends"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IndexOutOfRangeException)
@@ -519,7 +534,7 @@ public static class CareerCoop
     private static SeatPick ReadPick(JsonElement p) => new(p.GetProperty("plane").GetInt32(),
         p.GetProperty("guns").EnumerateArray().Select(v => (AmmoKind)v.GetInt32()).ToArray(), NullableStrings(p.GetProperty("pylons")).ToArray(), Int(p, "pilot"));
 
-    private static void WriteSeats(Utf8JsonWriter w, string name, IReadOnlyList<CareerSeatSpec>? seats)
+    private static void WriteSeats(Utf8JsonWriter w, string name, IReadOnlyList<CareerSeatSpec>? seats, Func<byte[], string?> picture)
     {
         if (seats == null)
         {
@@ -532,7 +547,7 @@ public static class CareerCoop
             w.WriteStartObject();
             w.WriteNumber("plane", seat.Plane);
             w.WritePropertyName("build");
-            w.WriteRawValue(CustomPlaneStore.Serialize(seat.Build));
+            w.WriteRawValue(CustomPlaneStore.Serialize(seat.Build, picture));
             w.WriteStartArray("zoneDamage");
             foreach (int zone in seat.ZoneDamage)
             {
@@ -573,7 +588,7 @@ public static class CareerCoop
         w.WriteEndArray();
     }
 
-    private static List<CareerSeatSpec>? ReadSeats(JsonElement o, string name)
+    private static List<CareerSeatSpec>? ReadSeats(JsonElement o, string name, Func<string, byte[]?> picture)
     {
         if (!o.TryGetProperty(name, out var seats))
         {
@@ -582,7 +597,7 @@ public static class CareerCoop
 
         return seats.EnumerateArray().Select(s =>
         {
-            var build = CustomPlaneStore.Deserialize(s.GetProperty("build").GetRawText()) ?? throw new FormatException("a seat's build does not read");
+            var build = CustomPlaneStore.Deserialize(s.GetProperty("build").GetRawText(), picture) ?? throw new FormatException("a seat's build does not read");
 
             // A job of the same id here may hold other paint, so the seat flies its pattern.
             build.PaintJob = null;

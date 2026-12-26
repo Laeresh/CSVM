@@ -43,8 +43,8 @@ public class CampaignLoadoutTests
     [Fact]
     public void AnOrdnanceCellCarriesItsTableRowsWeaponOnItsOwnWingsCell()
     {
-        // Cell 0 is the left wing's first pylon and cell 4 the right wing's first; a cell travels as
-        // a cell, since which pylon it is depends on the fit. The stored value is the row plus one.
+        // Cell 0 is the left wing's first and cell 4 the right wing's. The stored value is the row
+        // plus one.
         var ordnance = new int[8];
         ordnance[0] = 3;
         ordnance[1] = 2;
@@ -59,10 +59,8 @@ public class CampaignLoadoutTests
         Assert.Null(fit.WingCellFor(5));
     }
 
-    /// <summary>The reported case: a campaign Devastator with all four of its pylons set to flak
-    /// carries flak on all four in the air. A four-pylon stock fit hangs pylons 1, 5, 2 and 6, so
-    /// the left wing's second cell is pylon 5, and resolving it as pylon 3 instead dropped the pick
-    /// and left that pylon on the base fit's high explosive.</summary>
+    /// <summary>A campaign Devastator with all four of its pylons set to flak carries flak on all
+    /// four in the air. A four-pylon stock fit hangs pylons 1, 5, 2 and 6, cells 0, 4, 1 and 5.</summary>
     [Fact]
     public void EveryPylonAFourPylonStockFitHangsCarriesItsOwnCellsOrdnance()
     {
@@ -76,8 +74,7 @@ public class CampaignLoadoutTests
     }
 
     /// <summary>The same four picks on the same airframe built two pylons a wing in the hangar,
-    /// which hangs 1 and 3 to port with 2 and 4 to starboard: a different pylon set, the same four
-    /// cells, and every one of them carried.</summary>
+    /// which hangs the same four pylons.</summary>
     [Fact]
     public void ATwoAWingHangarBuildCarriesTheSameFourCells()
     {
@@ -87,8 +84,8 @@ public class CampaignLoadoutTests
 
         var applied = CampaignLoadout.For(plane, Stock).ApplyTo(built);
 
-        Assert.Equal(new[] { 1, 2, 3, 4 }, Pylons(built));
-        Assert.Equal(new[] { 1, 2, 3, 4 }, Pylons(applied));
+        Assert.Equal(new[] { 1, 5, 2, 6 }, Pylons(built));
+        Assert.Equal(new[] { 1, 5, 2, 6 }, Pylons(applied));
         Assert.All(Carried(applied), id => Assert.Equal("wep_07", id));
     }
 
@@ -102,7 +99,7 @@ public class CampaignLoadoutTests
 
         var applied = CampaignLoadout.For(plane, Stock).ApplyTo(stockFit);
 
-        // pylon1 and pylon5 are the port pair and pylon2 the lone starboard one.
+        // Pylons 1 and 2 are the left wing's cells and 5 the right's first.
         Assert.Equal(new[] { 1, 5, 2 }, Pylons(stockFit));
         Assert.Equal(new[] { "wep_07", "wep_07", "wep_07" }, applied.Hardpoints!.Stock);
     }
@@ -197,6 +194,24 @@ public class CampaignLoadoutTests
         // ABLE-TO-FAIL CONTROL: a stock fit on the wire binds nothing, so the seat flies its base.
         Assert.Null(CampaignLoadout.For(default(Net.CoopFit), Stock));
         Assert.NotEqual(stockFit.Guns.Select(g => g.Ammo), far.Guns.Select(g => g.Ammo));
+    }
+
+    /// <summary>A pick off WEAPON LOADOUT is keyed by pylon. It crosses the wire on the pylon's own
+    /// cell and outranks a cell pick for the same pylon, as it does on the aircraft.</summary>
+    [Fact]
+    public void APylonPickCrossesTheWireOnItsOwnCell()
+    {
+        var stockFit = Stock.For("pdevastator")!;
+        var fit = new LoadoutChoice();
+        fit.SetWingCell(0, "wep_08");
+        fit.SetWingCell(1, "wep_08");
+        fit.SetPylon(1, "wep_07");
+        fit.SetPylon(5, LoadoutChoice.None);
+
+        var wire = CampaignLoadout.FitOf(fit, Stock);
+
+        Assert.Equal(new[] { 3, 4, 0, 0, 12, 0, 0, 0 }, Enumerable.Range(0, Net.CoopFit.Cells).Select(wire.OrdnanceAt));
+        Assert.Equal(fit.ApplyTo(stockFit).Hardpoints!.Stock, CampaignLoadout.For(wire, Stock)!.ApplyTo(stockFit).Hardpoints!.Stock);
     }
 
     [Fact]

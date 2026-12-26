@@ -57,9 +57,9 @@ original puts a flight ON the player, whether that flight is escorting or huntin
 ⚠ **Two anchored nets are flown by ZEPPELINS, and neither is self-referential.** C1C's `SwanZep1`
 (flown by `blackswanzep`) rides `workersvoyagezep`, and C2B's `Gemini2` (flown by `geminizep`) rides
 `piratezep`. That is one zeppelin's route carried around another zeppelin, a rendezvous or an
-escort. Both records are `deactivated`, so a mission script is what would wake them and nothing
-flies either today. Worth knowing because a zeppelin net anchored to its OWN node would pin the
-zeppelin in place, and the shipped data never does that.
+escort. Both records are `deactivated` until the mission script wakes them, as C1C/M01's
+`OBJECTIVE13` does the Black Swan. Worth knowing because a zeppelin net anchored to its OWN node would
+pin the zeppelin in place, and the shipped data never does that.
 
 ⚠ **Pair order is meaningful and is not id order.** The engine builds its whole net table by
 walking this list forward and indexes the nets themselves by table position (`FUN_004311c0`,
@@ -152,7 +152,7 @@ afterwards.
 
 Only the **zeppelin** follower reads it (`FUN_004bf9d0`), and it reads two nodes at once:
 
-- the node it currently sits on halts → hold station: desired pitch 0, heading kept, throttle 0
+- the node it flies from halts → hold station wherever the hull is: desired pitch 0, heading kept, throttle 0
   (`FUN_004bf500`);
 - else the node ahead halts → approach it, at full speed until 250 m out and then linearly down to
   zero, holding position inside 30 m (`FUN_004bf360`);
@@ -208,8 +208,9 @@ the same shape one step earlier: its `piratezep` spawns ON node 0, which is itse
 armed, so that PANDORA starts docked and the script launches it.
 
 ⚠ **An armed node with id 0 is a terminal dock.** `id > 0` is the script side's own gate, so a
-zeppelin that reaches one stays there for the rest of the mission. That is what ends an open path,
-which is why the shipped routes do not need to be loops.
+zeppelin that reaches one stays there for the rest of the mission. An open path whose end is not armed
+turns the zeppelin about ([mission-entities.md](mission-entities.md) "Route ends and stop points"), so
+the shipped routes do not need to be loops.
 
 Two neighbouring script ops retarget net-followers at runtime, **`SET_AI_NET`** (accepts a vehicle
 *or* a zeppelin) and **`SET_AI_TEAM`**, which is the design's "retreat is expressed as a net

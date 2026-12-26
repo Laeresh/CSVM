@@ -142,8 +142,8 @@ public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM,
 /// <c>Shown</c> counts the hidden items the board revealed (<c>CareerState.Reveals</c>); <c>Target</c>, <c>Livery</c> and
 /// <c>Ally</c> are the faction, its paint and its allied gang.
 /// <c>Event</c> is a <c>Session.Career.EventSortieKind</c> value and <c>Rebels</c> the gang seats flown against it; <c>Generated</c>
-/// is the world <see cref="SessionSpec.FromCareer"/> stages under <c>Sky</c>. <c>Scenario</c> and <c>ScenarioHash</c> name a board
-/// scenario, <c>ScenarioText</c> a test flight's file, and the <c>Zeppelin</c> fields the moored hull (class null for the mooring's own).
+/// is the world <see cref="SessionSpec.FromCareer"/> stages under <c>Sky</c> and <c>Weather</c>. <c>Scenario</c> and <c>ScenarioHash</c> name a board
+/// scenario, <c>ScenarioText</c> a test flight's file, the <c>Zeppelin</c> fields the gang's hull (null for the mooring's or livery's own).
 /// <c>HullClass</c> is the job's client or enemy hull over the contract's pick, <c>HullFitting</c> the cargo hull's crane or deck, and <c>Haul</c> a tip's haul.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
@@ -151,7 +151,7 @@ public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, 
     CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
     int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
     bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false, int? Preset = null, string? Ally = null, string? Scenario = null,
-    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, string? Sky = null,
+    string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinName = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, int? ZeppelinDecal = null, byte[]? ZeppelinPicture = null, string? Sky = null, string? Weather = null,
     string? HullClass = null, string? HullFitting = null, int Haul = 0);
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
@@ -273,6 +273,10 @@ public sealed record SessionSpec
     /// sequence by meaning rather than by being one more argument. It beats
     /// <see cref="ModeSpec.ForceIntro"/> because a suppressor another flag can overrule is not one.</summary>
     public bool PlaysBootSequence => !Kind.SkipIntro && (Kind.ForceIntro || Args.Count == 0);
+
+    /// <summary>Whether the photosensitivity warning may stand before the boot sequence: only on a
+    /// launch that plays it, with a player there to answer.</summary>
+    public bool WarnsOfFlashing => PlaysBootSequence && !Det && !IsScripted;
 
     /// <summary>The session shape's name: the log file's, and the startup timing line's. ⚠ The
     /// "dump" arm omits <c>--dump-flight</c>, so a <c>--dump-flight</c> run logs as
@@ -794,8 +798,8 @@ public sealed record SessionSpec
         this with { World = World.WithMission(chapter, "IA1") };
 
     /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>),
-    /// flying the contract's <paramref name="sky"/> (<see cref="WorldSpec.RaceSky"/>).</summary>
-    public SessionSpec WithCareerRace(bool secondChances, string? sky = null) => this with { World = World.WithCareerRace(secondChances, sky) };
+    /// flying the contract's <paramref name="sky"/> (<see cref="WorldSpec.RaceSky"/>) under its <paramref name="weather"/> (<see cref="WorldSpec.RaceWeather"/>).</summary>
+    public SessionSpec WithCareerRace(bool secondChances, string? sky = null, string? weather = null) => this with { World = World.WithCareerRace(secondChances, sky, weather) };
 
     /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>

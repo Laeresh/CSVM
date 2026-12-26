@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Mech3;
+using CSVM.Utils;
 
 namespace CSVM.Flight.Weapons;
 
@@ -126,6 +127,17 @@ public sealed class TurretDef
         return def;
     }
 
+    /// <summary>This entry standing at <paramref name="site"/>, firing <paramref name="gun"/> on its own loop every
+    /// <paramref name="refire"/> seconds. Title, rounds and range are <paramref name="stand"/>'s; arcs, spells and scatter stay.</summary>
+    public TurretDef WithGun(string site, TurretDef stand, WeaponDef gun, float refire)
+    {
+        var def = (TurretDef)MemberwiseClone();
+        def.NodePatterns = new[] { new[] { site } };
+        (def.Title, def.Ammo, def.DetectionRange) = (stand.Title, stand.Ammo, stand.DetectionRange);
+        (def.WeaponName, def.CannonSound, def.FireRateMin, def.FireRateMax) = (gun.Id, gun.LoopedSoundName, refire, refire);
+        return def;
+    }
+
     /// <summary>The engine's by-title lookup: the name comparison is only reached when the key is
     /// present, so an entry with no <c>TITLE</c> matches unconditionally.</summary>
     public bool MatchesTitle(string title) =>
@@ -166,6 +178,22 @@ public sealed class TurretDefs
             }
         }
         return defs;
+    }
+
+    /// <summary>Adds the gunner of our machine-gun nest, a remake-only entry (docs/formats/turrets.md "The machine-gun
+    /// nest"). It is the turret truck's row firing a zeppelin turret's .30 round at the <paramref name="refire"/> a plane's
+    /// .30 has. Its title and range are the light AA gun's, which it stands in for.</summary>
+    public void AddNest(WeaponDefs weapons, IReadOnlyDictionary<string, float> refire)
+    {
+        var truck = _all.Find(d => d.Title == "MSG_TUR_TRUCK");
+        var light = _all.Find(d => d.Title == "MSG_TUR_AAA");
+        if (truck == null || light == null || weapons.Get("wep_130") is not { } gun || !refire.TryGetValue("wep_30", out float seconds))
+        {
+            Log.Warn("weapons", $"turret: no turret truck, AA gun or .30 in the data, a machine-gun nest stands without a gunner");
+            return;
+        }
+
+        _all.Add(truck.WithGun(GeneratedModels.NestSite, light, gun, seconds));
     }
 
     /// <summary>Multiplies every entry's <c>DETECTION_RANGE</c> by <paramref name="sight"/>, a career night's shorter notice.

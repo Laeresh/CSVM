@@ -46,6 +46,12 @@ uniform vec3 zenith : source_color;
 uniform vec3 sun_colour : source_color;
 uniform vec3 sun_dir;
 uniform bool night;
+// Under a weather kind's deck (WeatherState.DeckClimb) the zenith is the deck's grey and the sun, moon and stars are veiled
+// by this share. An eye climbing out through the band gets the sky's own zenith and lights back.
+uniform bool decked = false;
+uniform vec3 zenith_clear : source_color;
+uniform vec2 deck_climb = vec2(1e8, 1e9);
+uniform float overcast = 0.0;
 varying vec3 v_dir;
 
 float sky_hash(vec2 p) {{
@@ -90,8 +96,17 @@ void vertex() {{
 void fragment() {{
     vec3 d = normalize(v_dir);
     float up = clamp(d.y, 0.0, 1.0);
-    vec3 haze = csky_fog_color_at(CAMERA_POSITION_WORLD);
-    vec3 col = mix(haze, zenith, 1.0 - pow(1.0 - up, 4.0));
+    vec3 haze = csky_sky_fog_color_at(CAMERA_POSITION_WORLD);
+    vec3 overhead = zenith;
+    float shown = 1.0;
+    float clear = 0.0;
+    if (decked) {{
+        clear = smoothstep(deck_climb.x, deck_climb.y, CAMERA_POSITION_WORLD.y);
+        overhead = mix(zenith, zenith_clear, clear);
+        shown = 1.0 - overcast * (1.0 - clear);
+    }}
+    vec3 col = mix(haze, overhead, 1.0 - pow(1.0 - up, 4.0));
+    vec3 air = col;
     float toward = max(dot(d, sun_dir), 0.0);
     // Taken before any branch: a pixel's width in radians, which the stars are drawn no narrower than.
     float px = length(fwidth(d));
@@ -104,13 +119,25 @@ void fragment() {{
         // The noise's cells stay near zero: the hash loses its low bits on large cells, which shows as steps on a disc this wide.
         vec2 m = vec2(dot(d, across), dot(d, cross(sun_dir, across))) * 55.0;
         float mare = 0.5 + 0.5 * smoothstep(0.2, 0.8, 0.7 * sky_noise(m * 0.4 + vec2(2.3, 1.7), 1000.0) + 0.3 * sky_noise(m * 0.9 + vec2(5.1, 3.4), 1000.0));
-        col += sun_colour * (0.05 * pow(toward, 30.0) + 0.12 * pow(toward, 120.0) + 1.4 * mare * smoothstep(0.99768, 0.99792, toward));
-        stars = sky_stars(d, px) * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.985, 0.9965, toward));
+        col += sun_colour * (0.05 * pow(toward, 30.0) + 0.12 * pow(toward, 120.0) + 1.4 * mare * smoothstep(0.99768, 0.99792, toward)) * shown;
+        stars = sky_stars(d, px) * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.985, 0.9965, toward)) * shown;
     }} else {{
         // The glow is widest low in the haze. The disc is about a degree across.
-        col += sun_colour * (0.16 * pow(toward, 8.0) * (1.0 - 0.7 * up) + 0.4 * pow(toward, 300.0) + 8.0 * disc);
+        col += sun_colour * (0.16 * pow(toward, 8.0) * (1.0 - 0.7 * up) + 0.4 * pow(toward, 300.0) + 8.0 * disc) * shown;
     }}
     col += stars;
+    // A lightning flash lights the sky toward where it stands, faintly all round, and little of the clear sky over its deck.
+    if (csky_flash.w > 0.0) {{
+        vec3 to = normalize(csky_flash.xyz - CAMERA_POSITION_WORLD);
+        col += CSKY_FLASH_RGB * (csky_flash.w * (1.0 - 0.8 * clear) * (0.04 + 0.3 * pow(max(dot(d, to), 0.0), 3.0)));
+    }}
+    // A sandstorm's dust veils the sky by the dust along the ray, as it veils the ground. The sky's lights dim through it
+    // and redden, green and blue going out before red. From inside the layer the sun is a dim orange disc.
+    // Seen from over the layer the dust floor's far edge feathers up into the sky (csky_dust_through).
+    if (csky_dust.z > 0.0) {{
+        float through = csky_dust_through(CAMERA_POSITION_WORLD + d * 20000.0, CAMERA_POSITION_WORLD);
+        col = mix(csky_fog_color_at(CAMERA_POSITION_WORLD), air, through) + (col - air) * pow(vec3(through), vec3(1.0, 1.7, 2.6));
+    }}
     // From inside the valley mist the sky whitens by the mist along the ray, as the ground does. The top stays level here:
     // its wander read 20 km out changes from one pixel to the next.
     if (csky_mist.z > 0.0) {{
@@ -218,10 +245,20 @@ void fragment() {{
         var z = weather.Zone(zone);
         var sun = SunDirection(z);
         material.SetShaderParameter("zenith", weather.Zenith ?? z.FogColor);
-        material.SetShaderParameter("sun_colour", z.SunColorDiffuse);
+        // The sky's own sun over a dust layer, whose tint is the light's inside it: the dome reddens its disc itself.
+        material.SetShaderParameter("sun_colour", weather.Climbed(zone, 1f).SunColorDiffuse);
         material.SetShaderParameter("sun_dir", sun);
         bool night = z.Night == true;
         material.SetShaderParameter("night", night);
+        // A weather kind's deck greys the zenith and veils the sky's lights from below (WeatherState.Overlay.Clouded).
+        if (weather.Overlaid.FogGrey > 0f)
+        {
+            material.SetShaderParameter("decked", true);
+            material.SetShaderParameter("zenith_clear", weather.Zenith is { } grey ? weather.ClearZenith ?? grey : z.ClearFog ?? z.FogColor);
+            material.SetShaderParameter("overcast", weather.Overlaid.FogGrey);
+            if (weather.DeckClimb is var (bottom, top))
+                material.SetShaderParameter("deck_climb", new Vector2(bottom, top));
+        }
         var dome = new MeshInstance3D
         {
             Name = $"dome_{zone}",

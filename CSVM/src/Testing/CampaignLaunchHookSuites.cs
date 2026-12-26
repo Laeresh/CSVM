@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
@@ -11,6 +12,7 @@ using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Spec;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -50,10 +52,18 @@ internal static class CampaignLaunchHookSuites
     private const string LaunchProp = "anim2_warhawk";
     private const string PlayerProp = "anim_warhawk";
 
+    // The Black Hats' own decal and the national insignia, by catalogue index (docs/org/paint.md).
+    private const int BlackHatDecal = 2;
+    private const int InsigniaDecal = 21;
+
     // The hook's own sequence runs a motion script before its callback, so the launch is not
     // instantaneous; this is the ceiling the step loop below gives it, not a measured latency.
     private const float LaunchLimitS = 10f;
     private const float StepDt = 1f / 60f;
+
+    // How far into the hook's 0.75 s fade-in the display aeroplane is looked at, and when it is long over.
+    private const float FadeLookS = 0.3f;
+    private const float FadeOverS = 1f;
 
     // Per gap: two hops of at most a few frames each (one completion per tick, round-robin).
     private const float CadenceToleranceS = 0.15f;
@@ -77,6 +87,16 @@ internal static class CampaignLaunchHookSuites
         (71, WarhawkFamily, 12.3f), (73, WarhawkFamily, 12.3f), (74, WarhawkFamily, 4.8f),
         (75, WarhawkFamily, 7.5f),
     };
+
+    // Every aeroplane staged on a hook: three on the launch hook and the Black Swan's one.
+    private static readonly string[] StagedAeroplanes = { LaunchProp, PlayerProp, "anim2_brigand", "anim2_autogyro" };
+
+    // What the original paints on the hook's two display aeroplanes (docs/org/paint.md). The count is
+    // how many of an aeroplane's textures change: the skins the pattern ships and three decals.
+    private static readonly Color[] BlackHatColors =
+        { Color.Color8(177, 130, 66), Color.Color8(119, 74, 43), Color.Color8(66, 39, 15) };
+    private static readonly (string Prop, string Anim, string Def, int Painted)[] PaintedProps =
+        { ("anim2_brigand", BrigandAnim, BrigandFamily, 12), ("anim2_autogyro", "launch_autogyro", "bhatgyro", 7) };
 
     // BL-730: the WAKE_ANIM fired and one definition started, and nothing tied that definition to
     // the dormant roster, so CM19's Black Hats never left the hook.
@@ -154,12 +174,32 @@ internal static class CampaignLaunchHookSuites
         + "anim_warhawk ship unplaced and switched off, the mission's NEW_GAME_START place "
         + "definitions park each on its OWN hook's bmhookpoint (three nodes carry that name), the "
         + "launch hook and its Black Hat ride hidden until launch_warhawk switches both on, and the "
-        + "Black Swan's own hook keeps its aeroplane visible from the first frame")]
+        + "Black Swan's own hook keeps its aeroplane visible from the first frame. All four staged "
+        + "aeroplanes take the light a flown one takes, which the hook itself does not, and the hook's "
+        + "fade-in reaches every skin")]
     internal static void CampaignLaunchHookProp(TestContext ctx)
     {
         ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
         ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
         ctx.WithWorld(Chapter, collision: false, Mission, world => DriveProps(ctx, world));
+    }
+
+    [Suite("campaign-launch-hook-paint",
+        "CM19's staged Brigand and autogyro over C4/M04's own BUILT world, once each launch definition "
+        + "shows its aeroplane: every skin the Black Hat pattern ships and all three decals are the ones a "
+        + "painter makes from the colours and decals the original's mission setup writes, the militia defs "
+        + "of the launched aircraft author the same scheme, and both Warhawks keep the chapter's textures")]
+    internal static void CampaignLaunchHookPaint(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ZrdrSet missionZrdr = ctx.MissionZrdr(Chapter, Mission);
+        ctx.RequireData(missionZrdr, $"{Chapter}/{Mission} zrdr");
+        var patterns = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
+        if (patterns.IsEmpty)
+        {
+            throw new SuiteSkippedException("no paint patterns under this data root");
+        }
+        ctx.WithWorld(Chapter, collision: false, Mission, world => DrivePaint(ctx, world, patterns));
     }
 
     private static void Cadenced(TestContext ctx, TestWorld world, CampaignDirector director,
@@ -392,9 +432,186 @@ internal static class CampaignLaunchHookSuites
 
         ctx.Check(propShown, $"'{WarhawkAnim}' puts '{LaunchProp}' on the hook, {shownAt:0.00} s in");
         ctx.Check(hookShown, $"…and switches the hook itself on for the ride");
+        CheckFade(ctx, runtime, launchProp);
+        CheckLighting(ctx, world, launchHook);
+        CheckModeSwitch(ctx, world, launchProp);
         var seat = launchProp.GlobalTransform.Origin;
         ctx.Note($"{Chapter}/{Mission}: the launch hook carries a staged aeroplane rather than flying empty, seated at ({seat.X:0}, {seat.Y:0}, {seat.Z:0})");
     }
+
+    // The fade writes through translucent copies of the skins, so it has to find a way into the aircraft's shader.
+    private static void CheckFade(TestContext ctx, AnimRuntime runtime, Node3D prop)
+    {
+        for (float t = 0f; t < FadeLookS; t += StepDt)
+        {
+            runtime.Advance(StepDt);
+        }
+        var skins = Skins(prop);
+        int faded = skins.Count(s => s.Instance.GetActiveMaterial(s.Surface) is ShaderMaterial { Shader: { } shader }
+            && ShaderTwins.ReadsOpacity(shader)
+            && s.Instance.GetInstanceShaderParameter(SceneBuilder.OpacityParam).AsSingle() is > 0f and < 1f);
+        ctx.Check(skins.Count > 0 && faded == skins.Count, $"{faded} of {skins.Count} skins of '{LaunchProp}' are translucent in the hook's fade-in");
+        for (float t = 0f; t < FadeOverS; t += StepDt)
+        {
+            runtime.Advance(StepDt);
+        }
+        int copies = skins.Count(s => s.Instance.GetSurfaceOverrideMaterial(s.Surface) != null);
+        ctx.Same(0, copies, $"skins still drawn through a translucent copy once the hook has faded in");
+    }
+
+    // The aircraft arm is part of a surface's shader key, and one key makes the shader of both graphics modes
+    // (SceneBuilder). So the per-vertex sun in the Original text stands for the Enhanced arm too.
+    private static void CheckLighting(TestContext ctx, TestWorld world, Node3D hook)
+    {
+        static bool AircraftLit((MeshInstance3D Instance, int Surface, ShaderMaterial Skin) s) =>
+            s.Skin.Shader.Code.Contains("v_sun_lit", StringComparison.Ordinal)
+            && Mathf.IsEqualApprox(s.Skin.GetShaderParameter("shadow_lookup_offset").AsSingle(), PlaneBuilder.AirframeShadowLookupOffset);
+
+        var flown = new PlaneBuilder(ctx.Planes, world.Textures).Build("player_brigand");
+        var flownSkins = Skins(flown);
+        ctx.Check(flownSkins.Count > 0 && flownSkins.All(AircraftLit), $"all {flownSkins.Count} skins of the flown Brigand take the aircraft's light");
+        flown.Free();
+
+        var scenery = Skins(hook);
+        foreach (string name in StagedAeroplanes)
+        {
+            var skins = Only(world.Runtime, name) is { } prop ? Skins(prop) : new();
+            int lit = skins.Count(AircraftLit);
+            ctx.Check(skins.Count > 0 && lit == skins.Count, $"{lit} of the {skins.Count} skins of '{name}' take it too");
+            // A node's own depth bias past one priority level would draw a torn panel over the insignia.
+            float bias = skins.Count == 0 ? 0f : skins.Max(s => s.Instance.GetInstanceShaderParameter("node_bias").AsSingle());
+            ctx.Check(bias < SceneBuilder.DepthBiasPerLevel, $"no node of '{name}' is drawn a whole authored priority level nearer: {bias:0.0000000}");
+            scenery.RemoveAll(skins.Contains);
+        }
+        ctx.Check(scenery.Count > 0 && !scenery.Any(AircraftLit),
+            $"ABLE-TO-FAIL CONTROL: none of the {scenery.Count} surfaces of the hook itself does, being scenery");
+    }
+
+    // A live switch gives a soft-edged skin, the propeller blur, its edge-filled copy under Enhanced.
+    private static void CheckModeSwitch(TestContext ctx, TestWorld world, Node3D prop)
+    {
+        bool was = GraphicsMode.Enhanced;
+        Dictionary<string, Texture2D> Follow(bool enhanced)
+        {
+            GraphicsMode.Set(enhanced);
+            world.Session.Builder.Scene.FollowGraphicsMode();
+            return Worn(prop);
+        }
+
+        try
+        {
+            var original = Follow(false);
+            var enhanced = Follow(true);
+            var moved = original.Keys.Where(k => !ReferenceEquals(original[k], enhanced[k])).ToList();
+            ctx.Check(moved.Count > 0, $"a live switch to Enhanced reaches the staged aeroplane's soft-edged skins: [{string.Join(", ", moved)}]");
+        }
+        finally
+        {
+            Follow(was);
+        }
+    }
+
+    // Every textured, depth-biased surface under this node. The scene builder names each material by its texture.
+    private static List<(MeshInstance3D Instance, int Surface, ShaderMaterial Skin)> Skins(Node3D root)
+    {
+        var skins = new List<(MeshInstance3D Instance, int Surface, ShaderMaterial Skin)>();
+        foreach (var child in root.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false))
+        {
+            var instance = (MeshInstance3D)child;
+            for (int i = 0; i < (instance.Mesh?.GetSurfaceCount() ?? 0); i++)
+            {
+                if (instance.Mesh!.SurfaceGetMaterial(i) is ShaderMaterial { ResourceName.Length: > 0 } skin)
+                {
+                    skins.Add((instance, i, skin));
+                }
+            }
+        }
+        return skins;
+    }
+
+    private static void DrivePaint(TestContext ctx, TestWorld world, PatternLibrary patterns)
+    {
+        var runtime = world.Runtime;
+        foreach (var (name, anim, def, painted) in PaintedProps)
+        {
+            var decoded = new PaintScheme
+            {
+                Pattern = "blackhat",
+                Color1 = BlackHatColors[0],
+                Color2 = BlackHatColors[1],
+                Color3 = BlackHatColors[2],
+                NoseDecal = InsigniaDecal,
+                TailDecal = BlackHatDecal,
+                WingDecal = BlackHatDecal,
+            };
+            string? authored = PaintScheme.ForDef(ctx.Zrdr, def)?.ToString();
+            ctx.Check(authored == decoded.ToString(),
+                $"'{def}', the aircraft '{anim}' launches, authors the scheme the setup paints, {decoded}: {authored}");
+
+            var prop = Only(runtime, name);
+            string? prefix = world.Gamez.FindByName(name) is { } node ? PlanePainter.PrefixFor(world.Gamez, node) : null;
+            ctx.Check(prop != null && prefix != null, $"'{name}' is built and its skins share the prefix '{prefix}'");
+            if (prop == null || prefix == null)
+            {
+                continue;
+            }
+
+            // The launch fades the hook in, which redraws the aeroplane through copies of its materials.
+            runtime.Play(anim);
+            for (float t = 0f; t < LaunchLimitS && !Shown(prop); t += StepDt)
+            {
+                runtime.Advance(StepDt);
+            }
+            ctx.Check(Shown(prop), $"'{anim}' shows '{name}'");
+
+            var painter = new PlanePainter(world.Textures, patterns, decoded, prefix);
+            var right = new List<string>();
+            var wrong = new List<string>();
+            foreach (var (texture, worn) in Worn(prop))
+            {
+                var original = world.Textures.Find(texture);
+                var expected = painter.Substitute(texture, original);
+                if (!ReferenceEquals(expected, original))
+                {
+                    bool paint = SamePixels(worn, expected) && !SamePixels(worn, original);
+                    (paint ? right : wrong).Add(texture);
+                }
+                else if (!ReferenceEquals(worn, original))
+                {
+                    wrong.Add(texture);
+                }
+            }
+            ctx.Check(wrong.Count == 0, $"no texture of '{name}' differs from the Black Hat paint: [{string.Join(", ", wrong)}]");
+            ctx.Same(painted, right.Count, $"textures '{name}' wears in Black Hat paint: {string.Join(", ", right)}");
+        }
+
+        foreach (string name in new[] { LaunchProp, PlayerProp })
+        {
+            var worn = Only(runtime, name) is { } prop ? Worn(prop) : new Dictionary<string, Texture2D>();
+            var changed = worn.Where(w => !ReferenceEquals(w.Value, world.Textures.Find(w.Key))).Select(w => w.Key).ToList();
+            ctx.Check(worn.Count > 0 && changed.Count == 0,
+                $"'{name}' keeps the chapter's own texture on all {worn.Count} of its skins: [{string.Join(", ", changed)}]");
+        }
+    }
+
+    // The texture every textured surface under this node draws with, by the name of the skin it is.
+    private static Dictionary<string, Texture2D> Worn(Node3D prop)
+    {
+        var worn = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (instance, surface, skin) in Skins(prop))
+        {
+            if (instance.GetActiveMaterial(surface) is ShaderMaterial drawn
+                && drawn.GetShaderParameter("albedo_tex").As<Texture2D>() is { } texture)
+            {
+                worn[skin.ResourceName] = texture;
+            }
+        }
+        return worn;
+    }
+
+    private static bool SamePixels(Texture2D? a, Texture2D? b) =>
+        a?.GetImage() is { } left && b?.GetImage() is { } right && left.GetSize() == right.GetSize()
+        && left.GetData().AsSpan().SequenceEqual(right.GetData());
 
     // Visible in the world, not merely switched on: a prop under a hidden hook draws nothing, and
     // the parent's state is half of what the reparent decides.

@@ -261,6 +261,10 @@ covers it.
 - **DET-17**, **A lossy-loopback suite waits on every condition its checks read, since one seeded
   loss draw serves every send on the mesh and one more message anywhere reshuffles which words
   land together.**
+- **DET-18**, **Nothing a fixed-step session reads may wait for a physics tick, which the wall clock
+  paces: a body that moves is static, and a changed shape is flushed.** While the space stepped, two
+  runs of one AI fight on one seed parted on an aircraft body's late pose, and then on which of two
+  coplanar ground colliders a ray met first.
 
 ## PERF, performance
 
@@ -398,8 +402,8 @@ covers it.
   attack, so with no disc up, the same pose read 2.1 ms. Read `gpu_ms` there, and a CPU cost only
   from a window whose `[perf] spyglass` line is absent (PERF-35, PERF-43).
 - **PERF-51**, **Under `--xr-sim` the `gpu_ms` term is the headset's stereo render alone: a playing
-  cutscene's two picture viewports and the spyglass disc are viewports of their own and are not in
-  it (PERF-39).** At `eye=2112x2304,fov=96` the stand-in read 11.06 ms on the C1 cockpit with the
+  cutscene's two picture viewports, the spyglass disc and the volumetric clouds' march
+  (`[perf] cloud_march`) are viewports of their own and are not in it (PERF-39).** At `eye=2112x2304,fov=96` the stand-in read 11.06 ms on the C1 cockpit with the
   author's options against 10.8 ms mean at the headset at the same eye size, and 19.9 ms at
   3072x3264 against 20.4 to 23.8 ms there: close enough to rank settings, never a substitute for the
   headset's own `xr frames` line, which also carries the runtime's compositing. The cutscene pair
@@ -603,8 +607,8 @@ covers it.
 - **INSTR-13**, **An in-engine suite runs inside ONE frame, so the physics space never sees a body
   moved, shown or enabled after it was built (a re-enabled shape only queues its rebuild): call
   `TestContext.SyncPhysics()` (`ForceUpdateTransform()` for one node) between the change and the
-  cast.** An `AnimatableBody3D` is worse: the server reads a transform write as a kinematic target
-  and no repair commits it.
+  cast.** A kinematic `AnimatableBody3D` is worse: the server reads a transform write as a move
+  target and no repair commits it, so an aircraft's body is static on a fixed-step clock.
 - **INSTR-14**, **Every automated session check runs on a PARENT-DRIVEN clock, so verify the shared
   step owner rather than either clock adapter alone.** A wave sequencer lived only in that path and
   waves 2 to 4 never arrived at the controls while every scripted check stayed green.
@@ -815,6 +819,9 @@ covers it.
 - **INSTR-107**, **Read a MultiMesh's instance transforms back only in a windowed process: headless
   answers the identity, so every instance reads at its node's origin.** A headless check of C1's
   ground cover put 3,573 of 102,922 cards inside a hangar, all on one cell's centre, and none windowed.
+- **INSTR-108**, **Drive a drawn pose or a drawn puff at a fraction of your own: a headless frame's
+  interpolation fraction is 0.** No puff of the latest step is drawn at 0, so a check that none stands
+  ahead of its host passed on an empty frame.
 
 ## SRC, sources and documents
 
@@ -873,7 +880,9 @@ flows, and fidelity claims requiring the original. Automated checks must state t
 
 Scripted probes are pinned by `--det`; `--no-det` restores live input, clocks, spawn, and
 randomness. Expect variation in flight framing, weather, water, particles, random animation,
-damage effects, and liveries. Measure a fresh same-build floor for the exact scenario.
+damage effects, and liveries. Measure a fresh same-build floor for the exact scenario. An AI
+fight is not on that list: a pinned one repeats step for step on one seed, so one run a seed
+measures it, and a sample takes several seeds.
 A stereo run is pinned only through `--xr-sim`, whose head pose comes from the flag; a headset's
 head pose is live input, so a capture from a real session is a sample, never a baseline.
 

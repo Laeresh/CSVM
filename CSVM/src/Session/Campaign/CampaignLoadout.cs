@@ -78,9 +78,9 @@ public static class CampaignLoadout
     }
 
     /// <summary>A launch's fit as the stored values a co-op launch sends, the inverse of
-    /// <see cref="For(Net.CoopFit, StockLoadouts?)"/>. Only the picks a stored record can hold
-    /// travel: gun ammunition by slot and ordnance by wing cell. A physical pylon pick has no stored
-    /// value and stays on this machine.</summary>
+    /// <see cref="For(Net.CoopFit, StockLoadouts?)"/>. Gun ammunition travels by slot and ordnance by
+    /// wing cell, cell n being pylon n+1. A <see cref="LoadoutChoice.SetPylon"/> pick outranks a
+    /// <see cref="LoadoutChoice.SetWingCell"/> one, as it does on the aircraft.</summary>
     public static Net.CoopFit FitOf(LoadoutChoice? fit, StockLoadouts? stock)
     {
         if (fit == null)
@@ -99,7 +99,7 @@ public static class CampaignLoadout
         var table = stock?.Options.PylonOrdnance;
         for (int cell = 0; table != null && cell < ordnance.Length; cell++)
         {
-            string? pick = fit.WingCellFor(cell);
+            string? pick = fit.OrdnanceOn(cell + 1);
             for (int row = 0; pick != null && row < table.Count; row++)
             {
                 if (table[row].Id == pick)
@@ -136,9 +136,6 @@ public static class CampaignLoadout
             return fit;
         }
 
-        // A cell is a wing and an ordinal ("the left wing's second pylon"), and which pylon that is
-        // depends on what the aircraft hangs, so the cell travels as a cell for the fit to resolve
-        // (LoadoutChoice.SetWingCell).
         for (int cell = 0; cell < LoadoutChoice.OrdnanceCells && cell < ordnancePicks.Count; cell++)
         {
             int row = ordnancePicks[cell] - 1;

@@ -50,6 +50,20 @@ public class SetPieceKitTests
         }
     }
 
+    /// <summary>A trestle is level over its water in whole bays. Ramps lead down from each end, each bay starting where the last
+    /// one ended, until the deck is in the ground. That takes four over a bed 5.6 m down and two up on a bank.</summary>
+    [Fact]
+    public void ATrestleRampsDownToTheGroundAtEachEnd()
+    {
+        var pieces = SetPieceKit.Trestle(100f, 230f, s => s < 100f ? 2f : 5.6f).OrderBy(p => p.Along).ToArray();
+        Assert.Equal(new[] { "trestle_ramp", "trestle_bay", "trestle_ramp" }, pieces.Select(p => p.Model).Where((m, k) => k == 0 || m != pieces[k - 1].Model));
+        Assert.Equal((2, 8, 4), (pieces.Count(p => p.Heading == 180f), pieces.Count(p => p.Model == "trestle_bay"), pieces.Count(p => p.Model == "trestle_ramp" && p.Heading == 0f)));
+        for (int k = 1; k < pieces.Length; k++)
+            Assert.Equal(pieces[k - 1].Along + SetPieceKit.TrestleBay, pieces[k].Along, 3);
+        Assert.All(pieces.Where(p => p.Model == "trestle_bay"), p => Assert.Equal(-SetPieceKit.TrestleDeck, p.Y));
+        Assert.Equal(new[] { 0f, 1.5f, 3f, 4.5f }, pieces.TakeLast(4).Select(p => -SetPieceKit.TrestleDeck - p.Y).Select(y => MathF.Round(y, 3)));
+    }
+
     /// <summary>Where the ground rises at the ends, a bay whose arch feet would stand buried past the limit is left to
     /// the bank. The abutments move in with it.</summary>
     [Fact]

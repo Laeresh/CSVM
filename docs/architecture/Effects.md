@@ -12,8 +12,8 @@ The engine's billboard-particle emitter, read from `PUFFER_STATE` blocks by `Puf
 bit) into an `IEmitterRenderer` (`EmitterRenderer.cs`); this class owns only the CPU integration.
 The authored state picks burst, distance-trail or sustained mode; callers drive it through
 `Emit`/`Stop`, `Burst` and the hard-kill `Clear`, and `CreateWith` reaches all three with no atlas,
-archive or GPU. `_Process` writes the frame's draws farthest-first against pane 0. `Create`'s `stream` names the scatter's `Rng` stream, drawn in `Init`. `BirthAlpha` is
-an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
+archive or GPU. The bake also says which frames are grey sprites, for a biome's night. `_Process` writes the frame's draws farthest-first against pane 0. `Create`'s `stream` names the scatter's `Rng` stream, drawn in `Init`. `BirthAlpha` is
+an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. A puff laid past where a realtime frame draws its host waits for the host (`Utils/RenderPoses.cs`). `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
 
 ## src/Effects/WorldWind.cs
 Two types delivering the mission's authored wind to every puffer. `WorldWind` is the gust model, a
@@ -37,9 +37,9 @@ hand the factory in through `WorldSession.Options`. A texture-less state is a st
 re-sizes it, `Write` per particle, `Show` publishes the frame), reaching the three emitter modes
 without a GPU via `RecordingEmitterRenderer`. `MultiMeshEmitterRenderer` draws them as MultiMeshes of camera-billboarded quads, over one
 process-wide unit quad and one compiled shader per blend and soft pair, with a twin per graphics mode that a live switch moves the layers onto (`SceneBuilder.RegenerableShader`) while the per-column gain and grade are read per particle, and owns that shader: quad-rim fade, flipbook column from
-per-instance custom data, the soft-particle depth fade, `csky_srgb_to_linear` on the `COLORS` ramp, the two per-column marks Enhanced Graphics grades by (`IsFireSprite`, an ALBEDO gain over the glow threshold that the mixed alpha's clamp carries through; `IsSmokeSprite`, a `csky_sun_dir` gradient across the quad in the mix variant alone, clamped under that threshold: the faithful text carries neither term), the
+per-instance custom data, the soft-particle depth fade, `csky_srgb_to_linear` on the `COLORS` ramp, the two per-column marks Enhanced Graphics grades by (`IsFireSprite`, an ALBEDO gain over the glow threshold that the mixed alpha's clamp carries through; `IsSmokeSprite`, a `csky_sun_dir` gradient across the quad in the mix variant alone, clamped under that threshold: the faithful text carries neither term), the world light a biome's night lays on smoke under Original (`NightLit`, `NightShare`, a mix text of its own), the
 mission's distance fog off the sky's globals, and a mixed alpha that lands on DX7's byte-space mix. Blend arrives per atlas column from `Puffer.Create`,
-keeping this seam free of `TextureArchive`; a column set spanning both draws one MultiMesh per
+keeping this seam free of `TextureArchive`; `DrawUnseen` draws one mixed particle of no size from the load on, so its shaders compile behind the load screen; a column set spanning both draws one MultiMesh per
 blend, each in write order and depth-sorted on its cloud's AABB centre. Under the stereo path the quad and the smoke grade take `Mech3/StereoFacing.cs`'s basis instead. While the volumetric slab stands, `DrawPriority` puts every layer after it, with the weapon sprites (`Flight/Weapons/Projectile.cs`), and the Enhanced text dims each particle's alpha by the slab's transmittance from the eye to it (`csky_pc_veil_at`, exactly 1 with no slab), through `VeilDecl` and `VeilSet`, which the weapon twins share. A mix layer then wears a text of its own (`SlabMixComposite`), which composites against the cloud rebuilt from the march's trace (`csky_pc_trace*`, published by `Session/World/VolumetricClouds.cs`), since the screen copy holds no cloud. Read `Puffer.cs` next.
 
 ## src/Effects/FogVolumeClutter.cs
@@ -145,7 +145,7 @@ hold the banded bytes to a plain single pass.
 The Enhanced terrain's baked sun shadow, a node under the world root. At the world build or on the switch to Enhanced, while
 Shadow Quality casts, it collects the shadowless ground meshes `SceneBuilder` recorded (before the world merge swaps them), less every water surface and the painted shallows: the flat sheet cast its line one texel's drop under sea level, so a deep wave trough read as shaded,
 runs `TerrainShadowRaster` once per distinct zone sun (`WeatherRig.SunOrientations`: the light aimed at the zone's dome sun or
-moon card, else the authored `SUNLIGHT_ORIENTATION`), and uploads each as an RGH texture. `Publish` hands the live zone's texture, rect and penumbra pair to the `csky_terrain_shadow_*` globals; the zone apply
+moon card, else the authored `SUNLIGHT_ORIENTATION`), and uploads each as an RGH texture. `Publish` hands the live zone's texture, rect and penumbra pair to the `csky_terrain_shadow_*` globals, a texture only when it changes (Godot rebuilds every material reading a texture global on each write); the zone apply
 (`WeatherRig.ApplyZone`) calls it again, a Shadow Quality apply reaches it through `ShadowQualitySetting.Revision`, and leaving
 the tree puts the defaults back. `SceneBuilder.TerrainShadowLight` writes the `light()` the world-lit, water, ocean and ground
 cover arms carry, Godot's own Lambert and Schlick-GGX with the sun scaled by `csky_terrain_sun` (the bake times `CloudShadow.cs`'s term); the Rich cards, models and clumps scale their sun
@@ -158,7 +158,7 @@ ambient share, the cloud lab's tint and the mission's cloud band. `csky_cloud_su
 lit arms' AO, so the ground, water and buildings darken; the unshaded vegetation takes `csky_cloud_unlit` on its albedo, through `csky_terrain_unlit`. An aircraft's sun takes `csky_cloud_sun_aloft`: the flat pattern and the deck fade to clear through the mission's cloud band
 (`csky_cloud_shadow_band`, zero with none), the volumetric heads keep their own march from the plane's height, and its ambient stays whole. It draws under Enhanced with `Utils/CloudShadowSetting.cs` on, in a mission with a
 cloud field, placed clouds or a deck, outside a night zone (`WeatherRig.ApplyZone` calls `FollowZone`); otherwise darkness
-0, which reads exactly 1. Read every frame, so no shader is rebuilt. Its tune and drift are the chapter's in the layer the Volumetric Clouds word names (`FollowLayer`, each frame and from `GameSession.FollowVolumetricClouds`), so a word change drops a live edit. `CeilingDriftOf` reads a scrolling dome's arrays.
+0, which reads exactly 1. A cloudless weather kind is no cloudy mission, and one that thickens the sky is one on any map. Read every frame, so no shader is rebuilt. `Cover` is the flown weather kind's cloud cover (`WeatherState.Overlay.Cover`), laid over the tune's coverage as it is published (`Tune.Covered`), so the clouds, their ground shadow and the flat pattern thicken together and the cloud lab still edits the sky's own. `SunShare` is the sun's share through a sandstorm's dust over the first eye (`WeatherRig.SunThroughDust`, set by the session each frame), which the darkness and the ambient share are published times, so the shadows fade inside the murk; it is 1 under every other sky. Its tune and drift are the chapter's in the layer the Volumetric Clouds word names (`FollowLayer`, each frame and from `GameSession.FollowVolumetricClouds`), so a word change drops a live edit. `CeilingDriftOf` reads a scrolling dome's arrays.
 Only shaders carrying the terrain shadow's `light()` read it, so `--terrain-shadows=off` drops it. Read `CloudShadowPattern.cs` next.
 
 ## src/Effects/CloudShadowPattern.cs
@@ -168,7 +168,7 @@ cells of the tuned size). `ChooseDrift` takes the below-deck ceiling's scroll (`
 map, its top put at the band centre), else the authored wind's sideways part, else `FixedDrift`. Every tune is TUNE. A
 session draws one `Tune`: the constants, or the chapter's entry from `CloudShadowChapters.cs`, whose speed and heading
 (degrees from +X toward +Z, as the sea's wind) replace the mission drift's own where set. `Fields` is the one table of
-each tune's key, label, range and format, which the file, `Tune.Clamped`, `Tune.Describe` and the cloud lab all read.
+each tune's key, label, range and format, which the file, `Tune.Clamped`, `Tune.Describe` and the cloud lab all read. `Tune.Covered` adds `CoverStep` of coverage per unit of a weather kind's cover past 1, the same step on every sky.
 `CloudShadowPatternTests`.
 
 ## src/Effects/GlobalIllumination.cs
@@ -216,14 +216,28 @@ nodes `MovingEvents` moves, resolved by the dispatch's own rule. `OceanMask`'s w
 sea level over the world's own sea-level water and meshes within 2 m of it; one hidden at the bake is judged by
 `Ocean` once it shows. `Nearest` picks the zones when more hulls float than there are slots. `OceanMoversTests`.
 
+## src/Effects/Lightning.cs
+A storm's lightning, engine-free: strikes on a seeded timer at the weather record's `lightning` rate (strikes a minute), at uneven gaps round the mean. A strike holds one to `MaxFlashes` flashes, each within `FollowSeconds` of the one before and beside it, so they overlap. `Step` advances its clock and returns the `Flash` that began in the step (its start on that clock, strength, bearing and distance from the eye, length, and whether it follows another), `Last` holds it, `LightOf` is a lit flash's light now and `Intensity` the brightest one's: each stroke a smooth rise over `RiseSeconds` and an exponential decay, the first followed by one or two weaker flickers. It damages nothing.
+`Bolt` is a flash's shape, a function of the flash alone, so it draws nothing from the flash's stream: a jagged main channel from the origin down the drop handed in, then two to four forks and their twigs that end in the air, every point within `BoltSpread` of the drop from the vertical.
+The limits that keep it soft are its constants: `PeakCap`, `RiseSeconds` and `MaxStrokes`. A calm `Step` (Reduce Flashing) strikes single flashes at half the rate, at least `MinGapSeconds` apart. `Session/World/WeatherRig.cs` builds one per session off `Utils/Rng.cs`'s `Lightning` stream while the flown kind names a rate, and lights the air, the ground, the clouds and the dome by it. Read `LightningBolt.cs` next. `LightningTests`.
+
+## src/Effects/WeatherSound.cs
+What a weather kind sounds like, engine-free: `RainLevel` and `WindLevel` map the record's `rain` and `wind` to the loops' levels (no wind loop at or under `WindQuiet`, rain's 2), `RainAt` fades the rain out through the band the rain field fades through, and `WindAt` lowers a sandstorm's wind to `DustFloor` over its dust layer's top; the world's wind is the same at every height, so a storm's is too. `ClapAt` is a flash's time plus its distance over `SpeedOfSound`, `ClapLevel` its strength over the root of its distance, and `ClapPick` picks a clap from the flash's own bits, so nothing is drawn from a stream. Every level is a TUNE constant. `Session/World/WeatherAudio.cs` plays it; the suite is `weather-sound`.
+
+## src/Effects/LightningBolt.cs
+The drawn bolt of one lightning flash, a plain `MeshInstance3D` with no script: `Build` turns `Lightning.Bolt`'s channels into ribbons the shader turns toward each view, a hot core in a soft glow along every channel and a wide faint halo along every fourth point of it, and `Light` sets the flash's light and the forks' share of it.
+The shader is unlit and additive in both graphics modes and needs no bloom. The core keeps a pixel's width at any distance. The bolt fades with the view's fog range out to `SightScale` times its far end, over its top 120 m into the cloud, and for an eye climbing through the deck's band; the Enhanced text also dims each vertex by the volumetric clouds (`csky_pc_veil_at`).
+It draws among the puffers (`EmitterRenderer.cs`'s `DrawPriority`), is depth-tested and writes no depth, and collides with nothing. `Session/World/WeatherRig.cs` builds one per flash in sight and frees it as the flash ends, and hangs a dark one from the first frame on, so the shader compiles behind the load screen.
+
 ## src/Effects/Precipitation.cs
 Rain and snow from `weather.json`'s precipitation block (`WeatherState.PrecipData`): ONE MultiMesh
 whose shader derives each quad's position from a per-instance seed, `csky_time` and
 `CAMERA_POSITION_WORLD`, wrapped into a camera-centred box, so the field costs no per-frame CPU.
-SNOW flutters as flakes; RAIN streaks along the data's world fall velocity. The sprites are
+SNOW flutters as flakes; RAIN, a mission's own or a weather kind's, streaks along the data's world fall velocity. A sandstorm's grit
+streaks along its motion past the eye instead (`Follow`, fed the first rig's sky anchor by `WeatherRig.Tick`), up to `MaxStretch` times as long, so from a moving cockpit it streams from ahead and swings with a turn. The sprites are
 procedural (`MakeFlakeTexture`/`MakeStreakTexture`), the original having drawn untextured
 primitives no archive carries. Under the stereo path a flake faces the eye with world up
-(`Mech3/StereoFacing.cs`). The field draws at `DrawPriority`: 0, among the world's transparents, or `Display/HeadLockedQuads.cs`'s `RainOverSlabPriority` while `Session/World/VolumetricClouds.cs`'s slab stands, after the slab and the puffers over it, since the slab reads opaque depth alone and would otherwise paint the cloud over the rain in front of it. A field takes a change on its next frame. Schema and the data-to-look TUNE mapping: [../formats/weather.md](../formats/weather.md).
+(`Mech3/StereoFacing.cs`). The field draws at `DrawPriority`: 0, among the world's transparents, or `Display/HeadLockedQuads.cs`'s `RainOverSlabPriority` while `Session/World/VolumetricClouds.cs`'s slab stands, after the slab and the puffers over it, since the slab reads opaque depth alone and would otherwise paint the cloud over the rain in front of it. A field takes a change on its next frame. `Create`'s `fogLight` colours a field by the view's fog colour times that factor in place of the block's unlit `COLOR` (`CodeFor`'s `fogLit` text), so the streaks dim with the zone and lift with a lightning flash; `WeatherRig` passes it for a weather kind's laid rain alone, and a mission's own block draws the unlit text. A `Grit` block (`WeatherState.Grit`, a sandstorm's) rides the streak path at a near-level fall velocity in a tighter box, shorter and thinner than rain (`GritBoxHalf`, `GritWidth`, `GritSeconds`), and `CodeFor`'s `grit` text gives each grain its own shade of the fog colour, so dark grains and lit ones both show against the murk. Schema and the data-to-look TUNE mapping: [../formats/weather.md](../formats/weather.md).
 
 ## src/Effects/Weather.cs
 `WeatherState`, the flown mission's own weather.json as per-zone `ZoneWeather` records: fog colour,
@@ -233,7 +247,7 @@ uncollapsed colours, the cloud-cover whiteout band, wind, and precipitation, wit
 zone against them. `ResolveZone` picks the flown zone by name, falling back to the one zone whose
 horizon subtree carries meshes where the requested one is empty and this mission also fogs it;
 `CameraWeatherState` and `ZoneForState` are the per-frame camera zone `WeatherRig.Tick` publishes;
-`SetMoonlit` flags or clears every zone of a moonlit mission (`Session/World/LightingTable.cs`), and `SetNight` marks every zone night or day by the time of a generated biome's own sky, which `WeatherRig.IsNightZone` then reads in place of the fog colour and the moonlit flag. Schema: [../formats/weather.md](../formats/weather.md); runtime: [../org/weather.md](../org/weather.md).
+`SetMoonlit` flags or clears every zone of a moonlit mission (`Session/World/LightingTable.cs`), and `SetNight` marks every zone night or day by the time of a generated biome's own sky, which `WeatherRig.IsNightZone` then reads in place of the fog colour and the moonlit flag. `ApplyOverlay` lays a weather kind's `Overlay` record (`CSVM/data/weather_kinds.json`, factors on whatever sky it covers) over every zone and the wind once per load, and keeps `Kind` and `Overlaid` for the cloud, rain and dust draws. A record with rain on a file authoring no precipitation lays the original's rain block with its `PARTICLES` scaled by the amount (`RainLaid`); `PrecipBand` is then the lowest `RainIntoCloudM` (150 m, the cloud deck's depth) of the biome's `CLOUD_LAYER`, so the rain is drawn and heard up into the deck and not between the heads over it; the layer's top is published as `RainCeiling`. `WeatherCeiling` is the top of the kind laid, below which AI sight is cut: under rain or a storm the top of the laid layer or of a chapter's own `CLOUD_COVER` band over its own rain or snow, and infinite where no band stops the fall; the highest zone's `FogHigh` under a sandstorm; null otherwise. A record's `dust_sight` lays a sandstorm's dust: every zone's fog takes the biome's dust colour (`Dusted`: a night zone takes the dust's hue at no more than its own fog's luminance, so it stays night), `DustLayer` is that zone's overlaid fog band with the sight distance, its top the same `WeatherCeiling`, and a `grit` amount lays `Grit`, a near-level streak block whose count is 100 times the amount and whose drift is the record's `wind`. The record's dimmed and tinted sun is the light inside the layer alone: `Climbed` gives a zone lit between the dusty light and the sky's own for an eye part way out, and `SunThroughDust` is the share of the sun reaching an eye at a height, summed as the shaders sum the dust. The laid block's `WIND_VEL` is the original's times the record's `wind`, and the record's `rain_light` is its streaks' fog-light factor (`Effects/Precipitation.cs`). A file's own block, and its band, are left as authored, so a mission that rains or snows keeps one field under every kind, and no kind adds or moves a `CLOUD_COVER` whiteout band. `Overlay.Over` lays a record's fog range and altitude factors and `Clouded` on a mission's `FOG_STATE`, which `WeatherRig.ApplyFogState` applies before writing the event. A record's `fog_grey` and `fog_dim` grey and dim every zone's fog colour and the `SKY_ZENITH` under its cloud (`Overlay.Clouded`): a day colour is dimmed no lower than `DayFloor` and no colour gets brighter, so no zone changes between day and night. The sky's own colours stay on `ZoneWeather.ClearFog` and `ClearZenith` for an eye over the deck, which `DeckClimb` places. A record's `cover` and `deck` are the cloud cover: `Cloudless` (a cover of 0) draws no cloud and no cloud shadow, and `CloudLookOver` picks the volumetric clouds' preset (`CloudLook`), by the kind laid over the sky, else by the mission's own deck and precipitation. Schema: [../formats/weather.md](../formats/weather.md); runtime: [../org/weather.md](../org/weather.md).
 
 ## src/Effects/ViewerSet.cs
 The "what do the cameras see" registry, session-owned and bound once after the rigs are built, so
@@ -263,6 +277,20 @@ by the fireball's own liveness, and writes it back with no gain, so it lifts no 
 bar. That copy is taken before the transparent pass and holds no fire or smoke, which is why the
 quad stands clear above the flame. `Spawn` recycles the oldest slot at the cap, `Step` retires a
 quad the frame its liveness goes false, and every size, lift, decay and amplitude constant is TUNE. Under the stereo path the quad stands in `Mech3/StereoFacing.cs`'s basis rather than the view's.
+
+## src/Effects/HullMarks.cs
+Remake-only marks on a zeppelin's hull, in both graphics modes: a tear in canvas, a hole in a solid part, larger for a shell. Each struck part carries
+one `MultiMesh` under its own node, at most `MarksPerPart` marks on at most `MaxParts` parts, the oldest reused. So a mark flies, burns, falls and hides with its
+part. A hull nobody has struck carries no list; a struck part costs one draw. A mark is a box whose shader reads the depth buffer and lays the shape on the surface it finds inside: the drawn canvas
+stands up to 5 m outside a class hull's collision shape. It multiplies the lit picture, since a `Decal` reaches lit materials alone and Original's hulls are
+unlit. The shapes are procedural, filtered to the pixel for the far view. The list sorts at `MultiMeshEmitterRenderer.DrawPriority` half a metre nearer than its part, after a logo on the
+same canvas and before nearer smoke. A hit inside a standing mark widens it. `Session/World/HullHits.cs` decides what is marked. Every size and brightness is TUNE.
+
+## src/Effects/HullHitSounds.cs
+The sound of a hit on a zeppelin, over the original's own `snd_grnd_bullet` thud: a rip on canvas, a clank on a solid part, a dull knock where the hit cost
+nothing, at most one of each per `Spacing` of sim time, on `Voices` players that take turns through `Mech3/WorldSounds.cs`'s `PlayOn`, a hit out of earshot taking none. The clank is
+`snd_metalbang` from its loud half, pitched up. The rip and the knock are synthesised once: the original ships no cloth sound, and its thud lies under
+a hull's engines ([../formats/sounds.md](../formats/sounds.md#hits-on-a-zeppelin)).
 
 ## src/Effects/ScorchField.cs
 Remake-only scorch marks, a layer OVER the crater carve (`Mech3/CraterField.cs`) and never instead

@@ -352,7 +352,7 @@ public sealed class CareerDebriefPage
 
         foreach (var zeppelin in _ending.Result.Prizes.Where(p => p.Kind == PrizeKind.Zeppelin))
         {
-            yield return Lines.Format("career.captured_zeppelin", zeppelin.Node);
+            yield return Lines.Format("career.captured_zeppelin", zeppelin.Name ?? zeppelin.Node);
             yield return Lines.Text("career_sortie.sell_or_ransom_it");
         }
 

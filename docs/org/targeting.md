@@ -226,17 +226,22 @@ chapter and mission folder it launches with (`C1/IA1`, `C4/MP3`), so the same mo
 The campaign reads it under a director whose script can add and remove either half. Instant Action
 and the multiplayer modes read it with no director at all: their `objectives.zrd` carries the
 mission preamble (`MISSION_TIMER`, `PLAYER_INIT`, `RESTORE_ANIMS`) and not one target directive, so
-the file's own flags are the whole curated list for the whole session.
+the file's own flags are the whole curated list for the whole session, with one exception. No `IA1`
+table flags the zeppelin of a zeppelin run: the mission builder sets its `+0x4d` in code
+([../formats/instant-action.md](../formats/instant-action.md), "Which zeppelin, and which spawn
+list"), and `MissionTargets.FlagObjective` does the same here.
 
-**The script keys ship, and none of them sits on an objective that authors a point.** The census
+**A site stands at its own node's box, never at the point its objective tests.** The census
 over the install's 53 `objectives.zrd` files finds 43 other-target clauses (16 `ADD_OTHER_TARGET`,
 27 `REMOVE_OTHER_TARGET`) in twelve missions: C1/M02, C1/M04, C1B/M03, C1C/M01, C2/M02, C2/M03,
 C2/M05, C2B/M04, C3/M02, C4/M03, C4/M04 and C5/M04. Klondike (`piratezep/rock_zeppelin`) is the
 repeated one, added or removed in eight of the twelve. Not one of those 43 objectives carries a
-`TRAVELERS` clause at all, so no shipped other-target site has an objective point to stand on and
-the two flags' keys reach the same point rule only as a guard. Nine objectives in the install author
-a `TRAVELERS` point, and two of them name a target: C3/M01's `OBJECTIVE5` (the village trucks) and
-its `OBJECTIVE9` (`grasshut2`), both on the `objective` half.
+`TRAVELERS` clause at all. Nine objectives in the install author a `TRAVELERS` point, and two of
+them name a target: C3/M01's `OBJECTIVE5` (`t_truck01` to `t_truck03` and `bridge_truck01`) and its
+`OBJECTIVE9` (`grasshut2`), both on the `objective` half. The point is where the mission tests the
+player and not where a site stands ("Where a mission structure is", below). The four trucks stand
+50, 14, 4 and 28 m from the one point that `OBJECTIVE5` tests, and the hut 0.5 m from its own. A
+structure's node origin is no measure of its place: the hut's stands near the world origin, almost 8 km away.
 
 #### The campaign's Non-Aircraft list, mission by mission
 
@@ -472,7 +477,8 @@ requires the turret's `+0x6c` (`0x004a5bd3`) and `+0x6d` (`0x004a5bda`) before t
 So a gun carried by an aeroplane is in `DAT_0071d914` and never a candidate, of a turret or of an
 AI pilot, while an airship's guns, which are `NODES` emplacements on the hull's nodes, are. Two
 hulls' guns inside each other's `DETECTION_RANGE` duel. The pass adds no line-of-sight test; the
-range gate is the cost function's, on the true distance.
+range gate is the cost function's, on the true distance. A `CANNON` gun then holds its fire while
+anything but the two guns stands on the line ([turrets.md](../formats/turrets.md) "Acquiring").
 
 ⚠ **CSVM's reading of a hidden gun is a remake-only rule.** `TurretController.Alive` reads the
 healthy node's visibility in the tree, so a gun under a hidden hull root is never a candidate, on
@@ -816,12 +822,43 @@ and the lifeboat at the group's own origin, so a marker on the node reads as a m
 The authored bbox is the answer in both: `lifesaver11`'s `child_bbox` spans y −1.411 to 24.745 in
 group coordinates, putting its centre 11.667 m up.
 
+A round fired with the structure selected fuses on this point too
+([`ordnanceTypes.md`](ordnanceTypes.md) "What a round holds as its target").
+
 The aim assist reads the same point: the `MStructList` scorer `FUN_004bb3b0` takes the candidate's
 position from vtable slot 0 and hands it to the lead solver `FUN_00460e30`, so the marker and the
 gun convergence are one point. CSVM keeps them one point with `DestructibleRegistry.Instance.Centre`,
 the box centre of the pool's damage node, which the gun assist, the selection marker and the AI all
 read. C2/M05's towing cranes show why the anchor is the wrong point: `zcraneN` stands at the joint
 on the zeppelin, and its flagged `healthy` child, the yellow striped arm, hangs 23 m below it.
+
+### Where a vehicle and a turret are
+
+The other two target classes publish a point off their node's origin as well, through the same slots
+0 and 1. The turret's gunner reads them too (`FUN_004aabb0`, into turret `+0x1f4` and `+0x1f8`), and
+ends its sight line there ([turrets.md](../formats/turrets.md) "Acquiring").
+
+**A vehicle** (`VehicleList` entry, vtable `0x00608b88`): slot 0 is `0x004b4420`, which returns
+`+0x240`, and slot 1 is `0x004b4430`, which returns the velocity at `+0x924`. `+0x240` is the position
+`+0x204` plus a fixed offset `+0x234`. The builder sets that offset once (`0x0047680f` to `0x0047691c`):
+
+- the translation of a child node named `target`, when the model has one;
+- else the middle of the box of its `healthy` child (`+0x3a0`), its height only, with x and z zeroed;
+- else zero.
+
+`patrolboat` and `t_truck` carry no `target` node. The boat's `healthy` box spans y −1.411 to 4.070,
+which puts its point **1.33 m** above its origin, and the truck's spans −0.174 to 4.452, which puts it
+at **2.14 m**. CSVM publishes the same point as `SurfaceVehicle.Centre`. The airframes in `planes.zbd`
+do carry `target` nodes, which CSVM does not read: it aims at an aeroplane's origin.
+
+**A turret**: slot 0 is `0x004acbb0`, which returns `+0x220`, and slot 1 is `0x004acbc0`, which returns
+`+0x22c`. The tick `FUN_004aabb0` writes `+0x220` every frame with `FUN_004cf2c0` of the turret's own
+node, the middle of its box. CSVM publishes it as `TurretController.Centre`.
+
+⚠ **Neither point is the node's origin, and the origin is unusable for a sight line.** A boat's origin
+lies in the water and an `aagun`'s on the terrain. Of 300 m lines from twelve bearings at four
+elevations, about two thirds of those to a boat's or a truck's origin end in the water or the ground, and
+none of those to its published point do.
 
 ## The cycle order
 

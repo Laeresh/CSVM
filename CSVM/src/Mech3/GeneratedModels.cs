@@ -37,6 +37,9 @@ public sealed partial class GeneratedModels : Node
     /// each its own file sharing the first's wreck.</summary>
     public const int HouseNames = 3;
 
+    /// <summary>The machine-gun nest's gun site, a Remake-only name that no original entry or animation matches.</summary>
+    internal const string NestSite = "mg_nest_gun";
+
     /// <summary>TUNE. Metres from the camera within which a standing smoke is kept up, where its puffs have faded out.</summary>
     internal const float StandingRange = 3200f;
 
@@ -77,6 +80,9 @@ public sealed partial class GeneratedModels : Node
     // TUNE. A lamp's glow colour over its light's, and its glass prism's sides.
     private const float LampGlowGain = 0.6f;
     private const int LampSides = 6;
+
+    // The window set that lights every window (Spec.Manned).
+    private const int EveryWindow = -1;
 
     // The window sets a lit house draws one of, each lighting its own share of the windows.
     private const int WindowSets = 4;
@@ -148,6 +154,10 @@ public sealed partial class GeneratedModels : Node
         GeneratedEffects.HouseBlast, GeneratedEffects.SmallFire, GeneratedEffects.HouseSmoke) with
     { Sounds = new[] { (0f, AirBoom), (0.5f, AirBoom), (1f, AirBoom) } };
 
+    // A zeppelin's gas bag, each burst at one place along its section (PartDefinition).
+    private static readonly ModelEffects Gas = Ours(Building, GeneratedEffects.DebrisDust,
+        GeneratedEffects.GasBlast, GeneratedEffects.HullFire, GeneratedEffects.HullSmoke);
+
     // Fuel and the still: an oil fire under black smoke, and drums going off after the first blast. It sounds as
     // C1's refuel tanks.
     private static readonly ModelEffects Fuel = Ours(Building, GeneratedEffects.DebrisDust,
@@ -165,8 +175,8 @@ public sealed partial class GeneratedModels : Node
     private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
     private static readonly Rig QuadCarRig = new(new Vector3(1.2f, 3.15f, 0f), new Vector3(1.2f, 3.9f, 0f), new Vector3(1.2f, 3.9f, -2.5f), "tcargun");
 
-    // The machine-gun nest's rig (sortie.py's NEST_RIG). Its site binds the light AA gunner (ai.zrd MSG_TUR_AAA on maagun**, wep_30).
-    private static readonly Rig NestRig = new(new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.2f, 0f), new Vector3(0f, 1.2f, -1.45f), "maagun");
+    // The machine-gun nest's rig (sortie.py's NEST_RIG). No ai.zrd entry names its site: TurretDefs.AddNest gives it a plane's .30.
+    private static readonly Rig NestRig = new(new Vector3(0f, 0.95f, 0f), new Vector3(0f, 1.2f, 0f), new Vector3(0f, 1.2f, -1.45f), NestSite);
 
     // Stacked timber and fences catch without a fireball and smoulder long.
     private static readonly ModelEffects Timber = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.TimberFire, GeneratedEffects.TimberSmoke);
@@ -176,6 +186,9 @@ public sealed partial class GeneratedModels : Node
 
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
+
+    // TUNE. An obstruction light's red. A purer one goes orange past the tonemap's shoulder.
+    private static readonly Color ObstructionRed = new(1f, 0.06f, 0.03f);
 
     // Hit points, blast, effects and footprint per model, the one place each is stated. Hit points follow the comparable
     // chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models"). A hideout keeps a rounded-up reach
@@ -221,6 +234,9 @@ public sealed partial class GeneratedModels : Node
         ["tool_house"] = new(20f, 0f, 0f, Small),
         ["vent_house"] = new(60f, 0f, 0f, House, new Vector3(-3.2f, 16f, -5.4f), Foot: new(-5.35f, 7.6f, -6.7f, 3.85f)),
         ["tie_stack"] = new(15f, 0f, 0f, Timber),
+        // The town road's trestle, bay by bay, with a car's hit points.
+        ["trestle_bay"] = new(40f, 0f, 0f, Timber),
+        ["trestle_ramp"] = new(40f, 0f, 0f, Timber),
         // The farms, lumber camps and hideouts (farms.py), all TUNE.
         ["farmhouse"] = new(60f, 0f, 0f, House, Foot: Round(9f)),
         ["bank_barn"] = new(80f, 0f, 0f, House, Foot: Round(16f)),
@@ -289,6 +305,9 @@ public sealed partial class GeneratedModels : Node
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),
         ["pole_lamp"] = new(5f, 0f, 0f, Mast, Foot: new(-0.35f, 0.35f, -0.35f, 1.65f), Lamp: new(new Vector3(0f, 6.05f, 1.3f), 0.17f, 0.12f)),
+        // The generated airfield's control tower (airfield.py) has the hit points C1 gives its airport buildings (s_build,
+        // m_build). It is manned every night. Its lamp is the obstruction light, at the generator's LIGHT_Y.
+        ["control_tower"] = new(60f, 0f, 0f, House, Lamp: new(new Vector3(0f, 20.2f, -0.9f), 0.17f, 0.16f, ObstructionRed), Manned: true),
     };
 
     private readonly AnimRuntime _runtime;
@@ -622,18 +641,18 @@ public sealed partial class GeneratedModels : Node
         return Box(file.Where(kv => kv.Key == "near0" || IsMoving(kv.Key)).SelectMany(kv => kv.Value));
     }
 
-    /// <summary>A destructible part's definition, built in code, which plays the original's stage smoke and fire as it
-    /// weakens, or none without <paramref name="smokes"/>. Its death hides the nodes <paramref name="off"/>, shows
-    /// <paramref name="on"/> and bursts with our own effects at each of <paramref name="at"/>, all children of the pool's
-    /// node. With <paramref name="fade"/> the hidden nodes burn away over that many seconds under a works' blasts. Each of
-    /// <paramref name="sounds"/> plays one of its original sound ids that many seconds into the death, and
-    /// <paramref name="loop"/> sounds from the death until the definition ends.</summary>
+    /// <summary>A destructible part's definition, with the original's stage smoke and fire unless <paramref name="smokes"/> is
+    /// off. Its death hides <paramref name="off"/>, shows <paramref name="on"/> and bursts at each of <paramref name="at"/>, all
+    /// children of the pool's node. Over <paramref name="fade"/> seconds the hidden nodes burn away as a gas bag. Each of
+    /// <paramref name="sounds"/> plays one of its ids at its time, and <paramref name="loop"/> sounds to the definition's end. The
+    /// first burst repeats after <paramref name="again"/> seconds, and <paramref name="sag"/> moves the first node shown last.</summary>
     internal static AnimDefinition PartDefinition(string name, float health, IReadOnlyList<Vector3> at, IReadOnlyList<string> off, IReadOnlyList<string> on, float fade = 0f, string? origin = null,
-        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null, bool smokes = true)
+        IReadOnlyList<(float At, string[] OneOf)>? sounds = null, string? loop = null, bool smokes = true,
+        float again = 0f, (Transform3D From, Transform3D To, float Seconds)? sag = null)
     {
         Dictionary<string, object?> At(Vector3 p) => new() { ["x"] = p.X, ["y"] = p.Y, ["z"] = p.Z };
         var mid = At(at[0]);
-        var bursts = fade > 0f ? Works.Death : Small.Death;
+        var bursts = at.SelectMany((p, n) => (fade > 0f ? Gas.Death.Take(Gas.Death.Count - n) : Small.Death).Select(b => (Effect: b, At: p))).ToList();
         // An effect lands at its node's drawn middle plus the offset, and a looping one burns at the node itself.
         // A meshless origin node standing on the first point makes both exact.
         string anchor = origin ?? off[0];
@@ -657,18 +676,38 @@ public sealed partial class GeneratedModels : Node
 
         // A fade holds the events after it for its whole run. A burning part's bursts are therefore timed from
         // the sequence's start, and play across the fade.
-        for (int i = 0; i < at.Count * bursts.Count; i++)
+        for (int i = 0; i < bursts.Count; i++)
         {
-            var burst = Call(bursts[i % bursts.Count], site, At(at[i / bursts.Count]), i == 0 ? 0f : 0.1f);
+            var burst = Call(bursts[i].Effect, site, At(bursts[i].At), i == 0 ? 0f : 0.1f);
             if (fade > 0f)
-                burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / (at.Count * bursts.Count) };
+                burst["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = fade * i / bursts.Count };
             death.Add(burst);
         }
 
-        death.Add(Call(Prop.Smoke, site, mid, 0.2f));
-        if (fade > 0f)
+        if (fade == 0f)
+            death.Add(Call(Prop.Smoke, site, mid, 0.2f));
+        else
             death.AddRange(off.Select(n => (object?)Active(n, false)));
+        if (again > 0f)
+        {
+            var second = Call(bursts[0].Effect, site, mid);
+            second["start"] = new Dictionary<string, object?> { ["offset"] = "Sequence", ["time"] = again };
+            death.Add(second);
+        }
+
         death.AddRange(Sounds(sounds, site, mid, late: true));
+        if (sag is { } s)
+        {
+            Dictionary<string, object?> Run(Vector3 from, Vector3 to) => new() { ["from"] = At(from), ["to"] = At(to) };
+            death.Add(Event("ObjectMotionFromTo", new()
+            {
+                ["name"] = on[0],
+                ["run_time"] = s.Seconds,
+                ["translate"] = Run(s.From.Origin, s.To.Origin),
+                ["rotate"] = Run(s.From.Basis.GetEuler(EulerOrder.Yxz), s.To.Basis.GetEuler(EulerOrder.Yxz)),
+            }));
+        }
+
         var def = new Dictionary<string, object?>
         {
             ["name"] = "pm_" + name,
@@ -695,6 +734,9 @@ public sealed partial class GeneratedModels : Node
 
     // A baked picture of the models' folder that no material names, such as a livery mask.
     internal static Image? Picture(string stem) => ReadJpg($"{Folder}/{stem}.jpg.bin");
+
+    /// <summary>The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.</summary>
+    internal static string TextureOf(string stem) => "pm_" + stem;
 
     // A picture of the caller's own as a model texture stem's, for a material the folder holds no file for.
     internal static void AddPicture(TextureArchive archive, string stem, Image image) => archive.AddGenerated(TextureOf(stem), TextureOf(stem), image);
@@ -766,9 +808,10 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>Whether window <paramref name="window"/> of <paramref name="count"/> is lit in window set
-    /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one.</summary>
+    /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one. A manned model's
+    /// lights all.</summary>
     internal static bool WindowLit(int set, int window, int count) =>
-        window == set % count || Unit(set, window, 0) < LitWindowShare;
+        set == EveryWindow || window == set % count || Unit(set, window, 0) < LitWindowShare;
 
     private static bool IsMoving(string node) => node.TrimEnd("0123456789".ToCharArray()) is "truck" or "axle" or "rods" or "main" or "head"
         && char.IsDigit(node[^1]);
@@ -816,7 +859,7 @@ public sealed partial class GeneratedModels : Node
                 models._standing.Add(new Standing(GeneratedEffects.StackSmoke, anchor, mouth, live));
 
             // A street lamp built lit lights the ground while it stands.
-            if (spec.Lamp is { } glass && anchor.FindChild(HealthyName, recursive: false, owned: false)?.FindChild(LampName, recursive: false, owned: false) != null)
+            if (spec.Lamp is { Signal: null } glass && anchor.FindChild(HealthyName, recursive: false, owned: false)?.FindChild(LampName, recursive: false, owned: false) != null)
                 models._lamps.Add((live, glass.At));
         }
 
@@ -834,9 +877,6 @@ public sealed partial class GeneratedModels : Node
         var image = new Image();
         return image.LoadJpgFromBuffer(FileAccess.GetFileAsBytes(path)) == Error.Ok ? image : null;
     }
-
-    // The gamez texture name of a model texture stem, prefixed so no chapter texture answers it.
-    private static string TextureOf(string stem) => "pm_" + stem;
 
     // The model whose file a placed name is read from: the name without its borrowed-effects suffix.
     private static string FileOf(string model) =>
@@ -1424,16 +1464,19 @@ public sealed partial class GeneratedModels : Node
             if (!Specs.ContainsKey(intact) || Read(o.Name) is not { } stand || Read(intact) is not { } wreck
                 || Footprint(o.Name) is not { } box)
                 return null;
+            // A sited gun's hull hangs under its gun's node, as a chapter gun's does: the gunner's rounds and sight pass through it.
+            int? near = Node("pm_near", o.Name, stand, "near0", false, false), hull = Node("pm_collision", o.Name, stand, "collision", false, true);
+            var rig = Specs[intact].Gun;
             var standing = new List<int?>
             {
-                Node("pm_near", o.Name, stand, "near0", false, false),
-                Node("pm_collision", o.Name, stand, "collision", false, true),
+                near,
+                rig?.Site != null ? null : hull,
                 Node(FarName, o.Name, stand, "far", false, false),
                 Node(UnlitName, o.Name, stand, "unlit", false, false),
-                Specs[intact].Gun is not { } rig ? null : rig.Site != null ? GunSite(o.Name, stand, rig) : Gun(o.Name, stand, rig),
+                rig == null ? null : rig.Site != null ? GunSite(o.Name, stand, rig, hull) : Gun(o.Name, stand, rig),
             };
             standing.AddRange(stand.Keys.Where(IsMoving).Select(k => (int?)MovingPart(o.Name, stand, k)));
-            if (Lit && WindowsOf(o.Name) is { } windows && WindowLight(o.Position) is { } lit)
+            if (Lit && WindowsOf(o.Name) is { } windows && (Specs[intact].Manned ? (EveryWindow, 0) : WindowLight(o.Position)) is { } lit)
                 standing.AddRange(new int?[] { Panes(o.Name, windows, lit.Set, lit.Light, false), Panes(o.Name, windows, lit.Set, lit.Light, true) });
             if (Lit && Specs[intact].Lamp is { } glass)
                 standing.Add(Lamp(intact, glass));
@@ -1541,7 +1584,7 @@ public sealed partial class GeneratedModels : Node
             if (!_meshes.TryGetValue(key, out var built))
             {
                 var mesh = new GameZMesh { Lighting = false };
-                mesh.Lights.Add(LampGlow(Vector3.Zero));
+                mesh.Lights.Add(LampGlow(Vector3.Zero, WorldLights.LampColor));
                 _gamez.Meshes.Add(mesh);
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
             }
@@ -1551,8 +1594,8 @@ public sealed partial class GeneratedModels : Node
         }
 
         // A lamp's glow point, which a lit street lamp and a runway edge light share.
-        private static GameZLight LampGlow(Vector3 at) =>
-            new() { Position = at, Color = WorldLights.LampColor * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade };
+        private static GameZLight LampGlow(Vector3 at, Color light) =>
+            new() { Position = at, Color = light * LampGlowGain, FadeFar = FarGlowGone, FadeSlope = 1f / FarGlowFade };
 
         // ⚠ Every node here is Appended. A kit's own gamez counts from 0, world1's compiled index, so an unmarked part
         // takes the chapter's pointers once its copy is indexed.
@@ -1566,7 +1609,7 @@ public sealed partial class GeneratedModels : Node
 
         // A gun's site its gunner binds by the rig's site name (ai.zrd MSG_TUR_AAA's aagun**, MSG_TUR_TRAIN's tcargun**; PARTS turret, gun, firepoint).
         // The traverse draws turret0 at its pivot, the gun draws gun0 at the trunnions. It hangs under the healthy group, so the death swap takes the gunner down with it.
-        private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig)
+        private int GunSite(string file, Dictionary<string, List<Part>> parts, Rig rig, int? hull)
         {
             int At(int node, Vector3 at)
             {
@@ -1579,7 +1622,7 @@ public sealed partial class GeneratedModels : Node
             int muzzle = At(Group("firepoint", true), rig.Muzzle - rig.Pitch);
             int gun = At(Group("gun", true, Drawn("gun", rig.Pitch), muzzle), rig.Pitch - rig.Yaw);
             int turret = At(Group("turret", true, Drawn("turret", rig.Yaw), gun), rig.Yaw);
-            return Group(rig.Site!, true, turret);
+            return Group(rig.Site!, true, hull, turret);
         }
 
         // A moving part's node standing at its parts' middle, the mesh drawn about it, which Train poses.
@@ -1652,10 +1695,11 @@ public sealed partial class GeneratedModels : Node
             var key = (file, LampName, false);
             if (!_meshes.TryGetValue(key, out var built))
             {
-                _gamez.Materials.Add(new GameZMaterial { Color = WorldLights.LampColor });
+                var (at, r, h, signal) = glass;
+                var light = signal ?? WorldLights.LampColor;
+                _gamez.Materials.Add(new GameZMaterial { Color = light });
                 int material = _gamez.Materials.Count - 1;
                 var mesh = new GameZMesh { Lighting = false };
-                var (at, r, h) = glass;
                 var ring = Enumerable.Range(0, LampSides).Select(k => at + new Vector3(r * MathF.Cos(k * MathF.Tau / LampSides), 0f, r * MathF.Sin(k * MathF.Tau / LampSides))).ToList();
                 var up = new Vector3(0f, h, 0f);
                 var faces = Enumerable.Range(0, LampSides).Select(k => new[] { ring[(k + 1) % LampSides] - up, ring[k] - up, ring[k] + up, ring[(k + 1) % LampSides] + up })
@@ -1674,7 +1718,7 @@ public sealed partial class GeneratedModels : Node
                         mesh.Polygons.Add(poly);
                     }
                 }
-                mesh.Lights.Add(LampGlow(at));
+                mesh.Lights.Add(LampGlow(at, light));
                 _gamez.Meshes.Add(mesh);
                 _meshes[key] = built = (_gamez.Meshes.Count - 1, Vector3.Zero);
             }
@@ -1794,17 +1838,19 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>A model's hit points, its death's blast radius and damage, its effects, its smoke point
-    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint. A street lamp has its glass, lit at dusk and night.</summary>
+    /// (<see cref="SmokeOf"/>), its gun's rig and its footprint. A street lamp has its glass, lit at dusk and night. A manned
+    /// model lights every window then, wherever it stands.</summary>
     internal sealed record Spec(float Health, float BlastRadius, float BlastDamage, ModelEffects Effects, Vector3? Smoke = null,
-        Rig? Gun = null, Footing? Foot = null, LampGlass? Lamp = null);
+        Rig? Gun = null, Footing? Foot = null, LampGlass? Lamp = null, bool Manned = false);
 
     /// <summary>A street lamp's glass in the model's frame: its middle, and the radius and half height of the self-lit
-    /// prism drawn over it.</summary>
-    internal sealed record LampGlass(Vector3 At, float Radius, float Half);
+    /// prism drawn over it. One with a <paramref name="Signal"/> colour is an obstruction light, which lights no ground.</summary>
+    internal sealed record LampGlass(Vector3 At, float Radius, float Half, Color? Signal = null);
 
     /// <summary>A gun's pivots in the model's frame: the traverse ring's, the trunnion's and the muzzle's. The file's
-    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its ai.zrd gunner's NODES bind
-    /// the name <paramref name="Site"/>. A gun its placer binds by the model's root (<c>FlakBattery</c>) has none.</summary>
+    /// <c>turret</c> and <c>gun</c> meshes hang on the first two, barrel along -Z. Its gunner's
+    /// entry, an ai.zrd row or <c>TurretDefs.AddNest</c>'s, binds the name <paramref name="Site"/>. A gun its placer
+    /// binds by the model's root (<c>FlakBattery</c>) has none.</summary>
     internal sealed record Rig(Vector3 Yaw, Vector3 Pitch, Vector3 Muzzle, string? Site = null);
 
     // One surface of a file node: its material stem, whether it is cut out, and its triangles.

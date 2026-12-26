@@ -67,8 +67,8 @@ public class TakenGroundTests
     {
         var g = MixedBiomes.Solve("plains", BiomeProfile.Named("plains")!, 1);
         List<Vector2> Trees() => GeneratedTrees.Place(g).Select(t => new Vector2(t.At.X, t.At.Z)).ToList();
-        // The belts come first in the list; the farmsteads' own trees follow.
-        var before = Trees();
+        // A farmstead's own trees stand by its yard, and keep to it.
+        var before = Trees().Where(p => g.Farmsteads.All(f => !f.Area.Grow(160f).HasPoint(p * f.Frame))).ToList();
         var boxes = new[] { 0, 400, 800 }.Select(k => new Rect2(before[k], Vector2.Zero).Grow(60f)).ToArray();
         g.Taken.Kept.Add(MixedBiomes.Plot(boxes[0], GeneratedFarms.Crop.Corn));
         g.Taken.Crossed.Add(MixedBiomes.Plot(boxes[1], GeneratedFarms.Crop.Lane));

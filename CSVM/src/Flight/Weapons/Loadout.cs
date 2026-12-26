@@ -293,16 +293,16 @@ public sealed class Loadout
     /// single mount. The fire routine then halves it again for a gun with both barrels.</summary>
     public const float WingmanGunRefireS = 0.5f;
 
-    /// <summary>The original's hardpoint fill order, decoded from its stock loadout table: a fit
-    /// of fewer than 8 pylons leaves physical gaps rather than filling pylon1..N contiguously.
-    /// <c>hp.Count</c> takes a PREFIX of this sequence. ⚠ Do not read the two interleaved halves
-    /// as the wings; the model puts odd pylons to port and even to starboard, so the original
-    /// itself hangs a 2-pylon fit port-heavy (docs/formats/loadouts.md).</summary>
+    /// <summary>The original's hardpoint fill order, decoded from its stock loadout table. A fit of
+    /// fewer than 8 pylons leaves physical gaps rather than filling pylon1..N contiguously.
+    /// <c>hp.Count</c> takes a PREFIX of this sequence. The two interleaved halves are the record's
+    /// wings, 1-4 and 5-8. ⚠ They are not the model's, which puts odd pylons to port, so the
+    /// original itself hangs a 2-pylon fit port-heavy (docs/formats/loadouts.md).</summary>
     public static readonly int[] PylonFillOrder = { 1, 5, 2, 6, 3, 7, 4, 8 };
 
-    /// <summary>Each wing's physical pylon numbers, outboard to inboard: every player model pairs
-    /// its pylons across the centreline, odd to port and even to starboard, with |x| falling as
-    /// the number rises (docs/formats/markers.md).</summary>
+    /// <summary>The model's port pylons, outboard to inboard. Every player model pairs its pylons
+    /// across the centreline, odd to port and even to starboard. |x| falls as the number
+    /// rises (docs/formats/markers.md). The record's wings are <see cref="WingCounts"/>'s.</summary>
     public static readonly int[] LeftWingPylons = { 1, 3, 5, 7 };
 
     /// <summary>The starboard half of <see cref="LeftWingPylons"/>'s split.</summary>
@@ -342,48 +342,17 @@ public sealed class Loadout
         }
     }
 
-    /// <summary>The pylons one wing hangs on <paramref name="fit"/>, outboard to inboard: that
-    /// wing's physical numbers filtered by what the fit actually carries. Every per-wing bound in
-    /// the build reads this one walk, so a wing's cell count and its Nth cell cannot disagree.
-    /// ⚠ Never count a fit by its fill-order halves: 1-4 against 5-8 crosses the centreline, and
-    /// puts a starboard cell on an airframe hanging both its pylons to port.</summary>
-    public static int[] WingPylons(HardpointSpec? fit, bool port)
-    {
-        var hung = new List<int>(LeftWingPylons.Length);
-        foreach (int pylon in port ? LeftWingPylons : RightWingPylons)
-        {
-            if (Hangs(fit, pylon))
-            {
-                hung.Add(pylon);
-            }
-        }
-
-        return hung.ToArray();
-    }
-
-    /// <summary>How many pylons each wing hangs on <paramref name="fit"/>, the bound the flight
-    /// check, the ammo screen and a fresh hangar build all draw their per-wing cells inside.</summary>
+    /// <summary>How many hardpoints each of the record's wings hangs on <paramref name="fit"/>, pylons
+    /// 1-4 for the left and 5-8 for the right. Every screen draws its per-wing cells inside them.
+    /// ⚠ The record's wings are not the model's (<see cref="LeftWingPylons"/>): the original's
+    /// Hoplite reads 1/1 with both its pylons to port.</summary>
     public static (int Left, int Right) WingCounts(HardpointSpec? fit) =>
-        (WingPylons(fit, port: true).Length, WingPylons(fit, port: false).Length);
+        (Enumerable.Range(1, 4).Count(p => Hangs(fit, p)), Enumerable.Range(5, 4).Count(p => Hangs(fit, p)));
 
-    /// <summary>The physical pylon a saved record's ordnance cell names on <paramref name="fit"/>:
-    /// cells 0-3 are the left wing and 4-7 the right, each naming that wing's own pylons outboard
-    /// to inboard and bounded by what the wing carries (docs/formats/saved-games.md). 0, which no
-    /// pylon carries, for a cell past them.
-    /// ⚠ Resolve against the FIT, never <see cref="LeftWingPylons"/> alone: a four-pylon stock fit
-    /// hangs 1 and 5 to port where a two-a-wing build hangs 1 and 3.</summary>
-    public static int PylonForCell(int cell, HardpointSpec? fit)
-    {
-        int half = LeftWingPylons.Length;
-        if (cell < 0 || cell >= half + RightWingPylons.Length)
-        {
-            return 0;
-        }
-
-        var hung = WingPylons(fit, port: cell < half);
-        int want = cell < half ? cell : cell - half;
-        return want < hung.Length ? hung[want] : 0;
-    }
+    /// <summary>The pylon a saved record's ordnance cell hangs on: cell n is pylon n+1, as the
+    /// original indexes them (docs/formats/saved-games.md). It is 0, which no pylon carries, when
+    /// <paramref name="fit"/> does not hang that pylon.</summary>
+    public static int PylonForCell(int cell, HardpointSpec? fit) => Hangs(fit, cell + 1) ? cell + 1 : 0;
 
     /// <summary>Whether <paramref name="fit"/> hangs <paramref name="pylon"/> at all: its
     /// fill-order entry is inside the count and is not the empty sentinel, which holds an index
@@ -450,9 +419,9 @@ public sealed class Loadout
         var hardpoints = new List<Hardpoint>();
         if (def.Hardpoints is { } hp && hp.Count > 0)
         {
-            // Pylons bind via PylonFillOrder, not sequentially 1..N: count N takes the
-            // sequence's first N entries, so a partial stock fit lands on both wings alternately
-            // instead of piling onto one side.
+            // Pylons bind via PylonFillOrder, not sequentially 1..N. Count N takes its first N
+            // entries, so a partial stock fit fills the record's two wings in turn. On the
+            // model a two-pylon fit is all to port.
             for (int i = 0; i < hp.Count; i++)
             {
                 string stockId = hp.Stock[i];

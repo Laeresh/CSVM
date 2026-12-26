@@ -5,16 +5,14 @@ namespace CSVM.Session.Roster;
 
 /// <summary>One airframe a mission can put the player into mid-flight: the authored
 /// <c>CALLBACK</c> value, the vehicle def and the planes.zbd node. Every other player-airframe
-/// path reads that pair
-/// (<c>PlaneStats.DefName</c>, <see cref="Flight.Hangar.StockAirframes.Node"/>), so a swap needs no
-/// table of its own. <c>AwardAirframe</c> names the special-plane template the code's own case
-/// writes by hand, and is null for a code that hands over the stock fit. Code 965's template is the
-/// Blue Streak: twin 40 and twin 30, two pylons, 20 armour a zone, and the injector.
-/// <c>ShippedSkins</c> draws the airframe's shipped skins with no scheme over them, as the original
-/// does for a def with an empty <c>paint_pattern</c> (965's <c>pbloodhawk</c>). False draws the
-/// pilot's own paint.</summary>
+/// path reads that pair (<c>PlaneStats.DefName</c>, <see cref="Flight.Hangar.StockAirframes.Node"/>),
+/// so a swap needs no table of its own. <c>AwardAirframe</c> names the special-plane template a code
+/// hands over (965's Blue Streak), null for the stock fit. <c>Hardpoints</c> replaces the template's
+/// left and right counts where the code's case fills other cells. <c>ShippedSkins</c> draws the
+/// airframe's shipped skins with no scheme over them, as the original does for a def with an empty
+/// <c>paint_pattern</c> (965's <c>pbloodhawk</c>). False draws the pilot's own paint.</summary>
 public readonly record struct AirframeSwapCode(int Code, string Def, string PlaneNode,
-    int? AwardAirframe = null, bool ShippedSkins = false);
+    int? AwardAirframe = null, bool ShippedSkins = false, (int Left, int Right)? Hardpoints = null);
 
 /// <summary>One swap as the mission-script host raises it: the airframe the code names, the node
 /// the raising definition is rooted on, which is the aircraft the capture animation belongs to, and
@@ -64,9 +62,9 @@ public static class AirframeSwapCodes
 
     private static readonly AirframeSwapCode[] All =
     {
-        // ⚠ ShippedSkins, not a scheme: the Blue Streak's blue-grey body and yellow wingtips ARE
-        // the unpainted blo_* skins, the state the original leaves them in.
-        new(965, "pbloodhawk", "player_bhawk", BlueStreakAirframe, ShippedSkins: true),
+        // ⚠ ShippedSkins, not a scheme: the blue-grey body and yellow wingtips ARE the unpainted
+        // blo_* skins. The case writes its rockets into cells 0 and 1, where the award has 0 and 4.
+        new(965, "pbloodhawk", "player_bhawk", BlueStreakAirframe, ShippedSkins: true, Hardpoints: (2, 0)),
         new(966, "pwarhawk", "player_warhawk"),
         new(967, "pbalmoral", "player_balmoral"),
     };

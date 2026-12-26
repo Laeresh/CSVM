@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
@@ -458,7 +459,8 @@ internal static class CampaignSuites
         + "can be reached by, since it runs over whatever frame was last on screen: a win raised by "
         + "a docking film's own completion code and a loss landing under a film both keep the "
         + "film's shot for the whole leaving hold, while a win in free flight fades the pilot's own "
-        + "view")]
+        + "view; and a win that awards an aircraft whose name is a plane the player built leaves that "
+        + "plane alone, the profile on disk naming the award as it was saved")]
     internal static void CampaignMissionEnd(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -525,6 +527,7 @@ internal static class CampaignSuites
             world => CampaignMissionLossKeepsObjectiveBits(ctx, world, script, mission, report));
 
         EndingFadeRunsOverTheLastFrame(ctx, script, mission, report);
+        AwardLeavesThePlayersPlane(ctx, script, mission, report);
         ctx.WriteArtifact($"test-campaign-mission-end-{ctx.Chapter}.txt", report.ToString());
         ctx.Note($"flew {mission.ChapterFolder}/{mission.MissionFolder} to a graph-derived end");
     }
@@ -1622,6 +1625,41 @@ internal static class CampaignSuites
             $"the loss counted as attempt {attempts} and offered no skip on it");
         report.AppendLine($"loss leg: ended {result.Outcome}, mask 0x{result.Attempt.CompletedMask:x}, "
             + $"advanced={result.Recorded.Advanced}, attempt {attempts}");
+    }
+
+    // The same graph won at the position whose win awards the Red Hot Spender. The plane folder holds a
+    // plane of the player's by that name. The profile is read back from its file.
+    private static void AwardLeavesThePlayersPlane(
+        TestContext ctx, ObjectiveScript script, CampaignMission mission, StringBuilder report)
+    {
+        const string Award = "Red Hot Spender";
+        string dir = Path.Combine(ctx.ScratchDir, "campaign-mission-end");
+        var store = new CampaignProfileStore(dir);
+        var planes = CustomPlaneStore.UserPlanes();
+        var built = new CustomPlaneDef { Name = Award, Airframe = 5, Engine = 2 };
+        planes.Save(built);
+        try
+        {
+            var director = CampaignDirector.Create(
+                script, mission with { Seq = 12 }, CampaignProfileDef.NewProfile("Award"), store);
+            director.Attach(new CampaignDirector.WorldInputs());
+            director.Graph!.Wake(EndObjective(script));
+            Advance(director.Graph!, 2f);
+            string? owned = store.Load("Award")?.Planes.Find(p => p.Special)?.Name;
+            ctx.Check(owned == Award + " (2)" && planes.Load(owned) is { Airframe: 7, AwaitingExport: true },
+                $"the award takes the next free name, in the plane folder and in the profile's file alike ({owned})");
+            ctx.Check(planes.Holds(Award, built), $"and the player's own {Award} stands as it was built");
+            report.AppendLine($"award over the player's plane: '{owned}'");
+        }
+        finally
+        {
+            planes.Delete(Award);
+            planes.Delete(Award + " (2)");
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
     }
 
     // The mission-end fade runs over the frame that was last on screen, because the original fades

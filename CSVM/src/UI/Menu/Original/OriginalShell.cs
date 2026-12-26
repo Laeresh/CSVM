@@ -752,12 +752,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private CSVM.Mech3.UiStrings MenuStrings =>
         Campaign.Strings ?? Hangar?.Strings ?? CSVM.Mech3.UiStrings.Empty;
 
-    // The open drop-down list on the screen showing, campaign or per-seat, or null. The axis walks
-    // its entries, and the pointer takes its rows as one of the screen's lists.
-    private CampaignCombo? CurrentCombo =>
-        _screen == OriginalScreen.SeatPlane
-            ? (_seatPage?.List is { Open: true } list ? list : null)
-            : Campaign.OpenCombo;
+    // The open drop-down list on the screen showing, campaign, loadout or per-seat, or null. The
+    // axis walks its entries, and the pointer takes its rows as one of the screen's lists.
+    private CampaignCombo? CurrentCombo => _screen switch
+    {
+        OriginalScreen.SeatPlane => _seatPage?.List is { Open: true } list ? list : null,
+        OriginalScreen.InstantActionLoadout => InstantAction.OpenCombo,
+        _ => Campaign.OpenCombo,
+    };
 
     /// <summary>Opens the hangar from the screen showing, wallet-free from Instant Action's and the
     /// games list's Build Custom Plane and over <paramref name="wallet"/> from the cabin's
@@ -1021,18 +1023,12 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             OriginalScreen.Lobby => Lobby.TypeText(commands, cues),
             OriginalScreen.JoinBoard => JoinBoard.TypeText(commands),
             OriginalScreen.Dogfight => LocalLobby.TypeText(commands),
-            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar => Logbook?.TypeText(commands, cues) ?? false,
+            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar or OriginalScreen.CareerZeppelin => Logbook?.TypeText(commands, cues) ?? false,
             _ => Hangar?.TypeName(commands, cues) ?? false,
         };
 
     // The per-seat screen's one list for the pointer: its open drop-down, which hangs over the screen.
-    private void SeatPlaneLists(List<OriginalList> lists)
-    {
-        if (_seatPage?.List is { Open: true } list && CampaignBoards.ComboWindow(list) is { } window)
-        {
-            lists.Add(new OriginalList(OriginalWidgets.EntryKeyPrefix + "LIST", window, top => list.ScrollTo(top)));
-        }
-    }
+    private void SeatPlaneLists(List<OriginalList> lists) => OriginalWidgets.ComboList(_seatPage?.List, lists);
 
     // A click off an open per-seat list closes it and picks nothing, the rule the campaign module
     // applies to its own.
@@ -1042,9 +1038,11 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     // Inside an open list the axis walks its entries rather than the screen's rows.
     private bool MoveCombo(int direction) => CurrentCombo is { } combo && combo.Move(direction);
 
-    // A seat on an edited plane (edit.From) moves to its row under edit.To, since a rename re-sorts
-    // the roster under the seat's index. Every other seat clamps as before.
-    private void RefreshRosterFromStore((string From, string To)? edit = null)
+    // Every seat stays on its own plane, found by name, since a plane built, renamed or deleted re-sorts the
+    // roster under the seat's index. A seat on the edited plane (edit.From) finds it under edit.To. One
+    // whose plane is gone clamps, and drops the fit picked for it. Seat 0 keeps its fit there, since that is
+    // the Pilot Plane's too, which may be another plane.
+    private void RefreshRosterFromStore((string From, string To, bool Refitted)? edit = null)
     {
         if (_planes == null)
         {
@@ -1055,13 +1053,14 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         _setup.SetRoster(OriginalRosters.Roster(_planes.List()));
         foreach (var seat in _setup.Seats)
         {
-            int moved = edit is { } e && seat.Cursor >= 0 && seat.Cursor < before.Count
-                && before[seat.Cursor] is { IsCustom: true } row && row.Name == e.From
-                ? OriginalRosters.IndexOfBuild(_setup.Roster, e.To) : -1;
-            seat.Cursor = moved >= 0 ? moved : Math.Clamp(seat.Cursor, 0, Math.Max(0, _setup.Roster.Count - 1));
-            if (moved >= 0)
+            string? plane = seat.Cursor >= 0 && seat.Cursor < before.Count && before[seat.Cursor] is { IsCustom: true } row ? row.Name : null;
+            bool edited = plane != null && plane == edit?.From;
+            int stands = plane == null ? -1 : OriginalRosters.IndexOfBuild(_setup.Roster, edited ? edit!.Value.To : plane);
+            seat.Cursor = stands >= 0 ? stands : Math.Clamp(seat.Cursor, 0, Math.Max(0, _setup.Roster.Count - 1));
+            bool gone = plane != null && stands < 0;
+            if (gone ? seat.Fit != InstantAction.PilotFit : edited && edit!.Value.Refitted)
             {
-                // The edit may have moved its guns and pylons, so the fit drops back as Browse's does.
+                // The guns and pylons may be other ones now, so the fit drops back as Browse's does.
                 seat.Fit.ResetToStock();
             }
         }
@@ -2199,13 +2198,15 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     void IOriginalScreenHost.RefreshRosterFromStore() => RefreshRosterFromStore();
 
-    void IOriginalScreenHost.FollowEditedPlane(string from, string to)
+    void IOriginalScreenHost.FollowEditedPlane(string from, string to, bool refitted)
     {
-        RefreshRosterFromStore((from, to));
+        RefreshRosterFromStore((from, to, refitted));
         InstantAction.FollowEditedBuild(from, to);
     }
 
     void IOriginalScreenHost.OpenHangar(IHangarWallet? wallet) => OpenHangar(wallet);
+
+    void IOriginalScreenHost.OpenPlaneList() => Hangar?.OpenPlaneList();
 
     void IOriginalScreenHost.ImportOriginalPlanes() => Hangar?.ImportOriginalPlanes();
 

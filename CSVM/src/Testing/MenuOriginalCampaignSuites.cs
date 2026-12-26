@@ -63,7 +63,9 @@ internal static class MenuOriginalCampaignSuites
         + "decal list moves each window one row and clamps at the head while a drag down each thumb's "
         + "track lands it on the last row and opens nothing, PLANE CONSTRUCTION opens the hangar over "
         + "the wallet and Back resumes the cabin, a plane built over the campaign's wallet is absent "
-        + "from the shared roster until one EXPORT press crosses it, a purchase over a profile at the "
+        + "from the shared roster until one EXPORT press crosses it, a purchase under an owned "
+        + "starter's name is refused as NAME TAKEN and an EXPORT over a build file that does not read "
+        + "leaves the file and says so, a purchase over a profile at the "
         + "decoded slot cap is refused in the original's own words until a plane is sold back, the "
         + "screenshot aids' input script stands the pilot's plane list and the ammo screen's rocket "
         + "list open and draws them through idle frames while export is still the EXPORT press and a "
@@ -224,6 +226,19 @@ internal static class MenuOriginalCampaignSuites
         }
 
         ctx.Check(audio.Ends == 2, $"Deactivate ends the narration playing ({audio.Ends})");
+    }
+
+    // The open field's word and its list's first entry, each against the box it draws in. The
+    // control is a one-pixel drop, which hangs the descenders low.
+    internal static void FieldInk(TestContext ctx, OriginalShell shell, int field, int firstEntry)
+    {
+        var box = shell.Rows[field];
+        var board = shell.Compose();
+        MenuSuiteHost.InkInBox(ctx, $"the {box.Label} field",
+            board.Lines.FirstOrDefault(l => l.Text == box.Label && l.X > box.X && l.X < box.X + 8f), box, 1f);
+        var entry = firstEntry < shell.Rows.Count ? shell.Rows[firstEntry] : null;
+        MenuSuiteHost.InkInBox(ctx, "the open list's entry",
+            board.Overlays.SelectMany(p => p.Lines).FirstOrDefault(l => entry != null && l.Text == entry.Label), entry, 1f);
     }
 
     // The Campaign row under the pointer, the empty profile screen, a typed name, Enter onto the cabin.
@@ -611,19 +626,6 @@ internal static class MenuOriginalCampaignSuites
         ctx.Check(shell.FocusedKey == "ReturnToCabin", $"the pointer over the way out takes the focus back ({shell.FocusedKey})");
     }
 
-    // The open field's word and its list's first entry, each against the box it draws in. The
-    // control is the one-pixel drop the field once took, which hung its descenders low.
-    private static void FieldInk(TestContext ctx, OriginalShell shell, int field, int firstEntry)
-    {
-        var box = shell.Rows[field];
-        var board = shell.Compose();
-        MenuSuiteHost.InkInBox(ctx, "the ammunition field",
-            board.Lines.FirstOrDefault(l => l.Text == box.Label && l.X > box.X && l.X < box.X + 8f), box, 1f);
-        var entry = firstEntry < shell.Rows.Count ? shell.Rows[firstEntry] : null;
-        MenuSuiteHost.InkInBox(ctx, "the open list's entry",
-            board.Overlays.SelectMany(p => p.Lines).FirstOrDefault(l => entry != null && l.Text == entry.Label), entry, 1f);
-    }
-
     // With a group's list open, a click on a rocket field closes that list and opens the rocket
     // field's own, so one list stands. The pad then walks only the rows that draw a field.
     private static void ClickAnotherField(TestContext ctx, MenuHost host, ScriptedSeat seat, OriginalShell shell, BoardFit fit, int group)
@@ -896,6 +898,12 @@ internal static class MenuOriginalCampaignSuites
 
         hangar.Open(planes, wallet);
         hangar.StartDefaultPlane();
+        string starter = profile.Planes[0].Name;
+        int starterAirframe = profile.Planes[0].Airframe;
+        hangar.Scratch.Name = starter;
+        ctx.Check(!hangar.Commit() && hangar.Message == "CAN'T PURCHASE: NAME TAKEN" && planes.List().Count == 0
+            && profile.Planes.Count == 2 && profile.Planes[0].Airframe == starterAirframe && profile.Funds == 500_000,
+            $"a purchase under the owned {starter}'s name is refused and changes nothing ({hangar.Message}, {profile.Funds}, airframe {profile.Planes[0].Airframe})");
         hangar.Scratch.Name = Built;
         bool committed = hangar.Commit();
         hangar.Discard();
@@ -918,6 +926,14 @@ internal static class MenuOriginalCampaignSuites
             $"which is what puts it in the shared roster after the stock rows ({roster.Count}, {(roster.Count > stock ? roster[stock].Name : "-")})");
         ctx.Check(wallet.OwnedBuilds().Count == 3 && profile.Planes.Count == 3,
             $"and the campaign still owns all three, the two starters included ({wallet.OwnedBuilds().Count})");
+
+        const string Damaged = "{ \"version\": 2, \"na";
+        Press(host, seat, Accept);
+        File.WriteAllText(planes.PathFor(Built), Damaged);
+        shell.Campaign.PressExport();
+        ctx.Check(shell.Dialog?.Message == $"Unreadable or not saved: {Built}." && File.ReadAllText(planes.PathFor(Built)) == Damaged,
+            $"EXPORT leaves a build file it cannot read as it is and says so ({shell.Dialog?.Message})");
+        Press(host, seat, Accept);
     }
 
     // The decoded slot cap over its own scratch stores: a profile holding its 20 bought planes is

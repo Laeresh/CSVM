@@ -21,18 +21,21 @@ public class HangarPreviewTests
 
     [Theory]
     [InlineData(0, 0, new int[0])]
-    [InlineData(2, 3, new[] { 1, 3, 2, 4, 6 })]
-    [InlineData(4, 4, new[] { 1, 3, 5, 7, 2, 4, 6, 8 })]
-    [InlineData(9, 1, new[] { 1, 3, 5, 7, 2 })]
-    public void OpenPylons_TakesEachWingsFirstPylonsInOrder(int left, int right, int[] expected) =>
+    [InlineData(2, 3, new[] { 1, 2, 5, 6, 7 })]
+    [InlineData(4, 4, new[] { 1, 2, 3, 4, 5, 6, 7, 8 })]
+    [InlineData(9, 1, new[] { 1, 2, 3, 4, 5 })]
+    public void OpenPylons_TakesEachWingsFirstCellsInOrder(int left, int right, int[] expected) =>
         Assert.Equal(expected, CustomPlaneBuild.OpenPylons(left, right));
 
     [Fact]
     public void FocusFor_NamesTheEditedPart()
     {
         Assert.Equal(HangarPreviewFocus.None, HangarPreviewPose.FocusFor(null, Plain));
-        Assert.Equal(HangarPreviewFocus.LeftWing, HangarPreviewPose.FocusFor(Plain, Plain with { LeftHardpoints = 2 }));
-        Assert.Equal(HangarPreviewFocus.RightWing, HangarPreviewPose.FocusFor(Plain, Plain with { RightHardpoints = 1 }));
+        // The camera takes the side the pylon hangs on: 1 and 5 are to port, 2 and 6 to starboard.
+        Assert.Equal(HangarPreviewFocus.LeftWing, HangarPreviewPose.FocusFor(Plain, Plain with { LeftHardpoints = 1 }));
+        Assert.Equal(HangarPreviewFocus.RightWing, HangarPreviewPose.FocusFor(Plain, Plain with { LeftHardpoints = 2 }));
+        Assert.Equal(HangarPreviewFocus.LeftWing, HangarPreviewPose.FocusFor(Plain, Plain with { RightHardpoints = 1 }));
+        Assert.Equal(HangarPreviewFocus.RightWing, HangarPreviewPose.FocusFor(Plain with { RightHardpoints = 2 }, Plain with { RightHardpoints = 1 }));
         Assert.Equal(HangarPreviewFocus.Nose, HangarPreviewPose.FocusFor(Plain, Plain with { NoseDecal = 3 }));
         Assert.Equal(HangarPreviewFocus.Tail, HangarPreviewPose.FocusFor(Plain, Plain with { TailDecal = 3 }));
         Assert.Equal(HangarPreviewFocus.Wing, HangarPreviewPose.FocusFor(Plain, Plain with { WingDecal = 3 }));

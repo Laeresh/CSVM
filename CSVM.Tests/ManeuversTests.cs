@@ -95,6 +95,11 @@ public class ManeuversTests
         Assert.Equal(
             new[] { "probe_level_hold", "probe_relative_yaw", "probe_seven_element" },
             lib.Where(m => m.EligibleFor(6)).Select(m => m.Name));
+
+        // An autogyro flies only the entry marked for it, however skilled its pilot is.
+        Assert.Equal(
+            new[] { "probe_relative_yaw" },
+            lib.Where(m => m.EligibleFor(9, autogyro: true)).Select(m => m.Name));
     }
 
     [Fact]

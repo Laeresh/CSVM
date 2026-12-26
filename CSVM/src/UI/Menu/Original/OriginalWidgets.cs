@@ -127,6 +127,15 @@ internal static class OriginalWidgets
         }
     }
 
+    // An open list as one of the screen's scrolling lists for the pointer, where it outruns its window.
+    internal static void ComboList(CampaignCombo? combo, List<OriginalList> lists)
+    {
+        if (combo is { } open && CampaignBoards.ComboWindow(open) is { } window)
+        {
+            lists.Add(new OriginalList(EntryKeyPrefix + "LIST", window, top => open.ScrollTo(top)));
+        }
+    }
+
     // The list index a row key names, or null where the key is not an entry's.
     internal static int? Entry(string key) =>
         key.StartsWith(EntryKeyPrefix, StringComparison.Ordinal)

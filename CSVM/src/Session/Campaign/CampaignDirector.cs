@@ -624,12 +624,12 @@ public sealed class CampaignDirector
             inputs.AttachMarkers?.Invoke(spawn.Name, rig);
 
             CampaignRosterPlan.ApplyPlan(pilot, spawn, minActive);
-            inputs.RegisterVoice(rig, spawn.AccentId, spawn.Skills.Talker, spawn.Skills.Constitution);
+            inputs.RegisterVoice(rig, spawn.AccentId);
 
             bool placed = false;
             if (spawn.TaxiPath is { } taxi && _paths != null)
             {
-                placed = PlaceOnPath(rig, spawn.Name, taxi, seatWalk: true);
+                placed = PlaceOnPath(rig, spawn.Name, taxi, atSpawn: true);
                 if (!placed)
                 {
                     Log.Info("core", $"campaign: roster '{spawn.Name}' authors taxi path '{taxi}', which this world does not carry: it flies");
@@ -1156,26 +1156,25 @@ public sealed class CampaignDirector
         graph.EndAfterPlayerLost();
     }
 
-    // A path-driven aircraft is held and re-pinned to the follower's pose every tick, the original's
-    // exclusive movement-law switch. The handoff un-holds it at the speed the path left it
-    // (docs/org/flightModel.md "The scripted-path follower"). A spawn placement seats the patrol
-    // walk at the path's start and the handoff keeps it (docs/org/aiPilot.md "A path vehicle's net
-    // seat"). A warp placement (FUN_004940d0) seats nothing, so its vehicle keeps the walk it had.
-    private bool PlaceOnPath(FlightController rig, string name, string taxi, bool seatWalk = false)
+    // A path-driven aircraft is held and re-pinned to the follower's pose every tick. Its nose stays
+    // level while its motion climbs, and the handoff gives the flight model that motion
+    // (docs/org/flightModel.md "The scripted-path follower"). A spawn placement opens the lever and
+    // seats the patrol walk at the path's start, which the handoff keeps (docs/org/aiPilot.md "A
+    // path vehicle's net seat"). A warp placement (FUN_004940d0) does neither. A wreck stays on the
+    // path until its destroy def's Callback 15 takes the hull ("A vehicle destroyed on its path").
+    private bool PlaceOnPath(FlightController rig, string name, string taxi, bool atSpawn = false)
     {
         bool placed = _paths!.Place(name, taxi, rig,
-            // ⚠ Never Activate here. FUN_0048a110 only clears the path flag, and a respawn would
+            // ⚠ Never Activate here. FUN_0048a110 respawns nothing at its handoff, and a respawn would
             // replay the spawn in the air: the propellers, the spawn grace and the pose reset.
-            onComplete: speed => rig.ReleaseHeld(rig.NoseDirection * speed, reseatWalk: false),
-            setPose: (p, heading) =>
-            {
-                var nose = new Basis(Vector3.Up, heading) * Vector3.Forward;
-                rig.PlaceHeld(p, p + nose);
-            });
+            onComplete: velocity => rig.ReleaseHeld(velocity, atSpawn ? PathFollower.HandoffThrottle : null, reseatWalk: false),
+            setPose: run => rig.PlaceHeld(run.Position, run.Position + run.DrawnNose, run.Velocity),
+            rideHeight: rig.RideHeight,
+            lost: () => rig.Crashed && !rig.WreckFalling);
         if (placed)
         {
             rig.Held = true;
-            if (seatWalk)
+            if (atSpawn)
             {
                 rig.Pilot?.Patrol?.Seat(rig.WorldPosition, rig.NoseDirection);
             }
@@ -1489,9 +1488,9 @@ public sealed class CampaignDirector
         var skipCapture = recorded.SkipOffered && _world?.Runtime is { } lostWorld
             ? CampaignPersistLog.Capture(lostWorld)
             : null;
+        SaveAwardedBuilds(recorded);
         _store?.Save(_profile);
         CommitSnapshots(outcome == MissionOutcome.Won);
-        SaveAwardedBuilds(recorded);
         Result = new CampaignMissionResult(
             outcome, attempt, recorded, _mission.Campaign, skipCapture);
         _leaving = LeavingHoldS;
@@ -1562,7 +1561,7 @@ public sealed class CampaignDirector
             return;
         }
 
-        CampaignProgression.SaveAwards(recorded, CustomPlaneStore.UserPlanes());
+        CampaignProgression.SaveAwards(_profile, recorded, CustomPlaneStore.UserPlanes());
     }
 
     // This director's place in the CALLBACK host chain. Owning a code means answering it here even
@@ -1800,7 +1799,7 @@ public sealed class CampaignDirector
         /// chapter's additions to a vehicle unreachable exactly as they were before.</summary>
         public Action<string, Node3D>? AttachMarkers;
 
-        public Action<FlightController?, int?, int?, int?> RegisterVoice = (_, _, _, _) => { };
+        public Action<FlightController?, int?> RegisterVoice = (_, _) => { };
         public Random Rng = new();
     }
 
@@ -2355,8 +2354,8 @@ public sealed class CampaignDirector
                         Log.Info("core", $"campaign: SET_AI_NET '{name}' (hull) onto '{water.Name}#{water.Id}'");
                         continue;
                     }
-                    // An airship re-seats on its own arm: no heading is offered to the seat, since
-                    // the nose-aligned edge pick is the aeroplane's rule and not a zeppelin's.
+                    // An airship re-seats on its own arm (FUN_004bd7a0): it flies no AiPilot, so
+                    // the aeroplane arm below would not find it.
                     if (_in.Zeppelins?.SetNet(name, netName) == true)
                     {
                         moved++;

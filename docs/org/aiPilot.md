@@ -126,7 +126,10 @@ nothing on the path from the world tick to the trigger tests for a surface hull:
 - `FUN_004897c0` calls the AI update for every awake vehicle, with no mode test at the call;
 - the target scorer is the non-`jet` one, `FUN_00421950`, selected on `+0x67c` at `0x0041fe75`;
 - the fire decision's quick-draw gate applies only when the *shooter's* mode is `jet` or `wingman`,
-  so it cannot suppress a boat.
+  so it cannot suppress a boat;
+- the line of fire is cast for those two modes only (`0x004b696e`), so a boat fires at a target behind
+  a hill, in CSVM too
+  ([`aiPilot/aiWeapons.md`](aiPilot/aiWeapons.md#a-gun-round-is-judged-as-it-leaves)).
 
 ⚠ **`t_truck`'s standalone-turret entry in `ai.zrd` is a second gun, not the truck's only one.**
 The truck carries the vehicle gun above like the boat, and its `t_truck**` emplacement is an
@@ -203,8 +206,9 @@ same code, so both take an incoming torpedo on the same terms.
 - **Geometry.** The object's vtable `0x006063c4` answers position from round `+0x48`
   (`0x004416e0`) and its second slot from round `+0x60`, the velocity (`0x004416f0`). So the
   scorer's closing term dots the round's velocity, and a torpedo flying at the scorer is the
-  unfavourable arm. The object's `+0x04` is 0 from `FUN_00441b90`, so `FUN_00421ad0`'s `+0x04 >= 3`
-  reject never fires on a round.
+  unfavourable arm. The object's `+0x04` starts at 0 (`FUN_00441b90`) and counts the pilots on the
+  round as it does on any other target, so the refusal at three applies to a round too ("Three
+  pilots to a target").
 - **Score.** The pass compares the scorer's cost straight against the running minimum: no
   `target_bias` (`+0x340` is added on the vehicle pass only) and no `struct_bias` (the second
   argument is added on the turret and structure passes only). The weight is the plain `1.0`: a round
@@ -309,8 +313,8 @@ and not normalised:
 
 The admission test is a **cylinder**, not a radius: horizontal `d.x² + d.z²` at or under
 `+0x328`, and `+0x32c ≤ d.y ≤ +0x330`. Outside it the score is `1e21` and the candidate is never
-picked. `FUN_00421ad0` also returns `1e21` when the candidate object's `+0x04` field is 3 or more,
-and `FUN_00422890` is a validity check whose failure scores the same.
+picked. `FUN_00421ad0` also returns `1e21` when the candidate object's `+0x04` field is 3 or more
+("Three pilots to a target"), and `FUN_00422890` is a validity check whose failure scores the same.
 
 ⚠ **That cylinder is the ATTACK volume and it is the SCORER's own.** The base of all three loads
 is `*(param_1 + 0x18)`, the scoring vehicle, so the volume belongs to the pilot doing the looking
@@ -543,10 +547,10 @@ quarry's class alone.
 **Remake-only rule for bot seats.** The original seats no bots, so nothing decoded says how long a
 bot chases. A bot seat (`AiModeMachine.IsBotSeat`, copied each step from
 `FlightController.IsBotSeat`) does not count down the 20 s non-vehicle dwell while its quarry lies
-beyond the wingman slot's 900 m engagement edge (`Loadout.WingmanMaxRangeM`, `FUN_00444300`). A
-torpedo bot's long approach to a gas bag therefore stays in pursue, where its rocketeer fires, and
-the dwell counts normally inside the band, so the break-off after a pass is kept. The return-range
-leash is unchanged. Campaign and Instant Action AI keep the decoded dwell.
+beyond the wingman slot's 900 m engagement edge (`Loadout.WingmanMaxRangeM`, `FUN_00444300`). The
+dwell therefore does not end a torpedo bot's long approach to a gas bag, and it counts normally inside
+the band, so the break-off after a pass is kept. The return-range leash is unchanged, and it does end
+an approach that began more than 1200 m plus that edge away. Campaign and Instant Action AI keep the decoded dwell.
 
 **Remake-only rule for a freed career wingman.** The decoded escort never pursues, so nothing
 decoded leashes a wingman a career order frees to fight. While its escort releases it
@@ -653,10 +657,31 @@ engines, turrets and cannons, which are ordinary members of the turret and struc
    the pool is swept whole only once the hold has run out or that re-score fails. A re-take stamps
    the hold again, so a pilot that re-picks the same object holds it another twenty seconds.
 
-⚠ **Deconfliction is a count, not a pool drop.** `FUN_0041fe10` decrements `target+0x8` and
-`target->object+0x4` before scoring and restores them after (`0x0041fece`, `0x0041ff0b`), so
-`object+0x4` is a live count of how many AI hold that target and the scorer simply excludes its own
-contribution. There is no drop-and-reselect pass.
+### Three pilots to a target
+
+`object+0x4` is a live count of the AI pilots that hold an object as their target, and a `jet` or a
+`wingman` takes no target three others hold.
+
+- **Who refuses.** `FUN_00421ad0` returns `1e21` (`0x00421aeb`) when the count is 3 or more
+  (`0x00421ae5`). It is the scorer's first test, ahead of the attack cylinder and of every bias, so
+  no `rating_biases` entry lifts it. `FUN_00421950`, the scorer of a `ship`, `plane`, `heli` or
+  `tank`, has no such test.
+- **Who counts.** `FUN_0041fe10` sets a flag for a scorer in mode 0 or 4 (`+0x67c`,
+  `0x0041fe93`–`0x0041fea0`) and gates every increment and decrement on it. So a `jet` or `wingman`
+  of any team counts, and a surface vehicle or a turret does not.
+- **What is counted.** Every class of target: the take at `0x00420051`/`0x00420054` increments
+  `target+0x8` and `object+0x4` whatever was picked. The player is no exception.
+- **The pilot's own share.** It is taken off before the assigned target is re-scored and put back
+  after (`0x0041fece`, `0x0041ff0b`), and the same around the held target's re-score (`0x0041ffb6`,
+  `0x0041ffef`). ⚠ It is **not** taken off around the sweep: `FUN_0041f9c0` runs at `0x00420014`,
+  and the old target is released only at `0x0042002c`. A third holder whose 20 seconds are up is
+  therefore refused its own target in that sweep and moves to the next best. With nothing else to
+  rank it has no target for one frame. Its share is gone on the next, so that frame's sweep takes the
+  same target again.
+- **What a refused pilot does.** The assigned target is tried at the head of every frame, ahead of
+  the hold (`0x0041fea2`–`0x0041ff89`), so a pilot on another target takes its assigned one on the
+  frame a place frees. Refused, it keeps its standing target through the hold, then sweeps, and with
+  nothing left to rank it flies its net.
 
 ### What pursue does with a non-vehicle target
 
@@ -704,7 +729,40 @@ The hold is ported too. `AiGunner.TakeTarget` stamps `AiGunner.TargetHoldSeconds
 re-scores that one candidate at the target's live position every tick, dropping it and sweeping the
 pool whole the moment the rank fails or the hold runs out. A target written straight onto
 `AiGunner.Target` by a mission order or an airframe swap carries no rank snapshot and keeps the
-older rule that alive is enough, which is what an assigned `primary_target` gets in the original.
+older rule that alive is enough.
+
+The three-pilot limit is ported in every mode. `RankedTargetCandidate.Holders` is how many other AI
+pilots hold the candidate, and `AiTargetRanking.Score` refuses it at `AiTargetRanking.MaxHolders` for
+`AiScorer.Jet` alone, so a surface hull's gun has no limit and counts toward none.
+`GunnerAcquisition` keeps no counter. It reads the current target of every other live AI pilot off
+the aircraft roster, on each tick of the hold and on each sweep, so a pilot that is shot down, leaves
+or changes target frees its place at once. The assigned target, tried every tick, the held one and
+the sweep all go through the limit, and `SelectBest` is one running minimum that prefers no target for
+being free. The pilot's own share is off for the first two and on for the sweep, as decoded, so a
+third holder moves to the next best at the end of its hold. In co-op the host flies every AI pilot, so
+it alone decides the count. The `ai-target-holders` and `instant-action-wave-target-limit` suites pin
+it.
+
+Four remake-only rules stand beside the limit:
+
+- **A third holder with nothing else to rank keeps its target.** The original's frame without one
+  would be visible here: `AiModeMachine` breaks the chase off for the 5 s of `not_pursuit_dwell` and
+  the pilot turns back to its net. The aircraft it keeps still withdraws every
+  structure under the aircraft-first preference below, so it does not turn to a gun for one tick.
+- **`"player"` with several humans** is the nearest human in reach that has a place. The original has
+  one player; here a human three pilots hold hands the role to the next nearest.
+- **An order stands past the limit** and counts toward it (`AiGunner.OrderTarget`, the captain's
+  Attack my target and Cover me). An ordered target that is also the assigned one stays under the
+  limit, as the captain does for a career traitor and for a patrol's reserve that hunts him. A
+  rule that picks for itself asks `GunnerAcquisition.IsFull` first: a career raider's, a Zeppelin vs
+  Zeppelin bot's and a Capture the Flag chaser's. A raid therefore spreads over the hull's gas bags,
+  three raiders to a bag, and one with no bag left takes the guns' order.
+- **An aircraft three others hold shields no structure**: the aircraft-first preference below asks for
+  an aircraft this pilot may take, so a pilot the limit leaves over may fight a turret or a structure.
+
+A refused pilot flies its net. A generated career flight has none and flies its spawn course, so
+`Opposition.StepRings` turns an enemy that leaves the sortie's area with no target onto a circle of
+`CareerTunes.DefenderRing` about it.
 
 CSVM then departs from the original deliberately. `AiTargetRanking.AircraftFirst`, on by default and
 settled once per launch from `--ai-targeting=` ([`../cli.md`](../cli.md)), withdraws every turret and
@@ -751,11 +809,8 @@ and reaches the ranking nowhere.
 Unmodelled, named rather than guessed: the attack volume is scored as a sphere where the engine
 tests a cylinder (`+0x328`, `+0x32c`–`+0x330`), so the altitude band is unported on both the
 acquisition and the awake test (the return volume is the one triple CSVM does test as a cylinder,
-see "The third volume, and where the leash is read"); the awake test itself, `FUN_004897c0`'s use of
-the activation volume, has no CSVM counterpart at all, since every rig ticks every frame;
-`TargetProjectile` is not
-part of the acquisition sweep; and `FUN_00421ad0`'s `1e21` on a candidate object whose `+0x04` reads
-3 or more.
+see "The third volume, and where the leash is read"); and the awake test itself, `FUN_004897c0`'s use
+of the activation volume, has no CSVM counterpart at all, since every rig ticks every frame.
 
 ## The chapter's net table, and what "the first net" means
 
@@ -1018,7 +1073,7 @@ avoidance is a STATE" below. There is no terrain following and no per-plane heig
 Node 4 carries the tag `[0, 0, 1, 33]`, and reaching it enters `dzpath33` by name through
 `FUN_00421500` from the nearer end, the route's last vertex at y 371. The run descends to 23 to
 82 m between the buildings, climbs to 257 m over one block and ends at its first vertex, 393 m up.
-Reseating at the take-off's handoff point (-7424, 418, -10648) instead picks node 4 as the node
+Reseating at the take-off's handoff point (-7424, 432, -10649) instead picks node 4 as the node
 flown FROM and walks 4, 0, 5, which never arrives at node 4 and never fires the tag: the net at
 350 to 400 m for the whole mission.
 
@@ -1043,9 +1098,12 @@ unanchored) is warped while dormant and wakes at the warp pose.
 
 ## Which edge a vehicle leaves a node on: the nose, never a draw
 
-`FUN_00431e40(net, nodeIndex, excludeEdgeIndex, direction)` picks the edge, and it has exactly two
-callers: the net assignment `FUN_00475fc0` at seat, with no edge excluded, and the walk step
-`FUN_0041d8f0` after an arrival, excluding the edge just flown. Both pass the same direction, the
+`FUN_00431e40(net, nodeIndex, excludeEdgeIndex, direction)` picks the edge, and it has six callers:
+the net assignment `FUN_00475fc0` at seat, with no edge excluded, the walk step `FUN_0041d8f0` after an
+arrival, excluding the edge just flown, `FUN_0048ad20`, the danger-zone exit `FUN_00490590`, the wingman
+release `FUN_0049c920`, and the zeppelin's own `FUN_004c0b50`
+([`../formats/mission-entities.md`](../formats/mission-entities.md) "Steering"). The first two pass the
+same direction, the
 vehicle's `+0x198`–`+0x1a0` basis row with each float's sign bit flipped, which is its backward axis
 negated and so its **nose**.
 
@@ -1071,9 +1129,8 @@ system ("The danger-zone run" below). The record element that would carry a goal
 from all 222 shipped files (13 or 14 elements each), so `+0x10` is 0 everywhere in this install.
 
 CSVM ports the pick as `AiNetFollower.PickOnward`, taking the nose through `AiNetFollower.Update`;
-`AiPilot.FlyPatrol` passes `−model.Attitude.Z`. A caller with no facing keeps the older
-nearest-node seat and a seeded draw, which is `ZeppelinMotion` alone, because a zeppelin is not a
-vehicle in this engine at all and does not reach `FUN_00431e40`.
+`AiPilot.FlyPatrol` passes `−model.Attitude.Z` and `ZeppelinMotion.Step` the hull's `Forward`. A caller
+with no facing gets a nearest-node seat and a seeded draw, and no shipped caller is one.
 
 ## The escort law, `FUN_0041e760`
 
@@ -1379,10 +1436,14 @@ the ground, and it is a different mechanism at a different moment from the react
 reflected against the unit X at `DAT_006379b0`, which on each pure axis works out as "negate the
 yaw and the roll, keep the pitch". The forward vector's vertical component is the same either way,
 so the ALTITUDE test reads identically on both sides of the flip and only the swept ground track
-differs. CSVM does not draw the flip (`ManeuverExecutor` deliberately bakes no side in), so its
-veto matches the original on altitude and is half of it on obstacles.
+differs. The reflection is exact for a step that mixes the three axes too: the quaternion's X and W
+stay, its Y and Z change sign. `FUN_0045f770` writes the attitude alone, so the three stick values of
+a corkscrew step keep their side. The flip is thrown once per CANDIDATE, after the skill, autogyro
+and injector culls, and the mirrored copy is what the draw stores and the executor flies. A blocked
+side therefore drops the candidate even when its other side is clear.
 
-`AiModeMachine.PickManeuver` runs the three bands through `ManeuverExecutor.PredictedPath`, which
+`AiModeMachine.PickManeuver` throws the same flip per candidate, hands the side to `ManeuverExecutor`
+as `Mirrored`, and runs the three bands through `ManeuverExecutor.PredictedPath`, which
 composes the same steps onto the same entry frame `Next` flies, and sweeps the path through the
 same `ProbeBlocked` delegate the crash check uses. ⚠ The machine predicts from the position and
 attitude `Update` was last handed, so a rig that never steps the machine vetoes against the origin.
@@ -1476,8 +1537,9 @@ mid-airs, so a probe that fires less often is not a collision risk on that evide
 
 A spectated 5-versus-5 Bloodhawk dogfight in C1 (a hand-authored `--ia` file, `--debug-spectate
 --ai-attack=5 --det --frames=9000`, about 150 s of sim per run) was run to settle which of the
-three bounds above actually produces the mid-air collisions CSVM sees. ⚠ `--det` does not pin this
-scenario across processes, so each run is a sample; the figures below are per-run averages.
+three bounds above actually produces the mid-air collisions CSVM sees. ⚠ The runs are samples, not
+repeats, since the build that flew them stepped its physics by the wall clock (DET-18 in
+[verification.md](../verification.md)); the figures below are per-run averages.
 
 | probe | runs | mid-airs / run | of which head-on | arms / run | arms on an aircraft / run |
 |---|---|---|---|---|---|

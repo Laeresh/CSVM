@@ -507,17 +507,23 @@ public sealed class CampaignPlaneSelectionPage : CampaignPage
         return holder >= 0 ? Flow.Feature.SeatRefusal(holder) : null;
     }
 
-    // EXPORT writes the plane and its campaign loadout into the build store through the feature,
-    // then shows the original's own words for it. A guest gets no EXPORT row, and the feature
-    // refuses a stock record on its own.
+    // EXPORT writes the plane and its campaign loadout into the build store through the feature. It
+    // then shows the original's own words for it, or the feature's refusal. A guest gets no EXPORT
+    // row, and the feature refuses a stock record without words.
     private bool Export(int slot)
     {
-        if (PlaneFor(slot) is not { } plane || Guest != null || !Flow.Feature.ExportPlane(plane))
+        if (PlaneFor(slot) is not { } plane || Guest != null)
         {
             return false;
         }
 
-        Flow.RaiseModal(ExportedText(AirframeTitle(plane)));
+        bool exported = Flow.Feature.ExportPlane(plane, out string? refusal);
+        if (!exported && refusal == null)
+        {
+            return false;
+        }
+
+        Flow.RaiseModal(refusal ?? ExportedText(AirframeTitle(plane)));
         return true;
     }
 

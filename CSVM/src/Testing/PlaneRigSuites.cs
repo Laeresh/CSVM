@@ -45,8 +45,8 @@ internal static class PlaneRigSuites
         "missing reference marker and moves cockpit_camera, read after the patch; a rig prop spins " +
         "about its own plane-frame axis, an unclassified one included; a rig surface deflects about " +
         "its plane-frame hinge; a rig flare side replaces the original flare on that side by " +
-        "position, and the fuel leak's wing_flare2 darkens the rig flare standing for it; the wing " +
-        "split and every pylon's side are unchanged; a rig naming a node the model lacks, a non-marker " +
+        "position, and the fuel leak's wing_flare2 darkens the rig flare standing for it; " +
+        "every pylon's side is unchanged; a rig naming a node the model lacks, a non-marker " +
         "under markers, a firepoint past the reach outside the model box, a blur on a node that is no " +
         "prop or rotor, or a flare holding airframe fails the build with an error naming the file and " +
         "the entry, while a firepoint just inside that reach builds; and on a player's launch the same rig " +
@@ -64,9 +64,6 @@ internal static class PlaneRigSuites
         string plane = ctx.PlaneName;
         string gunId = ctx.SyntheticData ? "wep_probe_gun" : weapons.All.First(w => w.IsGun).Id;
         string ordnanceId = ctx.SyntheticData ? "wep_probe_torpedo" : Loadout.StockOrdnance;
-        var fullFit = new HardpointSpec { Count = 8, Stock = Enumerable.Repeat(ordnanceId, 8).ToArray() };
-        var portBefore = Loadout.WingPylons(fullFit, port: true);
-        var starboardBefore = Loadout.WingPylons(fullFit, port: false);
 
         // --- the original's positions, built with no rig at all -------------------------------
         Vector3 pylon1, firepoint1, firepoint2, camera;
@@ -177,9 +174,6 @@ internal static class PlaneRigSuites
                 ctx.Check(full.Hardpoints.Count == 8 && full.Hardpoints.All(h =>
                         (h.Index % 2 == 1) == (NodeFrame.Under(h.Pylon, model).Origin.X < 0f)),
                     $"all {full.Hardpoints.Count} pylons keep their side, odd to port");
-                ctx.Check(Loadout.WingPylons(fullFit, port: true).SequenceEqual(portBefore)
-                          && Loadout.WingPylons(fullFit, port: false).SequenceEqual(starboardBefore),
-                    $"the hangar's wing split is unchanged");
 
                 CheckSpins(ctx, model, spinName, spinAxis, hasProp1);
                 CheckSurface(ctx, model, surfaceName, hingeOrigin, hingeAxis);
@@ -706,8 +700,11 @@ internal static class PlaneRigSuites
             $"the collimated reticle hangs on the panel, {overlays} overlay(s), none on cockpit1");
         if (panel.GetChildren().OfType<MeshInstance3D>().FirstOrDefault(m => m.Name.ToString() == "gunsight_reticle") is { MaterialOverride: ShaderMaterial reticle })
         {
-            ctx.Check(reticle.GetShaderParameter("authored_eye").AsVector3().IsEqualApprox(builder.CockpitCameraOffset),
-                $"read from the cockpit_camera eye in the plane frame");
+            var aim = reticle.GetShaderParameter("aim").AsVector3();
+            var normal = reticle.GetShaderParameter("plane_n").AsVector3();
+            float ahead = (reticle.GetShaderParameter("plane_h").AsSingle() - normal.Dot(builder.CockpitCameraOffset)) / normal.Dot(aim);
+            ctx.Check(aim.IsEqualApprox(Vector3.Forward) && Mathf.Abs(ahead - (builder.CockpitCameraOffset.Z - glassAt.Z)) < PosTolerance,
+                $"read from the cockpit_camera eye in the plane frame, the glass {ahead:0.###} m ahead on the guns' line");
         }
 
         var view = CockpitVisibility.Bind(model, interior, 0, cockpit: builder.Cockpit, panel: panel)!;

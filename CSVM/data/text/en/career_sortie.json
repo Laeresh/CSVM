@@ -224,7 +224,7 @@
   "open_sea": "Open sea",
   "no_sortie_could_be": "No sortie could be generated from this chapter's data.",
   "over_place": "Over {0}.",
-  "zeppelin_near": "Zeppelin near",
+  "zeppelin_near": "{0} near",
   "that_plane_cannot_fly": "That plane cannot fly",
   "another_seat_flies_that": "Another seat flies that plane",
   "another_seats_pilot": "Another seat's pilot",

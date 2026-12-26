@@ -37,6 +37,17 @@ internal sealed class AnimLight
     // A gun hit's flash, lit on a share of the rounds that strike. Reduce Flashing keeps it dark.
     public bool GunHit;
 
+    // Reduce Flashing: the authored seconds between the events that switch this light on and off, and
+    // the seconds it has stood. Zero length is a light that is no flash.
+    public float FlashLength, FlashAge;
+
+    // Whether that flash has been drawn since it was switched on, after which nothing cuts it.
+    public bool FlashLit;
+
+    // The widest range the flash has reached. Reduce Flashing draws that one, so a ramp that pulses
+    // the range swells once with the rest.
+    public float WidestMin, WidestMax;
+
     // LIGHT_ANIMATION: signed deltas applied over run_time (see HandleLightAnimation).
     public float TweenLeft;
 

@@ -14,6 +14,55 @@ namespace CSVM.Testing;
 
 internal static class PufferSuites
 {
+    // Where a biome's night puts each shipped PUFFER_STATE, by family, first sprite and name. A `*` stands for a number,
+    // and a name that several definitions author differently can stand in two lists.
+    private static readonly (string What, (string Family, string Sprite, string Names)[] Families)[] NightLists =
+    {
+        ("as bright as by day", new[]
+        {
+            ("fires", "fire_f", "depotfirepuff fire_at_hydrotank fire_at_rocket fire_at_torch fire_at_zepskin* fire_brrl_destruct fire_in_the_hole fire_n_smoke "
+                + "grasshut_fire grasshut_fire* part*_fire t_bridg*a_fire t_bridg*b_fire tank_fire* tball_structure_fire unit_fire unit_fire* "
+                + "zdome_p*_firepuffer* zdtop*_puffer zepdome_bigfire_puffer*"),
+            ("building and zeppelin damage", "fire_f", "black_smoke fire_smoke"),
+            ("fire trails and fireballs", "fire_f", "fierypuffer fire_trail* firepuffer firepuffer* lgpuffer lgpuffer* shortpuffer shortpuffer* spurtpuffer* "
+                + "subdestruct_puffer* torpuffertrail* trailpuffer*"),
+            ("flares", "fire_f", "flaretrail"), ("flares", "exp_gre", "green_trailpuffer_*"), ("flares", "exp_red", "red_trailpuffer_*"),
+            ("sparks", "exp_yel", "ind_please_spark man_sparkly_spark sparker sparker* trailpuffer*"), ("sparks", "poleflare", "fire_n_smoke"),
+            ("gun hits", "magnesiumtip", "firepuffer whitehotpuffer"), ("burning scrap", "bit", "fire_at_zepskin*"),
+            ("the cannonball's flash", "splashbase", "forwardpuffer"),
+            ("the generated effects", "pm_fx_burst", "core flames flames_low flash lumps"), ("the generated effects", "pm_fx_ember", "embers sparks"),
+            ("the generated effects", "pm_fx_flame", "flames flames_low"),
+        }),
+        ("a glow, then dark", new[]
+        {
+            ("the sonic rocket", "watersquirt", "sonic_emit_puff*"), ("the sonic rocket", "splashbase", "sonicpuffertrail*"),
+            ("rocket and shell trails", "splashbase", "beeper_trail flash_trail gbtrail he_rocket_trail scatterpuffer_dark trailpuffer* trailpuffer_ap trailpuffer_dark"),
+            ("rocket and shell trails", "fireflare", "trailpuffer"), ("the armour-piercing burst", "watersquirt", "ap_explode crackspurt* spurtpuffer*"),
+            ("fire trails", "smoke", "shortpuffer* smokepuffer smokepuffer*"), ("the nitro", "smoke", "nitropuff*"),
+            ("the smoke screen", "splashbase", "smokerpuff smokerpuff*"), ("burning stacks, torches and gun cars", "splashbase", "genx*_puff* smoke_puffer* torch_puffer*"),
+            ("the volcano", "fire_f", "bigsmoke*"), ("the generated effects", "pm_fx_smoke", "ball column"),
+        }),
+        ("dark from birth", new[]
+        {
+            ("exhaust", "splashbase", "black_exhaust_puffer black_exhaust_puffer*"), ("exhaust", "smoke", "engine_puffer* smokepuffer"),
+            ("exhaust", "cloud", "smokepuffer smokepuffer*"),
+            ("damage smoke", "smoke", "black_smoke fuelpuffer shortpuffer* trailpuffer*"), ("damage smoke", "thickblksmoke", "squeezpuffer* steampuffer trailpuffer*"),
+            ("damage smoke", "splashbase", "ptboat_damage* trailpuffer*"),
+            ("stacks, trains and steam", "splashbase", "bhfchimney*_puffer limo_puffer stack_puffer* train_puffer*"),
+            ("stacks, trains and steam", "smoke", "csteampuffer rc_smokn_stacks* steam_at_rocket steam_at_zepskin* steampuffer"),
+            ("stacks, trains and steam", "cloud", "steampuffer"), ("stacks, trains and steam", "thickblksmoke", "steampuffer*"),
+            ("gun smoke", "smoke", "blacksmokepuffer muzzlepuffer torpufferblast"),
+            ("dust and falling buildings", "splashbase", "bird_puffer* dust_puffer dust_puffer* h*twr_puffer* pill_pt*_puffer pill_pt*_puffer* puffer* rtwr_puffer* "
+                + "smkmarker* subdoors_puffer* truck*dust_puffer twr_upper_puffer* zdtop*_puffer"),
+            ("dust and falling buildings", "smoke", "chippuffer* collide_dirt_puffer collide_puffer pandust"),
+            ("water", "smoke", "collide_water_puffer splashpuffer*"),
+            ("water", "watersquirt", "ebwake_emit*a ebwake_emit*b rapid*_puffer sail*_*a sail*_*b sail*_emit*a sail*_emit*b spew_puffer splash_emit*a splash_emit*b "
+                + "splasher squirt_puffer* surfacing_emit* wake_emit*a wake_emit*b wakepuffer* water_fall_puffer water_fall_puffer* water_puffer* "
+                + "xwater_fall_puffer xwater_fall_puffer* yacht*_emit*a yacht*_emit*b yacht*_emitter*a yacht*_emitter*b zwater_fall_puffer*"),
+            ("the generated effects", "pm_fx_smoke", "column dust plume ring smoulder stack thrown"),
+        }),
+    };
+
     [Suite("emitter-lifetime",
         "a destructible's death starts a PUFFER_STATE emitter and BL-236's own retirement rule stops it")]
     internal static void EmitterLifetime(TestContext ctx)
@@ -261,11 +310,13 @@ internal static class PufferSuites
             PufferBurstMode(ctx, burstState);
             PufferSustainMode(ctx, burstState);
             PufferSustainSubFrameEmission(ctx);
+            PufferWaitsForItsDrawnHost(ctx, trailState);
             PufferTrailMode(ctx, trailState);
             PufferTrailOffset(ctx, speedCueState);
             SpeedCueBands(ctx, speedCueState, speedCue2, speedCue3);
             SpeedCueChapterVariants(ctx);
             SpeedCueLateralSpread(ctx);
+            SpeedCueSize(ctx);
             PufferStillSputter(ctx, trailState);
             PufferUnauthoredCadence(ctx);
             PufferStaticBurn(ctx, trailState);
@@ -1054,6 +1105,46 @@ internal static class PufferSuites
             $"a quarter turn carries the widening onto world Z and leaves world X alone dz={turnedForward:0.000000} dx={turnedLateral:0.000000}");
     }
 
+    // A cue's puffs are drawn at SpeedCueSizeScale of the authored size, and the same state under another
+    // name at its full size. Both run the same pinned draws, so the ratio holds per particle.
+    internal static void SpeedCueSize(TestContext ctx)
+    {
+        PufferState? Fresh() => PufferState.Load(ctx.ChapterZrdr(ctx.Chapter), "speed_cue.json", "cuepuffer1");
+        if (Fresh() is not { } cue || Fresh() is not { } other)
+            return;
+        other.Name = "smoketrail";
+        var small = SpawnSizes(ctx, cue);
+        var full = SpawnSizes(ctx, other);
+        const float Full = Puffer.SizeScaleDefault;
+        ctx.Check(full.Count > 100 && full.All(s => s >= other.SizeMin * Full && s <= other.SizeMax * Full),
+            $"{full.Count} puffs of the same state under another name span the authored {other.SizeMin}-{other.SizeMax} m radius, drawn {full.Min():0.000}-{full.Max():0.000}");
+        ctx.Check(small.Count == full.Count && small.Zip(full).All(p => Mathf.IsEqualApprox(p.First, p.Second * Puffer.SpeedCueSizeScale, 1e-4f)),
+            $"every one of the cue's {small.Count} is {Puffer.SpeedCueSizeScale} of that size");
+    }
+
+    // The drawn sizes at birth of one emitter's population under a pinned stream, driven as CueSpawnOffsets drives it.
+    internal static List<float> SpawnSizes(TestContext ctx, PufferState state)
+    {
+        ulong master = Rng.Master;
+        bool pinned = Rng.Pinned;
+        Rng.Reset(20250101UL, true);
+        var gpu = new RecordingEmitterRenderer();
+        var puffer = Puffer.CreateWith(state, gpu);
+        ctx.Host.AddChild(puffer);
+        try
+        {
+            for (int i = 0; i < 400; i++)
+                puffer.Emit(new Vector3(0f, 700f, 0f), Basis.Identity, 0.1f);
+            puffer._Process(0f);
+            return gpu.LastFrame.Select(p => p.Size).ToList();
+        }
+        finally
+        {
+            puffer.Free();
+            Rng.Reset(master, pinned);
+        }
+    }
+
     // The largest offset on each axis, which for a uniform cube over hundreds of spawns is its
     // half-width to well under a percent.
     internal static Vector3 HalfWidths(IReadOnlyList<Vector3> offsets)
@@ -1138,6 +1229,12 @@ internal static class PufferSuites
                         $"{chapter.Chapter} cuepuffer{i + 1} keeps its authored peak alpha");
             }
         }
+
+        // The night share a biome's night flies is the original's own, its night chapter against C3's day.
+        float? Peak(string chapter) => PufferState.Load(ctx.ChapterZrdr(chapter), "speed_cue.json", "cuepuffer1")?.Colors[1].Color.A;
+        float? night = Peak("C1B"), day = Peak("C3");
+        ctx.Check(night / day is { } share && Mathf.Abs(share - SpeedCue.NightAlpha) < 0.001f,
+            $"C1B's cuepuffer1 peaks at {night:0.00} against C3's {day:0.00}, the night share {SpeedCue.NightAlpha:0.00}");
     }
 
     // Burst: the pool is sized from the calling animation's stop time, the first batch is
@@ -1309,6 +1406,45 @@ internal static class PufferSuites
         }
         finally
         {
+            puffer.Free();
+        }
+    }
+
+    // A realtime frame draws the host short of the simulation pose its emitter was fed. A puff laid
+    // past the drawn host waits for it. Unheld, a damaged wing's smoke starts ahead of the wing.
+    internal static void PufferWaitsForItsDrawnHost(TestContext ctx, PufferState state)
+    {
+        const float Step = 10f; // one simulation step of motion, five of smokepuffer's 2 m intervals
+        var gpu = new RecordingEmitterRenderer();
+        var puffer = Puffer.CreateWith(state, gpu);
+        ctx.Host.AddChild(puffer);
+        try
+        {
+            var from = new Vector3(0f, 1000f, 0f);
+            puffer.Emit(from, Basis.Identity, 0f);
+            puffer.Emit(from + new Vector3(Step, 0f, 0f), Basis.Identity, 1f / 60f);
+            // Driven at a chosen fraction: a headless frame's own is 0, which draws no puff at all.
+            puffer.Advance(0f, 0.5f);
+            var drawn = gpu.LastFrame.Select(p => p.Position.X).OrderBy(x => x).ToArray();
+            ctx.Check(drawn.Length == 2 && Mathf.Abs(drawn[0] - 2f) < 0.01f && Mathf.Abs(drawn[1] - 4f) < 0.01f,
+                $"half way through a {Step:0} m step the puffs laid at 2 and 4 m are drawn, those at 6, 8 and 10 m wait: {drawn.Length} drawn from {drawn.FirstOrDefault():0.00} to {drawn.LastOrDefault():0.00} m");
+            ctx.Check(puffer.LiveCount >= 5, $"the waiting puffs are alive live={puffer.LiveCount}");
+
+            GameClock.Current = new GameClock { Mode = GameClock.RunMode.Realtime };
+            puffer._Process(0f);
+            ctx.Check(gpu.Shown < puffer.LiveCount, $"a realtime frame waits at its own fraction {RenderPoses.Fraction:0.000} shown={gpu.Shown} live={puffer.LiveCount}");
+            GameClock.Current.Halted = true;
+            puffer._Process(0f);
+            ctx.Same(puffer.LiveCount, gpu.Shown, $"a halted frame draws every live puff, its hosts being on their simulation poses");
+            GameClock.Current = null; // every other session clock draws the simulation pose itself
+            puffer._Process(0f);
+            ctx.Same(puffer.LiveCount, gpu.Shown, $"a frame on the simulation pose draws every live puff");
+            ctx.Check(!RenderPoses.Reached(7UL, 0.6f, 7UL, 0.5f) && RenderPoses.Reached(7UL, 0.5f, 7UL, 0.5f)
+                && RenderPoses.Reached(6UL, 1f, 7UL, 0f), $"a puff waits only inside the step that laid it");
+        }
+        finally
+        {
+            GameClock.Current = null;
             puffer.Free();
         }
     }
@@ -1959,6 +2095,67 @@ internal static class PufferSuites
         }
     }
 
+    [Suite("puffer-mix-outline",
+        "a grey sprite drawn over a blue background leaves no line where the two are equally bright: the "
+        + "mixed blend's opacity runs smoothly across a grey ramp that passes through the background's luminance")]
+    internal static void PufferMixOutline(TestContext ctx)
+    {
+        const int Edge = 64;
+        const float Alpha = 0.2f;
+        var back = new Color(0.34f, 0.49f, 0.82f);
+        var ramp = Image.CreateEmpty(Edge, 1, false, Image.Format.Rgba8);
+        for (int x = 0; x < Edge; x++)
+        {
+            float grey = Mathf.Lerp(0.36f, 0.64f, x / (Edge - 1f));
+            ramp.SetPixel(x, 0, new Color(grey, grey, grey));
+        }
+        var view = new SubViewport
+        {
+            Size = new Vector2I(Edge, Edge),
+            OwnWorld3D = true,
+            World3D = new World3D(),
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+        };
+        view.AddChild(new Camera3D { Current = true });
+        view.AddChild(new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(8f, 8f) },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = back },
+            Position = new Vector3(0f, 0f, -2f),
+        });
+        var owner = new Node3D();
+        view.AddChild(owner);
+        ctx.Host.AddChild(view);
+        try
+        {
+            var renderer = new MultiMeshEmitterRenderer(TextureUpload.Create(ramp), 1, new[] { false }, softParticles: false);
+            renderer.Attach(owner, 1, cullMargin: 1f);
+            renderer.Write(0, new Vector3(0f, 0f, -1f), 2f, 0f, Alpha, Colors.White);
+            renderer.Show(1);
+            foreach (var node in view.FindChildren("*", "Node3D", owned: false))
+                ((Node3D)node).ForceUpdateTransform();
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            var image = view.GetTexture()?.GetImage();
+            ctx.Check(image != null && !image.IsEmpty(), $"the pane reads back");
+            if (image == null || image.IsEmpty())
+                return;
+            float jump = 0f, drawn = 0f;
+            for (int x = 9; x < Edge - 8; x++)
+            {
+                var (left, here) = (image.GetPixel(x - 1, Edge / 2), image.GetPixel(x, Edge / 2));
+                jump = Mathf.Max(jump, Mathf.Max(Mathf.Abs(here.R - left.R), Mathf.Abs(here.B - left.B)));
+                drawn = Mathf.Max(drawn, back.B - here.B);
+            }
+            ctx.Check(drawn * 255f > 5f, $"the sprite draws, taking {drawn * 255f:0} levels off the blue");
+            ctx.Check(jump * 255f < 5f, $"neighbouring pixels differ by at most {jump * 255f:0} levels across the ramp");
+        }
+        finally
+        {
+            view.Free();
+        }
+    }
+
     [Suite("puffer-draw-order",
         "the frame's particles reach the renderer farthest-first against pane 0, so a young bright "
         + "sprite paints over an old dark one at the same site")]
@@ -2064,6 +2261,238 @@ internal static class PufferSuites
         finally
         {
             GraphicsMode.Resolve(wasEnhanced ? GraphicsMode.EnhancedWord : GraphicsMode.Default);
+        }
+    }
+
+    [Suite("puffer-biome-night",
+        "Original at a generated biome's night: smoke takes the world light through the real archive and Puffer.Create, and a flame, a "
+        + "glowing ramp and the speed cue take none of it (puffer-night-census holds the sort). Drawn, the smoke stands at the light's share "
+        + "of its day brightness. A live emitter follows the hour and the graphics mode, and only Original's mixed text at night reads the "
+        + "light. The weather rig sets the night for a biome's own night alone, never for a chapter's")]
+    internal static void PufferBiomeNight(TestContext ctx)
+    {
+        TextureSet texturePath = ctx.ChapterTextures(ctx.Chapter);
+        ctx.RequireData(texturePath, $"{ctx.Chapter} texture archive");
+        using var textures = new TextureArchive(texturePath);
+        bool wasEnhanced = GraphicsMode.Enhanced;
+        // Detached for the reason PufferDrawOrder gives.
+        var clock = GameClock.Current;
+        GameClock.Current = null;
+        try
+        {
+            GraphicsMode.Resolve(GraphicsMode.Default);
+            MultiMeshEmitterRenderer.NightLit = true;
+            var green = Color.Color8(53, 74, 37);
+            foreach (var (family, name, sprite, ramp, end, want) in new[]
+            {
+                ("the smoke screen", "smokerpuff", "splashbase", green, green, 1f), ("its hot birth", "smokerpuff", "splashbase", Color.Color8(255, 180, 100), green, 0f),
+                ("the sonic burst", "sonic_emit_puff1", "watersquirt", Color.Color8(131, 200, 190), Color.Color8(10, 10, 10), 0f),
+                ("that colour as lasting smoke", "teal", "watersquirt", Color.Color8(131, 200, 190), Color.Color8(131, 200, 190), 1f),
+                ("the volcano's column", "bigsmoke1", "fire_f03", Color.Color8(25, 25, 25), Colors.Black, 1f), ("a fire", "fire", "fire_f01", Colors.White, Colors.White, 0f),
+                ("the speed cue", "cuepuffer1", "smoke101", Colors.White, Colors.White, 0f),
+            })
+            {
+                ctx.RequireTexture(textures, sprite);
+                NightEmitter(ctx, textures, name, sprite, ramp, end, (_, _, mm) =>
+                {
+                    float share = mm.GetInstanceCustomData(0).A;
+                    ctx.Check(Mathf.Abs(share - want) < 0.05f, $"{family} takes {share:0.##} of the night's light, expected {want:0}");
+                });
+            }
+
+            string day = MultiMeshEmitterRenderer.VariantCode(true, false, enhanced: false, stereo: false);
+            string night = MultiMeshEmitterRenderer.VariantCode(true, false, enhanced: false, stereo: false, night: true);
+            string lit = MultiMeshEmitterRenderer.VariantCode(true, false, enhanced: true, stereo: false);
+            ctx.Check(!day.Contains("world_light") && night.Contains("csky_world_light_at(CAMERA_POSITION_WORLD)")
+                && lit == MultiMeshEmitterRenderer.VariantCode(true, false, enhanced: true, stereo: false, night: true)
+                && MultiMeshEmitterRenderer.VariantCode(false, false, enhanced: false, stereo: false, night: true)
+                    == MultiMeshEmitterRenderer.VariantCode(false, false, enhanced: false, stereo: false),
+                $"the world light is read by the faithful mixed text at night alone; Enhanced and the additive text are one text both ways");
+            NightEmitter(ctx, textures, "exhaust", "smoke101", Colors.White, Colors.White, (step, mat, mm) =>
+            {
+                foreach (var (what, isNight, isEnhanced, text, share) in new[]
+                {
+                    ("day", false, false, day, 0f), ("night again", true, false, night, 1f), ("night under Enhanced", true, true, lit, 1f),
+                    ("day under Enhanced", false, true, lit, 1f), ("night back under Original", true, false, night, 1f),
+                })
+                {
+                    MultiMeshEmitterRenderer.NightLit = isNight;
+                    GraphicsMode.Set(isEnhanced);
+                    ShaderTwins.EnsureCurrent(); // the switch's own shader move
+                    step();
+                    float got = mm.GetInstanceCustomData(0).A;
+                    ctx.Check(mat.Shader.Code == text && Mathf.IsEqualApprox(got, share),
+                        $"a live emitter through a change to {what} wears that text (matches {mat.Shader.Code == text}) and mark {got:0.##}, expected {share:0}");
+                }
+            });
+
+            const float Light = 0.2f;
+            RenderingServer.GlobalShaderParameterSet("csky_world_light", Light);
+            float dark = GreyPixel(ctx, night: true), bright = GreyPixel(ctx, night: false);
+            ctx.Check(bright > 0.2f && Mathf.Abs((dark / bright) - Light) < 0.02f,
+                $"a grey sprite draws at {dark:0.000} by night and {bright:0.000} by day, linear, under a world light of {Light}");
+
+            GraphicsMode.Set(false);
+            var sun = new DirectionalLight3D { Name = "night-sun" };
+            var root = new Node3D { Name = "night-root" };
+            ctx.Host.AddChild(sun);
+            ctx.Host.AddChild(root);
+            foreach (var (args, sky, want) in new[]
+            {
+                ("--stage=generated:islands,1 --sky=night --weather=storm", "night", true), ("--stage=generated:islands,1 --sky=night", "night", true),
+                ("--stage=generated:islands,1 --sky=day", "day", false), ("--chapter=C1B --mission=IA1", "night", false),
+            })
+            {
+                var rig = new Session.World.WeatherRig(Spec.SessionSpec.Parse(args.Split(' ')), root, sun);
+                rig.Build(Session.World.BiomeSky.Weather("islands", sky), System.Array.Empty<Flight.Camera.PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
+                ctx.Check(MultiMeshEmitterRenderer.NightLit == want && (want || sky == "day" || rig.NightSkyApplied),
+                    $"{args} over the {sky} sky: smoke takes the night's light {MultiMeshEmitterRenderer.NightLit}, expected {want}");
+            }
+            MultiMeshEmitterRenderer.NightLit = true;
+            Session.World.WeatherRig.ResetProcessState();
+            ctx.Check(!MultiMeshEmitterRenderer.NightLit, $"the session's exit puts the night back");
+            root.Free();
+            sun.Free();
+        }
+        finally
+        {
+            MultiMeshEmitterRenderer.NightLit = false;
+            RenderingServer.GlobalShaderParameterSet("csky_world_light", 1f);
+            GraphicsMode.Resolve(wasEnhanced ? GraphicsMode.EnhancedWord : GraphicsMode.Default);
+            GameClock.Current = clock;
+        }
+    }
+
+    // Every PUFFER_STATE a compiled animation of any chapter or mission authors, and those of the generated effects, through
+    // the sort a biome's night makes. A changed rule or number names each family it moves. Fourteen states stand in reader
+    // files alone and are not read here.
+    [Suite("puffer-night-census",
+        "Every PUFFER_STATE the install's compiled animations author, and every one of the generated effects, stands in the list a biome's night "
+        + "puts it in: it stays as bright as by day, it glows and then takes the world light, or it takes the light from birth")]
+    internal static void PufferNightCensus(TestContext ctx)
+    {
+        var found = NightLists.Select(_ => new HashSet<string>()).ToArray();
+        var states = new HashSet<string>();
+        var unread = new HashSet<string>();
+        foreach (var (chapter, _, missions) in ZbdManifest.Chapters)
+        {
+            TextureSet set = ctx.ChapterTextures(chapter);
+            ctx.RequireData(set, $"{chapter} texture archive");
+            using var textures = new TextureArchive(set);
+            // The generated effects are the same in every chapter, so one chapter's archive takes their pictures.
+            var own = states.Count == 0 ? GeneratedEffects.Definitions() : System.Array.Empty<AnimDefinition>();
+            if (own.Count > 0)
+                GeneratedModels.AddTextures(textures, GeneratedEffects.Stems);
+            var seen = new HashSet<string>();
+            var defs = missions.Select(m => ctx.Data.LoadMissionAnim(chapter, m)).Append(ctx.Data.LoadChapter(chapter, missions[0]).ChapterAnim)
+                .SelectMany(a => a?.Defs ?? Enumerable.Empty<AnimDefinition>()).Concat(own);
+            foreach (var ev in defs.SelectMany(d => d.Sequences).SelectMany(s => s.Events).Where(e => e.Kind == "PufferState"))
+            {
+                var state = PufferState.FromAnimEvent(ev.Data);
+                var frames = state.TextureSequence.Count > 0 ? state.TextureSequence.Select(f => f.Texture).ToList() : state.Textures.ToList();
+                string whole = $"{state.Name} {string.Join(",", frames)} {string.Join(",", state.Colors)}";
+                if (frames.Count == 0 || !seen.Add(whole) || Puffer.GreyFrames(state, textures) is not { } grey)
+                    continue;
+                // C3 names three states whose cloud sprite its own archive lacks. Another chapter has it.
+                if (frames.Any(f => textures.Find(f) == null))
+                {
+                    unread.Add(whole);
+                    continue;
+                }
+
+                states.Add(whole);
+                var ramp = state.Colors.Count > 0 ? state.Colors.Select(c => c.Color).ToArray() : new[] { Colors.White };
+                var shares = grey.SelectMany(g => ramp.Select(c => MultiMeshEmitterRenderer.NightShare(g, c, Puffer.RampEnd(state)) >= 0.5f)).Distinct().ToList();
+                string sprite = frames[0].TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+                found[shares.Count > 1 ? 1 : shares[0] ? 2 : 0].Add($"{sprite}:{System.Text.RegularExpressions.Regex.Replace(state.Name, "[0-9]+", "*")}");
+            }
+        }
+
+        ctx.WriteArtifact("puffer-night-census.txt", string.Join("\n\n", found.Select(f => string.Join("\n", f.Order()))));
+        unread.ExceptWith(states);
+        ctx.Note($"{states.Count} states: {string.Join(", ", NightLists.Zip(found, (l, f) => $"{f.Count} names {l.What}"))}");
+        ctx.Check(states.Count > 200 && unread.Count == 0, $"{states.Count} different states read; without a sprite: [{string.Join(", ", unread)}]");
+        foreach (var ((what, families), now) in NightLists.Zip(found))
+        {
+            var listed = families.SelectMany(f => f.Names.Split(' ').Select(n => (f.Family, Key: $"{f.Sprite}:{n}"))).ToList();
+            var gone = listed.Where(l => !now.Contains(l.Key)).Select(l => $"{l.Key} ({l.Family})").ToList();
+            var added = now.Except(listed.Select(l => l.Key)).Order().ToList();
+            ctx.Check(gone.Count == 0 && added.Count == 0,
+                $"{what}: {now.Count} names in {families.Select(f => f.Family).Distinct().Count()} families; no longer: [{string.Join(", ", gone)}]; new: [{string.Join(", ", added)}]");
+        }
+    }
+
+    // One live emitter of a sprite under a two-stop ramp, stepped once, with its material and draw list. `step` steps it again.
+    private static void NightEmitter(TestContext ctx, TextureArchive textures, string name, string sprite, Color ramp, Color end,
+        System.Action<System.Action, ShaderMaterial, MultiMesh> read)
+    {
+        var state = new PufferState
+        {
+            Name = name,
+            Number = 1,
+            TimeInterval = 1f / 60f,
+            SizeMin = 1f,
+            SizeMax = 1f,
+            LifetimeMin = 1f,
+            LifetimeMax = 1f,
+            Textures = new[] { sprite },
+            Colors = new[] { (0f, ramp), (1f, end) },
+        };
+        var ambience = new EffectAmbience();
+        ambience.SetCamera(Vector3.Zero, Vector3.Forward);
+        var puffer = Puffer.Create(state, textures, sustained: true, ambience: ambience)!;
+        ctx.Host.AddChild(puffer);
+        try
+        {
+            void Step()
+            {
+                puffer.Emit(new Vector3(0f, 0f, -50f), Basis.Identity, 1f / 60f);
+                puffer._Process(1f / 60f);
+            }
+
+            Step();
+            var mmi = puffer.GetChildren().OfType<MultiMeshInstance3D>().Single();
+            ctx.Check(mmi.Multimesh.VisibleInstanceCount > 0, $"{name} draws a particle");
+            read(Step, (ShaderMaterial)mmi.MaterialOverride, mmi.Multimesh);
+        }
+        finally
+        {
+            puffer.Free();
+        }
+    }
+
+    // The linear brightness of a grey sprite drawn over black.
+    private static float GreyPixel(TestContext ctx, bool night)
+    {
+        MultiMeshEmitterRenderer.NightLit = night;
+        var white = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+        white.Fill(Colors.White);
+        var view = new SubViewport { Size = new Vector2I(16, 16), OwnWorld3D = true, World3D = new World3D(), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        view.AddChild(new Camera3D { Current = true });
+        view.AddChild(new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(8f, 8f) },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black },
+            Position = new Vector3(0f, 0f, -2f),
+        });
+        var owner = new Node3D();
+        view.AddChild(owner);
+        ctx.Host.AddChild(view);
+        try
+        {
+            var renderer = new MultiMeshEmitterRenderer(TextureUpload.Create(white), 1, new[] { false }, softParticles: false, greyFrames: new[] { true });
+            renderer.Attach(owner, 1, cullMargin: 1f);
+            renderer.Write(0, new Vector3(0f, 0f, -1f), 2f, 0f, 1f, Colors.White);
+            renderer.Show(1);
+            foreach (var node in view.FindChildren("*", "Node3D", owned: false))
+                ((Node3D)node).ForceUpdateTransform();
+            RenderingServer.ForceDraw();
+            RenderingServer.ForceDraw();
+            return view.GetTexture()?.GetImage() is { } image && !image.IsEmpty() ? image.GetPixel(8, 8).SrgbToLinear().G : -1f;
+        }
+        finally
+        {
+            view.Free();
         }
     }
 

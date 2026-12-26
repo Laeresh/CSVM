@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -38,9 +39,22 @@ public static class GeneratedMap
 
     private static readonly (int Dx, int Dz)[] Sides = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
+    private static string? _cacheRoot;
+
     /// <summary>The world a map over a 12 km chapter covers (<see cref="GeneratedWorld.Centre"/>), x and z from its low corner,
     /// which is the map's top left. A grid's own is <see cref="ExtentOf"/>.</summary>
     public static Rect2 Extent => ExtentOf(GeneratedWorld.Centre);
+
+    /// <summary>The folder the tile and map images are cached in, null set back to <see cref="CacheFolder"/>. Only a suite sets it.</summary>
+    [AllowNull]
+    internal static string CacheRoot
+    {
+        get => _cacheRoot ?? Path.Combine(OS.GetUserDataDir(), CacheFolder);
+        set => _cacheRoot = value;
+    }
+
+    /// <summary>A suite's pictures in place of a render of that many tiles, which its run has no renderer for; null renders.</summary>
+    internal static Func<int, List<Image>?>? RenderStandIn { get; set; }
 
     /// <summary>The world <paramref name="grid"/>'s map covers, about its chapter's middle.</summary>
     public static Rect2 ExtentOf(GeneratedWorld.Grid grid) => ExtentOf(grid.Centre);
@@ -161,75 +175,43 @@ public static class GeneratedMap
     /// <summary>The map of <paramref name="biome"/> solved for any <paramref name="seed"/> (with the sea when
     /// <paramref name="coast"/>, round <paramref name="pins"/>): its cached file and the world window it covers. The window
     /// is the grid's own (<see cref="ExtentOf(GeneratedWorld.Grid)"/>). A world point lands on <see cref="MapPixel(Rect2, float, float, int)"/>.
-    /// Null, logged, with no tile set or no renderer. ⚠ As <see cref="Ensure"/>, only from a frame or a deferred call.</summary>
+    /// Null, logged, with no tile set or no renderer. ⚠ As <see cref="RenderTiles"/>, only from a frame or a deferred call.</summary>
     public static (string File, Rect2 Extent)? MapOf(string biome, int seed, bool coast = false, IReadOnlyList<TileSolver.Pin>? pins = null)
     {
         var tiles = SeamTiles.Load(biome);
-        return GeneratedWorld.Solve(tiles, seed, pins, coast) is { } grid && Ensure(tiles!, grid) is { } file ? (file, ExtentOf(grid)) : null;
+        return GeneratedWorld.Solve(tiles, seed, pins, coast) is { } grid
+            && (Ensure(tiles!, grid) ?? (RenderTiles(tiles!, grid) ? Ensure(tiles!, grid) : null)) is { } file ? (file, ExtentOf(grid)) : null;
     }
 
-    /// <summary>The cached map file of <paramref name="grid"/>, rendering and assembling what the cache lacks. Null,
-    /// logged, where a missing tile cannot render. ⚠ Do not call it inside the launch's own setup, only from a frame or a
-    /// deferred call. A render there reads back black, which is refused rather than cached. Without
-    /// <paramref name="render"/> a missing tile picture returns null unlogged instead, which makes it safe off the main thread.</summary>
-    public static string? Ensure(SeamTiles tiles, GeneratedWorld.Grid grid, bool render = true)
+    /// <summary>The cached map file of <paramref name="grid"/>, laid from the cached tile pictures where the cache lacks it.
+    /// Null where a tile's picture is missing (<see cref="RenderTiles"/>), or logged where the cache takes no file. It renders
+    /// nothing, so it runs on any thread.</summary>
+    public static string? Ensure(SeamTiles tiles, GeneratedWorld.Grid grid)
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(grid);
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
-        string root = Path.Combine(OS.GetUserDataDir(), CacheFolder);
-        bool hd = Extraction.HdTextures.Current.Count > 0;
-        string folder = $"{GeneratedWorld.TextureFolder}/{(hd ? "hd/" : "")}";
-        var files = GroundFiles(grid.Profile).Select(f => GeneratedWorld.ReadPicture($"{folder}{f}.png.bin")).ToList();
-        string textures = TexturesKey(hd, files);
+        var (folder, hd) = GroundFolder();
+        var (cells, files) = CellsOf(tiles, grid);
         var laid = LaidFiles(grid.Profile).Select(f => (Name: f, Bytes: GeneratedWorld.ReadPicture($"{folder}{f}.png.bin"))).ToList();
-        var cells = grid.Placements.Select(p => CellOf(tiles, p)).ToList();
-        var keys = cells.Select(c => TileKey(c.Heights, c.Ground, textures)).ToList();
+        var keys = cells.ConvertAll(c => c.Key);
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
         // The lines' own drawing joins the key, so a course that keeps the ground's heights still draws anew.
         string lines = grid.Lines == null ? string.Empty : string.Join(";", grid.Lines.All.Select(l => FormattableString.Invariant($"{l.Kind}:{l.Points.Count}:{l.Points[^1].Along:R}:{l.Points[^1].Water:R}")));
-        // So do the plots Lay paints, so a changed field or road plan draws anew.
-        string plots = string.Join(";", grid.Farms.SelectMany(f => f.Plots).Select(p => $"{p.Crop}:{string.Join(",", p.Corners.Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}")))}"));
-        string file = Path.Combine(root, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines + plots + TexturesKey(hd, laid.Select(l => l.Bytes)))}.png");
+        // So do the plots and roads Lay paints, so a changed field or road plan draws anew.
+        string plots = string.Join(";", grid.Farms.SelectMany(f => f.Plots).Select(p => $"{p.Crop}:{string.Join(",", p.Corners.Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}")))}"))
+            + string.Join(";", grid.Roads.SelectMany(r => r.Line).Select(c => FormattableString.Invariant($"{c.X:R},{c.Y:R}"))) + string.Join(";", grid.TownRoad.Order());
+        string file = Path.Combine(CacheRoot, $"{grid.Profile.Biome}_{grid.Seed}_{MapKey(grid.Seed, keys, grid.Objects, drawn, grid.Profile.ToJson() + lines + plots + TexturesKey(hd, laid.Select(l => l.Bytes)))}.png");
         if (File.Exists(file))
         {
             Log.Info("world", $"generated map: seed {grid.Seed} cached at {file}, keyed in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
             return file;
         }
 
-        Directory.CreateDirectory(root);
-        var images = new Dictionary<string, Image>();
-        var missing = new List<(string Key, float[] Heights, byte[] Ground)>();
-        for (int cell = 0; cell < keys.Count; cell++)
-        {
-            if (images.ContainsKey(keys[cell]) || missing.Any(m => m.Key == keys[cell]))
-            {
-                continue;
-            }
-
-            if (Load(TileFile(root, keys[cell])) is { } cached)
-            {
-                images[keys[cell]] = cached;
-            }
-            else
-            {
-                missing.Add((keys[cell], cells[cell].Heights, cells[cell].Ground));
-            }
-        }
-
-        long rendered = System.Diagnostics.Stopwatch.GetTimestamp();
+        var (images, missing) = Pictures(cells);
         if (missing.Count > 0)
         {
-            if (!render || Render(missing, files, tiles, grid.Profile) is not { } shots)
-            {
-                return null;
-            }
-
-            for (int k = 0; k < missing.Count; k++)
-            {
-                shots[k].SavePng(TileFile(root, missing[k].Key));
-                images[missing[k].Key] = shots[k];
-            }
+            return null;
         }
 
         long assembled = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -259,10 +241,34 @@ public static class GeneratedMap
         {
             Draw(map, drawnLines, ExtentOf(grid), grid.Profile.Map.SeaColour);
         }
-        map.SavePng(file);
-        var end = System.Diagnostics.Stopwatch.GetTimestamp();
-        Log.Info("world", $"generated map: seed {grid.Seed}, {keys.Distinct().Count()} tile pictures of {keys.Count} cells, {missing.Count} rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(rendered, assembled).TotalMilliseconds:0} ms, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, rendered).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled, end).TotalMilliseconds:0} ms, to {file}");
+
+        if (!Save(map, file))
+        {
+            return null;
+        }
+
+        Log.Info("world", $"generated map: seed {grid.Seed}, {images.Count} tile pictures of {keys.Count} cells, keys and cache {System.Diagnostics.Stopwatch.GetElapsedTime(start, assembled).TotalMilliseconds:0} ms, assembled in {System.Diagnostics.Stopwatch.GetElapsedTime(assembled).TotalMilliseconds:0} ms, to {file}");
         return file;
+    }
+
+    /// <summary>Renders the tile pictures of <paramref name="grid"/> the cache lacks into it, so <see cref="Ensure"/> can lay the
+    /// map. False where none is missing, or logged where they cannot render or the cache takes no file. ⚠ Do not call it inside
+    /// the launch's own setup, only from a frame or a deferred call. A render there reads back black, which is refused.</summary>
+    public static bool RenderTiles(SeamTiles tiles, GeneratedWorld.Grid grid)
+    {
+        ArgumentNullException.ThrowIfNull(tiles);
+        ArgumentNullException.ThrowIfNull(grid);
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var (cells, files) = CellsOf(tiles, grid);
+        var missing = Pictures(cells).Missing;
+        if (missing.Count == 0 || Render(missing, files, tiles, grid.Profile) is not { } shots
+            || !missing.Zip(shots).All(m => Save(m.Second, TileFile(m.First.Key))))
+        {
+            return false;
+        }
+
+        Log.Info("world", $"generated map: seed {grid.Seed}, {missing.Count} tile pictures rendered in {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
+        return true;
     }
 
     /// <summary>Every ground picture <see cref="LaidGround"/> can name for <paramref name="profile"/>: the field, scoured
@@ -296,7 +302,8 @@ public static class GeneratedMap
     }
 
     /// <summary>Metres from a world point to the nearest track the world draws there. That is a survey track along a side
-    /// of the point's quad, or a lane plot's centreline. Infinity where none is.</summary>
+    /// of the point's quad, a road joining two on it, or a lane plot's centreline. The town road is measured from where
+    /// a track in its middle would end. Infinity where none is.</summary>
     internal static float RoadDistance(GeneratedWorld.Grid grid, float x, float z)
     {
         ArgumentNullException.ThrowIfNull(grid);
@@ -308,8 +315,13 @@ public static class GeneratedMap
             if (grid.TrackAt(qx, qz, dx, dz))
             {
                 float d = dx > 0 ? x0 + GeneratedWorld.MeshMetres - x : dx < 0 ? x - x0 : dz > 0 ? z0 + GeneratedWorld.MeshMetres - z : z - z0;
-                best = Math.Min(best, d);
+                best = Math.Min(best, Math.Max(0f, d + GeneratedWorld.TrackHalf - grid.TrackHalfAt(qx, qz, dx, dz)));
             }
+        }
+
+        if (grid.RoadsOn(qx, qz).Length > 0)
+        {
+            best = Math.Min(best, grid.Roads.Min(r => Math.Max(0f, GeneratedRoads.Distance(r.Line, new Vector2(x, z)) + GeneratedWorld.TrackHalf - r.Half.Max())));
         }
 
         return grid.PlotAt(x, z) is { Crop: GeneratedFarms.Crop.Lane } lane ? Math.Min(best, MathF.Abs(lane.Centre(new Vector2(x, z)))) : best;
@@ -452,7 +464,62 @@ public static class GeneratedMap
         }
     }
 
-    private static string TileFile(string root, string key) => Path.Combine(root, $"tile_{key}.png");
+    // The folder the ground pictures are read from, and whether it is the HD set.
+    private static (string Folder, bool Hd) GroundFolder()
+    {
+        bool hd = Extraction.HdTextures.Current.Count > 0;
+        return ($"{GeneratedWorld.TextureFolder}/{(hd ? "hd/" : "")}", hd);
+    }
+
+    // The grid's cells in order, each with its picture's key, and the ground pictures a render reads. ⚠ Key a cell nowhere else:
+    // a picture cached under another key is never found.
+    private static (List<(string Key, float[] Heights, byte[] Ground)> Cells, List<byte[]?> Files) CellsOf(SeamTiles tiles, GeneratedWorld.Grid grid)
+    {
+        var (folder, hd) = GroundFolder();
+        var files = GroundFiles(grid.Profile).Select(f => GeneratedWorld.ReadPicture($"{folder}{f}.png.bin")).ToList();
+        string textures = TexturesKey(hd, files);
+        var cells = grid.Placements.Select(p => CellOf(tiles, p)).Select(c => (TileKey(c.Heights, c.Ground, textures), c.Heights, c.Ground)).ToList();
+        return (cells, files);
+    }
+
+    // The cells' cached pictures by key, and the cells whose picture the cache lacks, each picture once.
+    private static (Dictionary<string, Image> Cached, List<(string Key, float[] Heights, byte[] Ground)> Missing) Pictures(
+        IEnumerable<(string Key, float[] Heights, byte[] Ground)> cells)
+    {
+        var cached = new Dictionary<string, Image>();
+        var missing = new List<(string Key, float[] Heights, byte[] Ground)>();
+        foreach (var cell in cells.DistinctBy(c => c.Key))
+        {
+            if (Load(TileFile(cell.Key)) is { } picture)
+            {
+                cached[cell.Key] = picture;
+            }
+            else
+            {
+                missing.Add(cell);
+            }
+        }
+
+        return (cached, missing);
+    }
+
+    // Writes a picture into the cache; false, logged, where the folder takes no file.
+    private static bool Save(Image image, string file)
+    {
+        try
+        {
+            Directory.CreateDirectory(CacheRoot);
+            File.WriteAllBytes(file, image.SavePngToBuffer());
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("world", $"generated map: the cache takes no file, so no map is drawn ({e.Message})");
+            return false;
+        }
+    }
+
+    private static string TileFile(string key) => Path.Combine(CacheRoot, $"tile_{key}.png");
 
     private static string Hex(IncrementalHash hash) => Convert.ToHexString(hash.GetHashAndReset())[..16].ToLowerInvariant();
 
@@ -477,6 +544,11 @@ public static class GeneratedMap
     private static List<Image>? Render(IReadOnlyList<(string Key, float[] Heights, byte[] Ground)> missing, IReadOnlyList<byte[]?> files, SeamTiles tiles,
         BiomeProfile profile)
     {
+        if (RenderStandIn is { } standIn)
+        {
+            return standIn(missing.Count);
+        }
+
         if (DisplayServer.GetName() == "headless" || Engine.GetMainLoop() is not SceneTree tree)
         {
             Log.Warn("world", $"generated map: no renderer, so no tile pictures; a windowed run renders them");
@@ -832,7 +904,7 @@ public static class GeneratedMap
 
     // Whether a quad's laid ground or track can vary across it, so its pixels are read one by one.
     private static bool Mixed(GeneratedWorld.Grid grid, int qx, int qz) =>
-        grid.PlotsOn(qx, qz) != null || grid.Outline(qx, qz) != null || grid.GravelAt(qx, qz) || grid.RunIn(qx, qz) != null
+        grid.PlotsOn(qx, qz) != null || grid.RoadsOn(qx, qz).Length > 0 || grid.Outline(qx, qz) != null || grid.GravelAt(qx, qz) || grid.RunIn(qx, qz) != null
         || (grid.Drought && grid.FieldAt(qx, qz) != GeneratedWorld.Field.None) || Sides.Any(s => grid.TrackAt(qx, qz, s.Dx, s.Dz));
 
     private static string? FieldGround(BiomeProfile.GroundNames g, GeneratedWorld.Field field) => field switch

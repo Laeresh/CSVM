@@ -86,7 +86,7 @@ PATH_FLOOR = PLAIN
 
 # The set pieces' buildings and paint are tile_core's; a node with no chapter of its own is C2's, so it names C2 here
 # over C3, the islands' borrowed chapter.
-OBJECTS = {name: [o if len(o) > 6 else o + ("C2",) for o in objects]
+OBJECTS = {name: [o if len(o) > 6 or o[0] == "model" else o + ("C2",) for o in objects]
            for name, objects in (("airfield", AIRFIELD_OBJECTS), ("base-flat", BASE_OBJECTS))}
 PAINT = {"airfield": AIRFIELD_PAINT}
 

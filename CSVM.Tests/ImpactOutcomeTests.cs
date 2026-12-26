@@ -96,18 +96,18 @@ public class ImpactOutcomeTests
         var gun = Gun();
         gun.Impact[SurfaceRegistry.Default] = new WeaponEffect { Animation = "3040slug_gunhit" };
         var onPlane = ImpactOutcome.Resolve(gun, SurfaceRegistry.Default, false, hasEffectsRuntime: true,
-            effectBound: true, struckAircraft: true);
+            effectBound: true, rowAlone: true);
         Assert.Equal(ImpactStandIn.None, onPlane.StandIn);
         Assert.True(onPlane.EffectOwed);
         Assert.Equal(ImpactStandIn.None, ImpactOutcome.Resolve(Rocket(), SurfaceRegistry.Default, false,
-            hasEffectsRuntime: true, struckAircraft: true).StandIn);
+            hasEffectsRuntime: true, rowAlone: true).StandIn);
 
         var onGround = ImpactOutcome.Resolve(gun, SurfaceRegistry.Default, false, hasEffectsRuntime: true);
         Assert.Equal(ImpactStandIn.Spark, onGround.StandIn);
         Assert.True(onGround.EffectOwed);
 
         Assert.False(ImpactOutcome.Resolve(gun, SurfaceRegistry.Default, modelResolved: true,
-            hasEffectsRuntime: true, struckAircraft: true).EffectOwed);
+            hasEffectsRuntime: true, rowAlone: true).EffectOwed);
     }
 
     /// <summary>With no world-effects runtime to build its real fireball, a hardpoint weapon shows
@@ -247,7 +247,7 @@ public class ImpactOutcomeTests
         var weapons = WeaponDefs.Load(SharedZrdr);
         foreach (var weapon in weapons.All)
         {
-            var onPlane = ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, false, true, struckAircraft: true);
+            var onPlane = ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, false, true, rowAlone: true);
             var row = weapon.ImpactFor(SurfaceRegistry.Default);
             Assert.Equal(row?.Animation ?? row?.SurfaceAnimation, onPlane.EffectName);
             Assert.Equal(row?.Sound, onPlane.Sound);
@@ -255,11 +255,11 @@ public class ImpactOutcomeTests
         }
 
         // Three weapons whose `player` row differs from `default`, on a plane.
-        var slug = ImpactOutcome.Resolve(weapons.Get("wep_00")!, SurfaceRegistry.Default, false, true, struckAircraft: true);
+        var slug = ImpactOutcome.Resolve(weapons.Get("wep_00")!, SurfaceRegistry.Default, false, true, rowAlone: true);
         Assert.Equal(("3040slug_gunhit", "snd_grnd_bullet"), (slug.EffectName, slug.Sound));
-        var flak = ImpactOutcome.Resolve(weapons.Get("wep_07")!, SurfaceRegistry.Default, false, true, struckAircraft: true);
+        var flak = ImpactOutcome.Resolve(weapons.Get("wep_07")!, SurfaceRegistry.Default, false, true, rowAlone: true);
         Assert.Equal("flak_effect", flak.EffectName);
-        var beeper = ImpactOutcome.Resolve(weapons.Get("wep_10")!, SurfaceRegistry.Default, false, true, struckAircraft: true);
+        var beeper = ImpactOutcome.Resolve(weapons.Get("wep_10")!, SurfaceRegistry.Default, false, true, rowAlone: true);
         Assert.Null(beeper.EffectName);
         Assert.Null(beeper.Sound);
     }
@@ -371,7 +371,7 @@ public class ImpactOutcomeTests
             foreach (var (surfaceId, aircraft) in ReachableSurfaceIds.Select(id => (id, false)).Append((SurfaceRegistry.Default, true)))
             {
                 var outcome = ImpactOutcome.Resolve(weapon, surfaceId, modelResolved: false, hasEffectsRuntime: true,
-                    struckAircraft: aircraft);
+                    rowAlone: aircraft);
                 var where = $"{weapon.Id} ({weapon.Name}) / {surfaceId}/{SurfaceRegistry.NameForId(surfaceId)}{(aircraft ? " on an aircraft" : "")}";
 
                 // An aircraft is the one surface where an empty row draws nothing, as in the original.

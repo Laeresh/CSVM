@@ -71,6 +71,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private const float StripCamera = 3000f;
     private const float PlateWordsSlant = 0.4f;
 
+    // The original's word for a load, the Loading box's.
+    private const string LoadingKey = "MSG_LOADING";
+
     // The leaf_turn rig (build_leaf_turn): the leaf's length, top and height, its spine end's lead and its rest height.
     // Its writing is drawn in this many strips.
     private const float LeafLength = 392f;
@@ -122,6 +125,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     // The Legends briefing the presentation's clock last ran, null off the briefing step, so an arrival plays it afresh.
     private CampaignBriefing? _playing;
+
+    // The contract whose briefing FlyContract's Loading box waits to open, and the screen it stands over; null with none.
+    private (int Id, ulong Seed, OriginalScreen Screen)? _awaited;
+
+    // The page a co-op guest's Loading box was raised over for the wait StepGuest is in; null with none.
+    private OriginalScreen? _guestWaits;
 
     /// <summary>The career screens over <paramref name="career"/>, calling back into <paramref name="host"/>, a sortie's
     /// pages laid out by <paramref name="layout"/>. A sortie's captain flies on <paramref name="captainPads"/>, none by
@@ -218,11 +227,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// makes a new one, so the presentation captures it once a turn.</summary>
     internal BoardLayers? LeafFaces { get; private set; }
 
-    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, or the refit's on the Hangar tab.</summary>
+    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, the Hangar tab's refit or
+    /// the Zeppelin tab's ship.</summary>
     internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
-        || (Tab == 2 && Hangar.CapturingText);
+        || (Tab == 2 && Hangar.CapturingText) || (Tab == 6 && ZeppelinTab.CapturingText);
 
     private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
+
+    private CareerZeppelinSpread ZeppelinTab => (CareerZeppelinSpread)_pages[6];
 
     // The Chart, whose voyage the rail's day follows.
     private CareerChartPage Chart => (CareerChartPage)_pages[0];
@@ -232,6 +244,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
 
     private CareerRosterShelf? Shelf => _host.Screen == _shelf.Screen ? _shelf : null;
+
+    // Whether the Loading box stands, neither answered nor replaced by another.
+    private bool LoadingStands => _host.DialogOpen && _host.FocusedKey == OriginalShell.DialogCancelKey;
 
     private LogbookPlace Place => SortiePage != null ? LogbookPlace.Sortie
         : Page is not { } page ? LogbookPlace.Off
@@ -520,21 +535,28 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // The zeppelin aid on the Zeppelin tab, the cells picked: a shipyard, the deck at its top, the gun deck
-        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting. Hull picks the hull's row instead, livery the livery's.
-        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away", hull = aid == CareerPoseAid.Aid + ":zeppelin-hull", livery = aid == CareerPoseAid.Aid + ":zeppelin-livery";
-        if ((away || hull || livery || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
+        // too dear. Away is the start port, no shipyard, the cells wrecked and a prize waiting. Hull picks the hull's row instead, livery the livery's. Logo
+        // picks the logo's, and the last picture of the decals folder where it has any.
+        bool away = aid == CareerPoseAid.Aid + ":zeppelin-away", hull = aid == CareerPoseAid.Aid + ":zeppelin-hull", livery = aid == CareerPoseAid.Aid + ":zeppelin-livery", logo = aid == CareerPoseAid.Aid + ":zeppelin-logo";
+        if ((away || hull || livery || logo || aid == CareerPoseAid.Aid + ":zeppelin") && _aid.Pose(CareerPoseAid.Aid + (away ? ":bridge" : ":zeppelin")))
         {
             var state = _career.Current!;
             if (away)
             {
                 state.Zeppelin.WreckGasCells();
                 state.Spoils.RestorePrizes(Array.Empty<KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(),
-                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat) });
+                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
             }
 
             OpenTab(6);
-            string cells = hull ? CareerZeppelinSpread.HullKey : livery ? CareerZeppelinSpread.LiveryKey : CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
+            string cells = hull ? CareerZeppelinSpread.HullKey : livery ? CareerZeppelinSpread.LiveryKey : logo ? CareerZeppelinSpread.LogoKey : CareerZeppelinSpread.ModuleRowPrefix + ((int)ZeppelinModule.GasCells).ToString(CultureInfo.InvariantCulture);
             _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            if (logo && UI.Hangar.DecalFolder.Current.Pictures.Count > 0)
+            {
+                cells = CareerZeppelinSpread.DecalPrefix + (UI.Hangar.DecalFolder.Current.Count - 1).ToString(CultureInfo.InvariantCulture);
+                _pages[6].Activate(new OriginalRow(cells, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            }
+
             _host.FocusKey(cells);
             return true;
         }
@@ -894,7 +916,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         bool moved = Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;
         Chart.Settle();
-        return moved;
+        return StepAwaited() || moved;
     }
 
     /// <summary>The Legends briefing's clock, run once a frame by the presentation: arriving on the briefing step plays
@@ -989,12 +1011,12 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         // A guest's action changes the career as the host's own press would, and the save below carries it to every guest.
         // It waits while a refit lies on the table, whose scrap would put the career back without it.
-        int applied = Hangar.Refit == null ? _career.ApplyGuests(door.TakeCareerRequests()) : 0;
+        int applied = Hangar.Refit == null ? _career.ApplyGuests(door.TakeCareerRequests(), door.HostFlow.DecalText()) : 0;
 
         // Every guest browses the career as it was last saved (G68); a guest that joins later hears it on its first step.
-        if (_sortie.Packed() is { } saved)
+        if (_sortie.Packed(door.HostFlow) is { } saved)
         {
-            door.TellCareer(saved, CoopCareerKind.Saved);
+            door.TellCareer(saved.Text, CoopCareerKind.Saved, saved.Pictures);
         }
 
         // The debrief goes under the debrief board's round, which each guest's flow checks it against (G69).
@@ -1080,6 +1102,25 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return _playing != null;
     }
 
+    /// <summary>The FLY of the taken contract, a base defence and an event sortie among them: opens its briefing. While its
+    /// generated world is still being made, a Loading box stands over the page. Its Cancel leaves the page as it was.</summary>
+    internal void FlyContract()
+    {
+        if (_career.Following || _career.Current?.Jobs.ActiveContract is not { } contract)
+        {
+            return;
+        }
+
+        if (Campaign.SortieGround.Ready(contract, _host.Data))
+        {
+            OpenSortie(Campaign.CareerSortieDraft.Open(_career, _host.Data));
+            return;
+        }
+
+        RaiseLoading(Lines.Text("career.cancel"), () => _awaited = null);
+        _awaited = (contract.Id, contract.Seed, _host.Screen);
+    }
+
     /// <summary>Opens the sortie's briefing over a fresh draft; a co-op guest opens none of its own.</summary>
     internal void OpenSortie(Campaign.CareerSortieDraft draft)
     {
@@ -1124,9 +1165,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Hangar.ShowBlueprint(plane);
     }
 
-    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, or the refit's.</summary>
+    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, the refit's or the ship's.</summary>
     internal bool TypeText(MenuCommands commands, List<string> cues) =>
-        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Hangar.Refit!.Type(commands, cues));
+        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Tab == 6 ? ZeppelinTab.Type(commands, cues) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(Closed(_last) ? 1 : _last);
@@ -1781,6 +1822,89 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         return true;
     }
 
+    // One frame of FlyContract's wait: the briefing opens once the world is made. The wait ends with nothing opened when its
+    // box was answered or replaced, or when the screen or the contract changed under it. True when the box came down.
+    private bool StepAwaited()
+    {
+        if (_awaited is not { } awaited)
+        {
+            return false;
+        }
+
+        if (!LoadingStands)
+        {
+            _awaited = null;
+            return false;
+        }
+
+        var contract = _career.Current?.Jobs.ActiveContract;
+        bool stands = contract != null && (contract.Id, contract.Seed, _host.Screen) == awaited;
+        if (stands && !Campaign.SortieGround.Ready(contract, _host.Data))
+        {
+            return false;
+        }
+
+        _awaited = null;
+        CloseLoading(awaited.Screen);
+        if (stands)
+        {
+            OpenSortie(Campaign.CareerSortieDraft.Open(_career, _host.Data));
+        }
+
+        return true;
+    }
+
+    // Stands the Loading box over the page, with one answer.
+    private void RaiseLoading(string answer, Action run)
+    {
+        string loading = _host.Data.Messages.Get(LoadingKey);
+        _host.RaiseDialog(loading == LoadingKey ? "Loading" : loading, Campaign.DialogIcon.Query,
+            new OriginalDialogAnswer(OriginalShell.DialogCancelKey, Campaign.CampaignBoards.DialogCenterKey, answer, run));
+    }
+
+    // Takes the Loading box down, on the page it rose over with the cursor back on its row there.
+    private void CloseLoading(OriginalScreen over)
+    {
+        _host.CloseDialog();
+        if (_host.Screen == over)
+        {
+            _host.FocusedRow = _host.FocusBeforeDialog;
+        }
+    }
+
+    // One frame of a co-op guest's wait for its host's sortie, true when the Loading box rose or fell. The box covers the page, so
+    // no row there asks the host for a change. Its LEAVE asks first, as Back does on the briefing, and a No stands the box again.
+    private bool StepGuestWait()
+    {
+        if (_sortie.AwaitsWorld)
+        {
+            if (_host.DialogOpen)
+            {
+                return false;
+            }
+
+            RaiseLoading(Lines.Text("career.leave"), LeaveUnderTheBox);
+            _guestWaits = _host.Screen;
+            return true;
+        }
+
+        bool fell = _guestWaits != null && LoadingStands;
+        if (fell)
+        {
+            CloseLoading(_guestWaits!.Value);
+        }
+
+        _guestWaits = null;
+        return fell;
+    }
+
+    // The box can rise under a press meant for the page. The question therefore opens on No, so a second press leaves nothing.
+    private void LeaveUnderTheBox()
+    {
+        _guest.Back();
+        _host.FocusKey(OriginalShell.DialogNoKey);
+    }
+
     // The guest's page or the host's career's tabs while its host shows no sortie, the host's briefing once it shows one.
     // The host's debrief of a sortie just flown opens over either (G69).
     private bool StepGuest(NetPlayFeature door)
@@ -1794,7 +1918,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         bool debrief = _host.Screen == OriginalScreen.CareerDebrief;
         bool sortie = _sortie.StepGuest(door);
-        if (sortie && (SortiePage == null || debrief))
+        bool waited = StepGuestWait();
+        if (_sortie.AwaitsWorld)
+        {
+            return waited || (relay == null) != (_career.Relay == null);
+        }
+
+        // Not under a standing question, whose cursor the page would move. It opens once that is answered.
+        if (sortie && !_host.DialogOpen && (SortiePage == null || debrief))
         {
             // Each move off the tabs ends an open refit visit unbooked, so the guest's copy follows its host again.
             Hangar.LeaveRefit();
@@ -1833,6 +1964,6 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             Chart.FollowVoyage(career);
         }
 
-        return !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current) || (relay == null) != (_career.Relay == null);
+        return waited || !ReferenceEquals(heard, _sortie.Heard) || !ReferenceEquals(career, _career.Current) || (relay == null) != (_career.Relay == null);
     }
 }

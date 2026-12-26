@@ -148,6 +148,19 @@ public static class GeneratedRoads
         return least;
     }
 
+    /// <summary>Metres from a point to a polyline.</summary>
+    internal static float Distance(IReadOnlyList<Vector2> line, Vector2 p)
+    {
+        float least = line.Count == 1 ? line[0].DistanceTo(p) : float.MaxValue;
+        for (int i = 0; i + 1 < line.Count; i++)
+        {
+            var ab = line[i + 1] - line[i];
+            float t = ab.LengthSquared() > 0f ? Math.Clamp((p - line[i]).Dot(ab) / ab.LengthSquared(), 0f, 1f) : 0f;
+            least = Math.Min(least, (line[i] + (ab * t)).DistanceTo(p));
+        }
+        return least;
+    }
+
     // The centreline through a walk's nodes. A headed node keeps its heading; an end takes its link's. Any other node is a
     // corner, cut back on each link as far as an arc of `radius` needs, at most half the link. A Bezier keeping to that
     // arc rounds it. A link between its ends' cut points eases from one heading to the other.
@@ -279,19 +292,6 @@ public static class GeneratedRoads
                 i = Math.Max(0, i - 2);
             }
         }
-    }
-
-    // Metres from a point to a polyline.
-    private static float Distance(IReadOnlyList<Vector2> line, Vector2 p)
-    {
-        float least = line.Count == 1 ? line[0].DistanceTo(p) : float.MaxValue;
-        for (int i = 0; i + 1 < line.Count; i++)
-        {
-            var ab = line[i + 1] - line[i];
-            float t = ab.LengthSquared() > 0f ? Math.Clamp((p - line[i]).Dot(ab) / ab.LengthSquared(), 0f, 1f) : 0f;
-            least = Math.Min(least, (line[i] + (ab * t)).DistanceTo(p));
-        }
-        return least;
     }
 
     /// <summary>A node: its place, the heading a road keeps through it if pinned, and the metres along a road starting there.</summary>

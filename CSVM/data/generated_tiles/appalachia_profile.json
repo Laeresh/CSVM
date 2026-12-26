@@ -59,7 +59,7 @@
     "gap_floor": 240, "gap_margin": 250, "gap_slope": 0.6, "corner_fade": 0.8
   },
   "lines": {
-    "seed_share": 1, "gaps_min": 2, "gaps_max": 3, "turn_share": 0.75, "reach_min": 5000, "end_margin": 1500, "pin_margin": 250,
+    "seed_share": 1, "river_source": "ridges", "gaps_min": 2, "gaps_max": 3, "turn_share": 0.75, "reach_min": 5000, "end_margin": 1500, "pin_margin": 250,
     "width_min": 60, "width_max": 120, "gap_narrow": 0.7, "width_swing": 0.4, "width_metres": 500, "depth": 2.5, "freeboard": 1,
     "channel_metres": 64, "bank_metres": 80, "fade_metres": 40,
     "pool_fall": 0.0002, "rapid_min": 8, "rapid_max": 14, "regrade_metres": 400,
@@ -67,7 +67,7 @@
     "gap_floor": 300, "gap_slope": 1.4, "gap_offset": 40,
     "creek_min": 2000, "creek_width_min": 8, "creek_width_max": 20, "creek_depth": 1, "swale_metres": 64, "creek_fade_metres": 10, "hollow_creeks": 4, "creek_slope_width": 4, "creek_slope_grade": 0.04,
     "bed_texture": "appalachia_gravel", "bank_texture": "appalachia_gravel_edge",
-    "water_edge_metres": 8, "creek_water_edge_metres": 2, "shelf_share": 0.3, "bar_share": 1.6, "pool_speed": 0.8, "rapid_speed": 3.5,
+    "water_edge_metres": 8, "creek_water_edge_metres": 2, "shelf_share": 0.3, "bar_share": 1.6, "braid_share": 0, "pool_speed": 0.8, "rapid_speed": 3.5,
     "rail_share": 1, "rail_above": 3, "rail_above_min": 2, "rail_clear": 90, "rail_formation": 8, "rail_grade": 0.015, "rail_radius": 300,
     "rail_core": 32, "rail_ease": 32, "rail_tunnel_depth": 30, "rail_bridge_clear": 2.5, "rail_span": 12,
     "sidings_min": 2, "sidings_max": 4, "siding_min": 200, "siding_max": 400, "rail_texture": "rail_track", "rail_route": "river", "rail_curve": 0, "rail_bends": 0, "rail_skirt": [0.45, 0.4, 0.33, 1, 1, 1, 1, 1, 1], "rail_detail": 1.5
@@ -104,8 +104,8 @@
     "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
   },
   "breaks": {
-    "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "wall_metres": 0,
-    "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1
+    "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,
+    "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1, "crossing_share": 0, "crossing_grade": 0
   },
   "buttes": {
     "seed_share": 0, "height_min": 0, "height_max": 0, "radius_min": 0, "radius_max": 0, "rag": 0, "shoulder": 1, "slope": 1, "blend": 1
@@ -117,7 +117,7 @@
   "fields": {
     "seed_share": 0, "section_metres": 1609.344, "split": 4, "pasture_share": 0, "wheat_share": 0.15, "fallow_share": 0.1, "young_share": 0.5, "corn_share": 0.35, "hay_share": 0.3, "odd_share": 0,
     "max_slope": 0, "bed_above": 0, "keep_share": 0, "drought_share": 0, "scoured_min": 0, "scoured_max": 0, "scour_metres": 1, "drift_band": 0,
-    "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": ""
+    "half_track_share": 0, "track_slope": 0, "track_edge": "", "track_junction": "", "town_road": ""
   },
   "settlements": {
     "farm_kits": {}, "base_kits": {}, "town_kits": {}, "barn_kits": {}, "fences": false,
@@ -166,6 +166,7 @@
     "bump": 1, "tile_gain": 1.18, "tile_metres": 96, "crown_metres": 7.5, "sheen": 0.3, "sink": 0.1,
     "surface_tint": [0.99, 0.95, 0.86], "litter_dark": 0.5, "cut_pale": 1.2
   },
-  "sky": { "states": [{ "name": "afternoon", "time": "day" }, { "name": "mist", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }] },
+  "sky": { "states": [{ "name": "afternoon", "time": "day" }, { "name": "mist", "time": "dawn" }, { "name": "dusk", "time": "dusk" }, { "name": "night", "time": "night" }],
+    "weather": { "clear": 35, "light": 20, "medium": 15, "heavy": 10, "rain": 13, "storm": 7 }, "dust_colour": null },
   "sortie": { "battery": "flak_pit", "gun": "mg_nest", "dump": { "crate_stack": "dump_stack", "tent_wall": "dump_tarp", "tent_bell": "dump_drums" } }
 }

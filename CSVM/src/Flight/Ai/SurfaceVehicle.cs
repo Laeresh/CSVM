@@ -23,6 +23,7 @@ public sealed class SurfaceVehicle
     private readonly IReadOnlyList<string> _startAnims;
     private readonly List<(float Fraction, string Anim)> _injureLadder;
     private readonly float _waterY;
+    private readonly float _centreY; // Centre's height over the origin
     private PathFollower? _follower;
     private SurfaceRoute? _route;
     private AiNet? _net;
@@ -47,6 +48,8 @@ public sealed class SurfaceVehicle
         _startAnims = startAnims;
         _injureLadder = new List<(float, string)>(injureAnims);
         _waterY = waterY;
+        if (runtime.FindNodes("healthy", body) is [var part, ..])
+            _centreY = (part.GlobalTransform * DestructibleRegistry.Instance.LocalCentre(part)).Y - body.GlobalPosition.Y;
         Heading = heading;
         Inert = inert;
         Team = team;
@@ -119,6 +122,16 @@ public sealed class SurfaceVehicle
     public float? Health => _pool?.Health;
 
     public Vector3 Position => Body.GlobalPosition;
+
+    /// <summary>Where the hull is as a target: over its origin, at the middle of its <c>healthy</c> part's height. The original
+    /// publishes the same point (<c>0x004b4420</c>, vehicle <c>+0x240</c>).
+    /// ⚠ Never aim at <see cref="Position"/>. It lies on the water or the road, so a sight line to it ends in that surface.</summary>
+    public Vector3 Centre => Body.GlobalPosition + (Vector3.Up * _centreY);
+
+    /// <summary>Half the stored box of the model's <c>healthy</c> node, from which a computer pilot's rounds take
+    /// the sphere they are judged on (<see cref="AiGunner.SphereRadiusSquared"/>). Zero with no such node, and
+    /// the 15 m sphere of a structure then stands (<c>0x004a5dc0</c>).</summary>
+    public Vector3 SphereHalfBox { get; init; }
 
     /// <summary>Yaw in radians, Godot's convention (forward is -Z at 0).</summary>
     public float Heading { get; private set; }

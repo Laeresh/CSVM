@@ -111,14 +111,15 @@ internal static class CareerPrizesContent
             int index = i;
             var prize = state.Spoils.ZeppelinPrizes[i];
             int ransom = prize.Ransom(state.Tunes);
-            var tag = new[] { Utils.Lines.Format("career.captured_zeppelin", prize.Node), Utils.Lines.Format("career_market.sold_for_or_ransomed", Money(prize.Price), Money(ransom)) };
-            lines.Add((Cells(null, Utils.Lines.Text("career_market.zeppelin_sell"), prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
-            lines.Add((Cells(null, Utils.Lines.Text("career_market.zeppelin_ransom"), ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
+            string name = prize.Name ?? Utils.Lines.Text("career.zeppelin");
+            var tag = new[] { Utils.Lines.Format("career.captured_zeppelin", prize.Title), Utils.Lines.Format("career_market.sold_for_or_ransomed", Money(prize.Price), Money(ransom)) };
+            lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_sell", name), prize.Price), null, () => career.SettleZeppelinPrize(index, ransom: false), tag));
+            lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_ransom", name), ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
             if (state.Tunes.KeptZeppelinClasses.TryGetValue(prize.Node, out var kept))
             {
                 int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
                 var keepTag = tag.Append(Utils.Lines.Format("career_market.keep_old_hull", Money(sale))).ToArray();
-                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", CareerZeppelinContent.Title(kept)), sale), state.Spoils.KeepRefusal(index),
+                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", name, CareerZeppelinContent.Title(kept)), sale), state.Spoils.KeepRefusal(index),
                     () => career.KeepZeppelinPrize(index), keepTag));
             }
         }

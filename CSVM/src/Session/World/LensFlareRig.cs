@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Display;
+using CSVM.Effects;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.Spec;
@@ -39,6 +40,10 @@ public sealed class LensFlareRig
     // as it leaves. So: instant attack, timed release.
     private const float FadeOutSeconds = 0.125f;
 
+    // Under Reduce Flashing the wash takes this many seconds from nothing to its full opacity, and back.
+    // It is too slow to make three flashes in a second, however the view swings (docs/reduce-flashing.md).
+    private const float SoftWashSeconds = 2f;
+
     // Ring intensities, calibrated against the footage's own measured Δlum targets.
     // ⚠ Only Ring A's intensity was nudged; Ring B and C landed mid-band and were deliberately
     // left alone. The pose/statistic matching and the measured values: docs/org/weather.md.
@@ -73,7 +78,10 @@ public sealed class LensFlareRig
 
     /// <summary>The share of the decoded flare and wash this rig draws. One but over a biome's low sun
     /// (<c>SkyStage.GlareOf</c>).</summary>
-    public float Glare { get; init; } = 1f;
+    public float Glare { get; set; } = 1f;
+
+    /// <summary>The mission's weather, whose kind's deck hides the sun from an eye under it. Null draws the flare whatever the kind.</summary>
+    public WeatherState? Weather { get; init; }
 
     /// <summary>Reads the chapter's <c>LensFlareTexture</c> slot registrations out of the boot
     /// scripts, returning the texture name per slot in slot order. Empty when the chapter
@@ -204,7 +212,7 @@ public sealed class LensFlareRig
 
             bool behind = cam.IsPositionBehind(sunGlobal);
             var screen = cam.UnprojectPosition(sunGlobal);
-            bool onScreen = !behind && viewport.GetVisibleRect().HasPoint(screen);
+            bool onScreen = !behind && viewport.GetVisibleRect().HasPoint(screen) && !UnderDeck(Weather, cam.GlobalPosition.Y);
 
             // Line of sight for the sprites only: one ray to the sun's centre against the world's
             // own colliders.
@@ -251,7 +259,7 @@ public sealed class LensFlareRig
                 float distPx = toCentre.Length() / scale;
                 float alpha = Mathf.Clamp(
                     WashMax - ((distPx - WashFullPx) * WashSlopePerPx), 0f, WashMax);
-                inst.Wash.Color = new Color(1f, 1f, 1f, alpha * inst.WashFade * Glare);
+                inst.Wash.Color = new Color(1f, 1f, 1f, WashStep(inst.Wash.Color.A, alpha * inst.WashFade * Glare, delta, inst.Wash.GetParent<CanvasLayer>().Visible));
             }
         }
     }
@@ -271,6 +279,22 @@ public sealed class LensFlareRig
         }
 
         _instances.Clear();
+    }
+
+    /// <summary>Whether <paramref name="weather"/>'s kind lays a deck between the sun and an eye at <paramref name="eyeY"/>.
+    /// A deck with no layer to climb out of covers every height.</summary>
+    internal static bool UnderDeck(WeatherState? weather, float eyeY) =>
+        weather is { Overlaid.Deck: > 0f } && (weather.DeckClimb is not var (_, top) || eyeY < top);
+
+    /// <summary>The wash's opacity after one step, <paramref name="target"/> being what the sun's place
+    /// gives. Under Reduce Flashing it only creeps there from <paramref name="drawn"/>, however the sun or the
+    /// view moves. A cutscene hides its layer, so it is not <paramref name="shown"/> and starts again from
+    /// nothing. ⚠ The cutscene's start still takes it away in one frame.</summary>
+    internal static float WashStep(float drawn, float target, double delta, bool shown)
+    {
+        if (!ReduceFlashingSetting.Active)
+            return target;
+        return shown ? Mathf.MoveToward(drawn, target, WashMax * (float)delta / SoftWashSeconds) : 0f;
     }
 
     // Instant attack, timed release, the measured shape: the rig "pops in complete" when

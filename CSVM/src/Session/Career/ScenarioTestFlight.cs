@@ -79,7 +79,8 @@ public static class ScenarioTestFlight
         var unworn = new int[Enum.GetValues<ArmourZone>().Length];
         var sortie = new CareerSortieSpec((int)scenario.Job, UniqueContracts.ThreatOf(scenario, CareerTunes.Default), SeedOf(text), scenario.WingmanSeats.Count,
             Seats: builds.Select((b, i) => new CareerSeatSpec(SortieOrder.LoanPlane(i), b, unworn, 0, null)).ToList(),
-            Generated: biome != null ? new GeneratedStage(scenario.Map, scenario.Seed ?? 0, false) : null, ScenarioText: text, Sky: scenario.Sky?.Name);
+            Generated: biome != null ? new GeneratedStage(scenario.Map, scenario.Seed ?? 0, false) : null, ScenarioText: text, Sky: scenario.Sky?.Name,
+            Weather: Scenario.WeatherOn(scenario.Map, scenario.Weather) is { } kind ? BiomeProfile.NameOf(kind) : null);
         return SessionSpec.FromCareer(cli, biome?.Chapter ?? scenario.Map, sortie, new[] { StockAirframes.Node(builds[0].Airframe) },
             new LoadoutChoice?[] { null }, new CustomPlaneDef?[] { builds[0] });
     }

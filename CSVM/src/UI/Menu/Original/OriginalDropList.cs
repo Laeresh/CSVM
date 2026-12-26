@@ -11,9 +11,9 @@ internal delegate (float Width, float Height) StripSizer(BoardArt? art, float fa
 
 /// <summary>
 /// The window rule every open dropdown of the Original presentation follows, shared by the Instant
-/// Action screen, the loadout screen and the two Preferences option pages. An open list shows the
-/// authored <c>TotalDisplayed</c> rows and no more; every item is built so the pointer and the walk
-/// address it by index, the ones outside the window hidden rather than dropped; and a list longer
+/// Action screen and the two Preferences option pages. An open list shows the
+/// authored <c>TotalDisplayed</c> rows and no more. Every item is built, so the pointer and the walk
+/// address it by index, and the ones outside the window are hidden rather than dropped. A list longer
 /// than its window hangs the widget's own arrows and thumb inside its own right edge, the rows
 /// giving up that column. A page describes its list as an open drop list and takes the rest from
 /// here. The authored numbers are in <c>docs/org/menu-inventory.md</c>.

@@ -69,6 +69,9 @@
   "worn": "Worn",
   "worn_paint": "Worn, {0}",
   "livery_paint_row": "Livery: {0}, {1}",
+  "zeppelin_logos": "HULL LOGO",
+  "logo_row": "Logo",
+  "logo_own": "The livery's own",
   "wires_row": "Strafe wires",
   "cannot_keep": "This hull cannot be kept",
   "keep_in_yard": "Not while the shipyard works on the zeppelin"

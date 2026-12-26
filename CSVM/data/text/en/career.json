@@ -40,6 +40,8 @@
   "guest_caps": "GUEST",
   "acts_on": "{0} ACTS: ON",
   "acts_off": "{0} ACTS: OFF",
+  "decals_on": "CUSTOM DECALS: ON",
+  "decals_off": "CUSTOM DECALS: OFF",
   "chart": "CHART",
   "of_players": "{0} of {1} players",
   "release": "RELEASE",

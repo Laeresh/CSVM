@@ -60,6 +60,15 @@ public static class GeneratedWorld
     // The worn junction picture's metres each way, centred on the crossing (junction() in plains_ground.py).
     internal const float JunctionMetres = 24f;
 
+    // The town road's pictures (gravel_road() and gravel_junction() in plains_ground.py): metres across, and each way.
+    internal const float TownRoadMetresAcross = 16f, TownJunctionMetres = 32f;
+
+    // Metres from its line each paint reaches: a track's, the town road's past its ditches, and a town street's, which has none.
+    internal const float TrackHalf = 3.5f, TownRoadHalf = 7f, TownStreetHalf = 4.4f;
+
+    // The stems the town road's street and junction pictures add to its own.
+    internal const string StreetSuffix = "_street", JunctionSuffix = "_junction";
+
     // Metres a cut piece's corner may lie past its cut line by float rounding and still count as on it.
     internal const float CutSlack = 0.01f;
 
@@ -152,6 +161,14 @@ public static class GeneratedWorld
         Water,
         Paved,
         Beach,
+    }
+
+    // The town road along a tracked quad side: none, the road between its ditches, or a town's street.
+    internal enum TownWay : byte
+    {
+        None,
+        Road,
+        Street,
     }
 
     // A survey grid field's kind (BiomeProfile.FieldTune), drawn over sand in the profile's field ground of its name.
@@ -381,6 +398,16 @@ public static class GeneratedWorld
                 TrackEdge = AddMaterial(gamez, profile.TrackPicture, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
+            if (terrain.TownRoad.Count > 0)
+            {
+                string road = profile.Fields.TownRoad;
+                palette = palette with
+                {
+                    TownRoad = AddMaterial(gamez, road, sand),
+                    TownStreet = AddMaterial(gamez, road + StreetSuffix, sand),
+                    TownJunction = AddMaterial(gamez, road + JunctionSuffix, sand),
+                };
+            }
         }
         if (terrain.CoalTowns.Count > 0 && profile.Waste is { } waste)
         {
@@ -548,13 +575,18 @@ public static class GeneratedWorld
         Lazy<Grid> solve;
         lock (SolvedLock)
         {
-            if (_solved is { } last && ReferenceEquals(last.Tiles, tiles) && last.Key == key)
+            // The briefing's solve is kept on its contract, so the launch asks with that grid saved: laying it again gives the same world.
+            if (_solved is { } last && ReferenceEquals(last.Tiles, tiles)
+                && (last.Key == key || (saved != null && last.Grid.IsValueCreated && last.Grid.Value.Seed == seed && saved.Equals(last.Grid.Value.Saved))))
             {
                 Log.Info("world", $"generated world: seed {seed} grid {(last.Grid.IsValueCreated ? "reused from" : "waited on")} the last solve");
-                return last.Grid.Value;
+                solve = last.Grid;
             }
-            solve = new Lazy<Grid>(() => SolveFresh(tiles, seed, pins, coast, saved), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
-            _solved = (tiles, key, solve);
+            else
+            {
+                solve = new Lazy<Grid>(() => SolveFresh(tiles, seed, pins, coast, saved), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+                _solved = (tiles, key, solve);
+            }
         }
         return solve.Value;
     }
@@ -1116,7 +1148,8 @@ public static class GeneratedWorld
             (g.Sand.Bare!, g.Sand.Texture), (g.Scrub.Bare!, g.Scrub.Texture), (g.Paved.Texture, g.Paved.Texture),
             (g.Beach.Texture, g.Beach.Texture), (g.Beach.Edge!, g.Beach.Edge!),
         }.Concat(new[] { g.WheatRipe?.Texture, g.WheatYoung?.Texture, g.Fallow?.Texture, g.Stubble?.Texture, g.Scoured?.Texture, g.Corn?.Texture, g.Hay?.Texture, g.Yard?.Texture,
-            g.Yard?.Edge, g.Waste?.Texture, g.Waste?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
+            g.Yard?.Edge, g.Waste?.Texture, g.Waste?.Edge, profile.Fields.TrackEdge, profile.Fields.TrackJunction, profile.Fields.TownRoad,
+            profile.Fields.TownRoad.Length > 0 ? profile.Fields.TownRoad + StreetSuffix : "", profile.Fields.TownRoad.Length > 0 ? profile.Fields.TownRoad + JunctionSuffix : "", profile.Lines.BedTexture, profile.Lines.BankTexture, profile.RockFace.TalusTexture,
             profile.Farms.FringeTexture, profile.Farms.YardTexture, profile.Farms.YardTexture.Length > 0 ? profile.Farms.YardTexture + "_edge" : "", profile.Roads.Texture,
             profile.Camps.DirtTexture }.Where(n => !string.IsNullOrEmpty(n)).Select(n => (n!, n!))).ToArray();
     }
@@ -1433,16 +1466,30 @@ public static class GeneratedWorld
                         : new[] { (Piece: Cut(mesh, p.Piece, top, true), Material: palette.Beach, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, top, false), p.Material, p.Ground) })
                         .Where(p => p.Piece.Length >= 3).ToList();
                 }
+                // A road over the rail cuts its ribbon out of the ground, which each piece keeps under the road's picture (AddSurvey).
+                foreach (var road in t.RoadsOn(qx, qz))
+                {
+                    var next = new List<(int[] Piece, int Material, Ground Ground)>();
+                    foreach (var p in pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground))))
+                    {
+                        next.Add((Outline(p.Piece, road, 0f, next, p.Material, p.Ground, null), p.Material, p.Ground));
+                    }
+                    pieces = next.Where(p => p.Piece.Length >= 3).ToList();
+                }
                 if (t.Fielded && Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz)).ToArray() is { Length: > 0 } tracked)
                 {
                     // Cut where each tracked side's picture ends, and where a junction's picture ends beside its two sides. The cut
                     // keeps a map of its own, since a corner's metres from a side are this quad's.
-                    var cuts = tracked.Select(s => (Side: s, Reach: TrackMetresAcross / 2f))
-                        .Concat(tracked.Where(s => Junctions(t, qx, qz).Any(j => s == (j.Sx ? 1 : -1, 0) || s == (0, j.Sz ? 1 : -1))).Select(s => (Side: s, Reach: JunctionMetres / 2f)))
-                        .ToArray();
+                    var cuts = tracked.Select(s => (Side: s, Reach: (t.TownRoadAt(qx, qz, s.Dx, s.Dz) != TownWay.None ? TownRoadMetresAcross : TrackMetresAcross) / 2f))
+                        .Concat(Junctions(t, qx, qz).SelectMany(j => new (int Dx, int Dz)[] { (j.Sx ? 1 : -1, 0), (0, j.Sz ? 1 : -1) }
+                            .Select(s => (Side: s, Reach: (t.TownCorner(qx, qz, j.Sx, j.Sz) ? TownJunctionMetres : JunctionMetres) / 2f))))
+                        .Distinct().ToArray();
+                    // The road's picture ends at the foot of a trestle.
+                    var trestles = tracked.Select(s => t.TrestleAt(qx, qz, s.Dx, s.Dz)).OfType<GeneratedTrestles.Trestle>().ToArray();
                     var from = new Dictionary<int, float[]>();
-                    pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, cuts.Select(k => k.Reach).ToArray(), from,
-                        c => cuts.Select(k => -FromSide(mesh.Vertices[c], origin, k.Side.Dx, k.Side.Dz)).ToArray())
+                    pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, cuts.Select(k => k.Reach).Concat(trestles.Select(b => b.Half)).ToArray(), from,
+                        c => cuts.Select(k => -FromSide(mesh.Vertices[c], origin, k.Side.Dx, k.Side.Dz))
+                            .Concat(trestles.Select(b => -b.OffMiddle(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z)))).ToArray())
                         .Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                 }
                 pieces = pieces.SelectMany(p => Ramped(mesh, p.Piece, Fades(p.Material, p.Ground), ramps, c => new[]
@@ -1595,8 +1642,15 @@ public static class GeneratedWorld
                 }
                 if (palette.Bed >= 0)
                 {
+                    // A track's ruts cross the bed too, the water over them. The town road's gravel is washed out there past its trestle.
+                    var fords = Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz)).ToArray();
                     t.Lines!.AddBed(mesh, corners.Select(c => mesh.Vertices[c]).ToArray(), corners.Select(c => mesh.Normals[c]).ToArray(), (v, n) => Shade(t, v, n),
-                        palette.Bed, palette.Bank);
+                        palette.Bed, palette.Bank, Array.ConvertAll(fords, s => (Func<Vector3, float>)(v => FromSide(v, origin, s.Dx, s.Dz) - (TrackMetresAcross / 2f))),
+                        poly =>
+                        {
+                            foreach (var (dx, dz) in fords.Where(s => !Carried(poly, mesh, t.TrestleAt(qx, qz, s.Dx, s.Dz))))
+                                AddTrack(poly, mesh, origin, palette.TrackEdge, TrackMetresAcross, dx, dz);
+                        });
                 }
                 // A shore quad dips under the sea, which covers it, so the water's edge follows the slope.
                 if (shore)
@@ -2347,6 +2401,10 @@ public static class GeneratedWorld
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
+    // Whether a drawn piece lies under a trestle's deck, which carries the road there.
+    private static bool Carried(GameZPolygon poly, GameZMesh mesh, GeneratedTrestles.Trestle? trestle) =>
+        trestle != null && poly.VertexIndices.Average(c => trestle.OffMiddle(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z))) < trestle.Half;
+
     // Metres from the quad's side toward (dx, dz), the quad whose low corner is `origin`.
     private static float FromSide(Vector3 v, Vector3 origin, int dx, int dz) =>
         dx > 0 ? origin.X + MeshMetres - v.X : dx < 0 ? v.X - origin.X : dz > 0 ? origin.Z + MeshMetres - v.Z : v.Z - origin.Z;
@@ -2358,17 +2416,25 @@ public static class GeneratedWorld
     private static IEnumerable<(bool Sx, bool Sz)> Junctions(Grid t, int qx, int qz) =>
         new[] { (false, false), (true, false), (false, true), (true, true) }.Where(j => t.TrackAt(qx, qz, j.Item1 ? 1 : -1, 0) && t.TrackAt(qx, qz, 0, j.Item2 ? 1 : -1));
 
-    // A dirt track along side (dx, dz), its picture's middle on the side's line. Its v rises with x or z, so the quads either side
-    // continue one picture across the line rather than mirror it. A piece past its half width (the quad is cut there) takes none.
-    private static void AddTrack(GameZPolygon poly, GameZMesh mesh, Vector3 origin, int material, int dx, int dz)
+    // A track or the town road along side (dx, dz), its picture's middle on the side's line. Its v rises with x or z, so the quads
+    // either side continue one picture across the line rather than mirror it. A piece past its half width (the quad is cut there) takes none.
+    private static void AddTrack(GameZPolygon poly, GameZMesh mesh, Vector3 origin, int material, float span, int dx, int dz)
     {
         var from = poly.VertexIndices.Select(c => FromSide(mesh.Vertices[c], origin, dx, dz)).ToList();
-        if (from.Min() >= (TrackMetresAcross / 2f) - CutSlack)
+        if (from.Min() >= (span / 2f) - CutSlack)
         {
             return;
         }
         float sign = dx + dz > 0 ? -1f : 1f;
-        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k], TrackMetresAcross))).ToList();
+        var uv = poly.VertexIndices.Select((c, k) => new Vector2((dx != 0 ? mesh.Vertices[c].Z : mesh.Vertices[c].X) / TrackMetresPerRepeat, TrackV(sign * from[k], span))).ToList();
+        (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
+    }
+
+    // A lane's track picture, along it and across its centreline, `span` metres wide.
+    private static void AddLane(GameZPolygon poly, GameZMesh mesh, GeneratedFarms.Plot lane, int material, float span = TrackMetresAcross)
+    {
+        var uv = poly.VertexIndices.Select(c => lane.Lane(new Vector2(mesh.Vertices[c].X, mesh.Vertices[c].Z)))
+            .Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, span))).ToList();
         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = material, UvCoords = uv });
     }
 
@@ -2384,8 +2450,7 @@ public static class GeneratedWorld
             Enumerable.Range(0, p.Corners.Length).Where(k => open == null || open[k]).MinBy(k => MathF.Abs(p.Inside(k, middle.X, middle.Y)));
         if (plot is { Crop: GeneratedFarms.Crop.Lane } lane)
         {
-            var uv = poly.VertexIndices.Select(c => lane.Lane(At(c))).Select(m => new Vector2(m.Along / TrackMetresPerRepeat, TrackV(m.Across, TrackMetresAcross))).ToList();
-            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.PlotTrack, UvCoords = uv });
+            AddLane(poly, mesh, lane, palette.PlotTrack);
         }
         // Within the fringe of an open side, not of any side: a piece by a tracked side would take a far side's fringe opaque.
         else if (plot is { Field: true, Open: { } open } field && fringe > 0f && open.Contains(true) && Nearest(field, open) is var o
@@ -2407,7 +2472,8 @@ public static class GeneratedWorld
     }
 
     // The survey grid's overlays on a quad: drift sand along a drought field's edges near its scour, then each side's track.
-    // Last comes a worn junction at each corner where two tracked sides meet; a T needs no rule of its own.
+    // Next comes the town road, over the tracks it meets. A worn junction follows at each corner where two tracked sides meet,
+    // the town road's own where it runs through. A T needs no rule of its own. Last come the roads that carry either over the rail.
     private static void AddSurvey(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t, int qx, int qz, Palette palette)
     {
         if (!t.Fielded)
@@ -2425,11 +2491,12 @@ public static class GeneratedWorld
                 AddStrip(poly, mesh, origin, palette.BeachEdge, dx, dz);
             }
         }
-        foreach (var (dx, dz) in Sides)
+        foreach (var (way, material, span) in new[] { (TownWay.None, palette.TrackEdge, TrackMetresAcross), (TownWay.Road, palette.TownRoad, TownRoadMetresAcross), (TownWay.Street, palette.TownStreet, TownRoadMetresAcross) })
         {
-            if (t.TrackAt(qx, qz, dx, dz))
+            foreach (var (dx, dz) in Sides.Where(s => t.TrackAt(qx, qz, s.Dx, s.Dz) && t.TownRoadAt(qx, qz, s.Dx, s.Dz) == way
+                && !Carried(poly, mesh, t.TrestleAt(qx, qz, s.Dx, s.Dz))))
             {
-                AddTrack(poly, mesh, origin, palette.TrackEdge, dx, dz);
+                AddTrack(poly, mesh, origin, material, span, dx, dz);
             }
         }
         // The junction's picture is centred on the corner, in world x and z, so the quads round it continue it unmirrored. Only
@@ -2437,13 +2504,26 @@ public static class GeneratedWorld
         foreach (var (sx, sz) in Junctions(t, qx, qz))
         {
             var corner = new Vector2(origin.X + (sx ? MeshMetres : 0f), origin.Z + (sz ? MeshMetres : 0f));
-            if (poly.VertexIndices.Any(c => MathF.Max(MathF.Abs(mesh.Vertices[c].X - corner.X), MathF.Abs(mesh.Vertices[c].Z - corner.Y)) > (JunctionMetres / 2f) + CutSlack))
+            var (picture, span) = t.TownCorner(qx, qz, sx, sz) ? (palette.TownJunction, TownJunctionMetres) : (palette.TrackJunction, JunctionMetres);
+            if (poly.VertexIndices.Any(c => MathF.Max(MathF.Abs(mesh.Vertices[c].X - corner.X), MathF.Abs(mesh.Vertices[c].Z - corner.Y)) > (span / 2f) + CutSlack))
             {
                 continue;
             }
             var uv = poly.VertexIndices.Select(c => new Vector2(
-                TrackV(mesh.Vertices[c].X - corner.X, JunctionMetres), TrackV(mesh.Vertices[c].Z - corner.Y, JunctionMetres))).ToList();
-            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = palette.TrackJunction, UvCoords = uv });
+                TrackV(mesh.Vertices[c].X - corner.X, span), TrackV(mesh.Vertices[c].Z - corner.Y, span))).ToList();
+            (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = picture, UvCoords = uv });
+        }
+        var middle = poly.VertexIndices.Aggregate(Vector3.Zero, (s, c) => s + mesh.Vertices[c]) / poly.VertexIndices.Count;
+        foreach (var road in t.RoadsOn(qx, qz).Where(r => r.Holds(middle.X, middle.Z)))
+        {
+            // Its half width tells whose picture it takes.
+            var (material, span) = road.Road!.Half switch
+            {
+                TownRoadHalf => (palette.TownRoad, TownRoadMetresAcross),
+                TownStreetHalf => (palette.TownStreet, TownRoadMetresAcross),
+                _ => (palette.TrackEdge, TrackMetresAcross),
+            };
+            AddLane(poly, mesh, road, material, span);
         }
     }
 
@@ -2740,6 +2820,13 @@ public static class GeneratedWorld
 
         public int TrackJunction { get; init; }
 
+        /// <summary>The town road's pictures, on a world where it runs.</summary>
+        public int TownRoad { get; init; }
+
+        public int TownStreet { get; init; }
+
+        public int TownJunction { get; init; }
+
         /// <summary>A line's bed and its fade onto the bank (<see cref="GeneratedLines.AddBed"/>), -1 on a world with no lines.</summary>
         public int Bed { get; init; } = -1;
 
@@ -2795,8 +2882,8 @@ public static class GeneratedWorld
         // Each lot quad's run-in field (RunIn), made on first read like the outlines.
         private readonly System.Collections.Concurrent.ConcurrentDictionary<int, float[]?> _runIns = new();
 
-        // The breaks' draw: a point on its line in folded metres, its direction and its depth. Null on a seed with none.
-        private readonly (Vector2 At, Vector2 Along, float Depth)? _breaks;
+        // The breaks' draw; null on a seed with none.
+        private readonly Draw? _breaks;
 
         // Each sample's metres the breaks cut and a butte raised, which the breaks-earth rule reads; null where neither lies.
         private readonly float[]? _carve;
@@ -2831,6 +2918,9 @@ public static class GeneratedWorld
         private byte[]? _fields;
         private bool[]? _tracks;
 
+        // The town road's way along each side _tracks holds, null where none runs.
+        private TownWay[]? _town;
+
         // The field each lot quad cleared, which runs back in up to the settlement's margin.
         private byte[]? _lotFields;
 
@@ -2842,6 +2932,9 @@ public static class GeneratedWorld
         // The quads a built portal reshapes, drawn by the finer cut, and the quads over a built bore; null where none is.
         private HashSet<int>? _portalQuads, _boreQuads;
         private Dictionary<int, GeneratedFarms.Plot[]>? _plots;
+
+        // The pieces of Roads by the mesh quads they reach.
+        private Dictionary<int, GeneratedFarms.Plot[]>? _roads;
         private bool[]? _gravel;
 
         // The gravelled quads that are a coal town's waste.
@@ -2972,10 +3065,7 @@ public static class GeneratedWorld
             bool butte = Hash(Seed, 0, 336) < _profile.Buttes.SeedShare, mesas = Hash(Seed, 0, 340) < _profile.Mesas.SeedShare;
             if (Hash(Seed, 0, 330) < breaks.SeedShare)
             {
-                float angle = MathF.PI * Hash(Seed, 0, 331);
-                var at = new Vector2(Hash(Seed, 0, 332) - 0.5f, Hash(Seed, 0, 333) - 0.5f) * (0.5f * HalfExtent);
-                float depth = Hash(Seed, 0, 334) < breaks.DeepShare ? breaks.DeepDepth : Mathf.Lerp(breaks.DepthMin, breaks.DepthMax, Hash(Seed, 0, 335));
-                _breaks = (at, new Vector2(MathF.Cos(angle), MathF.Sin(angle)), depth);
+                _breaks = PlanBreaks(holdBeyond);
             }
             // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
             _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges, RidgeHolds(pinned.Count)) : null;
@@ -3003,15 +3093,17 @@ public static class GeneratedWorld
                         // Grown in over the first metres of tile above the sea, not with the inland share: a highland's coast is a cliff.
                         _h[(j * Samples) + i] += high * Mathf.SmoothStep(0f, cliffTile, tile);
                     }
-                    if (_breaks != null)
+                    if (_breaks is { } draw)
                     {
-                        float cut = BreaksAt(x, z) * _breaks.Value.Depth;
-                        for (int k = 0; k < held.Length && cut > 0f; k++)
+                        float share = BreaksAt(x, z);
+                        for (int k = 0; k < held.Length && share > 0f; k++)
                         {
-                            cut *= 1f - Hold(k, x, z, holdBeyond);
+                            share *= 1f - Hold(k, x, z, holdBeyond);
                         }
+                        float cut = share * (_h[(j * Samples) + i] - draw.Floor(FromBreaks(draw, x, z).Dot(draw.Along)));
                         _h[(j * Samples) + i] -= cut;
                         _carve![(j * Samples) + i] = cut;
+                        _wash[(j * Samples) + i] *= 1f - share;
                     }
                     if (_ridged != null)
                     {
@@ -3042,6 +3134,15 @@ public static class GeneratedWorld
             // The lines after the landforms, so an open rail routes round a butte or a mesa. The pads come after them (decision 36).
             _lines?.Carve(_h, _carve!);
             FieldPads(pads, holdBeyond);
+            if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
+            {
+                Survey(Hash(Seed, 0, 361) * _profile.Fields.SectionMetres, out var linesX);
+                Survey(Hash(Seed, 0, 362) * _profile.Fields.SectionMetres, out var linesZ);
+                SurveyX = linesX.ConvertAll(l => (l.Edge, l.Level));
+                SurveyZ = linesZ.ConvertAll(l => (l.Edge, l.Level));
+                Pads = pads;
+                Descents = GeneratedDescents.Lay(this);
+            }
             Highest = _h.Max();
 
             _valley = _profile.Jungle.ValleyMetres > 0f ? BoxShare(h => Math.Max(h, 0f), _profile.Jungle.ValleyMetres) : null;
@@ -3121,10 +3222,6 @@ public static class GeneratedWorld
                 LayFields();
                 Settlements = GeneratedSettlements.Lay(this, objects);
                 Taken.Places.AddRange(Settlements.Cast<TakenGround.IPlace>());
-                if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
-                {
-                    EnterSurvey();
-                }
             }
             if (_lines?.Rail is { } carried)
             {
@@ -3132,6 +3229,24 @@ public static class GeneratedWorld
                 // From here the portals' cuttings and hills stand in the ground (HeightAt), drawn by their quads' finer cut.
                 MarkPortals(carried);
                 objects.AddRange(carried.TunnelModels(HeightAt));
+            }
+            if (Fielded)
+            {
+                // After the settlements, which so stand where they would with no road, and the portals, whose cuttings no road climbs.
+                Roads = GeneratedCrossings.Lay(this);
+                if (_profile.Fields.TownRoad.Length > 0)
+                {
+                    Roads = LayTownRoad(Roads);
+                }
+                Streets = GeneratedTownRoads.Streets(this);
+                Roads = Roads.Concat(Streets).ToList();
+                Trestles = GeneratedTrestles.Lay(this);
+                objects.AddRange(Trestles.SelectMany(b => b.Models()));
+                _roads = GeneratedFarms.Index(this, Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())).Select(GeneratedFarms.Plot.Of));
+                if (camped || _profile.Farms.FarmsMax > 0 || _profile.CoalTowns.TownsMax > 0 || ForestCover.Lays(this))
+                {
+                    EnterSurvey();
+                }
             }
             if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
             {
@@ -3208,6 +3323,17 @@ public static class GeneratedWorld
 
         /// <inheritdoc cref="SurveyX"/>
         public IReadOnlyList<(int Edge, int Level)> SurveyZ { get; private set; } = Array.Empty<(int, int)>();
+
+        /// <summary>The tracks that are the town road (<see cref="GeneratedTownRoads"/>), each a quad side by its low corner and
+        /// whether it runs along z. Empty where none runs.</summary>
+        public IReadOnlyCollection<(int Ex, int Ez, bool AlongZ)> TownRoad { get; private set; } = Array.Empty<(int, int, bool)>();
+
+        /// <summary>The towns' own streets among <see cref="Roads"/> (<see cref="GeneratedTownRoads.Streets"/>).</summary>
+        public IReadOnlyList<GeneratedRoads.Road> Streets { get; } = Array.Empty<GeneratedRoads.Road>();
+
+        /// <summary>The roads that carry the survey's tracks over the rail (<see cref="GeneratedCrossings"/>), and the towns'
+        /// streets. Each draws in the picture of its half width: a track's, or the town road's or street's.</summary>
+        public IReadOnlyList<GeneratedRoads.Road> Roads { get; } = Array.Empty<GeneratedRoads.Road>();
 
         /// <summary>Whether the seed lays the survey grid.</summary>
         public bool Fielded => _fields != null;
@@ -3334,6 +3460,12 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>The section tracks' ways down through the breaks (<see cref="GeneratedDescents"/>). Empty where none are open.</summary>
+        internal IReadOnlyList<GeneratedDescents.Descent> Descents { get; } = Array.Empty<GeneratedDescents.Descent>();
+
+        /// <summary>The town road's trestles over the river (<see cref="GeneratedTrestles"/>). Empty where it crosses none.</summary>
+        internal IReadOnlyList<GeneratedTrestles.Trestle> Trestles { get; } = Array.Empty<GeneratedTrestles.Trestle>();
 
         /// <summary>How many of <see cref="Objects"/>, the first, the tiles themselves stand. The rest belong to the features laid after.</summary>
         internal int TileObjects { get; }
@@ -3812,8 +3944,8 @@ public static class GeneratedWorld
             return 1f - Mathf.SmoothStep(0f, c.HalfWidth, edge * c.Metres / Math.Max(stretch, 1e-6f));
         }
 
-        /// <summary>The share of the breaks' depth cut at a world point before the pinned hold. It is 1 on the
-        /// draw's floor and falls over its walls and along the side gullies to the band's edge. A seed with no breaks reads 0.</summary>
+        /// <summary>The share of the way from the ground down to the breaks' floor cut at a world point, before the pinned hold.
+        /// It is 1 on the floor and falls over the walls and along the side gullies to the band's edge. A seed with no breaks reads 0.</summary>
         internal float BreaksAt(float x, float z)
         {
             if (_breaks is not { } b)
@@ -3821,13 +3953,7 @@ public static class GeneratedWorld
                 return 0f;
             }
             var t = _profile.Breaks;
-            // Read after the fold, so the border block's two sides read alike.
-            var p = new Vector2(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing)) - b.At;
-            float s = p.Dot(b.Along), across = p.Dot(b.Along.Orthogonal());
-            float Offset(float u) => t.Meander * (Fbm(u, 0f, t.Bend, 50) - 0.5f) / 0.15f;
-            // Metres off the bent line: the offset over the stretch its lean gives, so a bend keeps the draw's width.
-            float lean = (Offset(s + 16f) - Offset(s - 16f)) / 32f;
-            float d = (across - Offset(s)) / MathF.Sqrt(1f + (lean * lean));
+            var (s, d) = BreaksPlace(b, x, z);
             float off = MathF.Abs(d);
             if (off >= t.BandMetres)
             {
@@ -3840,6 +3966,26 @@ public static class GeneratedWorld
             float n = (Fbm(u, d / 3f, t.GullyMetres, 52, octaves: 2) - 0.5f) / 0.15f;
             float gully = 0.5f + (0.5f * MathF.Cos(MathF.PI * Math.Min(MathF.Sqrt((n * n) + 0.02f) / t.GullyWidth, 1f)));
             return Math.Max(main, taper * gully);
+        }
+
+        /// <summary>Metres a world point lies off the breaks' middle, signed by its side. 0 on a seed with no breaks.</summary>
+        internal float BreaksOff(Vector2 p) => _breaks is { } b ? BreaksPlace(b, p.X, p.Y).Off : 0f;
+
+        /// <summary>The breaks' middle from one border block's mirror to the other's, downstream, a point about every
+        /// <paramref name="step"/> metres with its floor's height. Empty on a seed with no breaks.</summary>
+        internal List<(Vector2 At, float Floor)> BreaksMiddle(float step)
+        {
+            if (_breaks is not { } b)
+            {
+                return new List<(Vector2 At, float Floor)>();
+            }
+            var (from, to) = BreaksSpan(b, HalfExtent - (0.5f * BorderMetres), step);
+            var line = Enumerable.Range(0, (int)MathF.Round((to - from) / step) + 1).Select(k => from + (k * step)).Select(s => (Centre + BreaksPoint(b, s), b.Floor(s))).ToList();
+            if (b.Fall < 0f)
+            {
+                line.Reverse();
+            }
+            return line;
         }
 
         /// <summary>The field a quad draws, <see cref="Field.None"/> off the grid's fields.</summary>
@@ -3856,6 +4002,46 @@ public static class GeneratedWorld
         /// <summary>Whether a dirt track runs along the side of quad (<paramref name="qx"/>, <paramref name="qz"/>) toward its
         /// neighbour (<paramref name="dx"/>, <paramref name="dz"/>), one of the four <see cref="Sides"/>.</summary>
         internal bool TrackAt(int qx, int qz, int dx, int dz) => TrackSide(qx, qz, dx, dz) is int k && _tracks![k];
+
+        /// <summary>The town road along a tracked quad side, as <see cref="TrackAt"/> names it.</summary>
+        /// <summary>The trestle that carries the road along a quad's side toward (dx, dz), or part of it; null where none does.</summary>
+        internal GeneratedTrestles.Trestle? TrestleAt(int qx, int qz, int dx, int dz) => Trestles.Count == 0 ? null : Trestles.FirstOrDefault(b => b.Carries(
+            new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent) + (new Vector2(qx + (0.5f * (dx + 1)), qz + (0.5f * (dz + 1))) * MeshMetres)));
+
+        internal TownWay TownRoadAt(int qx, int qz, int dx, int dz) => _town != null && TrackSide(qx, qz, dx, dz) is int k ? _town[k] : TownWay.None;
+
+        /// <summary>Metres either side of its line a tracked quad side's paint reaches.</summary>
+        internal float TrackHalfAt(int qx, int qz, int dx, int dz) =>
+            TownRoadAt(qx, qz, dx, dz) switch { TownWay.Road => TownRoadHalf, TownWay.Street => TownStreetHalf, _ => TrackHalf };
+
+        /// <summary>The outlines of the survey's tracks, a quad side each, and its roads, a straight each, to their paint's edges.</summary>
+        internal IEnumerable<Vector2[]> Ways()
+        {
+            var low = new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent);
+            for (int k = 0; _tracks != null && k < _tracks.Length; k++)
+            {
+                if (_tracks[k])
+                {
+                    var (qx, qz, alongZ) = (k / 2 % _quads, k / 2 / _quads, k % 2 == 0);
+                    var a = low + (new Vector2(qx + (alongZ ? 1 : 0), qz + (alongZ ? 0 : 1)) * MeshMetres);
+                    yield return GeneratedFarms.Segment(a, a + ((alongZ ? Vector2.Down : Vector2.Right) * MeshMetres), TrackHalfAt(qx, qz, alongZ ? 1 : 0, alongZ ? 0 : 1)).Corners;
+                }
+            }
+            foreach (var road in Roads)
+            {
+                for (int i = 0; i + 1 < road.Line.Length; i++)
+                {
+                    yield return GeneratedFarms.Segment(road.Line[i], road.Line[i + 1], road.Half[i]).Corners;
+                }
+            }
+        }
+
+        /// <summary>Whether the town road runs along any of the four quad sides that meet at a quad's corner.</summary>
+        internal bool TownCorner(int qx, int qz, bool highX, bool highZ)
+        {
+            var (x, z) = (qx + (highX ? 1 : 0), qz + (highZ ? 1 : 0));
+            return new[] { TownRoadAt(x - 1, z, 1, 0), TownRoadAt(x - 1, z - 1, 1, 0), TownRoadAt(x, z - 1, 0, 1), TownRoadAt(x - 1, z - 1, 0, 1) }.Any(w => w != TownWay.None);
+        }
 
         /// <summary>Whether a quad's side toward (<paramref name="dx"/>, <paramref name="dz"/>) lies on a survey line.</summary>
         internal bool SurveyLineAt(int qx, int qz, int dx, int dz)
@@ -3899,6 +4085,9 @@ public static class GeneratedWorld
         /// <summary>The farms' fields and lanes whose bounds reach into mesh quad (qx, qz), null on a quad none reaches.</summary>
         internal GeneratedFarms.Plot[]? PlotsOn(int qx, int qz) => _plots != null && _plots.TryGetValue((qz * _quads) + qx, out var on) ? on : null;
 
+        /// <summary>The pieces of <see cref="Roads"/> whose bounds reach into mesh quad (qx, qz).</summary>
+        internal GeneratedFarms.Plot[] RoadsOn(int qx, int qz) => _roads != null && _roads.TryGetValue((qz * _quads) + qx, out var on) ? on : Array.Empty<GeneratedFarms.Plot>();
+
         /// <summary>The field or lane a world point lies in, or null.</summary>
         internal GeneratedFarms.Plot? PlotAt(float x, float z) =>
             PlotsOn((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres))?.FirstOrDefault(p => p.Holds(x, z));
@@ -3911,9 +4100,9 @@ public static class GeneratedWorld
             && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
 
         /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
-        /// tracked side's strip, each junction's rounded inside corner, and the yards' gravel to its outline and its overlay's
-        /// half opaque reach. The track's paint is opaque out to
-        /// 3.5 m, so a strip stops <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
+        /// tracked side's and road's strip and each junction's rounded inside corner. It is also the yards' gravel to its
+        /// outline and its overlay's half opaque reach. A paint is opaque out to <see cref="TrackHalfAt"/>, so a strip stops
+        /// <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
         internal Vector3[] Bare(float reach, float lift)
         {
             var corners = new List<Vector3>();
@@ -3921,7 +4110,7 @@ public static class GeneratedWorld
             {
                 return corners.ToArray();
             }
-            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent, w = 3.5f - reach;
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
             Vector3 At(float x, float z) => new(x, HeightAt(x, z) + lift, z);
             void Quad(float xa, float za, float xb, float zb)
             {
@@ -3966,7 +4155,7 @@ public static class GeneratedWorld
                         {
                             continue;
                         }
-                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f;
+                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f, w = TrackHalfAt(qx, qz, dx, dz) - reach;
                         if (dx != 0)
                         {
                             Quad(Math.Min(ex, ex - (dx * w)), lz, Math.Max(ex, ex - (dx * w)), hz);
@@ -3976,7 +4165,8 @@ public static class GeneratedWorld
                             Quad(lx, Math.Min(ez, ez - (dz * w)), hx, Math.Max(ez, ez - (dz * w)));
                         }
                     }
-                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py draws it.
+                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py
+                    // draws it. The town road's rounds on a 7 m arc about (11.4, 11.4).
                     foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
                     {
                         if (!TrackAt(qx, qz, sx, 0) || !TrackAt(qx, qz, 0, sz))
@@ -3984,17 +4174,31 @@ public static class GeneratedWorld
                             continue;
                         }
                         float cx = sx > 0 ? hx : lx, cz = sz > 0 ? hz : lz;
+                        var (about, round) = TownCorner(qx, qz, sx > 0, sz > 0) ? (11.4f, 7f) : (7.8f, 5f);
                         const int Steps = 6;
                         for (int k = 0; k < Steps; k++)
                         {
                             Vector3 Arc(int i)
                             {
-                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = 5f + reach;
-                                return At(cx - (sx * (7.8f + (r * MathF.Cos(a)))), cz - (sz * (7.8f + (r * MathF.Sin(a)))));
+                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = round + reach;
+                                return At(cx - (sx * (about + (r * MathF.Cos(a)))), cz - (sz * (about + (r * MathF.Sin(a)))));
                             }
                             corners.AddRange(new[] { At(cx, cz), Arc(k), Arc(k + 1) });
                         }
                     }
+                }
+            }
+            foreach (var piece in Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())))
+            {
+                // In lengths short enough to lie on the ground.
+                int steps = (int)MathF.Ceiling(piece.A.DistanceTo(piece.B) / 8f);
+                float narrow = (piece.Half - reach) / piece.Half;
+                for (int k = 0; k < steps; k++)
+                {
+                    float s = (float)k / steps, e = (k + 1f) / steps;
+                    Vector2 a = piece.A.Lerp(piece.B, s), b = piece.A.Lerp(piece.B, e), sa = piece.SideA.Lerp(piece.SideB, s) * narrow, sb = piece.SideA.Lerp(piece.SideB, e) * narrow;
+                    Vector3 p = At(a.X - sa.X, a.Y - sa.Y), q = At(b.X - sb.X, b.Y - sb.Y), r = At(b.X + sb.X, b.Y + sb.Y), t = At(a.X + sa.X, a.Y + sa.Y);
+                    corners.AddRange(new[] { p, q, r, p, r, t });
                 }
             }
             return corners.ToArray();
@@ -4218,8 +4422,9 @@ public static class GeneratedWorld
         }
 
         /// <summary>Sets every height sample inside <paramref name="box"/> to <paramref name="shape"/> of its world (x, z) and
-        /// height: a coal town's spoil heap or tipple pad. Only the placer calls it, before anything reads the heights.</summary>
-        internal void Reshape(Rect2 box, Func<float, float, float, float> shape)
+        /// height. A coal town's spoil heap or tipple pad comes in so, and a descent through the breaks. Only the placer calls it,
+        /// before anything reads the heights. Ground moved with <paramref name="carved"/> counts as cut, which draws its slopes as rock.</summary>
+        internal void Reshape(Rect2 box, Func<float, float, float, float> shape, bool carved = false)
         {
             int i0 = Math.Max(0, (int)MathF.Ceiling((box.Position.X - Centre.X + HalfExtent) / Spacing)), i1 = Math.Min(Samples - 1, (int)MathF.Floor((box.End.X - Centre.X + HalfExtent) / Spacing));
             int j0 = Math.Max(0, (int)MathF.Ceiling((box.Position.Y - Centre.Y + HalfExtent) / Spacing)), j1 = Math.Min(Samples - 1, (int)MathF.Floor((box.End.Y - Centre.Y + HalfExtent) / Spacing));
@@ -4228,7 +4433,12 @@ public static class GeneratedWorld
                 for (int i = i0; i <= i1; i++)
                 {
                     int k = (j * Samples) + i;
-                    _h[k] = shape(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing), _h[k]);
+                    float h = shape(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing), _h[k]);
+                    if (carved)
+                    {
+                        _carve![k] += MathF.Abs(h - _h[k]);
+                    }
+                    _h[k] = h;
                 }
             }
         }
@@ -4278,11 +4488,17 @@ public static class GeneratedWorld
                 carved |= _carve != null && _carve[((qz + b) * stride * Samples) + ((qx + a) * stride)] > 1f;
                 pad |= PadAt(x0 + ((qx + a) * MeshMetres), z0 + ((qz + b) * MeshMetres));
             }
-            // An open rail's earthwork is often under a metre deep, so the carve misses it; the quad's corners must keep off it.
-            bool rail = _profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute && (_lines?.Rail?.Near(mx, mz, 0.71f * MeshMetres) ?? false);
-            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !rail && !PavedNear(mx, mz, MeshMetres)
+            return GroundAt(qx, qz) == Ground.Sand && !carved && !pad && !RailNear(qx, qz) && !PavedNear(mx, mz, MeshMetres)
                 && !Enumerable.Range(0, _held.Count).Any(k => Hold(k, mx, mz, MeshMetres) > 0f);
         }
+
+        /// <summary>Whether a held box, a pin's or a large pad's, comes within <paramref name="metres"/> of a world point.</summary>
+        internal bool HeldNear(Vector2 p, float metres) => _held.Exists(b => b.Grow(metres).HasPoint(p));
+
+        /// <summary>Whether an open rail's earthwork reaches a quad, its corners included. It is often under a metre deep, so the
+        /// carve misses it.</summary>
+        internal bool RailNear(int qx, int qz) => _profile.Lines.RailRoute == BiomeProfile.LineTune.OpenRoute
+            && (_lines?.Rail?.Near(Centre.X - HalfExtent + ((qx + 0.5f) * MeshMetres), Centre.Y - HalfExtent + ((qz + 0.5f) * MeshMetres), 0.71f * MeshMetres) ?? false);
 
         /// <summary>A quad's slope, its corners' rise over its width.</summary>
         internal float QuadSlope(int qx, int qz)
@@ -4408,8 +4624,6 @@ public static class GeneratedWorld
             int n = _quads, border = (int)MathF.Round(BorderMetres / MeshMetres), half = Math.Max(f.Split / 2, 1);
             var cellX = Survey(Hash(Seed, 0, 361) * f.SectionMetres, out var linesX);
             var cellZ = Survey(Hash(Seed, 0, 362) * f.SectionMetres, out var linesZ);
-            SurveyX = linesX.ConvertAll(l => (l.Edge, l.Level));
-            SurveyZ = linesZ.ConvertAll(l => (l.Edge, l.Level));
             _fields = new byte[n * n];
             _tracks = new bool[n * n * 2];
             var slope = new float[n * n];
@@ -4440,6 +4654,16 @@ public static class GeneratedWorld
                     }
                 }
             }
+
+            // A descent's track runs over the ground it graded, whatever that is.
+            foreach (var way in Descents)
+            {
+                for (int q = way.From; q < way.From + way.Level.Length - 1; q++)
+                {
+                    LayTrack(way.AlongZ ? way.Edge - 1 : q, way.AlongZ ? q : way.Edge - 1, way.AlongZ ? 1 : 0, way.AlongZ ? 0 : 1);
+                }
+            }
+            GeneratedDescents.Meet(this);
 
             // A field is laid whole or not at all, so its edges stay on the survey lines. Every quad must be clear and off the
             // rock and scrub edge fields' reach. Its keep share must be gentle and off a draw's side.
@@ -4485,12 +4709,35 @@ public static class GeneratedWorld
             }
         }
 
-        // The fields, a row's run of quads each, and the tracks enter the taken ground. Their outline holds the clearance a
-        // valley farm keeps off another field.
+        // Marks the tracks that are the town road, a town's own lot a street, and widens the roads that carry it over the rail.
+        private IReadOnlyList<GeneratedRoads.Road> LayTownRoad(IReadOnlyList<GeneratedRoads.Road> roads)
+        {
+            var (sides, over) = GeneratedTownRoads.Lay(this);
+            TownRoad = sides;
+            _town = new TownWay[_tracks!.Length];
+            var low = new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent);
+            var lots = Settlements.Where(s => s.IsTown).Select(s => s.Area).ToList();
+            foreach (var (ex, ez, alongZ) in sides)
+            {
+                var middle = low + (new Vector2(ex + (alongZ ? 0f : 0.5f), ez + (alongZ ? 0.5f : 0f)) * MeshMetres);
+                int k = (alongZ ? TrackSide(ex - 1, ez, 1, 0) : TrackSide(ex, ez - 1, 0, 1))!.Value;
+                _town[k] = lots.Exists(l => l.HasPoint(middle)) ? TownWay.Street : TownWay.Road;
+            }
+            return roads.Select((r, i) => over.Contains(i) ? r with { Half = r.Half.Select(_ => TownRoadHalf).ToArray() } : r).ToList();
+        }
+
+        // The fields, a row's run of quads each, the tracks and the roads enter the taken ground. Their outline holds the
+        // clearance a valley farm keeps off another field.
         private void EnterSurvey()
         {
-            const float Keep = 1f, TrackHalf = 3.5f;
+            const float Keep = 1f;
             float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            foreach (var (a, b, half) in Roads.SelectMany(r => r.Line.Zip(r.Line.Skip(1), (p, q) => (p, q, r.Half.Max()))))
+            {
+                // Run on past both ends, or a bend's outer side would lie between two boxes.
+                var on = (b - a).Normalized() * Keep;
+                Taken.Survey.Add(GeneratedFarms.Segment(a - on, b + on, half + Keep));
+            }
             void Enter(Rect2 b, GeneratedFarms.Crop crop) => Taken.Survey.Add(GeneratedFarms.Plot.Of(
                 new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, crop, Colors.White, Vector2.Right));
             for (int qz = 0; qz < _quads; qz++)
@@ -4500,11 +4747,11 @@ public static class GeneratedWorld
                     float x = x0 + (qx * MeshMetres), z = z0 + (qz * MeshMetres);
                     if (TrackAt(qx, qz, 1, 0))
                     {
-                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalf + Keep), GeneratedFarms.Crop.Lane);
+                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalfAt(qx, qz, 1, 0) + Keep), GeneratedFarms.Crop.Lane);
                     }
                     if (TrackAt(qx, qz, 0, 1))
                     {
-                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalf + Keep), GeneratedFarms.Crop.Lane);
+                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalfAt(qx, qz, 0, 1) + Keep), GeneratedFarms.Crop.Lane);
                     }
                     var field = FieldAt(qx, qz);
                     if (field == Field.None || FieldAt(qx - 1, qz) == field)
@@ -4859,6 +5106,87 @@ public static class GeneratedWorld
             return _cones.Exists(c => new Vector2(x - c.X, z - c.Z).Length() < Foot(c)) ? 1 : 0;
         }
 
+        // The metres along the breaks' straight line a world point lies, and off its bent one. The second is the offset over the
+        // stretch the bend's lean gives, so a bend keeps the draw's width.
+        private (float Along, float Off) BreaksPlace(Draw b, float x, float z)
+        {
+            var p = FromBreaks(b, x, z);
+            float s = p.Dot(b.Along), lean = (BreaksBend(s + 16f) - BreaksBend(s - 16f)) / 32f;
+            return (s, (p.Dot(b.Along.Orthogonal()) - BreaksBend(s)) / MathF.Sqrt(1f + (lean * lean)));
+        }
+
+        // Metres the breaks' middle bends off its straight line, `s` metres along it.
+        private float BreaksBend(float s) => _profile.Breaks.Meander * (Fbm(s, 0f, _profile.Breaks.Bend, 50) - 0.5f) / 0.15f;
+
+        // The breaks' middle `s` metres along, from the grid's centre.
+        private Vector2 BreaksPoint(Draw b, float s) => b.At + (b.Along * s) + (b.Along.Orthogonal() * BreaksBend(s));
+
+        // A world point from the draw's own, read after the fold, so the border block's two sides read alike.
+        private Vector2 FromBreaks(Draw b, float x, float z) =>
+            new Vector2(FoldBorder(x - Centre.X, HalfExtent, _fold * Spacing), FoldBorder(z - Centre.Y, HalfExtent, _fold * Spacing)) - b.At;
+
+        // The metres along the draw either way at which its middle leaves the square `half` metres about the grid's centre.
+        private (float From, float To) BreaksSpan(Draw b, float half, float step)
+        {
+            float End(float dir)
+            {
+                float s = 0f;
+                while (BreaksPoint(b, s + (dir * step)) is var p && MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) <= half)
+                {
+                    s += dir * step;
+                }
+                return s;
+            }
+            return (End(-1f), End(1f));
+        }
+
+        // The breaks' draw: a line through a point near the map's middle. A hold would fill its floor in, so it is the first of the
+        // seed's draws to clear every held box's fade, else the clearest. The floor falls at the profile's grade the way the ground
+        // falls. It lies the draw's depth under the ground on average, and nowhere less than LeastCut of that.
+        private Draw PlanBreaks(float holdBeyond)
+        {
+            const int Tries = 256;
+            const float Step = 64f, LeastCut = 0.6f;
+            var t = _profile.Breaks;
+            float depth = Hash(Seed, 0, 334) < t.DeepShare ? t.DeepDepth : Mathf.Lerp(t.DepthMin, t.DepthMax, Hash(Seed, 0, 335));
+            float clear = t.FloorMetres + t.WallMetres + holdBeyond, most = -1f;
+            Draw best = default;
+            for (int k = 0; k < Tries && most < clear; k++)
+            {
+                float angle = MathF.PI * Hash(Seed, k, 331);
+                var at = new Vector2(Hash(Seed, k, 332) - 0.5f, Hash(Seed, k, 333) - 0.5f) * (0.5f * HalfExtent);
+                var tried = new Draw(at, new Vector2(MathF.Cos(angle), MathF.Sin(angle)), depth, 0f, 0f, 0f, 0f);
+                var (from, to) = BreaksSpan(tried, HalfExtent - BorderMetres, Step);
+                float least = float.MaxValue;
+                for (float s = from; s <= to; s += Step)
+                {
+                    var p = Centre + BreaksPoint(tried, s);
+                    foreach (var box in _held)
+                    {
+                        var off = (p - box.GetCenter()).Abs() - (0.5f * box.Size);
+                        least = Math.Min(least, new Vector2(Math.Max(off.X, 0f), Math.Max(off.Y, 0f)).Length());
+                    }
+                }
+                if (least > most)
+                {
+                    (most, best) = (least, tried with { From = from, To = to });
+                }
+            }
+
+            // The ground along the middle: the tiles' heights and the swell, as the height loop lays them.
+            var ground = new List<(float S, float Y)>();
+            var (first, last) = BreaksSpan(best, HalfExtent - (0.5f * BorderMetres), Step);
+            for (float s = first; s <= last; s += Step)
+            {
+                var p = Centre + BreaksPoint(best, s);
+                ground.Add((s, Bilinear(_h, p.X, p.Y) + Swell(p.X, p.Y)));
+            }
+            float middle = ground.Average(g => g.S), mean = ground.Average(g => g.Y);
+            float fall = ground.Sum(g => (g.S - middle) * (g.Y - mean)) > 0f ? -t.FloorFall : t.FloorFall;
+            best = best with { Fall = fall, Level = mean + (fall * middle) - depth };
+            return best with { Level = best.Level - Math.Max((LeastCut * depth) - ground.Min(g => g.Y - best.Floor(g.S)), 0f) };
+        }
+
         // The butte: sites 256 m apart in a seeded order, the first whose foot keeps off the held boxes and the breaks. Its top
         // stands its height over the mean ground under it, ragged at the rim, rounding into straight flanks that blend into the ground.
         private ButteSite? LayButte(float holdBeyond)
@@ -4926,7 +5254,8 @@ public static class GeneratedWorld
                 }
                 foreach (var (_, _, x, z) in sites.OrderBy(s => s.Near).ThenBy(s => s.Rank))
                 {
-                    if (Enumerable.Range(0, 17).Any(k => BreaksAt(x + Ring(k, rim, false), z + Ring(k, rim, true)) > 0f)
+                    // The talus stops halfway down the breaks' walls, where it would else dam the floor.
+                    if (Enumerable.Range(0, 17).Any(k => BreaksAt(x + Ring(k, rim, false), z + Ring(k, rim, true)) > 0f || BreaksAt(x + Ring(k, foot, false), z + Ring(k, foot, true)) > 0.5f)
                         || Enumerable.Range(0, _held.Count).Any(k => Hold(k, x, z, foot + holdBeyond) > 0f)
                         || (Butte is { } b && new Vector2(b.X - x, b.Z - z).Length() < b.Foot + rim)
                         || laid.Exists(m => new Vector2(m.X - x, m.Z - z).Length() < m.Foot + rim))
@@ -5165,6 +5494,13 @@ public static class GeneratedWorld
         {
             var (middle, half) = (_held[k].GetCenter(), 0.5f * _held[k].Size);
             return Mathf.SmoothStep(half.X + beyond, 0.7f * half.X, MathF.Abs(x - middle.X)) * Mathf.SmoothStep(half.Y + beyond, 0.7f * half.Y, MathF.Abs(z - middle.Y));
+        }
+
+        // The breaks' draw: a point on its line in folded metres, its direction, and its mean depth. Its floor lies at Level abreast
+        // of the point and falls Fall metres a metre along. Before From and past To, in the border block, it is level to meet its image.
+        private readonly record struct Draw(Vector2 At, Vector2 Along, float Depth, float Level, float Fall, float From, float To)
+        {
+            public float Floor(float s) => Level - (Fall * Math.Clamp(s, From, To));
         }
 
         // A volcanic cone: its middle, whether it is the active volcano, whether it has a crater, and its level pad's radius.

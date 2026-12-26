@@ -43,6 +43,10 @@ public sealed class CoopHostFlow
     /// </summary>
     public CoopFilmMessage? FilmShown { get; private set; }
 
+    /// <summary>Whether a career host's guests are sent the own decals its gang wears, the Dogfight lobby's Allow Custom Decals
+    /// for a co-op career (<see cref="NetPlaneRules.AllowDecals"/>). Off until the host ticks it, and off again once the door closes.</summary>
+    public bool AllowDecals { get; set; }
+
     internal byte MissionSeq => _seq;
 
     internal byte Progress => _progress;
@@ -96,6 +100,11 @@ public sealed class CoopHostFlow
     /// <summary>Hangar plane <paramref name="index"/> as the guests hear it, or null past the hangar.
     /// </summary>
     public CoopHangarMessage? HangarAt(int index) => index >= 0 && index < _hangar.Length ? _hangar[index] : null;
+
+    /// <summary>The text a career word to the guests gives an own decal: its key. The picture is kept in <paramref name="pictures"/>,
+    /// where given, to send ahead of the word. Null, the stock decal, while <see cref="AllowDecals"/> is off.</summary>
+    internal Func<byte[], string?> DecalText(IDictionary<string, byte[]>? pictures = null) =>
+        !AllowDecals ? static _ => null : pictures == null ? Mech3.DecalPixels.KeyOf : Mech3.DecalPixels.Keyed(pictures);
 
     // True when the change starts a new round of picks. A new mission does, as does a move onto a
     // board other than the briefing and flight check.
@@ -209,6 +218,7 @@ public sealed class CoopHostFlow
     {
         ClearSent();
         _acting.Clear();
+        AllowDecals = false;
         _hangar = Array.Empty<CoopHangarMessage>();
         _seatPlanes = Array.Empty<int>();
         Screen = NetCoopScreen.Cabin;

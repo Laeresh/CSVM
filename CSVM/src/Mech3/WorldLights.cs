@@ -460,13 +460,15 @@ public sealed class WorldLights : IDisposable
         OmniCount = 0;
     }
 
-    // Enhanced mode: mirrors _pending[0..n) onto a pool of real OmniLight3D nodes. The pool grows
+    // Enhanced mode: mirrors _pending[0..n) onto a pool of real OmniLight3D nodes. The pool grows from one
     // lazily up to the omni budget and hides the rest rather than respawning every frame. Each omni
     // takes its Entry's position, range and faded colour, so it dims out with the distance fade.
     private void UpdateOmnis(int n)
     {
         OmniCount = n;
-        while (_omniPool.Count < n)
+        // ⚠ Keep one omni from the first commit on, lit or not. Godot compiles another pipeline for most surfaces once
+        // the first omni exists, which froze the flight at the first explosion.
+        while (_omniPool.Count < Math.Max(n, 1))
         {
             var omni = new OmniLight3D { ShadowEnabled = false, OmniAttenuation = OmniAttenuation };
             _omniParent!.AddChild(omni);
@@ -506,6 +508,9 @@ public sealed class WorldLights : IDisposable
                 _bursts.RemoveAt(i);
                 continue;
             }
+            // Reduce Flashing swells the burst over the time it stands, without the flicker.
+            if (ReduceFlashingSetting.Active)
+                gain = SoftBurstGain(burst.Shape, burst.Age);
             // Straight into _pending rather than through Add: the colour is already linear and the
             // ranges are well-formed, so neither of Add's two conversions applies.
             _pending.Add(new Entry(burst.Pos, burst.Shape.Color * gain, burst.Color * gain,
@@ -520,6 +525,10 @@ public sealed class WorldLights : IDisposable
     // The burst envelope: an ignition peak, an exponential decay and the flicker.
     private static float BurstGain(BurstShape shape, float age, float phase) =>
         shape.PeakGain * Mathf.Exp(-age / shape.Decay) * Flicker(age, phase);
+
+    private static float SoftBurstGain(BurstShape shape, float age) =>
+        shape.PeakGain * Mathf.Exp(-age / shape.Decay)
+        * ReduceFlashingSetting.Swell(age, Mathf.Min(shape.Life, shape.Decay * Mathf.Log(shape.PeakGain / BurstFloor)));
 
     // A fire's flicker, shared by the bursts and the fire lights, never reaching zero. Two sines
     // keep it from reading as a regular pulse. Each light carries its own phase, so a salvo does
@@ -559,8 +568,9 @@ public sealed class WorldLights : IDisposable
     /// <summary>One kind of burst light, Enhanced Graphics only. It holds the colour in the data's
     /// sRGB, the gain on it at ignition, the reach in metres and the decay's e-folding time in
     /// seconds. A remake envelope with no counterpart in the data; the values per effect are
-    /// <c>EffectCatalogue.BurstLightShapes</c>.</summary>
-    public readonly record struct BurstShape(Color Color, float PeakGain, float RangeMax, float Decay);
+    /// <c>EffectCatalogue.BurstLightShapes</c>. An effect that ends before its envelope names its seconds
+    /// in <paramref name="Life"/>, which Reduce Flashing's swell has to fit.</summary>
+    public readonly record struct BurstShape(Color Color, float PeakGain, float RangeMax, float Decay, float Life = float.MaxValue);
 
     private readonly struct Entry
     {

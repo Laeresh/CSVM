@@ -21,6 +21,8 @@
     "comfort": "Low"
   },
   "shape": {
+    "canvas": "taped",
+    "engine": "egg",
     "seams": true,
     "beam": 66,
     "height": 64,

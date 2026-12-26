@@ -60,7 +60,7 @@ Index, name (the exe's), and what the shipped data shows. `-1` is the near-unive
 | 40 | `taxiPath` | the authored waypoint path this vehicle is placed on instead of being flight-simulated, or `0` for none. Ten blocks across three missions carry one, all spelled `ppN`: C1/M04 `blakepeace_2_3`…`_6` (`pp1`…`pp4`), C2/M02 five, C5/M01 one. The waypoints are the chapter gamez's `ppN_aipath` subtree, its `ppN_aipM` children in ordinal order; the vehicle is frozen there until the mission's `START_TAXI` releases it. Law and lifecycle: [`org/flightModel.md`](../org/flightModel.md), "The scripted-path follower" |
 | 41 | `stickiness` | |
 | 42 | `bait` | whether the pilot breaks off in front of the player instead of holding a head-on pass. `1` on 369 blocks, `0` on 25 (17 of the 26 aces among them), absent on 20, which reads `1`. Decode: [aiPilot.md](../org/aiPilot.md#the-break-off-an-attacker-in-front-of-the-player-turns-away) |
-| 43 | `pilot` | pilot def name (`P_Wingman` and friends; see `pilots.zrd`) |
+| 43 | `pilot` | a `pilots.zrd` record, which the spawn reads between the block's own rating and its def's. No block names one: `-1` on 394, absent on 20 |
 | 44–55 | `sclp sclr scly limp limr limy` + `esclp esclr escly elimp elimr elimy` | per-axis **scale** and **limit** factors on the AI's control output, pitch/roll/yaw, then the `e`-prefixed *emergency* set. These are `vehicle.json`'s `ai_input_*` / `ai_emerg_input_*` at roster scope. `-1.0` (which is what all 414 blocks author) means "fall through to the def". ⚠ **The def and the runtime hold these in roll/pitch/yaw order, not this file's pitch/roll/yaw**, the spawner transposes, slot by slot. Both orders are real; see [aiControlLaw.md](../org/aiControlLaw.md#where-the-gains-come-from) for the slot-to-offset table and the exact fallback |
 | 56 | `attack_time_factor` | |
 | 57–64 | `anose hnose atail htail aleft hleft aright hright` | **per-zone armour + health**, in `(armor, health)` pairs over the four damage zones nose / tail / left / right, the same zone set and the same armour-first two-pool model as the player's `destroyable_parts` ([vehicle.md](vehicle.md#armor-and-hit-points)) |
@@ -232,6 +232,11 @@ Three shipped cases corroborate the ordering, each landing on a different slot:
 - **89 generic blocks** carry `-1` in eight slots and a lone **`1` on `dead_eye`**, mooks that can
   barely shoot, which is the observed gameplay.
 
+**An unset slot flies the def's rating, slot by slot.** The def's is its own rating key or, with none,
+its pilot record's ([vehicle.md](vehicle.md), "The def's pilot"). A `wingman_N` block, one of the 89, so
+flies a `dead_eye` of 1, a `quick_draw` of 2 and 4 on the other seven. In the remake
+`AiFlightAssembler.PreparePilot` resolves all nine, the voice's two included.
+
 ⚠ **`0` is authored and `-1` is unset; the two are not the same slot value.** The spawn's
 fall-through test is `CMP EAX,-0x1`, so a `0` overrides the def rather than deferring to it. C1/M02's
 four `blakepeace_2_*` are the shipped case, a `steady_hand` of `0` beside a `dare_devil` and a
@@ -349,15 +354,15 @@ timed control program plus a difficulty gate, the library is *data*, not code.
 | 9 | `lag_pursuit_roll` | 3 | |
 | **99** | `high_yo_yo` | **0** | |
 
-- **`steps` is a list of `[duration_s, pitch, yaw, roll]`**, a target attitude in degrees held for a
-  duration. `climb` is one step of `[4.0, 60, 0, 0]`; `dive` mirrors it at `-60`; `rudder_turn` is
-  `[0.0, 0, 50, 0]`; `roll` is `[3.0, 0, 0, 90]`. A `0.0` duration reads as "advance as soon as the
-  attitude is reached" rather than "hold for zero seconds", every multi-step maneuver mixes zero
-  and non-zero durations.
+- **`steps` is a list of `[duration_s, pitch, yaw, roll]`**, a target attitude in degrees and the
+  shortest time the step lasts. A step ends once that time has passed **and** the attitude is reached,
+  with no timeout ([`org/aiControlLaw.md`](../org/aiControlLaw.md#the-maneuver-executor)). `climb` is one step of `[4.0, 60, 0, 0]`; `dive` mirrors it at `-60`; `rudder_turn` is
+  `[0.0, 0, 50, 0]`; `roll` is `[3.0, 0, 0, 90]`. A `0.0` duration means "advance as soon as the
+  attitude is reached"; every multi-step maneuver mixes zero and non-zero durations.
 - ⚠ **Two steps carry 7 elements, not 4**: `barrel_roll`'s single step and `spiral_dive`'s second
   are `[duration, pitch, yaw, roll, 0.5, 0.0, 1.0]`, three extra numbers, identical on both, on
-  exactly the two corkscrew maneuvers. Undecoded (a rotating-input candidate); a reader must
-  accept them and should preserve them raw rather than interpret or drop them.
+  exactly the two corkscrew maneuvers. They are stick values for pitch, yaw and roll. A step with any
+  of them non-zero holds the stick there for its duration and steers toward no attitude.
 - **`relative`**, the step attitudes are relative to the current orientation rather than absolute.
 - **`autogyro_allowed`**, the maneuver is legal for autogyros (5 of 17 are).
 - **`bias`**, a fixed adjustment to the maneuver's selection rating; only `climb`/`dive` carry it,
@@ -400,8 +405,8 @@ engine's debug readout dispatches on a single mode field with these states:
 `navigating danger zone`.
 
 ⚠ **`lay off` is a first-class mode, not a hidden fudge.** It is the "let the player catch up"
-behaviour, the same idea as `sixth_sense_factor`, and being a distinct mode makes it directly
-observable and switchable rather than something buried in the steering maths.
+behaviour, and being a distinct mode makes it directly observable and switchable rather than
+something buried in the steering maths.
 
 ⚠ **At most one AI per frame can be laying off.** The combat driver's break-off branch is gated on
 a global (`DAT_0064ee4d`) that the world tick clears once a frame and the first AI through the

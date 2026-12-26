@@ -231,6 +231,9 @@ public sealed class DestructibleRegistry
         public float Health { get; set; }
         public State Status { get; set; } = State.Healthy;
 
+        /// <summary>Whether a hit still costs this pool something: it is in the world and not dead.</summary>
+        public bool TakesDamage => !Dormant && Status != State.Destroyed;
+
         /// <summary>The owning side, where the data names one, or null where nothing does. Two
         /// sources author one: a zeppelin record, and a pool standing on a mission-structure node,
         /// whose team comes off that node (docs/org/targeting.md "The team space"). A null reaches
@@ -337,9 +340,10 @@ public sealed class DestructibleRegistry
         /// It serves a part whose drawn box is not centred on what a shot must strike, such as a nacelle on a long pylon.</summary>
         public void CentreOn(Vector3 local) => _localCentre = local;
 
-        // The box is taken once, in the damage node's own frame, as the original's is authored. A
-        // moving structure then carries it along without a mesh walk on every fire tick.
-        private static Vector3 LocalCentre(Node3D root)
+        /// <summary>The middle of the box everything under <paramref name="root"/> draws, hidden parts included, in its own frame.
+        /// A caller takes it once, as the original's box is authored. A moving object then carries it along without a mesh walk
+        /// on every fire tick.</summary>
+        internal static Vector3 LocalCentre(Node3D root)
         {
             Aabb? merged = null;
             CollectMeshBoxes(root, Transform3D.Identity, ref merged);

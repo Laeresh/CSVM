@@ -72,9 +72,8 @@ public static class HudMetrics
     public static float PaneFactor(Control control)
     {
         float paneH = control.GetViewportRect().Size.Y;
-        // The root Window's height is the real screen height even for a control living inside a
-        // SubViewport (the panes are children of the same window). No stretch/content scaling is
-        // configured in project.godot, so window pixels and viewport pixels are the same unit.
+        // The root window's height, even for a control inside a pane's SubViewport. It is in the
+        // pixels the pane is laid out in.
         float windowH = WindowSize(control).Y;
         if (windowH < 1f || paneH < 1f)
             return 1f;
@@ -104,11 +103,7 @@ public static class HudMetrics
     /// pane is a share of a screen read edge to edge, so its columns belong at its borders.</summary>
     public static Rect2 ReadingBox(Vector2 paneSize, Vector2 windowSize)
     {
-        // ⚠ A split pane is one a pixel or more short of the window on either axis. An unsized
-        // window counts as full-screen, which keeps the reference placement rather than guessing.
-        bool split = windowSize.X >= 1f && windowSize.Y >= 1f
-            && (windowSize.X - paneSize.X >= 1f || windowSize.Y - paneSize.Y >= 1f);
-        if (split)
+        if (IsSplitPane(paneSize, windowSize))
             return new Rect2(Vector2.Zero, paneSize);
 
         // ⚠ A view within a pixel of the reference aspect IS the box. Shaving an odd window's
@@ -119,15 +114,23 @@ public static class HudMetrics
         return new Rect2((paneSize.X - width) / 2f, 0f, width, paneSize.Y);
     }
 
+    /// <summary>Whether a pane is a splitscreen one, a pixel or more short of its window on either
+    /// axis. An unsized window counts as full-screen, which keeps the reference placement rather
+    /// than guessing.</summary>
+    public static bool IsSplitPane(Vector2 paneSize, Vector2 windowSize) =>
+        windowSize.X >= 1f && windowSize.Y >= 1f
+        && (windowSize.X - paneSize.X >= 1f || windowSize.Y - paneSize.Y >= 1f);
+
     /// <summary>This control's reading box, in its own local space.</summary>
     public static Rect2 ReadingBox(Control control) =>
         ReadingBox(control.GetViewportRect().Size, control.IsInsideTree() ? WindowSize(control) : Vector2.Zero);
 
     /// <summary>The window a HUD control measures itself against: the cockpit-locked panel's surface
-    /// for a HUD drawn on it (<see cref="XrHudPanel"/>), else the root window. A stereo root's own
-    /// size is one eye's render target, which no HUD is drawn on.</summary>
+    /// for a HUD drawn on it (<see cref="XrHudPanel"/>), else the root window. ⚠ Not the root's
+    /// <c>Size</c>, which <see cref="ResolutionSetting"/> leaves at the screen's while the game draws
+    /// smaller. A full view would then read as a split pane.</summary>
     public static Vector2 WindowSize(Control control) =>
-        control.GetViewport() is XrHudPanel.PanelSurface panel ? panel.Size : control.GetTree()?.Root?.Size ?? Vector2I.Zero;
+        control.GetViewport() is XrHudPanel.PanelSurface panel ? panel.Size : control.GetTree()?.Root?.GetVisibleRect().Size ?? Vector2.Zero;
 
     /// <summary>How far outward, in reference pixels, an edge-anchored column slides on a box this
     /// wide. <paramref name="referenceMargin"/> is the column's outer edge measured from the

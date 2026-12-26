@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Net;
@@ -704,6 +705,9 @@ public class NetMessagesTests
         Assert.Equal(NetReliability.Unreliable, NetMessage.ReliabilityOf(NetMessageType.AiState));
         Assert.Equal(NetReliability.Unreliable, NetMessage.ReliabilityOf(NetMessageType.AiFire));
         Assert.Equal(NetReliability.Reliable, NetMessage.ReliabilityOf(NetMessageType.AiHit));
+        Assert.Equal(NetReliability.Reliable, NetMessage.ReliabilityOf(NetMessageType.OrdnanceFire));
+        Assert.Equal(NetReliability.Reliable, NetMessage.ReliabilityOf(NetMessageType.RoundDown));
+        Assert.Equal(NetReliability.Reliable, NetMessage.ReliabilityOf(NetMessageType.RoundHit));
         Assert.Equal(NetReliability.Reliable, NetMessage.ReliabilityOf(NetMessageType.WorldEvent));
         Assert.Equal(NetReliability.Reliable, NetMessage.ReliabilityOf(NetMessageType.SessionAdvert));
         Assert.Equal(NetReliability.Unreliable, NetMessage.ReliabilityOf(NetMessageType.ClockPing));
@@ -752,6 +756,88 @@ public class NetMessagesTests
         Assert.True(sample.NitroLoop);
         Assert.Equal(sent.Sequence, sample.Sequence);
         Assert.Equal(sent.Position, sample.Position);
+    }
+
+    // 0 stays "nobody judged it", which is also what a build that knows no landing writes.
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(float.PositiveInfinity, float.PositiveInfinity)]
+    [InlineData(0f, 4f)]
+    [InlineData(201f, 200f)]
+    [InlineData(1000f, 1000f)]
+    [InlineData(5000f, 1016f)]
+    public void AJudgedRoundsLandingCrossesInFourMetreSteps(float? sent, float? read)
+    {
+        Span<byte> buffer = stackalloc byte[FireMessage.Size];
+        new FireMessage(1, 2, 3, Vector3.Zero, Vector3.Forward, NetMessage.NoSeat, sent).Write(buffer);
+        Assert.True(FireMessage.TryRead(buffer, out var seat));
+        Assert.Equal(read, seat.LandsAtM);
+        new AiFireMessage(1, 2, Vector3.Zero, Vector3.Forward, sent).Write(buffer);
+        Assert.True(AiFireMessage.TryRead(buffer, out var ai));
+        Assert.Equal(read, ai.LandsAtM);
+    }
+
+    // A round that holds no target is sent without the block. A seat's and an AI's round share the
+    // message, so the name has to keep the two apart.
+    [Theory]
+    [InlineData(false, 3, 255)]
+    [InlineData(true, 513, 1)]
+    public void AnOrdnanceLaunchCrossesWithItsNameAndItsTargetWhereItHoldsOne(bool ai, int shooter, int shot)
+    {
+        var target = new FireTarget(new Vector3(-6132.5f, 277.75f, -10667.5f), new Vector3(1.5f, 0f, -9.75f));
+        var sent = new OrdnanceFireMessage(new RoundName(ai, (ushort)shooter, (byte)shot), 12,
+            new Vector3(1f, 2f, 3f), Vector3.Forward, new Vector3(-80.5f, 4.25f, 60f), target);
+        Span<byte> buffer = stackalloc byte[OrdnanceFireMessage.Size + FireTarget.Size];
+
+        Assert.Equal(OrdnanceFireMessage.Size + FireTarget.Size, sent.Write(buffer));
+        Assert.True(OrdnanceFireMessage.TryRead(buffer, out var got));
+        Assert.Equal(sent, got);
+        Assert.Equal(OrdnanceFireMessage.Size, (sent with { Target = null }).Write(buffer));
+        Assert.True(OrdnanceFireMessage.TryRead(buffer, out got));
+        Assert.Equal(sent with { Target = null }, got);
+    }
+
+    // The two target-less and target-bearing widths are the only ones a launch is read at.
+    [Theory]
+    [InlineData(OrdnanceFireMessage.Size - 1)]
+    [InlineData(OrdnanceFireMessage.Size + 1)]
+    [InlineData(OrdnanceFireMessage.Size + FireTarget.Size - 1)]
+    [InlineData(OrdnanceFireMessage.Size + FireTarget.Size + 1)]
+    public void AnOrdnanceLaunchOfAnyOtherLengthIsRefused(int length)
+    {
+        var bytes = new byte[length];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes, (ushort)NetMessageType.OrdnanceFire);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), (ushort)length);
+        Assert.False(OrdnanceFireMessage.TryRead(bytes, out _));
+    }
+
+    [Fact]
+    public void ATorpedosDownWordAndHitClaimRoundTrip()
+    {
+        Span<byte> buffer = stackalloc byte[32];
+        var down = new RoundDownMessage(new RoundName(true, 41, 7));
+        Assert.Equal(RoundDownMessage.Size, down.Write(buffer));
+        Assert.True(RoundDownMessage.TryRead(buffer[..RoundDownMessage.Size], out var gotDown));
+        Assert.Equal(down, gotDown);
+        Assert.False(RoundHitMessage.TryRead(buffer[..RoundDownMessage.Size], out _));
+
+        var hit = new RoundHitMessage(new RoundName(false, 5, 255), 2, 30);
+        Assert.Equal(RoundHitMessage.Size, hit.Write(buffer));
+        Assert.True(RoundHitMessage.TryRead(buffer[..RoundHitMessage.Size], out var gotHit));
+        Assert.Equal(hit, gotHit);
+    }
+
+    // The host refuses a claim by this byte, so it has to survive both claim messages.
+    [Fact]
+    public void AClaimCarriesItsTorpedosShot()
+    {
+        Span<byte> buffer = stackalloc byte[HitMessage.Size];
+        new HitMessage(1, 2, 3, 1f, 4, Vector3.Up, NetMessage.NoSeat, 200).Write(buffer);
+        Assert.True(HitMessage.TryRead(buffer, out var seat));
+        Assert.Equal(200, seat.Shot);
+        new AiHitMessage(1, 2, 3, 1f, 4, Vector3.Up, 200).Write(buffer);
+        Assert.True(AiHitMessage.TryRead(buffer, out var ai));
+        Assert.Equal(200, ai.Shot);
     }
 
     [Fact]

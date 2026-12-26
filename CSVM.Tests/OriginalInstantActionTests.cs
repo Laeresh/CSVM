@@ -41,7 +41,7 @@ public class OriginalInstantActionTests
             new[]
             {
                 OriginalInstantActionScreen.ContentsUpKey, OriginalInstantActionScreen.ContentsDownKey,
-                OriginalInstantActionScreen.ViewStoryKey, OriginalInstantActionScreen.ImportKey,
+                OriginalInstantActionScreen.ViewStoryKey, OriginalInstantActionScreen.ManageKey, OriginalInstantActionScreen.ImportKey,
                 OriginalInstantActionScreen.BuildKey, OriginalInstantActionScreen.PlayerPlaneKey, OriginalInstantActionScreen.WingmenKey,
                 OriginalInstantActionScreen.WingmanPlaneKey,
                 OriginalInstantActionScreen.LivesKey, OriginalInstantActionScreen.MissionKey,
@@ -80,6 +80,7 @@ public class OriginalInstantActionTests
         // nothing beyond the feature.
         Assert.False(Row(host, OriginalInstantActionScreen.BuildKey).Enabled);
         Assert.False(Row(host, OriginalInstantActionScreen.ImportKey).Enabled);
+        Assert.False(Row(host, OriginalInstantActionScreen.ManageKey).Enabled);
         Assert.True(Row(host, OriginalInstantActionScreen.WeaponLoadoutKey).Enabled);
         Assert.Equal((540f, 540f, 200f, 32f), Rect(Row(host, OriginalInstantActionScreen.ExitKey)));
         Assert.Equal((150f, 440f, 132f, 28f), Rect(Row(host, OriginalInstantActionScreen.ViewStoryKey)));
@@ -108,8 +109,8 @@ public class OriginalInstantActionTests
         Assert.Empty(board.Overlays);
     }
 
-    /// <summary>The cursor walks the page as drawn: the radio pair under Weapon Loadout, then Import,
-    /// Build Custom Plane and Exit as one footer row. Left and Right wrap along that row. The old
+    /// <summary>The cursor walks the page as drawn, the radio pair under Weapon Loadout. Manage Planes,
+    /// Import, Build Custom Plane and Exit are one footer row under it. Left and Right wrap along that row. The old
     /// row-order walk took Down from Weapon Loadout onto Fly Mission, the next row built.</summary>
     [Fact]
     public void TheCursorWalksTheRadiosUnderWeaponLoadoutAndBuildAndExitAsTheFooterRow()
@@ -121,17 +122,20 @@ public class OriginalInstantActionTests
         Assert.Equal(OriginalInstantActionScreen.PlayerRadioKey, host.Press(0, 1));
         Assert.Equal(OriginalInstantActionScreen.BuildKey, host.Press(0, 1));
         Assert.Equal(OriginalInstantActionScreen.ExitKey, host.Press(1, 0));
+        Assert.Equal(OriginalInstantActionScreen.ManageKey, host.Press(1, 0));
         Assert.Equal(OriginalInstantActionScreen.ImportKey, host.Press(1, 0));
         Assert.Equal(OriginalInstantActionScreen.BuildKey, host.Press(1, 0));
         Assert.Equal(OriginalInstantActionScreen.ImportKey, host.Press(-1, 0));
+        Assert.Equal(OriginalInstantActionScreen.ManageKey, host.Press(-1, 0));
         Assert.Equal(OriginalInstantActionScreen.ExitKey, host.Press(-1, 0));
         Assert.Equal(OriginalInstantActionScreen.FlyMissionKey, host.Press(0, -1));
     }
 
     /// <summary>Import stands left of Build Custom Plane on the screen's own paper strip, centred on
-    /// that strip's frame. A press hands the import to the host.</summary>
+    /// that strip's frame. Manage Planes stands left of Import on the same strip. A press on either is
+    /// handed to the host.</summary>
     [Fact]
-    public void ImportStandsLeftOfBuildAndHandsThePressToTheHost()
+    public void ManagePlanesAndImportStandLeftOfBuildAndHandThePressToTheHost()
     {
         var host = Open(out _);
         host.CanBuildPlane = true;
@@ -146,6 +150,13 @@ public class OriginalInstantActionTests
         host.FocusKey(OriginalInstantActionScreen.ImportKey);
         Accept(host);
         Assert.Equal(1, host.Imports);
+
+        var manage = Row(host, OriginalInstantActionScreen.ManageKey);
+        Assert.Equal("Manage Planes", manage.Label);
+        Assert.Equal((paper.Art, import.X - 12f, import.Y), (manage.Art, manage.X + manage.Width, manage.Y));
+        host.FocusKey(OriginalInstantActionScreen.ManageKey);
+        Accept(host);
+        Assert.Equal((1, 1), (host.PlaneListOpens, host.Imports));
     }
 
     /// <summary>Right from the contents' first row crosses to the right page's first dropdown.
@@ -938,48 +949,52 @@ public class OriginalInstantActionTests
         Assert.Equal(ia.WingmanPlane.Node, host.Module.LoadoutNode);
         Assert.Equal(-1, host.Module.LoadoutSeat);
         Assert.False(host.Module.OnSeatLoadout);
-        // The fixture's section authors the first ammunition field, which the Autogyro's one gun
-        // slot takes, and three of the eight rocket fields. The Autogyro's two stock pylons (1 and
-        // 5) take the first and the fourth, and the buttons are the section's own strips.
+        // The Autogyro's one gun slot takes the first ammunition field and its two stock pylons, 1
+        // and 5, head the two rocket columns. The buttons are the section's own strips.
         Assert.Equal(
             new[]
             {
-                OriginalInstantActionScreen.LoadoutAmmoPrefix + "0",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "0",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "4",
-                OriginalInstantActionScreen.LoadoutAcceptKey,
-                OriginalInstantActionScreen.LoadoutCancelKey,
+                "FIELD:0",
+                "FIELD:4",
+                "FIELD:8",
+                nameof(BoardButton.AcceptLoadout),
+                nameof(BoardButton.CancelLoadout),
             },
-            host.Rows.Select(r => r.Key));
-        var field = Row(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
+            host.Rows.Where(r => r.Visible).Select(r => r.Key));
+        var field = Row(host, "FIELD:0");
         Assert.Equal(OriginalRowKind.Dropdown, field.Kind);
         Assert.Equal((130f, 125f, 150f, 16f), Rect(field));
         Assert.Equal("Slug", field.Label);
         Assert.Contains(Compose(host).Plaques, p => p.Art.Name == "PM_B_AcceptLoadout.png");
 
-        Hover(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
+        // Each description pane stands filled. The gun's words stand in its field and the upper
+        // pane, the rocket's in its two fields and the lower one.
+        string rocket = Row(host, "FIELD:4").Label;
+        Assert.Equal(2, Compose(host).Lines.Count(l => l.Text == "Slug"));
+        Assert.Equal(3, Compose(host).Lines.Count(l => l.Text == rocket));
+
+        Hover(host, "FIELD:0");
         Step(host, 1);
         Assert.Equal("dumdum", ia.WingmanFit.GunAmmoFor(1));
-        Assert.Equal("Dum-dum", Row(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0").Label);
+        Assert.Equal("Dum-dum", Row(host, "FIELD:0").Label);
 
-        Click(host, OriginalInstantActionScreen.LoadoutCancelKey);
+        Click(host, nameof(BoardButton.CancelLoadout));
         Assert.Equal(OriginalScreen.InstantAction, host.Screen);
         Assert.Equal(OriginalInstantActionScreen.WeaponLoadoutKey, host.FocusedKey);
         Assert.Null(host.Module.LoadoutFit);
         Assert.True(ia.WingmanFit.IsStock);
 
         Click(host, OriginalInstantActionScreen.WeaponLoadoutKey);
-        Click(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
-        Assert.Equal(OriginalInstantActionScreen.LoadoutAmmoPrefix + "0", host.Module.OpenDropdown);
-        Assert.Equal(5, host.Rows.Count);
-        Assert.Equal("Armor-piercing", host.Rows[2].Label);
+        Click(host, "FIELD:0");
+        Assert.Equal(new[] { "Slug", "Dum-dum", "Armor-piercing", "Explosive", "None" }, host.Module.OpenCombo!.Entries);
+        Assert.Equal("Armor-piercing", Row(host, "ENTRY:2").Label);
         Assert.True(host.Module.Back());
-        Assert.Null(host.Module.OpenDropdown);
+        Assert.Null(host.Module.OpenCombo);
         Assert.Equal(OriginalScreen.InstantActionLoadout, host.Screen);
-        Click(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
-        Click(host, 2);
+        Click(host, "FIELD:0");
+        Click(host, "ENTRY:2");
         Assert.Equal("ap", ia.WingmanFit.GunAmmoFor(1));
-        Click(host, OriginalInstantActionScreen.LoadoutAcceptKey);
+        Click(host, nameof(BoardButton.AcceptLoadout));
         Assert.Equal(OriginalScreen.InstantAction, host.Screen);
         Assert.Equal("ap", ia.WingmanFit.GunAmmoFor(1));
 
@@ -1001,10 +1016,46 @@ public class OriginalInstantActionTests
         var fields = host.Rows.Where(r => r.Kind == OriginalRowKind.Dropdown).ToList();
         Assert.Equal(3, fields.Count);
 
-        Click(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
-        Assert.NotNull(host.Module.OpenDropdown);
+        Click(host, "FIELD:0");
+        Assert.NotNull(host.Module.OpenCombo);
         var board = Compose(host);
         Assert.All(fields, f => Assert.Contains(board.Fills, fill => fill.X == f.X && fill.Y == f.Y));
+
+        // A click on another field closes the list and opens that field's own.
+        var ammo = host.Module.OpenCombo;
+        Click(host, "FIELD:4");
+        Assert.False(ammo!.Open);
+        Assert.Equal(12, host.Module.OpenCombo!.Entries.Count);
+    }
+
+    // The list is a pick not yet made, so a sideways press under it may not write the live fit.
+    [Fact]
+    public void ASidewaysStepUnderAnOpenLoadoutListPicksNothing()
+    {
+        var host = Open(out var ia, stock: true);
+        Click(host, OriginalInstantActionScreen.WingmanRadioKey);
+        Click(host, OriginalInstantActionScreen.WeaponLoadoutKey);
+        Click(host, "FIELD:0");
+
+        Step(host, 1);
+
+        Assert.NotNull(host.Module.OpenCombo);
+        Assert.True(ia.WingmanFit.IsStock);
+    }
+
+    // Another seat may raise a box over the page. The list under it is still open when the box goes.
+    [Fact]
+    public void AMessageboxOverTheLoadoutPageKeepsItsOpenList()
+    {
+        var host = Open(out _, stock: true);
+        Click(host, OriginalInstantActionScreen.WeaponLoadoutKey);
+        Click(host, "FIELD:4");
+        var list = host.Module.OpenCombo!;
+
+        host.RaiseDialog("Leave?", CSVM.UI.Campaign.DialogIcon.Query, new OriginalDialogAnswer("NO", "mb_b_no", "No", null));
+        Compose(host);
+
+        Assert.True(list.Open);
     }
 
     [Fact]
@@ -1019,10 +1070,10 @@ public class OriginalInstantActionTests
         Assert.Same(seat.Fit, host.Module.LoadoutFit);
         Assert.Same(seat.Fit, host.Module.PilotFit);
         Assert.Equal("player_autogyro", host.Module.LoadoutNode);
-        Hover(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
+        Hover(host, "FIELD:0");
         Step(host, -1);
         Assert.Equal("none", seat.Fit.GunAmmoFor(1));
-        Click(host, OriginalInstantActionScreen.LoadoutAcceptKey);
+        Click(host, nameof(BoardButton.AcceptLoadout));
 
         var exit = Click(host, OriginalInstantActionScreen.FlyMissionKey);
         var launch = Assert.IsType<LaunchExit>(exit);
@@ -1056,7 +1107,7 @@ public class OriginalInstantActionTests
 
         // The trip back lands on the picker rather than on Instant Action, which keeps the shell's
         // own walk alive. The module lets the seat go on its way out.
-        Click(host, OriginalInstantActionScreen.LoadoutAcceptKey);
+        Click(host, nameof(BoardButton.AcceptLoadout));
         Assert.Equal(OriginalScreen.SeatPlane, host.Screen);
         Assert.False(host.Module.OnSeatLoadout);
         Assert.Equal(-1, host.Module.LoadoutSeat);
@@ -1082,8 +1133,7 @@ public class OriginalInstantActionTests
             Name = "Blue Streak",
             Airframe = 3,
             Engine = 1,
-            LeftHardpoints = 1,
-            RightHardpoints = 1,
+            LeftHardpoints = 2,
         };
         built.Guns[0] = new GunChoice(1, Twin: false);
         store.Save(built);
@@ -1099,18 +1149,18 @@ public class OriginalInstantActionTests
         Assert.Equal(
             new[]
             {
-                OriginalInstantActionScreen.LoadoutAmmoPrefix + "0",
-                OriginalInstantActionScreen.LoadoutAmmoPrefix + "1",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "0",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "1",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "4",
-                OriginalInstantActionScreen.LoadoutAcceptKey,
-                OriginalInstantActionScreen.LoadoutCancelKey,
+                "FIELD:0",
+                "FIELD:1",
+                "FIELD:4",
+                "FIELD:5",
+                "FIELD:8",
+                nameof(BoardButton.AcceptLoadout),
+                nameof(BoardButton.CancelLoadout),
             },
-            host.Rows.Select(r => r.Key));
-        Click(host, OriginalInstantActionScreen.LoadoutCancelKey);
+            host.Rows.Where(r => r.Visible).Select(r => r.Key));
+        Click(host, nameof(BoardButton.CancelLoadout));
 
-        // The same airframe bought one hardpoint a wing, which hangs pylons 1 and 2 and leaves
+        // The same airframe bought two hardpoints on the left, which hangs pylons 1 and 2 and leaves
         // pylon 5's fill-order entry empty. That field is not drawn at all, and the two that are
         // keep their own authored boxes rather than closing up into the gap.
         Click(host, OriginalInstantActionScreen.PlayerPlaneKey);
@@ -1120,15 +1170,15 @@ public class OriginalInstantActionTests
         Assert.Equal(
             new[]
             {
-                OriginalInstantActionScreen.LoadoutAmmoPrefix + "0",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "0",
-                OriginalInstantActionScreen.LoadoutRocketPrefix + "1",
-                OriginalInstantActionScreen.LoadoutAcceptKey,
-                OriginalInstantActionScreen.LoadoutCancelKey,
+                "FIELD:0",
+                "FIELD:4",
+                "FIELD:5",
+                nameof(BoardButton.AcceptLoadout),
+                nameof(BoardButton.CancelLoadout),
             },
-            host.Rows.Select(r => r.Key));
-        Assert.Equal((130f, 320f, 150f, 16f), Rect(Row(host, OriginalInstantActionScreen.LoadoutRocketPrefix + "0")));
-        Assert.Equal((130f, 348f, 150f, 16f), Rect(Row(host, OriginalInstantActionScreen.LoadoutRocketPrefix + "1")));
+            host.Rows.Where(r => r.Visible).Select(r => r.Key));
+        Assert.Equal((130f, 320f, 150f, 16f), Rect(Row(host, "FIELD:4")));
+        Assert.Equal((130f, 348f, 150f, 16f), Rect(Row(host, "FIELD:5")));
     }
 
     [Fact]
@@ -1137,7 +1187,7 @@ public class OriginalInstantActionTests
         var host = Open(out var ia, stock: true);
         Click(host, OriginalInstantActionScreen.WingmanRadioKey);
         Click(host, OriginalInstantActionScreen.WeaponLoadoutKey);
-        Hover(host, OriginalInstantActionScreen.LoadoutAmmoPrefix + "0");
+        Hover(host, "FIELD:0");
         Step(host, 1);
         Assert.False(ia.WingmanFit.IsStock);
 
@@ -1272,7 +1322,7 @@ public class OriginalInstantActionTests
     {
         var rows = host.Rows;
         var layers = new BoardLayers();
-        host.Module.Compose(rows, host.Focus, layers);
+        host.Module.Compose(rows, host.DialogOpen ? -1 : host.Focus, layers); // the shell's own rule under a box
         return new ComposedBoard(layers.Pictures, layers.Strokes, layers.Lines, layers.Plaques, layers.Notes,
             backdrop: layers.Backdrop, fills: layers.Fills, overlays: layers.Overlays);
     }
@@ -1341,7 +1391,7 @@ public class OriginalInstantActionTests
             HoveredRow = index;
             PressedRow = pressed ? index : -1;
             Pointer = (row.X + 3f, row.Y + 3f);
-            if (row.Enabled)
+            if (row.Enabled && !OriginalWidgets.HoverOnly(row))
             {
                 FocusedRow = index;
             }

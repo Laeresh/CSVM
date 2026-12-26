@@ -223,7 +223,13 @@ public static class MissionGenerator
             JobType.TrainDefence => TrainDefence(contract, catalogue, wingmen, tunes, draw),
             JobType.TrainAttack => TrainAttack(contract, catalogue, wingmen, tunes, draw),
             _ => Strike(contract, catalogue, wingmen, tunes, draw),
-        }) is { } spec ? Cleared((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset, Scenario = scenario ?? UniqueContracts.ScenarioOf(contract) }) : null;
+        }) is { } spec ? Cleared(Named((scenario != null ? ScenarioMission.Fly(spec, scenario, tunes, catalogue) : UniqueContracts.Fly(spec, contract, tunes, catalogue)) with { Event = contract.Event, Preset = contract.Preset, Scenario = scenario ?? UniqueContracts.ScenarioOf(contract) })) : null;
+
+        MissionSpec Named(MissionSpec flown) => flown with
+        {
+            ClientName = flown.Client == null ? null : ShipNames.Shipped.Of(contract, enemy: false, flown.Scenario?.AllyZeppelin?.Name),
+            EnemyZeppelinName = flown.EnemyZeppelin == null ? null : ShipNames.Shipped.Of(contract, enemy: true, flown.Scenario?.EnemyZeppelin?.Name),
+        };
 
         // A placed scenario moves the start, so the flown spec's launch is the one cleared.
         MissionSpec Cleared(MissionSpec flown) => ClearSpawns(flown, flown.PlayerStart, flown.PlayerHeadingDeg, tunes);

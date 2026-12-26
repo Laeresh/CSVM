@@ -782,8 +782,7 @@ internal static class TargetingSuites
                     live = new ProjectilePool(textures, null, null);
                     ctx.Host.AddChild(live);
                     emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                        (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                        world.Runtime.WorldRoot);
+                        (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                     // The runtime registers its own emplacements with the pool; a second
                     // RegisterWorldTurrets here would list every gun twice.
                     var worldScan = new AimCandidateSet();

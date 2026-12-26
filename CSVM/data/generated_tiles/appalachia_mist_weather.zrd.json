@@ -1,7 +1,7 @@
 [
   [
     "WIND", ["STATIC_VELOCITY", [0, 1, 0], "RANDOM_MAX_SPEED", 4, "RANDOM_ACCEL", 2, "RANDOM_ANG_VEL", 5],
-    "CLOUD_LAYER", [1900, 2700],
+    "CLOUD_LAYER", [1500, 2300],
     "SKY_ZENITH", [92, 136, 198],
     "VALLEY_MIST", [60, 40, 450, 20, 20, 2.5],
     "ZONE1", [

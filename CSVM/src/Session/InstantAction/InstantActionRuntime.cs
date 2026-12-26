@@ -222,28 +222,6 @@ public sealed class InstantActionRuntime
         return (idx, spawns[idx]);
     }
 
-    /// <summary>Collapses an <see cref="AiSkillVector"/> into the one flat 1–9 rating CSVM's own
-    /// AI tuning takes: the average of whichever slots are set, rounded and clamped. Every
-    /// shipped chapter's <c>ace_stats</c> is a uniform 9, so this reduces to exactly 9 in every
-    /// real case (docs/formats/spawns.md). 5 when every slot is unset.</summary>
-    public static int RepresentativeRating(AiSkillVector v)
-    {
-        int sum = 0, n = 0;
-        foreach (int? s in new[]
-                 {
-                     v.DareDevil, v.NaturalTouch, v.SixthSense, v.DeadEye, v.QuickDraw,
-                     v.SteadyHand, v.StunRecovery, v.Talker, v.Constitution,
-                 })
-        {
-            if (s is { } val)
-            {
-                sum += val;
-                n++;
-            }
-        }
-        return n > 0 ? System.Math.Clamp((int)System.MathF.Round(sum / (float)n), 1, 9) : 5;
-    }
-
     /// <summary>Puts <see cref="ActorVolumeRadiusM"/> on all three of a spawned Instant Action
     /// pilot's range gates, the attack radius times a career night's <paramref name="sight"/>.
     /// ⚠ Call after the spawn and set all three. An Instant Action block authors them, so the
@@ -284,11 +262,10 @@ public sealed class InstantActionRuntime
         System.Math.Max(0, System.Math.Min(configured, 6 - humans));
 
     /// <summary>One wave member's nine pilot stats, the wave sequencer's own per-aircraft roll
-    ///: <c>row = draw % 5</c> over <see cref="PilotPersonalities"/>. Pure over the
-    /// caller's own <c>rand()</c> pull, same shape as <see cref="ChooseAceSpawn"/>; feed the
-    /// result to <see cref="RepresentativeRating"/> for the one flat rating
-    /// <c>AiSpawn.AttackRating</c> takes, CSVM's AI tuning having no
-    /// per-stat curves of its own to hang the full vector on.</summary>
+    /// (<c>FUN_0045a280</c>): <c>row = draw % 5</c> over <see cref="PilotPersonalities"/>. Pure
+    /// over the caller's own <c>rand()</c> pull, same shape as <see cref="ChooseAceSpawn"/>. The row
+    /// is the spawn's <c>AiSpawn.RosterSkills</c> and comes without the wave's skill, which the
+    /// spawn adds.</summary>
     public static AiSkillVector RandomPilotStats(uint draw)
     {
         var row = PilotPersonalities[draw % 5];

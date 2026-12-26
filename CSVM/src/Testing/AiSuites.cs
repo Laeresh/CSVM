@@ -693,7 +693,7 @@ internal static class AiSuites
         "enemy-default team), take the Instant Action builder's subtree-scoped ACTIVATED " +
         "write on the objective zeppelin (14 rings armed and shooting back, nothing outside " +
         "the hull touched, the same call with the flag cleared stowing them again), own their " +
-        "mounting SECTION as the set their own rounds may not strike, " +
+        "rig alone as the set their own rounds may not strike, " +
         "skip same-team targets, join the aim-assist candidate list, and go permanently quiet " +
         "when the emplacement's own destructible dies")]
     internal static void WorldTurrets(TestContext ctx)
@@ -753,8 +753,7 @@ internal static class AiSuites
                 // cache never expires and the woken gun rides the one cast it took at wake.
                 Utils.GameClock.Current = new Utils.GameClock { Mode = Utils.GameClock.RunMode.FixedStep };
                 var runtime = emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
 
                 // The placement census: one entry instantiates as many turrets as its patterns
                 // match, so the counts are properties of C1's world model. Pinned as goldens.
@@ -914,23 +913,17 @@ internal static class AiSuites
                     ctx.Check(!aagun.Activated && mp2Rings.All(t => !t.Activated),
                         $"…and nothing outside that subtree woke with it");
 
-                    // A ring's own MOUNTING SECTION is what a round it fires owns, so its flak
-                    // neither strikes nor splashes its mount. ⚠ Nothing to do with the sight line,
-                    // which reads geometry by distance off the muzzle (TurretController).
+                    // A round a ring fires owns the ring's own rig alone, the subtree its NODES entry
+                    // matched. The hull section around it stops the round (turret-round-strikes-own-hull).
                     var ring = mp1Rings[0];
-                    var section = TurretController.PlatformOf(ring.Site, world.Runtime.WorldRoot);
-                    ctx.Check(section != null && section != mp1[0] && mp1[0].IsAncestorOf(section)
-                              && section.IsAncestorOf(ring.Site!),
-                        $"a ring's mounting section is a piece OF the hull ('{section?.Name}'), never the whole hull and never just its own rig");
-                    var owned = ring.PlatformColliderRids();
+                    var owned = ring.SiteColliderRids();
                     var ownMount = ring.Site!.FindChildren("*", "CollisionObject3D", true, false)
                         .OfType<CollisionObject3D>().ToList();
-                    var hullBodies = mp1[0].FindChildren("*", "CollisionObject3D", true, false)
-                        .OfType<CollisionObject3D>().ToList();
-                    ctx.Check(ownMount.Count > 0 && ownMount.All(b => owned.Contains(b.GetRid())),
+                    var section = ring.Site.GetParent<Node3D>().FindChildren("*", "CollisionObject3D", true, false);
+                    ctx.Check(ownMount.Count > 0 && owned.Count == ownMount.Count && ownMount.All(b => owned.Contains(b.GetRid())),
                         $"a round it fires owns its own mount: {ownMount.Count} body/bodies, the ones the muzzle sits in");
-                    ctx.Check(owned.Count > ownMount.Count && owned.Count < hullBodies.Count,
-                        $"…and its own section but NOT the whole hull: {owned.Count} owned of the hull's {hullBodies.Count}");
+                    ctx.Check(section.Count > owned.Count,
+                        $"…and none of the {section.Count - owned.Count} other bodies of its hull section '{ring.Site.GetParent().Name}'");
 
                     // What the player actually feels: an armed hull shoots back, on its own rig so its rounds do not
                     // touch the aagun figures. ⚠ Show the hull first, exactly as the Instant Action builder does:
@@ -1064,8 +1057,7 @@ internal static class AiSuites
             try
             {
                 var runtime = c4Emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 var census = new List<string>();
                 foreach (var g in runtime.Emplacements.GroupBy(t => t.Def.Title).OrderBy(g => g.Key))
                     census.Add($"{g.Key}={g.Count()}");
@@ -1118,8 +1110,7 @@ internal static class AiSuites
                     live = new ProjectilePool(textures, null, null) { DamageSink = world.Runtime.DamageAt };
                     ctx.Host.AddChild(live);
                     emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                        (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                        world.Runtime.WorldRoot);
+                        (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                     ctx.Host.AddChild(emplacements);
                     var balloons = emplacements.Emplacements.Where(t => t.Label.StartsWith(Balloon)).ToList();
                     ctx.Same(6, balloons.Count, $"C3/{mission} places the six balloon turrets");
@@ -1224,8 +1215,7 @@ internal static class AiSuites
                 };
                 ctx.Host.AddChild(live);
                 var runtime = emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 var guns = runtime.Emplacements.Where(t => t.Label.StartsWith("MSG_TUR_AAA@aagun")).ToList();
                 ctx.Same(5, guns.Count, $"C1 places the five aagun emplacements");
                 foreach (var g in guns)
@@ -1315,7 +1305,7 @@ internal static class AiSuites
                 var dropDir = new Vector3(0.05f, -1f, 0f).Normalized(); // off the pose's up axis
                 int before = hits.Count;
                 live.Spawn(pit.Weapon, drop, Vector3.Zero, ProjectilePool.NoShooter, null, dropDir,
-                    team: pit.Team, ownerBodies: guns[1].PlatformColliderRids());
+                    team: pit.Team, ownerBodies: guns[1].SiteColliderRids());
                 Step(30);
                 var dropped = hits.Skip(before).Where(h => h.Victim == pitName).ToList();
                 int byNeighbour = dropped.Count;
@@ -1328,7 +1318,7 @@ internal static class AiSuites
                     $"…one share per node, not per collider body shares={byNeighbour}");
                 before = hits.Count;
                 live.Spawn(pit.Weapon, drop, Vector3.Zero, ProjectilePool.NoShooter, null, dropDir,
-                    team: pit.Team, ownerBodies: pit.PlatformColliderRids());
+                    team: pit.Team, ownerBodies: pit.SiteColliderRids());
                 Step(30);
                 int byItself = hits.Skip(before).Count(h => h.Victim == pitName);
                 ctx.Same(0, byItself,
@@ -1408,8 +1398,7 @@ internal static class AiSuites
                 };
                 ctx.Host.AddChild(live);
                 var runtime = emplacements = new Session.World.TurretEmplacementRuntime(turretDefs, weapons,
-                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live,
-                    world.Runtime.WorldRoot);
+                    (pattern, scope) => world.Runtime.FindNodes(pattern, scope), live);
                 var guns = runtime.Emplacements.Where(t => t.Label.StartsWith("MSG_TUR_AAA@aagun")).ToList();
                 ctx.Same(5, guns.Count, $"C1/M02 places the five aagun emplacements");
                 if (guns.Count == 0)
@@ -2179,8 +2168,8 @@ internal static class AiSuites
         "the D11 nine-mode machine on a live AI plane: patrol activates into pursue inside " +
         "the shipped 2000 m radius, a scripted failed steady-hand roll on a real projectile " +
         "hit sets the evade flag and enters an evasive maneuver, a pursuer pointed elsewhere " +
-        "clears the flag and releases the reaction while a nose-on one holds it and chains a " +
-        "second program, an ordered evade carries no flag and leaves the next hit its roll " +
+        "clears the flag and releases the reaction while a nose-on one holds it, is shot at " +
+        "during the maneuver, and a second program follows after the decoded pause, an ordered evade carries no flag and leaves the next hit its roll " +
         "while a hit with nothing eligible sets and holds one, a hit pilot whose dare devil test " +
         "passes dives into a danger-zone ribbon 300 m off its nose rather than flying the " +
         "engagement out, a failed " +
@@ -2264,7 +2253,9 @@ internal static class AiSuites
                 SixthSenseChance = 1f,
                 StunRecoveryIntervalS = skills.At("stun_recovery_interval", 5),
                 NaturalTouch = 1,
-                Library = library,
+                // The wings-level entry alone. The sample plane yaws so slowly that a rudder turn
+                // takes most of a minute, which is not what these phases measure.
+                Library = library.Where(m => !m.Relative).ToList(),
                 ProbeBlocked = (_, _) => terrainBlocked ? "suite/terrain" : null,
                 // The injector cull is injected too, open: these phases are about the mode
                 // vocabulary. Culling the library's nitro entry would only change which maneuver
@@ -2301,7 +2292,7 @@ internal static class AiSuites
             ai.AddChild(aiModel);
             ai.Weapons.Loadout = Loadout.Bind(StockLoadouts.Load().All.Values
                 .First(d => d.Model == ctx.PlaneName), aiModel, weapons);
-            ai.Setup(new FlightModel(stats), null, new CamParams(), aiPos, targetPos);
+            ai.Setup(new FlightModel(stats, aiForcePath: true), null, new CamParams(), aiPos, targetPos);
             ctx.Host.AddChild(ai);
 
             void Step(int frames)
@@ -2313,6 +2304,24 @@ internal static class AiSuites
                 }
             }
             float Dist() => ai!.WorldPosition.DistanceTo(targetPos);
+
+            // ⚠ Do not leave the hostile parked for a whole phase: the approach would ram it. The
+            // body is moved by hand, since a suite runs inside one frame and physics syncs later.
+            void HostileAhead(bool noseOn, float range = 1500f)
+            {
+                var ahead = (ai!.NoseDirection with { Y = 0f }).Normalized();
+                targetPos = ai.WorldPosition + (ahead * range);
+                target!.PlaceHeld(targetPos, noseOn ? ai.WorldPosition : targetPos + ahead);
+                if (target.Body is { } body)
+                    PhysicsServer3D.BodySetState(body.GetRid(), PhysicsServer3D.BodyState.Transform, body.GlobalTransform);
+            }
+
+            // An evade that outlives its chase ends on patrol, flag and all, so each phase rejoins.
+            void Rejoin(bool noseOn = false)
+            {
+                HostileAhead(noseOn);
+                machine.Enter(AiMode.Pursue, "test: rejoin");
+            }
 
             // --- activation: patrol until the approach carries it inside the radius, then
             // pursue, announced in the decoded vocabulary.
@@ -2329,10 +2338,17 @@ internal static class AiSuites
             ctx.Check(transitions.Contains("patrol>pursue"),
                 $"…logged as patrol>pursue transitions=[{string.Join(" ", transitions)}]");
 
+            // One pursuit carries every phase below, over far more ground than the shipped leash.
+            machine.ReturnRange = 100_000f;
+
             // --- a scripted FAILED steady-hand roll on a real projectile hit: the decoded
             // reaction, through the same TakeProjectileHit the pool calls.
+            // The gunner's target is emptied first, so only the hit itself can turn it on the shooter.
+            pilot.Gunner.Target = null;
             machine.SteadyHandExponent = float.PositiveInfinity;
             ai.TakeProjectileHit(gun, ai.WorldPosition + new Vector3(2f, 0f, 0f), "fuselage", 0);
+            ctx.Check(ReferenceEquals(pilot.Gunner.Target, target),
+                $"the pilot turns on the human whose round made it evade target={(pilot.Gunner.Target as FlightController)?.PlayerIndex}");
             ctx.Check(lastRoll != null && lastRoll.Contains("steady hand test failed. Evading."),
                 $"the hit rolls steady hand in the engine's vocabulary roll={lastRoll}");
             ctx.Check(machine.Evading, $"the failed test sets the evade flag");
@@ -2345,10 +2361,11 @@ internal static class AiSuites
 
             // --- the hostile is parked facing away, so its nose is nowhere near the 0.85 cosine.
             // The program still plays to Done (the clear cannot cut one short) and the flag is
-            // tested where it ends: one maneuver, then the engagement again.
+            // tested on the first engaged step after it.
             budget = 60 * 60;
             while (machine.Mode == AiMode.EvasiveManeuver && budget-- > 0)
                 Step(1);
+            Step(1);
             ctx.Check(!machine.Evading,
                 $"a pursuer pointed elsewhere clears the flag at the end of the program");
             ctx.Check(machine.Mode is AiMode.Pursue or AiMode.Patrol,
@@ -2356,31 +2373,55 @@ internal static class AiSuites
             ctx.Check(machine.Executor == null, $"…and the executor is released");
 
             // --- the same hit with the hostile's nose held on: the flag survives the end of the
-            // program and chains straight into the next one instead of releasing.
-            target.PlaceHeld(targetPos, ai.WorldPosition);
+            // program. The pilot flies its engagement for the decoded pause before the next one.
+            Rejoin(noseOn: true);
             machine.SteadyHandExponent = float.PositiveInfinity;
             ai.TakeProjectileHit(gun, ai.WorldPosition + new Vector3(2f, 0f, 0f), "fuselage", 0);
             machine.SteadyHandExponent = 0f;
             var firstProgram = machine.Executor;
             ctx.Check(machine.Evading && firstProgram != null,
                 $"a nose-on pursuer leaves the flag set mode={AiModeMachine.NameOf(machine.Mode)}");
-            budget = 60 * 30;
-            while (machine.Evading && ReferenceEquals(machine.Executor, firstProgram) && budget-- > 0)
+
+            // A maneuver holds no fire of its own: with the hostile inside the gun's reach and cone
+            // the pilot shoots.
+            HostileAhead(noseOn: true, range: 500f);
+            Step(1);
+            ctx.Check(machine.Mode == AiMode.EvasiveManeuver && pilot.Gunner.WantsFire,
+                $"a hostile in the gun cone is shot at during the maneuver mode={AiModeMachine.NameOf(machine.Mode)} fires={pilot.Gunner.WantsFire}");
+            void StepNoseOn()
+            {
+                HostileAhead(noseOn: true);
                 Step(1);
+            }
+            budget = 60 * 60;
+            while (machine.Mode == AiMode.EvasiveManeuver && budget-- > 0)
+                StepNoseOn();
+            ctx.Check(machine.Mode == AiMode.Evade && machine.Evading,
+                $"the program running out returns to the engagement, still marked mode={AiModeMachine.NameOf(machine.Mode)}");
+            int restFrames = 0;
+            while (machine.Mode == AiMode.Evade && restFrames < 60 * 10)
+            {
+                StepNoseOn();
+                restFrames++;
+            }
             ctx.Check(machine.Evading && machine.Mode == AiMode.EvasiveManeuver
                 && !ReferenceEquals(machine.Executor, firstProgram),
-                $"the program running out chains another first={firstProgram?.Maneuver.Name} now={machine.Executor?.Maneuver.Name} mode={AiModeMachine.NameOf(machine.Mode)}");
+                $"…and then flies another first={firstProgram?.Maneuver.Name} now={machine.Executor?.Maneuver.Name} mode={AiModeMachine.NameOf(machine.Mode)}");
+            ctx.Check(Mathf.Abs((restFrames / 60f) - AiModeMachine.ManeuverRestS) < 0.1f,
+                $"…after the decoded {AiModeMachine.ManeuverRestS:0.0} s pause waited={restFrames / 60f:0.00} s");
 
-            // --- turned away again, the chain ends at the end of the program it is on.
-            target.PlaceHeld(targetPos, targetPos + Vector3.Forward);
+            // --- turned away again, the evade ends with the program it is on.
+            HostileAhead(noseOn: false);
             budget = 60 * 60;
             while (machine.Mode == AiMode.EvasiveManeuver && budget-- > 0)
                 Step(1);
+            Step(1);
             ctx.Check(!machine.Evading && machine.Executor == null,
-                $"the pursuer turning away ends the chain mode={AiModeMachine.NameOf(machine.Mode)}");
+                $"the pursuer turning away ends the evade mode={AiModeMachine.NameOf(machine.Mode)}");
 
             // --- an ORDERED evade, no damage: the flag belongs to the damage routine alone. A
             // scripted entry into the mode leaves it clear, and the next hit still gets its roll.
+            Rejoin();
             machine.Enter(AiMode.Evade, "test: ordered, no damage");
             ctx.Check(machine.Mode == AiMode.Evade && !machine.Evading,
                 $"an ordered evade sets no flag evading={machine.Evading}");
@@ -2395,25 +2436,23 @@ internal static class AiSuites
             budget = 60 * 60;
             while (machine.Mode == AiMode.EvasiveManeuver && budget-- > 0)
                 Step(1);
+            Step(1);
             ctx.Check(!machine.Evading,
                 $"…which the turned-away pursuer then clears mode={AiModeMachine.NameOf(machine.Mode)}");
 
             // --- the damage arm's own entry into the marked engagement. With nothing in the
             // library eligible, the hit sets flag and mode together. A nose-on pursuer holds both
             // while the pilot flies its engagement, taking no second roll.
+            Rejoin(noseOn: true);
             var savedLibrary = machine.Library;
             machine.Library = null;
-            target.PlaceHeld(targetPos, ai.WorldPosition);
             lastRoll = null;
             machine.SteadyHandExponent = float.PositiveInfinity;
             ai.TakeProjectileHit(gun, ai.WorldPosition + new Vector3(2f, 0f, 0f), "fuselage", 0);
             ctx.Check(machine.Mode == AiMode.Evade && machine.Evading,
                 $"a hit with nothing eligible enters evade with the flag set mode={AiModeMachine.NameOf(machine.Mode)}");
             for (int i = 0; i < 60; i++)
-            {
-                target.PlaceHeld(targetPos, ai.WorldPosition); // the pursuer's nose held on
-                Step(1);
-            }
+                StepNoseOn();
             ctx.Check(machine.Mode == AiMode.Evade && machine.Evading,
                 $"…held over a second of nose-on engagement mode={AiModeMachine.NameOf(machine.Mode)}");
             lastRoll = null;
@@ -2421,7 +2460,7 @@ internal static class AiSuites
             machine.SteadyHandExponent = 0f;
             ctx.Check(lastRoll != null && lastRoll.Contains("no steady hand test (already evading)"),
                 $"…and takes no second steady-hand roll, saying so roll={lastRoll}");
-            target.PlaceHeld(targetPos, targetPos + Vector3.Forward);
+            HostileAhead(noseOn: false);
             Step(1);
             ctx.Check(!machine.Evading && machine.Mode != AiMode.Evade,
                 $"the pursuer turning away releases it mode={AiModeMachine.NameOf(machine.Mode)}");
@@ -2434,7 +2473,7 @@ internal static class AiSuites
 
             // --- a scripted FAILED sixth-sense roll stuns: gunner silent, then recovery after
             // stun_recovery_interval (the shipped value at rating 5).
-            machine.Enter(AiMode.Pursue, "test: rejoin");
+            Rejoin();
             machine.SixthSenseChance = 0f;
             machine.NotifyTargetEvaded();
             ctx.Check(machine.Mode == AiMode.Stunned,
@@ -3021,7 +3060,7 @@ internal static class AiSuites
             // straight back to evade, and neither transition is an outcome.
             machine.Enter(AiMode.EvasiveManeuver, "ordered");
             machine.Update(evaderPos, Vector3.Forward, pursuerPos, AiMode.Pursue, dt: 0.1f,
-                targetNose: onTail);
+                targetIsHuman: true, targetNose: onTail);
             ctx.Check(machine.Mode == AiMode.Evade && machine.Evading
                 && played.Count == tauntsBefore,
                 $"a step between the two evade modes is the same episode and taunts nothing lines={played.Count - tauntsBefore}");
@@ -3030,24 +3069,23 @@ internal static class AiSuites
             // the task while the flag stands, and nothing is spoken. That geometry belongs to the
             // pursuer's own taunt below, not to the aircraft leaving the episode.
             machine.Update(evaderPos, Vector3.Forward, pursuerPos, AiMode.Pursue,
-                dt: machine.AttackDwellS + 1f, targetNose: onTail);
+                dt: machine.AttackDwellS + 1f, targetIsHuman: true, targetNose: onTail);
             ctx.Check(machine.Evading && machine.Mode is not (AiMode.Evade or AiMode.EvasiveManeuver)
                 && played.Count == tauntsBefore,
                 $"an evade ending with the pursuer still on the tail taunts nothing mode={AiModeMachine.NameOf(machine.Mode)} lines={played.Count - tauntsBefore}");
             PumpRadio(radio);
 
-            // The flag clearing with the aircraft already off the two evade modes: nothing is
-            // spoken, and the next hit opens a fresh episode.
-            machine.Update(evaderPos, Vector3.Forward, pursuerPos, AiMode.Pursue, dt: 0.1f,
-                targetNose: -onTail);
+            // The pursuer dying clears the flag without a word, and the next hit opens a fresh
+            // episode.
+            machine.PursuerDied();
             ctx.Check(!machine.Evading && played.Count == tauntsBefore,
-                $"the flag clearing outside an evade mode taunts nothing lines={played.Count - tauntsBefore}");
+                $"the pursuer's death clears the flag and taunts nothing lines={played.Count - tauntsBefore}");
 
             // …and the shaken end, the same aircraft: the pursuer's nose falls away while the
             // evade stands, the reaction completes, and that is what 27 answers.
             machine.NotifyDamage(1e6f, 1e6f, 100f, 100f);
             machine.Update(evaderPos, Vector3.Forward, pursuerPos, AiMode.Pursue, dt: 0.1f,
-                targetNose: -onTail);
+                targetIsHuman: true, targetNose: -onTail);
             ctx.Check(played.Count == tauntsBefore + 1
                 && played[^1].Trigger == AiVoiceDispatcher.TaSucShk
                 && played[^1].Tag == evader.Name && played[^1].Clip.StartsWith("snd_id2_TA-SucShk"),

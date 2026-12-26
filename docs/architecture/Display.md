@@ -113,6 +113,14 @@ the screen plane, where the screen masks the bars, and the scene recedes behind 
 (0.6 % of the width) and appears 3.1 m away; a point 3 m from the camera stands out at 1.9 m. Converging at 1.45 m
 instead makes the screen an undistorted window but its far parallax reaches the interocular. `ConvergenceOfCard` is the knob.
 
+## src/Display/StereoEyes.cs
+The two eyes a headset's frame is drawn with (`StereoEye`: the eye's camera in the world and its
+projection), raised as `Located` before any viewport of that frame draws. `Launch/XrEyeFeed.cs` publishes
+them from the render thread, asked for as the renderer asks a moment later, so a target traced with them
+matches the eye's picture exactly. A handler runs on that thread and writes through `RenderingServer` alone.
+`Span` is the one view midway between them that holds both, with its size over one eye's, for a trace of what
+stands far off. Read by `Session/World/VolumetricClouds.cs`, whose march traces that view.
+
 ## src/Display/XrFade.cs
 The comfort fade's clock, engine-free: clear, darkening, black, clearing. A cut the game makes snaps to
 black on its own frame and clears over `DefaultInS` (0.3 s); a cut the player asks for, a view key,

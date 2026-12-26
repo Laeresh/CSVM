@@ -50,6 +50,7 @@ public static class TestData
         Mech3.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_models", "models");
         Mech3.GeneratedEffects.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_models", "effects");
         Mech3.ForestCover.ModelsFolder = Path.Combine(RepoRoot, "CSVM", "data", "vegetation_models");
+        Session.Career.CareerWeather.ShippedPath = Path.Combine(RepoRoot, "CSVM", "data", "career_weather.json");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;
         MovieRoot = FindMovies();

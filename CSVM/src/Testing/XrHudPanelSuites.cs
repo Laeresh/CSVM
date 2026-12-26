@@ -153,6 +153,22 @@ internal static class XrHudPanelSuites
         ctx.Check(HudMetrics.Scale(flatProbe) == rootH / HudMetrics.ReferenceHeight
             && HudMetrics.WindowSize(flatProbe) == (Vector2)flatProbe.GetTree().Root.Size,
             $"a HUD control on the root keeps the window's scale {HudMetrics.Scale(flatProbe)} ({rootH} rows)");
+
+        // Fullscreen below the screen's resolution: the root draws at a smaller size and is scaled up.
+        var root = flatProbe.GetTree().Root;
+        var (mode, aspect, drawn) = (root.ContentScaleMode, root.ContentScaleAspect, root.ContentScaleSize);
+        try
+        {
+            var half = root.Size / 2;
+            (root.ContentScaleMode, root.ContentScaleAspect, root.ContentScaleSize) = (Window.ContentScaleModeEnum.Viewport, Window.ContentScaleAspectEnum.Keep, half);
+            var pane = flatProbe.GetViewportRect().Size;
+            ctx.Check(pane == (Vector2)half && !HudMetrics.IsSplitPane(pane, HudMetrics.WindowSize(flatProbe)) && HudMetrics.Scale(flatProbe) == half.Y / HudMetrics.ReferenceHeight,
+                $"drawn at {pane} in a window of {root.Size} it is still a full view, at scale {HudMetrics.Scale(flatProbe)}");
+        }
+        finally
+        {
+            (root.ContentScaleMode, root.ContentScaleAspect, root.ContentScaleSize) = (mode, aspect, drawn);
+        }
     }
 
     // Whether `placed`, read in `frame`, is `pose`: its axes alike and its centre within `tol` metres.

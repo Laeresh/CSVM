@@ -600,9 +600,9 @@ public sealed class WorldBuilder
     /// node the caller anchors to the camera: a backdrop, not scenery. Zone names are per chapter,
     /// so an absent zone falls back to the horizon's first zone child. Never collidable, never
     /// casts shadows. Dome geometry and colour: docs/formats/weather.md.
-    /// ⚠ Do not add a colour-grading stage. The dome's colour is wholly authored, and it matches
-    /// the original ungraded.</summary>
-    public Node3D? BuildHorizon(string zone = "zone2")
+    /// ⚠ Do not add a colour-grading stage: the dome's colour is wholly authored and matches the original ungraded.
+    /// Under a weather kind's deck (<paramref name="decked"/>) it greys with the fog (<see cref="SceneBuilder.DeckSkyLines"/>).</summary>
+    public Node3D? BuildHorizon(string zone = "zone2", bool decked = false)
     {
         var horizon = _gamez.FindByName("horizon");
         if (horizon == null)
@@ -615,7 +615,7 @@ public sealed class WorldBuilder
         string? chapter = _scene.HdChapter;
         _scene.HdChapter = null;
         // The dome takes the zone tune's sky tint, the one the fog colour takes, or the two split apart.
-        _scene.Tint = SceneBuilder.SurfaceTint.Sky;
+        _scene.Tint = decked ? SceneBuilder.SurfaceTint.SkyDecked : SceneBuilder.SurfaceTint.Sky;
         Node3D? built;
         try
         {

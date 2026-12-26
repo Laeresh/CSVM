@@ -395,6 +395,14 @@ public sealed record CareerTunes
 
     public double WeatherFeeShare { get; init; } = 0.15;
 
+    /// <summary>TUNE. The share of the base fee a biome contract's rolled rain, storm or sandstorm adds on top of
+    /// <see cref="WeatherFeeShare"/>, with no threat shift (<see cref="ContractModifiers.OverlayShare"/>).</summary>
+    public double RainFeeShare { get; init; } = 0.05;
+
+    public double StormFeeShare { get; init; } = 0.10;
+
+    public double SandstormFeeShare { get; init; } = 0.10;
+
     /// <summary>The odds of each time a contract over a generated world rolls, summing to 1 (#493 decision 7). The list's
     /// order fixes which slice of the draw each time takes, so reordering it moves every contract's time.
     /// A rolled night adds <see cref="WeatherThreatShift"/> and <see cref="WeatherFeeShare"/>.</summary>
@@ -409,6 +417,17 @@ public sealed record CareerTunes
     /// <summary>TUNE. The share of its range a pilot, turret or flak gun of either side notices a target at on a career night
     /// (<see cref="CareerDirector.SightOf"/>). The decoded ranges themselves never change.</summary>
     public float NightSight { get; init; } = 0.6f;
+
+    /// <summary>TUNE. The share of its range an AI notices a target at in a career rain, storm or sandstorm. It applies when
+    /// either is inside the weather (<see cref="CareerDirector.WeatherSightOf"/>) and multiplies with <see cref="NightSight"/>.</summary>
+    public float RainSight { get; init; } = 0.8f;
+
+    public float StormSight { get; init; } = 0.6f;
+
+    public float SandstormSight { get; init; } = 0.5f;
+
+    /// <summary>TUNE. The least share of its range an AI notices a target at when a night and a bad weather meet.</summary>
+    public float MinSight { get; init; } = 0.4f;
 
     /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
     /// Provisional, the user to confirm.</summary>
@@ -1370,7 +1389,8 @@ public sealed record CareerTunes
     /// <summary>The lowest altitude, in metres, the flight or an enemy starts at.</summary>
     public float MinStartAltitude { get; init; } = 300f;
 
-    /// <summary>The radius, in metres, of the ring a strike's defenders start on.</summary>
+    /// <summary>The radius, in metres, of the ring a strike's defenders start on. A defender with no target turns back past it
+    /// and circles at it (<c>Opposition.StepRings</c>).</summary>
     public float DefenderRing { get; init; } = 800f;
 
     /// <summary>The fewest metres, on the ground plane, between an enemy live at the start and the gang's launch point.
@@ -1490,8 +1510,8 @@ public sealed record CareerTunes
     /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
     public string DefenceRaiderOrdnance { get; init; } = "wep_14";
 
-    /// <summary>The nearest a raider launches a torpedo from, metres. The torpedo cannot be shot for its first
-    /// 300 m and flies 900, so the gang gets part of its flight to shoot it down. Provisional.</summary>
+    /// <summary>The nearest a raider launches a torpedo from, metres. A torpedo flies 1200 (its <c>RANGE</c>).
+    /// It cannot be shot for its first 300, so the gang gets part of its flight to shoot it down. Provisional.</summary>
     public float RaiderTorpedoMinRangeM { get; init; } = 600f;
 
     /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is clear of

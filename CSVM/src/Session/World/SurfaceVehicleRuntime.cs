@@ -131,6 +131,7 @@ public sealed partial class SurfaceVehicleRuntime : Node, ISurfaceVehicles
             _runtime, pool, _defs.StartAnimsOf(plan.Def), _defs.InjureAnimsOf(plan.Def), waterY, heading)
         {
             MarkerName = MarkerNameOf(plan),
+            SphereHalfBox = _gamez.HealthyBoxHalfOf(model),
         };
         // The hull's own gun, from the def's own weapons block: the engine's weapon builder runs
         // for every vehicle it parses, so a boat is armed by the same path an aeroplane is
@@ -174,7 +175,7 @@ public sealed partial class SurfaceVehicleRuntime : Node, ISurfaceVehicles
             {
                 continue;
             }
-            into.AddVehicle(vessel.Position, vessel.Velocity, vessel.Team ?? AimAssist.NeutralTeam,
+            into.AddVehicle(vessel.Centre, vessel.Velocity, vessel.Team ?? AimAssist.NeutralTeam,
                 !vessel.Inert && !vessel.IsDestroyed, vessel);
         }
     }

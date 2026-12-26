@@ -301,8 +301,8 @@ internal static class AirframeSwapSuites
         + "prerequisites on hdrop_direction, exactly one of each pair starts and it is the one "
         + "the sensor's state picks, the two legs after the hand-over start, and the 965 the "
         + "drop raises rebuilds the player on the Blue Streak build the special-plane template "
-        + "carries -- twin 40 over twin 30, one pylon a wing, 20 armour a zone, the nitrous "
-        + "injector -- in its shipped blo_* skins with no scheme over them (the blue-grey "
+        + "carries -- twin 40 over twin 30, 20 armour a zone, the nitrous injector -- with its "
+        + "two rockets on pylons 1 and 2, in its shipped blo_* skins with no scheme over them (the blue-grey "
         + "body and yellow wingtips of the original), while a plain swap onto the same node "
         + "stays a stock Bloodhawk with no injector; the sortie is flown with an ammo-screen "
         + "choice on every slot and the aeroplane flown in carries it, but every one of the "
@@ -313,7 +313,9 @@ internal static class AirframeSwapSuites
         + "undercarriage, as the lift leg moves that marker, and the parachutist the drop's "
         + "own site-less chute call animates is the one staged figure, drawn for the whole "
         + "leg, hanging under the actor the stage left where it stands and coming down at the "
-        + "hangar rather than kilometres off it")]
+        + "hangar rather than kilometres off it; the same callback with Ilsa aboard, as the twin chute "
+        + "leg leaves her, hands over an empty rear seat and no row that names her outlives the old "
+        + "aeroplane")]
     internal static void HangarHandover(TestContext ctx)
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
@@ -479,7 +481,7 @@ internal static class AirframeSwapSuites
     }
 
     // What 965's case writes by hand, read off the code table and the award template it names. The
-    // two have to agree, or the hangar would hand over one Blue Streak and the debrief award another.
+    // two agree on everything but the second rocket's cell, 1 in the case and 4 in the template.
     private static void CheckBlueStreakTemplate(TestContext ctx, StringBuilder report)
     {
         var code = AirframeSwapCodes.For(HangarSwapCode);
@@ -501,7 +503,8 @@ internal static class AirframeSwapSuites
         ctx.Check(CustomPlaneBuild.HasNitrous(build),
             $"whose engine {build.Engine} is a nitrous tier, the injector 965 alone sets");
         ctx.Check(build.LeftHardpoints == 1 && build.RightHardpoints == 1,
-            $"with one pylon a wing, the two hardpoints of six the case writes");
+            $"with one hardpoint a wing, cells 0 and 4 where the case writes cells 0 and 1");
+        ctx.Check(code?.Hardpoints == (2, 0), $"so the code's row carries counts of its own ({code?.Hardpoints})");
         ctx.Check(build.Guns[0] is { Calibre: 1, Twin: true } && build.Guns[1] is { Calibre: 0, Twin: true },
             $"and a twin 40 over a twin 30, the 40/30 gun table with both twin bytes set");
         ctx.Check(build.ArmourNose * CustomPlaneBuild.ArmourUnitScale == 20
@@ -679,6 +682,7 @@ internal static class AirframeSwapSuites
             CheckBlueStreakFit(ctx, before, after, textures, report);
             CheckRide(ctx, ride, cutscene, hangar, report);
             CheckChute(ctx, chute, hangar, report);
+            CheckPassengerLeftBehind(ctx, world, staged, drop, report);
             CheckStockStaysStock(ctx, roster, rig, report);
             CheckOtherCodesDropIt(ctx, roster, rig, report);
         }
@@ -689,6 +693,31 @@ internal static class AirframeSwapSuites
             world.Runtime.CallbackHost = savedHost;
             GameClock.Current = savedClock;
         }
+    }
+
+    // The drop flown from the other side: its chute leg calls no `rem_pas`, so the swap comes with Ilsa
+    // aboard. The old aeroplane is only queued for deletion then, and freed at the frame's end.
+    // The player flies the callback's own airframe here, where the original skips the swap; the rows are what is tested.
+    private static void CheckPassengerLeftBehind(TestContext ctx, TestWorld world, HangarStaged staged,
+        (string Anim, int Code, string Root) drop, StringBuilder report)
+    {
+        var runtime = world.Runtime;
+        var old = staged.Rig.Controller!;
+        runtime.Play("add_ilsa");
+        runtime.Advance(StepDt);
+        var group = runtime.FindNodes("apassengers");
+        ctx.Check(group.Count == 1 && old.IsAncestorOf(group[0]), $"'add_ilsa' seats the passenger in the aeroplane being flown");
+
+        ctx.Check(staged.Cutscene.Host(drop.Code, drop.Anim, drop.Root) && !ReferenceEquals(staged.Rig.Controller, old),
+            $"callback {drop.Code} with her aboard rebuilds the player");
+        int rows = runtime.FindNodes("apassengers").Count;
+        var seats = runtime.FindNodes("pass_st");
+        report.AppendLine($"swap with a passenger aboard: {rows} group row(s), {seats.Count} seat(s)");
+        ctx.Same(0, rows, $"the node table lets go of the passenger with the aeroplane she sits in");
+        ctx.Check(seats.Count == 1 && staged.Rig.Controller!.IsAncestorOf(seats[0]) && seats[0].GetChildCount() == 0,
+            $"and its one seat is the new aeroplane's, which is empty");
+        old.Free();
+        ctx.Same(0, runtime.FreedNodeRows(), $"so no row names a freed node once the old aeroplane is gone");
     }
 
     // What a flown CM07 has already played by the time it reaches the hangar: the mission's other
@@ -824,8 +853,9 @@ internal static class AirframeSwapSuites
             $"a 40 over a 30, the gun table 965 writes");
         ctx.Check(guns.Count == 2 && guns[0].Markers.Count == 2 && guns[1].Markers.Count == 2,
             $"both twinned");
-        ctx.Check(after.Weapons.Loadout?.Hardpoints.Count == 2,
-            $"two pylons, one a wing, rather than the stock Bloodhawk's own table");
+        var pylons = after.Weapons.Loadout?.Hardpoints.Select(h => h.Index).Order().ToArray() ?? Array.Empty<int>();
+        ctx.Check(pylons.SequenceEqual(new[] { 1, 2 }),
+            $"on pylons 1 and 2, the two cells the case writes, rather than the stock Bloodhawk's own table ({string.Join(",", pylons)})");
         CheckSortieFitDropped(ctx, before, after, report);
         ctx.Check(after.Damage != null && after.Damage.Parts.Count == 4
                   && after.Damage.Parts.Values.All(p => Mathf.IsEqualApprox(p.Def.MaxArmor, 20f)),

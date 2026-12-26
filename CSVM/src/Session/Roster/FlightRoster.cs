@@ -17,21 +17,18 @@ namespace CSVM.Session.Roster;
 public readonly record struct FlightRosterBuild(int MeshInstances, string SummarySuffix);
 
 /// <summary>One AI aircraft's authored identity and launch facts. <c>AiDef</c> names the militia
-/// variant it flies (<c>bhatwarhawk</c>); null takes the airframe's base def. <c>Fit</c> is a
-/// menu-chosen loadout laid over the stock table's, set only by the wingman spawns: the stock-table
-/// branch below also catches enemies flying player airframes, which must keep their own fit.
-/// <c>Nitro</c> is the block's injector flag; <c>RosterSkills</c> its own nine-slot pilot vector,
-/// where a set slot outranks the def's and an unset one falls through to the def and then to
-/// <c>AttackRating</c>. <c>NodeName</c> is the identity the spawned node takes, and a caller with
-/// an authored one must pass it: <c>primary_target</c> and <c>rating_biases</c> are written against
-/// the block's own name, so a spawn on the fallback <c>ai{n}_{plane}</c> matches neither.
-/// <c>PilotName</c> is slot 20, the readout's name, and <c>ObjectiveMarker</c> with its two labels
-/// is slots 37/38/39, the marker the aeroplane carries (docs/org/targeting.md).
+/// variant it flies (<c>bhatwarhawk</c>); null takes the airframe's base def. <c>RosterSkills</c> is
+/// the block's own nine ratings, an unset one flying the def's. <c>AttackRating</c> is one flat rating
+/// flown in place of the def's; either one arms the gunner. <c>PilotName</c> is slot 20, the readout's
+/// name, and <c>ObjectiveMarker</c> with its two labels is slots 37 to 39 (docs/org/targeting.md).
 /// <c>InitHealth</c>/<c>Armor</c> override the hull pools pre-scale (docs/org/vehicleDamage.md).</summary>
 public readonly record struct AiSpawn(string PlaneName, Vector3 Position, Vector3 LookAt, AiPilot Pilot,
     PaintScheme? Scheme = null, int? Team = null, bool Inert = false, bool ShippedSkins = false,
     // ⚠ Set Fit on a wingman spawn only: it outranks the AI def's own weapons block too.
+    // An enemy on a player airframe keeps its own fit.
     string? AiDef = null, LoadoutChoice? Fit = null, int? AttackRating = null, bool Nitro = false,
+    // ⚠ Pass NodeName wherever a block authors one. primary_target and rating_biases name it, and
+    // the fallback ai{n}_{plane} matches neither.
     AiSkillVector? RosterSkills = null, string? NodeName = null, string? PilotName = null,
     // Overrides the session difficulty for this one spawn, which is all an Instant Action wave's
     // skill is (Flight.Hangar.Difficulty); null takes the session's.
@@ -419,6 +416,11 @@ public sealed class FlightRoster
         var build = order.Airframe.AwardAirframe is { } awardAirframe
             ? CampaignProgression.AwardBuild(awardAirframe)
             : null;
+        if (build != null && order.Airframe.Hardpoints is { } hardpoints)
+        {
+            (build.LeftHardpoints, build.RightHardpoints) = hardpoints;
+        }
+
         var replacement = SwapPlayerAirframe(rig, order.Airframe.PlaneNode, scheme, shippedSkins, build);
         RepointHolders(outgoing, replacement);
         // The respawn rule is the seat's, not the airframe's: the mode and wire set it once.

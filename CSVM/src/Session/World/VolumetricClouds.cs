@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Mech3;
@@ -27,6 +28,19 @@ internal sealed partial class VolumetricClouds : Node3D
     // A deck mission's preset over its look: the deck's cover and the share of it torn open. A deck
     // reads as a near-solid overcast with a few tall heads over it, and the sun falls through its rifts.
     private const string DeckLook = ";deck_cover=0.92;deck_gaps=0.35";
+    // A weather kind's deck over its look: closed, with no rift.
+    private const string KindDeckLook = ";deck_cover=1;deck_gaps=0";
+    // TUNE: the share of its ambient light shadowed cloud keeps for an eye in a storm kind's layer (the shader's amb_murk).
+    // The eye stands in that shadow itself. The look's occlusion leaves a tenth, which draws that eye a black frame by day.
+    private const string StormMurk = "0.8";
+    // TUNE: a storm kind's deck over the storm preset. A dark underside whose thick parts stand darker, under broader,
+    // softer heads the sun lights harder. A mission's own rain keeps the preset as it is.
+    private const string KindStormLook = ";heads_gain=0.8;edge_cut=0.1;edge_k=2;sun_gain=1.2;amb_floor=0.22;amb_occ=0.9;amb_od_k=0.12;amb_gain=1.1;amb_murk=" + StormMurk;
+    // TUNE: a storm kind's deck at night, over KindStormLook. The night's world light dims that dark underside a second time, to
+    // black. This lifts it to the brightness Original's painted storm sky has, and a weaker moon keeps the tops at a heavy overcast's.
+    private const string KindStormNightLook = ";amb_gain=3.2;amb_floor=0.65;sun_gain=0.6";
+    // TUNE: the share of its DeckAmbientTaken that deck takes from the ground at night, with GI and without (csky_cloud_ao).
+    private const float StormNightDeckShare = 0.15f;
     // The share torn open as the ground's global holds it with no deck, and the tears' size.
     private const float DeckGaps = 0.35f;
     private const float GapM = 3200f;
@@ -79,6 +93,13 @@ internal sealed partial class VolumetricClouds : Node3D
     private static readonly StringName MarchLensParam = "march_lens";
     private static readonly StringName ViewCameraParam = "view_camera";
     private static readonly StringName ViewInvProjectionParam = "view_inv_projection";
+    private static readonly StringName PrevViewProjectionParam = "prev_view_projection";
+    private static readonly StringName PrevEyeParam = "prev_eye";
+    private static readonly StringName EyeCameraLeftParam = "eye_camera_l";
+    private static readonly StringName EyeCameraRightParam = "eye_camera_r";
+    private static readonly StringName EyeInvProjectionLeftParam = "eye_inv_projection_l";
+    private static readonly StringName EyeInvProjectionRightParam = "eye_inv_projection_r";
+    private static readonly StringName MarchViewProjectionParam = "march_view_projection";
 
     private static readonly string[] ResolveOptions = { "accum", "accum_spatial", "clip_sigma", "depth_tol" };
 
@@ -111,23 +132,21 @@ internal sealed partial class VolumetricClouds : Node3D
     // Each bubble's host, a zeppelin or a named world structure, its centre in the host's frame and its radius.
     private readonly List<(Node3D Host, Vector3 Centre, float Radius)> _hulls = new();
     private readonly bool _hasDeck;
-    // The temporal resolve's two targets, each the other's history.
-    private readonly ShaderMaterial?[] _resolve = new ShaderMaterial?[2];
-    private readonly SubViewport?[] _resolveViews = new SubViewport?[2];
     private ShaderMaterial? _material;
-    // The reduced march (MarchShader), its target, the target's render time and its size, zero while off.
-    private ShaderMaterial? _march;
-    private SubViewport? _marchView;
-    private MeasuredRenderTime? _marchTime;
+    // The reduced march of the view's camera, or of the one view that holds both of a headset's eyes.
+    private ViewMarch? _march;
+    // Aims a headset's march on the render thread (StereoEyes.Located), null while the slab stands flat.
+    private Action<StereoEye, StereoEye>? _aimEyes;
+    // How much wider and taller than one eye that view is. Written on the render thread, read on the main one.
+    private float _spanX = 1f;
+    private float _spanY = 1f;
+    // One march target's size, zero while off.
     private Vector2I _marchSize;
     private bool _marchShaftsOnly;
-    private MeasuredRenderTime? _resolveTime;
     private bool _temporal;
     private bool _historyOk;
     private int _temporalFrame;
     private int _ditherFrame;
-    private Projection _prevViewProjection;
-    private Vector3 _prevEye;
     private float? _bottom;
     private float? _top;
     // The layer was fitted to the placed clouds, so the upper zone is no air above it to split the fog by.
@@ -173,13 +192,9 @@ internal sealed partial class VolumetricClouds : Node3D
     public static Vector4 PublishedGround { get; private set; }
 
 
-    /// <summary>Gets the reduced march's render time while it runs, else null. Its target is a viewport
-    /// of its own, which <c>gpu_ms</c> leaves out (verification PERF-39).</summary>
-    public static MeasuredRenderTime? MarchTime { get; private set; }
-
-    /// <summary>Gets one temporal resolve target's render time while the temporal march runs, else null.
-    /// The two targets alternate, so one's latest time is a frame's resolve.</summary>
-    public static MeasuredRenderTime? ResolveTime { get; private set; }
+    /// <summary>Gets the reduced march's GPU time for a frame, its temporal resolve included, or null while
+    /// none runs. Its targets are viewports of their own, which <c>gpu_ms</c> leaves out (verification PERF-39).</summary>
+    public static double? MarchGpuMs => _live is { _march: { } march, _marchSize.X: > 0 } live ? march.GpuMs(live._temporal) : null;
 
     /// <summary>Gets the cloud lab's live edits as the control channel's <c>cloud</c> verb takes them.</summary>
     public static string LabSetText => string.Join(";", System.Linq.Enumerable.Select(_labValues, kv => Pair(kv.Key, kv.Value)));
@@ -209,12 +224,25 @@ internal sealed partial class VolumetricClouds : Node3D
     // The zone tune's god rays scale it.
     private float ShaftGain => (_weather.Mission?.Precip != null ? RainShaftGain : HazeShaftGain) * _weather.GodRays;
 
-    private float CoverBias => _hasDeck ? -0.3f : 0.15f;
+    private float CoverBias => HasDeck ? -0.3f : 0.15f;
 
-    private bool Storm => _weather.Mission?.Precip != null;
+    // The look the flown weather picks: a kind laid over the sky, else the mission's own deck and precipitation.
+    private WeatherState.CloudLook Picked =>
+        _weather.Mission?.CloudLookOver(_hasDeck) ?? (_hasDeck ? WeatherState.CloudLook.Deck : WeatherState.CloudLook.Scattered);
+
+    private bool Storm => Picked == WeatherState.CloudLook.Storm;
+
+    // A storm kind's deck under a night sky. A mission's own rain at night keeps its look.
+    private bool StormNight => Storm && KindDeck != null && _weather.NightSkyApplied;
+
+    // The flown weather kind's own deck, null where it lays none.
+    private WeatherState.Overlay? KindDeck => _weather.Mission?.Overlaid is { Deck: > 0f } overlay ? overlay : null;
+
+    // Whether an overcast deck stands under the heads: the mission's own, or the flown weather kind's.
+    private bool HasDeck => _hasDeck || KindDeck != null;
 
     // The heads' gain under the look: a deck chapter's stand fuller over the overcast.
-    private float BaseHeadsGain => _hasDeck ? 1.15f : 1f;
+    private float BaseHeadsGain => HasDeck ? 1.15f : 1f;
 
     /// <summary>The clouds over <paramref name="worldRoot"/>'s world. They hide the deck through
     /// <paramref name="weather"/>, the cloud <paramref name="field"/> and the sprites <paramref name="scene"/>
@@ -225,10 +253,12 @@ internal sealed partial class VolumetricClouds : Node3D
         SceneBuilder? scene, IReadOnlyList<FogVolumeBox> volumes, bool hasDeck, ZeppelinRuntime? zeppelins) =>
         new(worldRoot, weather, field, scene, volumes, hasDeck, zeppelins);
 
-    /// <summary>The layer's altitudes: the weather's own layer where it names one. Else the mission's cloud band
-    /// where it authors one, else the fvol volumes' vertical union, else none.</summary>
+    /// <summary>The layer's altitudes: none under a cloudless weather kind, else the weather's own layer where it names one.
+    /// Else the mission's cloud band where it authors one, else the fvol volumes' vertical union, else none.</summary>
     public static (float? Bottom, float? Top) LayerOf(WeatherState? mission, IReadOnlyList<FogVolumeBox> volumes)
     {
+        if (mission is { Cloudless: true })
+            return (null, null);
         if (mission?.CloudLayer is { } own)
             return (own.Bottom, own.Top);
         if (mission is { HasCloudBand: true })
@@ -255,7 +285,13 @@ internal sealed partial class VolumetricClouds : Node3D
     {
         if (_live?._material == null)
             return "err no slab";
-        _live.ApplySet(set, _live._material, _live._march, _live._resolve[0], _live._resolve[1]);
+        var materials = new List<ShaderMaterial?> { _live._material };
+        if (_live._march is { } march)
+        {
+            materials.Add(march.Material);
+            materials.AddRange(march.Resolve);
+        }
+        _live.ApplySet(set, materials.ToArray());
         return "ok";
     }
 
@@ -325,6 +361,159 @@ internal sealed partial class VolumetricClouds : Node3D
         SetProcess(enhanced);
     }
 
+    /// <summary>The placed cloud sprites under <paramref name="root"/>, each with its world bounds: the meshes drawn
+    /// with one of <paramref name="scene"/>'s placed cloud materials. None with no scene.</summary>
+    internal static List<(MeshInstance3D Node, Aabb World)> PlacedClouds(Node root, SceneBuilder? scene)
+    {
+        var placed = new List<(MeshInstance3D Node, Aabb World)>();
+        if (scene is not { } builder)
+            return placed;
+        Walk(root);
+        return placed;
+
+        void Walk(Node node)
+        {
+            if (node is MeshInstance3D { Mesh: { } mesh } instance)
+            {
+                for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                {
+                    if ((instance.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i)) is { } material && builder.IsPlacedCloudMaterial(material))
+                    {
+                        placed.Add((instance, instance.GlobalTransform * instance.GetAabb()));
+                        break;
+                    }
+                }
+            }
+            foreach (var child in node.GetChildren())
+                Walk(child);
+        }
+    }
+
+    /// <summary><see cref="LayerOf"/>'s <paramref name="layer"/> against the <paramref name="placed"/> cloud sprites. A
+    /// band standing far over them is not where the map's clouds are, so the layer is fitted to them. With none placed
+    /// there is no layer. Fitted is null where the layer stands as given: under a deck, a named layer or a cloudless kind.</summary>
+    internal static (float? Bottom, float? Top, bool? Fitted) FittedLayer((float? Bottom, float? Top) layer, WeatherState? mission,
+        bool hasDeck, IReadOnlyList<(MeshInstance3D Node, Aabb World)> placed)
+    {
+        if (hasDeck || mission?.CloudLayer != null || mission is { Cloudless: true })
+            return (layer.Bottom, layer.Top, null);
+        float lo = float.MaxValue, hi = float.MinValue;
+        foreach (var (_, world) in placed)
+        {
+            lo = Mathf.Min(lo, world.Position.Y);
+            hi = Mathf.Max(hi, world.End.Y);
+        }
+        if (layer.Bottom is { } b && b < hi + SpriteBandMarginM)
+            return (layer.Bottom, layer.Top, null);
+        return placed.Count == 0 ? (null, null, false) : (lo, Thickened(lo, hi), true);
+    }
+
+    /// <summary>A float uniform as the storm kind's look leaves it by day or at night: the last value its text sets, else the shader's default.</summary>
+    internal static float StormKindValue(string name, bool night = false)
+    {
+        float value = UniformDefaults[name];
+        foreach (string pair in (StormPreset + KindDeckLook + KindStormLook + (night ? KindStormNightLook : string.Empty)).Split(';'))
+        {
+            if (pair.StartsWith(name + "=", StringComparison.Ordinal))
+                value = float.Parse(pair[(name.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return value;
+    }
+
+    // Before each draw, once every camera has moved: aims the reduced march at the view's camera. A
+    // headset's eyes are located later, on the render thread, which aims it there (_aimEyes). At a
+    // divisor of 1 the target traces the shafts alone, at ShaftDivisor, while a shaft gain stands. No
+    // camera leaves every pixel to the quad. A suite calls it, since its frame draws nothing.
+    internal void FollowCamera()
+    {
+        if (_material == null || _march is not { } march || !IsInsideTree())
+            return;
+        FollowHulls();
+        var viewport = GetViewport();
+        var camera = viewport.GetCamera3D();
+        int resolution = VolumetricCloudsSetting.MarchDivisor;
+        bool temporal = resolution <= 2 && _temporalOn;
+        bool shaftsOnly = resolution == 1 && !temporal;
+        int divisor = shaftsOnly ? ShaftDivisor : temporal ? resolution * 2 : resolution;
+        bool stereo = _aimEyes != null;
+        bool on = camera != null && viewport.UseXR == stereo && (!shaftsOnly || ShaftGain > 0f);
+        temporal &= on;
+        // Under a headset the main viewport draws at the runtime's eye size, whatever the window's. The
+        // march's view spans both eyes at that same density.
+        var full = (Vector2I)(stereo
+            ? ((XRServer.PrimaryInterface?.GetRenderTargetSize() ?? Vector2.One) * new Vector2(Volatile.Read(ref _spanX), Volatile.Read(ref _spanY))).Ceil()
+            : viewport.GetVisibleRect().Size);
+        // Two halves side by side: the layer's trace, then the shafts' (MarchShader).
+        var size = on ? new Vector2I(Math.Max((full.X + divisor - 1) / divisor, 1) * 2, Math.Max((full.Y + divisor - 1) / divisor, 1)) : Vector2I.Zero;
+        if (size != _marchSize || shaftsOnly != _marchShaftsOnly || temporal != _temporal)
+        {
+            _marchSize = size;
+            _marchShaftsOnly = shaftsOnly;
+            _temporal = temporal;
+            _historyOk = false;
+            _material.SetShaderParameter(MarchOnParam, on);
+            _material.SetShaderParameter(MarchShaftsOnlyParam, shaftsOnly);
+            _material.SetShaderParameter("march_temporal", temporal);
+            // The temporal resolve pulses brightness frame to frame under the jitter, so only the per-pixel march takes it.
+            float hitDither = LookOr("hit_dither", resolution == 1 && !temporal ? 1f : 0f);
+            _material.SetShaderParameter("hit_dither", hitDither);
+            // The shafts march at a quarter of the view at most, whatever the target's size.
+            float shaftScale = Mathf.Min(divisor / 4f, 1f);
+            _material.SetShaderParameter("shaft_scale", shaftScale);
+            march.Resize(on, temporal, size);
+            march.Material.SetShaderParameter("hit_dither", hitDither);
+            march.Material.SetShaderParameter("step_dither", temporal ? 1f : 0f);
+            march.Material.SetShaderParameter(ShaftsOnlyParam, shaftsOnly);
+            march.Material.SetShaderParameter("shaft_scale", shaftScale);
+            march.Material.SetShaderParameter("jitter", Vector2.Zero);
+            march.Material.SetShaderParameter("dither_phase", new Vector2(-1f, -1f));
+            // The trace's targets stand while the mode does. Every write of a texture global re-queues every material
+            // reading it, so each frame picks between two fixed targets by the back global's w.
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAParam, temporal ? march.Resolved(0) : march.Target);
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceBParam, temporal ? march.Resolved(1) : march.Target);
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.MarchParam, march.Target);
+            string what = !on ? "full resolution" : temporal ? $"1/{resolution} resolution, temporal over a 1/{divisor} march, {size.X / 2}x{size.Y}" : shaftsOnly ? $"full resolution, shafts at 1/{divisor}, {size.X / 2}x{size.Y}" : $"1/{divisor} resolution, {size.X / 2}x{size.Y}";
+            Log.Info("world", $"volumetric clouds: march at {what}{(stereo && on ? " for both eyes" : string.Empty)}");
+        }
+        // One golden-ratio step of the dither per drawn frame, whatever the frame rate.
+        float frameOffset = (float)(_ditherFrame++ * 0.6180339887 % 1.0);
+        _material.SetShaderParameter("frame_offset", frameOffset);
+        march.Material.SetShaderParameter("frame_offset", frameOffset);
+        _material.SetShaderParameter(PointLightsParam, CloudGlowSetting.Drawn ? WorldLights.RankedHead : 0);
+        // Published with the march off too: the flare's rings read the slab's reach from it in a headset.
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLookParam,
+            new Vector4(SlabFloat("amb_gain"), SlabFloat("haze_near_m"), SlabFloat("far_m"), SlabFloat("cloud_fog")));
+        int due = temporal ? StepTemporal(march, new Vector2I(size.X, size.Y * 2)) : 0;
+        if (!on || stereo)
+        {
+            // The sprites' composite reads one camera's trace, so a headset's sprites take the veil alone.
+            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, Vector4.Zero);
+            return;
+        }
+        var view = camera!.GetCameraTransform();
+        var inverse = camera.GetCameraProjection().Inverse();
+        march.Aim(view, camera.GetCameraProjection());
+        _material.SetShaderParameter(MarchEyeParam, view.Origin);
+        _material.SetShaderParameter(MarchBackParam, view.Basis.Z);
+        var lens = new Vector2(Mathf.Abs(inverse.X.X), Mathf.Abs(inverse.Y.Y));
+        _material.SetShaderParameter(MarchLensParam, lens);
+        // The sprites over the slab rebuild their background from the trace this view reads (MultiMeshEmitterRenderer.SlabMixComposite).
+        // The temporal resolve takes the whole target, the reduced march its left half; a shafts-only target holds no layer.
+        var eye = view.Origin;
+        var back = view.Basis.Z;
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, new Vector4(eye.X, eye.Y, eye.Z, shaftsOnly ? 0f : temporal ? 1f : 0.5f));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceBackParam, new Vector4(back.X, back.Y, back.Z, due));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLensParam, lens);
+        // The slab's light and fog, every frame, since the cloud lab edits them live.
+        var ambTop = SlabColour("amb_top_rgb");
+        var sun = SlabColour("sun_rgb");
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAmbParam, new Vector4(ambTop.X, ambTop.Y, ambTop.Z, SlabFloat("amb_fog_mix")));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceSunParam, new Vector4(sun.X, sun.Y, sun.Z, SlabFloat("sun_gain")));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceShaftParam,
+            new Vector4(SlabFloat("shaft_gain"), SlabFloat("shaft_far_m"), SlabFloat("shaft_scale"), 0f));
+    }
+
     private static string Pair(string name, float value) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{name}={value:R}");
 
@@ -349,15 +538,16 @@ internal sealed partial class VolumetricClouds : Node3D
 
     // One full-screen quad, the cloud shadows' pattern as the layer's coverage. Where the reduced
     // march runs for this view, the quad reads its target and marches only the pixels it cannot serve.
-    private static string SlabShader() => """
+    // A headset's text reads one target for both eyes.
+    private static string SlabShader(bool stereo = false) => """
         shader_type spatial;
         render_mode blend_premul_alpha, unshaded, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled, depth_test_disabled;
 
-        """ + MarchCode() + """
+        """ + (stereo ? "#define CSKY_PC_STEREO\n" : string.Empty) + MarchCode() + """
 
         uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
         // The reduced march's target (MarchShader) and the camera it was traced from. A view drawn
-        // from any other camera, a pane, a spyglass or a second eye, marches every pixel itself.
+        // from any other camera, a pane or a spyglass, marches every pixel itself.
         uniform sampler2D march_texture : filter_linear, repeat_disable;
         uniform bool march_on = false;
         // The target holds the shafts alone (a divisor of 1): the quad marches the layer per pixel.
@@ -368,6 +558,17 @@ internal sealed partial class VolumetricClouds : Node3D
         // At full with the temporal march, the layer's trace comes from the resolve (ResolveShader).
         uniform bool march_temporal = false;
         uniform sampler2D resolved_texture : filter_linear, repeat_disable;
+        #ifdef CSKY_PC_STEREO
+        // No cloud shows nearer than this: the cockpit round the eye, metres.
+        const float COCKPIT_M = 3.0;
+        // The view between the eyes the march traced (StereoEyes.Span), and the camera and inverse
+        // projection of each eye it serves.
+        uniform mat4 march_view_projection;
+        uniform mat4 eye_camera_l;
+        uniform mat4 eye_camera_r;
+        uniform mat4 eye_inv_projection_l;
+        uniform mat4 eye_inv_projection_r;
+        #endif
 
         // The world's point lights glowing in the clouds (#368): bursts, fires, tracers and rockets. It
         // runs here per pixel, so the temporal resolve never holds a moving light in its history.
@@ -429,9 +630,25 @@ internal sealed partial class VolumetricClouds : Node3D
             return sum * point_gain;
         }
 
+        #ifdef CSKY_PC_STEREO
+        // Whether this pixel's ray is the one traced for its eye. The spyglass draws as view 0 too, from
+        // a camera of its own. The engine's projection has its y up and SCREEN_UV its rows down.
+        bool pc_reduced(int view, vec3 eye, vec3 dir, vec2 uv) {
+            mat4 camera = view == 0 ? eye_camera_l : eye_camera_r;
+            mat4 lens = view == 0 ? eye_inv_projection_l : eye_inv_projection_r;
+            return march_on && distance(eye, camera[3].xyz) < 0.01
+                && distance(dir, csky_pc_ray_dir(vec2(uv.x, 1.0 - uv.y), lens, camera, vec3(0.0))) < 0.002;
+        }
+        #else
         // Whether this view is the camera the reduced march traced (csky_pc_traced_view).
         bool pc_reduced(vec3 eye, mat4 inv_view, mat4 inv_projection) {
             return march_on && csky_pc_traced_view(eye, inv_view, inv_projection, march_eye, march_back, march_lens);
+        }
+        #endif
+
+        // The layer's trace at `uv`, column `x` of the march target's left half.
+        vec3 pc_marched(vec2 uv, float x) {
+            return (march_temporal ? texture(resolved_texture, uv) : texture(march_texture, vec2(x, uv.y))).xyz;
         }
 
         // Fogs the march's result at the entry point and writes it premultiplied. The light shafts in
@@ -456,6 +673,10 @@ internal sealed partial class VolumetricClouds : Node3D
             vec4 m = vec4(pc_colour(trace.xy, eye), trace.z);
             if (point_lights > 0 && csky_light_count > 0 && span.y >= 0.0) {
                 m.rgb += pc_point_glow(eye, dir, span.x, min(span.y, scene));
+            }
+            // A lightning flash, here per pixel for the point lights' reason.
+            if (csky_flash.w > 0.0 && span.y >= 0.0) {
+                m.rgb += csky_pc_flash_glow(eye, dir, span, trace.xyz);
             }
             float t0 = 0.0;
             if (span.y >= 0.0) {
@@ -485,29 +706,47 @@ internal sealed partial class VolumetricClouds : Node3D
             vec3 dir = csky_pc_ray_dir(SCREEN_UV, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, EYE_OFFSET);
             float scene = csky_pc_slab_scene(texture(depth_texture, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX, EYE_OFFSET);
             vec2 span = csky_pc_slab_span(eye, dir, layer_bottom, layer_top);
+        #ifdef CSKY_PC_STEREO
+            // A headset's cockpit stands in the world the slab covers, where the flat one draws in a pass over it.
+            // Without this, every cockpit pixel in the layer marches the air before it at full resolution.
+            // ⚠ Keep the empty span: a discarded pixel still runs the rest of the shader, march included.
+            if (scene < COCKPIT_M) {
+                span = vec2(-1.0);
+                discard;
+            }
+        #endif
             vec4 trace;
             // The reduced march ignored the scene, so it serves every pixel whose scene stands outside
             // the marched span. Terrain or an aircraft inside the layer marches here at full resolution.
             bool inside = span.y >= 0.0 && scene > span.x && scene < min(span.y, span.x + far_m);
+        #ifdef CSKY_PC_STEREO
+            bool reduced = pc_reduced(VIEW_INDEX, eye, dir, SCREEN_UV);
+            // Both eyes read the one trace along their own ray. Their few centimetres apart move a cloud past
+            // 100 m by less than a pixel, and one trace gives both the same dither.
+            vec4 at = march_view_projection * vec4(dir, 0.0);
+            vec2 uv = vec2(0.5, -0.5) * at.xy / at.w + 0.5;
+        #else
             bool reduced = pc_reduced(eye, INV_VIEW_MATRIX, INV_PROJECTION_MATRIX);
+            vec2 uv = SCREEN_UV;
+        #endif
             // The target's left half holds the layer's trace and its right half the shafts'
             // quarters. The clamp keeps the filter off the seam between them.
             float edge = 1.0 / float(max(textureSize(march_texture, 0).x, 1));
-            float x = clamp(SCREEN_UV.x, edge, 1.0 - edge) * 0.5;
+            float x = clamp(uv.x, edge, 1.0 - edge) * 0.5;
             // The march's start offset moves by the golden ratio every frame. TAA then averages the
             // pattern out, where a fixed one leaves a hatch wherever the steps are coarse.
             float shaft_dither = fract(csky_pc_dither(FRAGCOORD.xy) + frame_offset);
             float dither = shaft_dither * dither_k;
             if (reduced && !march_shafts_only && !inside) {
-                trace = vec4((march_temporal ? texture(resolved_texture, SCREEN_UV) : texture(march_texture, vec2(x, SCREEN_UV.y))).xyz, 0.0);
+                trace = vec4(pc_marched(uv, x), 0.0);
                 // In front of the layer the scene hides it, so the edge stays at this pixel's own depth.
                 if (span.y < 0.0 || scene <= span.x) {
                     trace.xyz = vec3(0.0, 0.0, 1.0);
                 }
-                trace.w = pc_reduced_shafts(SCREEN_UV, x, span, scene);
+                trace.w = pc_reduced_shafts(uv, x, span, scene);
             } else if (reduced && march_shafts_only) {
                 // The shafts are soft haze, so the target serves them; the cloud edges stay per pixel.
-                trace = vec4(pc_layer(eye, dir, span, scene, dither), pc_reduced_shafts(SCREEN_UV, x, span, scene));
+                trace = vec4(pc_layer(eye, dir, span, scene, dither), pc_reduced_shafts(uv, x, span, scene));
             } else {
                 trace = pc_trace(eye, dir, span, scene, dither, shaft_dither);
             }
@@ -776,6 +1015,9 @@ internal sealed partial class VolumetricClouds : Node3D
         uniform float deck_erode = 0.0;
         uniform float amb_occ = 0.0;
         uniform float amb_od_k = 0.25;
+        // The occlusion's floor for an eye inside the layer, by the share of the sun the cloud hides from that eye.
+        // At 0 the occlusion is amb_occ's alone.
+        uniform float amb_murk = 0.0;
         uniform float dither_k = 1.0;
         // The dither's golden-ratio step, one per drawn frame (FollowCamera). TIME at 60 Hz
         // would hold it over several frames above 60 fps, which TAA reads as a pulse.
@@ -1085,6 +1327,13 @@ internal sealed partial class VolumetricClouds : Node3D
             vec2 w = vec2(0.0);
             float trans = 1.0;
             float cos_theta = dot(dir, csky_sun_dir);
+            // An eye in the layer under the cloud's shadow sees shadowed cloud alone. Light scattered many times lights
+            // that cloud, which the depth toward the sun does not hold. The floor fades in over the layer's first metres.
+            float murk = 0.0;
+            if (amb_murk > 0.0 && t0 <= 0.0) {
+                float shade = 1.0 - exp(-(pc_sun_od_pw(eye, bottom, top) + pc_deck_od(eye, bottom)) * amb_od_k);
+                murk = amb_murk * shade * clamp((eye.y - bottom) / light_step_m, 0.0, 1.0);
+            }
             if (od_step > 0.0) {
                 float prev_dt = max(cloud_min_m, hit * pix_k);
                 // Every ray takes a sample at `entry`, a share of a step inside the eroded surface, so
@@ -1141,7 +1390,7 @@ internal sealed partial class VolumetricClouds : Node3D
                         if (!lit || l_acc >= light_every_a) {
                             l_acc = 0.0;
                             float od = pc_sun_od_pw(p, bottom, top) + pc_deck_od(p, bottom);
-                            l_ao = mix(1.0, exp(-od * amb_od_k), amb_occ);
+                            l_ao = max(mix(1.0, exp(-od * amb_od_k), amb_occ), murk);
                             l_sun = pc_sun_ms(od, cos_theta);
                             lit = true;
                         }
@@ -1182,7 +1431,7 @@ internal sealed partial class VolumetricClouds : Node3D
                     float od = pc_sun_od_pw(p, bottom, top) + pc_deck_od(p, bottom);
                     float h = clamp((p.y - bottom) / max(top - bottom, 1.0), 0.0, 1.0);
                     float powder = mix(1.0, 1.0 - exp(-d * density_gain * 60.0), powder_k);
-                    float amb = mix(amb_floor, 1.0, h) * mix(1.0, exp(-od * amb_od_k), amb_occ);
+                    float amb = mix(amb_floor, 1.0, h) * max(mix(1.0, exp(-od * amb_od_k), amb_occ), murk);
                     w += trans * a * vec2(amb, pc_sun_ms(od, cos_theta) * powder);
                     trans *= 1.0 - a;
                 }
@@ -1254,8 +1503,12 @@ internal sealed partial class VolumetricClouds : Node3D
         _lookValues.Clear();
         material.SetShaderParameter("shape_tex", CloudNoise.Shape);
         material.SetShaderParameter("detail_tex", CloudNoise.Detail);
-        string preset = (Storm ? StormPreset : _hasDeck ? DeckPreset : ClearPreset) + (_hasDeck ? DeckLook : string.Empty);
+        var kind = KindDeck;
+        string preset = (Storm ? StormPreset : HasDeck ? DeckPreset : ClearPreset) + (kind != null ? KindDeckLook + (Storm ? KindStormLook + (StormNight ? KindStormNightLook : string.Empty) : string.Empty) : _hasDeck ? DeckLook : string.Empty);
         ApplySet(preset, material);
+        // A kind's record scales the preset's deck density.
+        if (kind != null)
+            ApplySet(Pair("deck_k", Look("deck_k") * kind.Deck), material);
         _presetValues.Clear();
         foreach (var kv in _lookValues)
             _presetValues[kv.Key] = kv.Value;
@@ -1264,14 +1517,14 @@ internal sealed partial class VolumetricClouds : Node3D
         RenderingServer.GlobalShaderParameterSet(CloudShadow.ShapeTexParam, CloudNoise.Shape);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.WarpLatticeParam, CloudNoise.WarpLattice);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TopsLatticeParam, CloudNoise.TopsLattice);
-        Log.Info("world", $"volumetric clouds: look {(Storm ? "storm" : _hasDeck ? "deck" : "clear")}, saved [{saved}]");
+        Log.Info("world", $"volumetric clouds: look {(Storm ? "storm" : HasDeck ? "deck" : "clear")}, saved [{saved}]");
         _savedValues.Clear();
         foreach (var kv in _lookValues)
             _savedValues[kv.Key] = kv.Value;
         _savedTop = _top;
         ApplySet(LabSetText, material);
         // A chapter's saved deck is its deck missions'. One with no deck authored draws none.
-        if (!_hasDeck)
+        if (!HasDeck)
             ApplySet("deck_cover=0;deck_gaps=0", material);
     }
 
@@ -1354,7 +1607,7 @@ internal sealed partial class VolumetricClouds : Node3D
     {
         if (_bottom is not { } bottom || _top is not { } top)
             return "nothing drawn";
-        _material = MaterialOf(SlabShader(), bottom, top);
+        _material = MaterialOf(SlabShader(GetViewport().UseXR), bottom, top);
         // Over the world's transparents and the flare, under the rain in front of the layer and the stereo HUD tiers.
         _material.RenderPriority = HeadLockedQuads.CloudSlabPriority;
         // The puffers and weapon sprites draw after it, each dimmed by the slab's transmittance to it (csky_pc_veil_at). One in
@@ -1375,156 +1628,42 @@ internal sealed partial class VolumetricClouds : Node3D
         };
         root.AddChild(quad);
 
-        // The reduced march renders before the view that reads it, as every SubViewport does. Its
-        // target is linear half floats, so the trace's weights and shaft light arrive unclamped.
-        _march = MaterialOf(MarchShader(), bottom, top);
-        _marchView = new SubViewport
+        bool stereo = GetViewport().UseXR;
+        var march = _march = new ViewMarch(root, MaterialOf(MarchShader(), bottom, top));
+        _material.SetShaderParameter("march_texture", march.Target);
+        // A look that sets none of the resolve's own options leaves it at the shader's defaults.
+        foreach (string name in ResolveOptions)
         {
-            Name = "march",
-            Disable3D = true,
-            UseHdr2D = true,
-            // Without it the target's alpha reads 1 whatever the canvas wrote.
-            TransparentBg = true,
-            Size = Vector2I.One,
-            RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-        };
-        var canvas = new ColorRect { Material = _march, MouseFilter = Control.MouseFilterEnum.Ignore };
-        canvas.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        _marchView.AddChild(canvas);
-        root.AddChild(_marchView);
-        _material.SetShaderParameter("march_texture", _marchView.GetTexture());
-        RenderingServer.ViewportSetMeasureRenderTime(_marchView.GetViewportRid(), true);
-        _marchTime = new MeasuredRenderTime(_marchView.GetViewportRid());
-        // Siblings draw in tree order, so the resolve targets follow the march they read.
-        for (int i = 0; i < 2; i++)
-        {
-            _resolve[i] = new ShaderMaterial { Shader = new Shader { Code = ResolveShader() } };
-            _resolveViews[i] = new SubViewport
-            {
-                Name = $"resolve{i}",
-                Disable3D = true,
-                UseHdr2D = true,
-                TransparentBg = true,
-                Size = Vector2I.One,
-                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-            };
-            var rect = new ColorRect { Material = _resolve[i], MouseFilter = Control.MouseFilterEnum.Ignore };
-            rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-            _resolveViews[i]!.AddChild(rect);
-            root.AddChild(_resolveViews[i]);
-            _resolve[i]!.SetShaderParameter("fresh", _marchView.GetTexture());
-            // A look that sets none of the resolve's own options leaves it at the shader's defaults.
-            foreach (string name in ResolveOptions)
-            {
-                if (_lookValues.TryGetValue(name, out float value))
-                    _resolve[i]!.SetShaderParameter(name, value);
-            }
+            if (!_lookValues.TryGetValue(name, out float value))
+                continue;
+            foreach (var resolve in march.Resolve)
+                resolve.SetShaderParameter(name, value);
         }
-        for (int i = 0; i < 2; i++)
-            _resolve[i]!.SetShaderParameter("history", _resolveViews[1 - i]!.GetTexture());
-        RenderingServer.ViewportSetMeasureRenderTime(_resolveViews[0]!.GetViewportRid(), true);
-        _resolveTime = new MeasuredRenderTime(_resolveViews[0]!.GetViewportRid());
+        if (stereo)
+        {
+            // The render thread takes its own references, so a rebuild cannot swap them under a frame.
+            // ⚠ It writes through the RenderingServer alone, as ViewMarch.Aim does.
+            var quadRid = _material.GetRid();
+            _aimEyes = (left, right) =>
+            {
+                var (view, scale) = StereoEyes.Span(left, right);
+                march.Aim(view.Camera, view.Lens);
+                RenderingServer.MaterialSetParam(quadRid, MarchViewProjectionParam, view.Lens * new Projection(view.Camera.AffineInverse()));
+                RenderingServer.MaterialSetParam(quadRid, EyeCameraLeftParam, new Projection(left.Camera));
+                RenderingServer.MaterialSetParam(quadRid, EyeCameraRightParam, new Projection(right.Camera));
+                RenderingServer.MaterialSetParam(quadRid, EyeInvProjectionLeftParam, left.Lens.Inverse());
+                RenderingServer.MaterialSetParam(quadRid, EyeInvProjectionRightParam, right.Lens.Inverse());
+                // The eyes' lenses are fixed, so a small change is rounding, and each resize drops the history.
+                if (Mathf.Abs(scale.X - _spanX) > 0.01f || Mathf.Abs(scale.Y - _spanY) > 0.01f)
+                {
+                    Volatile.Write(ref _spanX, scale.X);
+                    Volatile.Write(ref _spanY, scale.Y);
+                }
+            };
+            StereoEyes.Located += _aimEyes;
+        }
         RenderingServer.FramePreDraw += FollowCamera;
         return "one full-screen march";
-    }
-
-    // Before each draw, once every camera has moved: aims the reduced march at the view's camera. At a
-    // divisor of 1 the target traces the shafts alone, at ShaftDivisor, while a shaft gain stands. No
-    // camera, or a headset's two eyes, leave every pixel to the quad.
-    private void FollowCamera()
-    {
-        if (_material == null || _march == null || _marchView == null || !IsInsideTree())
-            return;
-        FollowHulls();
-        var viewport = GetViewport();
-        var camera = viewport.GetCamera3D();
-        int resolution = VolumetricCloudsSetting.MarchDivisor;
-        bool temporal = resolution <= 2 && _temporalOn;
-        bool shaftsOnly = resolution == 1 && !temporal;
-        int divisor = shaftsOnly ? ShaftDivisor : temporal ? resolution * 2 : resolution;
-        bool on = camera != null && !viewport.UseXR && (!shaftsOnly || ShaftGain > 0f);
-        temporal &= on;
-        var full = (Vector2I)viewport.GetVisibleRect().Size;
-        // Two halves side by side: the layer's trace, then the shafts' (MarchShader).
-        var size = on ? new Vector2I(Math.Max((full.X + divisor - 1) / divisor, 1) * 2, Math.Max((full.Y + divisor - 1) / divisor, 1)) : Vector2I.Zero;
-        if (size != _marchSize || shaftsOnly != _marchShaftsOnly || temporal != _temporal)
-        {
-            _marchSize = size;
-            _marchShaftsOnly = shaftsOnly;
-            _temporal = temporal;
-            _historyOk = false;
-            _marchView.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-            if (on)
-                _marchView.Size = size;
-            // The resolve spans the march's 2x2 grid, a pixel over the view on an odd side.
-            foreach (var resolveView in _resolveViews)
-            {
-                resolveView!.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
-                if (temporal)
-                    resolveView.Size = new Vector2I(size.X, size.Y * 2);
-            }
-            _material.SetShaderParameter(MarchOnParam, on);
-            _material.SetShaderParameter(MarchShaftsOnlyParam, shaftsOnly);
-            _material.SetShaderParameter("march_temporal", temporal);
-            // The temporal resolve pulses brightness frame to frame under the jitter, so only the per-pixel march takes it.
-            float hitDither = LookOr("hit_dither", resolution == 1 && !temporal ? 1f : 0f);
-            _material.SetShaderParameter("hit_dither", hitDither);
-            _march.SetShaderParameter("hit_dither", hitDither);
-            _march.SetShaderParameter("step_dither", temporal ? 1f : 0f);
-            _march.SetShaderParameter(ShaftsOnlyParam, shaftsOnly);
-            // The shafts march at a quarter of the view at most, whatever the target's size.
-            float shaftScale = Mathf.Min(divisor / 4f, 1f);
-            _material.SetShaderParameter("shaft_scale", shaftScale);
-            _march.SetShaderParameter("shaft_scale", shaftScale);
-            _march.SetShaderParameter("jitter", Vector2.Zero);
-            _march.SetShaderParameter("dither_phase", new Vector2(-1f, -1f));
-            MarchTime = on ? _marchTime : null;
-            ResolveTime = temporal ? _resolveTime : null;
-            // The trace's targets stand while the mode does. Every write of a texture global re-queues every material
-            // reading it, so each frame picks between two fixed targets by the back global's w.
-            var traced = temporal ? _resolveViews[0]!.GetTexture() : _marchView.GetTexture();
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAParam, traced);
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceBParam, temporal ? _resolveViews[1]!.GetTexture() : traced);
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.MarchParam, _marchView.GetTexture());
-            string what = !on ? "full resolution" : temporal ? $"1/{resolution} resolution, temporal over a 1/{divisor} march, {size.X / 2}x{size.Y}" : shaftsOnly ? $"full resolution, shafts at 1/{divisor}, {size.X / 2}x{size.Y}" : $"1/{divisor} resolution, {size.X / 2}x{size.Y}";
-            Log.Info("world", $"volumetric clouds: march at {what}");
-        }
-        // One golden-ratio step of the dither per drawn frame, whatever the frame rate.
-        float frameOffset = (float)(_ditherFrame++ * 0.6180339887 % 1.0);
-        _material.SetShaderParameter("frame_offset", frameOffset);
-        _march.SetShaderParameter("frame_offset", frameOffset);
-        _material.SetShaderParameter(PointLightsParam, CloudGlowSetting.Drawn ? WorldLights.RankedHead : 0);
-        // Published with the march off too: the flare's rings read the slab's reach from it in a headset.
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLookParam,
-            new Vector4(SlabFloat("amb_gain"), SlabFloat("haze_near_m"), SlabFloat("far_m"), SlabFloat("cloud_fog")));
-        if (!on)
-        {
-            RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, Vector4.Zero);
-            return;
-        }
-        var view = camera!.GetCameraTransform();
-        var inverse = camera.GetCameraProjection().Inverse();
-        int due = temporal ? StepTemporal(camera.GetCameraProjection() * new Projection(view.AffineInverse()), new Projection(view), inverse, new Vector2I(size.X, size.Y * 2)) : 0;
-        _march.SetShaderParameter(ViewCameraParam, new Projection(view));
-        _march.SetShaderParameter(ViewInvProjectionParam, inverse);
-        _material.SetShaderParameter(MarchEyeParam, view.Origin);
-        _material.SetShaderParameter(MarchBackParam, view.Basis.Z);
-        var lens = new Vector2(Mathf.Abs(inverse.X.X), Mathf.Abs(inverse.Y.Y));
-        _material.SetShaderParameter(MarchLensParam, lens);
-        // The sprites over the slab rebuild their background from the trace this view reads (MultiMeshEmitterRenderer.SlabMixComposite).
-        // The temporal resolve takes the whole target, the reduced march its left half; a shafts-only target holds no layer.
-        var eye = view.Origin;
-        var back = view.Basis.Z;
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, new Vector4(eye.X, eye.Y, eye.Z, shaftsOnly ? 0f : temporal ? 1f : 0.5f));
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceBackParam, new Vector4(back.X, back.Y, back.Z, due));
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLensParam, lens);
-        // The slab's light and fog, every frame, since the cloud lab edits them live.
-        var ambTop = SlabColour("amb_top_rgb");
-        var sun = SlabColour("sun_rgb");
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAmbParam, new Vector4(ambTop.X, ambTop.Y, ambTop.Z, SlabFloat("amb_fog_mix")));
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceSunParam, new Vector4(sun.X, sun.Y, sun.Z, SlabFloat("sun_gain")));
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceShaftParam,
-            new Vector4(SlabFloat("shaft_gain"), SlabFloat("shaft_far_m"), SlabFloat("shaft_scale"), 0f));
     }
 
     // A float uniform as the slab draws it: the value set on the material, else the look's or the text's.
@@ -1544,24 +1683,16 @@ internal sealed partial class VolumetricClouds : Node3D
 
     // One temporal frame. The march traces this frame's pixel of each 2x2 block. The
     // resolve target due draws once over the other's history, and the quad reads it. Returns that target's index.
-    private int StepTemporal(Projection viewProjection, Projection camera, Projection inverse, Vector2I grid)
+    private int StepTemporal(ViewMarch march, Vector2I grid)
     {
         var phase = Phases[_temporalFrame & 3];
         int due = _temporalFrame & 1;
         _temporalFrame++;
-        _march!.SetShaderParameter("jitter", new Vector2((phase.X - 0.5f) / grid.X, (phase.Y - 0.5f) / grid.Y));
-        _march.SetShaderParameter("dither_phase", new Vector2(phase.X, phase.Y));
-        var resolve = _resolve[due]!;
-        resolve.SetShaderParameter("phase", phase);
-        resolve.SetShaderParameter("history_ok", _historyOk);
-        resolve.SetShaderParameter("prev_view_projection", _prevViewProjection);
-        resolve.SetShaderParameter("prev_eye", _prevEye);
-        resolve.SetShaderParameter(ViewCameraParam, camera);
-        resolve.SetShaderParameter(ViewInvProjectionParam, inverse);
-        _resolveViews[due]!.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
-        _material!.SetShaderParameter("resolved_texture", _resolveViews[due]!.GetTexture());
-        _prevViewProjection = viewProjection;
-        _prevEye = new Vector3(camera.W.X, camera.W.Y, camera.W.Z);
+        march.Material.SetShaderParameter("jitter", new Vector2((phase.X - 0.5f) / grid.X, (phase.Y - 0.5f) / grid.Y));
+        march.Material.SetShaderParameter("dither_phase", new Vector2(phase.X, phase.Y));
+        march.Resolve[due].SetShaderParameter("phase", phase);
+        march.Resolve[due].SetShaderParameter("history_ok", _historyOk);
+        _material!.SetShaderParameter("resolved_texture", march.DrawResolve(due));
         _historyOk = true;
         return due;
     }
@@ -1628,30 +1759,7 @@ internal sealed partial class VolumetricClouds : Node3D
     private void CollectPlacedSprites()
     {
         _placedSprites.Clear();
-        if (_scene == null)
-            return;
-        Walk(_worldRoot);
-
-        void Walk(Node node)
-        {
-            if (node is MeshInstance3D instance && instance != _built && IsPlacedCloud(instance))
-                _placedSprites.Add((instance, instance.GlobalTransform * instance.GetAabb()));
-            foreach (var child in node.GetChildren())
-                Walk(child);
-        }
-    }
-
-    private bool IsPlacedCloud(MeshInstance3D instance)
-    {
-        if (instance.Mesh is not { } mesh)
-            return false;
-        for (int i = 0; i < mesh.GetSurfaceCount(); i++)
-        {
-            var material = instance.GetSurfaceOverrideMaterial(i) ?? mesh.SurfaceGetMaterial(i);
-            if (material != null && _scene!.IsPlacedCloudMaterial(material))
-                return true;
-        }
-        return false;
+        _placedSprites.AddRange(PlacedClouds(_worldRoot, _scene));
     }
 
     private void HideOriginals()
@@ -1701,6 +1809,7 @@ internal sealed partial class VolumetricClouds : Node3D
         if (_material != null)
         {
             RenderingServer.FramePreDraw -= FollowCamera;
+            StereoEyes.Located -= _aimEyes;
             MultiMeshEmitterRenderer.DrawPriority = 0;
             SceneBuilder.OverSlabPriority = 0;
             Precipitation.DrawPriority = 0;
@@ -1711,17 +1820,11 @@ internal sealed partial class VolumetricClouds : Node3D
             RenderingServer.GlobalShaderParameterSet(CloudShadow.MarchParam, CloudShadow.NoTrace);
         }
         _material = null;
+        _aimEyes = null;
         _march = null;
-        _marchView = null;
-        _marchTime = null;
         _marchSize = Vector2I.Zero;
         _marchShaftsOnly = false;
-        MarchTime = null;
-        _resolve[0] = _resolve[1] = null;
-        _resolveViews[0] = _resolveViews[1] = null;
-        _resolveTime = null;
         _temporal = false;
-        ResolveTime = null;
         if (_built == null)
             return;
         _built.QueueFree();
@@ -1745,7 +1848,7 @@ internal sealed partial class VolumetricClouds : Node3D
             return;
         }
         // The layer the effects drawn after the slab march their transmittance through (csky_pc_veil_at).
-        RenderingServer.GlobalShaderParameterSet(CloudShadow.VeilParam, new Vector4(bottom, top, _hasDeck ? LookOr("deck_cover", 0f) : 0f, DeckDepthM));
+        RenderingServer.GlobalShaderParameterSet(CloudShadow.VeilParam, new Vector4(bottom, top, HasDeck ? LookOr("deck_cover", 0f) : 0f, DeckDepthM));
         // The fog splits at the layer: the held lower zone below it, the upper zone's range above it.
         if (_weather.Mission is { } mission && !_fitted)
         {
@@ -1759,7 +1862,7 @@ internal sealed partial class VolumetricClouds : Node3D
         var sun = _weather.SunDirection;
         var tune = Tune;
         float deckY = bottom + DeckDepthM * 0.4f;
-        PublishedGround = new Vector4(deckY, _hasDeck ? tune.DeckSunTaken : 0f, _hasDeck ? LookOr("deck_gaps", DeckGaps) : DeckGaps, GapM);
+        PublishedGround = new Vector4(deckY, HasDeck ? tune.DeckSunTaken : 0f, HasDeck ? LookOr("deck_gaps", DeckGaps) : DeckGaps, GapM);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.GroundParam, PublishedGround);
         RenderingServer.GlobalShaderParameterSet(CloudShadow.GroundSunParam,
             new Vector4(sun.X, sun.Y, sun.Z, bottom + (top - bottom) * 0.3f));
@@ -1768,7 +1871,7 @@ internal sealed partial class VolumetricClouds : Node3D
         // The slab's heads_gain and its density_gain default, so the ground marches its density, and the
         // ambient share the deck takes. In y, the bases' erosion (csky_pc_heads_body).
         RenderingServer.GlobalShaderParameterSet(CloudShadow.HeadsDensityParam,
-            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], _hasDeck ? tune.DeckAmbientTaken : 0f));
+            new Vector4(LookOr("heads_gain", BaseHeadsGain), Look("base_erode"), UniformDefaults["density_gain"], HasDeck ? tune.DeckAmbientTaken * (StormNight ? StormNightDeckShare : 1f) : 0f));
         RenderingServer.GlobalShaderParameterSet(CloudShadow.PwParam,
             new Vector4(Look("shape_m"), Look("cover_max"), Look("base_rag"), Look("pw_density")));
         // The deck's shape tile and density gain (the shader's shape_m * deck_scale and deck_k), for the veil.
@@ -1781,28 +1884,15 @@ internal sealed partial class VolumetricClouds : Node3D
     // C5's fvols are ground fog banks, not a layer, so its fog field stays drawn (HideOriginals).
     private void FitLayerToSprites()
     {
-        if (_hasDeck || _weather.Mission?.CloudLayer != null)
+        string at = _bottom is { } a ? $"at {a:0} m" : "absent";
+        var (bottom, top, fitted) = FittedLayer((_bottom, _top), _weather.Mission, _hasDeck, _placedSprites);
+        if (fitted is not { } fit)
             return;
-        float lo = float.MaxValue, hi = float.MinValue;
-        foreach (var (_, world) in _placedSprites)
-        {
-            lo = Mathf.Min(lo, world.Position.Y);
-            hi = Mathf.Max(hi, world.End.Y);
-        }
-        float? band = _bottom;
-        if (band is { } b && b < hi + SpriteBandMarginM)
-            return;
-        string at = band is { } a ? $"at {a:0} m" : "absent";
-        if (_placedSprites.Count == 0)
-        {
-            _bottom = _top = null;
+        (_bottom, _top, _fitted) = (bottom, top, fit);
+        if (fit)
+            Log.Info("world", $"volumetric clouds: band {at} stands clear of the {_placedSprites.Count} placed clouds, layer fitted to them at {bottom:0}-{top:0} m");
+        else
             Log.Info("world", $"volumetric clouds: band {at} has no placed cloud under it, no layer drawn");
-            return;
-        }
-        _bottom = lo;
-        _top = Thickened(lo, hi);
-        _fitted = true;
-        Log.Info("world", $"volumetric clouds: band {at} stands clear of the {_placedSprites.Count} placed clouds, layer fitted to them at {lo:0}-{_top:0} m");
     }
 
     // Rewrites the cloud tune's taper and the zone tune's god rays onto the slab's material when a lab
@@ -1814,10 +1904,129 @@ internal sealed partial class VolumetricClouds : Node3D
             return;
         _appliedTaper = taper;
         _appliedShaft = shaft;
-        foreach (var material in new[] { _material, _march })
+        _material.SetShaderParameter("taper", taper);
+        _material.SetShaderParameter("shaft_gain", shaft);
+        _march?.Material.SetShaderParameter("taper", taper);
+        _march?.Material.SetShaderParameter("shaft_gain", shaft);
+    }
+
+    /// <summary>One traced view's reduced march: its target, and the temporal resolve's two targets over
+    /// it, each the other's history. Every target draws before the view that reads it, as every
+    /// SubViewport does. It is linear half floats, so the trace's weights and shaft light arrive
+    /// unclamped.</summary>
+    private sealed class ViewMarch
+    {
+        private readonly SubViewport _view;
+        private readonly SubViewport[] _resolveViews = new SubViewport[2];
+        private readonly MeasuredRenderTime _marchTime;
+        private readonly MeasuredRenderTime _resolveTime;
+        private readonly Rid _marchRid;
+        private readonly Rid[] _resolveRids = new Rid[2];
+        private Projection _prevViewProjection;
+        private Vector3 _prevEye;
+
+        /// <summary>Builds the targets under <paramref name="root"/> for the march <paramref name="material"/> draws.</summary>
+        public ViewMarch(Node3D root, ShaderMaterial material)
         {
-            material?.SetShaderParameter("taper", taper);
-            material?.SetShaderParameter("shaft_gain", shaft);
+            Material = material;
+            _marchRid = material.GetRid();
+            _view = AddTarget(root, "march", material);
+            _marchTime = Measured(_view);
+            // Siblings draw in tree order, so the resolve targets follow the march they read.
+            for (int i = 0; i < 2; i++)
+            {
+                Resolve[i] = new ShaderMaterial { Shader = new Shader { Code = ResolveShader() } };
+                Resolve[i].SetShaderParameter("fresh", _view.GetTexture());
+                _resolveRids[i] = Resolve[i].GetRid();
+                _resolveViews[i] = AddTarget(root, $"resolve{i}", Resolve[i]);
+            }
+            for (int i = 0; i < 2; i++)
+                Resolve[i].SetShaderParameter("history", _resolveViews[1 - i].GetTexture());
+            _resolveTime = Measured(_resolveViews[0]);
+        }
+
+        /// <summary>Gets the march's material (<see cref="MarchShader"/>).</summary>
+        public ShaderMaterial Material { get; }
+
+        /// <summary>Gets the resolve targets' materials (<see cref="ResolveShader"/>).</summary>
+        public ShaderMaterial[] Resolve { get; } = new ShaderMaterial[2];
+
+        /// <summary>Gets the march's own target.</summary>
+        public ViewportTexture Target => _view.GetTexture();
+
+        /// <summary>Resolve target <paramref name="index"/>'s picture.</summary>
+        public ViewportTexture Resolved(int index) => _resolveViews[index].GetTexture();
+
+        /// <summary>The GPU time of one frame's march, and of its resolve under <paramref name="temporal"/>.
+        /// The two resolve targets alternate, so one's latest time is a frame's.</summary>
+        public double GpuMs(bool temporal) => _marchTime.Read().GpuMs + (temporal ? _resolveTime.Read().GpuMs : 0);
+
+        /// <summary>Sizes the march's target to <paramref name="size"/> and starts or stops it. The resolve
+        /// spans the march's 2x2 grid, a pixel over the view on an odd side.</summary>
+        public void Resize(bool on, bool temporal, Vector2I size)
+        {
+            _view.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+            if (on)
+                _view.Size = size;
+            foreach (var resolveView in _resolveViews)
+            {
+                resolveView.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled;
+                if (temporal)
+                    resolveView.Size = new Vector2I(size.X, size.Y * 2);
+            }
+        }
+
+        /// <summary>Draws resolve target <paramref name="due"/> this frame and returns its picture.</summary>
+        public ViewportTexture DrawResolve(int due)
+        {
+            _resolveViews[due].RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+            return Resolved(due);
+        }
+
+        /// <summary>Traces the next draw from <paramref name="camera"/> through <paramref name="lens"/>, the
+        /// history reprojected from the camera before it.</summary>
+        // ⚠ A headset calls this on the render thread while the main one sets the materials' other
+        // parameters. Write through the RenderingServer alone, never ShaderMaterial, whose cache is not guarded.
+        public void Aim(in Transform3D camera, in Projection lens)
+        {
+            var view = new Projection(camera);
+            var inverse = lens.Inverse();
+            RenderingServer.MaterialSetParam(_marchRid, ViewCameraParam, view);
+            RenderingServer.MaterialSetParam(_marchRid, ViewInvProjectionParam, inverse);
+            foreach (var resolve in _resolveRids)
+            {
+                RenderingServer.MaterialSetParam(resolve, ViewCameraParam, view);
+                RenderingServer.MaterialSetParam(resolve, ViewInvProjectionParam, inverse);
+                RenderingServer.MaterialSetParam(resolve, PrevViewProjectionParam, _prevViewProjection);
+                RenderingServer.MaterialSetParam(resolve, PrevEyeParam, _prevEye);
+            }
+            _prevViewProjection = lens * new Projection(camera.AffineInverse());
+            _prevEye = camera.Origin;
+        }
+
+        private static SubViewport AddTarget(Node3D root, string name, ShaderMaterial material)
+        {
+            var target = new SubViewport
+            {
+                Name = name,
+                Disable3D = true,
+                UseHdr2D = true,
+                // Without it the target's alpha reads 1 whatever the canvas wrote.
+                TransparentBg = true,
+                Size = Vector2I.One,
+                RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
+            };
+            var canvas = new ColorRect { Material = material, MouseFilter = Control.MouseFilterEnum.Ignore };
+            canvas.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            target.AddChild(canvas);
+            root.AddChild(target);
+            return target;
+        }
+
+        private static MeasuredRenderTime Measured(SubViewport target)
+        {
+            RenderingServer.ViewportSetMeasureRenderTime(target.GetViewportRid(), true);
+            return new MeasuredRenderTime(target.GetViewportRid());
         }
     }
 }

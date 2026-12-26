@@ -29,6 +29,7 @@ the player's weapon slot ([`../../formats/loadouts.md`](../../formats/loadouts.m
 - [The `weapons` 5-tuple, decoded](#the-weapons-5-tuple-decoded)
 - [The trigger routine](#the-trigger-routine)
 - [The fire routine, and the aim gate](#the-fire-routine-and-the-aim-gate)
+- [A gun round is judged as it leaves](#a-gun-round-is-judged-as-it-leaves)
 - [`gun_pitch`/`gun_yaw` clamp the mount, they do not gate the shot](#gun_pitchgun_yaw-clamp-the-mount-they-do-not-gate-the-shot)
   - [A `mode ship` vehicle's mount](#a-mode-ship-vehicles-mount)
 - [The specials](#the-specials)
@@ -162,6 +163,14 @@ trigger bytes. It is called from all three AI behaviours (the per-frame update `
 (`0x0041eff4`)), and **all three pass `(1, 1)`**, the two class-enable arguments, so neither guns
 nor ordnance are ever suppressed at the call site.
 
+In the pursue task the pilot's mode decides nothing but the way there. `FUN_0041d9f0` runs the solver
+and this routine after its engagement (mode 0), its maneuver executor (1), its climb-out (3) and a
+stun (4) alike. The danger-zone approach (2) returns ahead of both (`FUN_004216e0`), and the rail run
+(5) never reaches the brain. A recording of the running original shows the same: a plane fires 2.85
+rounds per second in mode 0 and 0.5 to 0.9 in a maneuver, where the gates below rarely pass.
+`AiWeaponsDrive` shoots in pursue, evade and an evasive maneuver, and holds fire in the climb-out and
+the stun, which is the remake's own.
+
 Gates, in the order the function applies them:
 
 1. **Quick draw.** Only when the shooter's own `mode` is `jet` or `wingman` *and* the target is a
@@ -266,6 +275,102 @@ round needs three seconds to reach its cap; a 600 m shot at a target crossing at
 26.5° through the ramp solver and about 12.8° through the constant-speed one. `AiRocketeer` takes
 the branch per pylon on the pylon's own weapon, and `AiGunner` keeps the relative-frame
 constant-speed solve, which is the `CANNON` row above.
+
+## A gun round is judged as it leaves
+
+Two more things happen in `FUN_004b6820` before an AI vehicle's gun round exists. Both apply to a
+`CANNON` weapon whose shooter is not the player, flies in `mode` `jet` or `wingman`, and has byte
+`+0xf8` clear.
+
+**The line of fire.** If the target object's recheck time has passed (`FUN_004a5710`),
+`FUN_004a5850` casts a segment from the shooter's position to the predicted intercept (mount `+0x88`),
+with the shooter's and the target's own nodes switched off. Any other node carrying `ACTIVE` and the
+intersect bit blocks it, terrain and third aircraft included. The verdict goes to the target object's
+`+0xc` and stands 3.0 s. A blocked verdict clears the trigger byte, so no round leaves until a later
+cast finds the line clear. This test covers every target, the player included.
+
+**The verdict on the shot.** When the target's is-player virtual (`+0x38`) reads false, the round is
+decided here, and the pool only plays it out
+([`../ordnanceTypes.md`](../ordnanceTypes.md#what-a-round-collides-with)):
+
+1. `D²` is the squared distance from the shooter's position to the predicted intercept
+   (`FUN_00538880`), or `FLT_MAX` when the mount has no solution.
+2. `FUN_004b6530` scatters the mount's **clamped** aim (`+0x3c`) by the dead-eye angle (vehicle
+   `+0x95c`) and returns the cosine between the scattered direction and the **unclamped** lead
+   (mount `+0x78`). The angle the traverse clamp gave away therefore counts against the shot.
+3. `r²` comes from the target's virtual at `+0x40`. The round misses when that cosine is below
+   `sqrt(D² / (r² + D²))`, which is when it would pass outside a sphere of radius `r` at the intercept.
+   A miss stores `FLT_MAX` as its landing distance, a hit stores `D²`.
+4. The hit record is fixed at the shot: the point is the predicted intercept, the normal `(0, -1, 0)`,
+   the surface 0 (`default`), and the node the target's `healthy` node. The damage reaches the target
+   wherever it has flown by then.
+
+**The barrels converge on the intercept.** The mount holds one aim, but the aim belongs to the one
+barrel that fires next. `FUN_004b7bf0` is the mount's muzzle routine. For a mount with no `turret` and
+no `gun` node, which is every aeroplane's, it returns the world position of the barrel the group's
+toggle names (vehicle `+0x3a4 + (group·2 + toggle)·0x24`, `0x004b7d51` to `0x004b7e3f`).
+`FUN_0041afe0` calls it at `0x0041b08a` and solves the lead `+0x78` from that point. In one world tick
+`FUN_004897c0` runs the solver, the mount update `FUN_004b7670` and then `FUN_004b6820`, which fires
+that same barrel and flips the toggle only afterwards (`0x004b6d35`). Each round is therefore led and
+clamped from its own barrel, and a twin mount does not straddle a narrow fuselage.
+
+**This holds for a round at the player too.** `FUN_004b6820` calls `FUN_004b6530` for every AI gun
+round, and the is-player virtual decides only what happens to the verdict. A swept round therefore
+leaves along the same clamped and scattered direction as a judged one, and a lead outside the traverse
+costs a round at the player its residual, up to the 10 degrees the gate allows. The lead is a
+direction in the launcher's frame (`0x0041b330`), and the round adds the launcher's velocity to it.
+⚠ Do not aim a round at the world intercept (`+0x88`) from the muzzle. That direction already carries
+the launcher's velocity, and the round would carry it twice.
+
+| Target class | vtable | is-player | `r²` |
+|---|---|---|---|
+| vehicle | `0x0060886c` | `0x004a5b70`, true for the player alone | `0x004a5dc0`: the square of the `healthy` node's radius, `+0x6c`, or 225 with no such node |
+| turret | `0x006088cc` | `0x004a5b60`, always false | 225 (the float at `0x00608860`) |
+| mission structure, gas bags included | `0x0060364c` | `0x004a5b60`, always false | 225 |
+| `TARGETABLE` round in flight, a torpedo | `0x00608920` | `0x004a5b60`, always false | 225 |
+
+The vehicle radius is half the diagonal of the `healthy` node's stored box, taken **after** the node's
+eight corners are turned into world space (`FUN_004cd9d0`, then `FUN_004d8bd0`). It grows as the
+target banks or pitches, because the world-axis box round a turned box is larger. The root is not a
+true one: `FUN_004d8bd0` takes it with integer arithmetic on the float's bits, `(bits >> 1) +
+0x1fc00000` (`0x004d8cd4`), which reads between 0 and 6 % long. In level flight, metres:
+
+| Airframe | radius | Airframe | radius |
+|---|---|---|---|
+| Hoplite | 4.89 | Avenger | 9.27 |
+| Fury | 6.83 | Kestrel | 10.04 |
+| Brigand | 6.86 | Peacemaker | 10.11 |
+| Devastator | 7.43 | Firebrand | 11.68 |
+| Bloodhawk | 7.90 | Warhawk | 12.57 |
+| | | Balmoral | 16.27 |
+
+A `patrolboat` facing along a world axis reads 9.34 m and a `t_truck` 4.56 m. Turned between the axes they
+read up to 11.9 m and 5.9 m, because the box round them grows.
+
+The scatter is uniform in its angle, so the share of rounds that land is that angle over the dead-eye
+angle: a rating 4 pilot (2.87°) hits a level Fury with 68 % of its rounds at 200 m and 34 % at 400 m.
+
+**CSVM.** `AiGunner.JudgeOnSphere` and `ShotDirection` hold steps 1 to 4 against an aircraft no person
+flies, a patrol boat, a truck, a turret, a structure and a gas bag. `AiWeaponsDrive` runs the line of
+fire first, and holds the guns on it against every person's aircraft too. A patrol boat's or a truck's
+own gun takes no line test, as in the original, and fires into whatever stands in its way.
+`FlightController.SphereHalfBox` carries the box of the airframe's AI model, on a bot seat too, and
+`SurfaceVehicle.SphereHalfBox` the box of the hull's model. ⚠ Do not
+judge a round without the line test: it is the only thing that keeps computer pilots from shooting
+through a hill. What differs:
+
+- Rounds at a `TARGETABLE` round in flight are swept, and take no line test.
+- So are a stunt race bot's, at any target. Races are a remake-only mode.
+- The struck part is the hull nearest the intercept. The original's walk from the `healthy` node
+  matches no part and falls through to the same nearest-part rule (`FUN_004b3aa0`), but it measures to
+  the parts' nodes. Only a zoned ledger, a bot seat's or a bought plane's, can tell the two apart.
+- In a network session the machine that flies the shooter judges the round. The fire message carries
+  the landing distance in 4 m steps and names no target. Another machine's copy bursts on its own path
+  once it has flown that far, so its burst stands off the intercept by the scatter and the muzzle's offset.
+
+What a player sees follows the original: a tracer that was judged a miss passes through hills and
+aircraft to the end of its range, and one that was judged a hit bursts at the point the target was
+expected at, even if the target has turned away.
 
 ## `gun_pitch`/`gun_yaw` clamp the mount, they do not gate the shot
 
@@ -381,10 +486,18 @@ the same two routines:
 window against the separation itself, then the traverse clamp and the residual it leaves against
 `0.9848`. `MinRangeM`/`MaxRangeM` carry the shipped 1 to 900 m for a slot whose fit authored no
 window of its own, and the def's own `weapons` tuple supplies one where it does; the clamp runs
-through `TurretController.LocalDir`, the same clamp-then-cone the turret gunners use.
+through `TurretController.LocalDir`, the same clamp-then-cone the turret gunners use. The gates are read
+from the middle of the gun group's muzzles, and `ShotDirection` then leads and clamps each round from its
+own muzzle, whoever the target is. The line of fire and the sphere follow, the first against any target
+but a round in flight, the second against any but that and a person
+([above](#a-gun-round-is-judged-as-it-leaves)).
 
-Three things here have no counterpart on our side yet. The quick draw's aircraft-against-aircraft
-condition reads the target's facing axis, which a turret and a structure report as zero, so for
+`AiWeaponsDrive` holds the gun at a gas bag its rounds cannot damage, the original's zeppelin match
+(`0x004b692d`). It asks `ZeppelinDamage.MayDamageGasbag`, so the bag's armor grade decides and not the
+`DAMAGES_ZEPPELIN` bit alone. On an original hull the two agree, and no shipped gun fires. A bag that
+belongs to no hull carries no grade and counts as an original hull's.
+
+Three things here have no counterpart on our side. The quick draw's aircraft-against-aircraft condition reads the target's facing axis, which a turret and a structure report as zero, so for
 those two classes it passes rather than being tested. Of the aim gate's two skips, the player's holds by construction
 (neither `AiGunner` nor `AiRocketeer` runs for a human pilot, and a human's rocket leaves through
 `FireControl` with no aim gate at all), while the `+0xf8` vehicle byte is not modelled. The `REAR`
@@ -412,8 +525,8 @@ the band, inside the quick-draw cone and within 5° of the lead therefore launch
 at most three rockets a minute at every tier, where the roll on the 30 s fallback allowed one
 attempt per 30 s at 0.05 to 0.44. Every other AI keeps the roll and its def's tuple or the 30 s and 200 to
 800 m fallback: the campaign's and Instant Action's wingmen, enemies and world AI are armed by
-`PreparePilot` alone and never pass through `ArmSeatPilot`. The remake's own Pursue-only firing
-hold (`AiWeaponsDrive`) applies to a bot as to every AI.
+`PreparePilot` alone and never pass through `ArmSeatPilot`. The remake's own firing hold in
+a climb-out and a stun (`AiWeaponsDrive`) applies to a bot as to every AI.
 
 The match's zeppelin side is flown. The acquisition offers a gasbag to a pilot whose
 `DAMAGES_ZEPPELIN` ordnance can launch now and hands the identity to `Solve`, and an AI aeroplane
@@ -455,8 +568,9 @@ suite pins both sides.
 
 The rule only steers a bot that is pursuing. A bot seat holds its attack dwell while a turret or
 structure quarry lies beyond the band's 900 m edge (docs/org/aiPilot.md, "What CSVM ports of the
-dwell and the leash"), so a Zeppelin vs Zeppelin bot approaching from far off stays in pursue, and in
-`net-zvz-bot` it launches at the band's edge on its first approach.
+dwell and the leash"), so that clock does not end a Zeppelin vs Zeppelin bot's approach from far off.
+The 1200 m return leash still can: a bot whose chase began more than about 2100 m out turns back once
+and attacks again from nearer.
 
 A bot seat also holds a `DAMAGES_ZEPPELIN` launch until the predicted intercept is in reach, a
 remake-only rule (`AiRocketeer.IsBotSeat`). The intercept is the rocketeer's own lead solve against
@@ -466,12 +580,8 @@ a hull that turns off the straight-line prediction; a gun's hits spend a round's
 range. A round with a motor reports no flight time and is not held, and no shipped
 `DAMAGES_ZEPPELIN` weapon has one. Every AI off a bot seat keeps the decoded gates.
 
-In `net-zvz-bot` the hold does not engage: at the 898 m launch the bag's reported velocity, which
-matches its finite-difference velocity, puts the intercept at 762 m of path. The round flies that
-lead to within 0.4 degrees. The hull has just passed a route node and keeps turning, about 110 degrees
-over the round's flight, so at the predicted time the bag is 269 m from the predicted point. The
-round chases it for its whole 1200 m `RANGE`, ends 47 m from the bag at its closest and does no
-damage. No constant-velocity lead or range margin sees that turn coming.
+A round that clears the hold can still miss. A hull that turns at a route node during the round's flight
+leaves the predicted point, and no constant-velocity lead or range margin sees that turn coming.
 
 ## What the shipped data amounts to
 
@@ -500,6 +610,11 @@ rarer still for the 89 mook blocks whose only authored skill is `dead_eye 1`.
 |---|---|
 | `FUN_0041f420` | the AI fire decision: gates, weapon selection, sets trigger bytes |
 | `FUN_004b6820` | the shot routine: aim gate, ordnance lockout and dice, spawns the round |
+| `FUN_004a5710` / `FUN_004a5850` | the target object's line-of-fire recheck, and the cast it makes |
+| `FUN_004b6530` | the round's direction: the player's aim assist, or an AI mount's clamped aim scattered by the dead eye |
+| `FUN_004a5dc0` | a target vehicle's squared sphere radius, from its `healthy` node |
+| `FUN_004d8bd0` | eight world corners to a box centre and an approximate half diagonal |
+| `FUN_005b03f0` | the pool's hit test, which lands or passes a judged round ([`../ordnanceTypes.md`](../ordnanceTypes.md)) |
 | `FUN_004b59b0` | builds a vehicle's weapon slots from the def's `weapons` 5-tuples |
 | `FUN_00444300` | builds one wingman slot with hardcoded ranges/intervals |
 | `FUN_00443de0` | the in-mission weapon wiring: the player, then `wingman_1` rebuilt from its plane record |
@@ -510,6 +625,7 @@ rarer still for the 89 mook blocks whose only authored skill is `dead_eye 1`.
 | `FUN_0041afe0` | the per-mount lead solver: writes the desired direction `+0x78` and the has-solution flag `+0x84` |
 | `FUN_00460e30` | the constant-speed intercept, in the `u = 1/t` form ([`aim-assist.md`](../aim-assist.md)) |
 | `FUN_00462ce0` | the accelerating intercept a motor round is led with, fed `ACCELERATION`, `VELOCITY` and the launcher's velocity |
+| `FUN_004b7bf0` | a mount's muzzle position: the `gun` node's `firepoint`, or on an aeroplane the barrel that fires next |
 | `FUN_004b7670` | the per-mount aim update: clamps to `gun_pitch`/`gun_yaw` and writes the aim quality `+0xa4` |
 | `FUN_004b7e70` | pins a direction's `y` to a bound and rescales `x`/`z` to unit, the hull mount's elevation guards |
 | `FUN_00460840` | the mount's slew step: snap at `dt × rate ≥ 1`, else interpolate by that fraction |

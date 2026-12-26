@@ -62,6 +62,9 @@ internal static class NetCoopCareerSuites
     // The spare aboard: a stock airframe no starter flies, so the relaunch's swap shows.
     private const int SpareAirframe = 0;
 
+    // The stock decal a host with no leave to give pictures puts on its hull.
+    private const int StockLogo = 12;
+
     // The trapeze's whole hang and drop with room to spare, in fixed steps.
     private const int DropSteps = 60 * 20;
 
@@ -92,8 +95,27 @@ internal static class NetCoopCareerSuites
     private const ulong ClientDefenceSeed = 2963;
     private const ulong ClassAssaultSeed = 32;
 
+    // C3's client defence near the mooring whose client is Imperial, a class with turrets.
+    private const ulong ArmedClientSeed = 1086;
+
+    // The longest a plane is held over a hull's top turret, past a turret's longest bored window, and how far over it.
+    private const int TurretSteps = 60 * 15;
+    private const float OverTurretM = 150f;
+
     // How far a guest's hull part may stand off its host's at the end of one motion: the pose's rounding, not a lag.
     private const float PartSlackM = 0.05f;
+
+    // How far off its bay a waiting wingman may stand: it rides with the hull.
+    private const float InBayM = 1f;
+
+    // How far the drop test puts a guest's waiting copy off its bay, far past what InBayM allows.
+    private const float PutOffM = 40f;
+
+    // The longest the second wingman waits in the bay, for the captain to hang, leave and fly clear: 20 s of fixed steps.
+    private const int BaySteps = 60 * 20;
+
+    // How far a guest's copy of a wingman may stand off the host's plane, a few samples behind it at its speed.
+    private const float CopySlackM = 40f;
 
     // How far a near sortie's guest may stand off its slot by the captain a few steps on: the captain falls as it flies level.
     private const float JoinSlackM = 40f;
@@ -434,7 +456,11 @@ internal static class NetCoopCareerSuites
         + "on the guest's woken hull spends nothing there, the host deciding its damage; on the patrol near the mooring (seed "
         + "14136) the gang's Pandora stands with its broadside stowed on both ends, and engaged on the host alone with its captain held "
         + "off its starboard side, the guest's copy deploys the starboard cannons its host deploys, keeps port stowed and fires nothing; "
-        + "Chicago's cargo bay doors, opened and shut by the host's hooks, open and shut on the guest")]
+        + "Chicago's cargo bay doors, opened and shut by the host's hooks, open and shut on the guest; the turrets of the raided cargozep1, "
+        + "of Imperial on a client defence (seed 1086) and of the Pandora in a base defence are awake on both ends on their hull's team, at one "
+        + "rate of fire and scatter, and fire on both at a plane of the other side held over them, the Pandora's gas bags at the gas cells' hp "
+        + "and sealing rate on both; a turret's rounds on the guest's copies cost nothing, a raider struck on both ends losing what one struck on the host "
+        + "alone does; and Imperial brought down keeps the same turrets awake on both")]
     internal static void ECoopCareerHulls(TestContext ctx)
     {
         foreach (ulong seed in new ulong[] { 9, ClientDefenceSeed, 47 })
@@ -464,20 +490,61 @@ internal static class NetCoopCareerSuites
                     $"the guest: a hit on {hullNode}'s woken pool {pool?.Anchor.Name} lands but spends nothing there ({health} to {pool?.Health})");
                 if (seed == ClientDefenceSeed)
                     DoorsFollowed(ctx, host, hostEnd, guestEnd, ends, doors);
+                if (host.EnemyHull is { } prize)
+                    TurretsFollowed(ctx, "the raid's", prize.Node, InstantActionRuntime.EnemyTeam, guestEnd.Session.Rigs[0].Controller!, hostEnd, guestEnd, ends, doors);
             });
         }
 
         FlyPair(ctx, PatrolSeed, 2417, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) => BroadsideFollowed(ctx, host, hostEnd, guestEnd, ends, doors));
+        FlyPair(ctx, ArmedClientSeed, 2419, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
+        {
+            var raiders = host.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+            TurretsFollowed(ctx, "the client's", host.ClientHull!.Node, AimAssist.PlayerTeam, raiders[0], hostEnd, guestEnd, ends, doors);
+            RoundsCountOnce(ctx, host, guest, hostEnd, guestEnd, ends, doors);
+            DeadHullFollowed(ctx, host.ClientHull!.Node, hostEnd, guestEnd, ends, doors);
+        });
+
+        // A gunner of skill 6, the gun deck at level 2 and the gas cells at level 3, as career-defence flies.
+        var defence = new CareerDefenceSpec(6, 1.35, 1.75, 10.0);
+        FlyPair(ctx, PatrolSeed, 2420, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
+        {
+            var raiders = host.Opposition.Enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).Select(e => e.Aircraft).ToList();
+            var gang = host.GangHull!;
+            TurretsFollowed(ctx, "the gang's", gang.Node, AimAssist.PlayerTeam, raiders[0], hostEnd, guestEnd, ends, doors);
+            float hp = gang.Gasbags.FirstOrDefault().Hp * (float)defence.GasCellsHullFactor;
+            foreach (var (end, machine) in new[] { (hostEnd, "the host"), (guestEnd, "the guest") })
+            {
+                var bags = PartsOf(end.Session, gang.Node).Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>().ToList();
+                float seal = end.Session.ZeppelinHulls!.SealRateOf(gang.Node);
+                ctx.Check(bags.Count > 0 && bags.All(b => Mathf.IsEqualApprox(b.MaxHealth, hp)) && Mathf.IsEqualApprox(seal, (float)defence.GasCellsSealRate),
+                    $"{machine}: the gang's {bags.Count} gas bags carry the gas cells' {hp:0} hp ({string.Join(", ", bags.Select(b => Log.Format($"{b.MaxHealth:0}")))}) and seal at {seal:0.#} of {defence.GasCellsSealRate:0.#} hp/s");
+            }
+        }, defence: defence);
     }
 
     [Suite("net-coop-career-classes",
         "C3's zeppelin assault (seed 32) flown as a co-op career by a host and one guest over a lossy loopback: host and guest fly "
-        + "Kyritz, the class the seed picks (HullChoice), with its animations in one order; the battery the host deploys at the "
+        + "Kyritz, the class the seed picks (HullChoice), with its animations in one order; its turrets are awake on its team on both ends and "
+        + "fire on both at the guest's own plane, and sleep on both once it strikes, its parts offered as targets on the guest again once told it is boarded; the battery the host deploys at the "
         + "captain held off its flank stands deployed on the guest and the other stowed, the guest firing nothing; struck, the trapeze "
         + "the host swings out on the strike, the captain far off, swings out on the guest over its swing's time to within a small distance of "
         + "the host's hook point; and no hangar bay launches or spends anything on either end, its doors shut on both")]
     internal static void ECoopCareerClasses(TestContext ctx) =>
         FlyPair(ctx, ClassAssaultSeed, 2418, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) => ClassFollowed(ctx, host, guest, hostEnd, guestEnd, ends, doors));
+
+    [Suite("net-coop-career-decals",
+        "the C3 patrol (--career-seed=14136) flown as a co-op career by a host and one guest over a lossy loopback, a decal picture of the host's "
+        + "own on the captain's plane, on the guest's and on the gang's hull: where the host allows custom decals the guest paints all three")]
+    internal static void ECoopCareerDecals(TestContext ctx) => FlyDecals(ctx, allowed: true, hidden: false);
+
+    [Suite("net-coop-career-decals-stock",
+        "net-coop-career-decals' flight where the host does not allow custom decals, its hull in a stock one, then where the guest hides "
+        + "others': the guest paints no picture, its hull in the host's stock decal, then in the livery's logo, and the host paints its own")]
+    internal static void ECoopCareerDecalsStock(TestContext ctx)
+    {
+        FlyDecals(ctx, allowed: false, hidden: false);
+        FlyDecals(ctx, allowed: true, hidden: true);
+    }
 
     [Suite("net-coop-legends",
         "a Legends act's CM01 flown in co-op by a host and one guest over a lossy loopback (phase 6 B14), with no career store "
@@ -608,8 +675,9 @@ internal static class NetCoopCareerSuites
         "G64, the --career-seed=14136 C3 patrol and the --career-seed=47 C3 raid flown as co-op careers by a host and one guest "
         + "over a lossy loopback: the captain's trapeze launch, the hookup home and the crane's docking each play on both "
         + "machines, the guest's starting and ending with the host's and its own plane out of flight under it; the guest's "
-        + "skip of the launch ends it on both; after each film every plane on the guest flies on from where the film left it, "
-        + "none frozen, the guest's own at its speed")]
+        + "skip of the launch ends it on both; neither target list offers the prize's parts while the crane holds the plane, and both offer them once it lets go; after each film every plane on the guest flies on from where the film left it, "
+        + "none frozen, the guest's own at its speed; of the patrol's two AI wingmen the second waits in the cargo bay unseen on "
+        + "both machines and drops on the guest as it does on the host")]
     internal static void ECoopCareerFilms(TestContext ctx)
     {
         FlyPair(ctx, PatrolSeed, 2416, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
@@ -626,11 +694,13 @@ internal static class NetCoopCareerSuites
             ctx.Check(Plays(hc, Mooring.LaunchFilm) && Plays(gc, Mooring.LaunchFilm) && gc.EpisodeOrdinal == hc.EpisodeOrdinal && own is { Held: true, Inert: true }
                       && hostEnd.Session.SeatRigs[1].Controller is { Inert: true },
                 $"at the release both machines play the captain's launch as one episode (host '{hc.Anim}' #{hc.EpisodeOrdinal}, guest '{gc.Anim}' #{gc.EpisodeOrdinal}), the guest's own plane out of flight (held {own.Held}) and the host's copy of it out of play (G62)");
+            WaitsInTheBay(ctx, host, guest);
             bool asked = gc.Skip();
             var launch = Watch(Mooring.LaunchFilm, SettleSteps * 2, hostEnd, guestEnd, ends, doors);
             ctx.Check(asked && launch.HostOff is >= 0 and <= SettleSteps && launch.GuestOff >= launch.HostOff && launch.GuestOff <= launch.HostOff + SettleSteps,
                 $"the guest's skip asks the host, which ends the launch on both (host's end {launch.HostOff}, guest's {launch.GuestOff} step(s) after the ask)");
             FliesOn(ctx, "the launch", guestEnd, guest, ends, doors);
+            DropsOnTheGuest(ctx, host, guest, ends, doors);
 
             // The hookup home once the goal is met, started by the host's landing trigger.
             own.Held = true;
@@ -666,7 +736,7 @@ internal static class NetCoopCareerSuites
             // The host's film keeps its shot through the fade, so the guest's must hold it until the same leaving.
             ctx.Check(hookup.GuestOn is >= 0 and <= SettleSteps && hookup.Apart <= SettleSteps && host.FlownOut && guest.FlownOut,
                 $"the guest plays the host's hookup '{row}' from {hookup.GuestOn} step(s) on to the leaving {hookup.Steps} step(s) in, both machines in it together but for {hookup.Apart} step(s) (flown out: host {host.FlownOut}, guest {guest.FlownOut})");
-        }, keepFilm: true);
+        }, keepFilm: true, wingmen: 3);
 
         FlyPair(ctx, 47, 2417, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
         {
@@ -705,10 +775,19 @@ internal static class NetCoopCareerSuites
                     ModelAnimations.Of(point)?.Step(GameClock.FixedDt);
             }
 
-            var docking = Watch(Site.DockingFilm, DockingSteps, hostEnd, guestEnd, ends, doors);
+            // The most parts each end offers while its own crane holds the plane, -1 where none held one.
+            int hostUnder = -1, guestUnder = -1;
+            var docking = Watch(Site.DockingFilm, DockingSteps, hostEnd, guestEnd, ends, doors, () =>
+            {
+                hostUnder = host.Site.OnTheDock ? Math.Max(hostUnder, Offered(hostEnd)) : hostUnder;
+                guestUnder = guest.Site.OnTheDock ? Math.Max(guestUnder, Offered(guestEnd)) : guestUnder;
+                return false;
+            });
             ctx.Check(host.Site.Capture != null && docking.GuestOn is >= 0 and <= SettleSteps && docking.HostOff > SettleSteps
                       && docking.GuestOff >= docking.HostOff && docking.GuestOff <= docking.HostOff + SettleSteps && docking.Apart <= SettleSteps && docking.OwnFlew == 0,
                 $"the captain's boarding plays the crane's docking on both machines, the guest's from {docking.GuestOn} step(s) on and ending at {docking.GuestOff} with the host's at {docking.HostOff}, the guest's own plane out of flight under it (flown {docking.OwnFlew} step(s), parted {docking.Apart})");
+            ctx.Check(hostUnder == 0 && guestUnder == 0 && Offered(guestEnd) > 0 && Offered(guestEnd) == Offered(hostEnd),
+                $"no target list offers a part of the prize while the crane holds the plane, and both offer them once it lets go (host {hostUnder} then {Offered(hostEnd)}, guest {guestUnder} then {Offered(guestEnd)})");
             FliesOn(ctx, "the docking", guestEnd, guest, ends, doors);
         });
     }
@@ -753,6 +832,40 @@ internal static class NetCoopCareerSuites
         return (guestOn, hostOff, guestOff, apart, flew, i);
     }
 
+    // At the release the first AI wingman is out of the bay on both machines. The second waits in it, out of play and not drawn.
+    private static void WaitsInTheBay(TestContext ctx, CareerDirector host, CareerDirector guest)
+    {
+        static bool Waits(CareerDirector career) =>
+            career.GangFlight.Wingmen is { Count: 2 } wingmen && wingmen[0].InPlay && wingmen[1] is { Inert: true } second && second.PlaneModel?.IsVisibleInTree() == false
+            && career.Mooring.CargoBay is { } bay && second.WorldPosition.DistanceTo(bay.GlobalPosition) < InBayM;
+        ctx.Check(Waits(host) && Waits(guest),
+            $"at the release the second of {guest.GangFlight.Wingmen.Count} AI wingmen waits in the cargo bay unseen on the host ({Waits(host)}) and the guest ({Waits(guest)})");
+    }
+
+    // The host's word then drops the second wingman out of the guest's bay, and the guest's copy flies where the host's does.
+    // This mooring stands still, so the copy is first put off its bay by what a drifting hull would leave behind.
+    private static void DropsOnTheGuest(TestContext ctx, CareerDirector host, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var own = host.GangFlight.Wingmen[1];
+        var copy = guest.GangFlight.Wingmen[1];
+        int hostAt = own.InPlay ? 0 : -1;
+        int guestAt = copy.InPlay ? 0 : -1;
+        float strayed = guestAt < 0 ? 0f : float.MaxValue;
+        copy.WarpTo(copy.WorldPosition + (Vector3.Up * PutOffM), 0f, 0f);
+        for (int i = 1; i < BaySteps && (hostAt < 0 || guestAt < 0); i++)
+        {
+            FlyOnce(ends, doors);
+            strayed = copy.InPlay ? strayed : Math.Max(strayed, copy.WorldPosition.DistanceTo(guest.Mooring.CargoBay!.GlobalPosition));
+            hostAt = hostAt < 0 && own.InPlay ? i : hostAt;
+            guestAt = guestAt < 0 && copy.InPlay ? i : guestAt;
+        }
+
+        Fly(ReportSteps, ends, doors);
+        float off = copy.WorldPosition.DistanceTo(own.WorldPosition);
+        ctx.Check(hostAt >= 0 && guestAt >= hostAt && guestAt <= hostAt + SettleSteps && own.InPlay && copy.InPlay && strayed < InBayM && off < CopySlackM,
+            $"the second wingman drops on the host at step {hostAt} and on the guest at step {guestAt}, whose copy waited within {strayed:0.0} m of its bay and then flies {off:0} m from the host's");
+    }
+
     // G64: after a film every plane in play on the guest flies on from where the film left it. None is frozen, and the
     // guest's own flies at speed.
     private static void FliesOn(TestContext ctx, string film, Ends guestEnd, CareerDirector guest, Ends[] ends, NetPlayFeature[] doors)
@@ -767,10 +880,46 @@ internal static class NetCoopCareerSuites
             $"after {film} every plane in play on the guest flies on ({planes.Count - still.Count} of {planes.Count}, still: {string.Join(", ", still)}), its own at {speed:0} m/s");
     }
 
+    // A co-op patrol with a picture on two planes and the hull. The guest paints them only where the host allows it and it hides none.
+    // A refused host's hull wears a stock decal, which needs no leave.
+    private static void FlyDecals(TestContext ctx, bool allowed, bool hidden)
+    {
+        byte[] picture = NetCustomPlaneSuites.OwnPicture(64), logo = NetCustomPlaneSuites.OwnPicture(144);
+        CareerSortieSpec Dress(CareerSortieSpec sortie)
+        {
+            sortie.Seats![0].Build.CustomDecals[0] = picture;
+            sortie.Seats[1].Build.CustomDecals[2] = picture;
+            return sortie with { ZeppelinClass = "altsoba", ZeppelinPicture = allowed ? logo : null, ZeppelinDecal = allowed ? null : StockLogo };
+        }
+
+        var context = new SettingContext(Det: true, Enhanced: false, Panes: 1);
+        string how = !allowed ? "refused" : hidden ? "hidden" : "allowed";
+        OthersDecalsSetting.Lookup.ResolveFrom(hidden ? OthersDecalsSetting.Hide : null, null, context);
+        try
+        {
+            FlyPair(ctx, PatrolSeed, 2421, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
+            {
+                int[] Planes(Ends end) => end.Session.SeatRigs.Take(2).Select(r => CareerSuites.OwnTextures(r.Controller?.PlaneModel, picture).Count).ToArray();
+                int Hull(Ends end, CareerDirector career) => CareerSuites.LogoShown(end.Session, career) is { Panels: > 0 } shown
+                    ? shown.Pictures.Count(p => CareerSuites.Near(p, allowed ? CareerSuites.PictureOf(logo) : CareerSuites.StockPicture(end.Session, StockLogo))) : -1;
+                ctx.Check(Planes(hostEnd) is [1, 1] && Hull(hostEnd, host) == 1,
+                    $"{how}: the host paints its own pictures on both seats' planes and its pick on the hull ({string.Join("/", Planes(hostEnd))}, hull {Hull(hostEnd, host)})");
+                int want = allowed && !hidden ? 1 : 0;
+                ctx.Check(Planes(guestEnd) is [var captain, var own] && captain == want && own == want && Hull(guestEnd, guest) == (hidden ? 0 : 1),
+                    $"{how}: the guest paints {(want == 1 ? "the same pictures" : "no picture")} and {(hidden ? "not " : string.Empty)}the host's logo ({string.Join("/", Planes(guestEnd))}, hull {Hull(guestEnd, guest)})");
+            }, keepFilm: true, dress: Dress, share: allowed);
+        }
+        finally
+        {
+            OthersDecalsSetting.Lookup.ResolveFrom(null, null, context);
+        }
+    }
+
     // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
-        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null)
+        Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null,
+        int wingmen = 1, CareerDefenceSpec? defence = null, Func<CareerSortieSpec, CareerSortieSpec>? dress = null, bool share = false)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -800,8 +949,18 @@ internal static class NetCoopCareerSuites
             // The host's launch, the launcher's way: the co-op field, the guest in the wingman's seat, the sortie told.
             var launch = host.BuildLaunch()!;
             var fresh = CareerSorties.ResolveSpec(CareerSorties.SeatFreshGang(
-                SessionSpec.Parse(new[] { $"--career-seed={seed}", "--mute", "--no-pads" }), () => stock));
+                SessionSpec.Parse(new[] { $"--career-seed={seed}", $"--career-wingmen={wingmen}", "--mute", "--no-pads" }), () => stock));
+            if (defence != null)
+            {
+                // A base defence is no seed's own job, so it flies as a menu's sortie does.
+                var defending = fresh.World.CareerSortie!.Value with { Job = (int)JobType.Defence, Defence = defence };
+                var lead = defending.Seats![0];
+                fresh = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), Hawaii, defending,
+                    new[] { StockAirframes.Node(lead.Build.Airframe) }, new[] { lead.Fit }, new CustomPlaneDef?[] { lead.Build });
+            }
+
             var gang = fresh.World.CareerSortie!.Value;
+            gang = dress?.Invoke(gang) ?? gang;
             var spareBuild = CareerState.Starter(SpareAirframe, gang.Seats!.Count, stock.ForModel(StockAirframes.Node(SpareAirframe)));
             spareBuild.Name = "Spare Plane";
             var sortie = !spare ? gang : gang with
@@ -813,7 +972,11 @@ internal static class NetCoopCareerSuites
                 new[] { captain.Fit }, stock);
             var (roster, seated) = SeatFields.CareerGuestField(field, sortie, null);
             var hostSpec = fresh.WithCareerSortie(seated);
-            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec)!));
+            host.HostFlow.AllowDecals = share;
+            var pictures = new Dictionary<string, byte[]>();
+            string told = CareerCoop.Write(CareerCoop.Of(hostSpec)!, host.HostFlow.DecalText(pictures));
+            ctx.Check(dress == null || pictures.Count == (share ? 2 : 0), $"the launch word of {told.Length} characters sends {pictures.Count} picture(s) ahead");
+            host.TellCoopCareer(told, pictures);
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
                 seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
             for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)
@@ -824,7 +987,9 @@ internal static class NetCoopCareerSuites
             }
 
             var exit = guest.CareerGuestExit();
-            var guestSpec = exit == null ? null : CareerCoop.GuestSpec(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), exit.Word, exit.Seat);
+
+            // A seed launch counts its wingmen off each machine's own flag, where a menu's sortie carries the count.
+            var guestSpec = exit == null ? null : CareerCoop.GuestSpec(SessionSpec.Parse(new[] { $"--career-wingmen={wingmen}", "--mute", "--no-pads" }), exit.Word, exit.Seat);
             ctx.Check(exit is { Seat: 1 } && guestSpec != null && sortie.Seats[1].Pilot != null && seated.Seats![1] is { Guest: 1 } && seated.Seats[1].Pilot == sortie.Seats[1].Pilot,
                 $"the guest's door hears the host's opener and sortie, which seats it in the wingman's seat, taking the wingman over (seat {exit?.Seat})");
             if (exit == null || guestSpec == null)
@@ -1011,6 +1176,129 @@ internal static class NetCoopCareerSuites
             $"the host's broadside runs out, fires {hostHulls.BroadsideShotsOf(def.Node)} round(s) at a plane, and the guest's copy shows its starboard guns out ({string.Join(", ", guns.Where(g => starboard.Contains(g.Node)).Select(g => $"{g.Node} {(g.Out ? "out" : "in")} hatch {g.HatchDeg:0} deg"))}), port stowed ({guns.Count(g => !starboard.Contains(g.Node) && g.Stowed)}), firing {guestHulls.BroadsideShotsOf(def.Node)} of its own");
     }
 
+    // A hull's turrets on both ends, awake on its side at one rate of fire and scatter. The bait, held over the top one by
+    // the machine that flies it, draws their fire on both.
+    private static void TurretsFollowed(TestContext ctx, string whose, string node, int team, FlightController bait, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var own = Turrets(hostEnd.Session, node);
+        var copy = Turrets(guestEnd.Session, node);
+        string Show(List<TurretController> guns) =>
+            $"{guns.Count(t => t.Activated && t.Team == team)} of {guns.Count} awake on team {team}, refire {string.Join("/", guns.Select(t => Log.Format($"{t.RefireWindow.Max:0.##}")).Distinct())} s, scatter {string.Join("/", guns.Select(t => Log.Format($"{t.ScatterDeg:0.##}")).Distinct())} deg";
+        ctx.Check(own.Count > 0 && own.Count == copy.Count && own.Concat(copy).All(t => t.Activated && t.Team == team)
+                && own.Zip(copy).All(p => p.First.RefireWindow == p.Second.RefireWindow && p.First.ScatterDeg == p.Second.ScatterDeg),
+            $"{whose} {node}'s turrets stand alike on both ends (host {Show(own)} | guest {Show(copy)})");
+        if (own.Count == 0)
+        {
+            return;
+        }
+
+        int hostFrom = own.Sum(t => t.ShotsFired);
+        int guestFrom = copy.Sum(t => t.ShotsFired);
+        var top = own.MaxBy(t => t.WorldPosition.Y)!;
+        int steps = 0;
+        for (; steps < TurretSteps && (own.Sum(t => t.ShotsFired) == hostFrom || copy.Sum(t => t.ShotsFired) == guestFrom); steps++)
+        {
+            bait.WarpTo(top.WorldPosition + (Vector3.Up * OverTurretM), 0f, 40f);
+            FlyOnce(ends, doors);
+        }
+
+        ctx.Check(own.Sum(t => t.ShotsFired) > hostFrom && copy.Sum(t => t.ShotsFired) > guestFrom,
+            $"{bait.Name} held {OverTurretM:0} m over the top one draws their fire on both ends (host {own.Sum(t => t.ShotsFired) - hostFrom} round(s), guest {copy.Sum(t => t.ShotsFired) - guestFrom}, {steps} step(s))");
+    }
+
+    // Volleys of a hull turret's round, struck by the claim, on two raiders of one airframe, the captain and the guest. One on
+    // the guest's machine costs nothing anywhere. A raider struck on both ends then loses what one struck on the host alone does.
+    private static void RoundsCountOnce(TestContext ctx, CareerDirector host, CareerDirector guest, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        var round = Turrets(hostEnd.Session, host.ClientHull!.Node)[0].Weapon;
+        var enemies = host.Opposition.Enemies.Select((e, i) => (e.Aircraft, Copy: guest.Opposition.Enemies[i].Aircraft)).ToList();
+        var pair = enemies.Skip(1).GroupBy(e => e.Aircraft.Stats?.NodeName).First(g => g.Count() > 1).Take(2).ToList();
+        var captain = hostEnd.Session.Rigs[0].Controller!;
+        var own = guestEnd.Session.Rigs[0].Controller!;
+        var planes = new[] { pair[0].Aircraft, pair[1].Aircraft, captain, own, pair[0].Copy };
+
+        // Nothing else fires: every other raider stands out of play, and these four hold far over the hull.
+        foreach (var other in enemies.Select(e => e.Aircraft).Where(a => !planes.Contains(a)))
+        {
+            other.Inert = true;
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            planes[i].Inert = false;
+            planes[i].Held = true;
+            planes[i].PlaceHeld(captain.WorldPosition + new Vector3(500f * i, 3000f, 0f), captain.WorldPosition + new Vector3(500f * i, 3000f, -100f));
+        }
+
+        Fly(SettleSteps, ends, doors);
+
+        // Four seconds of it, since a human's warning shots absorb the first two.
+        float[] Volley(params FlightController[] struck)
+        {
+            var before = planes.Select(NetZeppelinVersusSuites.Integrity).ToArray();
+            for (int i = 0; i < 24; i++)
+            {
+                foreach (var plane in struck)
+                {
+                    plane.Body!.TakeProjectileHit(round, plane.WorldPosition, 0, ProjectilePool.NoShooter);
+                }
+
+                Fly(10, ends, doors);
+            }
+
+            Fly(SettleSteps, ends, doors);
+            return planes.Select((p, i) => before[i] - NetZeppelinVersusSuites.Integrity(p)).ToArray();
+        }
+
+        static string Show(float[] lost) => string.Join(", ", lost.Select(l => Log.Format($"{l:0.##}")));
+        var copies = Volley(pair[0].Copy, guestEnd.Session.SeatRigs[0].Controller!, own);
+        ctx.Check(copies.All(l => l == 0f),
+            $"24 {round.Id} rounds of the client's turret on the guest's copy of a raider and of the captain and on its own plane cost nothing (two raiders, captain, guest, the first raider's copy: {Show(copies)})");
+        var both = Volley(pair[0].Aircraft, pair[0].Copy, pair[1].Aircraft, captain, hostEnd.Session.SeatRigs[1].Controller!, own);
+        var (raiderOnBoth, raiderOnHost, captainLost, guestLost, raiderCopy) = (both[0], both[1], both[2], both[3], both[4]);
+        ctx.Check(raiderOnBoth > 0f && Mathf.IsEqualApprox(raiderOnBoth, raiderOnHost, 0.01f) && Mathf.IsEqualApprox(raiderOnBoth, raiderCopy, 0.01f)
+                  && captainLost > 0f && guestLost > 0f && guestLost < captainLost * 1.5f,
+            $"the host's rounds count once: a raider struck on both ends loses what one struck on the host alone does, and the guest no more than half again what the captain does (two raiders, captain, guest, the first raider's copy: {Show(both)})");
+    }
+
+    // The host's hull brought down on its gas bags, which takes the turrets of each burnt section with it. The guest's copy
+    // keeps the same ones awake.
+    private static void DeadHullFollowed(TestContext ctx, string node, Ends hostEnd, Ends guestEnd, Ends[] ends, NetPlayFeature[] doors)
+    {
+        foreach (var bag in PartsOf(hostEnd.Session, node).Where(p => p.Kind == HullPartKind.Gasbag).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
+        {
+            hostEnd.Session.WorldRuntime?.DamageAt(bag.Anchor, bag.MaxHealth * 10f);
+        }
+
+        Fly(60 * 5, ends, doors);
+        static string Awake(GameSession session, string node) => string.Concat(Turrets(session, node).Select(t => t.Alive && t.Activated ? "1" : "0"));
+        var (own, copy) = (Awake(hostEnd.Session, node), Awake(guestEnd.Session, node));
+        ctx.Check(hostEnd.Session.ZeppelinHulls?.IsDead(node) == true && guestEnd.Session.ZeppelinHulls?.IsDead(node) == true && own == copy && own.Contains('0'),
+            $"{node} brought down on the host is down on the guest, the same turrets left awake on it (host {own}, guest {copy})");
+    }
+
+    // The parts of the enemy's hulls one machine's target list holds.
+    private static int Offered(Ends end)
+    {
+        var parts = new List<AimCandidate>();
+        end.Session.ZeppelinHulls?.CollectTargetParts(parts);
+        return parts.Count(p => p.Team == InstantActionRuntime.EnemyTeam);
+    }
+
+    private static List<TurretController> Turrets(GameSession session, string node) =>
+        PartsOf(session, node).Where(p => p.Kind == HullPartKind.Turret).Select(p => p.Source).OfType<TurretController>().ToList();
+
+    private static List<HullPart> PartsOf(GameSession session, string node)
+    {
+        var parts = new List<HullPart>();
+        if (session.ZeppelinHulls is { } hulls)
+        {
+            hulls.CollectHullParts(Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == node, -1), parts);
+        }
+
+        return parts;
+    }
+
     // Both ends stepped, each hull's own animations by hand as the engine's frames step them in play.
     private static void FlyHulls(int steps, Ends[] ends, NetPlayFeature[] doors, params ModelAnimations[] hulls)
     {
@@ -1068,6 +1356,9 @@ internal static class NetCoopCareerSuites
         foreach (var escort in host.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert))
             escort.DebugForceCrash(captain.PlayerIndex);
 
+        var pilot = guestEnd.Session.Rigs[0].Controller!;
+        TurretsFollowed(ctx, "the prize", def.Node, InstantActionRuntime.EnemyTeam, pilot, hostEnd, guestEnd, ends, doors);
+
         // The battery: the captain held off the hull's starboard flank inside its range until the host deploys a flank.
         float range = (def.CannonFireRange ?? 0f) * 0.5f;
         for (int i = 0; i < 60 * 15 && broadside.Cannons.All(c => c.State == ZeppelinCannonState.Stowed); i++)
@@ -1111,6 +1402,22 @@ internal static class NetCoopCareerSuites
         float apart = guestHull.ToLocal(guestPoint.GlobalPosition).DistanceTo(hostHull.ToLocal(hook.Point.GlobalPosition));
         ctx.Check(wasStowed && hooks.Ready(hook) && host.Site.Capture == null && path.Max() > 5f && moving >= swing * 0.8f && apart < PartSlackM,
             $"the {hook.Kind} crane the host swings out on the strike, the captain 3000 m off, swings out on the guest from stowed ({wasStowed}) over {moving:0.0} s of its {swing:0.0} s swing, its hook point moving {path.Max():0.0} m to {apart:0.000} m off the host's, nothing boarded ({host.Site.Capture != null})");
+
+        // Struck, the prize's turrets hold their fire on both ends at the plane they fired at. Neither machine offers its parts
+        // as targets until it is boarded.
+        var guns = Turrets(hostEnd.Session, def.Node).Concat(Turrets(guestEnd.Session, def.Node)).ToList();
+        var top = guns.Where(t => t.Alive).MaxBy(t => t.WorldPosition.Y)!;
+        int fired = guns.Sum(t => t.ShotsFired);
+        for (int i = 0; i < 60 * 5; i++)
+        {
+            pilot.WarpTo(top.WorldPosition + (Vector3.Up * OverTurretM), 0f, 40f);
+            FlyOnce(ends, doors);
+        }
+
+        var (hostOffered, guestOffered) = (Offered(hostEnd), Offered(guestEnd));
+        guest.Site.Follow(struck: true, boarded: true, guest.Site.Reached);
+        ctx.Check(fired > 0 && guns.All(t => !t.Activated) && guns.Sum(t => t.ShotsFired) == fired && hostOffered == 0 && guestOffered == 0 && Offered(guestEnd) > 0,
+            $"struck, {def.Node}'s turrets sleep on both ends ({guns.Count(t => t.Activated)} of {guns.Count} awake) and fire {guns.Sum(t => t.ShotsFired) - fired} round(s) at the guest over them; it offers {hostOffered} part(s) on the host and {guestOffered} on the guest, {Offered(guestEnd)} once told it is boarded");
 
         // The bays: a career job runs no generator at the hull, so neither end launches or spends any of its reserve.
         var bays = own.Names.Where(n => n.StartsWith("open_hangar", StringComparison.Ordinal)).ToList();
@@ -1420,16 +1727,9 @@ internal static class NetCoopCareerSuites
     // Every pooled engine of the host's prize dead, which strikes its colours once its escort is down.
     private static void KillEngines(GameSession session, string node, FlightController captain)
     {
-        if (session.ZeppelinHulls is not { } hulls || session.WorldRuntime is not { } world)
+        foreach (var engine in PartsOf(session, node).Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
         {
-            return;
-        }
-
-        var parts = new List<HullPart>();
-        hulls.CollectHullParts(Enumerable.Range(0, hulls.LiveCount).FirstOrDefault(i => hulls.NodeAt(i) == node), parts);
-        foreach (var engine in parts.Where(p => p.Kind == HullPartKind.Engine).Select(p => p.Source).OfType<DestructibleRegistry.Instance>())
-        {
-            world.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
+            session.WorldRuntime?.DamageAt(engine.Anchor, engine.MaxHealth * 10f, captain.PlayerIndex);
         }
     }
 

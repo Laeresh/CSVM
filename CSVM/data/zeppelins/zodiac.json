@@ -1,0 +1,101 @@
+{
+  "journal": {
+    "nation": "hughes-aviation",
+    "maker": "Hughes Aviation Los Angeles",
+    "role": "Frigate",
+    "size": "Large",
+    "length_ft": 1520,
+    "engines": 10,
+    "engine_note": "460 hp each",
+    "mph": 69,
+    "lift_tons": 279,
+    "armor": "Yes",
+    "turrets": [
+      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".50", "barrels": 2 },
+      { "count": 4, "kind": "gun", "place": "outrigger", "calibre": ".50", "barrels": 2, "mount": "ball" },
+      { "count": 3, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 },
+      { "count": 1, "kind": "flak", "place": "nose" },
+      { "count": 1, "kind": "flak", "place": "tail" }
+    ],
+    "siege_guns": { "sets": 2, "calibre": "5in" },
+    "squadrons": 3
+  },
+  "shape": {
+    "canvas": "strips",
+    "engine": "radial",
+    "beam": 64,
+    "height": 62,
+    "bow": 0.15,
+    "nose": "fair",
+    "stern": 0.32,
+    "stern_power": 1.6,
+    "stern_tip": 0,
+    "fins": "fins_vane",
+    "gondolas": [
+      { "from": 0.125, "to": 0.265, "width": 15, "height": 7.5, "form": "streamlined" },
+      { "from": 0.67, "to": 0.79, "width": 12, "height": 7, "form": "streamlined" }
+    ],
+    "engine_rows": [
+      { "from": 0.135, "to": 0.135, "count": 1, "height": 0.5, "size": "medium" },
+      { "from": 0.524, "to": 0.72, "count": 2, "height": 0.5, "size": "medium" },
+      { "from": 0.213, "to": 0.604, "count": 2, "height": -0.5, "size": "medium" }
+    ],
+    "batteries": [
+      { "at": [0.241, 0.329, 0.442], "height": -0.17 },
+      { "at": [0.532, 0.643, 0.728], "height": -0.17 }
+    ],
+    "hangars": [
+      { "at": 0.188 },
+      { "at": 0.724 }
+    ],
+    "hooks": [
+      { "kind": "trapeze", "at": 0.724 }
+    ],
+    "logo": { "at": 0.55, "half": 26, "above": 2 },
+    "masks": {
+      "nation": {
+        "base": 1, "fins": 2,
+        "areas": [
+          { "colour": 2, "stations": [0.0, 0.07] },
+          { "colour": 3, "stations": [0.07, 0.085] },
+          { "colour": 2, "stations": [0.62, 1.0], "above": [-90, 8], "below": [90, 90] }
+        ]
+      },
+      "corporation": [
+        {
+          "name": "gemini", "label": "Striped Fins", "owners": ["hughes-aviation"],
+          "base": 1, "fins": 3,
+          "fin_areas": [
+            { "colour": 2, "reach": [0.6, 0.89] }
+          ],
+          "areas": []
+        },
+        {
+          "name": "leo", "label": "Dark Nose, Waist Line",
+          "base": 1, "fins": 2,
+          "areas": [
+            { "colour": 2, "stations": [0.0, 0.16], "above": [-90, -90], "below": [90, 60] },
+            { "colour": 3, "stations": [0.16, 1.0], "above": [-3, -3], "below": [3, 3] }
+          ]
+        }
+      ],
+      "security": {
+        "base": 0, "fins": 1,
+        "areas": [
+          { "colour": 1, "stations": [0.0, 0.06] },
+          { "colour": 2, "stations": [0.36, 0.39] },
+          { "colour": 1, "stations": [0.39, 0.61] },
+          { "colour": 2, "stations": [0.61, 0.64] }
+        ]
+      },
+      "pirate": {
+        "base": 1, "fins": 3,
+        "areas": [
+          { "colour": 3, "stations": [0.0, 0.3], "above": [-90, 40], "below": [-20, 90] },
+          { "colour": 2, "stations": [0.62, 1.0], "above": [-90, -10], "below": [20, 90] }
+        ]
+      }
+    }
+  },
+  "overrides": {}
+}

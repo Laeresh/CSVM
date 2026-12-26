@@ -366,9 +366,8 @@ internal sealed class GangFlight
             var pos = slot.Off(lead.WorldPosition, fwd);
             var pilot = AiPilot.HoldingCourse(pos, pos + fwd);
             var paint = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, StockAirframes.Node(seat.Build.Airframe));
-            // The pilot's vector outranks the airframe's stats and the flat rating, and the player's
-            // team takes no difficulty shift. ⚠ Still pass a rating: the gunner and mode machine are
-            // built only when one resolves.
+            // The pilot's vector outranks the flat rating, and the player's team takes no difficulty
+            // shift. ⚠ Still pass the flat rating: a seat with no pilot flies it, and is unarmed without.
             AiSkillVector? skills = seat.Pilot is { } flier ? CareerSorties.SkillsOf(flier, CareerTunes.Default) : null;
             var wingman = inputs.Spawn(new AiSpawn(StockAirframes.Node(seat.Build.Airframe), pos, pos + fwd, pilot, paint,
                 AimAssist.PlayerTeam, ShippedSkins: seat.ShippedSkins, Fit: seat.Fit ?? new LoadoutChoice(), AttackRating: 5,
@@ -396,7 +395,7 @@ internal sealed class GangFlight
             }
 
             // Constitution is the bail roll's rating, so Nerve decides whether this pilot bails.
-            inputs.RegisterVoice(wingman, slot.AccentId, skills?.Talker, skills?.Constitution);
+            inputs.RegisterVoice(wingman, slot.AccentId);
             spawned++;
         }
 
@@ -464,6 +463,7 @@ internal sealed class GangFlight
         if (ai.Pilot is { } pilot)
         {
             pilot.Escort = null;
+            _director.Opposition.AddRing(ai, _director.Mission.Centre with { Y = ai.WorldPosition.Y });
             InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
             if (pilot.Gunner != null && Rigs.Count > 0 && Rigs[0].Controller is { } captain)
             {
@@ -710,7 +710,7 @@ internal sealed class GangFlight
         bool cover = _orders.Order(wingman) == FlightOrder.CoverMe;
         if (cover && pilot.Gunner is { } gunner && !Attacks(gunner.Target) && NearestAttacker(plane.Aircraft.WorldPosition) is { } attacker)
         {
-            gunner.Target = attacker;
+            gunner.OrderTarget(attacker);
         }
 
         if (pilot.Escort is { } escort)

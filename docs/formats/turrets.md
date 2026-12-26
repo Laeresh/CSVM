@@ -10,6 +10,7 @@ page pairs its field schema with the engine behavior that reads each key.
 - [Field table](#field-table)
 - [Runtime behavior](#runtime-behavior)
 - [Weapons](#weapons)
+- [The machine-gun nest](#the-machine-gun-nest)
 - [Value census](#value-census)
 - [Scope limit](#scope-limit)
 ## Turret families
@@ -300,31 +301,63 @@ minimise-a-score structure the aircraft AI uses ([ai-rosters.md](ai-rosters.md))
 `SHOOT_UP_ONLY` rejects any candidate whose altitude is below the turret's own. Unauthored in
 retail.
 
-**Line of sight is only tested against the player.** When the acquired target is the player's
-aircraft the engine casts against the world from the turret (or from its host vehicle, for a
-carried turret) to a point 0.2 m above the target, and **caches the result for a random 1–2
-seconds** before re-testing. A failed test blocks firing. Against non-player targets there is no
-occlusion test at all.
+**Two sight tests, one against the player and one for a `CANNON` weapon.** Either one failing blocks
+the shot.
 
-The remake widens the test from the player to every aircraft target and runs none against an
-emplacement, a mission structure or a hull. ⚠ The cast to 0.2 m above such a target ends inside the
-target's own body (an `aagun` rig stands 3.5 m over its node), so testing it would block every shot,
-and a gunner would track the target without ever firing.
+- *The player.* When the acquired target is the player's aircraft, the original casts from the player's
+  position to a point 0.2 m above the turret's own node and **caches the verdict for a random 1–2
+  seconds** (`0x004ab081`, `FUN_0041f130`). The cast hides the player's node and the turret's own
+  node, or the host vehicle's node for a carried turret.
+- *A `CANNON` weapon, against any target* (`0x004ab115` to `0x004ab172`, `FUN_004a5850`). After the
+  spell, the shot clock and the 15° cone have passed, the original casts from the muzzle to the lead
+  point. That is a world point: where the target will be, whatever the platform does. The cast hides
+  the turret's own node and the target's own node. Everything else blocks it, water and terrain
+  included, because the verdict is only whether the hit list is empty. It stands **3.0 seconds
+  flat**, with no random draw, and a newly acquired target takes a fresh one. The player takes this
+  test on top of the first.
 
-⚠ **Whatever that cast hits, it cannot be the thing the gun is bolted to.** Every standalone entry
-stands on modelled geometry: a zeppelin hull, a balloon, a boat, an AA gun's own body. A test that
-counted the mount as cover would silence all 26 of them from the first frame, so the mount is not
-in the cast. The decode does not say by which mechanism (a partition holding only static world
-geometry, or an explicit exclusion of the owning object), and the two are indistinguishable from
-the data. Measured the hard way in the remake: with the mount in the cast, C1/IA1's zeppelin rings
-reported blocked by their own `turret` body at 0.5 m and by their own hull panels at 19–25 m of a
-150–400 m shot.
+A weapon without the flag (the `wep_27` flak, the `wep_06` rocket, the `wep_28` cannonball) takes no
+sight test against a target that is not the player. It fires at whatever stands in the way, its own
+hull included.
 
-What the remake keeps out of the cast is two things, for every emplacement alike: the first
-**1.5 m** off the gun's own node, and the collider bodies of **the gun's own site subtree**, by
-RID. The site subtree is the rig the `NODES` match resolved against, so that exclusion is the
-mount and nothing wider. `SiteColliderRids` collects it; `PlatformColliderRids`, the wider set a
-round this gun fires owns, is deliberately not the same set.
+The remake runs both tests. It widens the first from the player to every aircraft target, and casts
+it from the turret to 0.2 m above the target. ⚠ Do not widen that test to an emplacement, a mission
+structure or a hull. The cast ends inside the target's own body (an `aagun` rig stands 3.5 m over its
+node), so it would block every shot. The second test hides the target's own bodies, which is why it
+can run against them. For a target at rest it ends at the target's published point, which lies inside the
+target and off the surface it stands on ([targeting.md](../org/targeting.md) "Where a vehicle and a
+turret are"). ⚠ Do not aim it at a boat's or a gun's node origin. That point lies in the water or on
+the ground, and the gun would hold its fire for good.
+
+A hull's gun whose rounds cannot pierce another hull's gas bags aims at that hull's engines, then at
+its turrets and cannon, which is a remake-only rule. It takes only a part in its arc that it can see.
+A gas bag in between hides a part from every gun, and any other body hides it from a `CANNON` gun,
+whose sight test would hold the shot. A `CANNON` gun that can pierce the bags takes the nearest part,
+and by the same sight, or it would hold its fire on a part behind a bag with others in plain view.
+
+**Of its own hull, a gun's sight tests and its rounds ignore the gun's own node alone.** It is the node
+the `NODES` path matched, and hiding it hides its subtree. A zeppelin hull, a balloon, a boat or an airbase
+around the gun stays solid. For a carried turret it is the mount node, which the host's `turrets`
+block names.
+
+The remake's set is `SiteColliderRids`, the collider bodies under the matched node. The aircraft test
+also skips the first **1.5 m** off the gun's node. With the mount left in that cast, C1/IA1's zeppelin
+rings reported blocked by their own `turret` body at 0.5 m, and by their own hull panels at 19–25 m of
+a 150–400 m shot.
+
+What a round leaves behind it, read from the posed muzzle over each gun's whole arc, against
+everything but the gun's own node:
+
+| mount | own bodies | what else stands in the arc |
+|---|---|---|
+| shipped zeppelin rings | 2–3 | 0–46 % of the arc meets the own hull. No muzzle starts inside a foreign body. A thin panel stands within 3 m of some muzzles, over at most 14 % of the arc |
+| zeppelin class turrets | 1 | the hull, never within 3.8 m of a muzzle |
+| ground guns | 2 or more | their base's other buildings, within 3 m over up to 12 % of the arc (C3's `aagun01` and `aagun02`) |
+| balloons, trains, trucks | 1 or more | next to nothing of their mount: up to 3 % of the arc, from 7 m |
+| the `barracuda` submarine's guns | 2 or more | its tower, over 8 % of the arc within 3 m |
+
+A generated gun's hull hangs under the gun's own node for the same reason (`GeneratedModels`). A
+flak pit's wall or a nest's sandbags as a sibling of that node would stop the gun's own rounds.
 
 The skirt alone cannot serve a ground gun. An `aagun` rig carries a 12 m by 12 m base, a pyramid
 reaching 3.5 m over the gun's node and the `col_buildings` pad, and probed from a live C1/M02
@@ -334,7 +367,7 @@ skirt. Five guns, five `Blocked` gates, from the first frame on. A suite reads t
 it brings the physics space in step with the scene: a gun whose site was switched on inside the
 frame has all three shapes marked enabled and none of them in the broadphase until then.
 
-⚠ **The site's PARENT is the unit of exclusion in neither direction.** A chapter parks its ground
+⚠ **The site's PARENT is never the unit of exclusion.** A chapter parks its ground
 guns wherever the modeller left them: C1's five `aagun`s hang off the world root, while C3's hang
 off grouping nodes, one carrying the three guns `aagun30` to `aagun32`, one carrying `aagun01` and
 `aagun02` amid a whole airbase of hangars and towers, and the `barracuda` submarine's own `dbase`
@@ -350,11 +383,11 @@ rings on C1/M04, 94 are obstructed past the skirt by the ring's own `turret` or 
 nothing else, and `doublecannon4`, `doublecannon5` and five of the six `ltur` rings have no other
 obstruction anywhere in arc, so with their own rig in the cast those seven never fire at all.
 
-A node-group exclusion is still wrong for anything mounted on a hull, whichever group is chosen:
-excluding a zeppelin entire lets its rings shoot straight through their own hull, excluding the
-**mounting section** leaks just as badly, because a section is a modelling group and holds the far
-side of the same hull, and a ring's own rig is not that section: the panel colliders that engulf a
-ring belong to the hull. On `piratezep` the section rule left **422 of 517** in-arc bearings that
+⚠ No wider node group serves a gun on a hull. Excluding a zeppelin entire lets its rings shoot
+straight through it. Excluding the **mounting section** the ring hangs off leaks as badly, because a
+section is a modelling group and holds the far side of the same hull: all four tail fins of
+`multiplayer1zep` belong to `gasbag5`, the section of its stern guns. On a zeppelin class the section
+is the whole hull. On `piratezep` the section rule left **422 of 517** in-arc bearings that
 cross 120 m or more of the hull's own body clear, and the belly rings `ctur1` to `ctur3` fired
 straight through 162 to 255 m of it. The distance rule leaves 172, and every ring keeps 54 % to
 79 % of its in-arc field of fire.
@@ -365,14 +398,13 @@ residual 172 is mostly hull that carries no collider at all, such as the gasbag 
 `doublecannon4` and `doublecannon5` look across, which is a collision-data question and not a
 line-of-sight one.
 
-⚠ **The mounting section is still what a round this gun fires owns**, for the hit ray and the
-splash below. Only the line-of-sight test stopped reading it.
-
 ### Aiming
 
-1. **Lead.** If the weapon is flagged as a leading weapon, the engine solves a true intercept from
-   the muzzle position, the projectile speed, and the target's position and velocity. Otherwise it
-   aims straight at the target's current position.
+1. **Lead, for a `CANNON` weapon only** (weapon flag `0x40`). The original solves a true intercept from
+   the projectile speed and the target's position and velocity. A weapon without the flag (the
+   `wep_27` flak, the `wep_06` rocket, the `wep_28` cannonball) aims straight at the target's current
+   position, the same published point the lead starts from. Such a round passes behind a target that
+   crosses the line of fire, and only its fuse can still reach it.
 2. **Clamp** the solved pitch and yaw to the arcs, as above, and rebuild a direction from the
    clamped angles.
 3. **Slew.** The turret's actual barrel direction is moved toward that direction at a bounded rate
@@ -380,9 +412,15 @@ splash below. Only the line-of-sight test stopped reading it.
    renormalised each tick. This is what makes the original's turrets visibly swing.
 4. **Write** the resulting yaw and pitch onto the `PARTS` nodes.
 
-For a turret on a moving host (a zeppelin), the platform's own velocity is differenced from its
-position across the frame and folded into the solution, with a sanity cut that discards the
-estimate if it implies a platform speed over about 447 m/s.
+Every turret takes these steps, carried or not. The routine never reads the host vehicle, so a
+gunner's seat would aim a weapon without the flag the same way. All 16 carried entries name a `CANNON`
+weapon, so none does.
+
+In the original a turret differences its own position across the frame, and discards the estimate if it
+implies a speed over about 447 m/s. The turret publishes that velocity as a **target**
+(`+0x22c`, read through `0x004acbc0`). Its own aim does not subtract it, and no turret round inherits it. In the remake a `CANNON` round inherits it and the lead
+subtracts it to match, which is a remake-only rule: the round meets the target all the same. Every other
+round leaves without it, as in the original, since nothing in its aim would make up for the drift.
 
 ### Firing
 
@@ -390,8 +428,9 @@ Two conditions gate the shot:
 
 - The barrel must be within **15°** of the solved aim direction (the binary compares against
   `0.965926` = cos 15°). A turret that is still slewing does not fire.
-- If the weapon leads and **no intercept solution exists**, the target is too fast, or outside the
-  projectile's reach, the turret does not fire at all. It does not fall back to a straight shot.
+- If a `CANNON` weapon has **no intercept solution**, because the target is too fast, the turret does
+  not fire at all. It keeps its barrel on the target and does not fall back to a straight shot. A
+  weapon without the flag needs no solution, so nothing about the target's speed holds its fire.
 
 `WEAPON.FIRE_RATE` is the interval between shots, redrawn as `uniform(min, max)` after each one
 (the carried entries author scalars, min = max; most standalone entries author real
@@ -408,14 +447,28 @@ the firing spell. Once firing stops, the loop ends within 0.5 seconds. A playbac
 that restarts `chaingun.wav` as a non-looped one-shot at each projectile preserves the ballistic
 rate but turns the audible firing spell into isolated shots.
 
-**A gun's own rounds do not hurt it.** The splash gather clears the round's owner node's
-intersect bit for the whole gather ([org/ordnanceTypes.md](../org/ordnanceTypes.md) "Half two, the
-splash"), so a flak bursting beside the emplacement that fired it reaches every neighbour and never
-the shooter. Which node an emplacement's round names as its owner is not decoded; the remake uses
-the gun's own mounting section for both the hit ray and the splash, which is the one thing that
-set is still read for. Measured before that exclusion: a flak bursting 12 m over its own pit dealt the
-gun four splash shares at once (one per collider body of the destructible, -8.18/-8.04/-8/-7.36 of
-its 10), and a strike on the fort's barrier beside the gun the -10/-9.64 pair the CM07 sortie logged.
+**A round ignores its gun's own node, and strikes the rest of the hull it stands on.** The tick hands
+the spawner the turret's own node (`0x004ab39b`), the round keeps it as its owner, and `FUN_005b0330`
+clears that node's intersect bit for the launch cast and for each step's cast. A fin or a gas bag
+between the gun and its target stops the round there.
+
+The struck node takes the damage. The original tests neither the shooter nor its team
+(`FUN_005abcf0`), so a ring can spend an engine, a turret or a broadside cannon of its own hull. A gas
+bag loses nothing: it takes only a `DAMAGES_ZEPPELIN` weapon (`FUN_004c0640`), and no ring carries
+one. The remake follows this in the campaign and in Instant Action. A hull CSVM places itself takes no
+damage from its own side at all (`ZeppelinRuntime.OwnTeamRefused`), and in Zeppelin vs Zeppelin a
+turret's round spends nothing on the hull it was fired from
+([multiplayer-zvz.md](../org/multiplayer-zvz.md)).
+
+**A gun's own flak does not splash it, which is a remake-only rule.** The original's splash gather
+hides the round's own node, not the gun's ([org/ordnanceTypes.md](../org/ordnanceTypes.md) "Half two,
+the splash"), so its flak can hurt the gun that fired it. The remake leaves the gun's own node out of
+the splash as well. Without that, a flak bursting 12 m over its own pit deals the gun four shares at
+once, one per collider body (-8.18/-8.04/-8/-7.36 of its 10).
+
+**A carried gunner's round never strikes the aeroplane that carries it, which is a remake-only
+rule.** The original hides the mount node alone. The remake hides the whole aeroplane, by shooter id,
+because an aeroplane is one collision body there, which a cast hides whole or not at all.
 
 **`INACCURACY` perturbs the shot, not the barrel.** The scatter cone is applied to the fire
 direction *after* the aim solution and after the model nodes have been written, so the turret is
@@ -457,6 +510,30 @@ of a ballistics record and is a different thing.
 `WEAPON.AMMO` is only ever `9999` or `12000`, effectively unlimited, but it is real state: it
 persists across save/restore.
 
+## The machine-gun nest
+
+Appalachia's `mg_nest` is a model of ours, so no `TURRET` entry names its site (`GeneratedModels.NestSite`), and
+`TurretDefs.AddNest` adds one to a generated world's table. The original's ground guns:
+
+| Gun | Source | Weapon | Refire | Range |
+|---|---|---|---|---|
+| AA gun | `ai.zrd` `aagun**` | `wep_27`, a rocket | 1-1.8 s | 500 m |
+| light AA gun | `ai.zrd` `maagun**` | `wep_30`, the 30-cal slug | 1-1.8 s | 500 m |
+| turret truck, emplaced | `ai.zrd` `t_truck**` | `wep_29` | 1-1.8 s | 750 m |
+| turret truck, driven | `vehicle.zrd` `t_truck` `weapons` | `wep_29` | 0.3 s | 500 m |
+
+Only the driven truck fires at a machine gun's rate, and its `wep_29` does 0.25 damage a round, too little to matter to
+an aeroplane. The nest therefore fires a plane's .30, as a zeppelin class's .30 turret does: the turret round `wep_130`
+(1.5 damage, 600 m/s) every 0.1 s, the refire the player's catalogue in `vehicle.zrd` gives `wep_30`. It does not follow
+the Zeppelin Guns option. The tracer, the muzzle flash and the loop `snd_30cal` are the weapon's. Title, rounds and the
+500 m are the light AA gun's row's, which it stands in for. The turret truck's `ai.zrd` row gives the rest: elevation
+-10 to 60 degrees, free traverse, 5 degrees of scatter, 2 to 4 s of fire and 3 to 5 s of pause. At -10 degrees the
+barrel clears the model's sandbags, which stand 10.4 degrees below it. The slew is the one rate every turret has. The
+`maagun**` row stays as shipped.
+
+An aeroplane held still 300 m away loses 0.70 health a second to the nest, 0.10 to `maagun**` and 3.2 to `aagun**`
+(`turret-nest-gun`). If every round of a firing spell lands, the nest deals 15 a second, against 2.1 and 7.1.
+
 ## Value census
 
 `INACCURACY` 2.5–15.0 (8 distinct) · `PITCH` −60…85 · `YAW` −180…269 · `ATTACK_INTERVAL` 2.0–30.0 ·
@@ -492,3 +569,36 @@ whose 3D branch `FUN_00597c20` writes the handed position and velocity and takes
 as the Doppler enable, which the turret call passes as zero. The `CANNON`-flag half of the gate is
 read at the call site off the weapon record's parsed flags (bit `0x40`, `FUN_004ba6f0`); which
 entries that leaves silent is a census of the shipped `ai.zrd` and `weapons.zrd`, not a decode.
+
+The turret's own node is turret `+0xc`, which `FUN_004a9df0` writes. The standalone pass
+`FUN_004ac170` hands it the node the `NODES` path matched (`0x004ac365`), and the carried pass
+`FUN_004ac480` the mount node of the host (`0x004ac5e2`), with the host vehicle at `+0x150`. The tick
+passes `+0xc` to `FUN_005aef40` as the round's owner (round `+0x4`). `FUN_005b0330` clears intersect
+bit `0x10` on that one node, from the launch cast at `0x005af1ce` and the per-step cast at
+`0x005af88f`, and `FUN_005b03b0` restores it. The world cast `FUN_004c9a00` returns at a node that
+lacks the active bit (`0x4`) or the intersect bit before it visits the children, so clearing one node
+hides its subtree and nothing beside it. One case does not clear the owner: a weapon with flag
+`0x4000000` at weapon `+0x74`, once round `+0x668` passes 0.5.
+
+The first sight test's verdict is turret `+0x64` and its expiry `+0x68`. The second gates on weapon
+flag `0x40` (`CANNON`) and keeps its verdict on the turret's target object, `+0xc` with the expiry at
+`+0x10`, which is why a new target takes a fresh one. It casts from the muzzle (`+0x188`) to the lead
+point (`+0x170`). `FUN_004ab550` fills that point for a `CANNON` weapon only: it hands the solver
+`FUN_00460e30` the round's speed (weapon `+0x2c`), the target's position (`+0x1f4`) and the target's
+own velocity (`+0x1f8`), and subtracts no platform velocity. An AI vehicle's guns call the same sight
+test (`FUN_004b6820`, `0x004b69e5`). A round issued with a hit verdict skips the world casts and lands
+on its target at the solved distance (`FUN_005b03f0`), so this test is the only thing that keeps a
+`CANNON` hit from passing through a hull.
+
+`FUN_004ab550` aims twice, and tests bit `0x40` of the weapon's flags (weapon `+0x210`) both times. The
+barrel is solved from the pitch node's pivot, and the round again from its own firepoint once the pose
+is written (`FUN_0053e56d`). Without the flag, both directions are the plain bearing to `*(+0x1f4)`, the
+target's published position, and the "solved" byte is set. Without a solution they are the same bearing
+and the byte is clear, which holds the shot. Its one caller is the shared tick (`0x004ab0c9`), and it
+never reads the host at `+0x150`. The velocity handed to the spawner is turret `+0x194` (`0x004ab3ae`),
+which only the constructor writes (`0x004a9c2f`, zero).
+
+`FUN_005abcf0` hands a hit to the struck node's own handler. A destroy def's handler (`0x004e7220`)
+spends armour, then health. A gas bag's (`FUN_004c0640`) wants weapon flag `0x1000`
+(`DAMAGES_ZEPPELIN`). A record cannon's (`FUN_004c0880`) has no gate. Each reads the shooter only to
+score the player.

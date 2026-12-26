@@ -85,7 +85,11 @@ Three things that reading pins down:
 
 - **`ind_period` and `wave_period` compose, they do not alternate.** `ind_period` is the gap between
   individuals *within* a wave; the gap *between* waves is `ind_period + wave_period`, not
-  `wave_period` alone.
+  `wave_period` alone. Every shipped zeppelin generator has a `wave_size` of 1, so its launches come
+  that sum apart: 4 s on five of the nine campaign hulls (`cargozep1`, `cargozep2`, `blackhatzep`,
+  `beowulfzep`, `dantezep`), 1.5 s on `workersvoyagezep`, 5 s on `geminizep`, 7 s on `vostokzep` and
+  `blackswanzep`, and 7 or 12 s on Instant Action's `multiplayer1zep`. A career's wingmen leave the
+  gang's zeppelin at least 4 s apart (`Session/Career/Mooring.cs`).
 - **The door timings are hardcoded, not data.** The door opens **4 s before** a due spawn, stays
   open at least 4 s, and only closes early if the next spawn is more than 8 s away, so a
   fast-cycling generator simply leaves its hangar open.
@@ -314,7 +318,9 @@ model the mission parks on the hook before the first launch.
 Four such props exist in the install, all in C4: `anim2_warhawk`, `anim2_brigand` and
 `anim2_autogyro` for the launch hook, and `anim_warhawk` for the Black Swan's own hook. Each is an
 `Object3d` node with its `active` bit **clear**, no parent, and a model subtree, so the `world1`
-walk never reaches it and it draws nothing until a definition moves it.
+walk never reaches it and it draws nothing until a definition moves it. The two Warhawks ship in
+Black Hat skins. The Brigand and the autogyro ship in other liveries, and the mission's setup paints
+both Black Hat ([paint.md](../../org/paint.md), "The two props a mission paints").
 
 `startanims.zrd`'s `NEW_GAME_START` list is what wakes them: it names `bm_warhawk_state`,
 `ai_warhawk_state`, `ai_brigand_state` and `ai_autogyro_state`, each anchored on its own prop. A
@@ -392,4 +398,11 @@ under it) and the event's parent must be placed content. Install-wide the rule f
 C4 nodes above and nothing else, since an unplaced root that ships **switched on** is a call
 template served by the library-root pool instead. Pinned by the `campaign-launch-hook-prop` suite,
 which reads which of the three `bmhookpoint` nodes each prop landed under and drives
-`launch_warhawk` for the reveal.
+`launch_warhawk` for the reveal. The paint is `WorldSession.LaunchHookPaint`, pinned by the
+`campaign-launch-hook-paint` suite.
+
+**A staged aeroplane takes the light a flown aircraft takes**, in both graphics modes, since the
+original draws both through one path ([vertexLighting.md](../../org/vertexLighting.md), "Aircraft:
+the same draw and the same law"). The next frame's launched aircraft therefore wears the same
+brightness. The test is a decal placeholder among the prop's skins (`PlanePainter.PrefixFor`),
+which all four carry; a staged prop with none, and the passenger cards, keep the world's lighting.

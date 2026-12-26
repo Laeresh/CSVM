@@ -134,22 +134,22 @@ public static class EffectCatalogue
     public static readonly string[] BurstLightAnimNames =
     {
         "he_ground_effect", "torpedo_ground_effect", "large_fireball", "small_fireball",
-        GeneratedEffects.SmallBlast, GeneratedEffects.HouseBlast, GeneratedEffects.LargeBlast, GeneratedEffects.OilBlast,
+        GeneratedEffects.SmallBlast, GeneratedEffects.HouseBlast, GeneratedEffects.LargeBlast, GeneratedEffects.OilBlast, GeneratedEffects.GasBlast,
     };
 
     // Every effect that throws an enhanced burst light, and that light's shape (WorldLights.AddBurst).
-    // A superset of BurstLightAnimNames. The seeker's ground flare and the flash rocket's detonation
-    // light the ground but carry no fireball, so they neither shimmer nor scorch. Under Enhanced each
-    // replaces the authored light its def declares (AnimRuntime.LightReplacedAnimNames). The HE and
-    // torpedo defs author one `he_light` colour (1.0, 0.86, 0.29); these sit a little redder, and the
-    // torpedo reads far heavier. TUNE, judged at the controls (docs/org/ordnanceTypes.md).
+    // A superset of BurstLightAnimNames: the seeker's ground flare and the flash rocket light the ground but
+    // carry no fireball, so they neither shimmer nor scorch. Under Enhanced each replaces any light its def
+    // authors (AnimRuntime.LightReplacedAnimNames), HE and the torpedo redder than their (1.0, 0.86, 0.29).
+    // TUNE, judged at the controls. ⚠ Life is no TUNE: it is the def's own run time in the data. Both are in
+    // docs/org/ordnanceTypes.md, "The burst light in Enhanced Graphics".
     public static readonly IReadOnlyDictionary<string, WorldLights.BurstShape> BurstLightShapes =
         new Dictionary<string, WorldLights.BurstShape>(StringComparer.OrdinalIgnoreCase)
         {
             ["he_ground_effect"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
-            ["large_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
-            ["small_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 2.5f, 120f, 0.25f),
-            ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f),
+            ["large_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f, Life: 0.3f),
+            ["small_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 2.5f, 120f, 0.25f, Life: 0.3f),
+            ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f, Life: 1.75f),
             ["ballflare.flt"] = new(new Color(1.0f, 0.7f, 0.42f), 1.8f, 160f, 0.3f),
             ["flash_effect"] = new(new Color(0.72f, 0.84f, 1.0f), 14.0f, 350f, 0.22f),
             // Our own models' deaths (GeneratedEffects): the house's is the large fireball's, the others scale from it.
@@ -157,6 +157,7 @@ public static class EffectCatalogue
             [GeneratedEffects.HouseBlast] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
             [GeneratedEffects.LargeBlast] = new(new Color(1.0f, 0.74f, 0.265f), 6.0f, 240f, 0.36f),
             [GeneratedEffects.OilBlast] = new(new Color(1.0f, 0.69f, 0.245f), 7.0f, 260f, 0.45f),
+            [GeneratedEffects.GasBlast] = new(new Color(1.0f, 0.69f, 0.245f), 7.5f, 320f, 0.5f),
         };
 
     // The bailed pilot under his canopy. He is not a piece of the wreck, he is a man stepping out
@@ -196,7 +197,7 @@ public static class EffectCatalogue
     public static readonly string[] NitroAnims = { "nitro_boost", "nitro_decay" };
 
     // The canopy glass's five hole defs (cockpit_bulletholes.zrd), one per CanopyHoleCue slot.
-    // Human rigs only: the cue is the pilot's own windshield, and the bulNx quads it lights live in
+    // The own ship's rig only, the cue being the pilot's own windshield. The bulNx quads it lights live in
     // the cockpit1 interior an AI plane is never built with. Decode: docs/org/weaponFire.md.
     // ⚠ Their authored NAME is `player_pfighter`, already an AirframeScopedAnchors entry, so the
     // closure drops it and each def reaches the aircraft through Play's PlaneModel fallback. What it
@@ -314,20 +315,20 @@ public static class EffectCatalogue
     public static SurfaceDefTable AiCrashDefTable(AnimProgram program, string planeName) =>
         new(AiCrashDefPrefix, planeName, DefExistsIn(program));
 
-    /// <summary>The family a controller's crash indexes: the original keys it on the vehicle,
+    /// <summary>The family a controller's crash indexes. The original keys it on the vehicle:
     /// <c>FUN_00476250</c> swaps in <c>player_crash_*</c> only on the vehicle named
-    /// <c>player</c>; every other vehicle keeps the <c>ai_crash_*</c> vector its params carried.
-    /// Ours keys the same split on who is at the controls.</summary>
-    public static SurfaceDefTable CrashDefTableFor(AnimProgram program, bool humanPiloted,
+    /// <c>player</c>. Every other vehicle keeps the <c>ai_crash_*</c> vector its params carried.
+    /// Ours keys the same split on the own ship, a person's aeroplane on the machine that flies it.</summary>
+    public static SurfaceDefTable CrashDefTableFor(AnimProgram program, bool ownShip,
         string planeName) =>
-        humanPiloted ? CrashDefTable(program) : AiCrashDefTable(program, planeName);
+        ownShip ? CrashDefTable(program) : AiCrashDefTable(program, planeName);
 
     /// <summary>The DESTROY def this rig plays when its hull reaches zero: the fixed
-    /// <see cref="PlayerDestroyAnim"/> for a human rig, the airframe's own self-named def
+    /// <see cref="PlayerDestroyAnim"/> for the own ship, the airframe's own self-named def
     /// otherwise (<see cref="AirframeDestroyAnims"/>). A mod airframe takes its parent's. Null for
     /// a plane node the map does not carry, which leaves that rig with no destroy anim.</summary>
-    public static string? DestroyAnimFor(bool humanPiloted, string planeNodeName) =>
-        humanPiloted ? PlayerDestroyAnim
+    public static string? DestroyAnimFor(bool ownShip, string planeNodeName) =>
+        ownShip ? PlayerDestroyAnim
             : AirframeDestroyAnims.TryGetValue(AirframeRegistry.Shared.StockNodeOf(planeNodeName), out var name) ? name : null;
 
     /// <summary>Whether <paramref name="destroyAnim"/> flies the hull itself, it authors an
@@ -361,10 +362,10 @@ public static class EffectCatalogue
     /// aircraft. That is every playable crash-vector slot, since the struck surface is known only at
     /// impact. It adds the four damage shims, the prop choreography, both damage-stage menus and the
     /// destroy def. The rig's template stage must satisfy this set's anchor-root closure, which is
-    /// <see cref="CrashStageRoots"/>. A human rig adds the canopy holes, and
+    /// <see cref="CrashStageRoots"/>. The own ship's rig adds the canopy holes, and
     /// <paramref name="propAnims"/> is the propeller pair the airframe's own def names.</summary>
     public static IReadOnlyList<string> CrashRigAnimNames(SurfaceDefTable crashDefs,
-        string? destroyAnim = null, bool humanPiloted = false, IEnumerable<string>? propAnims = null)
+        string? destroyAnim = null, bool ownShip = false, IEnumerable<string>? propAnims = null)
     {
         var names = new List<string>(crashDefs.PlayableDefs);
         names.AddRange(PlaneDamageEffectAnims);
@@ -376,7 +377,7 @@ public static class EffectCatalogue
         names.AddRange(NitroAnims);
         names.AddRange(AiShakeAnims);
         names.AddRange(DamageStageAnims);
-        if (humanPiloted)
+        if (ownShip)
             names.AddRange(CanopyHoleAnims);
         if (!string.IsNullOrEmpty(destroyAnim))
             names.Add(destroyAnim);
@@ -447,9 +448,9 @@ public static class EffectCatalogue
     /// no-table overload keeps the player family for callers that predate the split.</summary>
     public static IReadOnlyList<string> CrashStageRoots(AnimProgram program,
         Func<string, AnchorPlacement> resolveRoot, SurfaceDefTable crashDefs,
-        string? destroyAnim = null, bool humanPiloted = false)
+        string? destroyAnim = null, bool ownShip = false)
     {
-        var names = CrashRigAnimNames(crashDefs, destroyAnim, humanPiloted);
+        var names = CrashRigAnimNames(crashDefs, destroyAnim, ownShip);
         var roots = new List<string>(StageRootsFor(program, names, resolveRoot));
         foreach (var activated in ActivatedRootsIn(program, names, resolveRoot))
             if (!roots.Contains(activated, StringComparer.OrdinalIgnoreCase))
@@ -460,8 +461,8 @@ public static class EffectCatalogue
 
     /// <inheritdoc cref="CrashStageRoots(AnimProgram, Func{string, AnchorPlacement}, SurfaceDefTable)"/>
     public static IReadOnlyList<string> CrashStageRoots(AnimProgram program,
-        Func<string, AnchorPlacement> resolveRoot, bool humanPiloted = false) =>
-        CrashStageRoots(program, resolveRoot, CrashDefTable(program), destroyAnim: null, humanPiloted);
+        Func<string, AnchorPlacement> resolveRoot, bool ownShip = false) =>
+        CrashStageRoots(program, resolveRoot, CrashDefTable(program), destroyAnim: null, ownShip);
 
     /// <summary>The anchor-root closure of <paramref name="names"/>: walks the transitive
     /// CALL_ANIMATION closure, takes each definition's NAME, and asks
