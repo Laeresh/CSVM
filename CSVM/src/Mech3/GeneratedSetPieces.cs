@@ -70,14 +70,16 @@ internal static class GeneratedSetPieces
         {
             Place(SetPieceKind.Dam, ridgesOf(solved) is { } ridges ? DamSites(tiles, ridges, dam, n, border) : new List<(int, int, int)>(), 223);
         }
-        if (Drawn(227, t.HarbourShare))
+        if (GeneratedWorld.LayoutOf(tiles.Profile, coast) != BiomeProfile.Landlocked && Drawn(227, t.HarbourShare))
         {
             var harbours = t.HarbourTiles.Select(Index).OfType<int>().ToList();
             Place(SetPieceKind.Harbour, HarbourSites(tiles, harbours, n, seed, coast), 229);
         }
         return solved;
 
-        bool Drawn(int stream, double share) => share > 0.0 && new Random(unchecked((seed * 7919) + stream)).NextDouble() < share;
+        // Hashed: a seeded Random's first draw moves in even steps with its seed, so neighbouring seeds and the kinds would
+        // hold their blocks together.
+        bool Drawn(uint salt, double share) => share > 0.0 && ForestCover.U(ForestCover.Hash(0, 0, (uint)seed, salt)) < share;
 
         int? Index(string name)
         {

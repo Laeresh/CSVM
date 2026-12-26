@@ -120,7 +120,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 3. ☑ B3 A set-piece group in the profile, and a placer that lays a block by rule after the fill
 4. ☑ B4 The dam's lake and its creek down to the river
-5. ☐ B5 Seed tables: which worlds hold which piece
+5. ☑ B5 Seed tables: which worlds hold which piece
 
 ### Wave C, the dam and the harbour complete
 
@@ -286,8 +286,8 @@ away from the river. The longest river cutting is 1.4 km. With the share at 0, 8
 biomes have the same ground as before the change. Their creek mouths and the litter's draw order do
 change. The look was captured on seeds 9, 22 and 24.
 
-**Finding.** Ground stands through the water of the shipped creeks on about a third of their length,
-since their beds are narrower than a 64 m ground quad. The dam's creek has a level channel against it.
+**Finding.** Ground stands through the water of the shipped creeks on about a quarter of their length,
+since their beds are narrower than a 64 m ground quad (#737). The dam's creek has a level channel against it.
 The shipped creeks are unchanged, as that would move every Appalachia world.
 
 **Original approach (kept for reference).**
@@ -309,7 +309,19 @@ the rail. The shore passes the user's look.
 **⚠ Traps.** The AI's routes and the zeppelins' heights read the ground, so the block's hills must be
 in it before routes are planned.
 
-## B5 ☐ Seed tables
+## B5 ☑ Seed tables
+
+**Landed.** `SetPieceWorlds.WorldsOf(kind, biome)` lists the seeds of 1 to 30 that hold a block. The rows
+stay empty until C6 and C8 raise the shares. The railed-world sweeps check the biomes with a rail,
+`SetPieceWorldsTests` the islands. The share draw is hashed: a seeded `Random`'s first draw gave runs of
+neighbouring seeds the same answer, and would have tied the fort and the ruins to the dam. A landlocked
+world no longer searches for a harbour.
+
+**Verified.** With the islands' harbour share at 0.5 the sweep failed and printed the row, and passed with
+the row pasted in. At shares of 0.5 the dam stands on 18 of 30 Appalachia worlds, the harbour on 15 of 30
+island worlds and 12 of 30 desert coasts. Every one of the 18 seeds that draws a dam has room for it.
+
+**Original approach (kept for reference).**
 
 **Goal.** A job can draw a world that holds a given piece without solving any world.
 
