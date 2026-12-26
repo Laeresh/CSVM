@@ -248,7 +248,7 @@ internal sealed class HumanFlightAdapter
         // origin. None in a body cockpit, whose outside parts are the real ones in view. Bound before
         // the ghost stamp, so the copies wear their originals' stamp.
         var reseat = xrInterior || bodyCockpit is { FromBody: true } ? null
-            : CockpitReseat.Bind(planeModel, planeBuilder.CockpitInterior, planeName, _finPeaks);
+            : CockpitReseat.Bind(planeModel, planeBuilder.CockpitInterior, planeName, _finPeaks, planeBuilder.InteriorHoldsAirframe);
 
         // A race pilot draws as a ghost to every camera but its own pilot's, the cameras that drop
         // its first-person layer. A seat flown elsewhere has no camera here, so it names a layer
@@ -291,7 +291,9 @@ internal sealed class HumanFlightAdapter
                     ? XrCockpit.Body(panel, vrCockpit.EyeOffsetInAircraft, planeBuilder.CockpitCameraOffset)
                     : planeBuilder.CockpitInterior is { } interior
                     ? new XrCockpit(interior, vrCockpit.EyeOffsetInAircraft, planeBuilder.InteriorEye,
-                        vrCockpit.StoreOffsetInAircraft, vrCockpit.StoreSpread)
+                        // The store fields fit stores to the original interior's own wings.
+                        planeBuilder.InteriorHoldsAirframe ? Vector3.Zero : vrCockpit.StoreOffsetInAircraft,
+                        planeBuilder.InteriorHoldsAirframe ? 1f : vrCockpit.StoreSpread)
                     : null,
             },
             Presentation = { Scheme = scheme, Painter = planeBuilder.Painter, ShippedSkins = swap is { ShippedSkins: true } },

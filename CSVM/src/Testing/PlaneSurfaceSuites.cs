@@ -20,11 +20,12 @@ internal static class PlaneSurfaceSuites
     private const string WingTopOuter = "left-wing-top-2";
     private const string WingBottom = "left-wing-bottom";
     private const string FinOuter = "left-fin-outer";
+    private const string Aileron = "left-aileron";
 
     [Suite("plane-surface-copies",
         "a Devastator whose paint has a copy for one surface draws that copy on that surface's triangles and nowhere else: " +
         "the top of the left wing on the body, its torn panels, its wreck, the cockpit's copy of the body and a model pack's " +
-        "mesh, and one face of a two-sided fin. A paint without copies builds the same meshes and surfaces as before. A repaint " +
+        "mesh, an aileron a pack adds to the cockpit, and one face of a two-sided fin. A paint without copies builds the same meshes and surfaces as before. A repaint " +
         "adds a copy, changes one in place and takes one away, the cockpit twins follow, and every copy follows the graphics switch")]
     internal static void Copies(TestContext ctx)
     {
@@ -43,7 +44,7 @@ internal static class PlaneSurfaceSuites
         var panel = new Node3D();
         bool wasEnhanced = GraphicsMode.Enhanced;
         string root = Path.Combine(ctx.ScratchDir, "plane-surface-copies");
-        Node3D? packed = null;
+        Node3D? packed = null, hinged = null;
         try
         {
             var before = Shape(plainModel);
@@ -88,17 +89,26 @@ internal static class PlaneSurfaceSuites
             Near(ctx, AreaOf(WingTop), Outside(Worn(model, copied, WingTop)).Sum(Area), $"square metres in a copy a repaint adds");
 
             // A model pack's file keeps the original's texture layout, as an export does.
-            string folder = Path.Combine(root, "pack", "planes", Plane);
+            string folder = Path.Combine(root, "whole", "pack", "planes", Plane);
             Directory.CreateDirectory(folder);
             ctx.Same((long)Error.Ok, (long)GltfExporter.Export(plainModel, Path.Combine(folder, Plane + ".glb")), $"the pack's write result");
             var saved = HdModels.Current;
-            using var pack = HdModels.Open(root, "pack");
+            using var pack = HdModels.Open(root, "whole");
             HdModels.Current = pack;
             try
             {
                 var replaced = Build(planes, textures, new HashSet<string> { WingTop }, out packed);
-                ctx.Check(Meshes(packed).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)), $"the pack's file draws {Meshes(packed).Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta))} of the meshes");
+                ctx.Check(replaced.ReplacedMeshCount > 0, $"the pack's file draws {replaced.ReplacedMeshCount} of the meshes");
                 Near(ctx, AreaOf(WingTop), Outside(Worn(packed, replaced, WingTop)).Sum(Area), $"square metres of the pack's mesh in the copy");
+
+                WriteAilerons(ctx, plainModel, Path.Combine(root, "hinged", "pack", "planes", Plane, "cockpit1.glb"));
+                using var ailerons = HdModels.Open(root, "hinged");
+                HdModels.Current = ailerons;
+                var withThem = Build(planes, textures, new HashSet<string> { Aileron }, out hinged);
+                var worn = Worn(hinged, withThem, Aileron).Where(t => t.Path.Contains("_aileron1", StringComparison.Ordinal)).ToLookup(t => t.Path.Contains("cockpit1", StringComparison.Ordinal));
+                ctx.Check(withThem.InteriorHoldsAirframe && worn[false].Any(), $"the pack's ailerons are in the cockpit, and the outside one wears its copy");
+                Near(ctx, worn[false].Sum(Area), worn[true].Sum(Area), $"square metres of the cockpit's ailerons in the copy of {Aileron}");
+                ctx.Check(worn[true].All(t => t.Path.Contains("l_aileron1", StringComparison.Ordinal)), $"and none of them on the right one");
             }
             finally
             {
@@ -114,6 +124,7 @@ internal static class PlaneSurfaceSuites
             model.Free();
             wreck?.Free();
             packed?.Free();
+            hinged?.Free();
             panel.Free();
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
@@ -181,6 +192,25 @@ internal static class PlaneSurfaceSuites
             model.Free();
             furyModel.Free();
         }
+    }
+
+    // Both outside ailerons as a pack's cockpit file, at their own place in the interior's units.
+    private static void WriteAilerons(TestContext ctx, Node3D model, string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var file = new Node3D { Name = "file" };
+        foreach (string name in new[] { "l_aileron1", "r_aileron1" })
+        {
+            var outside = Meshes(model).First(m => AnimRuntime.NameOf((Node3D)m.GetParent()) == name);
+            var units = new Transform3D(Basis.FromScale(Vector3.One / PlaneBuilder.InteriorScale), Vector3.Zero);
+            var aileron = new Node3D { Name = name, Transform = units * WorldAndToolSuites.AirframeTransform((Node3D)outside.GetParent(), model) };
+            aileron.SetMeta(AnimRuntime.NameMeta, name);
+            aileron.AddChild(new MeshInstance3D { Name = "mesh", Mesh = outside.Mesh });
+            file.AddChild(aileron);
+        }
+
+        ctx.Same((long)Error.Ok, (long)GltfExporter.Export(file, path), $"the ailerons' write result");
+        file.Free();
     }
 
     private static PlaneBuilder Build(GameZ planes, TextureArchive textures, HashSet<string>? surfaces, out Node3D model)

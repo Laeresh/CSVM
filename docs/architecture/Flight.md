@@ -311,7 +311,7 @@ and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a ster
 The remake-only fix for the Cockpit view's floating wingtip lights and prop discs, in both
 presentations. `Bind` copies lights (onto interior fin peaks, `FinPeaks`) and hand-fitted prop
 stations (`PropSeats`) onto the interior while it is still a child of the plane model, so the
-copies follow it into the cockpit pass, and lists open-air lights (`OpenAirFlares`) to hide. `Sync`
+copies follow it into the cockpit pass, and lists open-air lights (`OpenAirFlares`) to hide. With `holdsAirframe` (`PlaneBuilder.InteriorHoldsAirframe`) each light's copy takes the light's own place and no prop moves. `Sync`
 mirrors each original's visibility and spin onto its copy; `FirstPersonDressing` calls it while the
 interior is drawn, and `CockpitVisibility` takes `Hidden` out of the pilot's own pane. Copies come
 from `Utils.SceneCopy`, unindexed, on `ShaderTwins.Copy` materials. A body cockpit binds none, since
