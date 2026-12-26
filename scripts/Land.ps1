@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
-# Lands a worktree branch on main: merge main in, run the format gate and the complete battery on
-# that tree, merge the branch into main. All three steps run inside one process that holds a machine-wide mutex, so
+# Lands a worktree branch on main: merge main in, run the content checks, the format gate and the complete
+# battery on that tree, merge the branch into main. All of it runs inside one process that holds a machine-wide mutex, so
 # landings queue instead of racing. Without the queue, two sessions each test "main + my branch",
 # the first lands, and the second's green tree is no longer what main would become, so it merges
 # again and reruns, and the third does the same after it (the merge cascade).
@@ -14,6 +14,10 @@
 #
 # A merged tree whose CSVM/, CSVM.Tests/ and analysis/goldens/ equal main's lands without the battery:
 # documentation and tooling changes give it nothing to judge (PROJECT_CONTEXT.md exempts them).
+#
+# THE CONTENT CHECKS RUN ON EVERY LANDING, over what the branch adds to main. The commit hook reads only
+# "git commit" on a harness's command line, so a cherry-pick, a rebase and a skipped check all pass it.
+# There is no skip here; a finding stops the landing with exit 7.
 #
 # THE FORMAT GATE RUNS HERE AND NOWHERE ELSE. FormatBeforeTests.ps1 (dotnet format, then a Rebuild
 # that blocks on StyleCop warnings) runs on the merged tree when its CSVM/, .editorconfig or
@@ -29,7 +33,8 @@
 #
 # Exit codes: 0 landed; 1 battery FAIL; 2 refused before anything changed; 3 battery DEFERRED;
 # 4 merging main in conflicted (aborted, resolve by hand, commit, rerun); 5 main moved during the run;
-# 6 the format gate failed. On 1, 3, 5 and 6 the branch keeps its merge of main; nothing reached main.
+# 6 the format gate failed; 7 the content checks failed. On 1, 3, 5, 6 and 7 the branch keeps its merge
+# of main; nothing reached main.
 #
 # Pure ASCII on purpose (PROJECT_CONTEXT.md).
 #
@@ -44,6 +49,8 @@ param(
     [string]$Runner = "",
     # The format gate to run on the merged tree. Defaults to the worktree's own FormatBeforeTests.ps1.
     [string]$FormatGate = "",
+    # The content checks to run on the merged tree. Defaults to the worktree's own CheckCommitContent.ps1.
+    [string]$ContentGate = "",
     [string]$LockName = "Global\csvm-landing",
     [switch]$SelfTest
 )
@@ -72,6 +79,7 @@ function Invoke-SelfTest {
     $main = Join-Path $root "main"
     $runner = Join-Path $root "runner.ps1"
     $formatGate = Join-Path $root "format.ps1"
+    $contentGate = Join-Path $root "content.ps1"
     $lock = "Local\csvm-land-selftest-" + [guid]::NewGuid().ToString("N")
     $script:failures = 0
     function Assert-Land([bool]$Ok, [string]$What) {
@@ -89,7 +97,7 @@ function Invoke-SelfTest {
     function Invoke-Land([string]$Wt, [string]$Mode) {
         $env:LAND_TEST_MODE = $Mode
         $env:LAND_TEST_MAIN = $main
-        $null = & $exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Worktree $Wt -Runner $runner -FormatGate $formatGate -LockName $lock *>&1
+        $null = & $exe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Worktree $Wt -Runner $runner -FormatGate $formatGate -ContentGate $contentGate -LockName $lock *>&1
         return $LASTEXITCODE
     }
     try {
@@ -104,6 +112,12 @@ function Invoke-SelfTest {
             'param([string]$Root)'
             'if ($env:LAND_TEST_FORMAT -eq "fix") { Get-ChildItem (Join-Path $Root "CSVM") -Filter *.txt | Add-Content -Value formatted }'
             'if ($env:LAND_TEST_FORMAT -eq "warn") { Get-ChildItem (Join-Path $Root "CSVM") -Filter *.txt | Add-Content -Value half; exit 2 }'
+            'exit 0'
+        )
+        # Fails when handed the commit the test names, so a row also proves which base Land.ps1 passes.
+        Set-Content -LiteralPath $contentGate -Value @(
+            'param([string]$Root, [string]$Against)'
+            'if ($env:LAND_TEST_CONTENT -and $env:LAND_TEST_CONTENT -eq $Against) { exit 2 }'
             'exit 0'
         )
         $null = Invoke-Git $main init -q -b main
@@ -179,10 +193,17 @@ function Invoke-SelfTest {
         Assert-Land ($code -eq 6 -and ((Invoke-Git $main rev-parse main) -join "") -eq $before -and (Invoke-Git $wt status --porcelain).Count -eq 0) "a format gate failure exits 6, leaves main alone and the branch clean ($code)"
         Remove-Item Env:LAND_TEST_FORMAT
 
+        $before = (Invoke-Git $main rev-parse main) -join ""
+        $env:LAND_TEST_CONTENT = $before
+        $wt = New-Branch "content" "notes3.md" "content"
+        $code = Invoke-Land $wt "pass"
+        Assert-Land ($code -eq 7 -and ((Invoke-Git $main rev-parse main) -join "") -eq $before) "a content finding against main exits 7 on a no-battery branch too and leaves main alone ($code)"
+        Remove-Item Env:LAND_TEST_CONTENT
+
         $code = Invoke-Land $main "pass"
         Assert-Land ($code -eq 2) "the main checkout itself is refused ($code)"
     } finally {
-        Remove-Item Env:LAND_TEST_MODE, Env:LAND_TEST_MAIN, Env:LAND_TEST_FORMAT -ErrorAction SilentlyContinue
+        Remove-Item Env:LAND_TEST_MODE, Env:LAND_TEST_MAIN, Env:LAND_TEST_FORMAT, Env:LAND_TEST_CONTENT -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
     }
     if ($script:failures -gt 0) { Write-Host "  Land self-test: $($script:failures) FAILED" -ForegroundColor Red; exit 1 }
@@ -209,6 +230,7 @@ if (-not $mainRoot) { Stop-Land 2 "no worktree has main checked out, so there is
 if ((Invoke-Git $mainRoot status --porcelain --untracked-files=no).Count -gt 0) { Stop-Land 2 "the main checkout $mainRoot has uncommitted changes to tracked files; land those first" }
 if (-not $Runner) { $Runner = Join-Path $wt "scripts\RunTests.ps1" }
 if (-not $FormatGate) { $FormatGate = Join-Path $wt "scripts\FormatBeforeTests.ps1" }
+if (-not $ContentGate) { $ContentGate = Join-Path $wt "scripts\CheckCommitContent.ps1" }
 if (-not $Message) { $Message = "Merge $branch" }
 
 $common = (Invoke-Git $wt rev-parse --git-common-dir) -join ""
@@ -255,6 +277,10 @@ try {
         Stop-Land 4 "merging main ($($mainAt.Substring(0, 9))) into $branch conflicted and was aborted; merge main in by hand, resolve, commit, then rerun Land.ps1"
     }
     if (((Invoke-Git $wt rev-list --count "$mainAt..HEAD") -join "") -eq "0") { Stop-Land 2 "$branch has nothing main does not already have" }
+
+    # --- The content checks, over what the branch adds to main -----------------------------------------
+    & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $ContentGate -Root $wt -Against $mainAt
+    if ($LASTEXITCODE -ne 0) { Stop-Land 7 "the content checks failed (exit $LASTEXITCODE, findings above); nothing landed. Fix them on $branch, commit, rerun" }
 
     # --- The format gate on the merged tree, skipped when its inputs are main's -----------------------
     # What it formats is committed on the branch before the battery, so the battery tests it.

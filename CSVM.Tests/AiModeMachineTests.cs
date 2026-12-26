@@ -313,8 +313,9 @@ public class AiModeMachineTests
         Assert.Equal(AiMode.EvasiveManeuver, m.Mode);
         for (int i = 0; i < 40 && !m.Executor!.Done; i++)
             m.Executor.Next(model, 0.02f);
-        Assert.Equal(AiMode.Pursue,
-            m.Update(chaseStart, Level, target, null, 1f / 60f, targetNose: new Vector3(0f, 0f, -1f)));
+        m.Update(chaseStart, Level, target, null, 1f / 60f);
+        Assert.Equal(AiMode.Pursue, m.Update(chaseStart, Level, target, null, 1f / 60f,
+            targetIsHuman: true, targetNose: new Vector3(0f, 0f, -1f)));
         Assert.Equal(chaseStart, m.PursuitAnchor!.Value);
 
         // Leaving the cylinder reverts the task, and the anchor goes with it.
@@ -452,21 +453,23 @@ public class AiModeMachineTests
         Assert.False(m2.Executor!.Maneuver.Nitro);
     }
 
-    /// <summary>The evade flag's own life: nothing times it out, the pursuer's nose alignment is
-    /// the only thing that ends it, and it takes no second steady-hand roll while it stands.</summary>
+    /// <summary>The evade flag's own life: nothing times it out and it takes no second steady-hand
+    /// roll. A human quarry's nose clears it, a computer pilot's never does, and the death of
+    /// whoever held this pilot as a target does.</summary>
     [Fact]
-    public void TheEvadeFlagRunsOffThePursuersAlignmentAlone()
+    public void OnlyAHumanQuarrysNoseOrAPursuersDeathClearsTheEvadeFlag()
     {
         var m = Machine();
         var target = Home + new Vector3(500f, 0f, 0f);
         var noseOn = new Vector3(-1f, 0f, 0f); // from the pursuer, straight at this aircraft
+        var noseOff = new Vector3(0f, 0f, -1f);
         PursueFrom(m, target);
-        m.NotifyDamage(0f, 8f, 0f, 8f);
+        Assert.True(m.NotifyDamage(0f, 8f, 0f, 8f));
         Assert.True(m.Evading);
 
         // Twenty seconds with the nose held on, well past any plausible timeout: still set.
         for (int i = 0; i < 1200; i++)
-            m.Update(Home, Level, target, null, 1f / 60f, targetNose: noseOn);
+            m.Update(Home, Level, target, null, 1f / 60f, targetIsHuman: true, targetNose: noseOn);
         Assert.True(m.Evading);
         Assert.Equal(AiMode.Evade, m.Mode);
 
@@ -475,21 +478,35 @@ public class AiModeMachineTests
         // evading.
         string? logged = null;
         m.RollLogged += line => logged = line;
-        m.NotifyDamage(0f, 8f, 0f, 8f);
+        Assert.False(m.NotifyDamage(0f, 8f, 0f, 8f));
         Assert.Equal("absorbed 8.0 damage; no steady hand test (already evading)", logged);
 
-        // The nose falls past the 0.85 cosine: the flag clears and the engagement resumes.
-        m.Update(Home, Level, target, null, 1f / 60f, targetNose: new Vector3(0f, 0f, -1f));
+        // A computer pilot's nose is never measured. The human's past the 0.85 cosine clears the
+        // flag and the engagement resumes.
+        m.Update(Home, Level, target, null, 1f / 60f, targetNose: noseOff);
+        Assert.True(m.Evading);
+        m.Update(Home, Level, target, null, 1f / 60f, targetIsHuman: true, targetNose: noseOff);
         Assert.False(m.Evading);
         Assert.Equal(AiMode.Pursue, m.Mode);
 
-        // The target gone instead: the flag clears and the pilot is back on patrol.
+        // The target gone instead: patrol, with the flag still up, since only the engagement tests it.
         var m2 = Machine();
         PursueFrom(m2, target);
         m2.NotifyDamage(0f, 8f, 0f, 8f);
         m2.Update(Home, Level, null, null, 1f / 60f);
-        Assert.False(m2.Evading);
+        Assert.True(m2.Evading);
         Assert.Equal(AiMode.Patrol, m2.Mode);
+        m2.PursuerDied();
+        Assert.False(m2.Evading);
+
+        // The same death over a marked engagement hands it back at once.
+        var m3 = Machine();
+        PursueFrom(m3, target);
+        m3.NotifyDamage(0f, 8f, 0f, 8f);
+        Assert.Equal(AiMode.Evade, m3.Mode);
+        m3.PursuerDied();
+        Assert.False(m3.Evading);
+        Assert.Equal(AiMode.Pursue, m3.Mode);
     }
 
     /// <summary>The flag is the damage routine's to write. An ordered entry into the evade state
@@ -520,13 +537,14 @@ public class AiModeMachineTests
         Assert.Null(m2.Executor);
     }
 
-    /// <summary>A maneuver that runs out with the flag still set chains into another one, and the
-    /// repeat penalty makes that another program rather than the same one again.</summary>
+    /// <summary>A maneuver that runs out with the flag still set gives way to the engagement for
+    /// 3.5 s. Then comes another maneuver, which the repeat penalty makes a different one.</summary>
     [Fact]
-    public void AnEvadeChainsAFreshManeuverWhenTheProgramRunsOut()
+    public void AnEvadingPilotRestsBetweenManeuversAndRarelyRepeatsOne()
     {
         var target = Home + new Vector3(500f, 0f, 0f);
         var noseOn = new Vector3(-1f, 0f, 0f);
+        var off = new Vector3(0f, 0f, -1f);
         var model = new FlightModel(new PlaneStats());
         int repeats = 0;
         const int runs = 80;
@@ -535,36 +553,67 @@ public class AiModeMachineTests
             var m = Machine(seed);
             m.NaturalTouch = 9;
             m.Library = new[] { QuickManeuver("bank_turn", 2), QuickManeuver("split_s", 8) };
+            AiMode Tick(Vector3 nose) =>
+                m.Update(Home, Level, target, null, 1f / 60f, targetIsHuman: true, targetNose: nose);
+            void PlayOut()
+            {
+                for (int i = 0; i < 40 && !m.Executor!.Done; i++)
+                    m.Executor.Next(model, 0.02f);
+            }
+
             PursueFrom(m, target);
             m.NotifyDamage(0f, 8f, 0f, 8f);
             Assert.Equal(AiMode.EvasiveManeuver, m.Mode);
             string first = m.Executor!.Maneuver.Name;
 
-            for (int i = 0; i < 40 && !m.Executor!.Done; i++)
-                m.Executor.Next(model, 0.02f);
-            Assert.Equal(AiMode.EvasiveManeuver,
-                m.Update(Home, Level, target, null, 1f / 60f, targetNose: noseOn));
+            PlayOut();
+            int rested = 0;
+            while (Tick(noseOn) == AiMode.Evade && rested < 600)
+                rested++;
+            Assert.InRange(rested / 60f, AiModeMachine.ManeuverRestS - 0.05f, AiModeMachine.ManeuverRestS + 0.05f);
+            Assert.Equal(AiMode.EvasiveManeuver, m.Mode);
             if (m.Executor!.Maneuver.Name == first)
                 repeats++;
 
             // ⚠ The clear cannot cut a program short: the pursuer turning away mid-program
             // leaves both the flag and the maneuver alone.
-            var off = new Vector3(0f, 0f, -1f);
-            Assert.Equal(AiMode.EvasiveManeuver,
-                m.Update(Home, Level, target, null, 1f / 60f, targetNose: off));
+            Assert.Equal(AiMode.EvasiveManeuver, Tick(off));
             Assert.True(m.Evading);
 
-            // The chain ends where that program does.
-            for (int i = 0; i < 40 && !m.Executor!.Done; i++)
-                m.Executor.Next(model, 0.02f);
-            Assert.Equal(AiMode.Pursue,
-                m.Update(Home, Level, target, null, 1f / 60f, targetNose: off));
+            // The flag goes on the first step of the engagement after it.
+            PlayOut();
+            Assert.Equal(AiMode.Evade, Tick(off));
+            Assert.Equal(AiMode.Pursue, Tick(off));
             Assert.False(m.Evading);
             Assert.Null(m.Executor);
         }
 
         // The 0.1 repeat weight against 1.0: about one draw in eleven, never the usual case.
         Assert.InRange(repeats, 0, 20);
+    }
+
+    /// <summary>A climb-out cuts a maneuver short but not the evade: the next one starts once the
+    /// interrupted step's own time has passed.</summary>
+    [Fact]
+    public void AnEvadeResumesAfterAClimbOutCutItsManeuver()
+    {
+        var m = Machine();
+        m.NaturalTouch = 2;
+        m.Library = new[] { QuickManeuver("bank_turn", 2, duration: 3f) };
+        bool blocked = false;
+        m.ProbeBlocked = (from, to) => blocked && (to - from).Length() > 200f ? "test/obstacle" : null;
+        var target = Home + new Vector3(500f, 0f, 0f);
+        PursueFrom(m, target);
+        m.NotifyDamage(0f, 8f, 0f, 8f);
+        m.Executor!.Next(new FlightModel(new PlaneStats()), 0.02f);
+
+        blocked = true;
+        Assert.Equal(AiMode.AvoidCrash, m.Update(Home, Level, target, null, Due));
+        blocked = false;
+        Assert.Equal(AiMode.Pursue, m.Update(Home, Level, target, null, Due));
+        Assert.True(m.Evading);
+        Assert.Equal(AiMode.Pursue, m.Update(Home, Level, target, null, Due));
+        Assert.Equal(AiMode.EvasiveManeuver, m.Update(Home, Level, target, null, Due));
     }
 
     /// <summary>The flag makes the break-off branch unreachable, so however long a human pursuer
@@ -658,6 +707,7 @@ public class AiModeMachineTests
         PursueFrom(m2, target);
         m2.NotifyDamage(0f, 8f, 0f, 8f);
         Assert.Equal(AiMode.EvasiveManeuver, m2.Mode);
+        m2.Executor!.Next(new FlightModel(new PlaneStats()), 0.02f); // its five seconds are running
         m2.Stun(0.5f);
         Assert.Equal(AiMode.Stunned, m2.Mode);
         Assert.Null(m2.Executor);
@@ -777,7 +827,8 @@ public class AiModeMachineTests
         for (int i = 0; i < 20 && !m.Executor!.Done; i++)
             m.Executor.Next(model, 0.02f);
         Assert.True(m.Executor!.Done);
-        Assert.Equal(AiMode.Pursue, m.Update(Home, Level, target, null, 1f / 60f));
+        Assert.Equal(AiMode.Evade, m.Update(Home, Level, target, null, 1f / 60f, targetIsHuman: true));
+        Assert.Equal(AiMode.Pursue, m.Update(Home, Level, target, null, 1f / 60f, targetIsHuman: true));
         Assert.Null(m.Executor);
     }
 
@@ -835,6 +886,42 @@ public class AiModeMachineTests
                 Assert.Equal(1, probes);
             }
         }
+    }
+
+    /// <summary>The side of a program is a coin flip thrown before its path is swept. A pilot with a
+    /// wall on its right flies left or not at all, never the authored side out of a blocked flip.</summary>
+    [Fact]
+    public void ACoinFlipPicksTheSideBeforeThePathIsSwept()
+    {
+        var left = new Maneuver
+        {
+            Name = "left",
+            Difficulty = 1,
+            Steps = new[] { new ManeuverStep(1f, 0f, 90f, 0f, Array.Empty<float>()) },
+        };
+        int mirrored = 0, refused = 0;
+        const int runs = 200;
+        for (int seed = 0; seed < runs; seed++)
+        {
+            foreach (bool wall in new[] { false, true })
+            {
+                var m = Machine(seed);
+                m.NaturalTouch = 9;
+                m.Library = new[] { left };
+                m.Update(Home, Level, null, null, 1f / 60f, attitude: Basis.Identity);
+                m.ProbeBlocked = (from, to) => wall && to.X > from.X + 1f ? "wall" : null;
+                m.NotifyDamage(0f, 8f, 0f, 8f);
+                if (!wall)
+                    mirrored += m.Executor!.Mirrored ? 1 : 0;
+                else if (m.Executor is { } flown)
+                    Assert.False(flown.Mirrored);
+                else
+                    refused++;
+            }
+        }
+
+        Assert.InRange(mirrored, runs / 3, runs * 2 / 3);
+        Assert.Equal(mirrored, refused); // the same seed throws the same coin
     }
 
     [Fact]

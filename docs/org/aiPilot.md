@@ -1436,10 +1436,14 @@ the ground, and it is a different mechanism at a different moment from the react
 reflected against the unit X at `DAT_006379b0`, which on each pure axis works out as "negate the
 yaw and the roll, keep the pitch". The forward vector's vertical component is the same either way,
 so the ALTITUDE test reads identically on both sides of the flip and only the swept ground track
-differs. CSVM does not draw the flip (`ManeuverExecutor` deliberately bakes no side in), so its
-veto matches the original on altitude and is half of it on obstacles.
+differs. The reflection is exact for a step that mixes the three axes too: the quaternion's X and W
+stay, its Y and Z change sign. `FUN_0045f770` writes the attitude alone, so the three stick values of
+a corkscrew step keep their side. The flip is thrown once per CANDIDATE, after the skill, autogyro
+and injector culls, and the mirrored copy is what the draw stores and the executor flies. A blocked
+side therefore drops the candidate even when its other side is clear.
 
-`AiModeMachine.PickManeuver` runs the three bands through `ManeuverExecutor.PredictedPath`, which
+`AiModeMachine.PickManeuver` throws the same flip per candidate, hands the side to `ManeuverExecutor`
+as `Mirrored`, and runs the three bands through `ManeuverExecutor.PredictedPath`, which
 composes the same steps onto the same entry frame `Next` flies, and sweeps the path through the
 same `ProbeBlocked` delegate the crash check uses. ⚠ The machine predicts from the position and
 attitude `Update` was last handed, so a rig that never steps the machine vetoes against the origin.

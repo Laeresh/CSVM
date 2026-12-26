@@ -426,6 +426,21 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     /// <c>TextureArchive</c>.</summary>
     public static bool IsSmokeSprite(string frameName) => SmokeSprites.Contains(frameName) || Mech3.GeneratedEffects.IsSmoke(frameName);
 
+    /// <summary>Draws one mixed particle of no size under <paramref name="parent"/>, soft and hard. The sprites' shaders
+    /// then compile behind the load screen, not at the first explosion. Call it once the clouds stand (<see cref="DrawPriority"/>).</summary>
+    public static void DrawUnseen(Node3D parent)
+    {
+        var atlas = TextureUpload.Create(1, 1, Image.Format.Rgba8, new byte[4]);
+        foreach (bool soft in new[] { false, true })
+        {
+            var unseen = new MultiMeshEmitterRenderer(atlas, 1, new[] { false }, soft);
+            // Godot's largest cull margin, so it draws wherever the flight starts.
+            unseen.Attach(parent, 1, 16384f);
+            unseen._mix!.Write(Vector3.Zero, 0f, 0f, 0f, Colors.White, 1f, 0f);
+            unseen._mix.Publish(1u);
+        }
+    }
+
     public void Attach(Node3D owner, int capacity, float cullMargin)
     {
         // Runtime shader/material build, not load-time, a new Puffer's first draw. Usually
