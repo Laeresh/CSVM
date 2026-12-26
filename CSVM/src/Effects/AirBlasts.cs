@@ -34,6 +34,9 @@ public sealed partial class AirBlasts : Node3D
     // The splashes and the pressure waves that stand at once.
     private const int Splashes = 4, Waves = 6;
 
+    // The last radius of a rocket's and of a torpedo's pressure wave, and the seconds each takes there.
+    private const float RocketReach = 46f, RocketSeconds = 1f, TorpedoReach = 65f, TorpedoSeconds = 1.3f;
+
     // Each take's box in metres, as bake.py's TAKES have it.
     private static readonly float[] TakeWidths = { 38f, 46f, 40f };
 
@@ -127,7 +130,7 @@ public sealed partial class AirBlasts : Node3D
 
     /// <summary>A weapon's call of <paramref name="name"/> at <paramref name="at"/>, false for one that is not ours. The
     /// caller lights it. ⚠ Buildings call the same two fireballs and the same ball of smoke, so ask for a weapon alone.</summary>
-    internal bool Weapon(string name, Vector3 at)
+    internal bool Weapon(string name, Vector3 at, bool onWater = false)
     {
         if (name.Equals("large_fireball", StringComparison.OrdinalIgnoreCase))
             Burst(this, at, Vector3.Zero, SmallBlast);
@@ -138,8 +141,10 @@ public sealed partial class AirBlasts : Node3D
         else if (name.Equals("huge_splash", StringComparison.OrdinalIgnoreCase))
             Splash(at);
         else if (name.Equals("call_he_ring1", StringComparison.OrdinalIgnoreCase))
-            _waves[_waved++ % Waves].Start(at);
-        // The ring on the ground, where the same wave runs along it.
+            _waves[_waved++ % Waves].Start(at, RocketReach, RocketSeconds, onWater);
+        else if (name.Equals("call_car_ring", StringComparison.OrdinalIgnoreCase))
+            _waves[_waved++ % Waves].Start(at, TorpedoReach, TorpedoSeconds, onWater);
+        // The rocket's ring on the ground, where the same wave runs along it.
         else if (!name.Equals("call_he_ring", StringComparison.OrdinalIgnoreCase))
             return false;
         return true;

@@ -527,7 +527,7 @@ rows).
 - `src/Effects/WindStreaks.cs`, the enhanced presentation's camera-local wind streaks, keyed to airspeed and load factor, over the authored speed cue.
 - `src/Effects/AirBlasts.cs`, the enhanced presentation's planes blown up in the air and its weapons' blasts: sprite fire inside baked, sun-lit smoke, the wreck's trails, and the pool every redrawn puffer is lent from.
 - `src/Effects/BakedSmoke.cs`, the baked, six-way lit smoke flipbook as one draw list, and the `IEmitterRenderer` that draws a `Puffer`'s particles with it.
-- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a high-explosive rocket: a ball of bent light, mist and dust in place of the data's two flat rings.
+- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a high-explosive rocket or a torpedo: a ball of bent light, mist and dust in place of the data's flat rings.
 - `src/Effects/WaterSplash.cs`, the enhanced presentation's splash of a plane or a torpedo: spray, mist, and foam laid on the waves by the depth buffer.
 - `src/Effects/HeatShimmer.cs`, the enhanced presentation's refracting quads over a fireball: one pooled MultiMesh reading the screen texture while the burst burns.
 - `src/Effects/WorldWind.cs`, the mission's global wind (static vector plus random-walk gust) and `EffectAmbience`, the seam a `Puffer` reads it through.
