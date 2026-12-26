@@ -208,7 +208,7 @@ internal static class AirBlastSuites
         var takes = effects.TakesCall!;
         AnimDefinition Def(string name) => world.Session.Program.Defs.First(d => d.AnimName == name);
         int before = blasts.BlastCount;
-        projectiles.EffectSink!(Fireball, Vector3.Zero, Basis.Identity, null, 0f);
+        projectiles.EffectSink!(Fireball, Vector3.Zero, Basis.Identity, 0f);
         ctx.Check(blasts.BlastCount == before + 1, $"a rocket's fireball on a wall is ours");
         ctx.Check(takes(Def("he_ground_effect"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"and the one its blast calls");
         ctx.Check(!takes(Def("large_30sec_fire"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"a building's stays the data's");

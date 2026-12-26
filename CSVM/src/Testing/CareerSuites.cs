@@ -4338,10 +4338,10 @@ internal static class CareerSuites
 
         var effectSink = pool.EffectSink;
         var effects = new List<(string Name, Vector3 Point)>();
-        pool.EffectSink = (name, point, orient, ring, ttl) =>
+        pool.EffectSink = (name, point, orient, ttl) =>
         {
             effects.Add((name, point));
-            effectSink?.Invoke(name, point, orient, ring, ttl);
+            effectSink?.Invoke(name, point, orient, ttl);
         };
         if (shooterSink != null)
         {

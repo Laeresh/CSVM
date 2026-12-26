@@ -258,10 +258,10 @@ internal static class NetTorpedoSuites
             var (sink, stop) = (pool.EffectSink, pool.EffectStop);
             var played = new List<string>();
             var stopped = new List<string>();
-            pool.EffectSink = (name, at, orient, ring, ttl) =>
+            pool.EffectSink = (name, at, orient, ttl) =>
             {
                 played.Add(name);
-                sink?.Invoke(name, at, orient, ring, ttl);
+                sink?.Invoke(name, at, orient, ttl);
             };
             pool.EffectStop = name =>
             {

@@ -322,14 +322,14 @@ public sealed class WorldEffectsFactory
         {
             // A weapon's own fireball, and those its blast's definition calls, are ours where air blasts stand.
             effects.TakesCall = (caller, name, at) => EffectCatalogue.IsWeaponBlast(caller.AnimName) && _airBlasts?.Weapon(name, at) == true;
-            projectiles.EffectSink = (name, pt, orient, ringOrient, ttl) =>
+            projectiles.EffectSink = (name, pt, orient, ttl) =>
             {
                 if (_airBlasts?.Weapon(name, pt) == true)
                 {
                     RegisterBurstLight(worldRuntime.Lights, name, pt, static () => true);
                     return;
                 }
-                if (!effects.PlayEffectAt(name, pt, null, ttl, orient, callOrient: ringOrient))
+                if (!effects.PlayEffectAt(name, pt, null, ttl, orient))
                     return;
                 // Unconditional: the whole rule, the mode gate included, lives in each helper, so
                 // there is one place a burst light or a shimmer is decided rather than two that
@@ -339,10 +339,6 @@ public sealed class WorldEffectsFactory
                 RegisterHeatShimmer(name, pt, stillBurning);
             };
             projectiles.EffectStop = name => effects.Stop(name);
-            // The one callee a burst may re-base, and only when the pool hands a basis in, which is
-            // the enhanced presentation alone (ProjectilePool.UpperRingOrient).
-            effects.OrientedCallAnimNames = new HashSet<string>(
-                EffectCatalogue.ImpactUpperRingAnimNames, StringComparer.OrdinalIgnoreCase);
             // The sink's own carrier test, so an IMPACT name that is both a bound def and a gamez
             // root (ballflare.flt) plays the def rather than a static instance of its template.
             projectiles.EffectHandles = effects.Handles;
