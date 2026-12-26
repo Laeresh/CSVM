@@ -196,7 +196,7 @@ Copy the values from the biome in the last column.
 | Section tracks down through the breaks, fording the river | `breaks.crossing_share` above 0 | The survey grid, `breaks` and `breaks.crossing_grade` | Plains |
 | A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
-| A dam with its lake and creek, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, at share 0 |
+| A dam with its lake and creek, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, on half the worlds |
 | A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, and a tile for each shape of coast in `set_pieces.harbour_tiles` | desert, islands, at share 0 |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains

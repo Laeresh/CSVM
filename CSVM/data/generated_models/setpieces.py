@@ -71,6 +71,8 @@ MATS = A.MATS + [
     ("lamp", None, 1.0, (1.0, 0.80, 0.46), None, 0.0),
     ("foam", "GEN:foam", 4.0, (0.86, 0.89, 0.90), None, 0.0),
     ("water", None, 1.0, (0.035, 0.05, 0.05), None, 0.0),
+    # The tailrace's open water, as light as the creek it stands beside.
+    ("race", None, 1.0, (0.075, 0.115, 0.10), None, 0.0),
     ("galvanised", "rusty_metal_sheet", 2.0, (1.0, 1.0, 1.0), (0.52, 0.53, 0.52), 0.8),
     ("tank_green", "rusty_metal_sheet", 2.0, (1.0, 1.0, 1.0), (0.20, 0.25, 0.21), 0.85),
     ("porcelain", None, 1.0, (0.36, 0.20, 0.12), None, 0.0),
@@ -1137,7 +1139,9 @@ def hydro_powerhouse():
         box(n, x - 3.9, x + 3.9, 2.2, 3.0, z1, z1 + 0.5, FO, bottom=True)
     for s in (-1, 1):
         box(n, s * 19.0 - 0.6, s * 19.0 + 0.6, -2.0, 1.2, z1, z1 + 22.0, FO)
-    poly(n, [(-18.4, -0.6, z1), (18.4, -0.6, z1), (18.4, -0.6, z1 + 22.0), (-18.4, -0.6, z1 + 22.0)], M["water"], UP)
+    # The sill the tailrace spills over, closing the channel at its end.
+    box(n, -19.6, 19.6, -2.0, 0.3, z1 + 22.0, z1 + 23.0, FO)
+    poly(n, [(-18.4, -0.6, z1), (18.4, -0.6, z1), (18.4, -0.6, z1 + 22.0), (-18.4, -0.6, z1 + 22.0)], M["race"], UP)
     poly(n, [(-18.4, -0.55, z1), (18.4, -0.55, z1), (18.4, -0.55, z1 + 6.0), (-18.4, -0.55, z1 + 6.0)], M["foam"], UP)
     # Penstocks: riveted steel pipes 3.2 m across from the back wall up into the dam's face, ringed
     # every 4 m, each entering through an anchor block. The house stands 4 m off the toe.
@@ -1162,7 +1166,7 @@ def hydro_powerhouse():
             poly(f, [(x - 1.5, 4.1, z1 + 0.02), (x + 1.5, 4.1, z1 + 0.02), (x + 1.5, 14.6, z1 + 0.02), (x - 1.5, 14.6, z1 + 0.02)], GL, (0, 0, 1))
     for x in (-12.0, 0.0, 12.0):
         put(f, moved(_far_pipe(), np.column_stack((V((1, 0, 0)), d, np.cross(V((1, 0, 0)), d)))), None, (x, 10.0, z0))
-    poly(f, [(-18.4, -0.6, z1), (18.4, -0.6, z1), (18.4, -0.6, z1 + 22.0), (-18.4, -0.6, z1 + 22.0)], M["water"], UP)
+    poly(f, [(-18.4, -0.6, z1), (18.4, -0.6, z1), (18.4, -0.6, z1 + 22.0), (-18.4, -0.6, z1 + 22.0)], M["race"], UP)
     md.cols.append(col_box(-hx, hx, 0.0, E + 2.9, z0, z1))
     for x in (-12.0, 0.0, 12.0):
         md.cols.append(moved(col_cyl(0, 0, 1.7, 0.0, PIPE_L, n=8), np.column_stack((V((1, 0, 0)), d, np.cross(V((1, 0, 0)), d))), (x, 10.0, z0)))
@@ -1176,7 +1180,7 @@ def hydro_powerhouse():
         lying = Mesh()
         cylinder(lying, 0, 0, 1.6, 0.0, 12.0, 12, ST, top=CH, bottom=CH)
         put(W, A.lay(lying, rot(rz=-90, ry=rng.uniform(70, 110)), (x + rng.uniform(-3, 3), 0, -6.0 + rng.uniform(-2, 2)), sink=0.3))
-    box(W, -18.4, 18.4, -0.6, -0.6, z1, z1 + 22.0, M["water"], sides=False)
+    box(W, -18.4, 18.4, -0.6, -0.6, z1, z1 + 22.0, M["race"], sides=False)
     md.wreck_cols.append(col_box(-hx, hx, 0.0, 4.0, z0, z1))
     return md
 

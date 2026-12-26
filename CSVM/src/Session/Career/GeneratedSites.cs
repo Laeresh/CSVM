@@ -229,6 +229,10 @@ public static class GeneratedSites
             settlements.Add(new GeneratedSettlements.Settlement(GeneratedSettlements.Works, b.Middle, new Rect2(b.Middle, Vector2.Zero).Grow(TrestleSpan / MathF.Sqrt(2f)), Vector2.Zero));
         }
 
+        // No farm, camp or town stands on a dam's block, so its models are the dam's own.
+        settlements.AddRange(grid.SetPieces.Where(s => s.Kind == SetPieceKind.Dam).Select(s => WorksOf(grid.Objects.Where(o =>
+            o.Kind == SeamTiles.TileObject.ModelKind && !GeneratedModels.Stands(o.Name) && s.Box.HasPoint(new Vector2(o.Position.X, o.Position.Z))))));
+
         var catalogue = Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, marks, grid.Pads,
             settlements, valleys, grid.Profile.ValleyClearance, passes, valleys == null ? RiverPath(grid, area) : null);
@@ -756,8 +760,7 @@ public static class GeneratedSites
         }
     }
 
-    // Each built set piece's works as a site a strike names: the destructible pieces within WorksReach of a span's ends.
-    // Its area is the box round their reach.
+    // Each built span's works as a site a strike names: the destructible pieces within WorksReach of its ends.
     private static IEnumerable<GeneratedSettlements.Settlement> Works(GeneratedRail rail, Func<float, float, float> ground)
     {
         var works = rail.ViaductModels(ground).Concat(rail.TunnelModels(ground)).Where(o => !GeneratedModels.Stands(o.Name)).ToList();
@@ -766,10 +769,16 @@ public static class GeneratedSites
             var near = works.Where(o => new[] { s.Start, s.End }.Any(e => new Vector2(o.Position.X - e.X, o.Position.Z - e.Z).Length() < WorksReach)).ToList();
             if (near.Count > 0)
             {
-                var box = near.Select(o => new Rect2(o.Position.X, o.Position.Z, 0f, 0f).Grow(o.Radius)).Aggregate((a, b) => a.Merge(b));
-                yield return new GeneratedSettlements.Settlement(GeneratedSettlements.Works, box.GetCenter(), box, Vector2.Zero);
+                yield return WorksOf(near);
             }
         }
+    }
+
+    // A site over the works, its area the box round their reach.
+    private static GeneratedSettlements.Settlement WorksOf(IEnumerable<GeneratedWorld.PlacedObject> works)
+    {
+        var box = works.Select(o => new Rect2(o.Position.X, o.Position.Z, 0f, 0f).Grow(o.Radius)).Aggregate((a, b) => a.Merge(b));
+        return new GeneratedSettlements.Settlement(GeneratedSettlements.Works, box.GetCenter(), box, Vector2.Zero);
     }
 
     // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's

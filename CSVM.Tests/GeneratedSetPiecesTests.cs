@@ -1,6 +1,8 @@
 using System;
+using System.IO;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Session.Career;
 using Godot;
 using Xunit;
 using Xunit.Abstractions;
@@ -103,6 +105,17 @@ public class GeneratedSetPiecesTests
             return Inside(p.At) && !p.Gap && g.HeightAt(p.At.X + side.X, p.At.Y + side.Y) > p.Water + 30f && g.HeightAt(p.At.X - side.X, p.At.Y - side.Y) > p.Water + 30f;
         }) * 16;
         Assert.True(walled < 1500, $"the river runs {walled} m through a cutting");
+
+        // No other creek is pushed up a ridge by the block, where its bed would cut a slot over 100 m deep.
+        Assert.All(lines.All.Where(l => l.Kind == GeneratedLines.LineKind.Creek), l =>
+        {
+            int slot = l.Points.Count(p =>
+            {
+                var side = 128f * new Vector2(-p.Direction.Y, p.Direction.X);
+                return Inside(p.At) && Math.Min(g.HeightAt(p.At.X + side.X, p.At.Y + side.Y), g.HeightAt(p.At.X - side.X, p.At.Y - side.Y)) > p.Water + 100f;
+            }) * 16;
+            Assert.True(slot < 1000, $"creek {l.Id} runs {slot} m through a slot");
+        });
     }
 
     [Theory]
@@ -121,6 +134,40 @@ public class GeneratedSetPiecesTests
             Assert.True(g.HeightAt(p.X, p.Y) < -4f, $"shallow water at {p}");
             Assert.False(g.LagoonAt(p.X, p.Y), $"a reef closes the harbour at {p}");
         }
+    }
+
+    /// <summary>A strike can name the dam's works. Its targets there are the powerhouse, the transformer yard and the pylons,
+    /// never the wall.</summary>
+    [Fact]
+    public void TheDamsWorksAreAStrikesSite()
+    {
+        var g = GeneratedWorld.Solve(Everywhere("appalachia"), 9)!;
+        var dam = Assert.Single(g.SetPieces);
+        var sites = GeneratedSites.From(g);
+        var works = Assert.Single(sites.Settlements, s => s.Kind == GeneratedSettlements.Works && dam.Box.HasPoint(new Vector2(s.Position.X, s.Position.Z)));
+        var struck = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && !GeneratedModels.Stands(o.Name) && Site.InCamp(works, $"pm_{o.Name}_0", o.Position));
+        Assert.Equal(new[] { "hydro_powerhouse", "pylon", "pylon", "transformer_yard" }, struck.Select(o => o.Name).Order());
+        Assert.All(struck, o => Assert.Equal("career_flight.power_station", Site.TargetLine($"pm_{o.Name}_0")));
+        // The yard is a flat pad, so the ground under it is level and dry.
+        var yard = struck.Single(o => o.Name == "transformer_yard").Position;
+        Assert.All(from dx in new[] { -17f, 0f, 17f } from dz in new[] { -17f, 0f, 17f } select new Vector2(yard.X + dx, yard.Z + dz), p =>
+        {
+            Assert.InRange(g.HeightAt(p.X, p.Y) - yard.Y, -0.6f, 0.6f);
+            Assert.Null(g.Lines!.WaterAt(p.X, p.Y));
+        });
+        var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, 1);
+        var flown = Enumerable.Range(1, 200).Select(s => strike with { Seed = (ulong)s }).First(c => MissionGenerator.SettlementFor(c, sites) == works);
+        Assert.All(CareerSorties.Generate(g.Profile.Chapter, flown, sites, 1)!.Targets, t => Assert.Equal(MissionGenerator.FlakPrefab, t.Prefab));
+    }
+
+    /// <summary>A shipped course was laid on a world without a block, so its world must draw none.</summary>
+    [Fact]
+    public void NoShippedCoursesWorldHoldsABlock()
+    {
+        var worlds = Directory.GetDirectories(Path.Combine(TestData.RepoRoot, "CSVM", "data", "courses"))
+            .Select(d => GeneratedWorld.ParseCourseFolder(Path.GetFileName(d))).OfType<GeneratedStage>().ToList();
+        Assert.NotEmpty(worlds);
+        Assert.All(worlds, w => Assert.Empty(GeneratedWorld.Solve(RailedWorlds.Tiles(w.Biome), w.Seed, null, w.Coast)!.SetPieces));
     }
 
     // The biome's shipped tiles, with each kind of block its profile names a tile for on every seed.

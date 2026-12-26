@@ -66,7 +66,7 @@ internal static class GeneratedSetPieces
         Func<int, TileSolver.Placement, bool> allow, Func<TileSolver.Solution, ParallelRidges?> ridgesOf)
     {
         var t = tiles.Profile!.SetPieces;
-        if (Drawn(211, t.DamShare) && Index(t.DamTile) is { } dam)
+        if (Drawn(214, t.DamShare) && Index(t.DamTile) is { } dam)
         {
             Place(SetPieceKind.Dam, ridgesOf(solved) is { } ridges ? DamSites(tiles, ridges, dam, n, border) : new List<(int, int, int)>(), 223);
         }

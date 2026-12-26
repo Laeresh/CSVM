@@ -195,7 +195,7 @@ public static class SetPieceKit
     /// -across. The samples in <paramref name="ground"/> are the valley's depth under the crest at even steps along it. An abutment
     /// closes each end. <see cref="SpillwayBays"/> spillway bays stand over the deepest run with the intake tower
     /// beside them. Every other module is a block reaching its ground. The powerhouse stands at the
-    /// toe beside the spillway's basin, the transformer yard beside it and two pylons carry its line away downstream.</summary>
+    /// toe beside the spillway's basin, the transformer yard below it, and two pylons carry its line away downstream.</summary>
     public static List<Piece> Dam(float crest, IReadOnlyList<float> ground)
     {
         int modules = Math.Max(3, (int)(crest / Module));
@@ -225,7 +225,8 @@ public static class SetPieceKit
         float middle = first + ((side < 0 ? spill : spill + bays) * Module) + (side * PowerhouseAside);
         float toe = Toe(Depth(ground, crest, middle));
         pieces.Add(new Piece("hydro_powerhouse", middle, toe + 4f, float.NaN, 0f));
-        pieces.Add(new Piece("transformer_yard", middle + (side * 52f), toe + 34f, float.NaN, 0f));
+        // The yard stands on the valley floor between the tailrace and the outflow, since a hillside would bury it.
+        pieces.Add(new Piece("transformer_yard", middle - (side * 23f), toe + 87f, float.NaN, 0f));
         pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 110f, float.NaN, 90f));
         pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 290f, float.NaN, 90f));
         return pieces;

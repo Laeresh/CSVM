@@ -14,10 +14,11 @@ public static class SetPieceWorlds
     /// <summary>The world seeds the table covers, from 1.</summary>
     public const int Seeds = 30;
 
-    // The release tier's world sweeps solve every biome and coast and print the rows fresh when one drifts. Empty while the
-    // profiles' shares are 0.
+    // The release tier's world sweeps solve every biome and coast and print the rows fresh when one drifts. A kind has no
+    // row while its share is 0.
     private static readonly (SetPieceKind Kind, string Biome, bool Coast, int[] Holding)[] Table =
     {
+        (SetPieceKind.Dam, "appalachia", false, new[] { 3, 4, 8, 9, 10, 11, 15, 16, 17, 19, 20, 21, 24, 25, 27, 28, 30 }),
     };
 
     /// <summary>The worlds of <paramref name="biome"/> that hold a <paramref name="kind"/>, in table order, so a board's dice draw

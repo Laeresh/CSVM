@@ -229,7 +229,7 @@ public sealed class ParallelRidges
 
     /// <summary>Each ridge's crest line and each valley's floor line, running downhill, read back from the solved
     /// <paramref name="grid"/> (<see cref="GeneratedWorld.Grid.HeightAt"/>). Only the part of the grid the border fold leaves
-    /// as it is counts. A ridge broken by its nose or by that edge gives one line a piece.</summary>
+    /// as it is counts. A ridge broken by its nose, a dam or that edge gives one line a piece.</summary>
     internal (IReadOnlyList<RidgeLine> Ridges, IReadOnlyList<ValleyLine> Valleys) Lines(GeneratedWorld.Grid grid)
     {
         float limit = grid.HalfExtent - (0.5f * grid.BorderMetres) - _round;
@@ -237,7 +237,8 @@ public sealed class ParallelRidges
         var valleys = new List<ValleyLine>();
         int steps = (int)(Reach / LineStep);
         Vector3 Point(float s, float t) => new(grid.Centre.X + (s * Along.X) + (t * Across.X), 0f, grid.Centre.Y + (s * Along.Y) + (t * Across.Y));
-        bool Inside(Vector3 p) => MathF.Abs(p.X - grid.Centre.X) <= limit && MathF.Abs(p.Z - grid.Centre.Y) <= limit;
+        // A designed block stands hills of its own, so no ridge or valley runs through it.
+        bool Inside(Vector3 p) => MathF.Abs(p.X - grid.Centre.X) <= limit && MathF.Abs(p.Z - grid.Centre.Y) <= limit && !grid.SetPieces.Any(s => s.Box.HasPoint(new Vector2(p.X, p.Z)));
         Vector3 Ground(Vector3 p) => p with { Y = grid.HeightAt(p.X, p.Z) };
         for (int r = 0; r + 1 < _ridges.Length; r++)
         {

@@ -56,6 +56,7 @@
   "supply_dump": "Supply Dump",
   "pirate_base": "Pirate Base",
   "bridge": "Bridge",
+  "power_station": "Power Station",
   "way_out": "Way Out",
   "checkpoint": "Checkpoint {0}",
   "waypoint": "Waypoint {0}",

@@ -124,7 +124,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the dam and the harbour complete
 
-6. ☐ C6 The dam assembled: its models, works and forest on the block
+6. ☑ C6 The dam assembled: its models, works and forest on the block
 7. ☐ C7 Harbour models: quay, pier, warehouse, crane, fuel tank, freighter, with wrecks
 8. ☐ C8 The harbour assembled on its block
 
@@ -339,7 +339,50 @@ it smaller.
 
 # Wave C, the dam and the harbour complete
 
-## C6 ☐ The dam assembled
+## C6 ☑ The dam assembled
+
+**Landed.** Half of all Appalachia worlds hold a dam (`dam_share` 0.5), 17 of seeds
+1 to 30. The draw's salt is one that gives no shipped course's world a block, which a test holds, so
+Ridge Run on seed 7 flies as it did. The powerhouse, the transformer yard and the two pylons are a site a
+strike names, marked "Power Station" in flight. The wall has no hit points.
+
+**Found while building, and fixed.**
+
+- The yard stood on the hillside with its transformers under the ground. It now stands on the level floor
+  between the tailrace and the outflow, dry and level to 0.3 m on all 17 worlds.
+- The tailrace drew as a black sheet with an open end. Its water is lighter and a sill closes it.
+- In 16 of the 17 worlds the block pushed a valley's creek up a ridge, through a slot 200 to 340 m deep
+  and 1.6 to 7.3 km long. B4 had checked the river and the dam's own creek only. Such a creek now springs
+  below the block, from a tapered head.
+- Patrol lanes climbed the block's hills to 170 m over a valley lane. Crest and valley lines now stop at
+  the block.
+- The first course past the block could be short, so seeds 10 and 25 had one siding or none and no coal
+  town. It could also cross a ridge in the border block or leave along the border, which laid the rail
+  on the mirror line. The longest course with the most gaps that does neither now goes first.
+- Where the river stands higher than the dam's foot, the dam's creek cannot join it. On seed 17 it ran
+  beside the river for kilometres, under the rail. Its way now keeps off such a river's banks.
+
+**Verified.** The Appalachia sweep passes on seeds 1 to 40, as do the 1,010 tests of the 43 classes that solve
+Appalachia and `RunTests -Quick`. The user accepted the look on captures of seeds 3, 9 and 21. A Steam Deck
+frame cost is not measured.
+
+**Checks changed.**
+
+- The sweep held the river to under 5 % of dry points anywhere. Every dry point lies in the border block,
+  with a dam and without, so it now holds the map itself to none.
+- A crest beside a designed block is excused as one beside a pinned tile is. A crest point is also excused
+  where a rail's cut within 200 m takes the ground away under it, as the valley points were.
+- A creek's mouth is measured against its river's own point. The former check folded the mouth a second
+  time and read 79 m of error near the border's mirror line.
+- The tunnel check reads untouched ground 300 m before a face. It skips a point in the next tunnel's own
+  cutting, which seed 39 has.
+
+**Open.** The sweep holds every layer on seeds 1 to 12, and the rail's route and spans on 1 to 40. Of the
+28 dam worlds in seeds 1 to 60, two (28 and 39) lay about 100 m of rail embankment through water beside
+a river gap. Of the same worlds without their dam, one (seed 33) fails that check too. Seeds 39 and 55 lay
+no creek below the dam.
+
+**Original approach (kept for reference).**
 
 **Goal.** The dam, its powerhouse, transformer yard and pylons stand on the block, with forest on its
 hills and none in the lake or on the works.
