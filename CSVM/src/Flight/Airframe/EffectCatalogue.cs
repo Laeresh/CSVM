@@ -118,13 +118,6 @@ public static class EffectCatalogue
         // vector, so WorldEffectAnimNames appends whichever slots the bound program can play.
     };
 
-    // The rocket impact's upper ring, the one callee `AnimRuntime.OrientedCallAnimNames` lets a
-    // burst re-base. `he_ground_effect` calls it 12 m over the hit while its ground ring
-    // (`call_he_ring`) stays on the surface, so only this one is free to face the incoming round.
-    // ⚠ Enhanced Graphics only, and a remake-only rule: the original spawns it on a fixed axis
-    // whatever the flight path (docs/org/ordnanceTypes.md).
-    public static readonly string[] ImpactUpperRingAnimNames = { "call_he_ring1" };
-
     // The impact effects whose fireball lights what stands around it: the HE ground burst, the
     // torpedo's, and the two heaviest fireball defs. ⚠ Enhanced Graphics only,
     // and a remake-only rule. Effects.HeatShimmer and the enhanced scorch take the whole set.
@@ -285,6 +278,11 @@ public static class EffectCatalogue
     // ⚠ Never list a def's own NAME here; an anchor belongs in the closure. A name here is staged
     // only where a bound def really names it and the gamez pair carries it as a root.
     public static readonly string[] CrashActivatedRoots = { "cpilot" };
+
+    /// <summary>Whether <paramref name="animName"/> is a weapon's blast that calls the fireball or the ball of smoke the
+    /// buildings call too.</summary>
+    public static bool IsWeaponBlast(string? animName) =>
+        animName is "he_ground_effect" or "flak_effect" or "scatter_effect" or "call_scatter_trails" or "torpedo_water_effect";
 
     /// <summary>Whether a played impact effect throws a fireball that lights the world around it
     /// and heats the air over it (<see cref="BurstLightAnimNames"/>): the burst light and the heat

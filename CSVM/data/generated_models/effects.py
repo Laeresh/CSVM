@@ -7,6 +7,9 @@ look follows the original game's puffer sprites, soft lumps at low resolution, a
   fx_flame1..4  the wreck fire's flipbook, standing tongues that rise, tear and darken
   fx_smoke1..3  smoke puffs lit from the upper left, a neutral grey the effect's COLORS ramp tints
   fx_ember      one spark, tinted by its ramp as it cools
+  fx_jet1..5    a tongue of white water thrown up, torn at its tip
+  fx_drops1..2  a handful of falling drops
+  fx_foam       the foam a splash leaves, seen from above
 
 Every sprite is drawn from its own fixed seed, so a rerun writes the same bytes. Needs numpy only.
 """
@@ -166,6 +169,66 @@ def ember():
     return rgb, np.exp(-(d / 0.42) ** 2) * (1.0 - smoothstep(0.75, 1.0, d))
 
 
+def jet(k):
+    """Tongue k of 5 of white water: strands that part toward the tip, on a body widest at two thirds of its height."""
+    rng = np.random.default_rng(4501 + k)
+    x, y = grid()
+    up = (y + 1.0) / 2.0
+    x = x + 0.22 * (fbm(rng, cells=2, octaves=3) - 0.5) * up
+    body = np.zeros((N, N))
+    for i in range(11):
+        lean, tall, wide = rng.uniform(-0.55, 0.55), rng.uniform(0.55, 0.98), rng.uniform(0.07, 0.16)
+        h = np.clip(up / tall, 0.0, 1.0)
+        width = wide * (0.7 + 1.1 * h) * (1.0 - h ** 6)
+        body = np.maximum(body, np.exp(-((x - lean * h ** 1.3) / (width + 1e-3)) ** 2) * (up < tall))
+    # Strands: noise fine across the tongue and long along it.
+    fine = noise(rng, N, 30)
+    fine = np.mean([np.roll(fine, s, axis=0) for s in range(-10, 11)], axis=0) * 2.2 - 0.6
+    strands = 0.6 * fine + 0.4 * fbm(rng, cells=9, octaves=3)
+    tear = smoothstep(0.25, 0.75, strands + 0.25 - 0.45 * up)
+    alpha = body * (0.35 + 0.65 * tear) * smoothstep(-0.98, -0.45, y) * (1.0 - smoothstep(0.74, 0.97, np.maximum(np.abs(x), y)))
+    # Specks torn off the tips.
+    for _ in range(46):
+        cx, cy, r = rng.normal(0.0, 0.36), rng.uniform(-0.1, 0.85), rng.uniform(0.008, 0.024)
+        alpha = np.maximum(alpha, 0.8 * np.exp(-(((x - cx) / r) ** 2 + ((y - cy) / (1.7 * r)) ** 2)) * (abs(cx) < 0.85))
+    grey = 226.0 + 29.0 * np.clip(0.25 + 0.8 * strands, 0.0, 1.0)
+    return np.repeat(grey[..., None], 3, axis=-1), blur(np.clip(alpha, 0.0, 1.0), 1)
+
+
+def drops(k):
+    rng = np.random.default_rng(4601 + k)
+    x, y = grid()
+    alpha = np.zeros((N, N))
+    for _ in range(38):
+        a, d, r = rng.uniform(0.0, 6.28), 0.86 * np.sqrt(rng.random()), rng.uniform(0.010, 0.034)
+        alpha = np.maximum(alpha, rng.uniform(0.5, 1.0) * np.exp(-(((x - d * np.cos(a)) / r) ** 2 + ((y - d * np.sin(a)) / (1.8 * r)) ** 2)))
+    return np.full((N, N, 3), 240.0), alpha
+
+
+def foam():
+    """Lace: the thin walls between cells of open water, dense round the middle and in a torn ring at the rim."""
+    n = 256
+    rng = np.random.default_rng(4701)
+    x, y = grid(n)
+    far = np.sqrt(x * x + y * y) + 0.16 * (fbm(rng, n, 4) - 0.5) * 2.0
+    lace = np.zeros((n, n))
+    for cells, share in ((13, 0.6), (27, 0.4)):
+        px, py = rng.random((cells, cells)), rng.random((cells, cells))
+        gx, gy = (x + 1.0) / 2.0 * cells, (y + 1.0) / 2.0 * cells
+        gx, gy = gx + 2.6 * (fbm(rng, n, 5) - 0.5), gy + 2.6 * (fbm(rng, n, 5) - 0.5)
+        near = np.full((2, n, n), 9.0)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                cx, cy = np.floor(gx).astype(int) + dx, np.floor(gy).astype(int) + dy
+                d = np.hypot(cx + px[cy % cells, cx % cells] - gx, cy + py[cy % cells, cx % cells] - gy)
+                near = np.sort(np.concatenate([near, d[None]]), axis=0)[:2]
+        lace += share * (1.0 - smoothstep(0.03, 0.34, near[1] - near[0]))
+    dense = 0.75 * (1.0 - smoothstep(0.05, 0.62, far)) + 0.6 * np.exp(-((far - 0.74) / 0.1) ** 2)
+    alpha = np.clip(lace * 1.25 + dense - 0.55 + 0.5 * (fbm(rng, n, 6) - 0.5), 0.0, 1.0) * (1.0 - smoothstep(0.76, 0.95, far))
+    alpha *= 1.0 - smoothstep(0.88, 0.99, np.sqrt(x * x + y * y))
+    return np.full((n, n, 3), 238.0), blur(alpha, 1)
+
+
 def write(name, rgb, alpha):
     """An 8-bit RGBA PNG, written by hand so the script needs no image library."""
     pixels = np.dstack([np.clip(rgb, 0.0, 255.0), np.clip(alpha, 0.0, 1.0) * 255.0]).round().astype(np.uint8)
@@ -191,6 +254,11 @@ def main():
     for k in range(3):
         write(f"fx_smoke{k + 1}", *smoke(k))
     write("fx_ember", *ember())
+    for k in range(5):
+        write(f"fx_jet{k + 1}", *jet(k))
+    for k in range(2):
+        write(f"fx_drops{k + 1}", *drops(k))
+    write("fx_foam", *foam())
 
 
 if __name__ == "__main__":

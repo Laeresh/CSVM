@@ -31,8 +31,8 @@ public interface IEmitterRenderer
 
     /// <summary>One live particle's state this frame: world <paramref name="position"/>, uniform
     /// <paramref name="size"/>, atlas column <paramref name="frame"/>, <paramref name="alpha"/>
-    /// envelope and ramp <paramref name="color"/>.</summary>
-    void Write(int index, Vector3 position, float size, float frame, float alpha, Color color);
+    /// envelope, ramp <paramref name="color"/> and the share of its life lived, <paramref name="lifeFrac"/>.</summary>
+    void Write(int index, Vector3 position, float size, float frame, float alpha, Color color, float lifeFrac);
 
     /// <summary>Publishes the frame: the first <paramref name="liveCount"/> written slots draw.</summary>
     void Show(int liveCount);
@@ -383,6 +383,9 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         ((_mix?.Drawn ?? 0) + (_add?.Drawn ?? 0), (_mix ?? _add)?.Layers ?? 0u,
          (_mixAbove?.Drawn ?? 0) + (_addAbove?.Drawn ?? 0), (_mixAbove ?? _addAbove)?.Layers ?? 0u);
 
+    /// <summary>Whether every sprite takes the world's light under Enhanced (<see cref="Mech3.PufferState.WorldLit"/>).</summary>
+    public bool WorldLit { get; init; }
+
     /// <summary>Gets or sets the render priority every layer draws at: 0, or past the volumetric slab while
     /// one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth alone, so drawn later
     /// it would paint its cloud over a puffer in front of it. Each layer takes a change, and a mix layer its slab text, on its next publish.</summary>
@@ -470,7 +473,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     public void SetBandMidpoint(float? localY) =>
         _midpoint = (_mix ?? _add) is { OwnsLayers: false } ? null : localY;
 
-    public void Write(int index, Vector3 position, float size, float frame, float alpha, Color color)
+    public void Write(int index, Vector3 position, float size, float frame, float alpha, Color color, float lifeFrac = 0f)
     {
         // The shader picks its column with the same rounding, so a particle lands in the list that
         // draws the frame it is actually showing.
@@ -480,7 +483,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
             ? AboveList(additive)
             : additive ? _add : _mix;
         bool enhanced = GraphicsMode.Enhanced;
-        layer?.Write(position, size, frame, alpha, color, enhanced ? _columnGain[col] : 1f,
+        layer?.Write(position, size, frame, alpha, color, enhanced ? (WorldLit ? -1f : _columnGain[col]) : 1f,
             enhanced ? _columnShade[col]
             : NightLit && _greyFrames != null ? NightShare(_greyFrames[col], color, _rampEnd) : 0f);
     }
@@ -580,7 +583,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
                     + (traced ? "\n" + SlabTraceDecl : "")
                 : lit ? "varying flat float v_lit;" : "")
             .Replace("GAIN_SET", enhanced
-                ? "v_gain = INSTANCE_CUSTOM.z;" + (shaded ? "\n    v_shade = INSTANCE_CUSTOM.w;" : "") + "\n    " + VeilSet
+                ? "v_gain = INSTANCE_CUSTOM.z < 0.0 ? csky_world_light_at(CAMERA_POSITION_WORLD) : INSTANCE_CUSTOM.z;" + (shaded ? "\n    v_shade = INSTANCE_CUSTOM.w;" : "") + "\n    " + VeilSet
                 : lit ? "v_lit = mix(1.0, csky_world_light_at(CAMERA_POSITION_WORLD), INSTANCE_CUSTOM.w);" : "")
             .Replace("GAIN_MUL", enhanced ? " * v_gain" : lit ? " * v_lit" : "")
             .Replace("VEIL_MUL", enhanced ? " * v_veil" : "")
