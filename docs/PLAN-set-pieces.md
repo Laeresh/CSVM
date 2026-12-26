@@ -119,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, shared placement
 
 3. ☑ B3 A set-piece group in the profile, and a placer that lays a block by rule after the fill
-4. ◐ B4 The dam's lake and its creek down to the river
+4. ☑ B4 The dam's lake and its creek down to the river
 5. ☐ B5 Seed tables: which worlds hold which piece
 
 ### Wave C, the dam and the harbour complete
@@ -269,10 +269,28 @@ name a biome in code. A piece must not land on a race course's gates. `SeaAllowe
 several cells the corner mask of all land, which a harbour laid by `Lay` breaks; a pin passes it by.
 
 
-## B4 ◐ The dam's lake and its creek
+## B4 ☑ The dam's lake and its creek
 
-**In place.** The lake: `Grid.LayDam` floods it from the wall's own line, inside the block on every seed
-tested. The creek and the shore are open.
+**Landed.** `Grid.LayDam` floods the lake from the wall's own line. A gravel rim runs round it and fades
+into the meadow, no tree or stone stands on it, and its reflection no longer ends in a hard line. A creek
+runs from the wall's foot to the next lower water: `GeneratedLines.PlanDamCreeks`, planned on the carved
+ground. The river takes a course that passes the dam's block where the seed has one. Without that rule
+the block pushed it up a flank on 13 of 40 seeds, through cuttings up to 6 km long and 270 m deep.
+The woods' leaf litter runs on under the lake and darkened the water in a straight-edged wedge. It now
+sorts behind every other blend (`GeneratedForest.LitterSort`). A creek's water now runs on into its
+river, where a dry strip lay across the mouth, on the shipped worlds' creeks too.
+
+**Verified.** Seeds 1 to 40 all have the creek and a rail. Its water never climbs, starts 41 m under the
+lake, and ends in the river, in another creek or off the map, the last where the dam's own valley falls
+away from the river. The longest river cutting is 1.4 km. With the share at 0, 80 worlds of the four
+biomes have the same ground as before the change. Their creek mouths and the litter's draw order do
+change. The look was captured on seeds 9, 22 and 24.
+
+**Finding.** Ground stands through the water of the shipped creeks on about a third of their length,
+since their beds are narrower than a 64 m ground quad. The dam's creek has a level channel against it.
+The shipped creeks are unchanged, as that would move every Appalachia world.
+
+**Original approach (kept for reference).**
 
 **Goal.** The block holds a level lake with a natural shore, and a creek leaves it and joins the river.
 

@@ -32,6 +32,18 @@ public sealed class GeneratedLines
     // An edge sheet's width over its height (appalachia_gravel_edge: 256 x 64, its HD 1024 x 256).
     private const float EdgeAspect = 4f;
 
+    // A lake's bare rim: metres it rises over the water, and grid samples from the water it may lie.
+    private const float ShoreRise = 2.5f;
+    private const int ShoreSamples = 3;
+
+    // A dam's creek starts this far downstream of the wall's line and swings this far off its way. The way is searched on
+    // squares of WayMetres, where WayRise metres of ground above its start double a metre's cost, to a line WayFall lower.
+    private const float DamFoot = 60f, DamCreekSwing = 45f, WayMetres = 64f, WayRise = 3f, WayFall = 2f;
+
+    // Its bed lies level this far past the water, half a ground quad's diagonal. In a narrower one the quads' slopes stand
+    // through the water.
+    private const float DamCreekChannel = 45f;
+
     private readonly GeneratedWorld.Grid _grid;
     private readonly ParallelRidges? _field;
     private readonly BiomeProfile.LineTune _t;
@@ -48,6 +60,8 @@ public sealed class GeneratedLines
     private readonly List<GapPlan> _gapPlans = new();
     private readonly Dictionary<(int, int), List<(int Line, int Segment)>> _cells = new();
     private readonly List<Lake> _lakes = new();
+    // The box a dam's creek starts in, by line: the one held box its bed is cut into.
+    private readonly Dictionary<int, Rect2> _own = new();
     private readonly SquareCache<(float Edge, float Faded)> _clearance;
 
     private GeneratedLines(GeneratedWorld.Grid grid, ParallelRidges? ridges, BiomeProfile.LineTune tune, IReadOnlyList<Rect2> held)
@@ -140,15 +154,16 @@ public sealed class GeneratedLines
 
     /// <summary>Whether a line's carve or drawn bed, or the rail's earthwork, comes within <paramref name="margin"/> metres of a world point.</summary>
     public bool Near(float x, float z, float margin) =>
-        (Nearest(x, z, margin + Reach) is { } n && n.Distance - (0.5f * n.Point.Width) - Carved(n.Line.Kind) < margin) || (Rail?.Near(x, z, margin) ?? false);
+        (Nearest(x, z, margin + Reach) is { } n && n.Distance - (0.5f * n.Point.Width) - Carved(n.Line) < margin) || (Rail?.Near(x, z, margin) ?? false);
 
-    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, in a lake, or on the rail's bed.</summary>
+    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, in a lake or its
+    /// rim, or on the rail's bed.</summary>
     public bool OnBed(float x, float z) => OnLineBed(x, z) || (Rail?.OnBed(x, z) ?? false);
 
-    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, or in a lake: <see cref="OnBed"/> but
+    /// <summary>Whether a world point lies on a line's drawn bed, its water and fade, or in a lake or on its rim: <see cref="OnBed"/> but
     /// the rail's.</summary>
     public bool OnLineBed(float x, float z) =>
-        NearestEdge(x, z, true) is { Past: <= 0f } || LakeAt(x, z) != null;
+        NearestEdge(x, z, true) is { Past: <= 0f } || InLake(x, z);
 
     /// <summary>The water's height at a world point: a lake's level, else the height of the line whose water covers it.
     /// Null on dry ground.</summary>
@@ -432,28 +447,14 @@ public sealed class GeneratedLines
     /// A world with no course planned only grades its open rail (<see cref="GeneratedRail.LayOpen"/>), so it may get a null <paramref name="carved"/>.</summary>
     internal void Carve(float[] h, float[] carved)
     {
-        foreach (var kind in new[] { LineKind.River, LineKind.Creek }.Where(k => _courses.Exists(c => c.Kind == k)))
+        CarveCourses(_courses.Where(c => c.Kind == LineKind.River).ToList(), h, carved);
+        CarveCourses(_courses.Where(c => c.Kind == LineKind.Creek).ToList(), h, carved);
+        if (_field != null)
         {
-            int first = _lines.Count;
-            foreach (var course in _courses.Where(c => c.Kind == kind))
-            {
-                _lines.Add(Settle(course, h));
-            }
-            for (int k = first; k < _lines.Count; k++)
-            {
-                Index(k);
-            }
-            int n = _grid.Samples;
-            System.Threading.Tasks.Parallel.For(0, n, j =>
-            {
-                for (int i = 0; i < n; i++)
-                {
-                    float x = _grid.Centre.X - _grid.HalfExtent + (i * _grid.Spacing), z = _grid.Centre.Y - _grid.HalfExtent + (j * _grid.Spacing);
-                    float cut = Cut(x, z, h[(j * n) + i], first);
-                    h[(j * n) + i] -= cut;
-                    carved[(j * n) + i] += cut;
-                }
-            });
+            // A dam's creek last: its way reads the carved ground and the other lines' water.
+            int planned = _courses.Count;
+            PlanDamCreeks(h);
+            CarveCourses(_courses.Skip(planned).ToList(), h, carved);
         }
         foreach (var gap in _gapPlans)
         {
@@ -550,6 +551,33 @@ public sealed class GeneratedLines
         }
     }
 
+    /// <summary>The height a lake's bare rim reaches up to round (<paramref name="x"/>, <paramref name="z"/>), or null away
+    /// from every lake's shore and below its dam. Ground under it is the lake's bed or its rim.</summary>
+    internal float? ShoreTop(float x, float z)
+    {
+        foreach (var lake in _lakes)
+        {
+            int i = (int)MathF.Round((x - _grid.Centre.X + _grid.HalfExtent) / _grid.Spacing) - lake.I0;
+            int j = (int)MathF.Round((z - _grid.Centre.Y + _grid.HalfExtent) / _grid.Spacing) - lake.J0;
+            if (i < -ShoreSamples || j < -ShoreSamples || i >= lake.Cols + ShoreSamples || j >= lake.Rows + ShoreSamples
+                || (new Vector2(x, z) - lake.Dam.At).Dot(lake.Dam.Direction) > 0f)
+            {
+                continue;
+            }
+            for (int b = Math.Max(j - ShoreSamples, 0); b <= Math.Min(j + ShoreSamples, lake.Rows - 1); b++)
+            {
+                for (int a = Math.Max(i - ShoreSamples, 0); a <= Math.Min(i + ShoreSamples, lake.Cols - 1); a++)
+                {
+                    if (lake.Wet[(b * lake.Cols) + a])
+                    {
+                        return lake.Level + ShoreRise;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     /// <summary>1 clear of every line's water, 0 within <paramref name="inner"/> metres past a line's edge, easing between
     /// that and <paramref name="outer"/>. What the rail's earthwork keeps off, so it never dams a line.</summary>
     internal float WaterGuard(float x, float z, float inner, float outer)
@@ -585,7 +613,7 @@ public sealed class GeneratedLines
         var square = ((int)MathF.Floor(q.X / ClearMetres), (int)MathF.Floor(q.Y / ClearMetres));
         var (edge, faded) = _clearance[square];
         bool line = (edge < margin && NearestEdge(x, z, false) is { } n && n.Past < margin) || (faded <= 0f && NearestEdge(x, z, true) is { Past: <= 0f });
-        return line || LakeAt(x, z) != null || (Rail?.OnBed(x, z) ?? false);
+        return line || InLake(x, z) || (Rail?.OnBed(x, z) ?? false);
     }
 
     // A world point folded into the grid as the ridge field folds it, as a world point. With no ridges, as the ground's noise folds.
@@ -607,12 +635,16 @@ public sealed class GeneratedLines
     // Whether a world point lies in the border block, where the field and the lines are mirrored.
     internal bool Blocked(Vector2 p) => Math.Max(MathF.Abs(p.X - _grid.Centre.X), MathF.Abs(p.Y - _grid.Centre.Y)) > _inner;
 
-    // 0 within a held box and half the pin margin, 1 past the margin.
-    internal float Guard(Vector2 q)
+    // 0 within a held box and half the pin margin, 1 past the margin. The box `but` holds nothing off.
+    internal float Guard(Vector2 q, Rect2? but = null)
     {
         float keep = 1f;
         foreach (var box in _held)
         {
+            if (box == but)
+            {
+                continue;
+            }
             float d = Outside(box, q);
             keep *= Mathf.SmoothStep(0.5f * _t.PinMargin, _t.PinMargin, d);
         }
@@ -762,8 +794,8 @@ public sealed class GeneratedLines
         return o;
     }
 
-    // The carved bed reaches past the water: the river's channel and bank, a creek's swale.
-    private float Carved(LineKind kind) => kind == LineKind.River ? _t.ChannelMetres + _t.BankMetres : _t.SwaleMetres;
+    // The carved bed reaches past the water: the river's channel and bank, a creek's swale, a dam's creek's channel too.
+    private float Carved(Line line) => line.Kind == LineKind.River ? _t.ChannelMetres + _t.BankMetres : _t.SwaleMetres + (_own.ContainsKey(line.Id) ? DamCreekChannel : 0f);
 
     // The drawn bed's fade past the water. A creek narrower than its planned least width fades in proportion, so a slope's
     // narrow stream draws no wide gravel strip.
@@ -802,6 +834,9 @@ public sealed class GeneratedLines
         }
         return (edge, faded);
     }
+
+    // Whether a world point lies in a lake or on its bare rim.
+    private bool InLake(float x, float z) => LakeAt(x, z) != null || (ShoreTop(x, z) is { } top && _grid.HeightAt(x, z) < top);
 
     // The nearest line through the index, which holds every segment within Reach of each cell.
     private Nearby? NearestIndexed(float x, float z, float within)
@@ -867,12 +902,44 @@ public sealed class GeneratedLines
         }
     }
 
+    // Settles the courses' water over the ground as it stands, then cuts their beds into it.
+    private void CarveCourses(List<Course> courses, float[] h, float[] carved)
+    {
+        if (courses.Count == 0)
+        {
+            return;
+        }
+        int first = _lines.Count;
+        foreach (var course in courses)
+        {
+            _lines.Add(Settle(course, h));
+            if (course.Own is { } own)
+            {
+                _own[_lines.Count - 1] = own;
+            }
+        }
+        for (int k = first; k < _lines.Count; k++)
+        {
+            Index(k);
+        }
+        int n = _grid.Samples;
+        System.Threading.Tasks.Parallel.For(0, n, j =>
+        {
+            for (int i = 0; i < n; i++)
+            {
+                float x = _grid.Centre.X - _grid.HalfExtent + (i * _grid.Spacing), z = _grid.Centre.Y - _grid.HalfExtent + (j * _grid.Spacing);
+                float cut = Cut(x, z, h[(j * n) + i], first);
+                h[(j * n) + i] -= cut;
+                carved[(j * n) + i] += cut;
+            }
+        });
+    }
+
     // The metres the lines laid from `first` on take out of the ground at a world point: each line's bed, the deepest. A
-    // held box and half its margin are never cut.
+    // held box and half its margin are never cut, but by the creek that starts in it.
     private float Cut(float x, float z, float ground, int first)
     {
         var q = Fold(x, z);
-        float cut = 0f;
         if (!_cells.ContainsKey(((int)MathF.Floor(q.X / CellMetres), (int)MathF.Floor(q.Y / CellMetres))))
         {
             return 0f;
@@ -890,14 +957,15 @@ public sealed class GeneratedLines
                 seen[l] = Project(_lines[l], k, q);
             }
         }
+        float cut = 0f, keep = Guard(q);
         foreach (var n in seen.Values)
         {
-            bool river = n.Line.Kind == LineKind.River;
-            float edge = (0.5f * n.Point.Width) + (river ? _t.ChannelMetres : 0f), run = river ? _t.BankMetres : _t.SwaleMetres;
+            bool river = n.Line.Kind == LineKind.River, dammed = _own.TryGetValue(n.Line.Id, out var own);
+            float edge = (0.5f * n.Point.Width) + (river ? _t.ChannelMetres : dammed ? DamCreekChannel : 0f), run = river ? _t.BankMetres : _t.SwaleMetres;
             float bed = n.Point.Water - (river ? _t.Depth : _t.CreekDepth);
-            cut = Math.Max(cut, Math.Max(ground - bed, 0f) * (1f - Mathf.SmoothStep(edge, edge + run, n.Distance)));
+            cut = Math.Max(cut, Math.Max(ground - bed, 0f) * (1f - Mathf.SmoothStep(edge, edge + run, n.Distance)) * (dammed ? Guard(q, own) : keep));
         }
-        return cut * Guard(q);
+        return cut;
     }
 
     // A creek's width by its water's grade. Down a slope it narrows to the profile's slope width, so the trees close over
@@ -1060,7 +1128,12 @@ public sealed class GeneratedLines
         {
             return;
         }
-        var plan = options.Select(o => Lay(inside, o.Item1, o.Item2, o.Item3, o.Item4)).FirstOrDefault(p => p.Shortfall == 0f, Lay(inside, options[0].Item1, options[0].Item2, options[0].Item3, options[0].Item4));
+        var plans = options.Select(o => Whole(Lay(inside, o.Item1, o.Item2, o.Item3, o.Item4)));
+        // Beside a dam's block a course would be pushed up a flank, so one whose valleys all pass it by goes first.
+        var dams = _grid.SetPieces.Where(p => p.Kind == SetPieceKind.Dam).Select(p => p.Box).ToList();
+        var plan = plans.FirstOrDefault(p => p.Shortfall == 0f && Passes(p));
+        plan = plan.Seq != null ? plan : plans.FirstOrDefault(p => p.Shortfall == 0f);
+        plan = plan.Seq != null ? plan : plans.First();
         var (seq, dirs, starts, ends, ats, benches) = (plan.Seq, plan.Dirs, plan.Starts, plan.Ends, plan.At, plan.Benches);
         int gaps = seq.Length - 1;
         for (int k = 0; k < gaps; k++)
@@ -1070,10 +1143,6 @@ public sealed class GeneratedLines
             float drop = Mathf.Lerp(_t.RapidMin, _t.RapidMax, H(30 + k, 801));
             _gapPlans.Add(new GapPlan(Ridges.IndexOf(r), r, cut, World(ends[k], Ridges.Line(r, ends[k])), drop, benches[k] * ((0.5f * cut.FloorWidth) + _t.GapOffset)));
         }
-        var last = seq[gaps];
-        dirs[gaps] = (dirs[gaps] > 0 ? inside[last].B - starts[gaps] : starts[gaps] - inside[last].A) >= 1000f ? dirs[gaps] : -dirs[gaps];
-        ends[gaps] = Extend(last, dirs[gaps] > 0 ? inside[last].B : inside[last].A, dirs[gaps]);
-        starts[0] = Extend(seq[0], starts[0], -dirs[0]);
 
         // Levels: a pool falling gently along each reach, a rapid dropping at each gap. On average over the river's valleys
         // they sit where the field's own fall put the floors. So a hold easing the field to nothing moves them least.
@@ -1138,6 +1207,25 @@ public sealed class GeneratedLines
         var floors = points.Select((p, k) => gapAt[k] ? _t.GapFloor : FloorWidth(p)).ToList();
         _courses.Add(new Course(LineKind.River, points, widths, floors, gapAt, -1));
         PlanCreeks(seq, starts, ends, inside, points);
+
+        // A plan with its first and last reach run on off the map, the last the other way where it would be too short.
+        (int[] Seq, int[] Dirs, float[] Starts, float[] Ends, float[] At, int[] Benches, float Shortfall) Whole((int[] Seq, int[] Dirs, float[] Starts, float[] Ends, float[] At, int[] Benches, float Shortfall) p)
+        {
+            int k = p.Seq.Length - 1, v = p.Seq[k];
+            p.Dirs[k] = (p.Dirs[k] > 0 ? inside[v].B - p.Starts[k] : p.Starts[k] - inside[v].A) >= 1000f ? p.Dirs[k] : -p.Dirs[k];
+            p.Ends[k] = Extend(v, p.Dirs[k] > 0 ? inside[v].B : inside[v].A, p.Dirs[k]);
+            p.Starts[0] = Extend(p.Seq[0], p.Starts[0], -p.Dirs[0]);
+            return p;
+        }
+
+        // Whether each reach's valley middle keeps the lines' margin from every dam's block.
+        bool Passes((int[] Seq, int[] Dirs, float[] Starts, float[] Ends, float[] At, int[] Benches, float Shortfall) p) =>
+            dams.Count == 0 || Enumerable.Range(0, p.Seq.Length).All(k =>
+            {
+                int steps = (int)(MathF.Abs(p.Ends[k] - p.Starts[k]) / 64f) + 1;
+                return Enumerable.Range(0, steps + 1).Select(m => Mathf.Lerp(p.Starts[k], p.Ends[k], (float)m / steps))
+                    .Select(at => World(at, Ridges.FloorAt(p.Seq[k], at).Middle)).All(q => dams.TrueForAll(b => Outside(b, q) >= _t.PinMargin + Reach));
+            });
     }
 
     // The river's course down the breaks, mirror to mirror: control points on alternate sides of their floor, each with a
@@ -1412,9 +1500,107 @@ public sealed class GeneratedLines
         }
     }
 
+    // The creek below each dam. It runs from the wall's foot down the middle of the block's own valley. From there it takes
+    // the lowest way over the open ground to the nearest line or off the map.
+    private void PlanDamCreeks(float[] h)
+    {
+        var t = _grid.Profile.SetPieces;
+        foreach (var dam in _grid.SetPieces.Where(p => p.Kind == SetPieceKind.Dam))
+        {
+            float side = dam.Tiles.Tiles[dam.Tile].Depth * dam.Tiles.CellMetres;
+            var (foot, mouth) = (dam.At(t.DamLineX, t.DamLineZ + DamFoot), dam.At(t.DamLineX, side));
+            if (WayToWater(h, dam.Box, mouth + ((mouth - foot).Normalized() * WayMetres), Ground(h, foot.X, foot.Y)) is not { } way)
+            {
+                Utils.Log.Info("world", $"generated world: seed {_grid.Seed} has no way from its dam to a river, no creek");
+                continue;
+            }
+            var (points, _) = Even(way.Points.Prepend(mouth).Prepend(foot).ToList());
+            points = Smooth(points, Enumerable.Range(0, points.Count).ToList(), 0.5f * _t.TurnMetres);
+            // It wanders on the valley's floor as the other creeks do, but holds its ends.
+            points = points.Select((p, k) =>
+            {
+                var d = Direction(points, k);
+                float ease = Mathf.SmoothStep(0f, 300f, Step * Math.Min(k, points.Count - 1 - k));
+                return p + (DamCreekSwing * ease * Math.Clamp((_grid.Fbm(Step * k, 7321f, 0.4f * _t.MeanderMetres, 80, 2) - 0.5f) / 0.15f, -1f, 1f) * new Vector2(-d.Y, d.X));
+            }).ToList();
+            Finish(points, way.Into, own: dam.Box);
+        }
+    }
+
+    // The cheapest way over open ground from `from` to the cell of a lower line, and that line, or off the map (-1). Ground
+    // above `start`, the wall's foot, is what a creek would cut through, so it costs its height squared. Null where held
+    // boxes shut every way.
+    private (List<Vector2> Points, int Into)? WayToWater(float[] h, Rect2 own, Vector2 from, float start)
+    {
+        (int, int) CellOf(Vector2 p) => ((int)MathF.Floor(p.X / WayMetres), (int)MathF.Floor(p.Y / WayMetres));
+        Vector2 Middle((int X, int Z) c) => new((c.X + 0.5f) * WayMetres, (c.Z + 0.5f) * WayMetres);
+        float Out(Vector2 p) => Math.Max(MathF.Abs(p.X - _grid.Centre.X), MathF.Abs(p.Y - _grid.Centre.Y));
+        var ends = new Dictionary<(int, int), (int Line, float Water, float Bed)>();
+        foreach (var line in _lines)
+        {
+            float bed = line.Kind == LineKind.River ? _t.Depth : _t.CreekDepth;
+            foreach (var p in line.Points)
+            {
+                ends.TryAdd(CellOf(p.At), (line.Id, p.Water, p.Water - bed));
+            }
+        }
+        float clear = _t.PinMargin + _t.CreekWidthMax + _t.SwaleMetres;
+        var (first, best, back, queue) = (CellOf(from), new Dictionary<(int, int), (float Cost, float Low)>(), new Dictionary<(int, int), (int, int)>(), new PriorityQueue<(int, int), float>());
+        best[first] = (0f, start);
+        queue.Enqueue(first, 0f);
+        while (queue.TryDequeue(out var at, out float cost))
+        {
+            if (cost > best[at].Cost)
+            {
+                continue;
+            }
+            bool leaves = Out(Middle(at)) > _middle - WayMetres;
+            // A line higher than the start or a dip on the way would stand its water over them. It is no end, and no way crosses it.
+            bool line = ends.TryGetValue(at, out var into), joins = line && into.Water < start - WayFall && into.Bed < best[at].Low + 1.5f;
+            if (line && !joins)
+            {
+                continue;
+            }
+            if (joins || leaves)
+            {
+                var points = new List<Vector2>();
+                if (!joins)
+                {
+                    // Out to the border block's middle, where the mirrored ground meets itself.
+                    var o = Middle(at) - _grid.Centre;
+                    points.Add(_grid.Centre + (MathF.Abs(o.X) > MathF.Abs(o.Y) ? new Vector2(MathF.CopySign(_middle, o.X), o.Y) : new Vector2(o.X, MathF.CopySign(_middle, o.Y))));
+                }
+                for (var c = at; c != first; c = back[c])
+                {
+                    points.Add(Middle(c));
+                }
+                points.Add(from);
+                points.Reverse();
+                return (points, joins ? into.Line : -1);
+            }
+            for (int k = 0; k < 9; k++)
+            {
+                var next = (at.Item1 + (k % 3) - 1, at.Item2 + (k / 3) - 1);
+                var p = Middle(next);
+                if (k == 4 || _held.Any(box => Outside(box, p) < (box == own ? 1f : clear)))
+                {
+                    continue;
+                }
+                float ground = Ground(h, p.X, p.Y), over = Math.Max(ground - start, 0f) / WayRise, there = cost + (Middle(at).DistanceTo(p) * (1f + (over * over)));
+                if (!best.TryGetValue(next, out var was) || there < was.Cost)
+                {
+                    (best[next], back[next]) = ((there, Math.Min(best[at].Low, ground)), at);
+                    queue.Enqueue(next, there);
+                }
+            }
+        }
+        return null;
+    }
+
     // A creek course resampled evenly, its width growing toward its mouth. One feeding the river ends on it,
-    // wherever a box's detour moved its last point. A creek that still comes near a held box is not laid.
-    private void Finish(List<Vector2> points, int into, bool hollow = false)
+    // wherever a box's detour moved its last point. A creek that still comes near a held box is not laid, but `own`, the
+    // dam's block it starts in. A dam's creek keeps one width, the water let through.
+    private void Finish(List<Vector2> points, int into, bool hollow = false, Rect2? own = null)
     {
         if (into >= 0)
         {
@@ -1427,13 +1613,13 @@ public sealed class GeneratedLines
             }
         }
         var (even, _) = Even(points);
-        if (even.Count < 3 || _held.Any(box => even.Any(p => Outside(box, p) < _t.PinMargin + _t.CreekWidthMax + _t.SwaleMetres)))
+        if (even.Count < 3 || _held.Any(box => box != own && even.Any(p => Outside(box, p) < _t.PinMargin + _t.CreekWidthMax + _t.SwaleMetres)))
         {
             return;
         }
         float top = hollow ? _t.CreekWidthMin + 4f : _t.CreekWidthMax;
-        var widths = even.Select((_, k) => Mathf.Lerp(_t.CreekWidthMin, top, (float)k / (even.Count - 1))).ToList();
-        _courses.Add(new Course(LineKind.Creek, even, widths, even.Select(FloorWidth).ToList(), even.Select(_ => false).ToList(), into));
+        var widths = even.Select((_, k) => Mathf.Lerp(own != null ? top : _t.CreekWidthMin, top, (float)k / (even.Count - 1))).ToList();
+        _courses.Add(new Course(LineKind.Creek, even, widths, even.Select(FloorWidth).ToList(), even.Select(_ => false).ToList(), into, own));
     }
 
     /// <summary>A line's point: its world (x, z), water height, width and downstream direction. Then its metres from the
@@ -1462,7 +1648,7 @@ public sealed class GeneratedLines
     public sealed record Lake(float Level, LinePoint Dam, float Span, int I0, int J0, int Cols, int Rows, bool[] Wet);
 
     // A course before its water is laid.
-    private sealed record Course(LineKind Kind, List<Vector2> Points, List<float> Widths, List<float> Floors, List<bool> Gaps, int Into);
+    private sealed record Course(LineKind Kind, List<Vector2> Points, List<float> Widths, List<float> Floors, List<bool> Gaps, int Into, Rect2? Own = null);
 
     /// <summary>A memo of one value per <c>square</c>-metre square over a grid, filled on first read. A square off the grid
     /// is computed each time. Lock-free: racing readers compute the same value, and either write stands.</summary>

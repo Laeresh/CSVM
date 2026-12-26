@@ -196,7 +196,7 @@ Copy the values from the biome in the last column.
 | Section tracks down through the breaks, fording the river | `breaks.crossing_share` above 0 | The survey grid, `breaks` and `breaks.crossing_grade` | Plains |
 | A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
-| A dam with its lake, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, at share 0 |
+| A dam with its lake and creek, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, at share 0 |
 | A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, and a tile for each shape of coast in `set_pieces.harbour_tiles` | desert, islands, at share 0 |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
@@ -499,7 +499,8 @@ Rivers run down the valleys of `parallel_ridges`, with creeks, or down the floor
 seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
 field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
 bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
-alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
+alternate with narrow pools. A dam's creek runs from its wall's foot to the next lower water or off the map, and its
+lake lies in a bare gravel rim. The water over a line is its own flowing surface (`GeneratedWater`): its
 edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
 `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
 plane, bullets, AI and altimeter read as the sea.

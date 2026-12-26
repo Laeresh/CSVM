@@ -35,11 +35,12 @@ public class GeneratedSetPiecesTests
         Assert.DoesNotContain(g.Pads, p => piece.Box.Grow(p.Radius).HasPoint(new Vector2(p.Position.X, p.Position.Z)));
         MixedBiomes.AssertApart(g, _output, 0);
 
-        // The river, the rail and their earthworks keep off the block.
+        // The river, the rail and their earthworks keep off the block. Only the dam's own creek runs in it.
+        var creek = g.Lines?.All.SingleOrDefault(l => piece.Box.HasPoint(l.Points[0].At));
         for (int k = 0; g.Lines is { } lines && k < 32 * 32; k++)
         {
             var p = piece.Box.Position + (new Vector2(k % 32, k / 32) / 31f * piece.Box.Size);
-            Assert.False(lines.Near(p.X, p.Y, 0f), $"a line runs through the {kind} at {p}");
+            Assert.False(lines.Near(p.X, p.Y, 0f) && (creek == null || lines.DistanceTo(creek, p.X, p.Y) > 140f), $"a line runs through the {kind} at {p}");
         }
 
         // A saved grid gives the same world with no draw of its own.
@@ -67,6 +68,41 @@ public class GeneratedSetPiecesTests
         Assert.NotNull(g.Lines.LakeAt(behind.X, behind.Y));
         Assert.Null(g.Lines.LakeAt(below.X, below.Y));
         Assert.True(g.HeightAt(behind.X, behind.Y) < lake.Level - 20f);
+
+        // The bare rim round it takes no trees and lies on the lake's side of the wall only.
+        Assert.True(g.Lines.OnBed(behind.X, behind.Y));
+        Assert.Null(g.Lines.ShoreTop(below.X, below.Y));
+    }
+
+    // The seeds send the creek into the river, into another creek and off the map. On 5 and 36 the block lies on the river's
+    // first choice of valley.
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(9)]
+    [InlineData(36)]
+    public void ACreekRunsFromTheDamAndTheRiverKeepsItsValley(int seed)
+    {
+        var tiles = Everywhere("appalachia");
+        var (g, t) = (GeneratedWorld.Solve(tiles, seed)!, tiles.Profile!.SetPieces);
+        var (dam, lines) = (Assert.Single(g.SetPieces), g.Lines!);
+        var creek = Assert.Single(lines.All, l => dam.Box.HasPoint(l.Points[0].At));
+        Assert.True(creek.Points[0].At.DistanceTo(dam.At(t.DamLineX, t.DamLineZ)) < 100f, "the creek starts away from the wall");
+        Assert.InRange(lines.Lakes.Single().Level - creek.Points[0].Water, t.DamLevel - 5f, t.DamLevel + 5f);
+        Assert.All(creek.Points.Zip(creek.Points.Skip(1)), p => Assert.True(p.Second.Water <= p.First.Water, $"the creek climbs at {p.First.Along:0} m"));
+
+        bool Inside(Vector2 p) => Math.Max(Math.Abs(p.X - g.Centre.X), Math.Abs(p.Y - g.Centre.Y)) < g.HalfExtent - g.BorderMetres;
+        Assert.All(creek.Points.Where(p => Inside(p.At)), p => Assert.True(p.Water - g.HeightAt(p.At.X, p.At.Y) < 5f, $"the creek stands over the ground at {p.At}"));
+        var end = creek.Points[^1].At;
+        Assert.True(creek.Into < 0 ? !Inside(end) : lines.DistanceTo(lines.All[creek.Into], end.X, end.Y) < 20f, $"the creek ends on dry ground at {end}");
+
+        // Metres of the river with ground over 30 m high 250 m from it on both sides, which only a gap should have.
+        int walled = lines.River!.Points.Count(p =>
+        {
+            var side = 250f * new Vector2(-p.Direction.Y, p.Direction.X);
+            return Inside(p.At) && !p.Gap && g.HeightAt(p.At.X + side.X, p.At.Y + side.Y) > p.Water + 30f && g.HeightAt(p.At.X - side.X, p.At.Y - side.Y) > p.Water + 30f;
+        }) * 16;
+        Assert.True(walled < 1500, $"the river runs {walled} m through a cutting");
     }
 
     [Theory]

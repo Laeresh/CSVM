@@ -34,6 +34,10 @@ public sealed partial class GeneratedForest : Node3D
     // Leaf litter darkens the ground only this near; the canopy surface closes over it farther out.
     private const float LitterReach = 700f;
 
+    // The litter runs on under a lake or a river, which writes no depth. So it sorts behind every other blend, or it darkens
+    // the water over it.
+    private const float LitterSort = -1e5f;
+
     // The canopy surface's edge reads the mask per pixel at this texel size. A contour through its 32 and 64 m triangles
     // is a zigzag whatever their vertices hold.
     private const float MaskCell = 16f;
@@ -878,7 +882,7 @@ public sealed partial class GeneratedForest : Node3D
         arrays[(int)Mesh.ArrayType.TexUV] = built.Vertices.Select(p => new Vector2(p.X, p.Z) / 12f).ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        cell.AddChild(new MeshInstance3D { Name = "litter", Mesh = mesh, MaterialOverride = _ground, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
+        cell.AddChild(new MeshInstance3D { Name = "litter", Mesh = mesh, MaterialOverride = _ground, SortingOffset = LitterSort, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
         return cell;
     }
 

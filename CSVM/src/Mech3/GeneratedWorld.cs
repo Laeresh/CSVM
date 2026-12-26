@@ -130,6 +130,9 @@ public static class GeneratedWorld
     // How far under the land the ring keeps its parts: two of the ocean mask's 8 m texels.
     private const float SurfUnderLandMetres = 16f;
 
+    // A lake rim's gravel runs out into the meadow over this many metres.
+    private const float LakeFade = 16f;
+
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
@@ -1459,19 +1462,29 @@ public static class GeneratedWorld
                 bool RanIn(int m) => runIn && (m == palette.Scoured || palette.Fields!.Contains(m));
                 bool Edged(int m, Ground g) => edges && vent == null && field == Field.None && !RanIn(m) && !Plotted(m) && m != palette.Waste
                     && g is Ground.Sand or Ground.Scrub or Ground.Beach;
-                // The rock's, the scrub's and the beach's fade, each where it applies to the piece, 0 where not.
-                float[] Fades(int m, Ground g) => far ? new float[3] : new[]
+                float? lakeTop = palette.Bed >= 0 ? t.Lines?.ShoreTop(mesh.Vertices[corners[0]].X + (MeshMetres / 2f), mesh.Vertices[corners[0]].Z + (MeshMetres / 2f)) : null;
+                // The rock's, the scrub's, the beach's and a lake rim's fade, each where it applies to the piece, 0 where not.
+                float[] Fades(int m, Ground g) => far ? new float[4] : new[]
                 {
                     Edged(m, g) && fall == Vector2.Zero ? t.Profile.GroundEdges.Fade : 0f,
                     Edged(m, g) && g == Ground.Sand ? t.Profile.GroundEdges.Fade : 0f,
                     blend && g is Ground.Sand or Ground.Scrub ? t.Profile.BeachBlend : 0f,
+                    lakeTop != null && Soft(m) ? LakeFade : 0f,
                 };
+                bool Soft(int m) => m == palette.Sand || m == palette.SandBare || m == palette.Scrub || m == palette.ScrubBare;
+                if (lakeTop is { } rim)
+                {
+                    // A lake lies in the river's gravel, bare to its rim. A whole quad is cut as the two triangles it draws.
+                    pieces = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground)))
+                        .SelectMany(p => !Soft(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > rim) ? new[] { p }
+                        : new[] { (Piece: Cut(mesh, p.Piece, rim, true), Material: palette.Bed, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, rim, false), p.Material, p.Ground) })
+                        .Where(p => p.Piece.Length >= 3).ToList();
+                }
                 if (blend)
                 {
                     // Land under the beach top is beach, as on a beach quad, where the beach's fade would lie opaque as one row's stripes.
                     float top = t.Profile.BeachTop;
-                    bool natural(int m) => m == palette.Sand || m == palette.SandBare || m == palette.Scrub || m == palette.ScrubBare;
-                    pieces = pieces.SelectMany(p => !natural(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > top) ? new[] { p }
+                    pieces = pieces.SelectMany(p => !Soft(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > top) ? new[] { p }
                         : p.Piece.All(c => mesh.Vertices[c].Y <= top) ? new[] { (p.Piece, Material: palette.Beach, Ground: Ground.Beach) }
                         : new[] { (Piece: Cut(mesh, p.Piece, top, true), Material: palette.Beach, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, top, false), p.Material, p.Ground) })
                         .Where(p => p.Piece.Length >= 3).ToList();
@@ -1506,6 +1519,7 @@ public static class GeneratedWorld
                 {
                     FieldMetres(t, mesh.Vertices[c], true), FieldMetres(t, mesh.Vertices[c], false),
                     (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]),
+                    ((lakeTop ?? 0f) - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]),
                 }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                 // No ground is drawn inside a built bore, so neither it nor its collider blocks the bore.
                 if (t.BoreAt(qx, qz) && t.Lines?.Rail is { } bored)
@@ -1598,6 +1612,10 @@ public static class GeneratedWorld
                             // The beach's edge overlay, opaque on the cut and gone the profile's blend across the slope from it. Read as a
                             // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
                             AddFade(poly, mesh, palette.BeachEdge, c => ramps[c][2], t.Profile.BeachBlend);
+                        }
+                        if (lakeTop != null && Soft(pieceMaterial))
+                        {
+                            AddFade(poly, mesh, palette.Bank, c => ramps[c][3], LakeFade);
                         }
                         if (benches.TryGetValue(piece, out int bench) && palette.ScrubEdge >= 0)
                         {
