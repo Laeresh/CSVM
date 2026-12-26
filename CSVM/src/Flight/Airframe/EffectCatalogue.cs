@@ -286,6 +286,11 @@ public static class EffectCatalogue
     // only where a bound def really names it and the gamez pair carries it as a root.
     public static readonly string[] CrashActivatedRoots = { "cpilot" };
 
+    /// <summary>Whether <paramref name="animName"/> is a weapon's blast that calls the fireball or the ball of smoke the
+    /// buildings call too.</summary>
+    public static bool IsWeaponBlast(string? animName) =>
+        animName is "he_ground_effect" or "flak_effect" or "scatter_effect" or "call_scatter_trails" or "torpedo_water_effect";
+
     /// <summary>Whether a played impact effect throws a fireball that lights the world around it
     /// and heats the air over it (<see cref="BurstLightAnimNames"/>): the burst light and the heat
     /// shimmer read the same set. Enhanced Graphics only; the faithful presentation registers

@@ -125,7 +125,7 @@ public sealed partial class ProjectilePool : ISequenceHost
 
             case "PufferState":
                 if ((ev.Data.Num("active_state") ?? 0f) > 0f)
-                    AcquireEmitter(rig, PufferStateFor(ev), p.Weapon);
+                    AcquireEmitter(rig, PufferStateFor(rig.Def, ev), p.Weapon);
                 else if (ev.Data.Str("name") is { } stopped)
                     StopEmitter(rig, stopped);
                 return true;
@@ -371,11 +371,11 @@ public sealed partial class ProjectilePool : ISequenceHost
         return def;
     }
 
-    private PufferState PufferStateFor(AnimEvent ev)
+    private PufferState PufferStateFor(AnimDefinition def, AnimEvent ev)
     {
         if (!_pufferStates.TryGetValue(ev, out var state))
         {
-            state = PufferState.FromAnimEvent(ev.Data);
+            state = PufferState.FromAnimEvent(ev.Data, def.AnimName ?? def.Name);
             _pufferStates[ev] = state;
         }
         return state;

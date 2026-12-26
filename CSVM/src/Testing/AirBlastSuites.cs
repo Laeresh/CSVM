@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Effects;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
@@ -23,23 +24,24 @@ internal static class AirBlastSuites
 
     // ⚠ The damaged plane is the case that fails quietly: it burns from a puffer named as the wreck's.
     [Suite("air-blasts",
-        "under Enhanced every airframe's death in the air draws our fireballs and smoke in place of the data's, a damaged plane still flying keeps the data's own fire, a respawn ends ours, and a live switch to Original gives the rest of a death back to the data, which under Original draws all of it (#495)")]
+        "under Enhanced every airframe's death in the air draws our fireballs and smoke in place of the data's, a damaged plane still flying keeps the data's own fire, a respawn ends ours, and a live switch to Original gives the rest of a death back to the data, which under Original draws all of it. The own plane burns ours, then blows up once where its data breaks it up, a rocket's fireball is ours where a building's is not, and so is the splash of a plane, which keeps its sound, and of a torpedo (#495)")]
     internal static void AirBlastsReplaceTheData(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        ctx.RequireData(ctx.Data.Sounds, $"sound archive (soundsh)");
         ctx.WithWorld(ctx.Chapter, collision: false, world =>
         {
             var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
             var clock = GameClock.Current;
-            var factory = new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+            var factory = new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero, new EffectAmbience());
             var projectiles = new ProjectilePool(textures, null, null);
             try
             {
                 GameClock.Current = null;
                 ctx.Host.AddChild(projectiles);
                 var roster = Roster(ctx, world, textures, factory, projectiles);
-                factory.EnsureWorldEffects(world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, world.Session.Runtime);
+                var effects = factory.EnsureWorldEffects(world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, world.Session.Runtime, projectiles)!;
 
                 ctx.Check(factory.AirBlasts == null, $"Original builds no air blasts");
                 using (var plane = new Doomed(roster, factory, ctx.PlaneName, 0))
@@ -76,6 +78,10 @@ internal static class AirBlastSuites
                     ctx.Check(blasts.PuffCount == 0, $"{name}: flying again it trails none of ours ({blasts.PuffCount} puffs)");
                 }
 
+                OwnPlane(ctx, world, textures, factory, blasts);
+                WeaponBlasts(ctx, world, effects, projectiles, blasts);
+                using (var plane = new Doomed(roster, factory, ctx.PlaneName, lane++))
+                    Splashes(ctx, world, effects, plane, blasts);
                 using (var plane = new Doomed(roster, factory, ctx.PlaneName, lane))
                 {
                     plane.Kill(1f);
@@ -96,6 +102,141 @@ internal static class AirBlastSuites
                 textures.Dispose();
             }
         });
+    }
+
+    // ⚠ Each name of the table is matched by string, so a misspelt one would leave the original's sprites unnoticed.
+    [Suite("redrawn-puffers",
+        "every definition the enhanced presentation redraws is one of the chapter's with a puffer of its own, a rocket's trail runs ours in its place and its own again once the blasts are gone, and the buildings' fireball, fire and sparks stay the data's (#495)")]
+    internal static void RedrawnPuffersStandIn(TestContext ctx)
+    {
+        ctx.WithWorld(ctx.Chapter, collision: false, world =>
+        {
+            var states = new Dictionary<string, List<PufferState>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var def in world.Session.Program.Defs)
+            {
+                string name = def.AnimName ?? def.Name;
+                foreach (var e in def.Sequences.SelectMany(s => s.Events).Where(e => e.Kind == "PufferState" && (e.Data.Num("active_state") ?? 0f) > 0f))
+                {
+                    if (!states.TryGetValue(name, out var list))
+                        states[name] = list = new();
+                    list.Add(PufferState.FromAnimEvent(e.Data, name));
+                }
+            }
+
+            // The two emitters the remake builds in code, under a name of their own.
+            foreach (string name in RedrawnPuffers.Redrawn.Except(new[] { "exhaust", "glidebomb_trail" }))
+            {
+                ctx.Check(states.TryGetValue(name, out var own) && own.Any(s => RedrawnPuffers.For(s) != null),
+                    $"{name}: {own?.Count ?? 0} puffers in {ctx.Chapter}, and ours for one at least");
+            }
+
+            foreach (string name in new[] { Fireball, "small_fireball", "large_30sec_fire", "small_yellow_sparks" })
+                ctx.Check(states.TryGetValue(name, out var own) && own.All(s => RedrawnPuffers.For(s) == null), $"{name}: a building's too, so it stays");
+
+            var ambience = new EffectAmbience();
+            var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
+            var clock = GameClock.Current;
+            GameClock.Current = null;
+            var blasts = AirBlasts.Attach(ctx.Host, ambience, _ => { }, at => at.Y);
+            var trail = Puffer.Create(states["he_rocket"][0], textures, ambience: ambience)!;
+            try
+            {
+                ctx.Host.AddChild(trail);
+                float flown = 0f;
+                void Fly(int steps)
+                {
+                    for (int i = 0; i < steps; i++, flown += 20f)
+                        trail.Emit(new Vector3(0f, 0f, -flown), Basis.Identity, Dt);
+                }
+
+                Puffer[] Ours() => blasts.GetChildren().OfType<Puffer>().Where(p => p.State.Name == "he_rocket_trail_smoke").ToArray();
+                Fly(10);
+                ctx.Check(Ours().Length == 1 && trail.LiveCount > 100 && Ours()[0].LiveCount == trail.LiveCount,
+                    $"200 m of a rocket's flight lay {trail.LiveCount} puffs, all of them ours");
+                trail.Stop();
+                Fly(1);
+                ctx.Check(Ours().Length == 2, $"the next rocket gets another while the first one's smoke hangs ({Ours().Length})");
+                trail.Clear();
+                ctx.Check(trail.LiveCount == 0, $"cleared, it counts none");
+                blasts.Free();
+                Fly(10);
+                ctx.Check(ambience.Redraw == null && trail.LiveCount > 50, $"with the blasts gone it lays {trail.LiveCount} puffs of its own");
+            }
+            finally
+            {
+                GameClock.Current = clock;
+                trail.Free();
+                if (GodotObject.IsInstanceValid(blasts))
+                    blasts.Free();
+                textures.Dispose();
+            }
+        });
+    }
+
+    // The own plane's definition calls no fireball: ours comes with the break-up, after the pilot is out.
+    private static void OwnPlane(TestContext ctx, TestWorld world, TextureArchive textures, WorldEffectsFactory factory, AirBlasts blasts)
+    {
+        var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
+        var builder = new PlaneBuilder(ctx.Planes, textures);
+        var model = builder.Build(ctx.PlaneName);
+        var player = new FlightController
+        {
+            PlaneModel = model,
+            Collider = PlaneCollider.Build(model),
+            PlayerIndex = 0,
+            Seat = { UseKeyboard = false, PadDevices = Array.Empty<int>(), AllowPause = false },
+            Damage = PlaneDamage.For(stats),
+        };
+        player.AddChild(model);
+        var at = new Vector3(0f, 1500f, 6000f);
+        player.Setup(new FlightModel(stats), null, new CamParams(), at, at + Vector3.Forward);
+        ctx.Host.AddChild(player);
+        factory.BuildFlightCrashRuntime(player, builder, ctx.PlaneName, world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, verbose: false, planesGamez: ctx.Planes);
+        using var plane = new Doomed(player, factory);
+        int before = blasts.BlastCount;
+        plane.Kill(3f);
+        ctx.Check(blasts.BlastCount == before && blasts.PuffCount > 50, $"the own plane burns ours before it breaks up ({blasts.PuffCount} puffs, {blasts.BlastCount - before} fireballs)");
+        plane.Run(4f);
+        ctx.Check(blasts.BlastCount == before + 1, $"and blows up once when it does ({blasts.BlastCount - before})");
+        plane.Respawn();
+        plane.Run(6f);
+        ctx.Check(blasts.PuffCount == 0, $"flying again it trails none of ours ({blasts.PuffCount} puffs)");
+    }
+
+    private static void WeaponBlasts(TestContext ctx, TestWorld world, AnimRuntime effects, ProjectilePool projectiles, AirBlasts blasts)
+    {
+        var takes = effects.TakesCall!;
+        AnimDefinition Def(string name) => world.Session.Program.Defs.First(d => d.AnimName == name);
+        int before = blasts.BlastCount;
+        projectiles.EffectSink!(Fireball, Vector3.Zero, Basis.Identity, null, 0f);
+        ctx.Check(blasts.BlastCount == before + 1, $"a rocket's fireball on a wall is ours");
+        ctx.Check(takes(Def("he_ground_effect"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"and the one its blast calls");
+        ctx.Check(!takes(Def("large_30sec_fire"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"a building's stays the data's");
+        for (float t = 0f; t < 6f; t += Dt)
+            blasts._Process(Dt);
+    }
+
+    private static void Splashes(TestContext ctx, TestWorld world, AnimRuntime effects, Doomed plane, AirBlasts blasts)
+    {
+        AnimDefinition Def(string name) => world.Session.Program.Defs.First(d => d.AnimName == name);
+        int before = blasts.SplashCount;
+        ctx.Check(effects.TakesCall!(Def("torpedo_water_effect"), "huge_splash", Vector3.Zero) && blasts.SplashCount == before + 1, $"a torpedo's splash is ours");
+        ctx.Check(!effects.TakesCall!(Def("large_30sec_fire"), "huge_splash", Vector3.Zero) && blasts.SplashCount == before + 1, $"any other caller's stays the data's");
+        ctx.Check(plane.Takes(Def("ai_crash_water"), AirDeath.Splash) && blasts.SplashCount == before + 2, $"a plane's in the sea is ours");
+
+        using var archive = new SoundArchive(ctx.Sounds);
+        var sounds = new WorldSounds(SoundDefs.Load(ctx.Zrdr), SoundDefs.LoadGroups(ctx.Zrdr)) { Loader = (d, warn) => archive.Find(d.WavName, d.Looped, warn) };
+        ctx.Host.AddChild(sounds);
+        try
+        {
+            new AirDeath(null!, null, false, () => blasts, sounds).Take("ai_crash_water", AirDeath.Splash, Vector3.Zero, Vector3.Zero);
+            ctx.Check(sounds.OneShotsStarted == 1, $"and it starts the sound of the definition it stands in for ({sounds.OneShotsStarted})");
+        }
+        finally
+        {
+            sounds.FlushOneShots();
+            sounds.Free();
+        }
     }
 
     private static FlightRoster Roster(TestContext ctx, TestWorld world, TextureArchive textures, WorldEffectsFactory factory, ProjectilePool projectiles)
@@ -131,10 +272,14 @@ internal static class AirBlastSuites
         private readonly WorldEffectsFactory _factory;
 
         public Doomed(FlightRoster roster, WorldEffectsFactory factory, string name, int lane)
+            : this(Spawn(roster, name, new Vector3(lane * 3000f, 1500f, 0f)), factory)
         {
-            var at = new Vector3(lane * 3000f, 1500f, 0f);
+        }
+
+        public Doomed(FlightController plane, WorldEffectsFactory factory)
+        {
             _factory = factory;
-            _plane = roster.SpawnAi(new AiSpawn(name, at, at + Vector3.Forward, AiPilot.HoldingCourse(at, at + Vector3.Forward)));
+            _plane = plane;
             _plane.CrashRig.Ensure();
             _rig = _plane.CrashRig.Runtime!;
             _rig.ManualAdvance = true;
@@ -161,6 +306,8 @@ internal static class AirBlastSuites
 
         public void Respawn() => _plane.Respawn();
 
+        public bool Takes(AnimDefinition caller, string name) => _rig.TakesCall!(caller, name, _plane.GlobalPosition);
+
         public void Run(float seconds)
         {
             for (float t = 0f; t < seconds; t += Dt)
@@ -173,5 +320,8 @@ internal static class AirBlastSuites
         }
 
         public void Dispose() => _plane.Free();
+
+        private static FlightController Spawn(FlightRoster roster, string name, Vector3 at) =>
+            roster.SpawnAi(new AiSpawn(name, at, at + Vector3.Forward, AiPilot.HoldingCourse(at, at + Vector3.Forward)));
     }
 }

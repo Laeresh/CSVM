@@ -299,7 +299,7 @@ public sealed class WorldEffectsFactory
                 // Built here rather than per rig: one level, one touchdown vector (see the property).
                 TouchdownDefs = EffectCatalogue.TouchdownDefTable(worldProgram);
                 _buildAirBlasts = () => _airBlasts = AirBlasts.Attach(_worldRoot, _ambience,
-                    at => RegisterBurstLight(worldRuntime.Lights, "large_fireball", at, static () => true));
+                    at => RegisterBurstLight(worldRuntime.Lights, "large_fireball", at, static () => true), SurfaceAt);
                 WarmShimmer();
             }
             catch (Exception e)
@@ -320,8 +320,15 @@ public sealed class WorldEffectsFactory
         }
         if (projectiles != null && projectiles.EffectSink == null)
         {
+            // A weapon's own fireball, and those its blast's definition calls, are ours where air blasts stand.
+            effects.TakesCall = (caller, name, at) => EffectCatalogue.IsWeaponBlast(caller.AnimName) && _airBlasts?.Weapon(name, at) == true;
             projectiles.EffectSink = (name, pt, orient, ringOrient, ttl) =>
             {
+                if (_airBlasts?.Weapon(name, pt) == true)
+                {
+                    RegisterBurstLight(worldRuntime.Lights, name, pt, static () => true);
+                    return;
+                }
                 if (!effects.PlayEffectAt(name, pt, null, ttl, orient, callOrient: ringOrient))
                     return;
                 // Unconditional: the whole rule, the mode gate included, lives in each helper, so
@@ -727,6 +734,14 @@ public sealed class WorldEffectsFactory
         Log.Info("anim", $"world effects: baked {baked} puffer atlas(es) ahead in {Stopwatch.GetElapsedTime(mark).TotalMilliseconds:0} ms");
     }
 
+    // The height of the ground or the water a wreck lies on. A splash's call stands at the wreck, some metres over or under it.
+    private float SurfaceAt(Vector3 at)
+    {
+        using var ray = PhysicsRayQueryParameters3D.Create(at + (Vector3.Up * 25f), at + (Vector3.Down * 40f), CollisionLayers.World);
+        using var hit = _worldRoot.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+        return hit.Count > 0 ? ((Vector3)hit["position"]).Y : at.Y;
+    }
+
     // Under Enhanced the pool is built and drawn once with the session. Its first draw compiles a
     // screen-reading shader, which on the first fireball's frame cost 50 ms or more.
     private void WarmShimmer()
@@ -972,16 +987,16 @@ public sealed class WorldEffectsFactory
             // crash-def node ptrs resolved by name.
             // ⚠ The emitter factory parents at the world root, not the crash root, see its own doc.
             IEmitterFactory emitters = new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience);
-            // The own ship's death is another choreography, with no fireball in the air.
-            var death = OwnShip ? null : new AirDeath(emitters, () => _factory._airBlasts);
+            var death = new AirDeath(emitters, _destroyAnim, OwnShip, () => _factory._airBlasts, OwnShip ? null : _worldSounds);
             var crashRuntime = AnimRuntime.ForCrashRig(
                 NewCrashTemplateStage(_factory._spec.Labs.DebugAnim),
                 _crashSeed,
-                death ?? emitters,
+                death,
                 _factory._spec.Labs.DebugAnim);
             _crashRuntime = crashRuntime;
-            if (death != null)
-                crashRuntime.ExternalEffect = (name, at, _, _) => death.Take(name, at, crashRuntime.WreckVelocity?.Invoke() ?? Vector3.Zero);
+            // The own crash calls its splash 10 m over a wreck that lies at any attitude, so as far beside it.
+            crashRuntime.TakesCall = (caller, name, at) => death.Take(caller.AnimName, name,
+                caller.AnimName == EffectCatalogue.CrashDefPrefix + "water" && name == AirDeath.Splash ? _controller.GlobalPosition : at, crashRuntime.WreckVelocity?.Invoke() ?? Vector3.Zero);
             // ⚠ Deliberately asymmetric, do not "fix" into one branch. Every other plane's boom is its
             // def's own authored Sound events, played positionally. Own-ship crash audio has one owner
             // in FlightAudio.OnCrash, and letting that rig play here would double it.

@@ -173,6 +173,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// after the build; null everywhere else, where CALL_ANIMATION starts the callee locally.</summary>
     public Func<string, Vector3, Node3D?, bool, bool>? ExternalEffect;
 
+    /// <summary>Takes a <c>CALL_ANIMATION</c> before anything else does, given the calling definition, the callee's name and
+    /// the call site's world point. True skips the local start. The enhanced presentation draws the planes' and the
+    /// weapons' fireballs through it, whose definition the buildings share, so the caller is what tells them apart.</summary>
+    public Func<AnimDefinition, string, Vector3, bool>? TakesCall;
+
     /// <summary>Stops a named effect on the external runtime <see cref="ExternalEffect"/> routes to
     ///, the reverse channel, for undoing a routed effect the data has no stop event for:
     /// <see cref="ResetDestructible"/> heals an object whose damage-stage sputter loops for as long
@@ -3425,6 +3430,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                     var callAnchor = siteNode ?? anchor;
                     if (siteNode != null && ev.Data.Str("operand_node") != null
                         && OperandCall?.Invoke(callName, siteNode) == true)
+                    {
+                        if (ev.WaitsForCompletion && !instant)
+                            NoteRoutedWait(callName);
+                        return true;
+                    }
+                    if (TakesCall != null && callAnchor != null && IsInstanceValid(callAnchor)
+                        && TakesCall(def, callName, VisualOriginOf(callAnchor) + (callAnchor.GlobalTransform.Basis * siteOffset)))
                     {
                         if (ev.WaitsForCompletion && !instant)
                             NoteRoutedWait(callName);

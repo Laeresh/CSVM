@@ -31,6 +31,14 @@ public sealed class PufferState
     public const float StillHostSputterInterval = 0.1f;
 
     public string Name = "";
+
+    /// <summary>The animation definition whose event this state is, empty for one built in code. Two
+    /// definitions may name their puffers alike.</summary>
+    public string Def = "";
+
+    /// <summary>The second of the baked smoke (<c>Effects.BakedSmoke</c>) a particle of this state starts at, null for a
+    /// state drawn as sprites. No original state authors it.</summary>
+    public float? BakedFrom;
     public float TimeInterval = TimeIntervalDefault;
     public Vector3 LocalVelocity, WorldVelocity;
     public Vector3 MinRandomVelocity, MaxRandomVelocity;
@@ -56,6 +64,10 @@ public sealed class PufferState
     /// <summary>Whether the sprites fade against the scene depth, null for the measured default
     /// (<c>Puffer.SmokeLuminance</c>). No original state authors it.</summary>
     public bool? SoftParticles;
+
+    /// <summary>Whether the enhanced presentation dims the sprites with the world's light, which it does to no original
+    /// state's. Our own water takes it, or the spray would shine at night.</summary>
+    public bool WorldLit;
 
     /// <summary>Metres, 0 for none: the view depth past <see cref="NearFadeStart"/> over which the sprites fade
     /// in. No original state authors it, and the original's near band only culls.</summary>
@@ -170,7 +182,7 @@ public sealed class PufferState
     /// to <see cref="Parse"/>'s reader form. ⚠ The emission interval, whether it's Time or
     /// Distance, and the growth-factor ramp all need special handling, see
     /// <c>docs/formats/anim-definitions.md</c> for PUFFER_STATE before changing this.</summary>
-    public static PufferState FromAnimEvent(AnimData d)
+    public static PufferState FromAnimEvent(AnimData d, string def = "")
     {
         Vector3 Vec(string key) => d.Vec3(key);
         float Range(string key, string end, float fallback) =>
@@ -188,6 +200,7 @@ public sealed class PufferState
         var s = new PufferState
         {
             Name = d.Str("name") ?? "",
+            Def = def,
             TimeInterval = byDistance ? StillHostSputterInterval
                 : intervalValue != 0f ? intervalValue : TimeIntervalDefault,
             DistanceInterval = byDistance ? intervalValue : 0f,
@@ -258,6 +271,9 @@ public sealed class PufferState
         s.Colors = colors;
         return s;
     }
+
+    /// <summary>The same state again, for a caller that changes some of it.</summary>
+    public PufferState Copy() => (PufferState)MemberwiseClone();
 
     private static PufferState Parse(ZrdrDict d)
     {
