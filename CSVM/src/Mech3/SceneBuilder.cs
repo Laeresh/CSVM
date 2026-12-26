@@ -39,6 +39,9 @@ public sealed class SceneBuilder
     /// the strength. Alpha 0 (the default) is untinted.</summary>
     public const string TintParam = "csky_tint";
 
+    /// <summary>What the name of every cockpit control a model pack adds starts with (<see cref="AddPackControls"/>).</summary>
+    public const string CockpitControlPrefix = "control_";
+
     // Equal-priority tie-break applied per-instance (nodes.json DFS order = draw order):
     // the airfield's apron detail over its base tile, road decals over rail decals. Spending
     // the whole flat index range on that spans 1.22-2.86 priority levels per chapter, which is
@@ -1511,6 +1514,55 @@ void light() {{
 
         Walk(airframe);
         return added;
+    }
+
+    /// <summary>Hangs on the built <paramref name="interior"/> each node of its pack file named
+    /// <see cref="CockpitControlPrefix"/> and more, at the file node's pose. One inside another in the file hangs on
+    /// that one, so it moves along. <c>Flight.Airframe.CockpitControlAnimator</c> moves them.</summary>
+    internal void AddPackControls(Node3D built, GameZNode interior)
+    {
+        var shared = HdModelMeshes.Current;
+        if (HdModels.Current.Count == 0 || OwnMeshes != null || HdAirframe == null
+            || PackKey(shared.Models, interior.Name) is not { } key || shared.StateOf(key) is not { } state)
+            return;
+        var nodes = state.GetNodes();
+        string NameAt(int i) => HdModelMeshes.WithoutRepeat(HdModelMeshes.NameOf(nodes[i]));
+        bool IsControl(int i) => NameAt(i).StartsWith(CockpitControlPrefix, StringComparison.OrdinalIgnoreCase);
+        var names = Enumerable.Range(0, nodes.Count).Where(IsControl).Select(NameAt).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hung = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
+        Node3D Hang(int i)
+        {
+            string name = NameAt(i);
+            if (hung.TryGetValue(name, out var known))
+                return known;
+            // Entered before its parent is asked for, which ends a file whose nodes loop.
+            var node3d = hung[name] = new Node3D { Name = name };
+            int above = nodes[i].Parent, steps = 0;
+            while (above >= 0 && above < nodes.Count && !IsControl(above) && steps++ < nodes.Count)
+                above = nodes[above].Parent;
+            bool inside = above >= 0 && above < nodes.Count && IsControl(above);
+            var parent = inside ? Hang(above) : built;
+            node3d.Transform = PoseInFile(nodes, name, inside ? NameAt(above) : interior.Name) ?? Transform3D.Identity;
+            if (shared.Scoped(interior.Name, Array.Empty<string>(), name, HdChapter, HdAirframe, names.Where(n => !n.Equals(name, StringComparison.OrdinalIgnoreCase))) is { } imported
+                && shared.SurfacesOf(imported) is { Count: > 0 } surfaces)
+            {
+                // No original stands for a control, so an empty model gives the flags: lit and fogged.
+                var instance = new MeshInstance3D { Mesh = MappedReplacement(surfaces, shared, new GameZMesh(), -1, false, false, false), Name = "mesh" };
+                instance.SetInstanceShaderParameter("node_bias", NodeBiasOf(interior.Index));
+                node3d.AddChild(instance);
+                MeshInstanceCount++;
+                ReplacedMeshCount++;
+            }
+
+            parent.AddChild(node3d);
+            return node3d;
+        }
+
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            if (IsControl(i))
+                Hang(i);
+        }
     }
 
     private static CylAxis GetCylindricalAxis(GameZMesh mesh) => ClassifyBillboard(mesh) switch

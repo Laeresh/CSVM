@@ -350,6 +350,7 @@ internal sealed class HumanFlightAdapter
             Props = PropAnimator.Build(planeModel),
             WingLights = WingLightBlinker.Build(planeBuilder.WingFlares, _policy.AnimLod),
             Surfaces = ControlSurfaceAnimator.Build(planeModel),
+            CockpitControls = CockpitControlAnimator.Build(planeBuilder.CockpitInterior),
             // A seat's model is built with a cockpit and a hook, so it keeps its own entry beside the AI's.
             Collider = _botPilots.HullsFor($"seat {planeName} xr={xrInterior}", planeModel),
             SphereHalfBox = bot ? AiFlightAssembler.AiModelBoxesOf(_aircraft.PlanesGamez, planeName).SphereHalfBox : Vector3.Zero,

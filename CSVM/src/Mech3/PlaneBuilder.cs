@@ -659,6 +659,10 @@ public sealed class PlaneBuilder
             }
             // A body cockpit shows the airframe's own surfaces, and a copied interior is another aircraft's.
             InteriorHoldsAirframe = !body && !copied && _interiorScene.AddPackSurfaces(n3d, node, root) > 0;
+            if (!body)
+            {
+                _interiorScene.AddPackControls(n3d, node);
+            }
             if (_interiorScene.ReplacedMeshCount > replacedBefore)
             {
                 Log.Info("world", $"HD models: {_interiorScene.ReplacedMeshCount - replacedBefore} cockpit interior mesh instance(s) of {root.Name} drawn from the model pack");

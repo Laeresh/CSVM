@@ -265,6 +265,7 @@ rows).
 - `src/Flight/Airframe/FuelTank.cs`, the flown tank: burns with the lever, and a dry one freezes the throttle lever where it stands. Engine-free.
 - `src/Flight/Airframe/ControlSurfaceMix.cs`, the decoded control-surface angle solver: three stick channels into six clamped slots, smoothed at 2/s. No scene node.
 - `src/Flight/Airframe/ControlSurfaceAnimator.cs`, poses ailerons/elevators/rudders from those slot angles; `--fly` only.
+- `src/Flight/Airframe/CockpitControlAnimator.cs`, moves the stick, pedals, throttle, nitro handle and trigger a model pack adds to the cockpit; `--fly` only.
 - `src/Flight/Airframe/WingLightBlinker.cs`, blinks the wingtip flares for about a frame every 1.5 s, reset off on respawn; `--fly` only.
 - `src/Flight/Airframe/NitroSystem.cs`, the nitro boost lifecycle: the decoded tank, one-shot engage, cutoff, gates and animation edges, engine-free.
 - `src/Flight/Airframe/Headlight.cs`, the Enhanced-only headlight: the pilot's switch, its tap/hold split with the view cycle, and the lazily built `SpotLight3D` at the nose.
