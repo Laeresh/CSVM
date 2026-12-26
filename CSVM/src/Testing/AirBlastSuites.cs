@@ -212,6 +212,8 @@ internal static class AirBlastSuites
         ctx.Check(blasts.BlastCount == before + 1, $"a rocket's fireball on a wall is ours");
         ctx.Check(takes(Def("he_ground_effect"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"and the one its blast calls");
         ctx.Check(!takes(Def("large_30sec_fire"), Fireball, Vector3.Zero) && blasts.BlastCount == before + 2, $"a building's stays the data's");
+        int waves = blasts.WaveCount;
+        ctx.Check(takes(Def("he_ground_effect"), "call_he_ring", Vector3.Zero) && takes(Def("he_ground_effect"), "call_he_ring1", Vector3.Zero) && blasts.WaveCount == waves + 1, $"one pressure wave stands in for the blast's two rings");
         for (float t = 0f; t < 6f; t += Dt)
             blasts._Process(Dt);
     }

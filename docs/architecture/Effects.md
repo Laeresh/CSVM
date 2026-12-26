@@ -288,6 +288,11 @@ than a wide one, so a rocket's trail does not hide what its pilot aims at. Read 
 The splash of a plane or a torpedo under Enhanced: the spray and mist of `GeneratedEffects.Splash`, and a box of foam that spreads and thins. The box paints the surface it finds in the depth
 picture, so the foam lies on the wave ocean. `AirBlasts` pools and steps it. The guns', the rockets' and the buildings' splashes stay the data's.
 
+## src/Effects/BlastWave.cs
+The pressure wave of a high-explosive rocket under Enhanced, in place of `call_he_ring` and `call_he_ring1`. One mesh ball whose shader works out where each eye ray passes through the skin, so
+the rim has no polygon edges, an eye inside sees it, and the depth picture cuts it softly where it meets the ground. The skin bends the screen picture, carries mist lit as the baked smoke is, and
+paints dust on what it runs over. It sorts behind the fire and the smoke, because the screen picture holds neither. `AirBlasts` pools and steps it, and starts it at the upper ring's call.
+
 ## src/Effects/HeatShimmer.cs
 Remake-only heat shimmer over a fireball, built only under `GraphicsMode.Enhanced` and only where
 `WorldEffectsFactory.RegisterHeatShimmer` decides: one billboard quad per burst from a fixed pool,

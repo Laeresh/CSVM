@@ -31,8 +31,8 @@ public sealed partial class AirBlasts : Node3D
     // Metres a fire sorts ahead of where it stands, about the radius of the smoke of a blast.
     private const float FireNearer = 20f;
 
-    // The splashes that stand at once.
-    private const int Splashes = 4;
+    // The splashes and the pressure waves that stand at once.
+    private const int Splashes = 4, Waves = 6;
 
     // Each take's box in metres, as bake.py's TAKES have it.
     private static readonly float[] TakeWidths = { 38f, 46f, 40f };
@@ -52,7 +52,8 @@ public sealed partial class AirBlasts : Node3D
     private Func<Vector3, float> _surface = null!;
     private Puffer[][] _bigFires = null!, _smallFires = null!, _tinyFires = null!;
     private WaterSplash[] _splashes = null!;
-    private int _bigs, _smalls, _tinies, _splashed, _take;
+    private BlastWave[] _waves = null!;
+    private int _bigs, _smalls, _tinies, _splashed, _waved, _take;
 
     /// <summary>Gets the puffs of smoke alive now.</summary>
     public int PuffCount => _smokes.Sum(s => s.Count);
@@ -62,6 +63,9 @@ public sealed partial class AirBlasts : Node3D
 
     /// <summary>Splashes thrown up so far.</summary>
     public int SplashCount => _splashed;
+
+    /// <summary>Pressure waves sent out so far.</summary>
+    public int WaveCount => _waved;
 
     /// <summary>Builds the session's blasts under <paramref name="worldRoot"/> with their first draw behind the load screen.
     /// <paramref name="light"/> lights what stands round a blast.</summary>
@@ -76,6 +80,9 @@ public sealed partial class AirBlasts : Node3D
         blasts._splashes = Enumerable.Range(0, Splashes).Select(_ => new WaterSplash(blasts.Fires(GeneratedEffects.Splash(), sustained: false), blasts._textures.Find(GeneratedEffects.Foam))).ToArray();
         foreach (var splash in blasts._splashes)
             blasts.AddChild(splash);
+        blasts._waves = Enumerable.Range(0, Waves).Select(_ => new BlastWave()).ToArray();
+        foreach (var wave in blasts._waves)
+            blasts.AddChild(wave);
         for (int i = 0; i < WarmTrails; i++)
             blasts._trailFires.Push(blasts.Fires(GeneratedEffects.AirTrail(), sustained: true));
         // One puff of no size, so the shader compiles now and not at the first kill.
@@ -104,6 +111,8 @@ public sealed partial class AirBlasts : Node3D
             smoke.Step(dt, _ambience);
         foreach (var splash in _splashes)
             splash.Step(dt);
+        foreach (var wave in _waves)
+            wave.Step(dt);
     }
 
     /// <summary>One blast at <paramref name="at"/> of a plane flying at <paramref name="velocity"/>. The
@@ -128,7 +137,10 @@ public sealed partial class AirBlasts : Node3D
             Cloud(this, at);
         else if (name.Equals("huge_splash", StringComparison.OrdinalIgnoreCase))
             Splash(at);
-        else
+        else if (name.Equals("call_he_ring1", StringComparison.OrdinalIgnoreCase))
+            _waves[_waved++ % Waves].Start(at);
+        // The ring on the ground, where the same wave runs along it.
+        else if (!name.Equals("call_he_ring", StringComparison.OrdinalIgnoreCase))
             return false;
         return true;
     }
