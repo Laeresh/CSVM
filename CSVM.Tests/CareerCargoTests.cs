@@ -3,6 +3,7 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
+using CSVM.Session.World;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -379,6 +380,18 @@ public class CareerCargoTests
         Assert.Equal((standing - 20, System.Math.Min(100, heat + 50)), (state.Standing.Of(prize.Owner), state.Notoriety.Heat));
         Assert.False(state.Spoils.PrizePending);
         Assert.False(state.Spoils.KeepZeppelinPrize(0));
+    }
+
+    [Fact]
+    public void ACapturedClassHull_IsKeptAsItself_UnlessItHasNoHangarDeck()
+    {
+        var state = Gang(2);
+        string bare = ZeppelinCatalogue.Shipped.Classes.Values.First(c => c.Reserve == 0).Name;
+        state.Spoils.RestorePrizes(new System.Collections.Generic.Dictionary<GoodsKind, int>(), System.Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("kyritz", 9000), new ZeppelinPrize(bare, 9000) });
+
+        Assert.NotNull(state.Spoils.KeepRefusal(1));
+        Assert.True(state.Spoils.KeepZeppelinPrize(0));
+        Assert.Equal("kyritz", state.Zeppelin.Class);
     }
 
     [Fact]

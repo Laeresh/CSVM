@@ -517,7 +517,7 @@ public sealed record CareerTunes
 
     public double ZeppelinRansomShare { get; init; } = 0.6;
 
-    /// <summary>TUNE. The class a kept captured zeppelin becomes, by the original mission hull's node, one with hangars. A node not listed cannot be kept.</summary>
+    /// <summary>TUNE. The class a kept captured zeppelin becomes, by the original mission hull's node, one with hangars. A class hull is kept as itself.</summary>
     public IReadOnlyDictionary<string, string> KeptZeppelinClasses { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["piratezep"] = "ridgerunner",
