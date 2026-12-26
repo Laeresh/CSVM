@@ -857,23 +857,52 @@ def outrigger_out(size, pivot, inboard):
     return max(disc(size) + OUTRIGGER_CLEAR + aft * math.tan(math.radians(inboard)) - pivot, NACELLE_SIDE * ENGINE_SIZES[size][0] + OUTRIGGER_DECK)
 
 
-def outrigger_walk(m, at, side, w, out, reach=None):
+# A gangway's keel under its deck, each (shares of the way out, depths): an outrigger's, deep at its nacelle, and a boom's,
+# after the original's side turrets': a slim girder out to a king post, whose stays hold it, and a truss on from there.
+WALK_KEEL = ((0.0, 1.0), (2.2, 0.3))
+BOOM_KEEL = ((0.0, 0.42, 0.6, 1.0), (0.6, 0.6, 2.4, 0.3))
+STAY = 0.12        # a boom's stay, thick
+STAY_FEET = 30.0   # degrees round the envelope from the boom's foot to its upper and lower stays' feet
+STAY_SPREAD = 0.8  # how far fore and aft its level stays' feet stand, a share of its length
+
+
+def walk_run(out, reach):
+    """How far out a gangway runs: on to reach past its platform's middle at out, or to just inside the platform's rim."""
+    return out + reach if reach else out - (OUTRIGGER_DECK - 0.3)
+
+
+def boom_stays(H, foot, side, out):
+    """The four stays of a boom whose gangway runs out metres from foot on flank side, each (from, to): the envelope over
+    and under it, fore and aft of it, to its king post's head and heel."""
+    x, y, z = foot
+    k = H.prof(z)
+    px, a0 = x + side * BOOM_KEEL[0][2] * out, math.asin(y / (H.RY * k))
+    on = lambda a: (side * H.RX * k * math.cos(a0 + math.radians(a)), H.RY * k * math.sin(a0 + math.radians(a)), z)
+    level = [(flank(H, side, y, z + s * STAY_SPREAD * out, 1.0), y, z + s * STAY_SPREAD * out) for s in (-1, 1)]
+    return [(on(STAY_FEET), (px, y, z)), (on(-STAY_FEET), (px, y - BOOM_KEEL[1][2], z))] + [(p, (px, y - 0.1, z + s * 0.8)) for s, p in zip((-1, 1), level)]
+
+
+def outrigger_walk(m, at, side, w, out, reach=None, keel=WALK_KEEL):
     """The gangway and the platform of an outrigger turret into m, off the nacelle at at of width share w on flank side,
     the platform's middle out from the nacelle's (outrigger_out). With reach the gangway runs on to reach out past the
-    platform's middle and no platform stands; its rails stop BRACKET_RAILS short of its end, out of the reach of a ball's guns."""
+    platform's middle and no platform stands; its rails stop BRACKET_RAILS short of its end, out of the reach of a ball's guns. keel is
+    its truss under the deck."""
     x, y, z = at
     px = x + side * out
-    a, b = x + side * NACELLE_SIDE * w, px + side * reach if reach else px - side * (OUTRIGGER_DECK - 0.3)
+    a, b = x + side * NACELLE_SIDE * w, x + side * walk_run(out, reach)
     r = b - side * BRACKET_RAILS if reach else b
-    lo = lambda t: y - 0.3 - 1.9 * (1.0 - t)
+    lo = lambda t: y - float(np.interp(t, *keel))
     for q, k, o in (([(a, y, z - 0.8), (b, y, z - 0.8), (b, y, z + 0.8), (a, y, z + 0.8)], DE, UP), ([(a, y - 0.15, z - 0.8), (b, y - 0.15, z - 0.8), (b, y - 0.15, z + 0.8), (a, y - 0.15, z + 0.8)], FS, -UP)):
         poly(m, q, k, o)
-    n = 7
+    n = 7 if keel is WALK_KEEL else 13
     for s in (-0.8, 0.8):
         rail(m, (a, y, z + s), (r, y, z + s), FS, step=1.2)
         beam(m, (a, y - 0.1, z + s), (b, y - 0.1, z + s), FS, 0.16)
-    # One deep keel truss under the deck's middle, shallow at the platform.
-    beam(m, (a, lo(0.0), z), (b, lo(1.0), z), FS, 0.2)
+    # One keel truss under the deck's middle.
+    for u, v in zip(keel[0], keel[0][1:]):
+        beam(m, (a + (b - a) * u, lo(u), z), (a + (b - a) * v, lo(v), z), FS, 0.2)
+        if u:
+            beam(m, (a + (b - a) * u, lo(u), z), (a + (b - a) * u, y - 0.1, z), FS, 0.2)
     for i in range(n):
         u, v = i / n, (i + 1) / n
         for s in (-0.8, 0.8):
@@ -1461,7 +1490,7 @@ def part_id(design, size):
 
 
 def design_of(t, base):
-    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's or a tail's ball on base and
+    """A turret line's design: its own part, else its kind, barrels and mount, an outrigger's, a boom's or a tail's ball on base and
     a side turret's on the drum, which stands in the envelope."""
     if "part" in t:
         return t["part"]
@@ -1470,7 +1499,7 @@ def design_of(t, base):
     gun = "gun%d" % t.get("barrels", 1)
     if t.get("mount") != "ball":
         return gun + "_top"
-    return gun + "_ball" + ("_" + base if t["place"] in ("outrigger", "tail") else "_drum" if t["place"] == "side" else "")
+    return gun + "_ball" + ("_" + base if t["place"] in ("outrigger", "boom", "tail") else "_drum" if t["place"] == "side" else "")
 
 
 def socket_base(m, kind):
@@ -1659,11 +1688,12 @@ def part_pieces(pid):
 def piece_names(node, pid):
     """Where each piece and mark of part pid lands in a hull, at the mount node names: turret<i> (or flak_turret<i>) for a
     turret, <l or r>eng<i> for a nacelle and for what holds it, whose bodies join the nacelle's and whose burnt ones stay up.
-    A strut at mid is the stand-in's alone, and an outrigger turret's gangway is fixed structure whose hull takes node."""
+    A strut at mid is the stand-in's alone and one at near0 fixed structure, as an outrigger turret's gangway is, whose hull
+    takes node."""
     if pid.startswith("walk_"):
         return {"body": "near0", "col": node}
     if pid in STRUTS or pid == "condenser":
-        return {"body": node} if node == "mid" else {"body": node, "wreck": node + "_wreck"}
+        return {"body": node} if node in ("mid", "near0") else {"body": node, "wreck": node + "_wreck"}
     if pid.startswith("nacelle_"):
         loose = {"loose%d" % i: "%s_loose%d" % (node, i) for i in range(loose_count(pid.split("_")[1]))}
         return {"shell": node, "prop": node + "_prop", "wreck": node + "_pod_wreck", "col": "col_" + node, "hub": node + "_hub", **loose}

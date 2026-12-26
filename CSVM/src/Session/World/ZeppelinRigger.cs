@@ -477,7 +477,7 @@ public static class ZeppelinRigger
             { Ball: true, Place: "side" } => new(0f, 90f, 0f, 0f),
             { Ball: true } => new(BallCone - 90f, 90f, 0f, 0f),
             { Place: "engine" } => x > 0f ? new(-10f, 55f, -130f, 10f) : new(-10f, 55f, -10f, 130f),
-            { Place: "outrigger" or "pod" } => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
+            { Place: "outrigger" or "pod" or "boom" } => x > 0f ? new(-30f, 55f, -170f, 10f) : new(-30f, 55f, -10f, 170f),
             { Place: "side" } => x > 0f ? new(-30f, 55f, -180f, 0f) : new(-30f, 55f, 0f, 180f),
             { Place: "nose" or "tail" } => new(-22.5f, 85f, -90f, 90f),
             _ => new Vector4(-30f, 60f, 0f, 0f),

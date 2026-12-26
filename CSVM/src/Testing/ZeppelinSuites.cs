@@ -37,7 +37,7 @@ internal static class ZeppelinSuites
         "--zeppelin=<the class> in C1's free flight builds its hull, and every subsystem its class file lists is live: each gas bag, engine, "
         + "turret, battery gun and hangar bay is a pool at the class's hit points on the hull's team; every animation in its model reaches "
         + "its end pose and returns; each hook's crane swings out, carrying its hook point to the hook-on "
-        + "frame; its first gun turret and first flak turret fire their mount's weapon at a hostile in arc; a side turret fires outboard and holds at a hostile across the hull; a battery deploys on the sim "
+        + "frame; its first gun turret and first flak turret fire their mount's weapon at a hostile in arc; a side or boom turret fires outboard and holds at a hostile across the hull; a battery deploys on the sim "
         + "clock and volleys; a hangar bay with its reserve spent down to one opens, launches it and launches no more; and a copy of "
         + "its model with its first mount dropped is refused by the rigger, naming the part";
 
@@ -2324,7 +2324,7 @@ internal static class ZeppelinSuites
                     TurretFires(ctx, session, host, first, first.Site!.HasMeta(TurretController.WeaponMeta) ? Mount(cls, first).Weapon : first.Def.WeaponName);
             }
 
-            if (turrets.FirstOrDefault(t => t.Alive && Mount(cls, t).Place == "side") is { } flank)
+            if (turrets.FirstOrDefault(t => t.Alive && Mount(cls, t).Place is "side" or "boom") is { } flank)
             {
                 TurretFires(ctx, session, host, flank, Mount(cls, flank).Weapon);
                 HoldsAt(ctx, session, host, flank, "across the hull", Across(flank));
@@ -2566,13 +2566,13 @@ internal static class ZeppelinSuites
         return off;
     }
 
-    // A dead engine takes the turret in its nacelle's deck, and no other. One on an outrigger beside it or on the flank stays.
+    // A dead engine takes the turret in its nacelle's deck, and no other. One on an outrigger beside it, on the flank or on a boom stays.
     private static void EngineTakesTurret(TestContext ctx, Launch.GameSession session, ZeppelinRuntime zeps, Node3D host, ZeppelinClass cls, List<TurretController> turrets)
     {
-        if (!cls.Turrets.Any(t => t.Place is "engine" or "outrigger" or "side"))
+        if (!cls.Turrets.Any(t => t.Place is "engine" or "outrigger" or "side" or "boom"))
             return;
 
-        var seated = turrets.Last(t => t.Alive && Mount(cls, t).Place is ("engine" or "outrigger" or "side"));
+        var seated = turrets.Last(t => t.Alive && Mount(cls, t).Place is ("engine" or "outrigger" or "side" or "boom"));
 
         var parts = new List<HullPart>();
         zeps.CollectHullParts(0, parts);

@@ -119,14 +119,17 @@ public sealed class ZeppelinClassTests
         Assert.Equal(new[] { "pod", "pod" }, pod.Turrets.Select(t => t.Place));
     }
 
-    /// <summary>A side turret stands on the hull's flank, on top of a platform or as a ball. A spine turret takes no ball.</summary>
-    [Fact]
-    public void ASideTurretIsATurretPlaceWithEitherMount()
+    /// <summary>A side turret stands on the hull's flank and a boom turret at its boom's end. Each takes a platform or a ball.
+    /// A spine turret takes no ball.</summary>
+    [Theory]
+    [InlineData("side")]
+    [InlineData("boom")]
+    public void AFlankTurretTakesEitherMount(string place)
     {
-        const string Line = "\"turrets\": [{ \"count\": 2, \"kind\": \"gun\", \"place\": \"side\", \"calibre\": \".50\"";
-        Assert.All(Resolve(Journal(Line + " }]")).Turrets, t => Assert.Equal(("side", false), (t.Place, t.Ball)));
-        Assert.All(Resolve(Journal(Line + ", \"mount\": \"ball\" }]")).Turrets, t => Assert.Equal(("side", true), (t.Place, t.Ball)));
-        Assert.Throws<InvalidDataException>(() => Resolve(Journal(Line.Replace("side", "dorsal") + ", \"mount\": \"ball\" }]")));
+        string line = $"\"turrets\": [{{ \"count\": 2, \"kind\": \"gun\", \"place\": \"{place}\", \"calibre\": \".50\"";
+        Assert.All(Resolve(Journal(line + " }]")).Turrets, t => Assert.Equal((place, false), (t.Place, t.Ball)));
+        Assert.All(Resolve(Journal(line + ", \"mount\": \"ball\" }]")).Turrets, t => Assert.Equal((place, true), (t.Place, t.Ball)));
+        Assert.Throws<InvalidDataException>(() => Resolve(Journal(line.Replace(place, "dorsal") + ", \"mount\": \"ball\" }]")));
     }
 
     [Fact]
@@ -198,11 +201,12 @@ public sealed class ZeppelinClassTests
     }
 
     /// <summary>A warship splits its engine turrets between the tops of its nacelles and ball turrets on outriggers. A
-    /// cargo hull or a liner keeps them all on top. A ball turret keeps its line's gun.</summary>
+    /// cargo hull or a liner keeps them all on top. A ball turret keeps its line's gun. Zephir's broadside turrets stand on
+    /// booms, as its original's do.</summary>
     [Fact]
     public void WarshipsSplitTheirEngineTurretsWithOutriggers()
     {
-        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "river", "san_jacinto", "sealth", "stonewall", "zephir", "zodiac" }, name =>
+        Assert.All(new[] { "altsoba", "echo", "kyritz", "legacy", "paladin", "ridgerunner", "river", "san_jacinto", "sealth", "stonewall", "zodiac" }, name =>
         {
             var engines = Shipped(name).Turrets.Where(t => t.Place is "engine" or "outrigger").ToList();
             Assert.All(engines, t => Assert.Equal(t.Place == "outrigger", t.Ball));
@@ -210,6 +214,7 @@ public sealed class ZeppelinClassTests
             Assert.Contains(engines, t => t.Place == "outrigger");
         });
         Assert.DoesNotContain(CSVM.Session.World.ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Role is "Cargo" or "Luxury Passenger" && c.Name != "liberty"), c => c.Turrets.Any(t => t.Ball));
+        Assert.Equal((8, true), (Shipped("zephir").Turrets.Count(t => t.Place == "boom"), Shipped("zephir").Turrets.Where(t => t.Place == "boom").All(t => t.Ball)));
         Assert.Equal(("engine", ".50", 2, false), Shipped("echo").Turrets.Select(t => (t.Place, t.Calibre, t.Barrels, t.Ball)).First());
     }
 
