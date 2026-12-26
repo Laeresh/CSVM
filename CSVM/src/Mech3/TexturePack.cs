@@ -12,8 +12,8 @@ namespace CSVM.Mech3;
 
 /// <summary>
 /// The release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures. The release ships
-/// those in place of their PNGs, and a flight uploads them without a decode. Each becomes a <c>.bc.bin</c> beside its <c>.png.bin</c>.
-/// It holds the mip chain with authored levels 1 and 2 in place, as <see cref="TextureArchive.AddGenerated"/> builds it.
+/// those in place of their PNGs, and a flight uploads them without a decode. Each becomes a <c>.bc.bin</c> beside its <c>.png.bin</c>,
+/// holding the mip chain with authored levels 1 and 2 in place, as <see cref="TextureArchive.AddGenerated"/> builds it.
 /// The generated ground's edge overlays keep their PNG, because the world reads their alpha. Elsewhere alpha takes BC7.
 /// ⚠ Godot's encoder runs in an editor build only, so ExportRelease.ps1 runs this before the export.
 /// </summary>
@@ -66,7 +66,7 @@ public static class TexturePack
         return failed == 0;
     }
 
-    /// <summary>Makes <paramref name="images"/> one format, for a texture array: where packed and PNG layers or opaque and
+    /// <summary>Makes <paramref name="images"/> one format, for a texture array. Where packed and PNG layers or opaque and
     /// alpha layers meet, the compressed ones are decompressed to RGBA8, as the PNGs decode.</summary>
     public static void Uniform(IReadOnlyList<Image> images)
     {

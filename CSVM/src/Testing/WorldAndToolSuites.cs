@@ -3639,6 +3639,10 @@ internal static class WorldAndToolSuites
             {
                 var authored = new WorldLights(omniParent);
                 authored.Begin();
+                authored.Commit(new[] { p1 });
+                ctx.Check(authored.OmniCount == 0 && omniParent.GetChildCount() == 1 && omniParent.GetChild(0) is OmniLight3D { ShadowEnabled: false },
+                    $"a commit with nothing lit stands one omni, so the first explosion compiles nothing ({omniParent.GetChildCount()} standing, {authored.OmniCount} lit)");
+                authored.Begin();
                 authored.Add(nearP1, Colors.White, 7f, 20f);
                 authored.Add(nearP1, Colors.White, 7f, 20f, 0.5f);
                 authored.Commit(new[] { p1 });

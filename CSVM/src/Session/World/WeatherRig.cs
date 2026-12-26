@@ -1877,6 +1877,14 @@ public sealed class WeatherRig
         // Its own stream, opened only under a kind with lightning, so no other sky draws from it.
         _lightning = _weather is { Overlaid.Lightning: > 0f } stormy
             ? new Lightning(stormy.Overlaid.Lightning, Rng.NewSystemRandom(Rng.Lightning)) : null;
+        // The bolts' shader compiles at its first draw, so a dark one hangs from the first frame on, behind the load screen.
+        if (_lightning != null)
+        {
+            var dark = LightningBolt.Build([new([Vector3.Zero, Vector3.Down], 0f)], Vector3.Zero, _weather!.DeckClimb);
+            dark.Name = "dark_bolt";
+            dark.CustomAabb = new Aabb(Vector3.One * -1e5f, Vector3.One * 2e5f);
+            _worldRoot.AddChild(dark);
+        }
         LitFogColor = null;
         SunThroughDust = null;
         _flashLit = false;
