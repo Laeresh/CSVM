@@ -39,7 +39,10 @@ public static class VegetationBeams
     /// <summary>Registers the table's globals. Called once per process, before any material using them is built.</summary>
     public static void RegisterGlobals()
     {
-        RenderingServer.GlobalShaderParameterAdd(DataParam, RenderingServer.GlobalShaderParameterType.Sampler2D, default);
+        // ⚠ Hand the table over here, never at the first beam: Godot rebuilds every material that reads a texture global
+        // when one is written. The first headlight over the desert froze 0.3 s.
+        _table ??= TextureUpload.Create(TexelsPerBeam, MaxBeams, Image.Format.Rgbaf, Buffer);
+        RenderingServer.GlobalShaderParameterAdd(DataParam, RenderingServer.GlobalShaderParameterType.Sampler2D, _table);
         RenderingServer.GlobalShaderParameterAdd(CountParam, RenderingServer.GlobalShaderParameterType.Int, 0);
     }
 
@@ -70,17 +73,7 @@ public static class VegetationBeams
                 Pack(n++, light);
         }
         if (n > 0)
-        {
-            if (_table == null)
-            {
-                _table = TextureUpload.Create(TexelsPerBeam, MaxBeams, Image.Format.Rgbaf, Buffer);
-                RenderingServer.GlobalShaderParameterSet(DataParam, _table);
-            }
-            else
-            {
-                TextureUpload.Replace(_table, TexelsPerBeam, MaxBeams, Image.Format.Rgbaf, Buffer);
-            }
-        }
+            TextureUpload.Replace(_table!, TexelsPerBeam, MaxBeams, Image.Format.Rgbaf, Buffer);
         if (n != Count)
             RenderingServer.GlobalShaderParameterSet(CountParam, n);
         Count = n;

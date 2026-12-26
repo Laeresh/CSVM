@@ -721,8 +721,8 @@ roll and yaw sources, so an autogyro yaws with sideways mouse motion where an ae
 pitch write at `0x4876e1` has already happened and is untouched. At `0x420205`, in the AI maneuver
 chooser `FUN_004201a0`, it gates each row of the 17-entry `maneuvers.zrd` table (base `0x71b210`,
 stride `0x1c`) on that row's byte `+0x06`, dropping maneuvers an autogyro may not fly from the
-candidate list. CSVM carries the first of those two in `MouseFlight.Read`, which the mouse
-flight-control scheme reads through (`docs/controls.md`). Neither reaches a torque, an authority
+candidate list. CSVM carries the first in `MouseFlight.Read`, which the mouse flight-control scheme
+reads through (`docs/controls.md`), and the second in `Maneuver.EligibleFor`. Neither reaches a torque, an authority
 curve or the stall. The class dispatch does
 not single it out either: `pautogyro` authors no `mode` and inherits `basic_airplane`'s `mode jet`,
 so the Hoplite flies the class-0 aeroplane arm like the other ten and the class-1 arm

@@ -657,7 +657,9 @@ public sealed class AiPilot
                     return FlyPatrol(model, dt);
 
                 case AiMode.EvasiveManeuver when machine.Executor is { } executor:
-                    return executor.Next(model, dt);
+                    var flown = executor.Next(model, dt, Throttle, machine.SixthSenseFactor);
+                    Throttle = flown.Throttle;
+                    return flown;
 
                 // The evade flag with nothing eligible to fly: the engagement stands, marked.
                 case AiMode.Evade when quarry is { } marked:

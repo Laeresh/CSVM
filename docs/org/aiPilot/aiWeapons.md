@@ -163,6 +163,14 @@ trigger bytes. It is called from all three AI behaviours (the per-frame update `
 (`0x0041eff4`)), and **all three pass `(1, 1)`**, the two class-enable arguments, so neither guns
 nor ordnance are ever suppressed at the call site.
 
+In the pursue task the pilot's mode decides nothing but the way there. `FUN_0041d9f0` runs the solver
+and this routine after its engagement (mode 0), its maneuver executor (1), its climb-out (3) and a
+stun (4) alike. The danger-zone approach (2) returns ahead of both (`FUN_004216e0`), and the rail run
+(5) never reaches the brain. A recording of the running original shows the same: a plane fires 2.85
+rounds per second in mode 0 and 0.5 to 0.9 in a maneuver, where the gates below rarely pass.
+`AiWeaponsDrive` shoots in pursue, evade and an evasive maneuver, and holds fire in the climb-out and
+the stun, which is the remake's own.
+
 Gates, in the order the function applies them:
 
 1. **Quick draw.** Only when the shooter's own `mode` is `jet` or `wingman` *and* the target is a
@@ -517,8 +525,8 @@ the band, inside the quick-draw cone and within 5° of the lead therefore launch
 at most three rockets a minute at every tier, where the roll on the 30 s fallback allowed one
 attempt per 30 s at 0.05 to 0.44. Every other AI keeps the roll and its def's tuple or the 30 s and 200 to
 800 m fallback: the campaign's and Instant Action's wingmen, enemies and world AI are armed by
-`PreparePilot` alone and never pass through `ArmSeatPilot`. The remake's own Pursue-only firing
-hold (`AiWeaponsDrive`) applies to a bot as to every AI.
+`PreparePilot` alone and never pass through `ArmSeatPilot`. The remake's own firing hold in
+a climb-out and a stun (`AiWeaponsDrive`) applies to a bot as to every AI.
 
 The match's zeppelin side is flown. The acquisition offers a gasbag to a pilot whose
 `DAMAGES_ZEPPELIN` ordnance can launch now and hands the identity to `Solve`, and an AI aeroplane

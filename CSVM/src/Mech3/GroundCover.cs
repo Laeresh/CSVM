@@ -820,6 +820,9 @@ public static class GroundCover
     /// and built again draws the same cards.</summary>
     public sealed class Field
     {
+        // Floats a card takes in a MultiMesh buffer: its transform, its colour and its normal.
+        private const int Stride = 20;
+
         private static readonly Cover[] BothCovers = { Cover.Crop, Cover.Grass, Cover.Wheat };
         private readonly Dictionary<(int X, int Z), List<Ground>> _index;
         private readonly VegetationGround.Overlays _overlays;
@@ -853,6 +856,14 @@ public static class GroundCover
             _overlays = overlays;
             _mask = mask;
             _hangars = hangars;
+            // The covers' one shader compiles at its first draw, which takes up to 0.9 s in a headset. The first cell may
+            // come minutes into a flight, so a card of no size draws from the first frame on, behind the load screen.
+            if (_looks.Length > 0)
+            {
+                var unseen = Cards(_looks[0], new float[Stride]);
+                unseen.CustomAabb = new Aabb(Vector3.One * -1e5f, Vector3.One * 2e5f);
+                Root.AddChild(unseen);
+            }
         }
 
         /// <summary>The node every cell's MultiMeshes stand under.</summary>
@@ -978,37 +989,37 @@ public static class GroundCover
             if (list.Count == 0)
                 return null;
             var at = new Vector3(x0 + (CellM / 2f), tris.Average(g => (g.Min.Y + g.Max.Y) / 2f), z0 + (CellM / 2f));
-            const int stride = 20;
-            var buffer = new float[list.Count * stride];
+            var buffer = new float[list.Count * Stride];
             for (int i = 0; i < list.Count; i++)
             {
                 var (xf, albedo, n) = list[i];
                 var b = xf.Basis;
                 var o = xf.Origin - at;
                 float[] row = { b.X.X, b.Y.X, b.Z.X, o.X, b.X.Y, b.Y.Y, b.Z.Y, o.Y, b.X.Z, b.Y.Z, b.Z.Z, o.Z, albedo.R, albedo.G, albedo.B, 1f, n.X, n.Y, n.Z, 0f };
-                Array.Copy(row, 0, buffer, i * stride, stride);
+                Array.Copy(row, 0, buffer, i * Stride, Stride);
             }
-            var mm = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                UseCustomData = true,
-                Mesh = _meshes[(int)cover],
-                InstanceCount = list.Count,
-            };
-            mm.Buffer = buffer;
-            var mmi = new MultiMeshInstance3D
-            {
-                Name = $"{cover}_{cell.X}_{cell.Z}".ToLowerInvariant(),
-                Multimesh = mm,
-                MaterialOverride = _materials[look],
-                Position = at,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                VisibilityRangeEnd = Band(cover).Y + CellM,
-            };
+            var mmi = Cards(look, buffer);
+            mmi.Name = $"{cover}_{cell.X}_{cell.Z}".ToLowerInvariant();
+            mmi.Position = at;
+            mmi.VisibilityRangeEnd = Band(cover).Y + CellM;
             mmi.SetMeta("cover", (int)cover);
             Root.AddChild(mmi);
             return mmi;
         }
+
+        private MultiMeshInstance3D Cards(Look look, float[] buffer) => new()
+        {
+            Multimesh = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                UseCustomData = true,
+                Mesh = _meshes[(int)look.Cover],
+                InstanceCount = buffer.Length / Stride,
+                Buffer = buffer,
+            },
+            MaterialOverride = _materials[look],
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
     }
 }

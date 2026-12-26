@@ -1731,7 +1731,8 @@ internal static class CareerSuites
         + "every enemy and wingman flies 6000 m of Instant Action's 10000 m and every world gun and flak gun 60 % of its decoded "
         + "DETECTION_RANGE; on the C5 patrol every world gun the same, where an Instant Action flight of C5 keeps the decoded range. "
         + "Over the night strike the flak places stand Appalachia's flak pit and its machine-gun nest (Site.FlakModels), each awake on its own round; "
-        + "the freed wingmen and the enemies take one another as targets and fire, and a quit ends it cleanly")]
+        + "the freed wingmen and the enemies take one another as targets and fire, and a flight past the map's corner builds no "
+        + "canopy sheet the load did not. A quit ends it cleanly")]
     internal static void CareerNightSight(TestContext ctx)
     {
         string appalachia = BiomeProfile.Named("appalachia")!.Chapter;
@@ -1759,6 +1760,11 @@ internal static class CareerSuites
             NightRanges(c, session, career, 0.6f);
             FlakMix(c, career, "appalachia");
             FindEachOther(c, session, career);
+            // A sheet a crossing has to build itself froze the flight, 25 ms each and a row of them in one frame.
+            var edge = session.EdgeExtender!;
+            int sheets = edge.ForestSheets;
+            edge.Update(edge.BeyondCorner, int.MaxValue);
+            c.Check(sheets > 0 && edge.ForestSheets == sheets, $"the load builds every canopy sheet the map edge copies, so a flight past the corner builds none ({sheets} then {edge.ForestSheets})");
         }, Flying(night), appalachia);
         FlySortie(ctx, c5.Seed, (c, session, career, captain) => NightRanges(c, session, career, 0.6f), Flying(c5), NightWorld);
         WithSession(ctx, SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads", $"--chapter={NightWorld}", "--mission=IA1" }),
