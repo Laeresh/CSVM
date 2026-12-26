@@ -155,7 +155,6 @@ part is named by its design and its size in hundredths: `gun1_top`, `gun2_top` a
 stands in (`socket_base`; bracket is the default, drum a side turret's), and `nacelle_<design>_<size>_<plain or seated>` is an engine's body
 with its turret's seat, propeller, wreck, collision hull and loose pieces. `strut_steel`, `strut_girder` and `strut_plate` are one timber each, `condenser` one condenser panel,
 and `walk_<engine size>_<turret design>` the gangway of an outrigger turret (`walk_hull_<turret design>` a side turret's, `walk_boom_<turret design>` a boom).
-`KEPT` names the parts baked for a class file to ask for though no shipped class places them.
 
 Everything an engine is made of is placed: its nacelle, its struts, each a timber stretched to its length, its condensers, and its box
 in the `mid` stand-in. A class model keeps the seats of the turrets on its envelope, gondolas and gun pods. Its mounts file,
@@ -680,11 +679,11 @@ has none, and the three nearest parts.
 | `chicago` | 0.25, 0.5, 0.75 | all at the seam | the struts of `leng2`, 16.2 m; the logos, 2.5 m; the struts of `leng7`, 2.3 m |
 | `stonewall` | 0.25, 0.5, 0.75 | 0.25 slid 6 m forward, clear of an engine pod; 0.5 and 0.75 at the seam | `leng1_shell`, 2.9 m; the middle siege guns' line of fire, 8.3 m; the aft siege guns' line of fire, 16.3 m |
 | `imperial` | eight | the first slid 18 m forward, clear of the nose turret; the third, fourth and fifth slid 1 to 9 m forward and the sixth and seventh 8 and 14 m aft, each clear of its engine pod (the second meets a logo and the last the fins within their reach) | `gun0`, 2.7 m; `leng3_prop`, 2.3 m; `leng4_prop`, 2.4 m; `leng5_prop`, 2.5 m; `leng6_prop`, 2.6 m; `leng8_prop`, 2.1 m |
-| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m and 0.6 slid 10 m forward, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.6 m; the first siege guns' line of fire, 12.7 m; `leng4_shell`, 2.2 m |
+| `san_jacinto` | 0.2, 0.4, 0.6, 0.8 | 0.2 at the seam; 0.4 slid 3 m aft and 0.6 slid 22 m forward, clear of the boom turrets (0.8 meets the fins and a boom turret within its reach) | the struts of `leng2`, 5.1 m; `gun2`, 2.9 m; `gun4`, 2.9 m |
 | `kyritz` | 0.2, 0.4, 0.6, 0.8 | 0.4 and 0.6 at the seam; 0.2 slid 22 m aft, between its engine pods; 0.8 slid 6 m forward, clear of the fins | `leng1_prop`, 2.5 m; `leng5_shell`, 14.1 m; `leng8_prop`, 4.9 m; the fins, 2.0 m |
-| `zodiac` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.2 slid 5 m forward and 0.6 slid 15 m aft, each clear of an engine pod (0.8 crosses the fins within its reach) | `leng2_shell`, 2.7 m; `lbroad3`'s line of fire, 12.9 m; `leng4_prop`, 2.2 m |
+| `zodiac` | 0.2, 0.4, 0.6, 0.8 | 0.2 at the seam; 0.4 slid 2 m aft, clear of the boom turrets (0.6 meets a logo and a boom turret, and 0.8 the fins and a boom turret, within their reach) | the struts of `leng2`, 5.2 m; `gun2`, 2.1 m |
 | `zephir` | 0.2, 0.4, 0.6, 0.8 | 0.4 slid 2 m aft and 0.6 slid 22 m forward, clear of the boom turrets (0.2 meets a logo and an engine pod, and 0.8 the fins and a boom turret, within their reach) | `gun2`, 2.1 m; `gun4`, 2.8 m |
-| `river` | 0.2, 0.4, 0.6, 0.8 | 0.4 at the seam; 0.6 slid 10 m forward, clear of an engine pod (0.2 meets a logo and an engine pod, and 0.8 the fins, within their reach) | `lbroad3`'s line of fire, 12.5 m; `leng4_shell`, 2.1 m |
+| `river` | 0.2, 0.4, 0.6, 0.8 | 0.4 slid 2 m aft and 0.6 slid 22 m forward, clear of the boom turrets (0.2 meets a logo and an engine pod, and 0.8 the fins and a boom turret, within their reach) | `gun2`, 2.4 m; `gun4`, 2.5 m |
 | `sealth` | 1/3, 2/3 | both at the seam | `leng2_prop`, 17.3 m; `leng5_prop`, 15.9 m |
 | `legacy` | six | the first three slid 5 to 13 m along the hull, between its engine pods; the next two at the seam; the last meets the fins within its reach | `leng1_shell`, 2.1 m; `leng3_prop`, 2.6 m; `leng5_prop`, 3.0 m; `leng7_prop`, 4.3 m; `leng9_prop`, 11.6 m |
 | `liberty` | 1/3, 2/3 | both at the seam | the second and fifth broadside guns' lines of fire, 8.5 m and 7.8 m |
@@ -777,8 +776,9 @@ Any resolved number, keyed by the record's field name in snake case: `length_m`,
 `battery_damage_factor`, `reserve`, `max_accel`, `max_rate_yaw_deg`, `max_rate_pitch_deg`
 and `price`. A count must be a whole number. An override is for a fact a derivation cannot express; the cargo
 hull's `length_m` is the original hull's own 666 m, which `journal_scale` does not enlarge. The armed classes with `shaft`
-engines (Machiavellie, Scimitar, Sentinel, Zephir) set `engine_hp` to one and a half times the derived value, since a shaft engine
-stands inside the hull behind its armor and only its propeller leg hangs outside. The classes whose journal prints no
+engines (Machiavellie, River, San Jacinto, Scimitar, Sentinel, Zephir, Zodiac) set `engine_hp` to about one and a half times the derived value, since a shaft engine
+stands inside the hull behind its armor and only its propeller leg hangs outside. A hangar bay has `engine_hp` too, so theirs
+are as much tougher. The classes whose journal prints no
 lift set `gas_bags`. Imperial's `gas_bags` 9 is the original hull's count, where its 420 tons derive 7. Its bags
 keep the unarmored 120 hit points each, so the hull holds 1080 in its bags instead of 840 and dies once five are burnt
 instead of four. `price` has no derivation: the shipyard's price
@@ -962,12 +962,12 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   a "heavy" turret is .70, as on Kyritz and Sealth. River's two quarter turrets stand on gun pods. Zephir's
   "two to four squadrons" count as three and River's "at least one" as one. River's 264 tons count four gas bags, and an
   override gives it the five of the original's ship of its class (`vostokzep`).
-  Every warship class (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, River, San Jacinto, Sealth, Stonewall and Zodiac) splits
-  its engine turrets, the user's choice: the fore pods' on top of their nacelles, the aft pods' as ball turrets at the
+  Eight warship classes (Altsoba, Echo, Kyritz, Legacy, Paladin, Ridgerunner, Sealth and Stonewall) split
+  their engine turrets, the user's choice: the fore pods' on top of their nacelles, the aft pods' as ball turrets at the
   tips of outrigger platforms (Altsoba 4 and 4, Echo 2 and 2, Kyritz 8 and 8, Legacy 10 and 8, Paladin 6 and 4, Ridgerunner 4
-  and 2, San Jacinto, River and Zodiac 4 and 4, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
-  attack angle from below. Zephir's eight "broadside turrets" stand on booms, as on the original's ship of its class
-  (`beowulfzep`). The original's hulls of eight side turrets hold each about 20 m off a 43 m hull, on a girder and a truss of
+  and 2, Sealth 6 and 6, Stonewall 8 and 8); the cargo classes and the liners keep theirs on top, where they leave an
+  attack angle from below. The eight "broadside turrets" of Zodiac, Zephir, San Jacinto and River stand on booms, as on the original's ships of their
+  classes (Gemini, Beowulf, Black Swan and Vostok). The original's hulls of eight side turrets hold each about 20 m off a 43 m hull, on a girder and a truss of
   their own at the waist, 33 to 43 m from the nearest engine, with stays to the hull. The boom's 15 m is that at our hulls' size.
   Ridgerunner's, Altsoba's and Lorain's are read off their journal pictures. Lorain's trapeze hangs under its freight
   house, under cover, where the picture shows none. The journal's length for Altsoba
@@ -990,7 +990,7 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   pictures, with leaner bows than drawn on Machiavellie and Scimitar. For these five the journal prints the maker and the
   role, Cleveland's and Scimitar's engines and Scimitar's turret places; their lengths, sizes, gas bags and gun calibres
   are guesses. Machiavellie's picture sets a ball turret straight into each flank at the waist fore and aft, at about 0.09 and 0.80 of the length; its
-  `boom` turrets stand there. Sentinel's picture droops its nose, which the kit does not draw.
+  `side` turrets stand there. Sentinel's picture droops its nose, which the kit does not draw.
   Imperial's is measured from the original game's hull of the same ship (`workersvoyagezep`, C1 and C5), scaled to the
   journal's length: its proportions, ends, fins, gallery and decks, the gallery's section, ends and floor-door hinge,
   the fins' outline, pod and bag stations and its paint bands. Only those numbers are taken; the model is the kit's own.

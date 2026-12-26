@@ -1143,16 +1143,12 @@ def build(ship):
     return hull_set, fit, logos, cols, marks, moves, kit_fit, kit_marks, placed
 
 
-# Parts no shipped class places, kept baked so a class file can ask for them: a side turret's double ball in its drum.
-KEPT = ("gun2_ball_drum_100",)
-
-
 def kit(args):
     """Bakes every part the shipped classes place into models/zeppelin_parts.glb.bin, each piece a node <part>__<piece>
     and each mark <part>__<mark> about the part's foot, on one atlas the hull's compositor paints for its owner."""
     # The cargo hull is cargo_hull.py's, with turrets of its own; every class whose shape gives a beam is this generator's.
     names = sorted(os.path.splitext(f)[0] for f in os.listdir(CLASSES) if f.endswith(".json") and "beam" in json.load(open(os.path.join(CLASSES, f), encoding="utf-8-sig")).get("shape", {}))
-    pids = sorted({pid for c in names for _, pid, *_ in build(Ship(c, *resolve(c)))[8]} | set(KEPT))
+    pids = sorted({pid for c in names for _, pid, *_ in build(Ship(c, *resolve(c)))[8]})
     B, mats, col_mat, logo_mat = Z.scene(args)
     meshes, cols, marks, apart = {}, {}, {}, {}
     for k, pid in enumerate(pids):
