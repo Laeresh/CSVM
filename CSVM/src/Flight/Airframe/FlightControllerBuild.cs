@@ -52,6 +52,7 @@ internal sealed class FlightControllerBuild
     public PropAnimator? Props;
     public WingLightBlinker? WingLights;
     public ControlSurfaceAnimator? Surfaces;
+    public CockpitControlAnimator? CockpitControls;
     public PlaneCollider? Collider;
     public float RideHeight;
     public Vector3 SphereHalfBox;
@@ -203,6 +204,7 @@ public partial class FlightController
         Presentation.Props = build.Props;
         Presentation.WingLights = build.WingLights;
         Presentation.Surfaces = build.Surfaces;
+        Presentation.CockpitControls = build.CockpitControls;
         Collider = build.Collider;
         RideHeight = build.RideHeight;
         SphereHalfBox = build.SphereHalfBox;

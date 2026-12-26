@@ -228,6 +228,9 @@ public sealed partial class MapEdgeExtender : Node3D
     /// <summary>The in-map cells' legend colour. See <see cref="ParityLegendColors"/>.</summary>
     internal static Color InMapLegendColor => InMapTint;
 
+    /// <summary>The forest's canopy sheets standing ready for the copies. Read by the suites.</summary>
+    internal int ForestSheets => _forest?.EdgeSheets ?? 0;
+
     /// <summary>A point half a cell past the map's first corner, a focus whose window is all
     /// extension. Read by the suites.</summary>
     internal Vector3 BeyondCorner => new(_x0 - (_tileX * 0.5f), 0f, _z0 - (_tileZ * 0.5f));
@@ -347,6 +350,7 @@ public sealed partial class MapEdgeExtender : Node3D
         _repeat = repeat;
         _foldChanged = true;
         DropWindow();
+        PrepareForest();
     }
 
     /// <summary>Sizes the window to a fog far of <paramref name="fogFarM"/> metres (<see cref="RingsFor"/>).
@@ -446,7 +450,11 @@ public sealed partial class MapEdgeExtender : Node3D
 
     /// <summary>A generated world's forest, whose canopy sheet each cell built from here on copies past the edge. Set
     /// before the first <see cref="Update(Vector3)"/>; null for none.</summary>
-    public void SetForest(GeneratedForest? forest) => _forest = forest;
+    public void SetForest(GeneratedForest? forest)
+    {
+        _forest = forest;
+        PrepareForest();
+    }
 
     /// <summary>A generated world's water, which each cell built from here on copies past the edge, as the forest. Set
     /// before the first <see cref="Update(Vector3)"/>; null for none.</summary>
@@ -582,9 +590,6 @@ public sealed partial class MapEdgeExtender : Node3D
         bool all = _whole;
         _whole = false;
         int built = 0, spent = 0;
-        // A whole window's forest sheets build together first, in parallel, rather than cell by cell in the loop below.
-        if (all && _forest != null)
-            _forest.PrepareCopies(_pending.Skip(_next).Select(p => SourceRect(p.Cell.Item1, p.Cell.Item2)));
         for (; _next < _pending.Count; _next++)
         {
             var (_, cell, groundOnly) = _pending[_next];
@@ -607,6 +612,14 @@ public sealed partial class MapEdgeExtender : Node3D
             Log.Info("world", $"map edge: built {built} cells in {ms:F0} ms (block {_blockCells}, {mode})");
         }
     }
+
+    // Builds the canopy sheet of every border cell the fold copies, at load and in parallel. ⚠ Never leave one to
+    // a crossing: it takes about 25 ms, and a crossing's row of ground-only cells wants them all in one frame.
+    private void PrepareForest() => _forest?.PrepareCopies(
+        from ix in Enumerable.Range(-_blockCells, _cols + (2 * _blockCells))
+        from iz in Enumerable.Range(-_blockCells, _rows + (2 * _blockCells))
+        where ix < 0 || ix >= _cols || iz < 0 || iz >= _rows
+        select SourceRect(ix, iz));
 
     // Frees a live cell's node, out of the tree at once, and its bookkeeping. No-op for a cell not live.
     private void Free((int, int) cell)

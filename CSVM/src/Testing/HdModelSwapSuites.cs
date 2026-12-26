@@ -334,7 +334,9 @@ internal static class HdModelSwapSuites
         + "A bare file named like the interior node replaces nothing in the interior while a bare exterior file still reaches the airframe. "
         + "The aircraft export writes cockpit1.glb beside the airframe file, root cockpit1 at identity, and leaves the interior "
         + "out of the airframe file; put unedited into a pack it replaces every meshed interior node with the original's triangle "
-        + "count, bounds in the node's frame, texture names, unlit surfaces and each textured surface's draw priority")]
+        + "count, bounds in the node's frame, texture names, unlit surfaces and each textured surface's draw priority. A "
+        + "cockpit1.glb holding one of the airframe's own control surfaces adds it to the interior, driven about its origin, and "
+        + "the wing lights then keep their own places; one holding cockpit controls adds those, moved by the pilot's input")]
     internal static void CockpitInteriorSwap(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -414,6 +416,9 @@ internal static class HdModelSwapSuites
             }
 
             CheckInteriorRoundTrip(ctx, planesGamez, textures, plane, plainModel, plainInterior, root);
+            ctx.Check(!plainBuilder.InteriorHoldsAirframe, $"without a pack the interior carries none of the airframe's surfaces");
+            CheckAddedSurface(ctx, planesGamez, textures, plane, plainModel, plainInterior, root, materials);
+            CheckAddedControls(ctx, planesGamez, textures, plane, root);
         }
         finally
         {
@@ -523,6 +528,105 @@ internal static class HdModelSwapSuites
     private static TextureSet WithProbeTextures(TestContext ctx, TextureSet chapter) =>
         ctx.SyntheticData ? chapter
             : new TextureSet(chapter.Archive, chapter.Images.Concat(SyntheticTextures.For(Chapter).Images).ToList());
+
+    // A cockpit1.glb holding one of the airframe's own surfaces hangs it on the interior, driven about its origin.
+    // Able to fail: a surface pivoting on its leading edge, or a light left on the original interior's seat.
+    private static void CheckAddedSurface(TestContext ctx, GameZ gamez, TextureArchive textures, string plane, Node3D plainModel,
+        Node3D plainInterior, string root, (StandardMaterial3D, float)[] materials)
+    {
+        static bool Named(Node3D n, string name) => n.Name.ToString().Equals(name, StringComparison.OrdinalIgnoreCase);
+        var outside = Nodes(plainModel).FirstOrDefault(n => !WorldAndToolSuites.IsUnder(n, plainInterior) && DrawnMesh(n) != null
+            && ControlSurfaces.Classify(n.Name) != ControlSurfaces.Kind.None && !Nodes(plainInterior).Any(i => Named(i, n.Name)));
+        if (outside == null)
+        {
+            ctx.Note($"{plane} has no outside control surface its interior lacks, so the added surface is not judged");
+            return;
+        }
+
+        string name = outside.Name;
+        ctx.Same((long)Error.Ok, (long)WriteModel(Path.Combine(root, "Surface", "pack", "planes", plane, "cockpit1.glb"), name, materials),
+            $"Surface: cockpit1.glb write result");
+        using var pack = HdModels.Open(root, "Surface");
+        var (builder, model) = BuildInterior(gamez, textures, plane, pack);
+        try
+        {
+            var added = builder.CockpitInterior is { } interior ? interior.GetChildren().OfType<Node3D>().Where(n => Named(n, name)).ToList() : new List<Node3D>();
+            ctx.Check(builder.InteriorHoldsAirframe && added.Count == 1 && DrawnMesh(added[0]) != null && !added[0].HasMeta(AnimRuntime.IndexMeta),
+                $"Surface: the interior gains {name} once, drawn and outside the gamez index count={added.Count}");
+            if (added.Count != 1)
+            {
+                return;
+            }
+
+            var rest = added[0].Transform;
+            var animator = CSVM.Flight.Airframe.ControlSurfaceAnimator.Build(model);
+            animator?.Advance(5.0, new FlightInput { Roll = 1f, Pitch = 1f, Yaw = 1f }, animate: true);
+            ctx.Check(!added[0].Basis.IsEqualApprox(rest.Basis) && added[0].Position.IsEqualApprox(rest.Origin),
+                $"Surface: {name} deflects about its own origin at={added[0].Position} rest={rest.Origin}");
+            var reseat = CSVM.Flight.Hud.CockpitReseat.Bind(model, builder.CockpitInterior, plane, holdsAirframe: true);
+            var seats = reseat?.Copies.Select(c => (Copy: c, Source: builder.WingFlares.FirstOrDefault(f => c.Name.ToString() == $"cockpit_{f.Name}"))).ToList();
+            ctx.Check(seats == null ? builder.WingFlares.Count == 0 : seats.Count == builder.WingFlares.Count && seats.All(s => s.Source != null
+                    && WorldAndToolSuites.AirframeTransform(s.Copy, model).Origin.DistanceTo(WorldAndToolSuites.AirframeTransform(s.Source, model).Origin) < 0.01f),
+                $"Surface: every wing light's copy stands at its light's own place lights={builder.WingFlares.Count} copies={seats?.Count}");
+        }
+        finally
+        {
+            model.Free();
+        }
+    }
+
+    // A cockpit1.glb's own controls hang on the interior, one riding on another where the file nests them, and move
+    // with the pilot's input. Able to fail: a trigger drawn twice, left behind by its stick, or a lever turning the wrong way.
+    private static void CheckAddedControls(TestContext ctx, GameZ gamez, TextureArchive textures, string plane, string root)
+    {
+        string path = Path.Combine(root, "Controls", "pack", "planes", plane, "cockpit1.glb");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var file = new Node3D { Name = "file" };
+        Node3D Part(string name, Vector3 at, Node3D parent)
+        {
+            var part = new Node3D { Name = name, Position = at };
+            part.SetMeta(AnimRuntime.NameMeta, name);
+            part.AddChild(new MeshInstance3D { Name = "mesh", Mesh = new BoxMesh { Size = Vector3.One, Material = new StandardMaterial3D { ResourceName = PackPaint } } });
+            parent.AddChild(part);
+            return part;
+        }
+
+        var stickAt = new Vector3(0, -20, -9);
+        Part("control_trigger", new Vector3(0, 10, 0), Part("control_stick", stickAt, file));
+        foreach (string name in new[] { "control_pedal_left", "control_pedal_right", "control_throttle", "control_nitro" })
+            Part(name, new Vector3(4, -20, -15), file);
+        ctx.Same((long)Error.Ok, (long)GltfExporter.Export(file, path), $"Controls: cockpit1.glb write result");
+        file.Free();
+
+        using var pack = HdModels.Open(root, "Controls");
+        var (builder, model) = BuildInterior(gamez, textures, plane, pack);
+        try
+        {
+            var parts = builder.CockpitInterior!.FindChildren(SceneBuilder.CockpitControlPrefix + "*", "Node3D", recursive: true, owned: false)
+                .Cast<Node3D>().ToDictionary(n => n.Name.ToString());
+            var animator = CSVM.Flight.Airframe.CockpitControlAnimator.Build(builder.CockpitInterior);
+            ctx.Check(animator != null && parts.Count == 6 && parts.Values.All(p => (DrawnMesh(p)?.GetFaces().Length ?? 0) == 36),
+                $"Controls: the interior gains the file's six controls, each drawing its own box only count={parts.Count}");
+            if (animator == null || parts.Count != 6)
+                return;
+
+            var (stick, trigger) = (parts["control_stick"], parts["control_trigger"]);
+            ctx.Check(trigger.GetParent() == stick && stick.Position.IsEqualApprox(stickAt), $"Controls: the trigger rides on the stick, which stands at the file's place at={stick.Position}");
+            Vector3 Top(string name) => parts[name].Transform * Vector3.Up - parts[name].Position;
+            animator.Advance(10.0, new FlightInput { Pitch = 1f, Roll = 1f, Yaw = 1f, Boost = true }, throttle: 0f, trigger: true);
+            // x is right, y up and z aft, so a pull brings the top aft and a left roll to the left.
+            ctx.Check(Top("control_stick") is { Z: > 0.05f, X: < -0.05f }, $"Controls: pull and left roll tilt the stick aft and left top={Top("control_stick")}");
+            ctx.Check(Top("control_pedal_left").Z < -0.05f && Top("control_pedal_right").Z > 0.05f, $"Controls: left rudder pushes the left pedal forward and brings the right one back");
+            ctx.Check(Top("control_throttle").Z > 0.05f && Top("control_nitro").Z > 0.05f && Top("control_trigger").Z > 0.05f, $"Controls: a closed throttle stands aft, nitro and trigger are pulled");
+            animator.Advance(10.0, default, throttle: 1f, trigger: false);
+            ctx.Check(Top("control_throttle").Z < -0.05f && Top("control_stick").IsEqualApprox(Vector3.Up) && Top("control_trigger").IsEqualApprox(Vector3.Up),
+                $"Controls: full throttle stands forward, stick and trigger return to rest top={Top("control_stick")}");
+        }
+        finally
+        {
+            model.Free();
+        }
+    }
 
     private static void CheckInteriorRoundTrip(TestContext ctx, GameZ gamez, TextureArchive textures, string plane,
         Node3D plainModel, Node3D plainInterior, string root)

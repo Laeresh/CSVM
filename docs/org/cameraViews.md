@@ -201,13 +201,17 @@ its fins and nacelles. The port seats them on the interior in mode 6 instead
   pair, and the Kestrel's `wing_flare1`. Every other light stays where the original draws it.
 - The Warhawk's two side props move onto hand-fitted noses of the interior nacelles. Its centre
   prop is behind the panel and stays.
-Each copy keeps its authored size in airframe metres and the interior's −4.70° tilt.
+Each copy keeps its authored size in airframe metres and the interior's −4.70° tilt. A model pack
+interior carrying the airframe's own control surfaces (`Mech3.PlaneBuilder.InteriorHoldsAirframe`)
+has its wings at their true place, so every light's copy stands at the light's own place and the
+props stay as built.
 
 The interior's own control surfaces turn about their mesh's leading edge
 (`Flight.Airframe.ControlSurfaceAnimator.LeadingEdge`), also remake-only. Their node origins sit off
 the hinge, 0.65 to 0.67 m on the Warhawk's ailerons and elevators and 0.04 to 0.36 m elsewhere, so
 turning about the origin swings each surface out of its wing. The outside surfaces, whose origins
-lie on the hinge, turn about their origin as before.
+lie on the hinge, turn about their origin as before, and so do the surfaces a model pack adds to the
+interior (`docs/formats/model-packs.md`, "Added control surfaces").
 
 **Which interior surfaces move.** The original and CSVM move a surface only when it is a named
 node; a surface baked into a static interior mesh holds still in both. The original finds its

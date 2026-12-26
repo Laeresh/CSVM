@@ -61,11 +61,126 @@ public class ManeuverExecutorTests
         });
         var (model, exec) = Launch(maneuver);
 
-        int frames = FlyUntil(model, exec, () => exec.StepIndex >= 1, maxSeconds: 5f);
+        FlyUntil(model, exec, () => exec.StepIndex >= 1, maxSeconds: 5f);
         float bankDeg = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp(model.Attitude.X.Y, -1f, 1f)));
-        Assert.True(frames * Dt < ManeuverExecutor.ZeroDurationTimeoutS,
-            $"step 0 only advanced by the safety timeout, after {frames * Dt:0.0} s");
-        Assert.InRange(bankDeg, 60f - ManeuverExecutor.StepToleranceDeg - 10f, 90f);
+        Assert.Equal(1, exec.StepIndex);
+        Assert.InRange(bankDeg, 60f - 18f - 10f, 90f);
+    }
+
+    /// <summary>A step waits for its attitude, whether or not it authors a duration, and drops the
+    /// program only at the give-up limit.</summary>
+    [Fact]
+    public void AStepWaitsForItsAttitudeUntilTheGiveUpLimit()
+    {
+        foreach (float duration in new[] { 0f, 1f })
+        {
+            var (model, exec) = Launch(Hand("wait", steps: new[]
+            {
+                new ManeuverStep(duration, 0f, 0f, 60f, Array.Empty<float>()),
+                new ManeuverStep(5f, 0f, 0f, 0f, Array.Empty<float>()),
+            }));
+            float limit = duration + ManeuverExecutor.GiveUpS;
+            float t = 0f;
+            for (; t < limit - 0.1f; t += Dt)
+                exec.Next(model, Dt); // the model never moves, so the bank is never reached
+            Assert.Equal(0, exec.StepIndex);
+            for (; t < limit + 0.1f; t += Dt)
+                exec.Next(model, Dt);
+            Assert.True(exec.Done);
+        }
+    }
+
+    /// <summary>The steering is the original's: roll the target direction overhead, pull once it is
+    /// there, and leave a pure heading error to the rudder. The lever walks toward 180 mph inside
+    /// the cruise table's band.</summary>
+    [Fact]
+    public void TheStickBanksThenPullsAndTheLeverHoldsManeuverSpeed()
+    {
+        FlightInput First(float pitch, float yaw, float roll, float speed = 70f)
+        {
+            var (model, exec) = Launch(Hand("s", steps: new[]
+            {
+                new ManeuverStep(0f, pitch, yaw, roll, Array.Empty<float>()),
+            }), speed: speed);
+            return exec.Next(model, Dt, throttle: 0.9f);
+        }
+
+        var up = First(60f, 0f, 0f);
+        Assert.Equal((1f, 0f, 0f), (up.Pitch, up.Yaw, up.Roll));
+        var left = First(0f, 90f, 0f);
+        Assert.Equal((0f, 1f), (left.Pitch, left.Yaw)); // a pure heading error, however large
+        var banked = First(30f, 60f, 0f);
+        Assert.Equal((0f, 0f, 1f), (banked.Pitch, banked.Yaw, banked.Roll)); // left and above: bank first
+        var bankOnly = First(0f, 0f, -60f);
+        Assert.Equal((0f, 0f, -1f), (bankOnly.Pitch, bankOnly.Yaw, bankOnly.Roll));
+
+        Assert.True(up.Throttle > 0.9f);
+        Assert.True(First(60f, 0f, 0f, speed: 90f).Throttle < 0.9f);
+    }
+
+    /// <summary>A step with stick values of its own flies them for its duration and reads no
+    /// attitude. The two corkscrew programs turn past their target that way.</summary>
+    [Fact]
+    public void AStepWithStickValuesFliesThemForItsDuration()
+    {
+        var (model, exec) = Launch(Hand("corkscrew", steps: new[]
+        {
+            new ManeuverStep(1f, 0f, 0f, 90f, new[] { 0.1f, 0f, 0.2f }),
+        }));
+        var stick = exec.Next(model, Dt, skillFactor: 0.5f);
+        Assert.Equal(0.1f * 3.5f * 0.5f, stick.Pitch, 4);
+        Assert.Equal(0f, stick.Yaw);
+        Assert.Equal(0.2f * 3.5f * 0.5f, stick.Roll, 4);
+        for (int frame = 0; frame < 60; frame++)
+            exec.Next(model, Dt);
+        Assert.True(exec.Done);
+    }
+
+    /// <summary>A mirrored program is the same flight seen in a mirror, on a step that mixes all three
+    /// axes. The fixed stick values of a corkscrew keep their side, as in the original.</summary>
+    [Fact]
+    public void AMirroredProgramFliesToTheOtherSideAndKeepsItsStickValues()
+    {
+        var turn = Hand("turn", new[] { new ManeuverStep(3f, 20f, 70f, 40f, Array.Empty<float>()) });
+        var ends = new List<Vector3>();
+        foreach (bool mirrored in new[] { false, true })
+        {
+            var (model, exec) = Launch(turn, aiForcePath: true, mirrored: mirrored);
+            FlyUntil(model, exec, () => exec.Done, maxSeconds: 3f);
+            ends.Add(model.Position);
+        }
+        Assert.True(ends[0].X < -20f, $"the authored side is left, flew to {ends[0]}");
+        Assert.Equal(-ends[0].X, ends[1].X, 1);
+        Assert.Equal(ends[0].Y, ends[1].Y, 1);
+        Assert.Equal(ends[0].Z, ends[1].Z, 1);
+
+        var path = ManeuverExecutor.PredictedPath(turn, Vector3.Zero, Basis.Identity)[0];
+        var other = ManeuverExecutor.PredictedPath(turn, Vector3.Zero, Basis.Identity, mirrored: true)[0];
+        Assert.True((other - new Vector3(-path.X, path.Y, path.Z)).Length() < 0.01f, $"{path} against {other}");
+
+        var corkscrew = Hand("corkscrew", new[] { new ManeuverStep(1f, 0f, 0f, 90f, new[] { 0.1f, 0f, 0.2f }) });
+        var (still, stick) = Launch(corkscrew, mirrored: true);
+        Assert.True(stick.Next(still, Dt).Roll > 0f);
+    }
+
+    /// <summary>How long the shipped programs take a computer pilot's Bloodhawk, against the times a
+    /// memory recording of the original gives for that airframe. The band is wide because a program's
+    /// length moves with the attitude and speed it starts from.
+    /// ⚠ Fly it low. The thin air above the band line halves what any of these can turn.</summary>
+    [ExtractedDataTheory]
+    [InlineData("roll", 3.0f)]
+    [InlineData("barrel_roll", 4.4f)]
+    [InlineData("bank_turn", 9.5f)]
+    [InlineData("jinking", 11.0f)]
+    [InlineData("scissors", 17.3f)]
+    [InlineData("rolling_scissors", 26f)]
+    public void AShippedProgramTakesABloodhawkAboutAsLongAsInTheOriginal(string name, float originalS)
+    {
+        var maneuver = Maneuvers.Load(InstallZrdr).Single(m => m.Name == name);
+        var (model, exec) = Launch(maneuver, stats: PlaneStats.LoadForAi(InstallZrdr, "player_bhawk"),
+            altitude: 400f, speed: 90f, aiForcePath: true);
+        int frames = FlyUntil(model, exec, () => exec.Done, maxSeconds: 60f);
+        Assert.InRange(frames * Dt, originalS * 0.7f, originalS * 1.15f);
     }
 
     [Fact]
@@ -105,17 +220,17 @@ public class ManeuverExecutorTests
     public void TheShippedDiveFliesABloodhawkSixtyDegreesDownhill()
     {
         var dive = Maneuvers.Load(InstallZrdr).Single(m => m.Name == "dive");
-        var (model, exec) = Launch(dive, stats: PlaneStats.Load(InstallZrdr, "player_bhawk"),
-            altitude: 1500f, speed: 80f);
+        var (model, exec) = Launch(dive, stats: PlaneStats.LoadForAi(InstallZrdr, "player_bhawk"),
+            altitude: 1500f, speed: 80f, aiForcePath: true);
 
         FlyUntil(model, exec, () => exec.Done, maxSeconds: 10f);
 
-        // One step: [4 s, −60° pitch]. The nose must actually get near −60 and the altitude
-        // must fall by a real dive's worth, placeholder-law honesty: the capture takes ~1.5 s
-        // of the 4, so the loss is hundreds of metres, not the full-program ballistic figure.
+        // One step: [4 s, −60° pitch]. The nose must actually get near −60 and the altitude must
+        // fall by a real dive's worth. A straight 60° line at 80 m/s gives 277 m. The capture takes
+        // over a second of the 4 and the flight path trails the nose, so the loss is well under it.
         float noseDeg = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp((-model.Attitude.Z).Y, -1f, 1f)));
         Assert.True(noseDeg < -40f, $"dive ended nose at {noseDeg:0.0}°, wanted well below -40°");
-        Assert.True(model.Position.Y < 1500f - 200f,
+        Assert.True(model.Position.Y < 1500f - 120f,
             $"dive lost only {1500f - model.Position.Y:0.0} m of altitude");
         Assert.True(model.Speed > 80f, $"a 60° dive should gain speed, ended at {model.Speed:0.0} m/s");
     }
@@ -160,11 +275,12 @@ public class ManeuverExecutorTests
     };
 
     private static (FlightModel Model, ManeuverExecutor Exec) Launch(
-        Maneuver maneuver, PlaneStats? stats = null, float altitude = 800f, float speed = 80f)
+        Maneuver maneuver, PlaneStats? stats = null, float altitude = 800f, float speed = 80f,
+        bool aiForcePath = false, bool mirrored = false)
     {
-        var model = new FlightModel(stats ?? new PlaneStats());
+        var model = new FlightModel(stats ?? new PlaneStats(), aiForcePath);
         model.Reset(new Vector3(0f, altitude, 0f), Basis.Identity, speed, 0.85f);
-        return (model, new ManeuverExecutor(maneuver));
+        return (model, new ManeuverExecutor(maneuver, mirrored));
     }
 
     private static int FlyUntil(FlightModel model, ManeuverExecutor exec, Func<bool> stop, float maxSeconds)

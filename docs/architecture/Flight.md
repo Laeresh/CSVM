@@ -311,7 +311,7 @@ and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a ster
 The remake-only fix for the Cockpit view's floating wingtip lights and prop discs, in both
 presentations. `Bind` copies lights (onto interior fin peaks, `FinPeaks`) and hand-fitted prop
 stations (`PropSeats`) onto the interior while it is still a child of the plane model, so the
-copies follow it into the cockpit pass, and lists open-air lights (`OpenAirFlares`) to hide. `Sync`
+copies follow it into the cockpit pass, and lists open-air lights (`OpenAirFlares`) to hide. With `holdsAirframe` (`PlaneBuilder.InteriorHoldsAirframe`) each light's copy takes the light's own place and no prop moves. `Sync`
 mirrors each original's visibility and spin onto its copy; `FirstPersonDressing` calls it while the
 interior is drawn, and `CockpitVisibility` takes `Hidden` out of the pilot's own pane. Copies come
 from `Utils.SceneCopy`, unindexed, on `ShaderTwins.Copy` materials. A body cockpit binds none, since
@@ -648,17 +648,17 @@ vocabulary are the engine's own debug-readout dispatch. It carries the three dec
 Decoded and wired are the promotion into pursue on whatever quarry the selection hands over, paced by one dwell stamp (`AttackDwellS`/`NotPursuitDwellS`, 20/15 s for a non-vehicle quarry) that refuses a promotion while it stands, ends a chase when it passes and is lifted for the assigned target (a remake-only `IsBotSeat`, set each step by `FlightController`, holds the non-vehicle dwell while the quarry lies beyond `Loadout.WingmanMaxRangeM`; a remake-only `LeashedToLeader`, set by `AiPilot` while a freed escort leashes the pilot to its leader, does the same and skips the `ReturnRange` cylinder), the steady-hand roll a hit provokes as a power law over the bite it takes of
 the pre-hit pools, looping on the leftover (`RollLogged` reports every hit reaching the pilot, rolls taken
 and skipped alike, so its line count is the hit count), the `Evading` flag a failed test sets and the
-weighted library draw it enters under the natural-touch, injector and predicted-end altitude culls (that last one vetoing a program whose predicted end falls under the floor and sweeping the predicted path below the ceiling, from the position and attitude `Update` was last handed), chaining a fresh maneuver until
-the pursuer's nose falls off, the sixth-sense roll and its stun, the `Stun` entry, the rubber-band `lay off` `--no-assist` disables, `avoid crash`'s bands, and `RollDaredevil` with the 5 s stamp every refusal re-arms, which is the danger-zone look's own roll. `Reset` puts a respawned pilot's machine back to a fresh one's patrol with no wait, keeping its clock and maneuver history. Engine-free, inventions marked where declared.
+weighted library draw it enters under the natural-touch, injector and predicted-end altitude culls (that last one vetoing a program whose predicted end falls under the floor and sweeping the predicted path below the ceiling, from the position and attitude `Update` was last handed), each candidate's side a coin flip (`ManeuverExecutor.Mirrored`), flying another one `ManeuverRestS` (3.5 s) after each until
+a human quarry's nose falls off or any quarry dies (`PursuerDied`), the sixth-sense roll and its stun, the `Stun` entry, the rubber-band `lay off` `--no-assist` disables, `avoid crash`'s bands, and `RollDaredevil` with the 5 s stamp every refusal re-arms, which is the danger-zone look's own roll. `Reset` puts a respawned pilot's machine back to a fresh one's patrol with no wait, keeping its clock and maneuver history. Engine-free, inventions marked where declared.
 Decode: [../org/aiPilot.md](../org/aiPilot.md), [../org/aiControlLaw.md](../org/aiControlLaw.md).
 
 ## src/Flight/Ai/ManeuverExecutor.cs
-Plays one library maneuver's timed step program as `FlightInput` values: `Next(model, dt)` each sim step
+Plays one library maneuver's timed step program as `FlightInput` values: `Next(model, dt, throttle, skillFactor)` each sim step
 until `Done`, consumed the way `AiPilot` is, with the state machine holding one per `evasive maneuver` run
 and switching back to its own law on `Done`. Steps are target attitudes in degrees rather than stick
 deflections or rates, composed onto the entry frame, which is the level entry-heading frame normally and
-the full entry attitude for a `relative` maneuver; a positive-duration step is held for its time and a
-zero-duration step advances when the attitude is captured. `PredictedPath` composes those same steps onto
+the full entry attitude for a `relative` maneuver; a step ends once its duration has passed and its attitude is captured, the program being dropped after `GiveUpS`, and a
+step with stick values flies those for its duration instead. The stick leaves through `AiControlLaw.Output`, as the steering law's does. `PredictedPath` composes those same steps onto
 that same frame without flying them, one decoded step reach each, which is the estimate the selection-time
 altitude veto reads. Pure and engine-free, deterministic on a fixed dt (`ManeuverExecutorTests`).
 
@@ -696,7 +696,7 @@ numbers so a host logs a gate change. `Reset` clears both lockouts for a respawn
 One AI aircraft's weapons tick, run on the sim step before the fire step reads the triggers. The
 gunner keeps or re-acquires its standing target through `GunnerAcquisition` and solves the selected
 gun group's lead off the sim pose; the rocketeer then walks the pylons against that same target and
-names the pylon `FireControl` selects. Only Pursue shoots, for both classes. The guns are silent at a gas bag they cannot
+names the pylon `FireControl` selects. Only Pursue, Evade (the marked engagement between two maneuvers) and an evasive maneuver shoot, for both classes. The guns are silent at a gas bag they cannot
 damage, and while the host's cast finds the line blocked, a verdict kept three seconds; a torpedo target takes no cast. It owns the pylon walk's
 list and the per-shooter breadcrumbs and holds no node: `FlightController` hands it one
 `AiWeaponsShooter` per tick. Read `AiGunner.cs` and `AiRocketeer.cs` next.
@@ -1545,6 +1545,15 @@ mount flip and poses a canard from `ControlSurfaceMix.CanardAngle` for the side 
 A cockpit-interior surface turns about its mesh's leading edge (`LeadingEdge`), remake-only: its
 origin sits up to 0.67 m off the hinge. `--fly` only, frozen while paused or crashed, reset on
 respawn. `FlightController` passes `IsHumanPiloted` as the guard: AI surfaces stay frozen.
+
+## src/Flight/Airframe/CockpitControlAnimator.cs
+Moves the cockpit controls a model pack adds (`SceneBuilder.AddPackControls`), remake-only: no original
+interior has any. `Build` collects the nodes by name under `PlaneBuilder.CockpitInterior`, null for none, and
+poses each absolutely about its own origin, as `ControlSurfaceAnimator` does. Stick and pedals settle at
+`ControlSurfaceMix.SmoothPerSec`, so they move with the surfaces; nitro handle and trigger are quicker; the
+throttle shows the live lever. `FlightController` advances it beside the surfaces, frozen while paused or
+crashed, and resets it on respawn. Names and axes: [../formats/model-packs.md](../formats/model-packs.md),
+"Added cockpit controls".
 
 ## src/Flight/Airframe/WingLightBlinker.cs
 Flashes the wingtip flares for `FlashDuration` (about one frame of the original's own footage) each

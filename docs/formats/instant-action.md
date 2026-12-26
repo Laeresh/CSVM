@@ -478,8 +478,8 @@ as `rand() % (count − 1)` with the last index substituted if it collides with 
 its authored `ace_pattern`/`ace_colorN`/`ace_decalN` and carrying `ace_stats` in the nine-value
 skill vector and `ace_accentID` as its voice.
 
-Wave `N` (1-based) puts `num_enemies` aircraft on **team 2, group N**, in the plain `<plane>` def,
-with `primary_target` `player`. Wave 1 spawns live at a spawn point picked the same way and sets the
+Wave `N` (1-based) puts `num_enemies` aircraft on **team 2, group N**, in the plain `<plane>` def.
+Wave 1 spawns live at a spawn point picked the same way and sets the
 current-group counter `DAT_00718cd0` to 1; waves 2 to 4 are built **deactivated at the world
 origin**, which is the inert state `FUN_0045b9d0` later teleports and reactivates. The member's
 patrol walk is seated at that origin and activation keeps it
@@ -490,6 +490,22 @@ runs whether or not the scenario has spawn points, whereas every other mission t
 non-empty list to build waves at all. So on that mode no enemy is airborne at mission start, and
 every one of them waits on the zeppelin's own generator to launch it: the sequencer's teleport does
 not run on that mode at all (below).
+
+⚠ **The ace's and the waves' `primary_target` never becomes a target.** Their blocks name `player`,
+and `FUN_0047c210` copies the name to `+0x2f8` (`0x0047c6c0`). The field the targeting reads is
+`+0x2fc`, and only three spawn paths resolve a name into it:
+
+- the level loader's pass over the vehicle list (`0x00475352`-`0x00475371`), which runs before these
+  aircraft exist: `FUN_0045a390` is reached from the player's start event through `FUN_00443de0` and
+  `FUN_0047f1f0`, after the load;
+- the wingman branch of `FUN_0045a390`, for its own aircraft (`0x0045a9af`-`0x0045a9d5`);
+- a generator that builds its own aircraft (`0x0045211d`). In Instant Action it activates a parked
+  wave member instead (`FUN_00452450`), which writes neither field.
+
+So a wave member ranks its targets like any other pilot. It holds each for 20 seconds and may then
+leave the player for a wingman ([`org/aiPilot.md`](../org/aiPilot.md), "Three more rules the
+acquisition carries"). A memory recording of the running game agrees: enemies chased a wingman while
+fewer than three others held the player, which an assigned target rules out.
 
 Each wave member takes its wave's militia livery (pattern, three decals,
 nine colour components, set by the setup screen rather than by the file) and the wave's

@@ -406,6 +406,7 @@ internal static class InstantActionSuites
         + "flies his ace_stats unshifted; over C1/IA1 as dogfight_squadron "
         + "with five wingmen and one member per wave, each wave member reads its group's resolved "
         + "enemy_name and the wingmen read Jack, Tex, Buck, Big John and Betty in slot order; the "
+        + "wingmen carry an assigned target and no wave member does; the "
         + "wingmen fly their def's pilot record, 4 on everything but a quick draw of 2, voice included; every "
         + "member of an ace-skill wave of six is armed on the personality row it drew plus two, not on "
         + "one rating, the pilot of row 2 speaks on its row's two voice ratings plus two, and "
@@ -513,6 +514,8 @@ internal static class InstantActionSuites
             ctx.Check(wingmen.SequenceEqual(wingmanNames),
                 $"the five wingmen read their slots' names in order: [{string.Join(", ", wingmen)}]");
             ctx.Check(waves.Count == 4, $"one member per wave, four waves: {waves.Count}");
+            ctx.Check(flight.All(a => a.Pilot!.Gunner!.PrimaryTargetName != null) && waves.All(a => a.Pilot!.Gunner!.PrimaryTargetName == null),
+                $"the wingmen have an assigned target and the wave ranks its own: [{string.Join(", ", squad.Select(s => s.Actor.Pilot!.Gunner!.PrimaryTargetName ?? "none"))}]");
             for (int w = 0; w < System.Math.Min(4, waves.Count); w++)
             {
                 string key = c1.Waves[w].EnemyName;
