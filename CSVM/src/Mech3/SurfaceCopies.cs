@@ -215,7 +215,12 @@ internal sealed class SurfaceCopies
     }
 
     private static int NodeOf(MeshInstance3D mesh) =>
-        mesh.GetParent() is { } node && node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+        (AddedBy(mesh)?.GetParent() ?? mesh.GetParent()) is { } node && node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+
+    // The control surface a model pack added to the interior that holds the mesh, or null. It has no gamez
+    // node of its own (SceneBuilder.AddPackSurfaces), so it is placed from its parent's.
+    private static Node3D? AddedBy(MeshInstance3D mesh) =>
+        mesh.GetParent() is Node3D node && node.HasMeta(ControlSurfaces.HingePivotMeta) && !node.HasMeta(AnimRuntime.IndexMeta) ? node : null;
 
     // One part of a surface's triangles, with the vertices it uses in an order of its own.
     private static Godot.Collections.Array Part(Godot.Collections.Array arrays, List<int> corners)
@@ -289,7 +294,7 @@ internal sealed class SurfaceCopies
         foreach (var (instance, node) in tree.Meshes())
         {
             if (node < 0 || node >= _gamez.Nodes.Count || instance.Mesh is not ArrayMesh whole || _divided.ContainsKey(instance)
-                || Divided(whole, tree, FrameOf(_gamez.Nodes[node]), painter) is not { } divided)
+                || Divided(whole, tree, FrameOf(_gamez.Nodes[node]) * (AddedBy(instance)?.Transform ?? Transform3D.Identity), painter) is not { } divided)
             {
                 continue;
             }

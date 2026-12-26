@@ -1468,6 +1468,51 @@ void light() {{
         _builtArrays.TryGetValue(mesh, out var kept) && surface < kept.Count
             ? kept[surface] : mesh.SurfaceGetArrays(surface);
 
+    /// <summary>Hangs on the built <paramref name="interior"/> each of <paramref name="airframe"/>'s own control
+    /// surfaces that its pack file holds and the original interior lacks. Each stands at the file node's pose under
+    /// the interior and turns about that node's origin. Returns how many were added.</summary>
+    internal int AddPackSurfaces(Node3D built, GameZNode interior, GameZNode airframe)
+    {
+        var shared = HdModelMeshes.Current;
+        if (HdModels.Current.Count == 0 || OwnMeshes != null || HdAirframe == null
+            || PackKey(shared.Models, interior.Name) is not { } key || shared.StateOf(key) is not { } state)
+            return 0;
+        var held = new HashSet<string>(DescendantNames(interior), StringComparer.OrdinalIgnoreCase);
+        var nodes = state.GetNodes();
+        int added = 0;
+        void Walk(GameZNode node)
+        {
+            foreach (int child in node.Children)
+            {
+                if (child < 0 || child >= _gamez.Nodes.Count || ReferenceEquals(_gamez.Nodes[child], interior))
+                    continue;
+                var surface = _gamez.Nodes[child];
+                Walk(surface);
+                if (ControlSurfaces.Classify(surface.Name) == ControlSurfaces.Kind.None
+                    || surface.MeshIndex < 0 || surface.MeshIndex >= _gamez.Meshes.Count || held.Contains(surface.Name)
+                    || PoseInFile(nodes, surface.Name, interior.Name) is not { } pose
+                    || shared.Scoped(interior.Name, Array.Empty<string>(), surface.Name, HdChapter, HdAirframe) is not { } imported
+                    || shared.SurfacesOf(imported) is not { Count: > 0 } surfaces)
+                    continue;
+                held.Add(surface.Name);
+                var mesh = MappedReplacement(surfaces, shared, _gamez.Meshes[surface.MeshIndex], surface.MeshIndex, false, false, false);
+                // ⚠ No gamez metas: AnimRuntime would take the added node for the outside surface.
+                var node3d = new Node3D { Name = surface.Name, Transform = pose };
+                node3d.SetMeta(ControlSurfaces.HingePivotMeta, Vector3.Zero);
+                var instance = new MeshInstance3D { Mesh = mesh, Name = "mesh" };
+                instance.SetInstanceShaderParameter("node_bias", NodeBiasOf(surface.Index));
+                node3d.AddChild(instance);
+                built.AddChild(node3d);
+                MeshInstanceCount++;
+                ReplacedMeshCount++;
+                added++;
+            }
+        }
+
+        Walk(airframe);
+        return added;
+    }
+
     private static CylAxis GetCylindricalAxis(GameZMesh mesh) => ClassifyBillboard(mesh) switch
     {
         BillboardKind.CylindricalY => CylAxis.Y,
@@ -1705,6 +1750,20 @@ void light() {{
     // A texture-named material's texture, as OriginalMaterialFor matches it: no extension, no padding.
     private static string TextureStem(string? name) =>
         string.IsNullOrWhiteSpace(name) ? string.Empty : System.IO.Path.GetFileNameWithoutExtension(name.Trim());
+
+    // The pose of the file's first node named `name` under its node named `root`, or null when it has none.
+    private static Transform3D? PoseInFile(Godot.Collections.Array<GltfNode> nodes, string name, string root)
+    {
+        bool Named(GltfNode node, string wanted) =>
+            HdModelMeshes.WithoutRepeat(HdModelMeshes.NameOf(node)).Equals(wanted, StringComparison.OrdinalIgnoreCase);
+        if (nodes.FirstOrDefault(n => Named(n, name)) is not { } found)
+            return null;
+        var pose = found.Xform;
+        int steps = 0;
+        for (int p = found.Parent; p >= 0 && p < nodes.Count && !Named(nodes[p], root) && steps++ < nodes.Count; p = nodes[p].Parent)
+            pose = nodes[p].Xform * pose;
+        return pose;
+    }
 
     private Node3D? BuildSubtree(GameZNode node, Predicate<GameZNode>? skip,
         Predicate<GameZNode>? collisionSkip, bool collidable, bool forceDoubleSided, bool forceLit,
