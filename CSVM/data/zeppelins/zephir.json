@@ -11,8 +11,7 @@
     "lift_tons": 293,
     "armor": "Heavy",
     "turrets": [
-      { "count": 4, "kind": "gun", "place": "engine", "calibre": ".50", "barrels": 2 },
-      { "count": 4, "kind": "gun", "place": "outrigger", "calibre": ".50", "barrels": 2, "mount": "ball" },
+      { "count": 8, "kind": "gun", "place": "boom", "calibre": ".50", "barrels": 2, "mount": "ball" },
       { "count": 4, "kind": "gun", "place": "gondola", "calibre": ".50", "barrels": 2 },
       { "count": 1, "kind": "gun", "place": "nose", "calibre": ".70" },
       { "count": 1, "kind": "gun", "place": "tail", "calibre": ".70", "mount": "ball" }
@@ -22,7 +21,7 @@
   },
   "shape": {
     "canvas": "taped",
-    "engine": "egg",
+    "engine": "shaft",
     "beam": 67,
     "height": 65,
     "bow": 0.15,
@@ -43,6 +42,12 @@
     "batteries": [
       { "at": [0.241, 0.329, 0.442], "height": -0.17 },
       { "at": [0.532, 0.643, 0.728], "height": -0.17 }
+    ],
+    "boom": [
+      { "at": 0.1, "height": 0 },
+      { "at": 0.385, "height": 0 },
+      { "at": 0.588, "height": 0 },
+      { "at": 0.81, "height": 0 }
     ],
     "hangars": [
       { "at": 0.188 },
@@ -112,5 +117,5 @@
       ]
     }
   },
-  "overrides": {}
+  "overrides": { "engine_hp": 210 }
 }
