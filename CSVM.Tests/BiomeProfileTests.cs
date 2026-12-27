@@ -196,6 +196,15 @@ public class BiomeProfileTests
         Assert.Contains("set_pieces.fort_share", Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message);
     }
 
+    /// <summary>A ruin's share with no ruin of that name is refused, with the key.</summary>
+    [Fact]
+    public void AnUnknownRuinIsRefused()
+    {
+        var p = BiomeProfile.Named("desert")!;
+        var bad = p with { SetPieces = p.SetPieces with { Ruin = "castle" } };
+        Assert.Contains("set_pieces.ruin_share", Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message);
+    }
+
     /// <summary>A forest with no tree set, no floor picture or a length that divides at 0 is refused, with the profile and the
     /// key. So are cut-overs with no line to lie by. A profile that lays none may leave them all out.</summary>
     [Fact]

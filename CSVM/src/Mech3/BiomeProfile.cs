@@ -299,6 +299,10 @@ public sealed record BiomeProfile
         {
             throw new JsonException("a biome profile that lays forts (set_pieces.fort_share) names grounds.yard");
         }
+        if (p.SetPieces.RuinShare > 0 && !SetPieceKit.Ruins.ContainsKey(p.SetPieces.Ruin))
+        {
+            throw new JsonException($"a biome profile that lays ruins (set_pieces.ruin_share) names one of {string.Join(", ", SetPieceKit.Ruins.Keys)} as set_pieces.ruin");
+        }
         if (p.Tumbleweeds.Count > 0 && (p.Tumbleweeds.Folder.Length == 0 || p.Tumbleweeds.Model.Length == 0))
         {
             throw new JsonException("a biome profile that rolls tumbleweeds names their model's folder and file");
@@ -1245,7 +1249,8 @@ public sealed record BiomeProfile
     }
 
     /// <summary>The set pieces a world lays, at most one of a kind, each on its share of the seeds
-    /// (<see cref="GeneratedSetPieces"/>). A dam and a harbour are tiles of weight 0; a fort stands on the finished land. The dam's block names its wall's middle on the unturned tile
+    /// (<see cref="GeneratedSetPieces"/>). A dam and a harbour are tiles of weight 0; a fort and a ruin (<see cref="SetPieceKit.Ruins"/>) stand
+    /// on the finished land. The dam's block names its wall's middle on the unturned tile
     /// (<see cref="DamLineX"/>, <see cref="DamLineZ"/>), the wall running along x with the lake toward -z. Its crest and lake
     /// stand <see cref="DamCrest"/> and <see cref="DamLevel"/> over the ground there. The harbour's tiles are one design for each
     /// shape of coast it meets.</summary>
@@ -1261,6 +1266,8 @@ public sealed record BiomeProfile
         public required double HarbourShare { get; init; }
         public required IReadOnlyList<string> HarbourTiles { get; init; }
         public required double FortShare { get; init; }
+        public required double RuinShare { get; init; }
+        public required string Ruin { get; init; }
     }
 
     /// <summary>The breaks, on <see cref="SeedShare"/> of the seeds: one dry draw crossing the map, bent

@@ -187,6 +187,11 @@ public sealed partial class GeneratedModels : Node
     // A mast or a tower tips over whole (StartTopple), throws dust where it lands and burns little. It sounds as C1's radio tower.
     private static readonly ModelEffects Mast = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.SmallFire) with { Topple = true, Sounds = new[] { (0.6f, AirBoom) } };
 
+    // A ruin's bare masonry falls in dust. Nothing in it burns, so it smokes in place of the fire stage too.
+    private static readonly ModelEffects Stone = Ours(Building with { Fire = Building.Smoke }, GeneratedEffects.DebrisDust,
+        GeneratedEffects.CollapseDust) with
+    { Sounds = new[] { (0f, GroundBoom) } };
+
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
 
@@ -323,6 +328,19 @@ public sealed partial class GeneratedModels : Node
         ["fort_tower"] = new(80f, 0f, 0f, House, Gun: TowerRig, Foot: Centred(4.6f, 4.6f)),
         ["fort_barracks"] = new(60f, 0f, 0f, House, Foot: new(-16f, 16f, -4.5f, 6.9f)),
         ["fort_magazine"] = new(100f, 50f, 40f, Ammo, Foot: new(-10f, 10f, -9f, 13.9f)),
+        // The ruins (ruins.py), all TUNE. The pyramid is a hill of rubble no gun takes down.
+        ["mission_church"] = new(150f, 0f, 0f, Stone, Foot: new(-14.2f, 12.5f, -32.4f, 20f)),
+        ["mission_arcade"] = new(60f, 0f, 0f, Stone, Foot: new(-8f, 8f, -5.6f, 4f)),
+        ["mission_cells"] = new(40f, 0f, 0f, Stone, Foot: new(-8f, 8f, -5.6f, 4f)),
+        ["mission_wall"] = new(20f, 0f, 0f, Stone, Foot: new(-8f, 8f, -0.5f, 0.5f)),
+        ["mission_well"] = new(20f, 0f, 0f, Stone, Foot: Centred(3.4f, 3.4f)),
+        ["mission_cross"] = new(10f, 0f, 0f, Stone, Foot: Centred(1.7f, 1.7f)),
+        ["temple_pyramid"] = Landmark with { Foot = new(-30f, 48f, -48f, 37.4f) },
+        ["temple_causeway"] = Landmark,
+        ["temple_gate"] = new(100f, 0f, 0f, Stone, Foot: new(-15.6f, 15.6f, -3.7f, 3.7f)),
+        ["temple_idol"] = new(30f, 0f, 0f, Stone, Foot: Centred(2.3f, 2.1f)),
+        ["temple_shrine"] = new(60f, 0f, 0f, Stone, Foot: new(-7f, 7f, -7f, 9.2f)),
+        ["temple_wall"] = new(30f, 0f, 0f, Stone, Foot: new(-8f, 8f, -0.9f, 0.9f)),
         // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),

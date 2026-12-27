@@ -6,8 +6,8 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The set pieces as a kit of the fixed piece files <c>setpieces.py</c>, <c>harbour.py</c> and <c>fort.py</c> bake. A harbour
-/// and a fort are fixed layouts. A viaduct, a tunnel and a dam span a given length and ground, so their pieces are
+/// The set pieces as a kit of the fixed piece files <c>setpieces.py</c>, <c>harbour.py</c>, <c>fort.py</c> and
+/// <c>ruins.py</c> bake. A harbour, a fort and a ruin are fixed layouts. A viaduct, a tunnel and a dam span a given length and ground, so their pieces are
 /// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
 /// The numbers here are the generator's; keep them in step.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/SetPieceKit.cs.
@@ -50,6 +50,14 @@ public static class SetPieceKit
 
     /// <summary>The ground a fort takes, along its front and back from it, in whole ground quads. All of it is gravel.</summary>
     public static readonly Vector2 FortSize = new(256f, 192f);
+
+    /// <summary>The ruins by the name a biome's profile gives (<c>set_pieces.ruin</c>). Each has the ground it takes, in whole ground
+    /// quads and left as it grows, and its pieces on it.</summary>
+    public static readonly IReadOnlyDictionary<string, (Vector2 Size, Func<List<Piece>> Lay)> Ruins = new Dictionary<string, (Vector2 Size, Func<List<Piece>> Lay)>(StringComparer.Ordinal)
+    {
+        ["mission"] = (new Vector2(128f, 128f), Mission),
+        ["temple"] = (new Vector2(128f, 192f), Temple),
+    };
 
     // The dam's downstream face: plumb this far out for CrestDrop, then battered Slope across per metre down.
     private const float CrestZ = 7f, CrestDrop = 4f, Slope = 0.75f;
@@ -418,6 +426,32 @@ public static class SetPieceKit
         return pieces;
     }
 
+    /// <summary>The desert's adobe mission in its ground's frame. The church fronts a forecourt with a cross. Three ranges close
+    /// a court with the well beside it, and a low wall keeps a burial ground and a garden.</summary>
+    public static List<Piece> Mission() => Around(new Vector2(128f, 128f), new[]
+    {
+        ("mission_church", -35f, 24f, 0f), ("mission_cross", -35f, 55f, 0f), ("mission_well", 8f, 11f, 0f),
+        ("mission_arcade", -13.5f, 36f, 0f), ("mission_arcade", 2.5f, 36f, 0f), ("mission_arcade", 18.5f, 36f, 0f), ("mission_cells", 34.5f, 36f, 0f),
+        ("mission_cells", 46.5f, 32f, 90f), ("mission_arcade", 46.5f, 16f, 90f), ("mission_cells", 46.5f, 0f, 90f),
+        ("mission_cells", -3.9f, -12f, 0f), ("mission_arcade", 12.1f, -12f, 0f), ("mission_cells", 28.1f, -12f, 0f), ("mission_cells", 44.1f, -12f, 0f),
+        ("mission_wall", -58f, 36f, 90f), ("mission_wall", -58f, 20f, 90f), ("mission_wall", -58f, -12f, 90f), ("mission_wall", -50f, -20f, 180f), ("mission_wall", -34f, -20f, 180f),
+        ("mission_wall", -26f, -28f, 90f), ("mission_wall", -26f, -44f, 90f), ("mission_wall", -18f, -52f, 180f), ("mission_wall", -2f, -52f, 180f),
+        ("mission_wall", 30f, -52f, 180f), ("mission_wall", 46f, -52f, 180f), ("mission_wall", 54f, -44f, 270f),
+    });
+
+    /// <summary>The islands' stone temple in its ground's frame. A paved way runs from the gate past idols and two shrines to the
+    /// pyramid's stair, inside a wall the jungle has breached.</summary>
+    public static List<Piece> Temple() => Around(new Vector2(128f, 192f), new[]
+    {
+        ("temple_pyramid", 0f, -44f, 0f), ("temple_gate", 0f, 62f, 0f),
+        ("temple_causeway", 0f, 1f, 0f), ("temple_causeway", 0f, 17f, 180f), ("temple_causeway", 0f, 33f, 0f), ("temple_causeway", 0f, 49f, 180f), ("temple_causeway", 0f, 78f, 0f),
+        ("temple_idol", -9f, 6f, 270f), ("temple_idol", 9f, 6f, 90f), ("temple_idol", -9f, 44f, 270f), ("temple_idol", 9f, 44f, 90f),
+        ("temple_shrine", -35f, 24f, 270f), ("temple_shrine", 35f, 24f, 90f),
+        ("temple_wall", -23.6f, 62f, 0f), ("temple_wall", -39.6f, 62f, 0f), ("temple_wall", 23.6f, 62f, 0f), ("temple_wall", 39.6f, 62f, 0f),
+        ("temple_wall", -48.5f, 53f, 270f), ("temple_wall", -48.5f, 21f, 270f), ("temple_wall", -48.5f, 5f, 270f), ("temple_wall", -48.5f, -27f, 270f),
+        ("temple_wall", 48.5f, 53f, 90f), ("temple_wall", 48.5f, 37f, 90f), ("temple_wall", 48.5f, 5f, 90f),
+    });
+
     /// <summary>Metres downstream of the dam's upstream face its toe stands, <paramref name="depth"/> under the crest.</summary>
     public static float Toe(float depth) => CrestZ + (Slope * Math.Max(depth - CrestDrop, 0f));
 
@@ -457,6 +491,10 @@ public static class SetPieceKit
         int i = Math.Min((int)f, samples.Count - 2);
         return samples[i] + ((samples[i + 1] - samples[i]) * (f - i));
     }
+
+    // Pieces laid about the middle of their ground, all on its one level.
+    private static List<Piece> Around(Vector2 size, (string Model, float Along, float Across, float Heading)[] pieces) =>
+        pieces.Select(p => new Piece(p.Model, (0.5f * size.X) + p.Along, (0.5f * size.Y) + p.Across, 0f, p.Heading)).ToList();
 
     // The shortest piece reaching the need, else the tallest there is.
     private static int Fit(int[] heights, float need) => heights.FirstOrDefault(h => h >= need, heights[^1]);

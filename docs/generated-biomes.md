@@ -200,6 +200,7 @@ Copy the values from the biome in the last column.
 | A dam with its lake and creek, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, on half the worlds |
 | A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, `grounds.yard`, and a tile for each shape of coast in `set_pieces.harbour_tiles` | desert's coast and islands, on half the worlds |
 | A fort, a walled compound of 256 x 192 m | `set_pieces.fort_share` above 0 | `grounds.yard`, and flat ground for it | all, on about a third of the worlds |
+| A ruin of the biome's own, on the ground as it grows | `set_pieces.ruin_share` above 0 | `set_pieces.ruin`, one of `SetPieceKit.Ruins` (`mission`, `temple`), and flat ground for it | desert and islands, on half the worlds |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
 with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, the

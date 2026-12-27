@@ -99,7 +99,8 @@
   "set_pieces": {
     "dam_share": 0, "dam_tile": "", "dam_line_x": 0, "dam_line_z": 0, "dam_length": 0, "dam_crest": 0, "dam_level": 0,
     "harbour_share": 0.5, "harbour_tiles": ["harbour-LL", "harbour-LS", "harbour-SL", "harbour-SS"],
-    "fort_share": 0.35
+    "fort_share": 0.35,
+    "ruin_share": 0.5, "ruin": "mission"
   },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,

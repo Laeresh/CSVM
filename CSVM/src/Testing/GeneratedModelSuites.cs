@@ -294,9 +294,9 @@ internal static class GeneratedModelSuites
         float hp = live.Pool.MaxHealth;
         routed.Clear();
         runtime.DamageAt(anchor, hp * 0.5f);
-        bool smoke = routed.Contains(fx.Smoke) && !routed.Contains(fx.Fire);
+        bool smoke = routed.SequenceEqual(new[] { fx.Smoke });
         runtime.DamageAt(anchor, hp * 0.25f);
-        ctx.Check(smoke && routed.Contains(fx.Fire) && live.Pool.Status == DestructibleRegistry.State.Damaged,
+        ctx.Check(smoke && routed.SequenceEqual(new[] { fx.Smoke, fx.Fire }) && live.Pool.Status == DestructibleRegistry.State.Damaged,
             $"{name} at half its {hp} hit points calls {fx.Smoke}, at a quarter {fx.Fire} [{string.Join(",", routed)}]");
 
         routed.Clear();

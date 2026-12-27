@@ -121,7 +121,7 @@ internal static class MixedBiomes
     internal static SeamTiles Pieceless(string biome)
     {
         var p = BiomeProfile.Named(biome)!;
-        return Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = 0 } });
+        return Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = 0, RuinShare = 0 } });
     }
 
     internal static GeneratedWorld.Grid Solve(string biome, BiomeProfile profile, int seed, bool coast = false) =>

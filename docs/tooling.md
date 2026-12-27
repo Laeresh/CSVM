@@ -1201,6 +1201,12 @@ of limewashed wall (`fort_wall`), the gate's bay (`fort_gate`), a corner tower w
 (`fort_tower`), `fort_barracks` and an earth-covered `fort_magazine`, each with a wreck and a far stand-in. The wall's
 foot is sunk 1.5 m. `-Panes` writes the barracks' lit windows alone.
 
+The ruins are `ruins.py` beside it (`-Species ruins`), on `setpieces.py`'s bake and `main()`, so its lines start
+`SETPIECES`. The desert's adobe mission is `mission_church`, `mission_arcade` and `mission_cells` (a whole and a fallen
+16 m bay of its ranges), `mission_wall`, `mission_well` and `mission_cross`. The islands' temple is `temple_pyramid` and
+`temple_causeway` on one atlas, which stand for good, and `temple_gate`, `temple_idol`, `temple_shrine` and
+`temple_wall`. All but those two have a wreck. None has a lit window.
+
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 
 The career's cargo airship (#589) is one file, `models/cargo_hull.glb.bin`, built by

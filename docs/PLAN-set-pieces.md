@@ -132,7 +132,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, fort and ruins
 
 9. ☑ D9 The fort as a kit: models, layout and gun positions
-10. ☐ D10 The desert's adobe mission and the islands' stone temple
+10. ☑ D10 The desert's adobe mission and the islands' stone temple
 11. ☐ D11 The Plains' burnt-out grain town and Appalachia's abandoned ironworks
 12. ☐ D12 The ruins laid as landmarks, one kind per biome
 13. ☐ D17 A dirt road from the harbour inland to the nearest fort or ruin
@@ -501,7 +501,20 @@ the hideouts already find open ground by a seeded walk (`Grid.SeededSites`, `Gri
 
 **⚠ Traps.** Its guns stay silent unless the job involves the fort (decision 9).
 
-## D10 ☐ The adobe mission and the stone temple
+## D10 ☑ The adobe mission and the stone temple
+
+**Landed.** `ruins.py` builds twelve models. The mission has a church with one whole and one broken tower, a standing
+and a fallen bay of its ranges, a wall, a well and a cross. The temple has a pyramid 35 m high with one corner slumped,
+a paved way, a gate, an idol, a shrine and a wall. The pyramid and the paving stand for good; the rest have hit points
+and a wreck, and fall in dust with no fire. `SetPieceKit.Ruins` holds the two layouts, on 128 x 128 m and
+128 x 192 m. The part of D12 they need came with them: `ruin_share` and `ruin` in the profile, and a second call of
+`GeneratedSetPieces.Stand` that levels the ground and leaves its growth. `SetPieceWorlds` lists the same 16 of the first
+30 seeds for the desert, its coast and the islands.
+
+**Verified.** Each ruin stands apart from every other feature on the desert, its coast and the islands. No shipped race
+course's world holds one. The goldens have not run, and a Steam Deck frame cost is not measured.
+
+**Original approach (kept for reference).**
 
 **Goal.** One ruin for the desert and one for the islands.
 
@@ -536,7 +549,8 @@ the hideouts already find open ground by a seeded walk (`Grid.SeededSites`, `Gri
 
 **Evidence (confidence: lead-only).** The same open-ground walk as the fort.
 
-**Approach.** One feature with a kit per biome, named by the profile.
+**Approach.** One feature with a kit per biome, named by the profile. It lays the desert's and the islands' since D10,
+so the Plains' and Appalachia's kits, shares and `SetPieceWorlds` rows are left.
 
 **Model recommendation.** Medium.
 

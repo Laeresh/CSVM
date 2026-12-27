@@ -220,6 +220,23 @@ public class SetPieceKitTests
         }
     }
 
+    /// <summary>A ruin's pieces stand on its own ground, whole ground quads of it, and none stands in another.</summary>
+    [Theory]
+    [InlineData("mission")]
+    [InlineData("temple")]
+    public void ARuinsPiecesStandApart(string name)
+    {
+        var (size, lay) = SetPieceKit.Ruins[name];
+        Assert.Equal(Vector2.Zero, size.PosMod(GeneratedWorld.MeshMetres));
+        var pieces = lay().Where(p => p.Model != "temple_causeway").Select(p => (p.Model, Box: Box(p).Grow(-0.45f))).ToArray();
+        Assert.All(pieces, p => Assert.True(new Rect2(Vector2.Zero, size).Encloses(p.Box), $"{p} leaves the ruin's ground"));
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            for (int j = i + 1; j < pieces.Length; j++)
+                Assert.False(pieces[i].Box.Intersects(pieces[j].Box), $"{pieces[i]} stands in {pieces[j]}");
+        }
+    }
+
     /// <summary>The debug assemblies stand by name; another name is not one.</summary>
     [Fact]
     public void AssembliesStandByName()

@@ -6,12 +6,13 @@ using Godot;
 
 namespace CSVM.Mech3;
 
-/// <summary>What a set piece is: a dam with its lake, a harbour or a fort.</summary>
+/// <summary>What a set piece is: a dam with its lake, a harbour, a fort or the biome's own ruin.</summary>
 public enum SetPieceKind
 {
     Dam,
     Harbour,
     Fort,
+    Ruin,
 }
 
 /// <summary>One set piece a world holds, with its quarter turns and the world box it covers. Its tile is null for one on the

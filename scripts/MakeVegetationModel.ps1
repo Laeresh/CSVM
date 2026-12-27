@@ -11,7 +11,7 @@
 # "City models"); it writes its own files and prints CITY lines. -Folder generated_models runs a
 # generator of the generated worlds' models from CSVM/data/generated_models (docs/tooling.md, "Farm-town
 # models" and "Coal-town models"): -Species farm_town, coal_town, farms, setpieces, sortie, cargo_hull or zeppelin, whose lines
-# start with that name in capitals, airfield, whose lines are COAL_TOWN's, harbour, whose lines are SETPIECES', or fort, whose lines are SORTIE's. -Species zeppelin builds the class -Class names ("Zeppelin classes"), or the class
+# start with that name in capitals, airfield, whose lines are COAL_TOWN's, harbour or ruins, whose lines are SETPIECES', or fort, whose lines are SORTIE's. -Species zeppelin builds the class -Class names ("Zeppelin classes"), or the class
 # file -Class gives the path of, into .scratch/zeppelin_scratch/; -Fins <form>
 # builds it with another fin form into .scratch/zeppelin_fins/ instead of models/, -Flak with every turret a flak
 # turret into .scratch/zeppelin_flak/. -PaintOnly (cargo_hull and zeppelin) draws the canvas lines and paint masks

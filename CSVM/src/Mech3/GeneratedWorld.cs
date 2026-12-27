@@ -3212,13 +3212,20 @@ public static class GeneratedWorld
             {
                 (RidgeLines, ValleyLines) = _ridged.Lines(this);
             }
-            // Before everything people built, which then keeps off the fort's box as off a designed block's.
+            // Before everything people built, which then keeps off their boxes as off a designed block's.
             if (GeneratedSetPieces.Stand(this, SetPieceKind.Fort, SetPieceKit.FortSize, _profile.SetPieces.FortShare, 237) is { } fort)
             {
                 Enter(fort);
                 Gravel(fort, new[] { new Rect2(Vector2.Zero, SetPieceKit.FortSize) });
                 float ground = HeightAt(fort.Box.GetCenter().X, fort.Box.GetCenter().Y);
                 objects.AddRange(SetPieceKit.Fort().ConvertAll(p => Placed(fort, p, ground)));
+            }
+            if (SetPieceKit.Ruins.TryGetValue(_profile.SetPieces.Ruin, out var kit)
+                && GeneratedSetPieces.Stand(this, SetPieceKind.Ruin, kit.Size, _profile.SetPieces.RuinShare, 249) is { } ruin)
+            {
+                Enter(ruin, bare: false);
+                float ground = HeightAt(ruin.Box.GetCenter().X, ruin.Box.GetCenter().Y);
+                objects.AddRange(kit.Lay().ConvertAll(p => Placed(ruin, p, ground)));
             }
             bool camped = _profile.Camps.CampsMax + _profile.Camps.HideoutsMax > 0;
             if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
@@ -5599,13 +5606,17 @@ public static class GeneratedWorld
             }
         }
 
-        // Takes a piece standing on the world's own ground among the blocks, its scrub turned to sand as a pad's is.
-        private void Enter(SetPiece piece)
+        // Takes a piece standing on the world's own ground among the blocks. A bare one's scrub turns to sand as a pad's does.
+        private void Enter(SetPiece piece, bool bare = true)
         {
             // Half a quad smaller: a held box keeps a track a whole quad off, and one may run along the piece's ground.
             _held.Insert(Blocks.Count, piece.Box.Grow(-0.5f * MeshMetres));
             Blocks = Blocks.Append(piece.Box).ToList();
             SetPieces = SetPieces.Append(piece).ToList();
+            if (!bare)
+            {
+                return;
+            }
             _edges = null;
             var low = (piece.Box.Position - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
             for (int k = 0, wide = (int)(piece.Box.Size.X / MeshMetres); k < wide * (int)(piece.Box.Size.Y / MeshMetres); k++)

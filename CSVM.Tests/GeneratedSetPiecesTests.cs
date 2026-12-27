@@ -169,6 +169,34 @@ public class GeneratedSetPiecesTests
         Assert.Equal(fort, Assert.Single(GeneratedWorld.Solve(Forted(biome, 1), seed, null, coast, g.Saved)!.SetPieces));
     }
 
+    /// <summary>A biome's own ruin stands on level ground clear of every line and landform. The ground keeps its scrub.</summary>
+    [Theory]
+    [InlineData("desert", false, 3)]
+    [InlineData("desert", true, 10)]
+    [InlineData("islands", false, 2)]
+    [InlineData("islands", false, 7)]
+    public void ARuinStandsOnTheBiomesOwnGround(string biome, bool coast, int seed)
+    {
+        var g = GeneratedWorld.Solve(Ruined(biome), seed, null, coast)!;
+        var ruin = Assert.Single(g.SetPieces);
+        var kit = SetPieceKit.Ruins[g.Profile.SetPieces.Ruin];
+        Assert.Equal((SetPieceKind.Ruin, kit.Size), (ruin.Kind, ruin.Size));
+        MixedBiomes.AssertApart(g, _output, 0);
+
+        float level = g.HeightAt(ruin.Box.GetCenter().X, ruin.Box.GetCenter().Y);
+        _output.WriteLine($"{biome}-{seed}{(coast ? "-coast" : string.Empty)}: middle {ruin.Box.GetCenter()} at {level:0.0} m, turned {ruin.Rotation}");
+        for (int k = 0; k < 33 * 33; k++)
+        {
+            var p = ruin.Box.Position + (new Vector2(k % 33, k / 33) / 32f * ruin.Box.Size);
+            Assert.Equal(level, g.HeightAt(p.X, p.Y), 0.01f);
+            Assert.False(g.RockAt(p.X, p.Y) || g.WaterAt(p.X, p.Y) || (g.Lines?.Near(p.X, p.Y, 0f) ?? false), $"the ruin's ground is not its own at {p}");
+        }
+        Assert.DoesNotContain(MixedBiomes.Quads(g).Where(q => ruin.Box.HasPoint(q.Box.GetCenter())), q => g.GravelAt(q.X, q.Z));
+        var stood = g.Objects.Where(o => ruin.Box.HasPoint(new Vector2(o.Position.X, o.Position.Z))).ToList();
+        Assert.Equal(kit.Lay().Select(p => p.Model).Order(), stood.Select(o => o.Name).Order());
+        Assert.All(stood, o => Assert.True(o.Origin && MathF.Abs(o.Position.Y - level) < 0.01f, $"{o.Name} stands off the ground"));
+    }
+
     /// <summary>On the survey grid a fort takes one field's cell: every track the world has without it stays.</summary>
     [Theory]
     [InlineData(3)]
@@ -219,16 +247,23 @@ public class GeneratedSetPiecesTests
     private static SeamTiles Forted(string biome, double share)
     {
         var p = BiomeProfile.Named(biome)!;
-        return MixedBiomes.Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = share } });
+        return MixedBiomes.Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = share, RuinShare = 0 } });
     }
 
-    // The biome's shipped tiles, with each kind of block its profile names a tile for on every seed and no fort.
+    // The biome's shipped tiles, with its ruin on every seed and no other piece.
+    private static SeamTiles Ruined(string biome)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        return MixedBiomes.Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = 0, RuinShare = 1 } });
+    }
+
+    // The biome's shipped tiles, with each kind of block its profile names a tile for on every seed, no fort and no ruin.
     private static SeamTiles Everywhere(string biome)
     {
         var p = BiomeProfile.Named(biome)!;
         return MixedBiomes.Tiles(biome, p with
         {
-            SetPieces = p.SetPieces with { DamShare = p.SetPieces.DamTile.Length > 0 ? 1 : 0, HarbourShare = p.SetPieces.HarbourTiles.Count > 0 ? 1 : 0, FortShare = 0 },
+            SetPieces = p.SetPieces with { DamShare = p.SetPieces.DamTile.Length > 0 ? 1 : 0, HarbourShare = p.SetPieces.HarbourTiles.Count > 0 ? 1 : 0, FortShare = 0, RuinShare = 0 },
         });
     }
 }
