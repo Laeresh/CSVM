@@ -146,7 +146,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave F, close
 
-17. ☐ F16 Shares, frame cost on the Steam Deck, documentation, and the closing of #439 and #618
+17. ◐ F16 Shares, frame cost on the Steam Deck, documentation, and the closing of #439 and #618
 
 ## Dependency and parallelism notes
 
@@ -710,10 +710,29 @@ circuits.
 
 # Wave F, close
 
-## F16 ☐ Shares, cost, documentation
+## F16 ◐ Shares, cost, documentation
 
 **Goal.** The shares match decision 8, the pieces are affordable on the Steam Deck, and the
 documentation describes them.
+
+**Landed.** Of seeds 1 to 40, a dam stands on 23 of Appalachia's worlds, a harbour on 19 of the islands' and 14 of the
+desert coast's, and a ruin on 22 of every biome's. A fort stands on 15 of every biome's but the islands', which hold 8.
+The two low counts are worlds whose shore or flat ground fits no such piece.
+
+| Pose | Desktop GPU ms at 1920x1080, with and without | Steam Deck GPU ms at 1280x800, with and without | Deck fps with |
+|---|---|---|---|
+| dam, Appalachia 9 | 1.98, 1.80 | 16.6, 16.3 | 60 |
+| harbour, islands 1 | 2.49, 2.46 | 15.8, 15.1 | 56 |
+| fort, plains 11 | 1.60, 1.43 | 13.3, 12.3 | 75 |
+| ruin, plains 11 | 1.72, 1.60 | 13.7, 12.9 | 73 |
+
+Each number is the mean of two runs, in the order on, off, off, on. The Deck ran in Game Mode with its own option set. The
+harbour's two Deck pairs differ by 1.3 and 0.1 ms, so its cost is the least certain. The median solve grows by 41 ms in
+Appalachia (3.3 s), by 131 ms on the islands (187 to 318 ms) and by at most 24 ms elsewhere. The slowest island world
+goes from 0.6 to 2.4 s.
+
+**Verified.** The complete battery on the branch, before a merge with main: 11864 unit tests, 642 suites and 13 goldens,
+301 s. No golden shows a generated world. Owed: the same run on the merged tree, at the landing.
 
 **Evidence (confidence: direction-sound).** The base pads' cost was measured the same way (#451).
 

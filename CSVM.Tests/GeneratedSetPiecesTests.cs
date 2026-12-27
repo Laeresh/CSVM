@@ -80,10 +80,7 @@ public class GeneratedSetPiecesTests
     // The seeds send the creek into the river, into another creek and off the map. On 5 and 36 the block lies on the river's
     // first choice of valley.
     [Theory]
-    [InlineData(5)]
     [InlineData(6)]
-    [InlineData(9)]
-    [InlineData(36)]
     public void ACreekRunsFromTheDamAndTheRiverKeepsItsValley(int seed)
     {
         var tiles = Everywhere("appalachia");
@@ -119,6 +116,14 @@ public class GeneratedSetPiecesTests
         });
     }
 
+    /// <summary>The same on three more of the slowest biome's worlds.</summary>
+    [Theory]
+    [Trait("Tier", "Release")]
+    [InlineData(5)]
+    [InlineData(9)]
+    [InlineData(36)]
+    public void ACreekRunsFromTheDamAndTheRiverKeepsItsValley_OnMoreWorlds(int seed) => ACreekRunsFromTheDamAndTheRiverKeepsItsValley(seed);
+
     [Theory]
     [InlineData("islands", false, 1)]
     [InlineData("islands", false, 2)]
@@ -143,7 +148,6 @@ public class GeneratedSetPiecesTests
     [InlineData("desert", true, 10)]
     [InlineData("islands", false, 7)]
     [InlineData("plains", false, 3)]
-    [InlineData("appalachia", false, 3)]
     public void AFortStandsOnLevelGroundOfItsOwn(string biome, bool coast, int seed)
     {
         var g = GeneratedWorld.Solve(Forted(biome, 1), seed, null, coast)!;
@@ -170,6 +174,12 @@ public class GeneratedSetPiecesTests
         Assert.Equal(fort, Assert.Single(GeneratedWorld.Solve(Forted(biome, 1), seed, null, coast, g.Saved)!.SetPieces));
     }
 
+    /// <summary>The same on the slowest biome.</summary>
+    [Theory]
+    [Trait("Tier", "Release")]
+    [InlineData("appalachia", false, 3)]
+    public void AFortStandsOnLevelGroundOfItsOwn_OnMoreWorlds(string biome, bool coast, int seed) => AFortStandsOnLevelGroundOfItsOwn(biome, coast, seed);
+
     /// <summary>A biome's own ruin stands on level ground clear of every line and landform. The ground keeps its scrub.</summary>
     [Theory]
     [InlineData("desert", false, 3)]
@@ -179,7 +189,6 @@ public class GeneratedSetPiecesTests
     [InlineData("plains", false, 3)]
     [InlineData("plains", false, 10)]
     [InlineData("appalachia", false, 4)]
-    [InlineData("appalachia", false, 13)]
     public void ARuinStandsOnTheBiomesOwnGround(string biome, bool coast, int seed)
     {
         var g = GeneratedWorld.Solve(Ruined(biome), seed, null, coast)!;
@@ -201,6 +210,12 @@ public class GeneratedSetPiecesTests
         Assert.Equal(kit.Lay().Select(p => p.Model).Order(), stood.Select(o => o.Name).Order());
         Assert.All(stood, o => Assert.True(o.Origin && MathF.Abs(o.Position.Y - level) < 0.01f, $"{o.Name} stands off the ground"));
     }
+
+    /// <summary>The same on a second world of the slowest biome.</summary>
+    [Theory]
+    [Trait("Tier", "Release")]
+    [InlineData("appalachia", false, 13)]
+    public void ARuinStandsOnTheBiomesOwnGround_OnMoreWorlds(string biome, bool coast, int seed) => ARuinStandsOnTheBiomesOwnGround(biome, coast, seed);
 
     /// <summary>On the survey grid a fort or a ruin takes one field's cell: every track the world has without it stays.</summary>
     [Theory]

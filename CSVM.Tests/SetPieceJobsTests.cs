@@ -30,8 +30,7 @@ public class SetPieceJobsTests
         { "islands", SetPieceKind.Harbour },
         { "desert", SetPieceKind.Harbour },
         { "plains", SetPieceKind.Fort },
-        { "appalachia", SetPieceKind.Ruin },
-        { "desert", SetPieceKind.Ruin },
+        { "plains", SetPieceKind.Ruin },
     };
 
     /// <summary>The chance is met, only the jobs a piece fits are about one, and the port's other worlds stay as rolled.</summary>

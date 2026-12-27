@@ -18,7 +18,6 @@ public class GeneratedPortRoadTests
 
     [Theory]
     [InlineData("desert", true, 18)]
-    [InlineData("desert", true, 22)]
     [InlineData("islands", false, 8)]
     [InlineData("islands", false, 22)]
     public void ARoadRunsFromThePortToAFortOrARuin(string biome, bool coast, int seed)
@@ -47,6 +46,12 @@ public class GeneratedPortRoadTests
         // A saved grid lays the same road.
         Assert.Equal(road.Line, GeneratedWorld.Solve(RailedWorlds.Tiles(biome), seed, null, coast, g.Saved)!.Roads.Single().Line);
     }
+
+    /// <summary>The same on a second world of the desert's coast.</summary>
+    [Theory]
+    [Trait("Tier", "Release")]
+    [InlineData("desert", true, 22)]
+    public void ARoadRunsFromThePortToAFortOrARuin_OnMoreWorlds(string biome, bool coast, int seed) => ARoadRunsFromThePortToAFortOrARuin(biome, coast, seed);
 
     [Fact]
     public void TheGroundDrawsTheRoad()
