@@ -5765,6 +5765,7 @@ public static class GeneratedWorld
 
 /// <summary>
 /// The generated world a career contract flies (PLAN-generated-worlds decision 2). Its tiles solve from the seed, with a sea along -z on a
-/// coast. The grid is that first solve, saved once, so every later read lays the same world.
+/// coast. The grid is that first solve, saved once, so every later read lays the same world. The piece is the set piece the
+/// contract is about, null for a job that names none.
 /// </summary>
-public sealed record GeneratedStage(string Biome, int Seed, bool Coast, SavedGrid? Grid = null);
+public sealed record GeneratedStage(string Biome, int Seed, bool Coast, SavedGrid? Grid = null, SetPieceKind? Piece = null);

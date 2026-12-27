@@ -316,7 +316,7 @@ public static class CareerSorties
             return first;
         }
 
-        var stage = world.GeneratedBiome is { } biome && world.GeneratedSeed is { } at ? new GeneratedStage(biome, at, world.GeneratedCoast) : null;
+        var stage = world.GeneratedBiome is { } biome && world.GeneratedSeed is { } at ? new GeneratedStage(biome, at, world.GeneratedCoast, Piece: world.CareerPiece) : null;
         string chapter = stage != null || world.CareerDirect ? world.Chapter : first.Chapter;
         JobType? job = world.CareerJob is { } asked
             ? Enum.GetValues<JobType>().Select(j => (JobType?)j)
@@ -326,7 +326,7 @@ public static class CareerSorties
         {
             string flag = world.CareerJob is { } given ? $"--career-job={given}" : $"the offer's {first.Job}";
             Log.Warn("core", $"{flag} cannot fly on {(stage != null ? $"generated {stage.Biome} over {chapter}" : chapter)}: {why}; flying {(world.CareerDirect ? "a patrol" : "the plain offer")}");
-            return world.CareerDirect ? DirectContract(JobType.Patrol, seed, chapter, stage) : first;
+            return world.CareerDirect ? DirectContract(JobType.Patrol, seed, chapter, stage == null ? null : stage with { Piece = null }) : first;
         }
 
         return world.CareerDirect ? DirectContract(job!.Value, seed, chapter, stage) : first with { Job = job!.Value, Generated = stage };
@@ -339,6 +339,8 @@ public static class CareerSorties
         null => $"it is no job type ({string.Join(", ", Enum.GetValues<JobType>())})",
         JobType.TrainDefence or JobType.TrainAttack when stage == null || !TrainWorlds.WorldsOf(stage.Biome).Contains(stage) =>
             "a train job needs a train world's --stage=generated:<biome>,<seed>",
+        { } about when stage?.Piece is { } piece && (!SetPieceWorlds.KindsOf(about).Contains(piece) || !SetPieceWorlds.WorldsOf(piece, stage.Biome).Contains(stage)) =>
+            $"no {about} is about a {piece} there; one that is needs a world of that kind's table",
         JobType.AirRace => RaceFile(chapter, 0, stage) == null ? "the world has no race course" : null,
         JobType.Defence or JobType.Exhibition => "it is only ever a unique contract",
         { } other when !CanFly(chapter, other) => "the world ships no model for a strike's targets",

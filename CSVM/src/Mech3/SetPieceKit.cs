@@ -96,6 +96,16 @@ public static class SetPieceKit
     /// <summary>The ends of the harbour's back street in its block's frame, alike in a mirrored port.</summary>
     public static (Vector2 Low, Vector2 High) BackStreetEnds => (new Vector2(528f, BackStreet), new Vector2(1520f, BackStreet));
 
+    /// <summary>The models a strike on a set piece destroys and a ground defence keeps standing. A ruin has none, so no such job
+    /// names one.</summary>
+    public static IReadOnlyList<string> WorksOf(SetPieceKind kind) => kind switch
+    {
+        SetPieceKind.Dam => new[] { "hydro_powerhouse", "transformer_yard", "pylon" },
+        SetPieceKind.Harbour => new[] { "freighter", "oil_tank" },
+        SetPieceKind.Fort => new[] { "fort_magazine", "fort_barracks" },
+        _ => Array.Empty<string>(),
+    };
+
     /// <summary>The tunnel bores: half the clear width, the wall's height and the crown's rise, metres. The large
     /// one passes the Balmoral (27.2 m span) with 6.4 m a side; the small one the fighters up to the Kestrel.</summary>
     public static (float HalfWidth, float Wall, float Rise) Bore(bool small) => small ? (12f, 6f, 9f) : (20f, 8f, 14f);

@@ -28,7 +28,7 @@ public class CareerReconTests
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         // No gang's hire or air race, which a recon's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
+        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0, SetPieceChance = 0 };
         var before = tunes with { ReconChance = 0 };
         int hostable = 0, recon = 0;
         foreach (var port in CareerPorts.All)
@@ -227,7 +227,7 @@ public class CareerReconTests
     }
 
     // Each biome a port flies hosts a recon, its first checkpoint on a named site where there is one. With its ground taken away,
-    // the desert has no named site and the islands no spaced pair, so neither hosts one. The plains' towns and bases still do.
+    // the desert's world has no named site and hosts none. The islands' volcano and harbour and the plains' towns and bases still do.
     [Theory]
     [Trait("Tier", "Release")]
     [InlineData("desert", "C2")]
@@ -242,7 +242,7 @@ public class CareerReconTests
         var tunes = CareerTunes.Default;
         float Apart((float X, float Z) a, (float X, float Z) b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
         bool paired = named.Any(a => named.Any(b => Apart(a, b) >= tunes.SiteSpacing && Apart(a, b) <= tunes.SiteReach));
-        Assert.Equal(biome == "plains", paired);
+        Assert.Equal(biome != "desert", paired);
         for (ulong seed = 1; seed <= 20; seed++)
         {
             var contract = Contract(3, seed) with { Chapter = chapter };

@@ -867,6 +867,10 @@ public sealed partial class GeneratedModels : Node
         return ((int)(seed >> 16) % WindowSets, light);
     }
 
+    /// <summary>Whether a node groups a model's wreck. A marker's or an aim point's box leaves it out: a toppled wreck lies
+    /// well clear of the standing model.</summary>
+    internal static bool IsWreck(Node node) => node.Name.ToString() == DestroyedName;
+
     /// <summary>Whether window <paramref name="window"/> of <paramref name="count"/> is lit in window set
     /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one. A manned model's
     /// lights all.</summary>

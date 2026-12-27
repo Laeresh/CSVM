@@ -31,7 +31,7 @@ public class GeneratedSettlementSitesTests
         {
             var (grid, sites) = World(Plains, seed);
             var laid = grid.Settlements.Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base).ToList();
-            Assert.Equal(laid.Select(s => (s.Kind, s.Centre.X, s.Centre.Y)), sites.Settlements.Where(s => s.Kind != GeneratedSettlements.Works).Select(s => (s.Kind, s.Position.X, s.Position.Z)));
+            Assert.Equal(laid.Select(s => (s.Kind, s.Centre.X, s.Centre.Y)), sites.Settlements.Where(s => s.Kind != GeneratedSettlements.Works && GeneratedSites.PieceOf(s.Kind) == null).Select(s => (s.Kind, s.Position.X, s.Position.Z)));
             Assert.Contains(sites.Settlements, s => s.Kind == GeneratedSettlements.Base);
 
             var elevators = sites.Landmarks.Where(l => l.Kind == GeneratedSites.ElevatorKind).ToList();
@@ -55,8 +55,8 @@ public class GeneratedSettlementSitesTests
             for (int seed = 1; seed <= 3; seed++)
             {
                 var (grid, sites) = World(tiles, seed);
-                Assert.Empty(sites.Settlements);
-                Assert.Equal(grid.Landmarks.Select(l => l.Kind), sites.Landmarks.Select(l => l.Kind));
+                Assert.All(sites.Settlements, s => Assert.NotNull(GeneratedSites.PieceOf(s.Kind)));
+                Assert.Equal(grid.Landmarks.Select(l => l.Kind), sites.Landmarks.Select(l => l.Kind).Where(k => GeneratedSites.PieceOf(k) == null));
             }
         }
     }

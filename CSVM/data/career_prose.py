@@ -2,7 +2,8 @@
 
 The pool holds templates and fragments; the game fills a template's {slots} from the contract
 and picks every variant from Contract.Seed. This script writes only the cells the pool lacks,
-so a new faction or port costs one rerun and hand edits survive.
+so a new faction or port costs one rerun and hand edits survive. The `pieces` and `ruins` cells, a
+job about a set piece and the names of the ruins, are written by hand and no rerun touches them.
 
   python CSVM/data/career_prose.py --backend claude-code          # fill gaps through `claude -p`
   python CSVM/data/career_prose.py --backend api --batch          # fill gaps through the Batch API

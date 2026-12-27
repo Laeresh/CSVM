@@ -126,6 +126,13 @@ public static class GeneratedSites
     /// <summary>The sharpest turn at a valley route's point, degrees. A floor bending more is eased (<see cref="Eased"/>).</summary>
     public const float ValleyTurn = 30f;
 
+    /// <summary>The kind a set piece's landmark and its works' site carry.</summary>
+    public static string KindOf(SetPieceKind piece) => piece.ToString().ToLowerInvariant();
+
+    /// <summary>The set piece a landmark's or a site's <paramref name="kind"/> names, or null for any other.</summary>
+    public static SetPieceKind? PieceOf(string? kind) =>
+        Enum.GetValues<SetPieceKind>().Where(p => KindOf(p) == kind).Select(p => (SetPieceKind?)p).FirstOrDefault();
+
     /// <summary>The generated <paramref name="biome"/>'s solve for <paramref name="seed"/>, the same the world build lays,
     /// with <paramref name="contract"/>'s <see cref="PinsFor"/> and a sea along -z when <paramref name="coast"/>.
     /// The contract's saved grid is laid instead where it has one. Its catalogue is <see cref="From"/>. Throws when no
@@ -162,12 +169,12 @@ public static class GeneratedSites
     /// base, turned and placed inside the repeated border by draws from the contract's seed. With
     /// <paramref name="coast"/> it stands landward of the coast cells. Over an archipelago it fills the block of land
     /// <see cref="GeneratedWorld.StrikeBlock"/> holds for the <paramref name="world"/> seed, else the contract's own world seed.
-    /// None for another job, a set without the base, or an archipelago with no world seed.
-    /// The world build and the catalogue both solve with these.</summary>
+    /// None for another job, a set without the base, or an archipelago with no world seed. None for a strike on a set piece,
+    /// whose world the base would change. The world build and the catalogue both solve with these.</summary>
     public static IReadOnlyList<TileSolver.Pin> PinsFor(Contract? contract, SeamTiles? tiles, bool coast = false, int? world = null)
     {
         int tile = tiles?.Tiles.Select(t => t.Name).ToList().IndexOf(BaseTile) ?? -1;
-        if (contract?.Job != JobType.Strike || tile < 0)
+        if (contract?.Job != JobType.Strike || contract.Generated?.Piece != null || tile < 0)
         {
             return Array.Empty<TileSolver.Pin>();
         }
@@ -229,9 +236,22 @@ public static class GeneratedSites
             settlements.Add(new GeneratedSettlements.Settlement(GeneratedSettlements.Works, b.Middle, new Rect2(b.Middle, Vector2.Zero).Grow(TrestleSpan / MathF.Sqrt(2f)), Vector2.Zero));
         }
 
-        // No farm, camp or town stands on a dam's block, so its models are the dam's own.
-        settlements.AddRange(grid.SetPieces.Where(s => s.Kind == SetPieceKind.Dam).Select(s => WorksOf(grid.Objects.Where(o =>
-            o.Kind == SeamTiles.TileObject.ModelKind && !GeneratedModels.Stands(o.Name) && s.Box.HasPoint(new Vector2(o.Position.X, o.Position.Z))))));
+        // A set piece is a landmark at its works' middle. Its works are a site of its own kind, which only a job about it names.
+        // A fort's guns stand among its works, so the job that names it takes them too.
+        foreach (var piece in grid.SetPieces)
+        {
+            string kind = KindOf(piece.Kind);
+            var works = grid.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && piece.Box.HasPoint(new Vector2(o.Position.X, o.Position.Z))
+                && (SetPieceKit.WorksOf(piece.Kind).Contains(o.Name) || (piece.Kind == SetPieceKind.Fort && GeneratedModels.RigOf(o.Name) != null))).ToList();
+            var middle = piece.Box.GetCenter();
+            if (works.Count > 0)
+            {
+                settlements.Add(WorksOf(works, kind));
+                middle = settlements[^1].Centre;
+            }
+
+            marks.Add(new GeneratedWorld.Landmark(kind, new Vector3(middle.X, grid.HeightAt(middle.X, middle.Y), middle.Y), valleys != null ? SetPieceRing : ElevatorRing, 0f));
+        }
 
         var catalogue = Build(grid.Paths, new GridProbe(grid), Refused, area, grid.Profile.LaneClearance, tunes, grid.Pinned,
             p => new Vector3(Wander(p.X, p.Y, 4), Wander(p.X, p.Y, 5), Wander(p.X, p.Y, 6)), hulls, marks, grid.Pads,
@@ -499,9 +519,10 @@ public static class GeneratedSites
         {
             // Several towns each name an elevator, and a world may have several portals, so those circuits are numbered; the one volcano's is not.
             string name = mark.Kind is ElevatorKind or PortalKind ? $"gen_{mark.Kind}_{named.Count(n => n.Kind == mark.Kind)}" : "gen_" + mark.Kind;
+            bool piece = PieceOf(mark.Kind) != null;
             var circuit = lanes == 0 ? null
-                : mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind or TrestleKind ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name)
-                : mark.Kind is ViaductKind or PortalKind && valleys != null ? Circuit(nets.Take(lanes).ToList(), mark, ground, valleyClearance, nets.Count, name, valley: true)
+                : mark.Kind is GeneratedWorld.VolcanoKind or ElevatorKind or TrestleKind || (piece && valleys == null) ? Circuit(nets.Take(lanes).ToList(), mark, ground, clearance, nets.Count, name)
+                : (piece || mark.Kind is ViaductKind or PortalKind) && valleys != null ? Circuit(nets.Take(lanes).ToList(), mark, ground, valleyClearance, nets.Count, name, valley: true)
                 : null;
             if (circuit != null)
             {
@@ -532,7 +553,8 @@ public static class GeneratedSites
             .ToList();
 
         // A settlement's models stand within its claimed square, so its circle is the square's half diagonal.
-        var towns = (settlements ?? Array.Empty<GeneratedSettlements.Settlement>()).Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base or GeneratedSettlements.Works)
+        var towns = (settlements ?? Array.Empty<GeneratedSettlements.Settlement>())
+            .Where(s => s.Kind is GeneratedSettlements.Town or GeneratedSettlements.Base or GeneratedSettlements.Works || PieceOf(s.Kind) != null)
             .Select(s => new SettlementSite(s.Kind, new Vector3(s.Centre.X, ground.Sample(s.Centre.X, s.Centre.Y)?.Height ?? 0f, s.Centre.Y),
                 s.Area.Size.Length() / 2f, Clear(ground, s.Centre.X, s.Centre.Y, clearance)));
 
@@ -769,16 +791,16 @@ public static class GeneratedSites
             var near = works.Where(o => new[] { s.Start, s.End }.Any(e => new Vector2(o.Position.X - e.X, o.Position.Z - e.Z).Length() < WorksReach)).ToList();
             if (near.Count > 0)
             {
-                yield return WorksOf(near);
+                yield return WorksOf(near, GeneratedSettlements.Works);
             }
         }
     }
 
-    // A site over the works, its area the box round their reach.
-    private static GeneratedSettlements.Settlement WorksOf(IEnumerable<GeneratedWorld.PlacedObject> works)
+    // A site of a kind over its works, its area the box round their reach.
+    private static GeneratedSettlements.Settlement WorksOf(IEnumerable<GeneratedWorld.PlacedObject> works, string kind)
     {
         var box = works.Select(o => new Rect2(o.Position.X, o.Position.Z, 0f, 0f).Grow(o.Radius)).Aggregate((a, b) => a.Merge(b));
-        return new GeneratedSettlements.Settlement(GeneratedSettlements.Works, box.GetCenter(), box, Vector2.Zero);
+        return new GeneratedSettlements.Settlement(kind, box.GetCenter(), box, Vector2.Zero);
     }
 
     // Moves every point by the wander at its own position, so welded ports stay one point, and returns each point's

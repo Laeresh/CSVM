@@ -175,9 +175,9 @@ public sealed class ObjectiveSites
     /// (<c>sghangar</c>) stands at the world origin 8 km from its own body.</summary>
     public static Vector3 SiteAnchor(Node3D node)
     {
-        Aabb? merged = null;
-        CollectMeshBoxes(node, ref merged);
-        return merged?.GetCenter() ?? node.GlobalPosition;
+        var meshes = new List<(MeshInstance3D, Aabb)>();
+        ListMeshes(node, meshes);
+        return CentreOf(node, meshes);
     }
 
     /// <summary>Appends this frame's live sites, each carrying the flag its own record authors, so
@@ -255,27 +255,17 @@ public sealed class ObjectiveSites
         return false;
     }
 
-    // The world-frame box of everything `node` and its subtree draw, hidden parts included: the
-    // original's own bounding box is the authored one over every child. Whether the site itself is
-    // switched on is SwitchedOn's question, not this box's.
-    // ⚠ Walk by index rather than GetChildren(). This runs once per site per pane per frame.
-    // GetChildren()'s Godot array cost 1.4 ms of the 1.9 ms a 380-mesh zeppelin site once took.
-    private static void CollectMeshBoxes(Node node, ref Aabb? merged)
+    // The centre of the world box over the listed meshes where they stand now, or the node's own position with none.
+    private static Vector3 CentreOf(Node3D node, List<(MeshInstance3D Mesh, Aabb Local)> meshes)
     {
-        if (node is MeshInstance3D { Mesh: not null } mesh)
+        Aabb? merged = null;
+        foreach (var (mesh, local) in meshes)
         {
-            var box = mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            var box = mesh.GlobalTransform * local;
             merged = merged?.Merge(box) ?? box;
         }
 
-        int children = node.GetChildCount();
-        for (int i = 0; i < children; i++)
-        {
-            if (node.GetChild(i) is Node3D child)
-            {
-                CollectMeshBoxes(child, ref merged);
-            }
-        }
+        return merged?.GetCenter() ?? node.GlobalPosition;
     }
 
     private static bool AllValid(List<(MeshInstance3D Mesh, Aabb Local)> meshes)
@@ -291,7 +281,9 @@ public sealed class ObjectiveSites
         return true;
     }
 
-    // The same walk and the same meshes CollectMeshBoxes reads, each with its own mesh's box.
+    // Everything `node` and its subtree draw, hidden parts included: the original's own bounding box is
+    // the authored one over every child. Only a generated model's wreck is left out. Whether the site
+    // itself is switched on is SwitchedOn's question, not this list's.
     private static void ListMeshes(Node node, List<(MeshInstance3D, Aabb)> into)
     {
         if (node is MeshInstance3D { Mesh: not null } mesh)
@@ -302,7 +294,7 @@ public sealed class ObjectiveSites
         int children = node.GetChildCount();
         for (int i = 0; i < children; i++)
         {
-            if (node.GetChild(i) is Node3D child)
+            if (node.GetChild(i) is Node3D child && !GeneratedModels.IsWreck(child))
             {
                 ListMeshes(child, into);
             }
@@ -363,14 +355,7 @@ public sealed class ObjectiveSites
             _meshes[key] = site;
         }
 
-        Aabb? merged = null;
-        foreach (var (mesh, local) in site.Meshes)
-        {
-            var box = mesh.GlobalTransform * local;
-            merged = merged?.Merge(box) ?? box;
-        }
-
-        return merged?.GetCenter() ?? node.GlobalPosition;
+        return CentreOf(node, site.Meshes);
     }
 
     // Cached: FindNodes walks the world index by name and this runs once per pane per frame.

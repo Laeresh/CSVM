@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
@@ -33,8 +34,26 @@ public static class SetPieceWorlds
         (SetPieceKind.Ruin, "appalachia", false, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),
     };
 
-    /// <summary>The worlds of <paramref name="biome"/> that hold a <paramref name="kind"/>, in table order, so a board's dice draw
-    /// the same one on every machine. Empty where none does.</summary>
+    /// <summary>The worlds of <paramref name="biome"/> a job about a <paramref name="kind"/> may fly, each naming it. They come in
+    /// table order, so a board's dice draw the same one on every machine. Empty where none holds one.</summary>
     public static IReadOnlyList<GeneratedStage> WorldsOf(SetPieceKind kind, string biome) =>
-        Table.Where(r => r.Kind == kind && r.Biome == biome).SelectMany(r => r.Holding.Select(s => new GeneratedStage(r.Biome, s, r.Coast))).ToList();
+        Table.Where(r => r.Kind == kind && r.Biome == biome).SelectMany(r => r.Holding.Select(s => new GeneratedStage(r.Biome, s, r.Coast, Piece: kind))).ToList();
+
+    /// <summary>The name in the text tables of the set piece a contract over <paramref name="stage"/> is about: its kind, or the
+    /// biome's own ruin. Null for a contract about none.</summary>
+    public static string? PlaceOf(GeneratedStage? stage) => stage?.Piece switch
+    {
+        null => null,
+        SetPieceKind.Ruin => BiomeProfile.Named(stage.Biome)?.SetPieces.Ruin,
+        { } kind => GeneratedSites.KindOf(kind),
+    };
+
+    /// <summary>The kinds a <paramref name="job"/> may be about. A strike and a ground defence need works to fight over
+    /// (<see cref="SetPieceKit.WorksOf"/>), a recon and a patrol pass any. No other job names one.</summary>
+    public static IReadOnlyList<SetPieceKind> KindsOf(JobType job) => job switch
+    {
+        JobType.Strike or JobType.GroundDefence => Enum.GetValues<SetPieceKind>().Where(k => SetPieceKit.WorksOf(k).Count > 0).ToList(),
+        JobType.Recon or JobType.Patrol => Enum.GetValues<SetPieceKind>(),
+        _ => new List<SetPieceKind>(),
+    };
 }

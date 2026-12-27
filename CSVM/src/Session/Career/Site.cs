@@ -269,18 +269,37 @@ internal sealed class Site
     }
 
     /// <summary>Whether a destructible rooted at <paramref name="root"/>, standing at <paramref name="at"/>, is one of
-    /// <paramref name="camp"/>'s own generated models: a generated root within the camp's radius. A town's street lamp
-    /// standing near a works is never one.</summary>
+    /// <paramref name="camp"/>'s own targets: a generated root within the camp's radius. Of a set piece's models only its works are
+    /// (<see cref="SetPieceKit.WorksOf"/>). A town's street lamp standing near a works is never one.</summary>
     internal static bool InCamp(SettlementSite camp, string root, Vector3 at) =>
-        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && !root.Contains("_lamp_", StringComparison.Ordinal)
-        && new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
+        ModelOf(root) is { } model && Within(camp, at)
+        && (GeneratedSites.PieceOf(camp.Kind) is { } piece ? SetPieceKit.WorksOf(piece).Contains(model) : !root.Contains("_lamp_", StringComparison.Ordinal));
+
+    /// <summary>Whether that destructible is one of the guns a fort named by the job defends itself with.</summary>
+    internal static bool IsFortGun(SettlementSite camp, string root, Vector3 at) =>
+        GeneratedSites.PieceOf(camp.Kind) == SetPieceKind.Fort && ModelOf(root) is { } model && Within(camp, at) && GeneratedModels.RigOf(model) != null;
+
+    /// <summary>The names a ground defence's raiders rank first: the placed buildings' holders, or the works of the set piece
+    /// <paramref name="site"/> is.</summary>
+    internal static IReadOnlyList<string> BiasPatterns(SettlementSite? site) =>
+        GeneratedSites.PieceOf(site?.Kind) is { } piece ? SetPieceKit.WorksOf(piece).Select(m => $"{GeneratedModelPrefix}{m}_*").ToArray() : new[] { SiteBiasPattern };
 
     /// <summary>The text key of a strike target's name in flight, by its prefab or its generated model's root.</summary>
     internal static string TargetLine(string prefab) =>
         MissionGenerator.TargetPrefabs.Contains(prefab) ? "career_flight.supply_dump"
         : prefab.Contains("trestle", StringComparison.Ordinal) ? "career_flight.bridge"
-        : new[] { "hydro_powerhouse", "transformer_yard", "pylon" }.Any(m => prefab.Contains(m, StringComparison.Ordinal)) ? "career_flight.power_station"
-        : "career_flight.pirate_base";
+        : ModelOf(prefab) switch
+        {
+            // Each of a set piece's works by its own name: the marker takes the nearest, which may stand far from the others.
+            "hydro_powerhouse" => "career_flight.power_station",
+            "transformer_yard" => "career_flight.transformer_yard",
+            "pylon" => "career_flight.pylon",
+            "freighter" => "career_flight.steamer",
+            "oil_tank" => "career_flight.oil_tank",
+            "fort_magazine" => "career_flight.magazine",
+            "fort_barracks" => "career_flight.barracks",
+            _ => "career_flight.pirate_base",
+        };
 
     /// <summary>The zeppelin runtime holding <paramref name="hull"/>: the one OppositionStage adds beside the world under its own name.</summary>
     internal static ZeppelinRuntime? RuntimeOf(Node3D hull)
@@ -327,7 +346,7 @@ internal sealed class Site
     internal string PlaceTargets(AnimRuntime? world, SceneBuilder? scene, GameZ gamez, TurretEmplacementRuntime? guns, IWorldQuery query, Node3D? canopy = null)
     {
         Ground = scene != null ? WorldGroundProbe.ForScene(query, scene) : null;
-        AdoptCamp(world);
+        AdoptCamp(world, guns);
         PlaceTrain(world, scene, gamez, guns);
         if (_director.Mission.Targets.Count == 0)
         {
@@ -948,6 +967,13 @@ internal sealed class Site
 
     private static string ZoneKey(int zone) => FormattableString.Invariant($"{ZoneSite}{zone}");
 
+    // The model a generated root is a copy of, its name between the prefix and the copy's number. Null for any other root.
+    private static string? ModelOf(string root) =>
+        root.StartsWith(GeneratedModelPrefix, StringComparison.Ordinal) && root.LastIndexOf('_') is var end && end > GeneratedModelPrefix.Length
+            ? root[GeneratedModelPrefix.Length..end] : null;
+
+    private static bool Within(SettlementSite camp, Vector3 at) => new Vector2(at.X - camp.Position.X, at.Z - camp.Position.Z).Length() <= camp.Radius;
+
     private static string ZoneName(StuntZone zone) => zone.Description.Length > 0 ? zone.Description : Lines.Text("career_flight.danger_zone");
 
     // One target as a copy of its world model, in a holder of its own. Copies keep the model's name,
@@ -1127,9 +1153,10 @@ internal sealed class Site
         Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
     }
 
-    // A strike on a pirate base or a set piece's works: the site's own destructible generated models join the enemy team
-    // as the targets. The world laid them neutral, so the team is the sortie's alone and the world stays as laid.
-    private void AdoptCamp(AnimRuntime? world)
+    // At a pirate base, at works or at a set piece the site's own destructible generated models join its team as the
+    // targets. The world laid them neutral, so the team is the sortie's alone and the world stays as laid.
+    // A fort's guns wake on that team too, and like a placed battery's their pools stay unowned.
+    private void AdoptCamp(AnimRuntime? world, TurretEmplacementRuntime? guns)
     {
         if (_director.Mission.Settlement is not { } camp || !MissionGenerator.OwnTargets(camp) || world == null)
         {
@@ -1141,11 +1168,24 @@ internal sealed class Site
             if (InCamp(camp, pool.Anchor.Name, pool.Anchor.GlobalPosition))
             {
                 pool.Team = SiteTeam;
+                if (_director.GroundDefence)
+                {
+                    pool.Reseed(pool.MaxHealth * CareerTunes.Default.GroundDefenceHealthScale);
+                }
+
                 _targets.Add(new CareerTarget(pool.Anchor.Name, pool.Anchor, pool, Array.Empty<TurretController>()));
+            }
+            else if (guns != null && IsFortGun(camp, pool.Anchor.Name, pool.Anchor.GlobalPosition))
+            {
+                guns.SetTeamUnder(pool.Anchor, SiteTeam);
+                guns.SetActivatedUnder(pool.Anchor, true);
+                _targets.Add(new CareerTarget(MissionGenerator.FlakPrefab, pool.Anchor, pool,
+                    guns.Emplacements.Where(t => t.Site is { } gun && GodotObject.IsInstanceValid(gun) && pool.Anchor.IsAncestorOf(gun)).ToList()));
             }
         }
 
-        Log.Info("core", $"career: the {camp.Kind} at ({camp.Position.X:0},{camp.Position.Z:0}), {_targets.Count} of its own model(s) on team {SiteTeam} as the strike's targets");
+        int awake = _targets.Count(t => t.Guns.Count > 0);
+        Log.Info("core", $"career: the {camp.Kind} at ({camp.Position.X:0},{camp.Position.Z:0}), {_targets.Count - awake} of its own model(s) on team {SiteTeam} as the targets, {awake} gun(s) awake");
     }
 
     // Whether the pool stands in one of the placed targets' copies.

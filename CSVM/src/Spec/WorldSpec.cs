@@ -78,6 +78,9 @@ public sealed record WorldSpec
     /// <summary><c>--career-job=&lt;job&gt;</c>: a <see cref="CareerSeed"/> sortie flies this job, a job type's name in kebab case, in place
     /// of its first offer's, as given. Null when the flag was absent.</summary>
     public string? CareerJob { get; private set; }
+    /// <summary><c>--career-piece=&lt;dam|harbour|fort|ruin&gt;</c>: the <see cref="CareerJob"/> is about that set piece of the launch's
+    /// generated world. Null when the flag was absent or named none.</summary>
+    public SetPieceKind? CareerPiece { get; private set; }
     /// <summary><c>--career-contract-seed=&lt;n&gt;</c>: the <see cref="CareerSeed"/> launch flies a contract built straight from
     /// its job, the launch's world and seed n at <see cref="Session.Career.CareerSorties.DirectThreat"/>, with no board behind it. False for <c>--career-seed=</c>.</summary>
     public bool CareerDirect { get; private set; }
@@ -456,6 +459,18 @@ public sealed record WorldSpec
             }
         }
         else if (arg.StartsWith("--career-job=")) { CareerJob = arg["--career-job=".Length..]; }
+        else if (arg.StartsWith("--career-piece="))
+        {
+            string val = arg["--career-piece=".Length..];
+            if (!int.TryParse(val, out _) && Enum.TryParse(val, ignoreCase: true, out SetPieceKind piece))
+            {
+                CareerPiece = piece;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-piece={val} is no set piece (dam, harbour, fort or ruin), ignoring it"));
+            }
+        }
         else if (arg.StartsWith("--career-own-zep=")) { CareerOwnZep = arg["--career-own-zep=".Length..]; }
         else if (arg.StartsWith("--career-enemy-zep="))
         {

@@ -140,9 +140,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, jobs
 
-14. ☐ E13 The pieces in the site catalogue, with circuits for patrols
-15. ☐ E14 Strike and ground defence at a piece, on a world that holds it
-16. ☐ E15 Recon and patrol past a piece, and the board, briefing and story lines that name it
+14. ☑ E13 The pieces in the site catalogue, with circuits for patrols
+15. ☑ E14 Strike and ground defence at a piece, on a world that holds it
+16. ☑ E15 Recon and patrol past a piece, and the board, briefing and story lines that name it
 
 ### Wave F, close
 
@@ -347,7 +347,7 @@ it smaller.
 **Landed.** Half of all Appalachia worlds hold a dam (`dam_share` 0.5), 17 of seeds
 1 to 30. The draw's salt is one that gives no shipped course's world a block, which a test holds, so
 Ridge Run on seed 7 flies as it did. The powerhouse, the transformer yard and the two pylons are a site a
-strike names, marked "Power Station" in flight. The wall has no hit points.
+strike names, each marked in flight by its own name. The wall has no hit points.
 
 **Found while building, and fixed.**
 
@@ -444,7 +444,6 @@ row of sheds, a tank farm, a timber yard, quarters, offices and a powerhouse. Th
 (`SetPieceKit.Harbour(ships, mirrored)`). The yard is `grounds.yard`, not paving, so its edge is a farmyard's.
 At night the street lamps, some windows and a green light on the pier's end are lit. No sortie's ground site
 stands on a designed block. `SetPieceWorlds` lists 15 island worlds and 12 desert coasts of the first 30 seeds.
-The harbour is not a strike site yet: E13 and E14 choose its targets and words.
 
 **Verified.** The user accepted the port on six worlds of both biomes, by day and by night. The surf meets the quay wall with no ring on it, and breakers draw on the beaches beside it alone. No
 shipped race course's world holds a block. `HangarFootprints` clears one hull per mesh of a stood model: at one per
@@ -481,8 +480,8 @@ team and sleep (`OppositionStage.PlaceEmplacements`), so a job that does not nam
 `SetPieceWorlds` lists 11 of the first 30 seeds in each biome and 6 on the islands, where flat ground is rarer.
 
 **Verified.** Forts stand apart from every other feature on all four biomes and the desert's coast. No shipped race
-course's world holds one. A flight on Plains 11 shows its eight guns neutral and asleep. That a job past a fort lists
-none of its guns has no test yet: E14's session at the fort carries it. The goldens have not run, and a Steam Deck
+course's world holds one. `career-piece-fort` flies past the fort of Plains 11 and finds its eight guns
+neutral and asleep, none of them a target. The goldens have not run, and a Steam Deck
 frame cost is not measured.
 
 **Original approach (kept for reference).**
@@ -626,7 +625,16 @@ alone. A biome with `roads.width` above 0 turns on every feature that asks for i
 
 # Wave E, jobs
 
-## E13 ☐ The pieces in the site catalogue
+## E13 ☑ The pieces in the site catalogue
+
+**Landed.** `GeneratedSites.From` lists each piece as a landmark of its own kind with a circuit, on valley worlds as on the
+others. A dam's, a harbour's and a fort's works are also a settlement of that kind, which only a job about the piece names.
+The dam's works are no longer among the works a plain strike draws.
+
+**Verified.** `SetPieceJobsTests` finds one landmark, on its piece and with a circuit, for every piece of every world in
+`SetPieceWorlds`.
+
+**Original approach (kept for reference).**
 
 **Goal.** `SiteCatalogue` lists each piece by kind with a circuit a patrol can fly.
 
@@ -641,7 +649,20 @@ portals and trestles, as landmarks with a ring and, for some, a strike site.
 
 **⚠ Traps.** A catalogue without the piece must draw as before.
 
-## E14 ☐ Strike and ground defence at a piece
+## E14 ☑ Strike and ground defence at a piece
+
+**Landed.** The piece a contract is about rides on its `GeneratedStage`, so the save, the launch and the co-op word carry it.
+`ContractBoard.WorldOf` turns three in ten strikes, ground defences, recons and patrols at a biome port into a job about a
+piece (`CareerTunes.SetPieceChance`, TUNE), keyed by the contract's own seed. The offer keeps the coast it rolled. The targets are
+the powerhouse, transformer yard and pylons; the steamers and oil tanks; or the magazine and five barracks. A fort's eight guns stand in for the placed flak at its price.
+`--career-piece=` flies one from the command line.
+
+**Verified.** `career-piece-dam`, `-harbour` and `-fort` win a strike and a defence and lose a defence at each. A raider in
+reach goes for the works. `net-coop-career-piece` finds the same targets, teams and guns on host and guest. With
+the share on, a board's offers differ from the same board's without it in their worlds alone. The loss share is the
+placed buildings' own. A strike's loss is any strike's and is not flown here. Nobody has flown one of these jobs by hand.
+
+**Original approach (kept for reference).**
 
 **Goal.** A contract names the harbour, the fort or the dam's works, flies a world that holds it, and
 can be won and lost there.
@@ -663,7 +684,16 @@ strike at a piece must not pin it or its world is not the seed table's. No other
 move, so the conversion draws on its own stream. The loss
 share of a ground defence was set for placed buildings and may need its own value.
 
-## E15 ☐ Recon and patrol past a piece, and its words
+## E15 ☑ Recon and patrol past a piece, and its words
+
+**Landed.** A recon about a piece passes it first. A patrol about one flies its circuit, with the piece as its area and the first
+wave on the ring. The briefing names the piece and its works, and each marker in flight names the building it stands on.
+Seventy hand-written lines in `career_prose.json` tell the stories, per piece and job. They are English, as all the career's text is.
+
+**Verified.** `SetPieceJobsTests` flies all four jobs over every world of the table on three seeds each, and reads every
+story with its slots filled. The reading by the user is owed.
+
+**Original approach (kept for reference).**
 
 **Goal.** A recon or a patrol can name any piece, and the board, briefing and story say which.
 

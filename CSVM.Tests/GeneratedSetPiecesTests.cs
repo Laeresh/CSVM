@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using Godot;
 using Xunit;
 using Xunit.Abstractions;
@@ -215,7 +216,7 @@ public class GeneratedSetPiecesTests
             s => Assert.True(with.TrackAt(s.X, s.Z, s.Dx, s.Dz), $"the track beside quad {s} is gone"));
     }
 
-    /// <summary>A strike can name the dam's works. Its targets there are the powerhouse, the transformer yard and the pylons,
+    /// <summary>A strike about the dam names its works, and no other strike does. Its targets there are the powerhouse, the transformer yard and the pylons,
     /// never the wall.</summary>
     [Fact]
     public void TheDamsWorksAreAStrikesSite()
@@ -223,10 +224,10 @@ public class GeneratedSetPiecesTests
         var g = GeneratedWorld.Solve(Everywhere("appalachia"), 9)!;
         var dam = Assert.Single(g.SetPieces);
         var sites = GeneratedSites.From(g);
-        var works = Assert.Single(sites.Settlements, s => s.Kind == GeneratedSettlements.Works && dam.Box.HasPoint(new Vector2(s.Position.X, s.Position.Z)));
+        var works = Assert.Single(sites.Settlements, s => s.Kind == GeneratedSites.KindOf(SetPieceKind.Dam) && dam.Box.HasPoint(new Vector2(s.Position.X, s.Position.Z)));
         var struck = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && !GeneratedModels.Stands(o.Name) && Site.InCamp(works, $"pm_{o.Name}_0", o.Position));
         Assert.Equal(new[] { "hydro_powerhouse", "pylon", "pylon", "transformer_yard" }, struck.Select(o => o.Name).Order());
-        Assert.All(struck, o => Assert.Equal("career_flight.power_station", Site.TargetLine($"pm_{o.Name}_0")));
+        Assert.Equal(new[] { "Power Station", "Pylon", "Pylon", "Transformer Yard" }, struck.OrderBy(o => o.Name).Select(o => Lines.Text(Site.TargetLine($"pm_{o.Name}_0"))));
         // The yard is a flat pad, so the ground under it is level and dry.
         var yard = struck.Single(o => o.Name == "transformer_yard").Position;
         Assert.All(from dx in new[] { -17f, 0f, 17f } from dz in new[] { -17f, 0f, 17f } select new Vector2(yard.X + dx, yard.Z + dz), p =>
@@ -235,7 +236,9 @@ public class GeneratedSetPiecesTests
             Assert.Null(g.Lines!.WaterAt(p.X, p.Y));
         });
         var strike = new Contract(0, JobType.Strike, EmployerKind.Broker, 3, 0, 0, 0, 1);
-        var flown = Enumerable.Range(1, 200).Select(s => strike with { Seed = (ulong)s }).First(c => MissionGenerator.SettlementFor(c, sites) == works);
+        Assert.All(Enumerable.Range(1, 200), s => Assert.NotEqual(works, MissionGenerator.SettlementFor(strike with { Seed = (ulong)s }, sites)));
+        var flown = strike with { Generated = new GeneratedStage("appalachia", 9, false, Piece: SetPieceKind.Dam) };
+        Assert.Equal(works, MissionGenerator.SettlementFor(flown, sites));
         Assert.All(CareerSorties.Generate(g.Profile.Chapter, flown, sites, 1)!.Targets, t => Assert.Equal(MissionGenerator.FlakPrefab, t.Prefab));
     }
 
