@@ -1331,7 +1331,8 @@ backward. `hinge_box.py` is the test fixture: a box whose two flaps open 90 degr
 
 Downloaded binaries: the Godot 4.7 .NET editor at `tools/godot/Godot_v4.7-stable_mono_win64/` (use
 `*_console.exe` for CLI runs), or on Linux at `tools/godot/Godot_v4.7-stable_mono_linux_x86_64/`
-(`scripts/GodotPath.ps1` picks the one for the OS; see "Developing on Linux" below), and the SDL2 runtime at `tools/sdl2/` (below). `tools/mech3ax/` is a
+(`scripts/GodotPath.ps1` picks the one for the OS; see "Developing on Linux" below), and the SDL2 runtime at `tools/sdl2/` (below). `tools/crew-photos/` is the local image model behind
+the crew photos (`CSVM/data/crew_photos/crew_photos.py` lists its parts). `tools/mech3ax/` is a
 local checkout of the Rust extractor kept as a read-only reference for format edge cases; nothing
 builds it, ships it or pushes it.
 

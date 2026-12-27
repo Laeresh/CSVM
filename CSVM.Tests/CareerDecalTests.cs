@@ -274,6 +274,51 @@ public sealed class CareerDecalTests : IDisposable
     }
 
     [Fact]
+    public void AGuest_SeesTheHostsCaptain_InTheirOwnPictureWhereBothAllowIt_AndInAShippedPhotoElse()
+    {
+        var (host, guest, hostDoor, guestDoor) = Joined();
+
+        // Noise deflates to nothing smaller, the largest a picture gets.
+        var greys = new byte[OwnCaptain.PictureWidth * OwnCaptain.PictureHeight];
+        new Random(5).NextBytes(greys);
+        var captain = new OwnCaptain("Ida", "Comet", "Marlowe", CaptainPronoun.She)
+        {
+            Answers = Enum.GetValues<CaptainQuestion>().ToDictionary(q => q, q => CaptainStory.Shipped.Answers(q)[0].Key),
+            Words = "We fly on Monday.",
+            Picture = OwnCaptain.Pack(greys),
+        };
+        Assert.True(host.EditCaptain(captain));
+
+        // Without leave no picture crosses, and a photo that nobody aboard wears stands in. The article is the host's.
+        Tell(host, hostDoor);
+        Settle(hostDoor, guestDoor);
+        var seen = Followed(guest, guestDoor);
+        Assert.Null(seen.Picture);
+        Assert.Contains(seen.Photo, CrewFiles.Shipped.PilotPhotos(woman: true));
+        Assert.DoesNotContain(seen.Photo!, guest.Current!.WornPhotos());
+        Assert.Equal("Ida 'Comet' Marlowe", guest.Current.Hands.Captain.Name);
+        Assert.Equal(CaptainStory.Shipped.Print(captain, host.Current!.Name, host.Current.Options).Text, CaptainStory.Shipped.Print(seen, guest.Current.Name, guest.Current.Options).Text);
+
+        hostDoor.HostFlow.AllowDecals = true;
+        Tell(host, hostDoor);
+        Settle(hostDoor, guestDoor);
+        seen = Followed(guest, guestDoor);
+        Assert.Equal(greys, OwnCaptain.Unpack(seen.Picture));
+        Assert.Null(seen.Photo);
+
+        // The next word brings the same array, so the guest prints the picture once.
+        host.Current.Ledger.Earn(host.Current.Day, LedgerCategory.Sale, 5);
+        Tell(host, hostDoor);
+        Settle(hostDoor, guestDoor);
+        Assert.Same(seen.Picture, Followed(guest, guestDoor).Picture);
+
+        // A guest that hides others' decals sees the shipped photo.
+        OthersDecalsSetting.Lookup.ResolveFrom(OthersDecalsSetting.Hide, null, Context);
+        seen = Followed(guest, guestDoor);
+        Assert.Equal((null, true), (seen.Picture, seen.Photo != null));
+    }
+
+    [Fact]
     public void ALaunchWord_CarriesTheSeatsAndTheHullsPicturesAhead_AndAGuestSeatedLaterHearsThemToo()
     {
         var mesh = LoopbackTransport.Mesh(3, LoopbackConditions.Perfect, new Random(5));
@@ -446,6 +491,8 @@ public sealed class CareerDecalTests : IDisposable
         Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
         shell.Step(new MenuCommands { Accept = true });
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.StartKey);
         return shell;
     }
 
@@ -468,6 +515,13 @@ public sealed class CareerDecalTests : IDisposable
         }
 
         Assert.Equal(key, shell.FocusedKey);
+    }
+
+    // The captain a guest sees from its host's last word.
+    private static OwnCaptain Followed(CareerFeature guest, NetPlayFeature door)
+    {
+        Assert.True(guest.Follow(CareerCoop.Unpack(door.CoopCareerSaved!)!, door.CareerPicture));
+        return guest.Current!.OwnCaptain!;
     }
 
     private static byte[] Picture(int seed)

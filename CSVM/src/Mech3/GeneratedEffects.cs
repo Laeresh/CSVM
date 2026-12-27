@@ -57,6 +57,16 @@ public static class GeneratedEffects
     /// <summary>TUNE. Seconds a locomotive's smoke emits per call.</summary>
     public const float TrainSmokeEvery = 1f;
 
+    /// <summary>The foam a splash leaves on the water, seen from above.</summary>
+    internal const string Foam = Tex + "fx_foam";
+
+    /// <summary>The fireball flipbook's sprites, and the share of a particle's life each comes up at. Sprites born together
+    /// then cool together, as one body.</summary>
+    internal static readonly string[] Burst = Frames("fx_burst", 6);
+
+    /// <inheritdoc cref="Burst"/>
+    internal static readonly float[] BurstTimes = { 0f, 0.1f, 0.22f, 0.4f, 0.58f, 0.76f };
+
     // The gamez name a sprite file's stem draws under, the prefix GeneratedModels gives every texture of ours.
     private const string Tex = "pm_";
 
@@ -78,11 +88,8 @@ public static class GeneratedEffects
     // and a sideways drift. The column then leans further the higher it stands, in still air too.
     private static readonly Vector3 Lean = new(1.1f, 2f, 0.45f);
 
-    private static readonly string[] Burst = Frames("fx_burst", 6), Flame = Frames("fx_flame", 4), Smoke = Frames("fx_smoke", 3),
-        Ember = { Tex + "fx_ember" };
-
-    // The fireball flipbook's frames over a sprite's life. Sprites born together then cool together, as one body.
-    private static readonly float[] BurstTimes = { 0f, 0.1f, 0.22f, 0.4f, 0.58f, 0.76f };
+    private static readonly string[] Flame = Frames("fx_flame", 4), Smoke = Frames("fx_smoke", 3),
+        Ember = { Tex + "fx_ember" }, Jet = Frames("fx_jet", 5), Drops = Frames("fx_drops", 2);
 
     // An ember's cooling, and a spark's off the fire.
     private static readonly (float Frac, Color Color)[] Cooling =
@@ -211,6 +218,9 @@ public static class GeneratedEffects
     /// <summary>Where the sprites are read from, bound as <see cref="GeneratedModels.Folder"/> is.</summary>
     public static string Folder { get; internal set; } = "res://data/generated_models/effects";
 
+    /// <summary>The stems of what a plane or a torpedo throws up from the water (<c>Effects.AirBlasts</c>), which no world effect draws.</summary>
+    internal static IReadOnlyList<string> SplashStems { get; } = Jet.Concat(Drops).Append(Foam).Select(t => t[Tex.Length..]).ToArray();
+
     /// <summary>Whether <paramref name="name"/> is an effect of ours.</summary>
     public static bool Owns(string name) => Names.Contains(name, StringComparer.OrdinalIgnoreCase);
 
@@ -247,6 +257,99 @@ public static class GeneratedEffects
 
     /// <summary>Each effect's definition: its root shown, then each puffer switched on and off at its second.</summary>
     internal static IReadOnlyList<AnimDefinition> Definitions() => Effects.Select(Define).ToArray();
+
+    /// <summary>The sprites of a plane blown up in the air, <paramref name="s"/> times a whole plane's, each emitted once.
+    /// The flash comes first, then embers that fall and fire that goes to every side. Its smoke is baked (<c>Effects.AirBlasts</c>).</summary>
+    internal static IEnumerable<PufferState> AirBlast(float s) => new[]
+    {
+        new Puff("flash", Burst[..1])
+        {
+            Size = (7f * s, 8f * s), Life = (0.1f, 0.13f), Growth = 1.6f, Fades = true,
+            Ramp = new[] { (0f, Rgba(255, 252, 235, 0.95f)), (0.5f, Rgba(255, 228, 160, 0.6f)), (1f, Rgba(255, 180, 80, 0f)) },
+        },
+        new Puff("embers", Ember)
+        {
+            Number = 46, Size = (0.13f, 0.32f), Life = (1.2f, 3f), Growth = 0.5f, Friction = 0.7f, Spread = 2f * s,
+            VelMin = new Vector3(-42f, -30f, -42f) * s, VelMax = new Vector3(42f, 44f, 42f) * s, Push = new Vector3(0f, -9.8f, 0f),
+            Ramp = Cooling, Far = (700f, 900f),
+        },
+        new Puff("lumps", Burst)
+        {
+            Times = BurstTimes, Number = 13, Size = (2.8f * s, 4.6f * s), Life = (0.75f, 1.2f), Growth = 2.5f, Friction = 6f, Spread = 3f * s,
+            Wind = new Vector3(0f, 2f, 0f), VelMin = new Vector3(-44f, -34f, -44f) * s, VelMax = new Vector3(44f, 40f, 44f) * s, Fades = true,
+            Far = (2000f, 2400f),
+        },
+        new Puff("core", Burst)
+        {
+            Times = BurstTimes, Number = 2, Size = (5f * s, 6f * s), Life = (0.9f, 1.05f), Growth = 1.9f, Friction = 3f, Spread = 1f * s,
+            VelMin = new Vector3(-3f, -2f, -3f) * s, VelMax = new Vector3(3f, 4f, 3f) * s, Fades = true, Far = (2000f, 2400f),
+        },
+    }.Select(p => PufferState.FromAnimEvent(new AnimData(p.On("air_blast"))));
+
+    /// <summary>The sprites of a shot-down plane's burning trail, its flame and its sparks, laid by the metre flown.</summary>
+    internal static IEnumerable<PufferState> AirTrail() => new[]
+    {
+        new Puff("trail_fire", Burst)
+        {
+            Times = BurstTimes, Metres = true, Every = 0.9f, Size = (0.9f, 2.1f), Life = (0.18f, 0.55f), Growth = 1.9f, Friction = 1.5f, Spread = 1f,
+            Wind = new Vector3(0f, 1.5f, 0f), VelMin = new Vector3(-3f, -2f, -3f), VelMax = new Vector3(3f, 3.5f, 3f), Fades = true, Far = (1600f, 2000f),
+        },
+        new Puff("trail_sparks", Ember)
+        {
+            Metres = true, Every = 3f, Size = (0.07f, 0.16f), Life = (0.5f, 1.3f), Growth = 0.5f, Friction = 0.6f, Spread = 0.8f,
+            VelMin = new Vector3(-6f, -4f, -6f), VelMax = new Vector3(6f, 6f, 6f), Push = new Vector3(0f, -9.8f, 0f), Ramp = Cooling, Far = (500f, 700f),
+        },
+    }.Select(p => PufferState.FromAnimEvent(new AnimData(p.On("air_trail"))));
+
+    /// <summary>What a plane or a torpedo throws up from the water. Tongues climb and fall back inside a crown thrown wide,
+    /// with drops above both, and mist stays.</summary>
+    internal static IEnumerable<PufferState> Splash()
+    {
+        var white = new[] { (0f, Rgba(255, 255, 255, 0.9f)), (0.45f, Rgba(255, 255, 255, 0.75f)), (1f, Rgba(255, 255, 255, 0f)) };
+        var fall = new Vector3(0f, -13f, 0f);
+        foreach (var puff in new[]
+        {
+            new Puff("tongues", Jet)
+            {
+                Number = 18, Size = (3f, 7.5f), Life = (1.5f, 2.4f), Growth = 1.8f, Spread = 5f, Shape = Flat, Offset = new Vector3(0f, 2f, 0f),
+                VelMin = new Vector3(-5.5f, 13f, -5.5f), VelMax = new Vector3(5.5f, 26f, 5.5f), Push = fall, Ramp = white, Far = (2200f, 2600f), Soft = true,
+            },
+            new Puff("crown", Jet)
+            {
+                Number = 26, Size = (2.2f, 4.5f), Life = (0.9f, 1.6f), Growth = 1.9f, Spread = 5f, Shape = Flat, Offset = new Vector3(0f, 1f, 0f),
+                VelMin = new Vector3(-17f, 7f, -17f), VelMax = new Vector3(17f, 14f, 17f), Push = fall, Ramp = white, Far = (1600f, 2000f), Soft = true,
+            },
+            new Puff("drops", Drops)
+            {
+                Number = 20, Size = (2f, 4f), Life = (1.6f, 3f), Growth = 1.9f, Spread = 5f, Offset = new Vector3(0f, 4f, 0f),
+                VelMin = new Vector3(-15f, 12f, -15f), VelMax = new Vector3(15f, 30f, 15f), Push = fall, Ramp = white, Far = (700f, 900f),
+            },
+        })
+        {
+            var state = PufferState.FromAnimEvent(new AnimData(puff.On("splash")));
+            state.WorldLit = true;
+            yield return state;
+        }
+
+        var mist = PufferState.FromAnimEvent(new AnimData(new Puff("mist", RedrawnPuffers.Baked)
+        {
+            Number = 9,
+            Size = (6f, 9f),
+            Life = (3.5f, 5.5f),
+            Growth = 2.4f,
+            Friction = 1.2f,
+            Spread = 9f,
+            Shape = Flat,
+            Offset = new Vector3(0f, 5f, 0f),
+            VelMin = new Vector3(-6f, 2f, -6f),
+            VelMax = new Vector3(6f, 12f, 6f),
+            WindShare = ColumnWind,
+            Far = (2200f, 2600f),
+            Ramp = new[] { (0f, Rgba(208, 213, 216, 0f)), (0.12f, Rgba(208, 213, 216, 0.4f)), (0.5f, Rgba(208, 213, 216, 0.25f)), (1f, Rgba(208, 213, 216, 0f)) },
+        }.On("splash")));
+        mist.BakedFrom = 0.9f;
+        yield return mist;
+    }
 
     private static Effect Find(string name) => Effects.First(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
 
@@ -437,6 +540,9 @@ public static class GeneratedEffects
 
         public float Every { get; init; } = 1f;
 
+        // Whether Every counts metres flown, not seconds.
+        public bool Metres { get; init; }
+
         public (float Min, float Max) Size { get; init; }
 
         public (float Min, float Max) Life { get; init; }
@@ -508,7 +614,7 @@ public static class GeneratedEffects
                 ["unk16"] = c.Color.A,
             }).ToList(),
             ["growth_factors"] = new List<object?> { Range(0f, 1f), Range(1f, Growth) },
-            ["interval_garbage"] = new Dictionary<string, object?> { ["interval_type"] = "Time", ["interval_value"] = Every },
+            ["interval_garbage"] = new Dictionary<string, object?> { ["interval_type"] = Metres ? "Distance" : "Time", ["interval_value"] = Every },
         };
     }
 }

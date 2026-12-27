@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
@@ -60,12 +61,6 @@ public sealed partial class ProjectilePool : Node3D
     /// the round lights the cloud round the shooter, which then flickers at the gun's rate.</summary>
     public const float TracerGlowStart = 45f;
 
-    /// <summary>The impact burst's upper ring's disc normal in its own node's frame. The
-    /// <c>he_ringer1</c> model's box is 8.48 m square in X and Y and 1 m deep in Z. Its disc
-    /// therefore stands in the XY plane and faces along Z, where the ground ring's lies in
-    /// XZ.</summary>
-    public static readonly Vector3 UpperRingDiscNormal = Vector3.Back;
-
     /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
     /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
     /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
@@ -109,10 +104,9 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Plays a named IMPACT effect (its puffer half) at a hit point through the world-effects
     /// runtime. These are the gun/rocket smoke and fireballs whose <c>ANIMATION</c> is an ON_CALL
     /// effect def rather than a gamez model. Null in views with no anim runtime. After the point come the
-    /// template's own basis (<see cref="EffectOrient"/>) and the basis the burst's upper ring takes
-    /// (<see cref="UpperRingOrient"/>, null leaving its authored axis). Last is the time bound in
-    /// seconds, 0 for the runtime's own and <see cref="GunEffectTtl"/> for guns.</summary>
-    public System.Action<string, Vector3, Basis, Basis?, float>? EffectSink;
+    /// template's own basis (<see cref="EffectOrient"/>) and the time bound in seconds, 0 for the
+    /// runtime's own and <see cref="GunEffectTtl"/> for guns.</summary>
+    public System.Action<string, Vector3, Basis, float>? EffectSink;
 
     /// <summary>Stops every running play of a named effect (<c>AnimRuntime.Stop</c>). <see cref="ShootDown"/>
     /// takes a burst back with it. Null wherever <see cref="EffectSink"/> is.</summary>
@@ -249,6 +243,8 @@ public sealed partial class ProjectilePool : Node3D
     // pick-one reading was implemented and rejected at the controls; see
     // docs/formats/weapon-effects.md "Engine wiring" for the evidence.
     private const int MuzzleFlashCount = 3;
+    // Enhanced's streak: its bright part ends at 0.93 of its length, and the thread of smoke starts 0.83 behind that.
+    private const float StreakAhead = 0.93f, StreakSolid = 0.83f;
     private const float ImpactSize = 3.0f;    // m
     private const float ImpactLife = 0.14f;   // s
     private const float ImpactModelLife = 0.4f; // s the instanced IMPACT model shows before it is freed
@@ -271,6 +267,7 @@ public sealed partial class ProjectilePool : Node3D
     private const float MuzzleSmokeLifeMin = 0.1f, MuzzleSmokeLifeMax = 0.2f;   // s
 
     private const int MaxSmoke = 256;   // cap on live muzzlepuffer sprites across every gun (a cap, not a tuned size)
+    private const int MaxPlumes = 512;  // the same cap for Enhanced's smoke, one longer-lived puff a shot
 
     // The ejected shell casing (gunshell): one pooled chapter-gamez instance per shot, flying the
     // def's own OBJECT_MOTION. Per-shot instances so sustained fire never drops an ejection, a
@@ -323,6 +320,17 @@ public sealed partial class ProjectilePool : Node3D
     private static readonly string[] SplashFlipbookTextures = { "splash01", "splash02", "splash03" };
 
     private static readonly Color MuzzleSmokeTint = new(0.85f, 0.85f, 0.85f);
+
+    // TUNE: Enhanced's casings, with a little light of their own so that they still glint at night.
+    private static readonly StandardMaterial3D Brass = new()
+    {
+        AlbedoColor = new Color(0.86f, 0.6f, 0.24f),
+        Metallic = 0.75f,
+        Roughness = 0.32f,
+        EmissionEnabled = true,
+        Emission = new Color(0.86f, 0.6f, 0.24f),
+        EmissionEnergyMultiplier = 0.12f,
+    };
 
     // muzzle_burst's 1stperson_lts pair, bigmuzzle_lt then muzzle_lt, verbatim: the AT_NODE offset
     // on the effects root, the near/far range and the colour. Neither authors ambient or diffuse, so
@@ -532,6 +540,7 @@ public sealed partial class ProjectilePool : Node3D
     private BandedPool _impactMm = null!;
     private BandedPool _smokeMm = null!;
     private int _sfxNext;
+    private bool _redrawn = GraphicsMode.Enhanced;   // whether the last frame drew Enhanced's gunfire
     private bool _flyoutPoseLogged;
     private int _muzzleBasisLogs;
     private int _muzzleLightLogs;
@@ -751,16 +760,6 @@ public sealed partial class ProjectilePool : Node3D
     /// expiry). A normal straight down turns half a turn about X.</summary>
     public static Basis SurfaceUpBasis(Vector3 normal) => ShortestArc(Vector3.Up, normal);
 
-    /// <summary>Enhanced Graphics only: the basis the impact burst's upper ring is placed with.
-    /// The ring's own disc normal (<see cref="UpperRingDiscNormal"/>, not world up) is rotated onto
-    /// the reverse of the round's flight direction. The ring then faces back up the path the rocket
-    /// came down. Null in the faithful presentation and for a round with no usable velocity. It
-    /// leaves the ring on the fixed axis the original spawns it on (docs/org/ordnanceTypes.md,
-    /// "The upper ring in Enhanced Graphics").</summary>
-    public static Basis? UpperRingOrient(Vector3 velocity) =>
-        GraphicsMode.Enhanced && velocity.LengthSquared() > 1e-6f
-            ? ShortestArc(UpperRingDiscNormal, -velocity.Normalized()) : null;
-
     /// <summary>The shortest rotation taking unit <paramref name="from"/> onto <paramref name="to"/>;
     /// a zero <paramref name="to"/> is identity, and an opposite one is half a turn about an axis
     /// perpendicular to <paramref name="from"/>.</summary>
@@ -961,7 +960,7 @@ public sealed partial class ProjectilePool : Node3D
         EffectStop?.Invoke(_bursts[at].Effect);
         if (_bursts[at].Round.Weapon.DestroyAnimation is { } anim)
         {
-            EffectSink?.Invoke(anim, _bursts[at].At, Basis.Identity, null, 0f);
+            EffectSink?.Invoke(anim, _bursts[at].At, Basis.Identity, 0f);
         }
 
         _bursts.RemoveAt(at);
@@ -1221,18 +1220,18 @@ public sealed partial class ProjectilePool : Node3D
         // into a screen-vertical bar. One MultiMesh per texture; the streak mesh is the authored
         // crossed pair (docs/org/tracers.md), so it reads solid without consulting the camera.
         for (int i = 0; i < TracerTextures.Length; i++)
-            _tracerMm[i] = AddBandedPool(TracerTextures[i], MaxProjectiles, additive: true, crossed: true);
+            _tracerMm[i] = AddBandedPool(TracerTextures[i], MaxProjectiles, additive: true, crossed: true, Effects.GunfireLook.Streak, i);
         // The tip discs. Carried on a plain quad rather than the authored octagon: the texture is a
         // radial disc with its own alpha, so the carrier's corners only matter if the art's corners
         // are opaque, swap in a real 8-gon here if they turn out to be.
         for (int i = 0; i < TipTextures.Length; i++)
-            _tipMm[i] = AddBandedPool(TipTextures[i], MaxProjectiles, additive: true);
+            _tipMm[i] = AddBandedPool(TipTextures[i], MaxProjectiles, additive: true, redrawn: Effects.GunfireLook.Tip, ammo: i);
         for (int i = 0; i < MuzzleAmmoTextures.Length; i++)
-            _muzzleMm[i] = AddBandedPool(MuzzleAmmoTextures[i], MaxFlashes, additive: true);
+            _muzzleMm[i] = AddBandedPool(MuzzleAmmoTextures[i], MaxFlashes, additive: true, redrawn: Effects.GunfireLook.Flash, ammo: i);
         _impactMm = AddBandedPool("slug_muzzle2", MaxFlashes, additive: true);
         // Smoke (the muzzlepuffer puffs): the authored puffer textures (smoke101), alpha-blended
         // rather than additive so the puffs read as smoke.
-        _smokeMm = AddBandedPool("smoke101", MaxSmoke, additive: false);
+        _smokeMm = AddBandedPool("smoke101", MaxPlumes, additive: false, redrawn: static _ => Effects.GunfireLook.Smoke());
         _flyoutModels = new Node3D { Name = "flyout" };
         AddChild(_flyoutModels);
         _impactFxModels = new Node3D { Name = "impact_fx" };
@@ -1319,6 +1318,9 @@ public sealed partial class ProjectilePool : Node3D
         var tracerTint = new Color(brightness, brightness, brightness);
 
         LastLaunch = (inheritVel, null);
+        // Enhanced draws a gun's shot out of the barrel's end, which the firing point stands ahead of.
+        bool redrawn = GraphicsMode.Enhanced;
+        var barrel = redrawn && weapon.IsGun && muzzleAnchor != null ? GunBarrel.EndOf(muzzleAnchor) : Vector3.Zero;
         int slot = -1;
         for (int i = 0; i < MaxProjectiles; i++)
         {
@@ -1387,6 +1389,10 @@ public sealed partial class ProjectilePool : Node3D
                 Inherited = inherited,
                 Target = target,
                 Judged = judged,
+                Gun = muzzleAnchor,
+                Barrel = barrel,
+                From = muzzle.Origin,
+                Carry = inheritVel,
             };
             if (slot >= _projHigh)
                 _projHigh = slot + 1;
@@ -1413,7 +1419,20 @@ public sealed partial class ProjectilePool : Node3D
             bool anchored = muzzleAnchor != null;
             var invBasis = anchored ? planeBasis.Inverse() : Basis.Identity;
             float baseAngle = _rng.Randf() * Mathf.Tau;
-            for (int i = 0; i < MuzzleFlashCount; i++)
+            if (redrawn)
+            {
+                muzzleSprites.Add(new Sprite
+                {
+                    Pos = anchored ? barrel : muzzle.Origin,
+                    Orient = anchored ? Basis.Identity : planeBasis,
+                    Anchor = muzzleAnchor,
+                    Life = Effects.GunfireLook.FlashLife,
+                    Size = Effects.GunfireLook.FlashSize,
+                    Tint = new Color(baseAngle / Mathf.Tau, 1f, 1f),
+                });
+            }
+
+            for (int i = 0; i < MuzzleFlashCount && !redrawn; i++)
             {
                 float angle = baseAngle + i * (Mathf.Tau / MuzzleFlashCount);
                 var orient = RollAroundNormal(planeBasis, angle);
@@ -1448,8 +1467,11 @@ public sealed partial class ProjectilePool : Node3D
         if (weapon.IsGun)
         {
             SpawnCasing(muzzle);
-            SpawnMuzzleSmoke(muzzle);
-            FlashMuzzleLight(muzzle, muzzleAnchor);
+            if (redrawn)
+                SpawnPlume(muzzle, muzzleAnchor, barrel, inheritVel);
+            else
+                SpawnMuzzleSmoke(muzzle);
+            FlashMuzzleLight(muzzle, muzzleAnchor, redrawn && muzzleAnchor != null ? barrel : MuzzleSecondaryOffset);
         }
     }
 
@@ -1686,11 +1708,25 @@ public sealed partial class ProjectilePool : Node3D
     public override void _Process(double delta)
     {
         using var _ = ProcessSiteCost.Enter(ProcessSite.Projectiles);
+        if (_redrawn != GraphicsMode.Enhanced)
+        {
+            // A live switch: a flash or a puff laid for one mode's mesh reads wrong on the other's.
+            _redrawn = GraphicsMode.Enhanced;
+            _smoke.Clear();
+            foreach (var flashes in _muzzle)
+                flashes.Clear();
+        }
+
         RenderTracers();
+        // The flash is a picture, which Reduce Flashing leaves alone, but Enhanced's is brighter than the data's.
+        float flash = GraphicsMode.Enhanced && ReduceFlashingSetting.Active ? ReduceFlashingSetting.SoftPeak : 1f;
         for (int i = 0; i < _muzzle.Length; i++)
-            RenderSprites(_muzzleMm[i], _muzzle[i]);
+            RenderSprites(_muzzleMm[i], _muzzle[i], flash);
         RenderSprites(_impactMm, _impact);
-        RenderSprites(_smokeMm, _smoke);
+        if (GraphicsMode.Enhanced)
+            RenderPlumes(_smokeMm, _smoke);
+        else
+            RenderSprites(_smokeMm, _smoke);
         PlaceAnchoredLights();
         CommitAircraftFlashes();
     }
@@ -1754,28 +1790,18 @@ public sealed partial class ProjectilePool : Node3D
         return (below, belowLayers, above, aboveLayers);
     }
 
-    /// <summary>The materials the first tracer pool and the gun smoke draw with now: their own, or
-    /// the veiled twins while the volumetric slab stands.</summary>
-    internal (Material Tracer, Material Smoke) WornMaterials() => (_tracerMm[0].Worn, _smokeMm.Worn);
+    /// <summary>The materials the first tracer pool, the gun smoke and the impact flash draw with now. Each is its own, or the
+    /// veiled twin while the volumetric slab stands. Under Enhanced a gun's are <see cref="Effects.GunfireLook"/>'s.</summary>
+    internal (Material Tracer, Material Smoke, Material Impact) WornMaterials() => (_tracerMm[0].Worn, _smokeMm.Worn, _impactMm.Worn);
+
+    /// <summary>Every tracer streak and every puff of gun smoke drawn this frame, in world space.</summary>
+    internal (Transform3D[] Streaks, Transform3D[] Smoke) DrawnGunfire() => (_tracerMm.SelectMany(Drawn).ToArray(), Drawn(_smokeMm).ToArray());
 
     /// <summary>Where each muzzle-flash quad drawn this frame is pinned, in world space: the
     /// texture's left edge, which <see cref="RenderSprites"/> keeps on the muzzle as the quad
-    /// shrinks. The instrument behind the flash-to-muzzle gap suite.</summary>
-    internal IEnumerable<Vector3> DrawnMuzzleFlashAnchors()
-    {
-        var toWorld = GlobalTransform;
-        foreach (var pool in _muzzleMm)
-        {
-            foreach (var mm in pool.Meshes)
-            {
-                for (int i = 0; i < mm.VisibleInstanceCount; i++)
-                {
-                    var xf = toWorld * mm.GetInstanceTransform(i);
-                    yield return xf.Origin - (xf.Basis.X * 0.5f);
-                }
-            }
-        }
-    }
+    /// shrinks. For Enhanced's one sprite it is the middle. The instrument behind the flash-to-muzzle gap suite.</summary>
+    internal IEnumerable<Vector3> DrawnMuzzleFlashAnchors() =>
+        _muzzleMm.SelectMany(Drawn).Select(xf => GraphicsMode.Enhanced ? xf.Origin : xf.Origin - (xf.Basis.X * 0.5f));
 
     /// <summary>The splash cover test itself, naming what it met so an instrument reports the
     /// occluder rather than a bare verdict (INSTR-3: the census and the damage path share one
@@ -1911,8 +1937,7 @@ public sealed partial class ProjectilePool : Node3D
 
     // The template basis an IMPACT effect is placed with. The SURFACE_ANIMATION slot takes the
     // struck normal's rotation, the ANIMATION slot the fixed world axis.
-    // ⚠ Keep the decoded rule in both presentations. The enhanced remake-only rule is
-    // UpperRingOrient's alone.
+    // ⚠ Keep the decoded rule in both presentations.
     private static Basis EffectOrient(in ImpactOutcome outcome, Vector3 normal) =>
         outcome.SurfaceOriented ? SurfaceUpBasis(normal) : Basis.Identity;
 
@@ -2101,6 +2126,16 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
+    // Brass under Enhanced, where the data's casing is a dull textured stick. A model pack's keeps its own look.
+    private static void Polish(CasingSlot slot)
+    {
+        if (slot.Modelled || slot.Polished == GraphicsMode.Enhanced)
+            return;
+        slot.Polished = GraphicsMode.Enhanced;
+        foreach (var part in slot.Node.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
+            part.MaterialOverride = slot.Polished ? Brass : null;
+    }
+
     // The muzzle-flash ammo-type index (into MuzzleAmmoTextures) resolved from the weapon's FIRE
     // ANIMATION binding: muzzle_burst_slug/_dum/_ap/_mag name the ammo type directly; the base
     // muzzle_burst and heavy-mount muzzle_burst2 carry no ammo suffix and read as slug.
@@ -2184,7 +2219,7 @@ public sealed partial class ProjectilePool : Node3D
         return box;
     }
 
-    private void RenderSprites(BandedPool pool, List<Sprite> sprites)
+    private void RenderSprites(BandedPool pool, List<Sprite> sprites, float strength = 1f)
     {
         var toWorld = GlobalTransform;
         float? midpoint = _ambience.BandMidpoint;
@@ -2211,22 +2246,57 @@ public sealed partial class ProjectilePool : Node3D
             // there keeps it pinned to Pos as the quad shrinks over its life.
             var pos = s.AnchorLeft ? origin + orient.X * (size * 0.5f) : origin;
             var c = s.Tint;
-            c.A = k;
+            c.A = k * strength;
             pool.Add(new Transform3D(basis, pos), c, Mech3.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
         }
         pool.End(midpoint != null);
     }
 
+    private IEnumerable<Transform3D> Drawn(BandedPool pool) =>
+        pool.Meshes.SelectMany(mm => Enumerable.Range(0, mm.VisibleInstanceCount).Select(i => GlobalTransform * mm.GetInstanceTransform(i)));
+
+    // The gun smoke under Enhanced. The plane flying on draws it out of the barrel, up to
+    // GunfireLook.SmokeReach, and then it lets go. Its mesh runs along the instance's Z.
+    private void RenderPlumes(BandedPool pool, List<Sprite> plumes)
+    {
+        var toWorld = GlobalTransform;
+        float? midpoint = _ambience.BandMidpoint;
+        pool.Begin();
+        foreach (ref var s in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(plumes))
+        {
+            float left = 1f - (s.Age / s.Life);
+            var origin = s.Pos;
+            if (AnchorPoint(s.Nozzle, s.Barrel, out var barrel))
+            {
+                // Between two steps the drawn barrel can still lie behind where the shot was fired.
+                if ((barrel - origin).Dot(s.Orient.Z) > 0f)
+                    origin = barrel;
+                var drawn = barrel - origin;
+                s.Reach = drawn.LimitLength(Effects.GunfireLook.SmokeReach);
+                if (drawn.Length() > Effects.GunfireLook.SmokeReach)
+                    s.Nozzle = null;
+            }
+
+            float size = s.Size * Mathf.Lerp(Effects.GunfireLook.SmokeGrow, 1f, left);
+            var back = s.Reach.Length() > 0.02f ? -s.Reach : s.Orient.Z * 0.02f;
+            pool.Add(new Transform3D(new Basis(s.Orient.X * size, s.Orient.Y * size, back), origin),
+                new Color(s.Tint.R, 1f, 1f, left), Mech3.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
+        }
+        pool.End(midpoint != null);
+    }
+
     // A BandedPool of `cap` instances a side. `crossed` takes the authored tracer streak's mesh
-    // instead of the unit quad. The above-band side is built on its first instance.
-    private BandedPool AddBandedPool(string texture, int cap, bool additive, bool crossed = false)
+    // instead of the unit quad. The above-band side is built on its first instance. `redrawn` makes
+    // the mesh Enhanced draws instead, for the `ammo`th kind of ammunition.
+    private BandedPool AddBandedPool(string texture, int cap, bool additive, bool crossed = false,
+        System.Func<int, Mesh>? redrawn = null, int ammo = 0)
     {
         var below = AddMultiMesh(texture, cap, additive, billboard: false, out var belowMmi, crossed ? CrossedStreakMesh() : null);
         return new BandedPool(below, belowMmi, () =>
         {
             var above = AddMultiMesh(texture, cap, additive, billboard: false, out var aboveMmi, crossed ? CrossedStreakMesh() : null);
             return (above, aboveMmi);
-        });
+        }, redrawn == null ? null : () => redrawn(ammo));
     }
 
     // Builds one pooled sprite/streak pool: a MultiMesh of `cap`
@@ -2577,7 +2647,7 @@ public sealed partial class ProjectilePool : Node3D
         if (outcome.EffectOwed && outcome.EffectName is { } fxName
             && (!weapon.IsGun || GunEffectDue(fxName)))
         {
-            EffectSink?.Invoke(fxName, point, EffectOrient(outcome, normal), UpperRingOrient(velocity),
+            EffectSink?.Invoke(fxName, point, EffectOrient(outcome, normal),
                 weapon.IsGun ? GunEffectTtl : 0f);
             if (Striking is { Round.Shot: not 0 } burst)
             {
@@ -2957,7 +3027,7 @@ public sealed partial class ProjectilePool : Node3D
             FlyoutDown?.Invoke(down);
         if (p.Weapon.DestroyAnimation is { } anim)
         {
-            EffectSink?.Invoke(anim, p.Pos, Basis.Identity, null, 0f);
+            EffectSink?.Invoke(anim, p.Pos, Basis.Identity, 0f);
             if (_flyoutDestroysLogged < 2)
             {
                 _flyoutDestroysLogged++;
@@ -3262,6 +3332,7 @@ public sealed partial class ProjectilePool : Node3D
             slot.InUse = true;
             slot.Node.Visible = true;
             slot.Node.GlobalTransform = new Transform3D(slot.Basis, slot.Start);
+            Polish(slot);
         }
     }
 
@@ -3292,12 +3363,33 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
+    // The smoke of one shot under Enhanced, which RenderPlumes draws out of the barrel. Its Z points back along the
+    // way the gun is carried, which for a rear gunner is not the way the gun points.
+    private void SpawnPlume(Transform3D muzzle, Node3D? anchor, Vector3 barrel, Vector3 carry)
+    {
+        if (_smoke.Count >= MaxPlumes)
+            return;
+        var orient = muzzle.Basis.Orthonormalized();
+        _smoke.Add(new Sprite
+        {
+            Pos = muzzle.Origin + (orient * barrel),
+            Nozzle = anchor,
+            Barrel = barrel,
+            Life = Effects.GunfireLook.SmokeLife * RandRange(0.7f, 1.3f),
+            Size = Effects.GunfireLook.SmokeSize * RandRange(0.8f, 1.2f),
+            Tint = new Color(_rng.Randf(), 1f, 1f),
+            Orient = carry.Length() > 1f ? ShortestArc(Vector3.Back, -carry.Normalized()) : orient,
+            Vel = (orient.Z * Effects.GunfireLook.SmokeAft) + (Vector3.Up * Effects.GunfireLook.SmokeClimb),
+            NoGravity = true,
+        });
+    }
+
     // The dynamic muzzle-light flash, the muzzle_burst def's testfp branch. A first-person view
     // takes the two big 1stperson_lts lights, otherwise one of the three small 3rdperson_lts
-    // variants. Both branches sit at MuzzleSecondaryOffset, the displaced effects root.
+    // variants. The first sits at MuzzleSecondaryOffset, the displaced effects root, the second at `local`.
     // ⚠ Do not send the third-person flash to an omni when a point set is bound. Its N.L leaves a
     // plane whose guns sit behind edge-on surfaces unlit (docs/formats/weapon-effects.md).
-    private void FlashMuzzleLight(Transform3D muzzle, Node3D? anchor)
+    private void FlashMuzzleLight(Transform3D muzzle, Node3D? anchor, Vector3 local)
     {
         // A pre-tree volley (the weapon lab engages while still building) has no world transform
         // to place a light in, skip the flash rather than set GlobalPosition out of tree.
@@ -3323,10 +3415,10 @@ public sealed partial class ProjectilePool : Node3D
             : roll < 0.667f ? ThirdPersonLights[1] : ThirdPersonLights[2];
         // The original adds it to every lit vertex in reach with no N.L, which an omni cannot do.
         if (_pointLights == null)
-            EmitLight(muzzle, anchor, MuzzleSecondaryOffset, pick.Near, pick.Far, pick.Color);
+            EmitLight(muzzle, anchor, local, pick.Near, pick.Far, pick.Color);
         else
             QueuePointFlash(GraphicsMode.Enhanced ? _aircraftFlashes : _pointFlashes, muzzle, anchor,
-                MuzzleSecondaryOffset, pick.Near, pick.Far, pick.Color);
+                local, pick.Near, pick.Far, pick.Color);
     }
 
     // Lights one pooled OmniLight3D at the given offset in the muzzle frame for MuzzleLightLife.
@@ -3564,7 +3656,7 @@ public sealed partial class ProjectilePool : Node3D
             _casingLogged = true;
             Log.Info("weapons", $"gun casing 'gunshell' instanced: {CountMeshes(inst)} mesh(es), {_flyoutScene.ReplacedMeshCount - replacedBefore} from the model pack");
         }
-        var slot = new CasingSlot { Node = inst };
+        var slot = new CasingSlot { Node = inst, Modelled = _flyoutScene.ReplacedMeshCount > replacedBefore };
         _casings.Add(slot);
         // Verification breadcrumb (once): sustained fire keeps this many casings alive at once,
         // per-shot pooled anchors, so nothing is dropped by a shared-anchor already-live gate.
@@ -3771,6 +3863,12 @@ public sealed partial class ProjectilePool : Node3D
             // ⚠ This is the one place this pool knowingly contradicts the decode: the authored LOD
             // stops drawing past 600 m, while this floor keeps inflating it. See docs/org/tracers.md.
             float floorSize = TracerFloor(drawPos, minPixels);
+            if (GraphicsMode.Enhanced)
+            {
+                DrawTracer(in p, drawPos, new Basis(xAxis, yAxis, zAxis), worldVel.Length(), floorSize, Mech3.ZoneGate.PointZone((toWorld * drawPos).Y, midpoint));
+                continue;
+            }
+
             float width = Mathf.Max(cfgWidth, floorSize);
             float len = Mathf.Max(cfgLength, floorSize);
             // The mesh's local +Y is its front; the round's position is the streak's TAIL, hence
@@ -3790,6 +3888,26 @@ public sealed partial class ProjectilePool : Node3D
             _tracerMm[i].End(midpoint != null);
             _tipMm[i].End(midpoint != null);
         }
+    }
+
+    // One round under Enhanced (Effects.GunfireLook), Y along its flight. Its head stands where the data has it, and its
+    // streak reaches back from there, at most to the barrel.
+    // ⚠ To the barrel as it is drawn now, never by the round's age. This draws between two steps and the age counts
+    // whole ones, so by the age the streak ran back through the wing.
+    private void DrawTracer(in Proj p, Vector3 at, Basis flight, float speed, float floor, int zone)
+    {
+        var look = Effects.GunfireLook.Tracer;
+        // A round no node fired, another machine's or a world gunner's, left a barrel that flew on at its carrier's velocity.
+        if (!AnchorPoint(p.Gun, p.Barrel, out var barrel))
+            barrel = p.From + (p.Carry * (p.From.DistanceTo(at) / Mathf.Max(speed, 1f)));
+        float flown = Mathf.Max((at - barrel).Dot(flight.Y) + TracerTipOffset, 0.1f);
+        float len = Mathf.Min(look.Long, flown / StreakAhead), width = look.WidthAt(floor), tip = look.TipAt(floor);
+        // The middle of the streak, so that its bright part ends at the head.
+        var middle = at + (flight.Y * (TracerTipOffset - (len * (StreakAhead - 0.5f))));
+        var tint = p.Tint;
+        tint.A = Mathf.Clamp((flown - (len * StreakSolid)) / Effects.GunfireLook.ThreadFadeIn, 0f, 1f);
+        _tracerMm[p.TracerIdx].Add(new Transform3D(new Basis(flight.X * width, flight.Y * len, flight.Z * width), middle), tint, zone);
+        _tipMm[p.TracerIdx].Add(new Transform3D(Basis.FromScale(Vector3.One * tip), at + (flight.Y * TracerTipOffset)), p.Tint, zone);
     }
 
     // One splash candidate: a registered plane (Plane set, its nearest hull box) or a world body
@@ -3855,6 +3973,9 @@ public sealed partial class ProjectilePool : Node3D
         public Godot.Collections.Array<Rid>? Owner; // the world bodies that fired it (an emplacement's
                                                     // own rig): out of its hit ray and its splash
         public JudgedRound? Judged; // the hit or miss decided at the shot; null = the round is swept
+        public Node3D? Gun;      // the firing node its Enhanced streak grows out of, and the barrel's end in its
+        public Vector3 Barrel;   // frame; with no node, From and Carry: where it was fired and at what velocity
+        public Vector3 From, Carry;
     }
 
     private struct Sprite
@@ -3875,6 +3996,9 @@ public sealed partial class ProjectilePool : Node3D
         public Node3D? Anchor;  // when set, Pos/Orient are LOCAL to this node and resolve to world
                                 // per frame, the muzzle flash rides the firing plane; null keeps
                                 // the sprite world-fixed (impacts, smoke, debris)
+        public Node3D? Nozzle;  // Enhanced gun smoke alone (RenderPlumes): the firing node it still hangs on,
+        public Vector3 Barrel;  // the barrel's end in that node's frame, and how far it has been drawn out
+        public Vector3 Reach;
     }
 
     // A named IMPACT effect that resolved to a chapter-gamez MODEL prototype (the authored water
@@ -3997,7 +4121,8 @@ public sealed partial class ProjectilePool : Node3D
     // Without a band every instance takes the lower list, on the world's layer. The upper list is
     // built on its first instance, so a session with nothing above a band adds no node.
     // While the volumetric slab stands, both sides wear a veiled twin and draw after it with the puffers
-    // (MultiMeshEmitterRenderer.DrawPriority). With no slab they wear the pool's own StandardMaterial3D.
+    // (MultiMeshEmitterRenderer.DrawPriority), else the pool's own StandardMaterial3D. Enhanced draws a gun's pools with
+    // meshes of its own (Effects.GunfireLook), whose shaders carry the veil themselves.
     private sealed class BandedPool
     {
         // The text Godot generates for AddMultiMesh's StandardMaterial3D. Its alpha takes the slab's
@@ -4025,6 +4150,8 @@ public sealed partial class ProjectilePool : Node3D
         private readonly MultiMesh _below;
         private readonly MultiMeshInstance3D _belowMmi;
         private readonly System.Func<(MultiMesh, MultiMeshInstance3D)> _makeAbove;
+        private readonly Mesh _authored;
+        private readonly System.Func<Mesh>? _redraw;
         private MultiMesh? _above;
         private MultiMeshInstance3D? _aboveMmi;
         private int _belowCount;
@@ -4034,8 +4161,15 @@ public sealed partial class ProjectilePool : Node3D
         private ShaderMaterial? _veiled;
         private int _priority;
 
-        public BandedPool(MultiMesh below, MultiMeshInstance3D belowMmi, System.Func<(MultiMesh, MultiMeshInstance3D)> makeAbove)
+        // Enhanced's own mesh, null while the authored one draws, and the GunfireLook.Standing it was made for.
+        private Mesh? _redrawn;
+        private int _look;
+
+        public BandedPool(MultiMesh below, MultiMeshInstance3D belowMmi, System.Func<(MultiMesh, MultiMeshInstance3D)> makeAbove,
+            System.Func<Mesh>? redraw)
         {
+            _authored = below.Mesh;
+            _redraw = redraw;
             _below = below;
             _belowMmi = belowMmi;
             _makeAbove = makeAbove;
@@ -4082,9 +4216,12 @@ public sealed partial class ProjectilePool : Node3D
 
         public void End(bool banded)
         {
-            if (_priority != MultiMeshEmitterRenderer.DrawPriority)
+            int look = _redraw == null ? 0 : Effects.GunfireLook.Standing;
+            if (_look != look)
+                _redrawn = look == 0 ? null : _redraw!();
+            if (_priority != MultiMeshEmitterRenderer.DrawPriority || _look != look)
             {
-                _priority = MultiMeshEmitterRenderer.DrawPriority;
+                (_priority, _look) = (MultiMeshEmitterRenderer.DrawPriority, look);
                 Dress(_belowMmi);
                 if (_aboveMmi != null)
                     Dress(_aboveMmi);
@@ -4119,9 +4256,18 @@ public sealed partial class ProjectilePool : Node3D
         // must draw exactly what they drew before.
         private void Dress(MultiMeshInstance3D mmi)
         {
+            mmi.Multimesh.Mesh = _redrawn ?? _authored;
+            mmi.ExtraCullMargin = _redrawn == null ? 0f : Effects.GunfireLook.CullMargin;
+            if (_redrawn != null)
+            {
+                _redrawn.SurfaceGetMaterial(0).RenderPriority = _priority;
+                mmi.MaterialOverride = null;
+                return;
+            }
+
             if (_priority != 0)
             {
-                _veiled ??= Veiled((StandardMaterial3D)_below.Mesh.SurfaceGetMaterial(0));
+                _veiled ??= Veiled((StandardMaterial3D)_authored.SurfaceGetMaterial(0));
                 _veiled.RenderPriority = _priority;
             }
             mmi.MaterialOverride = _priority == 0 ? null : _veiled;
@@ -4169,6 +4315,8 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 TumbleAxis;  // this draw's own perpendicular, MotionRuntime.TumbleAxis
         public float Age;
         public bool InUse;
+        public bool Modelled;   // a model pack drew it, so it keeps that look under Enhanced
+        public bool Polished;   // it wears Enhanced's brass now
     }
 
     // One pooled muzzle-light flash: a real OmniLight3D shown for a couple of frames per shot.

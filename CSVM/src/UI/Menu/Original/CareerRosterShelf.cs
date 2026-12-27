@@ -92,6 +92,9 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
     public static float SpineX(int index, int count) =>
         ((BoardFit.WideWidth - (count * SpineWidth) - ((count - 1) * SpineGap)) / 2f) + (index * (SpineWidth + SpineGap));
 
+    /// <summary>Puts the open log back with the cursor left alone.</summary>
+    public void Close() => (_pick, _peek, _blank) = (null, null, false);
+
     /// <inheritdoc/>
     public override void BuildRows(List<OriginalRow> rows)
     {
@@ -165,8 +168,7 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
                 Chrome.Host.FocusKey(CareerRosterPage.NameKey);
                 break;
             case CareerRosterPage.NameKey or CareerRosterPage.StartKey when Career.NameRefusal(_roster.Draft) == null:
-                // START, or Enter in the box, starts the gang; a started gang comes back with no log open.
-                _blank = false;
+                // START, or Enter in the box, goes on to the captain. Back from there finds this log open.
                 _roster.Activate(row with { Key = CareerRosterPage.StartKey });
                 break;
             case var key when _blank && key.StartsWith(CareerRosterPage.OptionPrefix, StringComparison.Ordinal):
@@ -193,9 +195,19 @@ internal sealed class CareerRosterShelf : CareerLogbookPage
         }
 
         string spine = _blank ? BlankKey : CareerRosterPage.GangRowPrefix + Career.Careers.ToList().IndexOf(_pick!).ToString(CultureInfo.InvariantCulture);
-        (_pick, _peek, _blank) = (null, null, false);
+        Close();
         Chrome.Host.FocusKey(spine);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public override bool ClickOff() => Back();
+
+    /// <summary>The panelled wall the shelf hangs on.</summary>
+    public override void ComposeTable(BoardLayers table)
+    {
+        ArgumentNullException.ThrowIfNull(table);
+        table.Backdrop.Add(CareerLogbookChrome.Picture("wall", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
     }
 
     /// <summary>The logs on the bookshelf, the last flown one leaning out on its ribbon. While one is open, the picked

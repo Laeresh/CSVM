@@ -374,6 +374,19 @@ public sealed record BoardNote(
     float Size, BoardInk Ink, BoardArt? Mark = null, IReadOnlyList<bool>? Marked = null,
     bool Italic = false, bool Cut = false, bool Shrink = false, int Skip = 0, Action<int, int>? Counted = null)
 {
+    /// <summary>The typeface of every entry, as <see cref="BoardLine.Face"/>; null for the board's own.</summary>
+    public LanguiFace? Face { get; init; }
+
+    /// <summary>A colour beating the ink, as <see cref="BoardLine.Colour"/>.</summary>
+    public BoardTint? Colour { get; init; }
+
+    /// <summary>The entry a marker pen went over and its colour, or null for none.</summary>
+    public (int Entry, BoardTint Colour)? Lit { get; init; }
+
+    /// <summary>Takes where each entry was drawn, its top and height, for a composer whose rows stand on the entries. It
+    /// comes from the renderer, so the rows of the next compose have it.</summary>
+    public Action<IReadOnlyList<(float Y, float Height)>>? Spans { get; init; }
+
     /// <summary>The entries as placed lines, stacked from the widget's top-left and stopped at its
     /// authored height, or at nothing where that height is 0 or the face may shrink to the box.
     /// <paramref name="height"/> measures one entry wrapped to a width, in authored pixels; a fixed
@@ -413,6 +426,22 @@ public sealed record BoardNote(
         return marks;
     }
 
+    /// <summary>The marker pen's stroke behind the <see cref="Lit"/> entry, or null where none is drawn. <see cref="Spans"/> hears
+    /// of every entry.</summary>
+    public BoardFill? Light(Func<string, float, float> height)
+    {
+        ArgumentNullException.ThrowIfNull(height);
+        if (Lit == null && Spans == null)
+        {
+            return null;
+        }
+
+        var spans = Placed(height).Select(p => (p.Line.Y, height(p.Line.Text, Width))).ToList();
+        Spans?.Invoke(spans);
+        return Lit is { } lit && lit.Entry < spans.Count
+            ? new BoardFill(X - 3f, spans[lit.Entry].Y, Width + 6f, spans[lit.Entry].Item2, lit.Colour.R, lit.Colour.G, lit.Colour.B) : null;
+    }
+
     /// <summary>The lines the first entry wraps to at this width, and the lines the box holds: what
     /// a scrolled box's window is counted in. Both are zero where there is nothing to measure.
     /// </summary>
@@ -444,7 +473,7 @@ public sealed record BoardNote(
                 break;
             }
 
-            yield return (i, new BoardLine(text, X, top, Width, Size, Ink, -1, Italic));
+            yield return (i, new BoardLine(text, X, top, Width, Size, Ink, -1, Italic, Face: Face, Colour: Colour));
             top += height(text, Width) + Spacing;
             if (text.Length < entry.Length)
             {

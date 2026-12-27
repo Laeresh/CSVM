@@ -173,6 +173,10 @@ public sealed class EffectAmbience
     /// and keeps the most favourable answer.</summary>
     public IReadOnlyList<ViewerSet.ViewerPose> Viewers => _viewers;
 
+    /// <summary>What draws the planes' and weapons' effects in place of their data's puffers, null on the faithful
+    /// presentation. Each <see cref="Puffer"/> asks it when a run starts.</summary>
+    internal AirBlasts? Redraw { get; private set; }
+
     /// <summary>The emitters whose live particles include a fire column this frame, Enhanced
     /// Graphics only (<see cref="Puffer"/> publishes nothing on the faithful path).</summary>
     internal IReadOnlyList<Puffer> Fires => _fires;
@@ -232,6 +236,13 @@ public sealed class EffectAmbience
             if (fire.IsVisibleInTree())
                 lights.AddFire(fire.FireCentroid, fire.FireMeanSize, fire.FireCount, fire.FirePhase);
         }
+    }
+
+    /// <summary>Publishes <see cref="Redraw"/>. Throws on <see cref="Still"/>, for the same reason <see cref="SetWind"/> does.</summary>
+    internal void SetRedraw(AirBlasts? ours)
+    {
+        Writable();
+        Redraw = ours;
     }
 
     /// <summary>Records that <paramref name="puffer"/> started or stopped burning, called on the

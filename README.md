@@ -119,6 +119,8 @@ you have the rights to. Hide Others' Decals on Options' GAME OPTIONS page shows 
 planes with stock decals and without their paint jobs.
 Paint jobs go in `Mods/Paint/`, and the hangar lists them beside the original's patterns. The
 [plane painter](docs/guides/plane-painter.md) makes them.
+Your own people for the career, each a few lines of text with a picture, go in `Mods/People/`:
+[`docs/mods/people.md`](docs/mods/people.md). Pictures for your captain go in `Mods/Captains/`.
 
 **Editors.** [`docs/guides/`](docs/guides/) walks through CSVM's editors: your own paint jobs
 (the Edit button on the hangar's Paint tab, or `--paint-editor`), air race courses

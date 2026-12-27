@@ -339,7 +339,7 @@ public sealed class SmokeScreenEmitters
                 {
                     if (ev.Kind != "PufferState" || (ev.Data.Num("active_state") ?? 0f) <= 0f)
                         continue;
-                    var state = PufferState.FromAnimEvent(ev.Data);
+                    var state = PufferState.FromAnimEvent(ev.Data, EffectAnimName);
                     if (state.DistanceInterval > 0f
                         && (state.Textures.Count > 0 || state.TextureSequence.Count > 0))
                         _states.Add(state);

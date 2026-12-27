@@ -1,0 +1,114 @@
+# The crew photos' prompts, one a line as "stem setting: person". The full prompt is the person, the setting's line, then the style.
+# Every person is invented. Never name or describe a real one, or a character of the original game.
+# The look follows the original's briefing portraits. Those pictures themselves never go into the model.
+
+style: Black-and-white photograph from 1937 in the manner of a film studio's publicity portrait. Head and shoulders fill the frame, the body turned a little to one side, the eyes on the camera, a hard self-assured look. High contrast with deep blacks, heavy film grain, unretouched skin with pores. An old print with fine scratches, dust specks and a faint crease.
+
+dark: One hard lamp from the side, half the face in shadow, a near-black backdrop.
+sky: Outdoors in low sun that makes the eyes narrow, seen from slightly below, a wide sky with thin cloud behind.
+hangar: Inside a dim aircraft hangar, daylight from the open doors on one side, blurred girders behind.
+bright: Hard side light in front of a blank white backdrop, dark clothes standing out against it.
+
+# Pilots, men: flying gear
+pilot_man_01 dark: A lean man of about 35 with a long jaw, creases beside the mouth and fair hair, in a worn leather flying jacket with a sheepskin collar, goggles pushed up on a leather helmet.
+pilot_man_02 sky: A broad-faced Hawaiian man of about 26 with thick black hair combed back and a flat nose, in a canvas flying overall with the collar open.
+pilot_man_03 hangar: A narrow-faced man of about 21 with large ears, freckles and cropped red hair, in an oversized leather jacket and a knitted scarf.
+pilot_man_04 bright: A Black man of about 29 with a square jaw, a thin moustache and a small scar through one eyebrow, in a leather flying helmet with the straps hanging loose.
+pilot_man_05 dark: A heavy-set man of about 38 with a thick walrus moustache, heavy-lidded eyes and a sunburnt nose, in a sheepskin flying coat.
+pilot_man_06 sky: A Mexican man of about 25 with wavy black hair, heavy eyebrows and a cleft chin, in a leather jacket over a white shirt and a dark tie.
+pilot_man_07 hangar: A gaunt man of about 31 with sunken cheeks, a broken nose and dark stubble, bare-headed, in a grease-marked flying overall.
+pilot_man_08 bright: A Japanese-American man of about 24 with a round face, neat short hair and thin wire spectacles, in a leather jacket with a woollen collar.
+pilot_man_09 dark: A blond man of about 28 with a wide forehead, pale eyelashes and a burn scar on one cheek, with a silk scarf knotted at the throat of a flying coat.
+pilot_man_10 sky: A Filipino man of about 32 with high cheekbones and a pencil moustache, in a soft brown leather flying cap that fits close to the skull, cloth-strapped goggles on the forehead.
+pilot_man_11 hangar: A bald man of about 41 with a dark beard cut short and bushy eyebrows, in a cracked leather jacket and a roll-neck jumper.
+pilot_man_12 bright: A Native American man of about 27 with a strong straight nose and black hair parted in the middle, in a canvas flying jacket with a blanket lining.
+pilot_man_13 sky: A Greek-American man of about 34 with a heavy brow, a broken nose and a short black beard, in a soft leather flying cap that fits close to the skull and a leather flying coat.
+pilot_man_14 dark: A Black man of about 22 with a slim oval face and large eyes, in a soft leather flying cap that fits close to the skull, cloth-strapped goggles on the forehead, and a sheepskin collar.
+pilot_man_15 bright: A stocky man of about 36 with a broad flat face, a cauliflower ear and cropped fair hair, in a dark roll-neck jumper under an unbuttoned long leather flying coat with wide lapels.
+pilot_man_16 hangar: A Chinese-American man of about 29 with a narrow face, a high forehead and thick hair swept back, in a leather flying coat with a silk scarf.
+pilot_man_17 sky: A weathered man of about 42 with a hooked nose, deep lines across the forehead and hair grey at the temples, in a worn leather flying coat, old goggles hanging round the neck.
+pilot_man_18 dark: A Puerto Rican man of about 23 with a thin face, thick eyelashes and a faint moustache, in a flying overall and a knitted scarf.
+pilot_man_19 hangar: A big man of about 30 with a round face, a double chin and curly brown hair, in a leather jacket too tight across the shoulders.
+pilot_man_20 bright: An Indian man of about 28 with heavy-lidded eyes, a full mouth and black hair in a sharp side parting, in a dark leather jacket over a shirt and tie.
+pilot_man_21 sky: A sunburnt man of about 26 with white-blond hair, a snub nose and a gap between the front teeth, lips slightly parted, in a canvas flying jacket.
+pilot_man_22 dark: A hard-faced man of about 39 with a long old scar down the jaw, a crooked mouth and dark hair cut very short, in a leather coat with the collar up.
+pilot_man_23 hangar: A Black man of about 38 with a shaved head, a broad nose and a short grizzled beard, in a cracked leather flying coat.
+pilot_man_24 bright: A Cuban man of about 31 with slicked-back black hair, a thin moustache and a mole beside the nose, in a dark leather jacket and a spotted scarf.
+
+# Pilots, women: flying gear
+pilot_woman_01 sky: A square-shouldered woman of about 28 with a strong chin, short dark waved hair and wind-reddened cheeks, in a leather flying jacket with the collar turned up.
+pilot_woman_02 hangar: A small woman of about 22 with a pointed face, freckles and fair hair escaping from a leather flying helmet, goggles on her forehead.
+pilot_woman_03 bright: A Black woman of about 25 with high cheekbones and hair pinned close to the head, in a sheepskin flying coat.
+pilot_woman_04 dark: A woman of about 37 with brown hair in a plain bun, tired eyes and a long nose, in a buttoned canvas flying overall.
+pilot_woman_05 sky: A Mexican woman of about 24 with a round face, thick eyebrows and a black plait over one shoulder, in a man's leather jacket.
+pilot_woman_06 hangar: A tall thin woman of about 30 with hollow cheeks, pale eyes and straight fair hair cut at the jaw, in a leather coat and a wool scarf.
+pilot_woman_07 bright: A Chinese-American woman of about 27 with a broad forehead and a short straight fringe, in a soft leather flying cap that fits close to the skull, its ear flaps hanging loose, and a sheepskin collar.
+pilot_woman_08 dark: A stout woman of about 33 with a double chin, curly auburn hair and a gap between the front teeth, lips slightly parted, in a sheepskin jacket.
+pilot_woman_09 sky: A Hawaiian woman of about 29 with a wide face and long black hair tied back, in a long double-breasted leather flying coat with a knitted scarf.
+pilot_woman_10 hangar: A gaunt woman of about 25 with a large hooked nose, a mole on the cheek, dark rings under the eyes and straight black hair cropped short like a boy's, in a leather jacket over a striped jumper.
+pilot_woman_11 bright: A woman of about 42 with short grey-streaked hair, a tanned face and thin lips, with old goggles hanging round the neck of a leather coat.
+pilot_woman_12 dark: A red-haired woman of about 21 with a snub nose, a round chin, freckles all over the face and two short plaits, in a flying overall too large for her.
+pilot_woman_13 dark: A Black woman of about 35 with a strong jaw, short natural hair and a level stare, in a leather flying coat.
+pilot_woman_14 sky: A lanky woman of about 23 with a long face, large ears and ginger hair cropped short and blown about by the wind, in a buttoned leather flying coat and a checked scarf.
+pilot_woman_15 hangar: A Filipina woman of about 28 with a small round face, full lips and black hair in a low knot, in a leather jacket with a woollen collar.
+pilot_woman_16 bright: A broad-shouldered woman of about 40 with a weathered square face, lines at the eyes and blond hair rolled at the nape, in a dark sheepskin-lined coat.
+pilot_woman_17 dark: An Italian-American woman of about 26 with a strong Roman nose, heavy eyebrows and thick dark curls, in a flying overall with the collar open.
+pilot_woman_18 sky: A Native American woman of about 31 with wide cheekbones and two long black plaits, in a leather jacket.
+pilot_woman_19 hangar: A plump woman of about 24 with dimples and a button nose, in a soft leather flying cap that fits close to the skull, brown hair showing below it, and a sheepskin collar.
+pilot_woman_20 bright: An Indian woman of about 29 with large dark eyes, a long straight nose and a black plait, in a dark leather flying coat.
+pilot_woman_21 dark: A sharp-faced woman of about 36 with pale waved hair, thin plucked eyebrows and hollow cheeks, in a leather coat with a fur collar.
+pilot_woman_22 sky: A Black woman of about 21 with a heart-shaped face and freckles, in a soft leather flying cap that fits close to the skull, cloth-strapped goggles on the forehead, and a buttoned leather flying coat.
+pilot_woman_23 hangar: A woman of about 33 with a crooked nose, a small old scar through the upper lip and straight brown hair tucked behind the ears, in a striped jumper under an unbuttoned long leather flying coat with wide lapels.
+pilot_woman_24 bright: A Japanese-American woman of about 25 with a long oval face and black hair in short waves, in a dark roll-neck jumper and a leather jacket.
+
+# Ground crew, men: work clothes
+ground_man_01 hangar: A thickset man of about 39 with a bull neck, a flattened nose and oil on one cheek, in dungarees over a collarless shirt.
+ground_man_02 bright: A Black man of about 42 with close-cropped hair greying at the sides, round steel spectacles and a trimmed moustache, in a waistcoat and rolled shirtsleeves.
+ground_man_03 dark: A skinny man of about 20 with a prominent Adam's apple, acne scars and a flat cap, in a patched work shirt.
+ground_man_04 sky: A man of about 48 with a grey moustache, pale eyes and a woollen cap, in a boiler suit.
+ground_man_05 hangar: A Chinese-American man of about 31 with a long face and hair brushed straight back, in a clean storekeeper's apron over a shirt and tie.
+ground_man_06 bright: A sharp-featured man of about 35 with slicked dark hair, a widow's peak and shadows under the eyes, in a white doctor's coat over a waistcoat.
+ground_man_07 bright: A Mexican man of about 29 with a heavy jaw, a thick moustache and a neckerchief, in a dark canvas work coat.
+ground_man_08 sky: A plump man of about 26 with a soft chin, thinning blond hair and radio headphones round the neck, in shirt and braces.
+ground_man_09 hangar: A Samoan man of about 33 with a very broad neck and tightly curled hair, in a sleeveless work vest.
+ground_man_10 bright: A broad man of about 44 with a full shaggy beard, a broken nose and long untidy hair, in a navy pea coat buttoned to the neck.
+ground_man_11 dark: An Indian man of about 37 with a full black beard and a dark plain turban, in a tweed jacket.
+ground_man_12 sky: A freckled man of about 24 with a crooked jaw, sandy hair and a pencil behind the ear, in a warehouse coat.
+ground_man_13 dark: A Black man of about 27 with a long narrow face, a gap between the front teeth and a flat cap pushed back, in oil-stained dungarees.
+ground_man_14 sky: A raw-boned man of about 45 with a lantern jaw, grey stubble and bushy eyebrows, in a heavy wool jumper.
+ground_man_15 hangar: A small wiry man of about 36 with a bald crown, big ears and a drooping moustache, in a leather work apron.
+ground_man_16 bright: A Black man of about 37 with a round face and a close beard, radio headphones round the neck, in a dark waistcoat and tie.
+ground_man_17 dark: An Italian-American man of about 32 with heavy stubble, a hooked nose and wavy hair, in a work shirt with rolled sleeves.
+ground_man_18 hangar: An Indian man of about 30 with a slim face, thick black hair parted at the side and round steel spectacles, in a white doctor's coat over a shirt and tie.
+ground_man_19 sky: A Native American man of about 30 with a broad face and black hair down to the collar, in a denim jacket.
+ground_man_20 bright: A Portuguese man of about 43 with a leathery face, a small gold ring in one ear and a dark knitted cap, in a navy jumper.
+ground_man_21 dark: A pudgy man of about 29 with a small mouth, thick round spectacles, a receding hairline and a pencil behind the ear, in a waistcoat and sleeve garters.
+ground_man_22 sky: A Filipino man of about 22 with a thin face and straight black hair falling over the forehead, in a boiler suit too large for him.
+ground_man_23 hangar: A man of about 34 with a full red beard, a wide nose and a freckled forehead, in a canvas work jacket and a neckerchief.
+ground_man_24 bright: A Hawaiian man of about 28 with a heavy face, a thick neck and wavy black hair, in a dark work shirt.
+
+# Ground crew, women: work clothes
+ground_woman_01 bright: A strong woman of about 33 with a broad nose, a headscarf knotted at the front and grease on the chin, in dungarees.
+ground_woman_02 dark: A woman of about 47 with greying hair in a tight bun, half-moon spectacles and a stern mouth, in a dark buttoned cardigan.
+ground_woman_03 sky: A Black woman of about 28 with a round face and a headwrap, in a denim work shirt with rolled sleeves.
+ground_woman_04 hangar: A thin woman of about 25 with a long neck, a narrow face, prominent front teeth and straight dark hair in a severe short bob with a fringe, radio headphones round the neck, in a plain blouse.
+ground_woman_05 bright: A Japanese-American woman of about 38 with short black hair and a level gaze, in a white doctor's coat.
+ground_woman_06 dark: A heavy woman of about 41 with ruddy cheeks, a hooked nose and curly brown hair under a flat cap, in a canvas work jacket.
+ground_woman_07 sky: A Mexican woman of about 31 with a scar on the chin and black hair pinned up, in a boiler suit with the collar open.
+ground_woman_08 hangar: A pale woman of about 21 with a high forehead, light eyebrows and fair plaits pinned round the head, in an apron over a work dress.
+ground_woman_09 bright: A Hawaiian woman of about 43 with a broad face and dark hair streaked with grey tied back, in a man's checked shirt.
+ground_woman_10 dark: A sharp-chinned woman of about 35 with round spectacles, dark hair with a white streak and a pencil in it, in a waistcoat and tie.
+ground_woman_11 sky: A freckled woman of about 27 with a wide mouth, a chipped front tooth and cropped auburn hair, in a welder's leather apron.
+ground_woman_12 hangar: A Native American woman of about 39 with a long face, deep-set eyes and a black plait, in a heavy wool coat.
+ground_woman_13 sky: A Black woman of about 44 with greying hair cropped short, a broad nose and deep lines beside the mouth, in a boiler suit.
+ground_woman_14 dark: A wiry woman of about 29 with a crooked nose and short sandy hair under a flat cap, in a collarless shirt and braces.
+ground_woman_15 hangar: A Chinese-American woman of about 34 with a square jaw and black hair in a bun with a pencil through it, in a storekeeper's apron over a blouse.
+ground_woman_16 bright: A Mexican woman of about 22 with a heart-shaped face, thick eyebrows and two short black plaits, in dark dungarees over a striped shirt.
+ground_woman_17 dark: A tall woman of about 45 with grey-blond hair pinned back, high cheekbones and a long nose, in a white doctor's coat.
+ground_woman_18 sky: A Samoan woman of about 30 with a very broad face and thick curly hair tied back, in a work shirt with rolled sleeves.
+ground_woman_19 hangar: A Black woman of about 24 with a slender neck and hair in neat waves, radio headphones round the neck, in a dark blouse with a white collar.
+ground_woman_20 bright: A Greek-American woman of about 38 with heavy dark eyebrows, a cleft chin and short black hair with one grey streak, in a navy pea coat.
+ground_woman_21 dark: A freckled woman of about 20 with ears that stick out, straw-coloured hair cut like a boy's and oil on the jaw, in an oversized work shirt.
+ground_woman_22 sky: A heavy-boned woman of about 36 with a lantern jaw, thin lips and brown hair under a woollen cap, in a thick jumper.
+ground_woman_23 hangar: An Indian woman of about 32 with a long face, a small scar on the forehead and a thick black plait, in a canvas work coat.
+ground_woman_24 bright: A Filipina woman of about 33 with a small round face, black hair in a knot and round steel spectacles, in a dark cardigan over a shirt.

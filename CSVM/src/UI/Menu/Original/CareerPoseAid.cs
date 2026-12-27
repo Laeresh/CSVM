@@ -18,6 +18,9 @@ internal sealed class CareerPoseAid
     /// <summary>The <c>--menu=</c> aid value of the career screens.</summary>
     public const string Aid = "career";
 
+    /// <summary>The start of <c>--person=</c>'s value, which the person's id ends.</summary>
+    public const string Person = Aid + ":person=";
+
     // The aid pages posing a Barstow briefing over an inland and a coastal generated desert, the rendered map on its chart.
     private const string DesertBriefing = "briefing-desert";
     private const string CoastBriefing = "briefing-desert-coast";

@@ -82,7 +82,8 @@ no claim that the game conforms to WCAG.
 ## What is not covered
 
 - The original's films, which play unchanged, and a cutscene's own fades.
-- The pictures of muzzle flashes, tracers, gun hits and fireballs. They are sprites and not lights.
+- The pictures of muzzle flashes, tracers, gun hits and fireballs. They are sprites and not lights. Enhanced's own
+  muzzle flash is larger and brighter than the data's, so the option draws that one at a third.
 - The flicker of fires.
 - Police, beacon, dock and wing lights.
 - The sun's disc and its rings, which come and go at once and are small.

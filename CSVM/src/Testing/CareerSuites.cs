@@ -4367,10 +4367,10 @@ internal static class CareerSuites
 
         var effectSink = pool.EffectSink;
         var effects = new List<(string Name, Vector3 Point)>();
-        pool.EffectSink = (name, point, orient, ring, ttl) =>
+        pool.EffectSink = (name, point, orient, ttl) =>
         {
             effects.Add((name, point));
-            effectSink?.Invoke(name, point, orient, ring, ttl);
+            effectSink?.Invoke(name, point, orient, ttl);
         };
         if (shooterSink != null)
         {
@@ -4470,7 +4470,7 @@ internal static class CareerSuites
         return box;
     }
 
-    // Every enemy but the ace wears the contract's target faction's livery, the shipped skins for a faction without one.
+    // Every enemy but the ace wears the contract's target faction's livery. Only for a target with a livery and no paint of its own.
     private static void CheckLivery(TestContext ctx, CareerDirector career, Contract contract)
     {
         string? livery = Factions.Shipped.Of(contract.TargetFaction)?.Livery;

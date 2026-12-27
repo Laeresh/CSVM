@@ -90,8 +90,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         TabKeyPrefix, LogCoverKey, ClosedLogKey, CareerChartPage.ComingKey, CareerChartPage.PortRowPrefix, CareerContractsPage.OfferRowPrefix,
         CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
-        CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerMarketSpread.FilterPrefix, CareerMarketSpread.ItemRowPrefix,
-        CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
+        CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerCrewSpread.RecruitRowPrefix, CareerCrewSpread.ClippingKey, CareerCrewSpread.CloseKey,
+        CareerMarketSpread.FilterPrefix,
+        CareerMarketSpread.ItemRowPrefix, CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
         CareerZeppelinSpread.CellsRowPrefix, CareerStandingSpread.StandingRowPrefix,
     };
 
@@ -105,6 +106,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly CareerLogbookPage[] _pages;
     private readonly CareerSortiePage[] _sorties;
     private readonly CareerRosterShelf _shelf;
+    private readonly CareerCaptainPage _captain;
     private readonly CareerGuestPage _guest;
     private readonly CareerCoopPage _coop;
     private readonly Func<NetPlayFeature?> _net;
@@ -175,6 +177,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             new CareerSortieBriefing(this, career, _chrome), new CareerSortieFlightCheck(this, career, _chrome), new CareerSortieDebrief(this, career, _chrome),
         };
         _shelf = new CareerRosterShelf(this, career, _chrome, _roster);
+        _captain = new CareerCaptainPage(this, career, _chrome, _roster);
     }
 
     /// <summary>Whether the co-op guest's page shows.</summary>
@@ -227,9 +230,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// makes a new one, so the presentation captures it once a turn.</summary>
     internal BoardLayers? LeafFaces { get; private set; }
 
-    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, the Hangar tab's refit or
-    /// the Zeppelin tab's ship.</summary>
+    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, the captain page's, the Hangar tab's
+    /// refit or the Zeppelin tab's ship.</summary>
     internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
+        || (_host.Screen == _captain.Screen && !_host.DialogOpen && _captain.CapturingText)
         || (Tab == 2 && Hangar.CapturingText) || (Tab == 6 && ZeppelinTab.CapturingText);
 
     private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
@@ -243,7 +247,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
 
-    private CareerRosterShelf? Shelf => _host.Screen == _shelf.Screen ? _shelf : null;
+    // The pages before a career is open, which stand without the rail: the roster's shelf and the captain.
+    private CareerLogbookPage? Shelf => _host.Screen == _shelf.Screen ? _shelf : _host.Screen == _captain.Screen ? _captain : null;
 
     // Whether the Loading box stands, neither answered nor replaced by another.
     private bool LoadingStands => _host.DialogOpen && _host.FocusedKey == OriginalShell.DialogCancelKey;
@@ -260,7 +265,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public static bool IsAid(string? aid) => CareerPoseAid.IsAid(aid);
 
     /// <inheritdoc/>
-    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
+    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen || screen == _captain.Screen
         || Array.Exists(_sorties, s => s.Shows(screen))
         || screen is OriginalScreen.CareerGuest or OriginalScreen.CareerCoop;
 
@@ -332,6 +337,18 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 _shelf.Activate(Press(CareerRosterShelf.ScuttleKey));
             }
 
+            return true;
+        }
+
+        // career:captain is the captain page back at its third question, the cursor on another answer than the picked one. On
+        // captain-done every question is answered.
+        if (aid is CareerPoseAid.Aid + ":captain" or CareerPoseAid.Aid + ":captain-done")
+        {
+            bool done = aid.EndsWith("done", StringComparison.Ordinal);
+            (_roster.Draft, _roster.Options) = ("The Night Herons", CareerOptions.Default);
+            _captain.Pose(PosedCaptain(done), done ? CaptainQuestion.Words : CaptainQuestion.Left);
+            OpenCaptain();
+            _host.FocusKey(done ? CareerCaptainPage.StartKey : CareerCaptainPage.AnswerPrefix + "1");
             return true;
         }
 
@@ -699,7 +716,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// Chart, as Back does. A click on the paper does nothing.</summary>
     public bool CloseDropdown()
     {
-        if ((Tab == 0 && Chart.Skip()) || (Shelf?.Back() ?? Page?.ClickOff() ?? false))
+        if ((Tab == 0 && Chart.Skip()) || ((Shelf ?? Page)?.ClickOff() ?? false))
         {
             return true;
         }
@@ -842,8 +859,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (Shelf is { } shelf)
         {
-            // The roster's shelf hangs on the panelled wall, no rail over it.
-            layers.Backdrop.Add(CareerLogbookChrome.Picture("wall", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
+            shelf.ComposeTable(layers);
             shelf.Compose(rows, focus, layers);
             return;
         }
@@ -928,7 +944,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public void Open()
     {
         _career.Close();
-        (_roster.Draft, _roster.Options) = (string.Empty, CareerOptions.Default);
+        ClearDraft();
         _host.Open(OriginalScreen.CareerRoster);
     }
 
@@ -1152,9 +1168,45 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Hangar.ShowBlueprint(plane);
     }
 
-    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, the refit's or the ship's.</summary>
+    /// <summary>Opens the captain page for the gang named on the roster, on the first answer.</summary>
+    internal void OpenCaptain()
+    {
+        _captain.Ready();
+        _host.Open(OriginalScreen.CareerCaptain);
+        _host.FocusKey(_captain.AnswerKey);
+    }
+
+    /// <summary>Opens the captain page on the open career's captain, EDIT in the captain's file.</summary>
+    internal void EditCaptain()
+    {
+        if (_career.Current is { } state)
+        {
+            _captain.Edit(state);
+            OpenCaptain();
+        }
+    }
+
+    /// <summary>Back from there to the captain's file, the cursor on EDIT.</summary>
+    internal void LeaveCaptain()
+    {
+        _captain.Clear();
+        OpenTab(3);
+        _host.FocusKey(CareerCrewSpread.EditKey);
+    }
+
+    /// <summary>Starts the gang named on the roster under <paramref name="captain"/> and opens its Chart.</summary>
+    internal void StartGang(OwnCaptain captain)
+    {
+        if (_career.Start(_roster.Draft, _roster.Options, captain))
+        {
+            ClearDraft();
+            OpenBridge();
+        }
+    }
+
+    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, the captain's, the refit's or the ship's.</summary>
     internal bool TypeText(MenuCommands commands, List<string> cues) =>
-        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Tab == 6 ? ZeppelinTab.Type(commands, cues) : Hangar.Refit!.Type(commands, cues));
+        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : _host.Screen == _captain.Screen ? _captain.Type(commands, cues) : Tab == 6 ? ZeppelinTab.Type(commands, cues) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(Closed(_last) ? 1 : _last);
@@ -1200,6 +1252,20 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _chrome.Turn();
         (_leaving, LeafFaces) = (_shown, null);
     }
+
+    // The aids' captain. Done, every question is answered, with parting words of the player's own at their longest.
+    private static OwnCaptain PosedCaptain(bool done) => new("Ida", "Comet", "Marlowe", CaptainPronoun.She)
+    {
+        Photo = "pilot_woman_05",
+        Answers = new Dictionary<CaptainQuestion, string>
+        {
+            [CaptainQuestion.From] = "harbour",
+            [CaptainQuestion.Before] = "freight",
+            [CaptainQuestion.Left] = done ? "bank" : "crash",
+            [CaptainQuestion.Seen] = done ? "menace" : string.Empty,
+        },
+        Words = done ? "I never miss a payday, a tailwind or a chance to be rude to a man with a badge." : null,
+    };
 
     // The leaf's writing over strip frame `frame`, the leaf posed as build_leaf_turn poses it. Each strip of its length is cut
     // from the capture and drawn where the strip camera sees it. A strip facing up shows the right page's face, one turned past
@@ -1286,6 +1352,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         OpenTab(0);
         _host.FocusKey(CareerChartPage.CoopKey);
+    }
+
+    // The next new gang starts from an empty name, the default options and a fresh captain, its log on the shelf.
+    private void ClearDraft()
+    {
+        (_roster.Draft, _roster.Options) = (string.Empty, CareerOptions.Default);
+        _captain.Clear();
+        _shelf.Close();
     }
 
     // Leaves the career: onto the roster with the cursor on `gang`'s spine, else to the main menu. Leaving shuts the
@@ -1516,18 +1590,50 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The Crew spread's poses over the crew aids. Crew-picked picks the starting pilot and crew-scrolled the last
     // member. Crew-trait is crew-picked with the cursor on its Gunslinger, wearing its tag. Crew-hire spends the cash
     // below the dearest fee and focuses the first live HIRE. Articles opens CHANGE.
-    // Crew-brig and brig pick the brig aid's last captive, the rival ace.
+    // Crew-brig and brig pick the brig aid's last captive, the rival ace, and crew-recruit opens the first recruit's file.
     private bool PoseCrew(string aid)
     {
+        if (aid.StartsWith(CareerPoseAid.Person, StringComparison.Ordinal))
+        {
+            // The player's own person of that id, put first among the crew aid's recruits, their file open.
+            string id = aid[CareerPoseAid.Person.Length..];
+            _aid.Pose(CareerPoseAid.Aid + ":crew");
+            if (ModPeople.Current.Find(id) is not { } person)
+            {
+                Log.Error("ui", $"--person={id} is none of the people that loaded: {string.Join(", ", ModPeople.Current.People.Select(p => p.Id))}");
+                return true;
+            }
+
+            _career.Current!.People.Offer(person);
+            _career.Current.FileHands();
+            _pages[3].Activate(new OriginalRow(CareerCrewSpread.RecruitRowPrefix + "0", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            return true;
+        }
+
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
-            || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-hire" or "crew-picked" or "crew-trait" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
+        if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-recruit" or "crew-captain" or "crew-article" or "crew-rolled" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
+            || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-scrolled" or "articles" or "brig" ? ":" + page : page == "crew-brig" ? ":brig" : ":crew")))
         {
             return false;
         }
 
         var state = _career.Current!;
         var crew = (CareerCrewSpread)_pages[3];
+
+        // Seven fill the list's window, so two more pilots in quarters raised to hold them make it scroll.
+        for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
+        {
+            state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+        }
+
+        if (page is "crew-captain" or "crew-article")
+        {
+            state.MakeCaptain(PosedCaptain(done: true));
+        }
+
+        // The aids add hands without the save that files them.
+        state.FileHands();
         if (page is "crew-brig" or "brig")
         {
             OpenTab(3);
@@ -1537,23 +1643,28 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             return true;
         }
 
-        // Seven fill the list's window, so two more pilots in quarters raised to hold them make it scroll.
-        for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
-        {
-            state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
-        }
-
         int? pick = page switch
         {
             "crew-picked" or "crew-trait" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
             "crew-scrolled" => state.Hands.Crew.Count - 1,
+            "crew-captain" or "crew-article" or "crew-rolled" => 0,
             _ => null,
         };
-        string key = pick is { } at ? CareerCrewSpread.MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture) : page == "articles" ? CareerCrewSpread.ChangeKey : string.Empty;
+        string key = pick is { } at ? CareerCrewSpread.MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture)
+            : page switch { "articles" => CareerCrewSpread.ChangeKey, "crew-recruit" => CareerCrewSpread.RecruitRowPrefix + "0", _ => string.Empty };
         if (key.Length > 0)
         {
             crew.Activate(new OriginalRow(key, string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+        }
+
+        if (page is "crew-captain" or "crew-article")
+        {
+            _host.FocusKey(CareerCrewSpread.ClippingKey);
+        }
+
+        if (page == "crew-article")
+        {
+            crew.Activate(new OriginalRow(CareerCrewSpread.ClippingKey, string.Empty, OriginalRowKind.TextButton, 0f, 0f, 0f, 0f, true, 0, null));
         }
 
         if (page == "crew-trait")

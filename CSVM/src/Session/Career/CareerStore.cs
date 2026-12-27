@@ -57,7 +57,7 @@ public sealed class CareerStore
     /// <summary>The production store, <c>Careers/</c> in <see cref="UserData.Root"/>.</summary>
     public static CareerStore UserCareers() => new(Path.Combine(UserData.Root, "Careers"));
 
-    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal stands once, under its key, in the
+    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal, the captain's picture too, stands once, under its key, in the
     /// <c>pictures</c> its wearers name. With <paramref name="picture"/> none stands in the text, and each wearer holds
     /// what that gives, null for the stock decal.</summary>
     public static string Serialize(CareerState state, Func<byte[], string?>? picture = null)
@@ -96,6 +96,7 @@ public sealed class CareerStore
 
             w.WriteEndArray();
             WriteCrew(w, state);
+            WriteCaptain(w, state.OwnCaptain, text);
 
             // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
             if (state.Hands.ArticlesMode != ArticlesMode.Wages)
@@ -419,7 +420,28 @@ public sealed class CareerStore
                         w.WriteString("faction", captive.Faction);
                     }
 
+                    WriteFile(w, captive.File);
+
+                    // Optional, written only for a player's own person: the hand they are, which no seed rolls again.
+                    if (captive.Hand is { } hand)
+                    {
+                        w.WritePropertyName("hand");
+                        WriteMember(w, hand);
+                    }
+
                     w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
+            // Optional, written only once a player's own person has been in the career.
+            if (state.People.Met.Count > 0)
+            {
+                w.WriteStartArray("people");
+                foreach (string person in state.People.Met)
+                {
+                    w.WriteStringValue(person);
                 }
 
                 w.WriteEndArray();
@@ -490,6 +512,7 @@ public sealed class CareerStore
                 planes!,
                 active,
                 careerOptions);
+            state.People.Restore(root.TryGetProperty("people", out var people) ? people.EnumerateArray().Select(p => p.GetString() ?? string.Empty) : Array.Empty<string>());
             state.Rivals = rivals;
             if (version == CrewlessVersion)
             {
@@ -505,6 +528,11 @@ public sealed class CareerStore
                     // A pilot saved without hidden stats rolls them on load, on their own stream, so every load agrees.
                     member.RollHidden(seed, state.Tunes);
                 }
+            }
+
+            if (root.TryGetProperty("captain", out var captain))
+            {
+                state.MakeCaptain(ReadCaptain(captain, picture));
             }
 
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
@@ -698,8 +726,10 @@ public sealed class CareerStore
                     Enum.Parse<CaptiveRank>(c.GetProperty("rank").GetString() ?? string.Empty),
                     c.GetProperty("ransom").GetInt32(),
                     c.TryGetProperty("ace", out var ace) ? ace.GetInt32() : null,
-                    c.TryGetProperty("aceName", out var aceName) ? aceName.GetString() : null,
-                    c.TryGetProperty("faction", out var faction) ? faction.GetString() : null)).ToList());
+                    c.TryGetProperty("aceName", out var aceName) ? ModPeople.Plain(aceName.GetString(), ModPeople.MaxName) : null,
+                    c.TryGetProperty("faction", out var faction) ? faction.GetString() : null,
+                    ReadFile(c),
+                    c.TryGetProperty("hand", out var hand) ? ReadMember(hand, state.Tunes) : null)).ToList());
             }
 
             // The Legends calendar is optional: a file without it keeps the default one Restore laid, its passed acts skipped.
@@ -941,73 +971,7 @@ public sealed class CareerStore
         w.WriteStartArray("members");
         foreach (var m in state.Hands.Crew)
         {
-            w.WriteStartObject();
-            w.WriteNumber("id", m.Id);
-            w.WriteString("name", m.Name);
-            w.WriteString("role", m.Role.ToString());
-            w.WriteNumber("wage", m.Wage);
-            // Optional, written only when set: a member without them is at the starting morale, no traitor, not down, no rival.
-            if (m.Morale != CareerTunes.Default.StartingMorale)
-            {
-                w.WriteNumber("morale", m.Morale);
-            }
-
-            if (m.MoraleCause != MoraleCause.None)
-            {
-                w.WriteString("moraleCause", m.MoraleCause.ToString());
-            }
-
-            if (m.Traitor)
-            {
-                w.WriteBoolean("traitor", true);
-            }
-
-            if (m.Downed)
-            {
-                w.WriteBoolean("downed", true);
-            }
-
-            if (m.Rival is { } rival)
-            {
-                w.WriteString("rival", rival);
-            }
-
-            if (m.IsGroundCrew)
-            {
-                w.WriteNumber("skill", m.Skill);
-            }
-            else
-            {
-                w.WriteString("injury", m.Injury.ToString());
-                w.WriteNumber("injuryDays", m.InjuryDaysLeft);
-                w.WriteNumber("sorties", m.Sorties);
-                w.WriteNumber("kills", m.Kills);
-                if (m.Crashes > 0)
-                {
-                    w.WriteNumber("crashes", m.Crashes);
-                }
-            }
-
-            if (m.IsPilot)
-            {
-                w.WriteStartArray("skills");
-                foreach (var skill in Enum.GetValues<PilotSkill>())
-                {
-                    w.WriteNumberValue(m[skill]);
-                }
-
-                w.WriteEndArray();
-                WriteHidden(w, m.Hidden);
-
-                w.WriteNumber("experience", m.Experience);
-
-                // Optional on read: a pilot without them is at level 0 with no points, its experience cut short of level 1.
-                w.WriteNumber("level", m.Level);
-                w.WriteNumber("points", m.StatPoints);
-                w.WriteString("traits", m.Traits.ToString());
-            }
-
-            w.WriteEndObject();
+            WriteMember(w, m);
         }
 
         w.WriteEndArray();
@@ -1023,6 +987,147 @@ public sealed class CareerStore
 
         w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    // Optional, written only for a captain the player made. Its picture is named as an own decal is.
+    private static void WriteCaptain(Utf8JsonWriter w, OwnCaptain? captain, Func<byte[], string?> picture)
+    {
+        if (captain == null)
+        {
+            return;
+        }
+
+        w.WriteStartObject("captain");
+        w.WriteString("first", captain.First);
+        w.WriteString("call", captain.Call);
+        w.WriteString("last", captain.Last);
+        w.WriteString("pronoun", captain.Pronoun.ToString());
+        w.WriteStartObject("answers");
+        foreach (var (question, answer) in captain.Answers.OrderBy(a => a.Key))
+        {
+            w.WriteString(question.ToString(), answer);
+        }
+
+        w.WriteEndObject();
+        if (captain.Words is { } words)
+        {
+            w.WriteString("words", words);
+        }
+
+        if (captain.Photo is { } photo)
+        {
+            w.WriteString("photo", photo);
+        }
+
+        if (captain.Picture is { } own && picture(own) is { } key)
+        {
+            w.WriteString("picture", key);
+        }
+
+        w.WriteEndObject();
+    }
+
+    // Every text is cut as the page cuts it, since the save may be another machine's.
+    private static OwnCaptain ReadCaptain(JsonElement c, Func<string, byte[]?> picture)
+    {
+        string? Text(string key) => c.TryGetProperty(key, out var v) ? v.GetString() : null;
+        return new OwnCaptain(Text("first"), Text("call"), Text("last"), Enum.Parse<CaptainPronoun>(Text("pronoun") ?? string.Empty))
+        {
+            Answers = Enum.GetValues<CaptainQuestion>().Where(q => c.GetProperty("answers").TryGetProperty(q.ToString(), out _))
+                .ToDictionary(q => q, q => OwnCaptain.KeyOf(c.GetProperty("answers").GetProperty(q.ToString()).GetString())),
+            Words = ModPeople.Plain(Text("words"), OwnCaptain.MaxWords) is { Length: > 0 } words ? words : null,
+            Photo = Text("photo"),
+            Picture = Text("picture") is { } own ? picture(own) : null,
+        };
+    }
+
+    // One hand whole: a crew member, or a player's own person on offer or in the brig.
+    private static void WriteMember(Utf8JsonWriter w, CrewMember m)
+    {
+        w.WriteStartObject();
+        w.WriteNumber("id", m.Id);
+        w.WriteString("name", m.Name);
+        w.WriteString("role", m.Role.ToString());
+        w.WriteNumber("wage", m.Wage);
+        // Optional, written only when set: a member without them is at the starting morale, no traitor, not down, no rival.
+        if (m.Morale != CareerTunes.Default.StartingMorale)
+        {
+            w.WriteNumber("morale", m.Morale);
+        }
+
+        if (m.MoraleCause != MoraleCause.None)
+        {
+            w.WriteString("moraleCause", m.MoraleCause.ToString());
+        }
+
+        if (m.Traitor)
+        {
+            w.WriteBoolean("traitor", true);
+        }
+
+        if (m.Downed)
+        {
+            w.WriteBoolean("downed", true);
+        }
+
+        if (m.Rival is { } rival)
+        {
+            w.WriteString("rival", rival);
+        }
+
+        if (m.IsGroundCrew)
+        {
+            w.WriteNumber("skill", m.Skill);
+        }
+        else
+        {
+            w.WriteString("injury", m.Injury.ToString());
+            w.WriteNumber("injuryDays", m.InjuryDaysLeft);
+            w.WriteNumber("sorties", m.Sorties);
+            w.WriteNumber("kills", m.Kills);
+            if (m.Crashes > 0)
+            {
+                w.WriteNumber("crashes", m.Crashes);
+            }
+        }
+
+        if (m.IsPilot)
+        {
+            w.WriteStartArray("skills");
+            foreach (var skill in Enum.GetValues<PilotSkill>())
+            {
+                w.WriteNumberValue(m[skill]);
+            }
+
+            w.WriteEndArray();
+            WriteHidden(w, m.Hidden);
+
+            w.WriteNumber("experience", m.Experience);
+
+            // Optional on read: a pilot without them is at level 0 with no points, its experience cut short of level 1.
+            w.WriteNumber("level", m.Level);
+            w.WriteNumber("points", m.StatPoints);
+            w.WriteString("traits", m.Traits.ToString());
+        }
+
+        WriteFile(w, m.File);
+
+        // Optional, written only for a player's own person.
+        WritePerson(w, m.Person, m.Bio);
+        w.WriteEndObject();
+    }
+
+    private static void WritePerson(Utf8JsonWriter w, string? person, string? bio)
+    {
+        if (person != null)
+        {
+            w.WriteString("person", person);
+        }
+
+        if (bio != null)
+        {
+            w.WriteString("bio", bio);
+        }
     }
 
     // The rival gangs, the aces' roster and the offers taken. Fields at their defaults are left out.
@@ -1075,7 +1180,7 @@ public sealed class CareerStore
             Array.ForEach(a.Skills, w.WriteNumberValue);
             w.WriteEndArray();
 
-            // Optional, written only for a defected crewman: an ace without it holds its four ratings alone.
+            // Optional, written only for a defected crewman or a player's own person: an ace without it holds its four ratings alone.
             if (a.Stats is { } stats)
             {
                 w.WriteStartArray("stats");
@@ -1084,6 +1189,7 @@ public sealed class CareerStore
             }
 
             WriteHidden(w, a.Hidden);
+            WritePerson(w, a.Person, a.Bio);
             w.WriteString("traits", a.Traits.ToString());
             w.WriteString("state", a.State.ToString());
             if (a.Grudge)
@@ -1172,7 +1278,7 @@ public sealed class CareerStore
         var aces = r.GetProperty("aces").EnumerateArray().Select(a => new RosterAce(
             a.GetProperty("id").GetInt32(),
             a.GetProperty("gang").GetString() ?? string.Empty,
-            a.GetProperty("name").GetString() ?? string.Empty,
+            ModPeople.Plain(a.GetProperty("name").GetString(), ModPeople.MaxName),
             a.GetProperty("militia").GetString() ?? string.Empty,
             a.GetProperty("skills").EnumerateArray().Select(s => s.GetInt32()).ToArray(),
             Enum.Parse<PilotTraits>(a.GetProperty("traits").GetString() ?? string.Empty))
@@ -1184,6 +1290,8 @@ public sealed class CareerStore
             Leader = Flag(a, "leader"),
             Stats = a.TryGetProperty("stats", out var stats) ? stats.EnumerateArray().Select(s => s.GetInt32()).ToArray() : null,
             Hidden = ReadHidden(a),
+            Person = ReadPerson(a),
+            Bio = ReadBio(a),
 
             // An ace without the key is a nation's law ace exactly when it sits outside a pirate gang.
             Law = a.TryGetProperty("law", out var law) ? law.GetBoolean() : !Factions.Shipped.IsGang(a.GetProperty("gang").GetString()),
@@ -1225,7 +1333,7 @@ public sealed class CareerStore
         T Word<T>(string key)
             where T : struct, Enum => m.TryGetProperty(key, out var v) ? Enum.Parse<T>(v.GetString() ?? string.Empty) : default;
 
-        var member = new CrewMember(m.GetProperty("name").GetString() ?? string.Empty, Enum.Parse<CrewRole>(m.GetProperty("role").GetString() ?? string.Empty))
+        var member = new CrewMember(ModPeople.Plain(m.GetProperty("name").GetString(), ModPeople.MaxName), Enum.Parse<CrewRole>(m.GetProperty("role").GetString() ?? string.Empty))
         {
             Id = m.GetProperty("id").GetInt32(),
             Wage = Int("wage"),
@@ -1241,6 +1349,9 @@ public sealed class CareerStore
             Downed = m.TryGetProperty("downed", out var downed) && downed.GetBoolean(),
             Rival = m.TryGetProperty("rival", out var rival) ? rival.GetString() : null,
             MoraleCause = Word<MoraleCause>("moraleCause"),
+            File = ReadFile(m),
+            Person = ReadPerson(m),
+            Bio = ReadBio(m),
         };
         if (m.TryGetProperty("morale", out var morale))
         {
@@ -1267,6 +1378,43 @@ public sealed class CareerStore
 
         return member;
     }
+
+    private static string? ReadPerson(JsonElement hand) => hand.TryGetProperty("person", out var person) ? person.GetString() : null;
+
+    // Cut on reading: a co-op host's save can hold a text of any length.
+    private static string? ReadBio(JsonElement hand) => hand.TryGetProperty("bio", out var bio) ? ModPeople.Plain(bio.GetString(), ModPeople.MaxBio) : null;
+
+    // Optional, written only once drawn: a hand without it is given one when the career opens or saves (CareerState.FileHands).
+    private static void WriteFile(Utf8JsonWriter w, PersonnelFile? file)
+    {
+        if (file == null)
+        {
+            return;
+        }
+
+        w.WriteStartObject("file");
+        if (file.Photo != null)
+        {
+            w.WriteString("photo", file.Photo);
+        }
+
+        w.WriteNumber("town", file.Town);
+        w.WriteNumber("outfit", file.Outfit);
+        w.WriteNumber("from", file.From);
+        w.WriteNumber("before", file.Before);
+        w.WriteString("trait", file.Trait.ToString());
+        w.WriteNumber("like", file.Like);
+        w.WriteEndObject();
+    }
+
+    private static PersonnelFile? ReadFile(JsonElement hand) => !hand.TryGetProperty("file", out var f) ? null : new PersonnelFile(
+        f.TryGetProperty("photo", out var photo) ? photo.GetString() : null,
+        f.GetProperty("town").GetInt32(),
+        f.GetProperty("outfit").GetInt32(),
+        f.GetProperty("from").GetInt32(),
+        f.GetProperty("before").GetInt32(),
+        Enum.Parse<PilotTraits>(f.GetProperty("trait").GetString() ?? string.Empty),
+        f.GetProperty("like").GetInt32());
 
     // Optional, written only once rolled: a pilot without it rolls them on load, an ace without it has none.
     private static void WriteHidden(Utf8JsonWriter w, HiddenStats? hidden)
@@ -1607,6 +1755,38 @@ public sealed class CareerStore
         }
 
         w.WriteEndArray();
+
+        // Optional, the player's own people on offer whole, each with its slot: no roll makes them again.
+        var people = port.Recruits.Slots.Select((hand, slot) => (hand, slot)).Where(r => r.hand.Person != null && !port.Recruits.HiredSlots.Contains(r.slot)).ToList();
+        if (people.Count > 0)
+        {
+            w.WriteStartArray("people");
+            foreach (var (hand, slot) in people)
+            {
+                w.WriteStartObject();
+                w.WriteNumber("slot", slot);
+                w.WritePropertyName("hand");
+                WriteMember(w, hand);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
+        // Optional, one entry a slot, written only once the gang has moored here this week.
+        if (port.Recruits.Slots.Any(r => r.File != null))
+        {
+            w.WriteStartArray("files");
+            foreach (var recruit in port.Recruits.Slots)
+            {
+                w.WriteStartObject();
+                WriteFile(w, recruit.File);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
         w.WriteStartObject("board");
         w.WriteNumber("nextId", port.Board.NextId);
@@ -1649,7 +1829,7 @@ public sealed class CareerStore
             port.Shelf.RestockGoods(port.Seed, state.Week, port.Port.Cheap, state.Tunes);
         }
 
-        // The pool rerolls from the seed and the saved day's week; only its hired slots are saved.
+        // The pool rerolls from the seed and the saved day's week; only its hired slots and the player's own people are saved.
         if (owner.TryGetProperty("recruits", out var recruits))
         {
             // A pool fame lifted rerolls with its saved lift; one without it rolled with none.
@@ -1659,6 +1839,21 @@ public sealed class CareerStore
             }
 
             port.Recruits.RestoreHired(recruits.GetProperty("hired").EnumerateArray().Select(s => s.GetInt32()));
+            if (recruits.TryGetProperty("people", out var people))
+            {
+                foreach (var person in people.EnumerateArray())
+                {
+                    port.Recruits.Seat(person.GetProperty("slot").GetInt32(), ReadMember(person.GetProperty("hand"), state.Tunes));
+                }
+            }
+
+            if (recruits.TryGetProperty("files", out var files))
+            {
+                foreach (var (recruit, file) in port.Recruits.Slots.Zip(files.EnumerateArray()))
+                {
+                    recruit.File = ReadFile(file);
+                }
+            }
         }
 
         var board = owner.GetProperty("board");
