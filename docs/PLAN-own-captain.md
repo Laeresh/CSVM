@@ -102,8 +102,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the captain's stats (#740)
 
-7. ☐ First stats, levels, and running careers
-8. ☐ The points on the page and in the file, with what each stat does for a player
+7. ☑ First stats, levels, and running careers
+8. ☑ The points on the page and in the file, with what each stat does for a player
 
 ### Wave D, felt in flight (#740)
 
@@ -385,7 +385,18 @@ other players' decals sees a shipped photo instead.
 
 # Wave C, the captain's stats
 
-## C7 ☐ First stats, levels, and running careers
+## C7 ☑ First stats, levels, and running careers
+
+**Landed.** `CaptainStory.Stats` adds the answers' points up and `Hands.SettleCaptain` gives them to the captain
+once, with the experience of the sorties flown so far. Until then a captain has 1 in each stat and banks
+nothing. The settled captain is known by the ratings alone (`CrewMember.Settled`), so the save gained no new
+field. A badly hurt captain loses no point. A guest's request to raise the captain is refused. A launch off
+`--career-seed=` keeps a captain at 0 in every stat, so probes and goldens fly the plane as it is.
+
+**Verified.** `OwnCaptainTests` runs all 625 interviews, settles a running career and pays it once over a
+reload and a second edit. `CareerCoopTests` sends a guest's request for the captain.
+
+**Original approach (kept for reference).**
 
 **Goal.** The captain has six stats from day 1 and raises them as a wingman does.
 
@@ -409,7 +420,19 @@ and do not widen `IsPilot`. `RaiseSkill` raises the wage, and the captain draws 
 pilot may lose a point: apply it to the captain only if the user wants it, since it was not asked.
 `docs/career-mode.md` says that the captain gains no skills and has to change with this item.
 
-## C8 ☐ The points on the page and in the file
+## C8 ☑ The points on the page and in the file
+
+**Landed.** The stats are the question card's last, after the parting words, with a minus and a plus a stat and
+the effect written under each. Every point has to be placed before START. The captain's file has the raise
+rows and a tag a stat; a wingman's tag gained a line for a co-op guest. The six effects are one text each, used
+in all three places. The cursor no longer leaves the first answer when the article's sentences appear, and
+an arrow shut by its own press hands the cursor to its neighbour.
+
+**Verified.** `OriginalLogbookTests` places the points by pad and by pointer, takes one back through a changed
+answer, raises a stat in the file and edits a settled captain. `career-captain-page` places them in the engine.
+Posed captures `career:captain-stats` and `career:crew-captain-stat`. Not used in the headset or on a Deck.
+
+**Original approach (kept for reference).**
 
 **Goal.** The player sees what the answers gave, places four points, and later spends a level's points,
 always reading what a stat does for the plane they fly.

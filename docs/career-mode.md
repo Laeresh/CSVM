@@ -491,8 +491,7 @@ career with stock decals and the livery's logo. Its next save drops the pictures
 
 ### Pilots
 
-The captain is the player's own pilot: they gain fame but no skills, since the player's hands are
-the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
+The captain is the player's own pilot. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
 tabletop game's six pilot stats, 0 to 9, each setting the original AI's stat of the same name:
 
 | Stat | Crew page | Effect in flight |
@@ -509,6 +508,15 @@ StunRecovery (recovering from a hit) and Talker (how often it speaks, and how qu
 order and how close a Cover escort holds). Each pilot rolls them once when they join, in 3 to 7, and
 keeps them for life; the crew page never shows them and nothing trains them. A wingman's stats take
 no difficulty shift, as the original's own side never does.
+
+**The captain's stats.** The captain has the same six stats, and no hidden ones, traits or wage. Each
+starts at 1. The first four answers of the interview on the captain page give two points each, and the
+player places four more, so a captain starts with 18 and with no stat above 6. RANDOM places them too.
+They are settled when the career starts, and EDIT changes the name, the picture and the answers but
+never a stat. The captain then gains experience and levels as a pilot does and spends the points in
+their file, where each stat says what it does for the plane the player flies. A captain made before
+there were stats, or never made, has 1 in each until the first edit, which also pays the experience of
+every sortie and kill flown so far. A co-op guest sees the captain's stats and raises none of them.
 
 Pilots gain experience per sortie and per kill. Each level reached gives two stat points, which the
 player spends on the crew page one point at a time on the stats of their choice, each level dearer

@@ -464,7 +464,7 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         }
 
         // A focused trait's or skill's tag says what it does. Every one stands on the right page, so it hangs on the left beside it.
-        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && (TraitTipOf(state, rows[focus]) ?? SkillTipOf(rows[focus])) is { } tip)
+        if (focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen && (TraitTipOf(state, rows[focus]) ?? SkillTipOf(state, rows[focus])) is { } tip)
         {
             var row = rows[focus];
             float height = TagHeightFor(tip), y = Math.Clamp(row.Y + (row.Height / 2f) - (height / 2f), BodyTop, PageFoot - height);
@@ -542,6 +542,24 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     /// for smaller type.</summary>
     internal static int BioRows(float size) => (int)((BioLines * DetailSize / size) + 0.001f);
 
+    /// <summary>The row of the open file's cell for <paramref name="skill"/>, for a posed capture.</summary>
+    internal static string FileSkillKey(PilotSkill skill) => SkillRowPrefix + ((FileOwner * 8) + (int)skill).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>A rating's pips at (x, y), filled to it out of the top rating, and its figure after them. The last
+    /// <paramref name="own"/> of the filled stand in <paramref name="pen"/>.</summary>
+    internal static void Pips(BoardLayers layers, int rating, float x, float y, int own = 0, BoardTint pen = default)
+    {
+        for (int p = 0; p < CrewMember.MaxSkill; p++)
+        {
+            // A thick stroke, which a turned card draws smooth where a fill would step.
+            var tint = p >= rating ? Faded : p < rating - own ? Ink : pen;
+            float left = x + (p * (Pip + PipGap));
+            layers.Strokes.Add(new BoardStroke(left, y + 3f + (Pip / 2f), left + Pip, y + 3f + (Pip / 2f), tint.R, tint.G, tint.B, p < rating ? 1f : 0.25f) { Width = Pip });
+        }
+
+        Write(layers, rating.ToString(CultureInfo.InvariantCulture), x + (CrewMember.MaxSkill * (Pip + PipGap)) + 4f, y, 24f, DetailSize, bold: true);
+    }
+
     // The recruits under the right page's heading, a block each: the fee before HIRE, then the role, wage and skills. The
     // name is a row of its own. HIRE's refusals foot the page.
     private static void ComposeRecruits(BoardLayers layers, CareerState state, float x)
@@ -567,20 +585,6 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         }
     }
 
-    // A rating's pips, filled to it out of the top rating, and its figure after them.
-    private static void Pips(BoardLayers layers, int rating, float y)
-    {
-        for (int p = 0; p < CrewMember.MaxSkill; p++)
-        {
-            // A thick stroke, which a turned card draws smooth where a fill would step.
-            var tint = p < rating ? Ink : Faded;
-            float x = PipsX + (p * (Pip + PipGap));
-            layers.Strokes.Add(new BoardStroke(x, y + 3f + (Pip / 2f), x + Pip, y + 3f + (Pip / 2f), tint.R, tint.G, tint.B, p < rating ? 1f : 0.25f) { Width = Pip });
-        }
-
-        Write(layers, rating.ToString(CultureInfo.InvariantCulture), PipsX + (CrewMember.MaxSkill * (Pip + PipGap)) + 4f, y, 24f, DetailSize, bold: true);
-    }
-
     private static OriginalRow SheetRow() =>
         new(SheetKey, string.Empty, OriginalRowKind.Button, SheetX, SheetY, SheetWidth, SheetHeight, false, 0, null);
 
@@ -602,14 +606,11 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private static OriginalRow SkillRow(int owner, int skill, string label, float x, float y, float width, float height) =>
         new(SkillRowPrefix + ((owner * 8) + skill).ToString(CultureInfo.InvariantCulture), label, OriginalRowKind.ListRow, x, y, width, height, true, 0, null);
 
-    // The open file's skill cells, each over its word and pips and clear of its RAISE; none for anyone but a pilot.
-    private static IEnumerable<OriginalRow> FileSkillRows(CrewMember member) => member.IsPilot
+    // The open file's skill cells, each over its word and pips and clear of its RAISE; none for the ground crew.
+    private static IEnumerable<OriginalRow> FileSkillRows(CrewMember member) => !member.IsGroundCrew
         ? Skills.Select((_, s) => SkillRow(FileOwner, s, SkillWord(s), InX, StatTop + (s * StatPitch), InWidth - RaiseWidth - 4f, StatPitch - 4f))
         : Enumerable.Empty<OriginalRow>();
 
-    // The tag of the skill cell a row is, or null for any other row.
-    private static string[]? SkillTipOf(OriginalRow row) => OriginalWidgets.Indexed(row.Key, SkillRowPrefix) is not { } at ? null
-        : at / 8 == FileOwner ? SkillTip(at % 8) : SkillsTip();
 
     // Whether a row is a trait or skill cell, which only wears a tag.
     private static bool OnlyTags(OriginalRow row) =>
@@ -712,12 +713,12 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         {
             float y = StatTop + (s * StatPitch);
             Rule(card, InX, y + StatPitch - 3f, InWidth);
-            (string Word, int Rating)? stat = member.IsPilot && s < Skills.Length ? (SkillWord(s), member[Skills[s]])
+            (string Word, int Rating)? stat = !member.IsGroundCrew && s < Skills.Length ? (SkillWord(s), member[Skills[s]])
                 : member.IsGroundCrew && s == 0 ? (Utils.Lines.Text("career_crew.skill"), member.Skill) : null;
             if (stat is { } shown)
             {
                 Write(card, shown.Word, InX, y + 1f, PipsX - InX - 4f, DetailSize, bold: true);
-                Pips(card, shown.Rating, y);
+                Pips(card, shown.Rating, PipsX, y);
             }
         }
 
@@ -754,6 +755,10 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         row.Key == EditKey || OriginalWidgets.Indexed(row.Key, CareerCrewPage.FireRowPrefix) is not null || OriginalWidgets.Indexed(row.Key, CareerCrewPage.RaiseRowPrefix) is not null
         || OriginalWidgets.Indexed(row.Key, CareerPortPage.TradeRowPrefix) is not null
         || (OriginalWidgets.Indexed(row.Key, CareerCrewPage.HireRowPrefix) is not null && Career.Current is { } state && RecruitPick(state) != null);
+
+    // The tag of the skill cell a row is, or null for any other row.
+    private string[]? SkillTipOf(CareerState state, OriginalRow row) => OriginalWidgets.Indexed(row.Key, SkillRowPrefix) is not { } at ? null
+        : at / 8 != FileOwner ? SkillsTip() : Pick(state) is { } open && state.Hands.Crew[open].Role == CrewRole.Captain ? CaptainTip(at % 8) : SkillTip(at % 8);
 
     // The tag of the trait a row stands for, or null for any other row. Its owner is the open file's hand or a shown
     // recruit.
@@ -861,8 +866,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             return;
         }
 
-        // The sheet's paper, then FIRE at its title's end but for the captain. A pilot's raise stands at each skill's row
-        // end, live while the banked experience covers the point.
+        // The sheet's paper, then FIRE at its title's end but for the captain. A raise stands at each skill's row
+        // end, live while there is a point to spend. A guest never raises the host's captain.
         rows.Add(SheetRow());
         var member = crew[at];
         string of = at.ToString(CultureInfo.InvariantCulture);
@@ -882,10 +887,10 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
                 !Career.Following && !state.Finished, 0, null));
         }
 
-        for (int s = 0; member.IsPilot && s < Skills.Length; s++)
+        for (int s = 0; !member.IsGroundCrew && s < Skills.Length; s++)
         {
             rows.Add(new OriginalRow(CareerCrewPage.RaiseRowPrefix + ((at * Skills.Length) + s).ToString(CultureInfo.InvariantCulture), Utils.Lines.Text("career_crew.raise"),
-                OriginalRowKind.TextButton, InX + InWidth - RaiseWidth, StatTop + (s * StatPitch), RaiseWidth, StatPitch - 4f, CanRaise(state, member, Skills[s]), 0, null));
+                OriginalRowKind.TextButton, InX + InWidth - RaiseWidth, StatTop + (s * StatPitch), RaiseWidth, StatPitch - 4f, CanRaise(state, member, Skills[s]) && (member.IsPilot || !Career.Following), 0, null));
         }
 
         rows.AddRange(FileSkillRows(member));

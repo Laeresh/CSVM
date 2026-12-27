@@ -1091,7 +1091,8 @@ public sealed class CareerStore
             }
         }
 
-        if (m.IsPilot)
+        // A captain without them has the ratings of one who is not settled (CrewMember.Settled).
+        if (m.IsPilot || m.Settled)
         {
             w.WriteStartArray("skills");
             foreach (var skill in Enum.GetValues<PilotSkill>())

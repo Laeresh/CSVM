@@ -139,21 +139,27 @@ public sealed class CareerFeature : IMenuFeature
             : _store().HasFile(trimmed) ? Lines.Text("career.that_names_save_does") : null;
     }
 
-    /// <summary>A whole captain for the captain page, another for each <paramref name="roll"/>, in a photo that <paramref name="worn"/> lacks.</summary>
-    public OwnCaptain RollCaptain(int roll, IReadOnlySet<string> worn) =>
-        CaptainStory.Shipped.Roll(CareerDice.For(_newSeed(), "own-captain", roll), CrewFiles.Shipped, worn);
-
-    /// <summary>Makes <paramref name="captain"/> the open career's captain. Refused on a co-op guest's copy, whose captain is the host's.</summary>
-    public bool EditCaptain(OwnCaptain captain) => Change(c =>
+    /// <summary>A whole captain for the captain page, another for each <paramref name="roll"/>, in a photo that <paramref name="worn"/> lacks,
+    /// and where their own points go (<see cref="CaptainStory.Place"/>).</summary>
+    public (OwnCaptain Captain, int[] Placed) RollCaptain(int roll, IReadOnlySet<string> worn)
     {
-        c.MakeCaptain(captain);
+        var dice = CareerDice.For(_newSeed(), "own-captain", roll);
+        var captain = CaptainStory.Shipped.Roll(dice, CrewFiles.Shipped, worn);
+        return (captain, CaptainStory.Place(dice, CaptainStory.Shipped.Stats(captain)));
+    }
+
+    /// <summary>Makes <paramref name="captain"/> the open career's captain, with <paramref name="stats"/> where they have none of their own
+    /// yet. Refused on a co-op guest's copy, whose captain is the host's.</summary>
+    public bool EditCaptain(OwnCaptain captain, IReadOnlyList<int>? stats = null) => Change(c =>
+    {
+        c.MakeCaptain(captain, stats);
         return true;
     });
 
     /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults
-    /// when null, and opens it. Its captain is <paramref name="captain"/>, or the one rolled when null. Refused, with nothing
+    /// when null, and opens it. Its captain is <paramref name="captain"/> with <paramref name="stats"/>, or the one rolled when null. Refused, with nothing
     /// written, when <see cref="NameRefusal"/> answers.</summary>
-    public bool Start(string name, CareerOptions? options = null, OwnCaptain? captain = null)
+    public bool Start(string name, CareerOptions? options = null, OwnCaptain? captain = null, IReadOnlyList<int>? stats = null)
     {
         if (NameRefusal(name) != null)
         {
@@ -166,7 +172,7 @@ public sealed class CareerFeature : IMenuFeature
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
         if (captain != null)
         {
-            Current.MakeCaptain(captain);
+            Current.MakeCaptain(captain, stats);
         }
 
         Following = false;
@@ -577,8 +583,8 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Dismisses crew member <paramref name="id"/>; the captain is refused.</summary>
     public bool Fire(int id) => Ask(Request(nameof(Fire), id), c => c.Hands.Dismiss(id));
 
-    /// <summary>Spends pilot <paramref name="id"/>'s experience on one point of <paramref name="skill"/>,
-    /// as <see cref="Hands.RaiseSkill"/> rules.</summary>
+    /// <summary>Spends one of <paramref name="id"/>'s stat points on <paramref name="skill"/>, as <see cref="Hands.RaiseSkill"/> rules.
+    /// A guest's request never raises the captain, who is the host's own.</summary>
     public bool RaiseSkill(int id, PilotSkill skill) => Ask(Request(nameof(RaiseSkill), id, (int)skill), c => c.Hands.RaiseSkill(id, skill));
 
     /// <summary>The Ammo Selection dropdown's word for <paramref name="kind"/>, or the kind's name
@@ -777,7 +783,7 @@ public sealed class CareerFeature : IMenuFeature
                     && Search(new BrokerLot((BrokerGoods)Arg(0), Arg(1), Arg(2), sought, request.Text)),
                 nameof(Hire) => Current?.Voyage.Recruits.Candidates.ElementAtOrDefault(Arg(0)) is { } candidate && Hire(candidate),
                 nameof(Fire) => Fire(Arg(0)),
-                nameof(RaiseSkill) => Enum.IsDefined((PilotSkill)Arg(1)) && RaiseSkill(Arg(0), (PilotSkill)Arg(1)),
+                nameof(RaiseSkill) => Enum.IsDefined((PilotSkill)Arg(1)) && Arg(0) != Current?.Hands.Captain.Id && RaiseSkill(Arg(0), (PilotSkill)Arg(1)),
                 nameof(SetArticles) => Enum.IsDefined((ArticlesMode)Arg(0)) && SetArticles((ArticlesMode)Arg(0)),
                 nameof(RansomCaptive) => RansomCaptive(Arg(0)),
                 nameof(RecruitCaptive) => RecruitCaptive(Arg(0)),

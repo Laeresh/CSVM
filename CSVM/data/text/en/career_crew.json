@@ -93,5 +93,12 @@
   "talker": "Talker",
   "talker_tip": "Speaks more often on the radio",
   "constitution": "Constitution",
-  "constitution_tip": "Bails out more often when shot down"
+  "constitution_tip": "Bails out more often when shot down",
+  "guest_player": "Co-op guest: {0}",
+  "constitution_player": "Nitro lasts longer, a crash injures less often",
+  "quick_draw_player": "Guns and rockets fire faster, and are empty sooner",
+  "dead_eye_player": "Shots scatter less, the aim assist settles faster",
+  "steady_hand_player": "Hits shake the plane less, blinding ends sooner",
+  "natural_touch_player": "Rolls and turns faster, a little more top speed",
+  "sixth_sense_player": "A chance to dodge a round, or half a rocket"
 }

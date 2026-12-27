@@ -657,7 +657,9 @@ public static class CareerSorties
         var fliers = SortieOrder.DefaultPilots(gang, fit.Skip(1).Select(p => p.i).ToList()).Prepend(gang.Hands.Captain.Id).ToList();
         return fit.Select((p, seat) => SeatOf(p.plane, p.i, noRockets) with
         {
-            Pilot = gang.Hands.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier ? SortieOrder.PilotOf(flier) : null,
+            // ⚠ The captain at 0: a launch off the flags flies the plane as it is.
+            Pilot = gang.Hands.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier
+                ? flier.IsPilot ? SortieOrder.PilotOf(flier) : SortieOrder.PilotOf(flier) with { Skills = new int[CrewMember.StatCount] } : null,
         }).ToList();
     }
 

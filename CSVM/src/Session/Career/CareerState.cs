@@ -261,13 +261,18 @@ public sealed class CareerState
     /// <summary>The shipped photos the crew wears, which the captain takes none of.</summary>
     public HashSet<string> WornPhotos() => Hands.Crew.Select(c => c.File?.Photo).OfType<string>().ToHashSet();
 
-    /// <summary>Makes the captain <paramref name="captain"/>, whose name every page and the radio then use.
+    /// <summary>Makes the captain <paramref name="captain"/>, whose name every page and the radio then use. Given
+    /// <paramref name="stats"/> are the captain's first ones (<see cref="Hands.SettleCaptain"/>).
     /// ⚠ Never skip the captain's own roll for it (<see cref="Hands.EnlistStartingCrew"/>): every starting pilot of the seed would change.</summary>
-    public void MakeCaptain(OwnCaptain captain)
+    public void MakeCaptain(OwnCaptain captain, IReadOnlyList<int>? stats = null)
     {
         ArgumentNullException.ThrowIfNull(captain);
         OwnCaptain = captain;
         Hands.Captain.Name = captain.Name;
+        if (stats != null)
+        {
+            Hands.SettleCaptain(stats);
+        }
     }
 
     /// <summary>Gives every hand on show the personnel file they keep (<see cref="CrewFiles"/>): the crew but the captain,

@@ -11,11 +11,11 @@ using Godot;
 namespace CSVM.UI.Menu.Original;
 
 /// <summary>
-/// The new gang's captain, made after its name and options: three papers on the table. The newspaper on the left prints the
-/// article (<see cref="CaptainStory"/>) with the picture and its arrows. Beside it lie a card with the name and the pronoun,
-/// and one with a question at a time. An answer under the cursor prints at once, lit, and a press on a sentence opens its
-/// question. The gang is started, and first saved, by START here, so Back leaves nothing on the shelf. EDIT in the captain's
-/// file opens the page on a running career's captain (<see cref="Edit"/>), where the button reads DONE.
+/// The new gang's captain, made after its name and options: three papers on the table. The newspaper prints the article
+/// (<see cref="CaptainStory"/>) with the picture. Beside it lie a card with the name and the pronoun, and one with a question
+/// at a time and then the stats. An answer under the cursor prints at once, and a press on a sentence opens its question.
+/// The gang is started, and first saved, by START here, so Back leaves nothing on the shelf. EDIT in the captain's file opens
+/// the page on a running career's captain (<see cref="Edit"/>).
 /// </summary>
 internal sealed class CareerCaptainPage : CareerLogbookPage
 {
@@ -31,6 +31,8 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     public const string PhotoOnKey = "CP_PHOTO_ON";
     public const string QuestionBackKey = "CP_QUESTION_BACK";
     public const string QuestionOnKey = "CP_QUESTION_ON";
+    public const string StatUpPrefix = "CP_STAT_UP_";
+    public const string StatDownPrefix = "CP_STAT_DOWN_";
     public const string BackKey = "CP_BACK";
     public const string RandomKey = "CP_RANDOM";
     public const string StartKey = "CP_START";
@@ -49,6 +51,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     private const float Inset = 16f;
     private const float BoxHeight = 23f, BoxWidth = 170f, FieldPitch = 42f;
     private const float AnswerTop = AskY + 72f, AnswerPitch = 30f, AnswerHeight = 26f;
+    private const float StatTop = AskY + 66f, StatPitch = 34f, StatPips = 118f;
     private const float Arrow = 22f;
     private const float ButtonY = 524f, ButtonHeight = 26f;
 
@@ -57,11 +60,17 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
 
     private static readonly BoardTint CardPaper = new(251, 246, 226), Lit = new(230, 212, 154);
 
+    // The pips of the points the player places, beside the answers' in ink.
+    private static readonly BoardTint Pen = new(36, 86, 150);
+
     private static readonly CaptainPronoun[] Pronouns = Enum.GetValues<CaptainPronoun>();
     private static readonly CaptainQuestion[] Questions = Enum.GetValues<CaptainQuestion>();
 
     private readonly CareerRosterPage _roster;
     private readonly Dictionary<CaptainQuestion, string> _answers = new();
+
+    // The points the player placed over the answers', by skill.
+    private readonly int[] _placed = new int[CrewMember.StatCount];
 
     // The pictures on offer: the one in the save, the player's own files, then the shipped photos' stems.
     private readonly List<Shot> _photos = new();
@@ -76,6 +85,9 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     private string _first = string.Empty, _call = string.Empty, _last = string.Empty, _words = string.Empty;
     private CaptainPronoun _pronoun;
     private CaptainQuestion _question;
+
+    // Whether the card shows the stats, which come after the last question.
+    private bool _placing;
     private int _photo;
     private int _rolls;
 
@@ -93,24 +105,30 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     /// <summary>Whether the focused row is one of the text boxes.</summary>
     public bool CapturingText => Chrome.Host.FocusedKey is FirstKey or CallKey or LastKey or WordsKey;
 
-    /// <summary>The row of the question's picked answer, or of its first.</summary>
-    public string AnswerKey => AnswerPrefix
+    /// <summary>The row of the question's picked answer, or of its first. On the stats, the first one's arrow.</summary>
+    public string AnswerKey => _placing ? Settled ? QuestionBackKey : StatUpPrefix + "0" : AnswerPrefix
         + Math.Max(0, CaptainStory.Shipped.Answers(_question).ToList().FindIndex(a => a.Key == _answers.GetValueOrDefault(_question))).ToString(CultureInfo.InvariantCulture);
 
     private bool Named => (ModPeople.Plain(_first, OwnCaptain.MaxFirst) + ModPeople.Plain(_last, OwnCaptain.MaxLast)).Length > 0;
 
     private string OwnWords => ModPeople.Plain(_words, OwnCaptain.MaxWords);
 
-    private bool Finished => Named && Questions.All(Answered) && (_editing || Career.NameRefusal(_roster.Draft) == null);
+    private bool Finished => Named && Questions.All(Answered) && PointsLeft == 0 && (_editing || Career.NameRefusal(_roster.Draft) == null);
 
     // The career whose captain is changed, or null for a new gang's.
     private CareerState? Edited => _editing ? Career.Current : null;
+
+    // Whether that captain has their stats already, which the page then shows and never moves.
+    private bool Settled => Edited?.Hands.Captain.Settled == true;
+
+    private int PointsLeft => Settled ? 0 : CaptainStory.OwnPoints - _placed.Sum();
 
     /// <summary>Forgets the captain, so the next gang's page rolls a new one.</summary>
     public void Clear()
     {
         _photos.Clear();
-        (_editing, _worn) = (false, new HashSet<string>());
+        (_editing, _placing, _worn) = (false, false, new HashSet<string>());
+        Array.Clear(_placed);
     }
 
     /// <summary>Readies the page: the captain left by Back, or a rolled name and photo with nothing answered. A player with pictures
@@ -123,7 +141,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         }
 
         OfferPhotos();
-        Fill(Career.RollCaptain(_rolls++, _worn) with { Answers = new Dictionary<CaptainQuestion, string>() }, Questions[0]);
+        Fill(Career.RollCaptain(_rolls++, _worn).Captain with { Answers = new Dictionary<CaptainQuestion, string>() }, Questions[0]);
         ShowOwnFirst();
     }
 
@@ -146,13 +164,17 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         {
             ShowOwnFirst();
         }
+
+        // Made before the captain had stats: their points are all that DONE waits for.
+        _placing = state.OwnCaptain != null && !Settled;
     }
 
-    /// <summary>Lays <paramref name="captain"/> on the page at <paramref name="question"/>, for a posed capture.</summary>
-    public void Pose(OwnCaptain captain, CaptainQuestion question)
+    /// <summary>Lays <paramref name="captain"/> on the page at <paramref name="question"/>, or at the stats with <paramref name="placed"/>,
+    /// for a posed capture.</summary>
+    public void Pose(OwnCaptain captain, CaptainQuestion question, IReadOnlyList<int>? placed = null)
     {
         Ready();
-        Fill(captain, question);
+        Fill(captain, question, placed);
     }
 
     /// <inheritdoc/>
@@ -166,12 +188,6 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
 
         rows.Add(Plaque(PhotoBackKey, "<", PhotoX + 4f, PhotoFoot + 7f, Arrow, Arrow, _photos.Count > 1));
         rows.Add(Plaque(PhotoOnKey, ">", PhotoX + CareerNewspaper.PhotoWidth - Arrow - 4f, PhotoFoot + 7f, Arrow, Arrow, _photos.Count > 1));
-        for (int i = 0; i < Questions.Length && i + 1 < _spans.Count; i++)
-        {
-            rows.Add(Plaque(SentencePrefix + i.ToString(CultureInfo.InvariantCulture), string.Empty, NewsX + CareerNewspaper.TextX - 3f, _spans[i + 1].Y,
-                CareerNewspaper.TextWidth + 6f, _spans[i + 1].Height));
-        }
-
         rows.Add(Box(FirstKey, _first, CardX + Inset, FieldY(0), BoxWidth));
         rows.Add(Box(CallKey, _call, CardX + Inset, FieldY(1), BoxWidth));
         rows.Add(Box(LastKey, _last, CardX + Inset, FieldY(2), BoxWidth));
@@ -186,16 +202,24 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         }
 
         float right = CardX + CardWidth - Inset;
-        rows.Add(Plaque(QuestionBackKey, "<", right - (2f * Arrow) - 4f, AskY + 14f, Arrow, Arrow, _question != Questions[0]));
-        rows.Add(Plaque(QuestionOnKey, ">", right - Arrow, AskY + 14f, Arrow, Arrow, _question != Questions[^1]));
-        var answers = CaptainStory.Shipped.Answers(_question);
+        rows.Add(Plaque(QuestionBackKey, "<", right - (2f * Arrow) - 4f, AskY + 14f, Arrow, Arrow, _placing || _question != Questions[0]));
+        rows.Add(Plaque(QuestionOnKey, ">", right - Arrow, AskY + 14f, Arrow, Arrow, !_placing));
+        var answers = _placing ? Array.Empty<CaptainAnswer>() : CaptainStory.Shipped.Answers(_question);
         for (int i = 0; i < answers.Count; i++)
         {
             rows.Add(CareerLogbookChrome.ListRow(AnswerPrefix, i, answers[i].Say ?? $"\"{answers[i].Print}\"", CardX + Inset, AnswerTop + (i * AnswerPitch)) with
             { Width = CardWidth - (2f * Inset), Height = AnswerHeight });
         }
 
-        if (_question == CaptainQuestion.Words)
+        var stats = Stats();
+        for (int s = 0; _placing && !Settled && s < stats.Length; s++)
+        {
+            float y = StatTop + (s * StatPitch);
+            rows.Add(Plaque(StatDownPrefix + s.ToString(CultureInfo.InvariantCulture), "-", right - (2f * Arrow) - 4f, y, Arrow, Arrow, _placed[s] > 0));
+            rows.Add(Plaque(StatUpPrefix + s.ToString(CultureInfo.InvariantCulture), "+", right - Arrow, y, Arrow, Arrow, PointsLeft > 0 && stats[s] < CaptainStory.MostFirst));
+        }
+
+        if (!_placing && _question == CaptainQuestion.Words)
         {
             rows.Add(Box(WordsKey, _words, CardX + Inset, AskY + AskHeight - Inset - BoxHeight, CardWidth - (2f * Inset)));
         }
@@ -203,6 +227,13 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         rows.Add(Plaque(BackKey, Lines.Text("career.captain_back"), 640f, ButtonY, 84f, ButtonHeight));
         rows.Add(Plaque(RandomKey, Lines.Text("career.captain_random"), 732f, ButtonY, 104f, ButtonHeight));
         rows.Add(Plaque(StartKey, Lines.Text(_editing ? "career_sortie.done" : "career.start"), 844f, ButtonY, 96f, ButtonHeight, Finished));
+
+        // ⚠ Last, since the first drawing adds them: the cursor is kept by its place among the rows.
+        for (int i = 0; i < Questions.Length && i + 1 < _spans.Count; i++)
+        {
+            rows.Add(Plaque(SentencePrefix + i.ToString(CultureInfo.InvariantCulture), string.Empty, NewsX + CareerNewspaper.TextX - 3f, _spans[i + 1].Y,
+                CareerNewspaper.TextWidth + 6f, _spans[i + 1].Height));
+        }
     }
 
     /// <inheritdoc/>
@@ -223,8 +254,31 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
 
         if (OriginalWidgets.Indexed(row.Key, SentencePrefix) is { } sentence)
         {
-            _question = Questions[sentence];
+            (_question, _placing) = (Questions[sentence], false);
             FocusAnswer();
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, StatDownPrefix) is { } down)
+        {
+            _placed[down]--;
+            Stay(row.Key, StatUpPrefix + down.ToString(CultureInfo.InvariantCulture));
+            return;
+        }
+
+        if (OriginalWidgets.Indexed(row.Key, StatUpPrefix) is { } up)
+        {
+            _placed[up]++;
+            if (Finished && !Chrome.Host.Press.Pointer)
+            {
+                Chrome.Host.FocusKey(StartKey);
+            }
+            else
+            {
+                Stay(row.Key, Enumerable.Range(1, _placed.Length - 1).Select(s => StatUpPrefix + ((up + s) % _placed.Length).ToString(CultureInfo.InvariantCulture))
+                    .Append(StatDownPrefix + up.ToString(CultureInfo.InvariantCulture)).ToArray());
+            }
+
             return;
         }
 
@@ -235,23 +289,30 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
                 break;
             case QuestionBackKey or QuestionOnKey:
                 Turn(row.Key == QuestionOnKey ? 1 : -1);
+                Stay(row.Key, row.Key == QuestionOnKey ? QuestionBackKey : QuestionOnKey);
                 break;
             case FirstKey or CallKey or LastKey:
                 // Enter goes down the card and on to the interview.
                 Chrome.Host.FocusKey(row.Key == FirstKey ? CallKey : row.Key == CallKey ? LastKey : AnswerPrefix + "0");
                 break;
             case RandomKey:
-                Fill(Career.RollCaptain(_rolls++, _worn), Questions[^1]);
+                var (rolled, placed) = Career.RollCaptain(_rolls++, _worn);
+                Fill(rolled, Questions[^1], Settled ? null : placed);
+                Chrome.Host.FocusKey(RandomKey);
                 break;
             case BackKey:
                 Back();
                 break;
             case WordsKey or StartKey when Finished && _editing:
-                Career.EditCaptain(Made());
+                Career.EditCaptain(Made(), Stats());
                 Router.LeaveCaptain();
                 break;
             case WordsKey or StartKey when Finished:
-                Router.StartGang(Made());
+                Router.StartGang(Made(), Stats());
+                break;
+            case WordsKey:
+                Turn(1);
+                FocusAnswer();
                 break;
         }
     }
@@ -362,8 +423,19 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         Picture = _own?.Packed,
     };
 
-    private void Fill(OwnCaptain captain, CaptainQuestion question)
+    // The captain's stats as the page stands, or a settled one's own.
+    private int[] Stats() => Settled ? Enum.GetValues<PilotSkill>().Select(s => Edited!.Hands.Captain[s]).ToArray()
+        : CaptainStory.Shipped.Stats(Made()).Zip(_placed, (given, own) => given + own).ToArray();
+
+    // Lays `captain` on the page at `question`, or at the stats where `placed` says where the player's points went.
+    private void Fill(OwnCaptain captain, CaptainQuestion question, IReadOnlyList<int>? placed = null)
     {
+        _placing = placed != null;
+        for (int s = 0; s < _placed.Length; s++)
+        {
+            _placed[s] = placed?[s] ?? 0;
+        }
+
         (_first, _call, _last, _pronoun, _words) = (captain.First, captain.Call, captain.Last, captain.Pronoun, captain.Words ?? string.Empty);
         _answers.Clear();
         foreach (var (asked, key) in captain.Answers)
@@ -381,16 +453,21 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     private void Answer(int answer)
     {
         _answers[_question] = CaptainStory.Shipped.Answers(_question)[answer].Key;
-        if (_question != CaptainQuestion.Words)
+        _words = _question == CaptainQuestion.Words ? string.Empty : _words;
+
+        // An answer changed later may lift a stat past the most it starts at. The points over it are to be placed again.
+        var given = CaptainStory.Shipped.Stats(Made());
+        for (int s = 0; s < given.Length; s++)
+        {
+            _placed[s] = Math.Min(_placed[s], CaptainStory.MostFirst - given[s]);
+        }
+
+        if (_question != CaptainQuestion.Words || !Settled)
         {
             Turn(1);
         }
-        else
-        {
-            _words = string.Empty;
-        }
 
-        if (_question == CaptainQuestion.Words && Finished && !Chrome.Host.Press.Pointer)
+        if ((_placing || _question == CaptainQuestion.Words) && Finished && !Chrome.Host.Press.Pointer)
         {
             Chrome.Host.FocusKey(StartKey);
         }
@@ -409,7 +486,22 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         }
     }
 
-    private void Turn(int step) => _question = Questions[Math.Clamp((int)_question + step, 0, Questions.Length - 1)];
+    // The cursor stays on `key`, or goes to the first live one of `others` where the press shut it. The shell's own choice is
+    // the page's first live row, far from there.
+    private void Stay(string key, params string[] others)
+    {
+        var rows = new List<OriginalRow>();
+        BuildRows(rows);
+        Chrome.Host.FocusKey(others.Prepend(key).First(k => rows.Exists(r => r.Key == k && r.Enabled)));
+    }
+
+    // A card on or back. The stats come after the last question.
+    private void Turn(int step)
+    {
+        int at = Math.Clamp((_placing ? Questions.Length : (int)_question) + step, 0, Questions.Length);
+        _placing = at == Questions.Length;
+        _question = Questions[Math.Min(at, Questions.Length - 1)];
+    }
 
     // The next picture along, wrapping. An own file that does not decode is passed over.
     private void StepPhoto(int step)
@@ -475,7 +567,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         var photo = _own is { } own ? new BoardArt(BoardArtLibrary.Held, _photos[_photo].Name, Pixels: own.Print) : PersonPhotos.ArtOf(captain);
         int asked = (int)_question + 1;
         return CareerNewspaper.Print(NewsX, NewsY, NewsHeight, NewsTilt, article with { Sentences = article.Sentences.Select(s => s.Length > 0 ? s : Gap).ToList() },
-            captain.Name, photo, NameDrop, article.Sentences[asked].Length > 0 ? (asked, Lit) : null, spans => _spans = spans);
+            captain.Name, photo, NameDrop, !_placing && article.Sentences[asked].Length > 0 ? (asked, Lit) : null, spans => _spans = spans);
     }
 
     private void ComposeCards(BoardLayers name, BoardLayers ask)
@@ -488,11 +580,37 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
             CareerLogbookChrome.Write(name, Lines.Text(fields[i]), x, FieldY(i) - 18f, BoxWidth, size, bold: false, CareerLogbookChrome.Faded);
         }
 
+        if (_placing)
+        {
+            ComposeStats(ask, x, width);
+            return;
+        }
+
         CareerLogbookChrome.Write(ask, Lines.Format("career.captain_question", (int)_question + 1, Questions.Length), x, AskY + 16f, width - 60f, size, bold: false, CareerLogbookChrome.Faded);
         CareerLogbookChrome.Write(ask, CaptainStory.Shipped.Ask(_question), x, AskY + 40f, width, CareerLogbookChrome.RowSize, bold: true);
         if (_question == CaptainQuestion.Words)
         {
             CareerLogbookChrome.Write(ask, Lines.Text("career.captain_words"), x, AskY + AskHeight - Inset - BoxHeight - 18f, width, size, bold: false, CareerLogbookChrome.Faded);
+        }
+    }
+
+    // The stats: each one's name, its pips with the player's own points in the pen's colour, and what it does in flight.
+    private void ComposeStats(BoardLayers ask, float x, float width)
+    {
+        float size = CareerLogbookChrome.DetailSize;
+        CareerLogbookChrome.Write(ask, Lines.Text("career_crew.skills"), x, AskY + 16f, width - 60f, size, bold: false, CareerLogbookChrome.Faded);
+        if (!Settled)
+        {
+            CareerLogbookChrome.Write(ask, Lines.Format("career.captain_points", PointsLeft), x, AskY + 38f, width, CareerLogbookChrome.RowSize, bold: true);
+        }
+
+        var stats = Stats();
+        for (int s = 0; s < stats.Length; s++)
+        {
+            float y = StatTop + (s * StatPitch);
+            CareerLogbookChrome.Write(ask, CareerCrewContent.SkillTip(s)[0], x, y, StatPips - 4f, size, bold: true);
+            CareerCrewSpread.Pips(ask, stats[s], x + StatPips, y, Settled ? 0 : _placed[s], Pen);
+            CareerLogbookChrome.Write(ask, CareerCrewContent.PlayerTip(s), x, y + 15f, width - (2f * Arrow) - 10f, ChromeType.Size(ChromeSize.Note), bold: false, CareerLogbookChrome.Faded);
         }
     }
 

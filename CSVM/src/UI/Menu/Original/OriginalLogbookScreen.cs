@@ -341,14 +341,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // career:captain is the captain page back at its third question, the cursor on another answer than the picked one. On
-        // captain-done every question is answered.
-        if (aid is CareerPoseAid.Aid + ":captain" or CareerPoseAid.Aid + ":captain-done")
+        // captain-done every question is answered. On captain-stats a point is still to be placed.
+        if (aid is CareerPoseAid.Aid + ":captain" or CareerPoseAid.Aid + ":captain-done" or CareerPoseAid.Aid + ":captain-stats")
         {
-            bool done = aid.EndsWith("done", StringComparison.Ordinal);
+            bool stats = aid.EndsWith("stats", StringComparison.Ordinal), done = stats || aid.EndsWith("done", StringComparison.Ordinal);
             (_roster.Draft, _roster.Options) = ("The Night Herons", CareerOptions.Default);
-            _captain.Pose(PosedCaptain(done), done ? CaptainQuestion.Words : CaptainQuestion.Left);
+            _captain.Pose(PosedCaptain(done), done ? CaptainQuestion.Words : CaptainQuestion.Left, stats ? new[] { 0, 0, 2, 0, 1, 0 } : null);
             OpenCaptain();
-            _host.FocusKey(done ? CareerCaptainPage.StartKey : CareerCaptainPage.AnswerPrefix + "1");
+            _host.FocusKey(stats ? CareerCaptainPage.StatUpPrefix + "4" : done ? CareerCaptainPage.StartKey : CareerCaptainPage.AnswerPrefix + "1");
             return true;
         }
 
@@ -1194,10 +1194,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         _host.FocusKey(CareerCrewSpread.EditKey);
     }
 
-    /// <summary>Starts the gang named on the roster under <paramref name="captain"/> and opens its Chart.</summary>
-    internal void StartGang(OwnCaptain captain)
+    /// <summary>Starts the gang named on the roster under <paramref name="captain"/> with <paramref name="stats"/> and opens its Chart.</summary>
+    internal void StartGang(OwnCaptain captain, IReadOnlyList<int> stats)
     {
-        if (_career.Start(_roster.Draft, _roster.Options, captain))
+        if (_career.Start(_roster.Draft, _roster.Options, captain, stats))
         {
             ClearDraft();
             OpenBridge();
@@ -1611,7 +1611,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-recruit" or "crew-captain" or "crew-article" or "crew-rolled" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
+        if (page is not ("crew-picked" or "crew-stat" or "crew-trait" or "crew-hire" or "crew-recruit" or "crew-captain" or "crew-captain-stat" or "crew-article" or "crew-rolled" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
             || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-scrolled" or "articles" or "brig" ? ":" + page : page == "crew-brig" ? ":brig" : ":crew")))
         {
             return false;
@@ -1627,9 +1627,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
         }
 
-        if (page is "crew-captain" or "crew-article")
+        if (page is "crew-captain" or "crew-captain-stat" or "crew-article")
         {
-            state.MakeCaptain(PosedCaptain(done: true));
+            (state.Hands.Captain.Sorties, state.Hands.Captain.Kills) = (4, 1);
+            state.MakeCaptain(PosedCaptain(done: true), new[] { 2, 3, 6, 3, 3, 1 });
         }
 
         // The aids add hands without the save that files them.
@@ -1645,9 +1646,9 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         int? pick = page switch
         {
-            "crew-picked" or "crew-trait" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
+            "crew-picked" or "crew-stat" or "crew-trait" => state.Hands.Crew.ToList().FindIndex(c => c.IsPilot),
             "crew-scrolled" => state.Hands.Crew.Count - 1,
-            "crew-captain" or "crew-article" or "crew-rolled" => 0,
+            "crew-captain" or "crew-captain-stat" or "crew-article" or "crew-rolled" => 0,
             _ => null,
         };
         string key = pick is { } at ? CareerCrewSpread.MemberRowPrefix + at.ToString(CultureInfo.InvariantCulture)
@@ -1660,6 +1661,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (page is "crew-captain" or "crew-article")
         {
             _host.FocusKey(CareerCrewSpread.ClippingKey);
+        }
+
+        if (page is "crew-captain-stat" or "crew-stat")
+        {
+            _host.FocusKey(CareerCrewSpread.FileSkillKey(PilotSkill.DeadEye));
         }
 
         if (page == "crew-article")

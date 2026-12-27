@@ -19,7 +19,7 @@ public enum CrewRole
     RadioOperator,
 }
 
-/// <summary>A wingman pilot's six tabletop stats, the order <see cref="CrewMember"/> indexes them in. Each is the
+/// <summary>A pilot's six tabletop stats, the captain's too, the order <see cref="CrewMember"/> indexes them in. Each is the
 /// original AI stat of its name (<see cref="Career.CareerSorties.SkillsOf"/>).</summary>
 public enum PilotSkill
 {
@@ -91,9 +91,9 @@ public enum MoraleCause
 }
 
 /// <summary>
-/// One member of the gang's crew. The captain has no skills, only an injury state, and never dies.
-/// A pilot has six stats rated 0 to 9, three hidden ones, a level and its points, traits, an injury and a
-/// flying record. Ground crew have one skill, kept for life, and no experience.
+/// One member of the gang's crew. A pilot has six stats rated 0 to 9, three hidden ones, a level and its points, traits, an
+/// injury and a flying record. The captain has the same once <see cref="Settled"/>, but for the hidden stats and the traits, and
+/// never dies. Ground crew have one skill, kept for life, and no experience.
 /// Everyone asks a weekly wage fixed when they join, the captain nothing, and the Articles pay from
 /// it. Everyone but the captain carries morale.
 /// </summary>
@@ -150,6 +150,10 @@ public sealed class CrewMember
     {
         Name = name ?? throw new ArgumentNullException(nameof(name));
         Role = role;
+        if (role == CrewRole.Captain)
+        {
+            Array.Fill(_skills, CaptainStory.FirstRating);
+        }
     }
 
     /// <summary>The member's id within the career, stable for life and never reused; -1 until the
@@ -162,6 +166,10 @@ public sealed class CrewMember
     public CrewRole Role { get; }
 
     public bool IsPilot => Role == CrewRole.Pilot;
+
+    /// <summary>Whether this is the captain, with the first stats the player gave them (<see cref="Hands.SettleCaptain"/>). Before, each
+    /// stat stands at <see cref="CaptainStory.FirstRating"/>, and the captain banks no experience.</summary>
+    public bool Settled => Role == CrewRole.Captain && _skills.Sum() > StatCount * CaptainStory.FirstRating;
 
     public bool IsGroundCrew => Role is not (CrewRole.Captain or CrewRole.Pilot);
 
@@ -382,7 +390,7 @@ public sealed class CrewMember
     public void LevelUp(CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        for (int cost = NextLevelCost(tunes); IsPilot && Experience >= cost; cost = NextLevelCost(tunes))
+        for (int cost = NextLevelCost(tunes); (IsPilot || Settled) && Experience >= cost; cost = NextLevelCost(tunes))
         {
             Experience -= cost;
             Level++;
