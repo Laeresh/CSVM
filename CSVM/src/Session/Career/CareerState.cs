@@ -174,6 +174,9 @@ public sealed class CareerState
     /// <summary>The player's own people in this career: who has been in it, and who comes next.</summary>
     public Casting People { get; }
 
+    /// <summary>The captain the player made (<see cref="MakeCaptain"/>), or null while the captain is the one rolled.</summary>
+    public OwnCaptain? OwnCaptain { get; private set; }
+
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
     public Notoriety Notoriety { get; }
 
@@ -255,6 +258,15 @@ public sealed class CareerState
         return def;
     }
 
+    /// <summary>Makes the captain <paramref name="captain"/>, whose name every page and the radio then use.
+    /// ⚠ Never skip the captain's own roll for it (<see cref="Hands.EnlistStartingCrew"/>): every starting pilot of the seed would change.</summary>
+    public void MakeCaptain(OwnCaptain captain)
+    {
+        ArgumentNullException.ThrowIfNull(captain);
+        OwnCaptain = captain;
+        Hands.Captain.Name = captain.Name;
+    }
+
     /// <summary>Gives every hand on show the personnel file they keep (<see cref="CrewFiles"/>): the crew but the captain,
     /// the moored port's recruits and the captives. One with a file keeps it. A photo or a note is shared only
     /// once its list is used up, over every port's recruits.
@@ -269,7 +281,8 @@ public sealed class CareerState
 
         var inUse = Hands.Crew.Concat(Voyage.Ports.SelectMany(p => p.Recruits.Candidates))
             .Concat(Spoils.Captives.Select(c => c.Recruit(Spoils.CapturedAce(c), AceNames.Shipped, Tunes)))
-            .SelectMany(m => m.File is { } file ? files.Taken(file, m.Role) : []).ToHashSet();
+            .SelectMany(m => m.File is { } file ? files.Taken(file, m.Role) : [])
+            .Concat(OwnCaptain is { Picture: null, Photo: { } photo } ? new[] { photo } : []).ToHashSet();
         foreach (var hand in Hands.Crew.Where(c => c.Role != CrewRole.Captain).Concat(Voyage.Recruits.Candidates))
         {
             hand.File = FileOf(hand);

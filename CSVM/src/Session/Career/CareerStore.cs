@@ -96,6 +96,7 @@ public sealed class CareerStore
 
             w.WriteEndArray();
             WriteCrew(w, state);
+            WriteCaptain(w, state.OwnCaptain, whole: picture == null);
 
             // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
             if (state.Hands.ArticlesMode != ArticlesMode.Wages)
@@ -527,6 +528,11 @@ public sealed class CareerStore
                     // A pilot saved without hidden stats rolls them on load, on their own stream, so every load agrees.
                     member.RollHidden(seed, state.Tunes);
                 }
+            }
+
+            if (root.TryGetProperty("captain", out var captain))
+            {
+                state.MakeCaptain(ReadCaptain(captain));
             }
 
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
@@ -981,6 +987,59 @@ public sealed class CareerStore
 
         w.WriteEndArray();
         w.WriteEndObject();
+    }
+
+    // Optional, written only for a captain the player made. The picture stands in the player's own save alone (whole), since
+    // a co-op host sends its career after every action.
+    private static void WriteCaptain(Utf8JsonWriter w, OwnCaptain? captain, bool whole)
+    {
+        if (captain == null)
+        {
+            return;
+        }
+
+        w.WriteStartObject("captain");
+        w.WriteString("first", captain.First);
+        w.WriteString("call", captain.Call);
+        w.WriteString("last", captain.Last);
+        w.WriteString("pronoun", captain.Pronoun.ToString());
+        w.WriteStartObject("answers");
+        foreach (var (question, key) in captain.Answers.OrderBy(a => a.Key))
+        {
+            w.WriteString(question.ToString(), key);
+        }
+
+        w.WriteEndObject();
+        if (captain.Words is { } words)
+        {
+            w.WriteString("words", words);
+        }
+
+        if (captain.Photo is { } photo)
+        {
+            w.WriteString("photo", photo);
+        }
+
+        if (whole && captain.Picture is { } own)
+        {
+            w.WriteBase64String("picture", own);
+        }
+
+        w.WriteEndObject();
+    }
+
+    // Every text is cut as the page cuts it, and a picture that is none is left out: the save may be another machine's.
+    private static OwnCaptain ReadCaptain(JsonElement c)
+    {
+        string? Text(string key) => c.TryGetProperty(key, out var v) ? v.GetString() : null;
+        return new OwnCaptain(Text("first"), Text("call"), Text("last"), Enum.Parse<CaptainPronoun>(Text("pronoun") ?? string.Empty))
+        {
+            Answers = Enum.GetValues<CaptainQuestion>().Where(q => c.GetProperty("answers").TryGetProperty(q.ToString(), out _))
+                .ToDictionary(q => q, q => OwnCaptain.KeyOf(c.GetProperty("answers").GetProperty(q.ToString()).GetString())),
+            Words = ModPeople.Plain(Text("words"), OwnCaptain.MaxWords) is { Length: > 0 } words ? words : null,
+            Photo = Text("photo"),
+            Picture = OwnCaptain.PictureOf(Text("picture")),
+        };
     }
 
     // One hand whole: a crew member, or a player's own person on offer or in the brig.

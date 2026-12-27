@@ -1,0 +1,69 @@
+{
+  "_about": "The newspaper article about the player's own captain, read by src/Session/Career/CaptainStory.cs and written for the remake. papers names the invented newspaper of each starting region. The article is the opening, the sentence of the starting position, one sentence for each of the first four questions, and the closing with the captain's parting words. An answer has a key, which the save keeps, the button's text (say), its sentence (print) and the two pilot stats it gives a point to; an answer to Seen has the headline too. Slots: {name}, {first}, {last}, {tag} (the call sign, or the surname without one), {gang}, {words}, and {they}, {them}, {their} by the captain's pronoun, with a capital where the slot has one. Where a pronoun is the subject the verb stands in the past tense, so it fits he, she and they. Append answers and never change a key.",
+  "papers": {
+    "Hawaii": "The Island Lantern",
+    "Northwest": "The Timber Coast Courier",
+    "Hollywood": "The Boulevard Star",
+    "Colorado": "The High Country Ledger",
+    "Manhattan": "The East River Examiner"
+  },
+  "opening": "{name} has taken command of a gang called {gang} and is looking for work.",
+  "positions": {
+    "DebtRidden": "The zeppelin was bought on a moneylender's loan, and the first payment is due soon.",
+    "Privateer": "{They} showed our reporter a letter of marque, stamped and signed.",
+    "Notorious": "{Their} picture already hangs in more than one police station."
+  },
+  "closing": "Before leaving, {last} had one thing to add: \"{words}\"",
+  "questions": {
+    "From": {
+      "ask": "Where are you from?",
+      "answers": [
+        { "key": "farm", "say": "A farm", "print": "{last} grew up on a wheat farm and drove a tractor before {they} could read.", "stats": ["Constitution", "SteadyHand"] },
+        { "key": "harbour", "say": "A harbour town", "print": "{last} comes from a harbour town, where the family mended fishing nets.", "stats": ["NaturalTouch", "SixthSense"] },
+        { "key": "city", "say": "The big city", "print": "{last} grew up in the city, six floors above a streetcar stop.", "stats": ["QuickDraw", "SixthSense"] },
+        { "key": "mine", "say": "A mining camp", "print": "{last} was born in a mining camp and started work there at fourteen.", "stats": ["Constitution", "DeadEye"] },
+        { "key": "secret", "say": "That is my business", "print": "Asked about {their} home town, {last} changed the subject twice.", "stats": ["DeadEye", "QuickDraw"] }
+      ]
+    },
+    "Before": {
+      "ask": "What did you fly before?",
+      "answers": [
+        { "key": "mail", "say": "The mail", "print": "{They} flew the mail for two years and lost one sack, which was later found in a lake.", "stats": ["NaturalTouch", "Constitution"] },
+        { "key": "circus", "say": "A flying circus", "print": "{They} spent three summers with a flying circus, on the wing as often as in the cockpit.", "stats": ["NaturalTouch", "QuickDraw"] },
+        { "key": "militia", "say": "A militia fighter", "print": "{They} flew with a militia squadron and left with two medals and a reprimand.", "stats": ["DeadEye", "SteadyHand"] },
+        { "key": "freight", "say": "Night freight", "print": "{They} hauled freight at night, and nobody at the airfield asked what was in the crates.", "stats": ["SixthSense", "SteadyHand"] },
+        { "key": "crops", "say": "Crop dusters", "print": "{They} dusted crops for a living, seldom higher than the telephone wires.", "stats": ["NaturalTouch", "DeadEye"] }
+      ]
+    },
+    "Left": {
+      "ask": "Why did you leave?",
+      "answers": [
+        { "key": "unpaid", "say": "They stopped paying", "print": "That ended when the wages stopped, and {they} kept the aeroplane instead.", "stats": ["QuickDraw", "Constitution"] },
+        { "key": "bank", "say": "The bank took the plane", "print": "That ended on the day the bank came for the aeroplane.", "stats": ["SteadyHand", "Constitution"] },
+        { "key": "crash", "say": "There was a crash", "print": "That ended with a crash that {they} blamed on the weather and the weather office blamed on {them}.", "stats": ["SixthSense", "NaturalTouch"] },
+        { "key": "friend", "say": "Raiders shot down a friend", "print": "That ended when raiders shot down a friend, and {they} went to look for the men who did it.", "stats": ["DeadEye", "QuickDraw"] },
+        { "key": "bored", "say": "I was bored", "print": "{They} left without a quarrel, because the work had become dull.", "stats": ["NaturalTouch", "QuickDraw"] }
+      ]
+    },
+    "Seen": {
+      "ask": "How shall we describe you?",
+      "answers": [
+        { "key": "hero", "say": "As a hero", "headline": "{tag} makes the county proud", "print": "People at the airfield speak well of {them}, and children have started to ask for autographs.", "stats": ["SteadyHand", "Constitution"] },
+        { "key": "menace", "say": "As a menace", "headline": "Lock up your cargo, {tag} is flying", "print": "Shipping companies should take note, and so should their insurers.", "stats": ["DeadEye", "QuickDraw"] },
+        { "key": "mystery", "say": "As a mystery", "headline": "Who is {name}?", "print": "This newspaper sent two letters to {their} last address, and both came back unopened.", "stats": ["SixthSense", "NaturalTouch"] },
+        { "key": "joke", "say": "As a joke", "headline": "{tag} leaves the ground at last", "print": "{Their} first landing here took three attempts and part of a fence.", "stats": ["Constitution", "SixthSense"] },
+        { "key": "business", "say": "As a business", "headline": "New captain open for business", "print": "{Their} prices are said to be fair, and payable in advance.", "stats": ["SteadyHand", "SixthSense"] }
+      ]
+    },
+    "Words": {
+      "ask": "Any last words for our readers?",
+      "answers": [
+        { "key": "debts", "print": "I pay my debts. Ask anyone who owes me." },
+        { "key": "sky", "print": "The sky is big enough. It is the airfields that are crowded." },
+        { "key": "taller", "print": "Write that I am taller." },
+        { "key": "close", "print": "If you can read my tail number, you are too close." },
+        { "key": "none", "print": "No comment. You can print that." }
+      ]
+    }
+  }
+}

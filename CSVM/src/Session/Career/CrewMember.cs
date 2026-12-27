@@ -156,7 +156,8 @@ public sealed class CrewMember
     /// career enlists them.</summary>
     public int Id { get; internal set; } = -1;
 
-    public string Name { get; }
+    /// <summary>The whole name. Only the captain's changes, for the player's own (<see cref="CareerState.MakeCaptain"/>).</summary>
+    public string Name { get; internal set; }
 
     public CrewRole Role { get; }
 
@@ -251,14 +252,8 @@ public sealed class CrewMember
         ArgumentNullException.ThrowIfNull(tunes);
         if (name == null)
         {
-            taken ??= Array.Empty<string>();
-            string given = Unused(GivenNames, dice.Range(0, 0, GivenNames.Length - 1), g => taken.Any(t => t.StartsWith(g + " ", StringComparison.Ordinal)));
-            string surname = Surnames[dice.Range(1, 0, Surnames.Length - 1)];
-
-            // Draw 8 sits past the pilot's six stat draws (2 to 7).
-            name = role is CrewRole.Pilot or CrewRole.Captain
-                ? $"{given} '{Unused(Callsigns, dice.Range(8, 0, Callsigns.Length - 1), c => taken.Any(t => t.Contains($"'{c}'", StringComparison.Ordinal)))}' {surname}"
-                : $"{given} {surname}";
+            var (given, call, surname) = RollName(dice, taken ?? Array.Empty<string>());
+            name = role is CrewRole.Pilot or CrewRole.Captain ? $"{given} '{call}' {surname}" : $"{given} {surname}";
         }
         if (role == CrewRole.Captain)
         {
@@ -401,6 +396,13 @@ public sealed class CrewMember
         ArgumentNullException.ThrowIfNull(tunes);
         return tunes.LevelExperience[Math.Min(Level, tunes.LevelExperience.Count - 1)];
     }
+
+    /// <summary>A name's three parts from <paramref name="dice"/>, the given name and the callsign ones <paramref name="taken"/> lacks.</summary>
+    internal static (string Given, string Call, string Surname) RollName(CareerDice dice, IReadOnlyCollection<string> taken) => (
+        Unused(GivenNames, dice.Range(0, 0, GivenNames.Length - 1), g => taken.Any(t => t.StartsWith(g + " ", StringComparison.Ordinal))),
+        // Draw 8 sits past the pilot's six stat draws (2 to 7).
+        Unused(Callsigns, dice.Range(8, 0, Callsigns.Length - 1), c => taken.Any(t => t.Contains($"'{c}'", StringComparison.Ordinal))),
+        Surnames[dice.Range(1, 0, Surnames.Length - 1)]);
 
     /// <summary>The first entry of <paramref name="pool"/> from <paramref name="start"/> on, wrapping, that is not
     /// <paramref name="used"/>; the start entry when every one is.</summary>

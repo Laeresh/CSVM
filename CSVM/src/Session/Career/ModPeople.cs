@@ -166,6 +166,25 @@ public sealed class ModPeople
     /// <summary>The person whose id is <paramref name="id"/>, matched without case, or null.</summary>
     public ModPerson? Find(string? id) => _people.Find(p => string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Whether <paramref name="path"/> ends as a PNG or JPG does.</summary>
+    internal static bool NamesPicture(string path) => PictureTypes.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What keeps the file at <paramref name="path"/> from being a picture to read, as the end of a sentence about it; null for nothing.</summary>
+    internal static string? PictureFault(string path)
+    {
+        try
+        {
+            using var picture = File.OpenRead(path);
+            byte[] head = new byte[4];
+            return picture.Length <= MaxPictureBytes && IsPng(head.AsSpan(0, picture.ReadAtLeast(head, head.Length, throwOnEndOfStream: false))) != null
+                ? null : "is no picture or larger than 32 MB";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return $"cannot be read ({e.Message})";
+        }
+    }
+
     private static string? Text(JsonElement person, string key) => Get(person, key) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
 
     private static JsonElement? Get(JsonElement person, string key)
@@ -294,30 +313,20 @@ public sealed class ModPeople
 
         const string Instead = "so a shipped photo stands in";
         string? path = Directory.EnumerateFiles(folder)
-            .FirstOrDefault(f => PictureTypes.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase) && string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(f => NamesPicture(f) && string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase));
         if (path == null)
         {
             mend($"image {name} is no PNG or JPG beside this file, {Instead}");
             return null;
         }
 
-        try
+        if (PictureFault(path) is { } wrong)
         {
-            using var picture = File.OpenRead(path);
-            byte[] head = new byte[4];
-            if (picture.Length <= MaxPictureBytes && IsPng(head.AsSpan(0, picture.ReadAtLeast(head, head.Length, throwOnEndOfStream: false))) != null)
-            {
-                return path;
-            }
-
-            mend($"image {name} is no picture or larger than 32 MB, {Instead}");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            mend($"image {name} cannot be read ({e.Message}), {Instead}");
+            mend($"image {name} {wrong}, {Instead}");
+            return null;
         }
 
-        return null;
+        return path;
     }
 
     private void ReadPack(string pack, string folder)

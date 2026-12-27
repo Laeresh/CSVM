@@ -1198,6 +1198,9 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/PersonnelFile.cs`, a hand's photo and three file notes: the saved picks, and the committed remake-authored lists they are drawn from by seed and name.
 - `src/Session/Career/ModPeople.cs`, the player's own people from `Mods/People`: the JSON files checked, the people skipped and the mistakes put right, each with its reason.
+- `src/Session/Career/OwnCaptain.cs`, the captain the player made: name, pronoun, answers, photo or packed own picture, cut to size however they came.
+- `src/Session/Career/CaptainStory.cs`, the interview with a new captain and the newspaper article its answers print, from committed remake-authored texts.
+- `src/Session/Career/CaptainPictures.cs`, the player's pictures in `Mods/Captains` that a captain may take.
 - `src/Session/Career/Casting.cs`, puts those people into one career as recruits, rival aces and captives, each once, on dice of its own.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.

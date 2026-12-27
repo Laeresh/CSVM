@@ -89,9 +89,9 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave A, the captain as data (#739)
 
-1. ☐ The captain's record: name parts, pronouns, answers, picture, saved and read with caps
-2. ☐ The article: the text file and the builder
-3. ☐ The pictures: shipped photos and `Mods/Captains`
+1. ☑ The captain's record: name parts, pronouns, answers, picture, saved and read with caps
+2. ☑ The article: the text file and the builder
+3. ☑ The pictures: shipped photos and `Mods/Captains`
 
 ### Wave B, the pages (#739)
 
@@ -131,7 +131,15 @@ bonuses nobody feels.
 
 # Wave A, the captain as data
 
-## A1 ☐ The captain's record
+## A1 ☑ The captain's record
+
+**Landed.** `OwnCaptain` on `CareerState`, set by `MakeCaptain`, saved as `captain`. The names are capped
+at 12, 10 and 14 letters so that a whole name keeps the 40 every crew name has.
+
+**Verified.** `OwnCaptainTests`: round trip, a foreign save's long texts and five broken pictures, a broken
+name, and the starting crew and recruits of a seed unchanged.
+
+**Original approach (kept for reference).**
 
 **Goal.** A career holds who its captain is, and a save, a reload and an older save all read well.
 
@@ -156,7 +164,16 @@ over its cap, a picture over its cap. The starting crew of a fixed seed is uncha
 it every starting pilot of a seed changes. The surname and call sign lists serve the crew too, so a
 captain's typed name has to be in the `taken` names. `ModPeople.Plain` already cleans text.
 
-## A2 ☐ The article
+## A2 ☑ The article
+
+**Landed.** `CSVM/data/career_captain.json` and `CaptainStory`, with `Roll` for the random button. The
+texts are still DRAFT: the user has read one whole article and has not judged the rest. A web search
+found no newspaper of the five names.
+
+**Verified.** `OwnCaptainTests` prints all 3,125 interviews with every pronoun: no empty slot, 80 to 130
+words. A brace in the player's own names or words stays as typed.
+
+**Original approach (kept for reference).**
 
 **Goal.** Any combination of answers gives a readable article of about 90 to 120 words.
 
@@ -233,7 +250,17 @@ articles before B4 starts.
 against real papers. Append answers, never reorder them. The gang's name and the parting words are the
 player's own text and can hold a brace, so fill slots in one pass and never fill a filled text again.
 
-## A3 ☐ The pictures
+## A3 ☑ The pictures
+
+**Landed.** `CaptainPictures` lists `Mods/Captains`, `PersonPhotos.Packed` turns a file into the save's
+bytes and `OfCaptain` prints them. The save holds one byte of grey a pixel, deflated, and no JPG: a
+guest must never decode an image file a peer sent, the rule own decals already keep. `docs/mods/people.md`
+names the folder.
+
+**Verified.** `career-captain-photo`: the packed picture prints pixel for pixel as the file does after the
+file is gone.
+
+**Original approach (kept for reference).**
 
 **Goal.** The player picks a shipped photo or a picture of their own, and an own picture outlives its
 file.
@@ -310,14 +337,14 @@ the article as it is before adding any newsprint effect.
 as keys (`DecalPixels.KeyOf`, `CoopHostFlow.cs:107`) whose pictures travel on their own.
 
 **Approach.** The record travels with the save text. For the own picture, use the way decals travel,
-or send it once when a guest joins and on a change. Read that code before choosing. A guest who hides
+or send it once when a guest joins and on a change. A packed picture is up to 179 KB. Read that code before choosing. A guest who hides
 other players' decals sees a shipped photo instead.
 
 **Model recommendation.** high: a network payload with somebody else's picture in it.
 
 **Verify.** A two-peer suite with an own picture, and one with a picture over the cap.
 
-**⚠ Traps.** About 47 KB on every save the host makes is too much. The host saves after each action.
+**⚠ Traps.** That on every save the host makes is too much. The host saves after each action.
 
 # Wave C, the captain's stats
 

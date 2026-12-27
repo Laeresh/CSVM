@@ -99,28 +99,7 @@ public static class DecalPixels
 
         var into = new byte[Bytes];
         var bytes = deflated.ToArray();
-        try
-        {
-            using var stream = new DeflateStream(new MemoryStream(bytes), CompressionMode.Decompress);
-            int filled = 0;
-            while (filled < Bytes)
-            {
-                int read = stream.Read(into, filled, Bytes - filled);
-                if (read == 0)
-                {
-                    return false;
-                }
-
-                filled += read;
-            }
-
-            // One byte past the decal is a stream that is not one.
-            if (stream.Read(new byte[1], 0, 1) != 0)
-            {
-                return false;
-            }
-        }
-        catch (InvalidDataException)
+        if (!Fill(bytes, into))
         {
             return false;
         }
@@ -134,6 +113,34 @@ public static class DecalPixels
     /// <paramref name="pixels"/> itself. Two planes in one picture then compare, paint and save as one.</summary>
     public static byte[] Shared(byte[] pixels) => Share(PackedOf(pixels).Key, pixels);
 
+    /// <summary>Fills <paramref name="into"/> with what <paramref name="deflated"/> holds; false unless it holds exactly that many bytes.</summary>
+    internal static bool Fill(byte[] deflated, byte[] into)
+    {
+        try
+        {
+            using var stream = new DeflateStream(new MemoryStream(deflated), CompressionMode.Decompress);
+
+            // One byte past the picture is a stream that is not one.
+            return stream.ReadAtLeast(into, into.Length, throwOnEndOfStream: false) == into.Length && stream.ReadByte() < 0;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary><paramref name="pixels"/> deflated, of any length.</summary>
+    internal static byte[] Squeeze(byte[] pixels)
+    {
+        using var into = new MemoryStream();
+        using (var deflate = new DeflateStream(into, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(pixels);
+        }
+
+        return into.ToArray();
+    }
+
     private static Packed PackedOf(byte[] pixels)
     {
         if (Deflated.TryGetValue(pixels, out var packed))
@@ -141,13 +148,7 @@ public static class DecalPixels
             return packed;
         }
 
-        using var into = new MemoryStream();
-        using (var deflate = new DeflateStream(into, CompressionLevel.Optimal, leaveOpen: true))
-        {
-            deflate.Write(pixels);
-        }
-
-        var bytes = into.ToArray();
+        var bytes = Squeeze(pixels);
         packed = new Packed(bytes, Convert.ToHexString(SHA256.HashData(bytes)));
         Deflated.AddOrUpdate(pixels, packed);
         _ = Share(packed.Key, pixels);

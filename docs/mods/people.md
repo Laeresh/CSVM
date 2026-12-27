@@ -74,6 +74,12 @@ and saved again in a picture editor.
 - In co-op, the other players see your picture only if they have the same pack, and one of the game's own photos
   otherwise. They see the name, the stats and the biography either way.
 
+## Your own captain
+
+The gang's captain is made in the game, not in a file. Put a PNG or JPG for them straight into
+`Mods/Captains`, and it is on offer among the captain's pictures. It is cropped and toned as above. The
+career keeps a copy of the one you pick, so you can delete the file afterwards.
+
 ## When something is wrong
 
 A person without a name or with an unknown job is left out, and so is a file that is not valid JSON. Any

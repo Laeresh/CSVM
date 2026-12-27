@@ -13,7 +13,7 @@ namespace CSVM.UI.Menu.Original;
 internal static class PersonPhotos
 {
     /// <summary>A photo's size in pixels, the shipped ones'.</summary>
-    internal const int Width = 384, Height = 464;
+    internal const int Width = OwnCaptain.PictureWidth, Height = OwnCaptain.PictureHeight;
 
     /// <summary>The white paper round a photo in pixels, the shipped ones'.</summary>
     internal const int Edge = 14;
@@ -34,9 +34,22 @@ internal static class PersonPhotos
     public static Image? Of(string? id) =>
         ModPeople.Current.Find(id) is { Picture: { } path } person ? Read.GetValue(person, p => new StrongBox<Image?>(Load(path, p.KeepColours))).Value : null;
 
+    /// <summary>The player's own picture of their captain, printed as <see cref="Of"/>'s are; null where it holds none.</summary>
+    internal static Image? OfCaptain(OwnCaptain captain) => OwnCaptain.Unpack(captain.Picture) is { } greys ? OnPaper(Ink(greys)) : null;
+
+    /// <summary>The picture file at <paramref name="path"/> as <see cref="OwnCaptain.Picture"/> keeps it, or null when it does not decode.</summary>
+    internal static byte[]? Packed(string path) => Decode(path) is { } image ? OwnCaptain.Pack(Greys(Cut(image))) : null;
+
     /// <summary><paramref name="source"/> as a photo on its paper. One too wide loses both sides alike and one too tall its foot, since a
     /// face stands high in a picture. The source is changed.</summary>
     internal static Image Print(Image source, bool keepColours)
+    {
+        var photo = Cut(source);
+        return OnPaper(keepColours ? photo : Ink(Greys(photo)));
+    }
+
+    // The photo's crop at its size.
+    private static Image Cut(Image source)
     {
         if (source.IsCompressed())
         {
@@ -54,16 +67,32 @@ internal static class PersonPhotos
         var photo = Image.CreateEmpty(Width, Height, false, Image.Format.Rgba8);
         photo.Fill(Colors.White);
         photo.BlendRect(cut, new Rect2I(0, 0, Width, Height), Vector2I.Zero);
+        return photo;
+    }
+
+    private static Image OnPaper(Image photo)
+    {
         var inner = new Rect2I(Edge, Edge, Width - (2 * Edge), Height - (2 * Edge));
         var print = Image.CreateEmpty(Width, Height, false, Image.Format.Rgba8);
         print.Fill(Paper);
-        print.BlitRect(keepColours ? photo : Tone(photo), inner, inner.Position);
+        print.BlitRect(photo, inner, inner.Position);
         return print;
     }
 
     // shortcut: decodes on the main thread, so a very large picture holds the first look at its file. Decode it on a worker, as
     // ComposedBoardView.Warm does, once a player's pack shows the wait.
     private static Image? Load(string path, bool keepColours)
+    {
+        if (Decode(path) is { } image)
+        {
+            return Print(image, keepColours);
+        }
+
+        Log.Warn("core", $"person picture {path} does not decode, so a shipped photo stands in");
+        return null;
+    }
+
+    private static Image? Decode(string path)
     {
         byte[] bytes = FileAccess.GetFileAsBytes(path);
         var image = new Image();
@@ -73,25 +102,29 @@ internal static class PersonPhotos
             false => image.LoadJpgFromBuffer(bytes),
             null => Error.FileUnrecognized,
         };
-        if (read == Error.Ok && !image.IsEmpty())
-        {
-            return Print(image, keepColours);
-        }
-
-        Log.Warn("core", $"person picture {path} does not decode, so a shipped photo stands in");
-        return null;
+        return read == Error.Ok && !image.IsEmpty() ? image : null;
     }
 
-    private static Image Tone(Image photo)
+    private static byte[] Greys(Image photo)
     {
-        byte[] data = photo.GetData();
-        int count = data.Length / 4;
-        byte[] greys = new byte[count];
-        int[] tally = new int[256];
-        for (int i = 0; i < count; i++)
+        byte[] data = photo.GetData(), greys = new byte[data.Length / 4];
+        for (int i = 0; i < greys.Length; i++)
         {
             greys[i] = (byte)(((data[i * 4] * 299) + (data[(i * 4) + 1] * 587) + (data[(i * 4) + 2] * 114)) / 1000);
-            tally[greys[i]]++;
+        }
+
+        return greys;
+    }
+
+    // The greys stretched to the whole range and printed in the photos' brown.
+    private static Image Ink(byte[] greys)
+    {
+        int count = greys.Length;
+        byte[] data = new byte[count * 4];
+        int[] tally = new int[256];
+        foreach (byte grey in greys)
+        {
+            tally[grey]++;
         }
 
         int dark = 0, light = 255, clip = (int)(count * Clip);
@@ -110,7 +143,7 @@ internal static class PersonPhotos
             // A picture of one grey has no range to stretch and keeps it.
             float grey = light > dark ? Math.Clamp((greys[i] - dark) / (float)(light - dark), 0f, 1f) : greys[i] / 255f;
             var ink = grey < 0.5f ? Inks[0].Lerp(Inks[1], grey * 2f) : Inks[1].Lerp(Inks[2], (grey * 2f) - 1f);
-            (data[i * 4], data[(i * 4) + 1], data[(i * 4) + 2]) = ((byte)ink.R8, (byte)ink.G8, (byte)ink.B8);
+            (data[i * 4], data[(i * 4) + 1], data[(i * 4) + 2], data[(i * 4) + 3]) = ((byte)ink.R8, (byte)ink.G8, (byte)ink.B8, 255);
         }
 
         return Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, data);

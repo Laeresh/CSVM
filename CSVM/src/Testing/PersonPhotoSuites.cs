@@ -70,4 +70,35 @@ internal static class PersonPhotoSuites
             ModPeople.Current = before;
         }
     }
+
+    [Suite("career-captain-photo",
+        "the player's own picture of their captain packs into the save's bytes and prints from them as a people pack's picture does, pixel for pixel, "
+        + "after its file is gone, every shipped pilot photo has its art, and a captain without a picture prints nothing")]
+    internal static void CaptainPhoto(TestContext ctx)
+    {
+        string root = Directory.CreateDirectory(Path.Combine(ctx.ScratchDir, "captain-photo-" + Guid.NewGuid().ToString("N"))).FullName;
+        string path = Path.Combine(root, "me.png");
+        var ramp = Image.CreateEmpty(800, 600, false, Image.Format.Rgb8);
+        for (int x = 0; x < 800; x += 8)
+        {
+            ramp.FillRect(new Rect2I(x, 0, 8, 600), Color.FromHsv(x / 800f, 0.6f, 0.2f + (x / 1000f)));
+        }
+
+        ramp.SavePng(path);
+        var captain = new OwnCaptain("Edna", "Bandit", "Iverson", CaptainPronoun.She) { Picture = PersonPhotos.Packed(path) };
+        var straight = PersonPhotos.Print(Image.LoadFromFile(path), keepColours: false);
+        File.Delete(path);
+        var print = PersonPhotos.OfCaptain(captain);
+        ctx.Check(print != null && print.GetData().AsSpan().SequenceEqual(straight.GetData()), $"the packed picture ({captain.Picture?.Length ?? 0} bytes) prints as the file did");
+        ctx.Check(PersonPhotos.OfCaptain(captain with { Picture = null }) == null, $"a captain without a picture prints none");
+
+        var files = CrewFiles.Shipped;
+        foreach (bool woman in new[] { false, true })
+        {
+            foreach (string stem in files.PilotPhotos(woman))
+            {
+                ctx.Check(files.PhotoPath(stem) is { } art && Godot.FileAccess.FileExists(art), $"{stem} has its art");
+            }
+        }
+    }
 }
