@@ -105,8 +105,17 @@ public sealed class CrewFiles
     public string? PhotoPath(PersonnelFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
-        return file.Photo is { } stem && _doc.Photos.Values.Any(g => g.Contains(stem)) ? PhotoFolder + stem + ".jpg.bin" : null;
+        return PhotoPath(file.Photo);
     }
+
+    /// <summary>The art of the photo <paramref name="stem"/>, or null for one the lists lack.</summary>
+    public string? PhotoPath(string? stem) => stem != null && _doc.Photos.Values.Any(g => g.Contains(stem)) ? PhotoFolder + stem + ".jpg.bin" : null;
+
+    /// <summary>The stems of the pilots' photos that show a woman, or a man.</summary>
+    public IReadOnlyList<string> PilotPhotos(bool woman) => _doc.Photos.GetValueOrDefault(woman ? "pilot_woman" : "pilot_man") ?? new List<string>();
+
+    /// <summary>Whether <paramref name="given"/> is marked a woman's first name (true) or a man's (false); null for either or a name not listed.</summary>
+    public bool? IsWoman(string given) => _doc.Women.Contains(given) ? true : _doc.Men.Contains(given) ? false : null;
 
     private static int Place<T>(CareerDice dice, int index, List<T> list) => list.Count == 0 ? 0 : dice.Range(index, 0, list.Count - 1);
 
@@ -139,8 +148,7 @@ public sealed class CrewFiles
     // A photo that shows a trade stands in a group of its own, "ground_man_Surgeon", which that job takes first.
     private string? DrawPhoto(CareerDice dice, CrewMember hand, IReadOnlySet<string> inUse)
     {
-        string given = hand.Name.Split(' ')[0];
-        bool woman = _doc.Women.Contains(given) || (!_doc.Men.Contains(given) && dice.Unit(1) < 0.5);
+        bool woman = IsWoman(hand.Name.Split(' ')[0]) ?? dice.Unit(1) < 0.5;
         string key = (hand.IsPilot ? "pilot" : "ground") + (woman ? "_woman" : "_man");
         var turned = new[] { $"{key}_{hand.Role}", key }.Select(k => _doc.Photos.GetValueOrDefault(k) ?? new List<string>())
             .SelectMany(g => g.Skip(Place(dice, 0, g)).Concat(g.Take(Place(dice, 0, g)))).ToList();

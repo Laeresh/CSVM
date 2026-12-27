@@ -629,6 +629,7 @@ public partial class Launcher : Node3D
         if (modsFolder is { Length: > 0 })
         {
             Session.Career.ModPeople.Current = Session.Career.ModPeople.Open(Session.Career.ModPeople.FolderIn(dataRoot, modsFolder));
+            Session.Career.CaptainPictures.Folder = Session.Career.CaptainPictures.FolderIn(dataRoot, modsFolder);
         }
         _probeRunner = new Tooling.ProbeRunner(_paths);
         // --dump: the game files' models into a folder for analysis scripts, then quit.

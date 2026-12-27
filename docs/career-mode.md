@@ -1271,12 +1271,12 @@ authored wingmen and three guests fly seven planes. A duel scenario seats its gu
 the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
 replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
 
-The planes' and the hull's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
+The planes', the hull's and the captain's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
 switch on its CO-OP page while the network is open. It starts off, as Allow Custom Decals does in the
 Multiplayer Lobby, and ends when the host closes the network. The host sends each picture once to each
 guest, ahead of the saved career, draft or launch that first names it, so a guest that joins later has
 them before the logbook opens. Off, or where a guest has Hide Others' Decals on, that guest sees the
-stock decal under each picture and the livery's logo. A guest's refit offers the stock decals alone, so no picture goes
+stock decal under each picture and the livery's logo, and one of the shipped photos for the captain. A guest's refit offers the stock decals alone, so no picture goes
 from a guest to the host's career, and a picture the guest's machine does not show stays on the host's
 plane unless the guest picks another decal there.
 
@@ -1391,11 +1391,11 @@ career without touching its logic.
 
 | Screen | Role |
 |---|---|
-| Roster | The saved gangs' logs standing on a shelf; a picked log lies open with its figures, what's next, OPEN and SCUTTLE, and the blank log names a new gang |
+| Roster | The saved gangs' logs standing on a shelf; a picked log lies open with its figures, what's next, OPEN and SCUTTLE, and the blank log names a new gang, whose captain is made on the page after it |
 | Chart | The hub: the strategic map with a pin per port, a picked port's tag with its trip and TRAVEL, the standing orders, the coming events, the debt and each plane's state, heat and fame on two stopwatches, WAIT A DAY and the skip to the next event |
 | Contracts | The port's offers with threat rating, fee and expiry, what the radio reveals, the negotiation's points and terms, ACCEPT, FLY and ABANDON |
 | Hangar | The deck and the hold, the picked plane's condition and the shop queue's job tickets; REFIT lays the plane's blueprint on the table with the mechanic's work order, STRIP ALL strips it into the hold |
-| Crew | Pilots and crew with their skills, morale and personnel files, hire and fire, the Articles, and the brig's captives |
+| Crew | Pilots and crew with their skills, morale and personnel files, the captain's with their newspaper article and EDIT, hire and fire, the Articles, and the brig's captives |
 | Market | Ammunition and parts bought, and the hold's parts, rounds, rockets and cargo sold |
 | Aircraft | Planes on offer, new at their stock fit or used and worn, the gang's planes sold whole, and the found planes taken as prizes |
 | Zeppelin | Modules, upgrades and repairs of the hull, and the captured zeppelins |

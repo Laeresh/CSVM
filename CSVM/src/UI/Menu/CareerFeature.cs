@@ -139,9 +139,21 @@ public sealed class CareerFeature : IMenuFeature
             : _store().HasFile(trimmed) ? Lines.Text("career.that_names_save_does") : null;
     }
 
+    /// <summary>A whole captain for the captain page, another for each <paramref name="roll"/>, in a photo that <paramref name="worn"/> lacks.</summary>
+    public OwnCaptain RollCaptain(int roll, IReadOnlySet<string> worn) =>
+        CaptainStory.Shipped.Roll(CareerDice.For(_newSeed(), "own-captain", roll), CrewFiles.Shipped, worn);
+
+    /// <summary>Makes <paramref name="captain"/> the open career's captain. Refused on a co-op guest's copy, whose captain is the host's.</summary>
+    public bool EditCaptain(OwnCaptain captain) => Change(c =>
+    {
+        c.MakeCaptain(captain);
+        return true;
+    });
+
     /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults
-    /// when null, and opens it. Refused, with nothing written, when <see cref="NameRefusal"/> answers.</summary>
-    public bool Start(string name, CareerOptions? options = null)
+    /// when null, and opens it. Its captain is <paramref name="captain"/>, or the one rolled when null. Refused, with nothing
+    /// written, when <see cref="NameRefusal"/> answers.</summary>
+    public bool Start(string name, CareerOptions? options = null, OwnCaptain? captain = null)
     {
         if (NameRefusal(name) != null)
         {
@@ -152,6 +164,11 @@ public sealed class CareerFeature : IMenuFeature
         var starters = tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, StockFit(airframe)));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
+        if (captain != null)
+        {
+            Current.MakeCaptain(captain);
+        }
+
         Following = false;
         Save();
         return true;
@@ -210,6 +227,12 @@ public sealed class CareerFeature : IMenuFeature
         foreach (var plane in state.Planes)
         {
             plane.Build.PaintJob = null;
+        }
+
+        // A picture the host does not send, or that this machine hides, leaves a shipped photo.
+        if (state.OwnCaptain is { Picture: null, Photo: null } bare)
+        {
+            state.MakeCaptain(CaptainStory.StandIn(bare, CrewFiles.Shipped, state.WornPhotos()));
         }
 
         (_hostSave, _hostPictures) = (snapshot, picture);

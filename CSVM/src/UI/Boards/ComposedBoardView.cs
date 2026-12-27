@@ -1332,8 +1332,15 @@ public sealed partial class ComposedBoardView : Control
             return;
         }
 
-        note = Fitted(fit, font, note);
-        var height = Measure(fit, font, note);
+        // Measured in the face it draws in, since another wraps to other lines.
+        var set = note.Face is { } face ? Installed(face) ?? font : font;
+        note = Fitted(fit, set, note);
+        var height = Measure(fit, set, note);
+        if (note.Light(height) is { } light)
+        {
+            DrawFill(fit, light);
+        }
+
         if (note.Counted is { } counted)
         {
             // Hands back the measurement the composer could not make, for the frame after this
