@@ -8,7 +8,7 @@ Delete a stem's folder to make it again. Candidates and one contact sheet per gr
 --picks holds a candidate's number by stem, as {"pilot_man_01": 2}, and writes those as the game's <stem>.jpg.bin here.
 career_crew_files.json lists the stems the game draws from.
 
-The tool folder holds stable-diffusion.cpp (sd/sd-cli.exe), its CUDA libraries (cuda/) and models/:
+The tool folder, tools/crew-photos in the main checkout (git-ignored), holds stable-diffusion.cpp (sd/sd-cli.exe), its CUDA libraries (cuda/) and models/:
   z_image_turbo-Q8_0.gguf   leejet/Z-Image-Turbo-GGUF, Apache 2.0
   Qwen3-4B-Q8_0.gguf        Qwen/Qwen3-4B-GGUF, Apache 2.0
   ae.safetensors            Comfy-Org/z_image_turbo, split_files/vae, Apache 2.0
