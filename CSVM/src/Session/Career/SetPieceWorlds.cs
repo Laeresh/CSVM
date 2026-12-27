@@ -29,6 +29,8 @@ public static class SetPieceWorlds
         (SetPieceKind.Ruin, "desert", false, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),
         (SetPieceKind.Ruin, "desert", true, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),
         (SetPieceKind.Ruin, "islands", false, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),
+        (SetPieceKind.Ruin, "plains", false, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),
+        (SetPieceKind.Ruin, "appalachia", false, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),
     };
 
     /// <summary>The worlds of <paramref name="biome"/> that hold a <paramref name="kind"/>, in table order, so a board's dice draw

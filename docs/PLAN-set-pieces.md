@@ -133,8 +133,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 9. ☑ D9 The fort as a kit: models, layout and gun positions
 10. ☑ D10 The desert's adobe mission and the islands' stone temple
-11. ☐ D11 The Plains' burnt-out grain town and Appalachia's abandoned ironworks
-12. ☐ D12 The ruins laid as landmarks, one kind per biome
+11. ☑ D11 The Plains' burnt-out grain town and Appalachia's abandoned ironworks
+12. ☑ D12 The ruins laid as landmarks, one kind per biome
 13. ☐ D17 A dirt road from the harbour inland to the nearest fort or ruin
 
 ### Wave E, jobs
@@ -528,7 +528,18 @@ course's world holds one. The goldens have not run, and a Steam Deck frame cost 
 
 **⚠ Traps.** <TODO: none known yet>
 
-## D11 ☐ The burnt-out grain town and the abandoned ironworks
+## D11 ☑ The burnt-out grain town and the abandoned ironworks
+
+**Landed.** `derelicts.py` builds sixteen models on `ruins.py`'s walls. The town has a gutted concrete elevator, a charred
+timber one, brick stores and a bank with no roofs, a church's ribs, house chimneys, a rusted water tower and its street.
+The works has a blast furnace with its stoves, blowing engine and foundry, coke ovens, two chimneys, an older stone stack
+and a slag heap. The street and the slag heap stand for good. The rest have hit points and a wreck and fall in dust, and
+the tank and the chimneys tip over whole. The town borrows the farms' derelict bin and windmill, and both borrow the
+harbour's siding. Each layout takes 192 x 128 m.
+
+**Verified.** Contact sheets of both families and montages of both ruins in their worlds.
+
+**Original approach (kept for reference).**
 
 **Goal.** One ruin for the Plains and one for Appalachia.
 
@@ -543,7 +554,15 @@ course's world holds one. The goldens have not run, and a Steam Deck frame cost 
 
 **⚠ Traps.** A wreck made for a fresh kill may smoke or look new; a ruin is old.
 
-## D12 ☐ The ruins laid as landmarks
+## D12 ☑ The ruins laid as landmarks
+
+**Landed.** Every biome's profile names its ruin at a share of 0.5. All 16 of the first 30 seeds that draw one find room
+for it, the same 16 in every biome, and `SetPieceWorlds` lists them. No ruin breaks a section track on the Plains.
+
+**Verified.** The world sweeps of Appalachia and the Plains, and the placement tests of both biomes. A ruin sets no
+strike site and holds no gun.
+
+**Original approach (kept for reference).**
 
 **Goal.** About half of the worlds hold their biome's ruin on open ground, clear of everything else.
 

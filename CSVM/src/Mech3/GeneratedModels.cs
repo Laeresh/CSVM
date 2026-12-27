@@ -192,6 +192,9 @@ public sealed partial class GeneratedModels : Node
         GeneratedEffects.CollapseDust) with
     { Sounds = new[] { (0f, GroundBoom) } };
 
+    // A tall ruin, a chimney or a water tower, tips over whole and falls in the same dust.
+    private static readonly ModelEffects TallRuin = Stone with { Topple = true, Sounds = Mast.Sounds };
+
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
 
@@ -341,6 +344,23 @@ public sealed partial class GeneratedModels : Node
         ["temple_idol"] = new(30f, 0f, 0f, Stone, Foot: Centred(2.3f, 2.1f)),
         ["temple_shrine"] = new(60f, 0f, 0f, Stone, Foot: new(-7f, 7f, -7f, 9.2f)),
         ["temple_wall"] = new(30f, 0f, 0f, Stone, Foot: new(-8f, 8f, -0.9f, 0.9f)),
+        // The burnt-out grain town and the abandoned ironworks (derelicts.py), all TUNE.
+        ["burnt_elevator"] = new(150f, 0f, 0f, Stone, Foot: new(-17f, 10.7f, -5f, 8f)),
+        ["burnt_crib"] = new(40f, 0f, 0f, Stone, Foot: Centred(6.4f, 5.4f)),
+        ["burnt_store"] = new(60f, 0f, 0f, Stone, Foot: new(-8f, 8f, -8.1f, 8.3f)),
+        ["burnt_bank"] = new(80f, 0f, 0f, Stone, Foot: new(-6.7f, 6.7f, -6.7f, 8.9f)),
+        ["burnt_house"] = new(20f, 0f, 0f, Stone, Foot: new(-5.3f, 8f, -4.5f, 5.3f)),
+        ["burnt_church"] = new(30f, 0f, 0f, Stone, Foot: new(-4.9f, 4.9f, -10.3f, 10.7f)),
+        ["burnt_tank"] = new(20f, 0f, 0f, TallRuin, Foot: Centred(4.1f, 4.1f)),
+        ["burnt_street"] = Landmark,
+        ["iron_furnace"] = new(150f, 0f, 0f, Stone, Foot: new(-22f, 13.7f, -6f, 8f)),
+        ["iron_stack"] = new(120f, 0f, 0f, Stone, Foot: Centred(5.8f, 5.8f)),
+        ["iron_chimney"] = new(60f, 0f, 0f, TallRuin, Foot: Centred(2.8f, 2.8f)),
+        ["iron_hall"] = new(120f, 0f, 0f, Stone, Foot: Centred(20.2f, 7.9f)),
+        ["iron_ovens"] = new(60f, 0f, 0f, Stone, Foot: new(-8f, 8f, -8f, 6.4f)),
+        ["iron_stoves"] = new(80f, 0f, 0f, Stone, Foot: new(-11.2f, 12.4f, -3.3f, 7.2f)),
+        ["iron_engine"] = new(60f, 0f, 0f, Stone, Foot: Centred(6.7f, 5.2f)),
+        ["iron_slag"] = Landmark with { Foot = new(-26f, 26f, -15f, 15f) },
         // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),

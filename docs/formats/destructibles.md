@@ -556,12 +556,14 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | fort_wall, fort_barracks | 60 | C1 `s_build`/`m_build` (TUNE) |
 | fort_gate, fort_tower | 80 | (TUNE); the tower's gun site is the mg_nest's |
 | fort_magazine | 100 | (TUNE); ammunition cooking off and a 50 m blast of 40 |
-| mission_church | 150 | (TUNE); every ruin falls in dust and nothing in one burns, so its second damage stage smokes as its first does |
+| mission_church, burnt_elevator, iron_furnace | 150 | (TUNE); every ruin falls in dust and nothing in one burns, so its second damage stage smokes as its first does |
+| iron_stack, iron_hall | 120 | (TUNE) |
 | temple_gate | 100 | (TUNE) |
-| mission_arcade, temple_shrine | 60 | (TUNE) |
-| mission_cells | 40 | (TUNE) |
-| temple_wall, temple_idol | 30 | (TUNE) |
-| mission_wall, mission_well | 20 | (TUNE) |
+| burnt_bank, iron_stoves | 80 | (TUNE) |
+| mission_arcade, temple_shrine, burnt_store, iron_chimney, iron_ovens, iron_engine | 60 | (TUNE) |
+| mission_cells, burnt_crib | 40 | (TUNE) |
+| temple_wall, temple_idol, burnt_church | 30 | (TUNE) |
+| mission_wall, mission_well, burnt_house, burnt_tank | 20 | (TUNE) |
 | mission_cross | 10 | (TUNE) |
 | dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 

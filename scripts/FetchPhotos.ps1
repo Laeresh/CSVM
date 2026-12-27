@@ -3,7 +3,7 @@
     Downloads the Poly Haven photos the model generators bake from, where they are missing.
 
 .DESCRIPTION
-    The generators (coal_town.py, setpieces.py, harbour.py, fort.py, ruins.py, farms.py, airfield.py, sortie.py, cargo_hull.py, zeppelin.py) read the 1K diffuse
+    The generators (coal_town.py, setpieces.py, harbour.py, fort.py, ruins.py, derelicts.py, farms.py, airfield.py, sortie.py, cargo_hull.py, zeppelin.py) read the 1K diffuse
     and OpenGL normal of each asset in CSVM/data/generated_models/MATERIALS.md's table, all CC0, from
     <data-root>/build-inputs/polyhaven. The folder is git-ignored and outside .scratch, so no cleanup sweeps it; a
     lost folder is fetched again here in about a minute. An existing file is kept.

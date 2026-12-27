@@ -1207,6 +1207,12 @@ The ruins are `ruins.py` beside it (`-Species ruins`), on `setpieces.py`'s bake 
 `temple_causeway` on one atlas, which stand for good, and `temple_gate`, `temple_idol`, `temple_shrine` and
 `temple_wall`. All but those two have a wreck. None has a lit window.
 
+The ruins of trade are `derelicts.py` beside it (`-Species derelicts`), on `ruins.py`'s walls and the same bake, its lines
+starting `SETPIECES`. The Plains' burnt-out grain town is `burnt_elevator`, `burnt_crib` (the timber elevator's), `burnt_store`
+(a 16 m bay of the main street), `burnt_bank`, `burnt_house`, `burnt_church` and `burnt_tank`. Appalachia's ironworks is
+`iron_furnace`, `iron_stoves`, `iron_engine`, `iron_hall`, `iron_ovens` (a 16 m bay), `iron_chimney` and `iron_stack`. Each
+has a wreck. `burnt_street` and `iron_slag` share one atlas and stand for good. The tank's and the chimney's wrecks lie along +X.
+
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 
 The career's cargo airship (#589) is one file, `models/cargo_hull.glb.bin`, built by

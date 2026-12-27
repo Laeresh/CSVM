@@ -175,6 +175,10 @@ public class GeneratedSetPiecesTests
     [InlineData("desert", true, 10)]
     [InlineData("islands", false, 2)]
     [InlineData("islands", false, 7)]
+    [InlineData("plains", false, 3)]
+    [InlineData("plains", false, 10)]
+    [InlineData("appalachia", false, 4)]
+    [InlineData("appalachia", false, 13)]
     public void ARuinStandsOnTheBiomesOwnGround(string biome, bool coast, int seed)
     {
         var g = GeneratedWorld.Solve(Ruined(biome), seed, null, coast)!;
@@ -197,13 +201,15 @@ public class GeneratedSetPiecesTests
         Assert.All(stood, o => Assert.True(o.Origin && MathF.Abs(o.Position.Y - level) < 0.01f, $"{o.Name} stands off the ground"));
     }
 
-    /// <summary>On the survey grid a fort takes one field's cell: every track the world has without it stays.</summary>
+    /// <summary>On the survey grid a fort or a ruin takes one field's cell: every track the world has without it stays.</summary>
     [Theory]
-    [InlineData(3)]
-    [InlineData(10)]
-    public void AFortBreaksNoSectionTrack(int seed)
+    [InlineData(false, 3)]
+    [InlineData(false, 10)]
+    [InlineData(true, 3)]
+    [InlineData(true, 10)]
+    public void AFortOrARuinBreaksNoSectionTrack(bool ruined, int seed)
     {
-        var (with, without) = (GeneratedWorld.Solve(Forted("plains", 1), seed)!, GeneratedWorld.Solve(Forted("plains", 0), seed)!);
+        var (with, without) = (GeneratedWorld.Solve(ruined ? Ruined("plains") : Forted("plains", 1), seed)!, GeneratedWorld.Solve(Forted("plains", 0), seed)!);
         Assert.Single(with.SetPieces);
         Assert.All(MixedBiomes.Quads(without).SelectMany(q => new[] { (q.X, q.Z, Dx: 1, Dz: 0), (q.X, q.Z, Dx: 0, Dz: 1) }).Where(s => without.TrackAt(s.X, s.Z, s.Dx, s.Dz)),
             s => Assert.True(with.TrackAt(s.X, s.Z, s.Dx, s.Dz), $"the track beside quad {s} is gone"));

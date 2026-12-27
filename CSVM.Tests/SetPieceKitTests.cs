@@ -224,11 +224,13 @@ public class SetPieceKitTests
     [Theory]
     [InlineData("mission")]
     [InlineData("temple")]
+    [InlineData("grain_town")]
+    [InlineData("ironworks")]
     public void ARuinsPiecesStandApart(string name)
     {
         var (size, lay) = SetPieceKit.Ruins[name];
         Assert.Equal(Vector2.Zero, size.PosMod(GeneratedWorld.MeshMetres));
-        var pieces = lay().Where(p => p.Model != "temple_causeway").Select(p => (p.Model, Box: Box(p).Grow(-0.45f))).ToArray();
+        var pieces = lay().Where(p => GeneratedModels.FootingOf(p.Model) != null).Select(p => (p.Model, Box: Box(p).Grow(-0.45f))).ToArray();
         Assert.All(pieces, p => Assert.True(new Rect2(Vector2.Zero, size).Encloses(p.Box), $"{p} leaves the ruin's ground"));
         for (int i = 0; i < pieces.Length; i++)
         {

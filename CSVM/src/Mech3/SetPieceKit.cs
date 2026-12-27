@@ -6,9 +6,9 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The set pieces as a kit of the fixed piece files <c>setpieces.py</c>, <c>harbour.py</c>, <c>fort.py</c> and
-/// <c>ruins.py</c> bake. A harbour, a fort and a ruin are fixed layouts. A viaduct, a tunnel and a dam span a given length and ground, so their pieces are
-/// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
+/// The set pieces as a kit of the fixed piece files <c>setpieces.py</c>, <c>harbour.py</c>, <c>fort.py</c>, <c>ruins.py</c>
+/// and <c>derelicts.py</c> bake. A harbour, a fort and a ruin are fixed layouts. A viaduct, a tunnel and a dam span a given
+/// length and ground, so their pieces are laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
 /// The numbers here are the generator's; keep them in step.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/SetPieceKit.cs.
 /// </summary>
@@ -57,6 +57,8 @@ public static class SetPieceKit
     {
         ["mission"] = (new Vector2(128f, 128f), Mission),
         ["temple"] = (new Vector2(128f, 192f), Temple),
+        ["grain_town"] = (new Vector2(192f, 128f), GrainTown),
+        ["ironworks"] = (new Vector2(192f, 128f), Ironworks),
     };
 
     // The dam's downstream face: plumb this far out for CrestDrop, then battered Slope across per metre down.
@@ -450,6 +452,32 @@ public static class SetPieceKit
         ("temple_wall", -23.6f, 62f, 0f), ("temple_wall", -39.6f, 62f, 0f), ("temple_wall", 23.6f, 62f, 0f), ("temple_wall", 39.6f, 62f, 0f),
         ("temple_wall", -48.5f, 53f, 270f), ("temple_wall", -48.5f, 21f, 270f), ("temple_wall", -48.5f, 5f, 270f), ("temple_wall", -48.5f, -27f, 270f),
         ("temple_wall", 48.5f, 53f, 90f), ("temple_wall", 48.5f, 37f, 90f), ("temple_wall", 48.5f, 5f, 90f),
+    });
+
+    /// <summary>The Plains' burnt-out grain town in its ground's frame. The bank and the stores face each other over the main
+    /// street and houses stand behind them. The street ends at two elevators on a dead siding.</summary>
+    public static List<Piece> GrainTown() => Around(new Vector2(192f, 128f), new[]
+    {
+        ("burnt_street", -48f, 0f, 0f), ("burnt_street", -32f, 0f, 180f), ("burnt_street", -16f, 0f, 0f), ("burnt_street", 0f, 0f, 180f),
+        ("burnt_street", 16f, 0f, 0f), ("burnt_street", 32f, 0f, 180f), ("burnt_street", 48f, 0f, 0f),
+        ("burnt_bank", -54f, -17.5f, 0f), ("burnt_store", -36f, -16.4f, 0f), ("burnt_store", -20f, -16.4f, 0f), ("burnt_store", 16f, -16.4f, 0f),
+        ("burnt_store", -44f, 16.4f, 180f), ("burnt_store", -12f, 16.4f, 180f), ("burnt_store", 4f, 16.4f, 180f), ("burnt_church", 32f, 24f, 180f),
+        ("burnt_house", -74f, -30f, 0f), ("burnt_house", -36f, -48f, 0f), ("burnt_house", 0f, -46f, 0f), ("burnt_house", -68f, 28f, 180f),
+        ("burnt_house", -32f, 46f, 180f), ("burnt_house", 6f, 48f, 180f), ("burnt_tank", 38f, -34f, 180f),
+        ("burnt_elevator", 70f, -26f, 90f), ("burnt_crib", 70f, 24f, 90f), ("yard_track", 82f, -32f, 90f), ("yard_track", 82f, 0f, 90f), ("yard_track", 82f, 32f, 90f),
+        ("buffer_stop", 82f, -46f, 90f), ("buffer_stop", 82f, 46f, 90f),
+        ("grain_bin_derelict", 54f, 44f, 0f), ("windmill_derelict", -84f, 50f, 0f),
+    });
+
+    /// <summary>Appalachia's abandoned ironworks in its ground's frame. The furnace stands over its foundry, its stoves and
+    /// blowing engine beside it and the coke ovens behind. The first stone stack and the slag heap lie apart.</summary>
+    public static List<Piece> Ironworks() => Around(new Vector2(192f, 128f), new[]
+    {
+        ("iron_furnace", 2f, -16f, 0f), ("iron_stoves", 34f, -18f, 0f), ("iron_engine", 62f, -18f, 0f), ("iron_hall", -2f, 14f, 0f),
+        ("iron_ovens", -4f, -50f, 0f), ("iron_ovens", 12f, -50f, 0f), ("iron_ovens", 28f, -50f, 0f), ("iron_ovens", 44f, -50f, 0f),
+        ("iron_chimney", 40f, 8f, 0f), ("iron_chimney", 80f, -34f, 90f), ("iron_stack", -46f, -34f, 0f), ("iron_slag", -62f, 34f, 0f),
+        ("yard_track", -4f, 34f, 0f), ("yard_track", 28f, 34f, 0f), ("yard_track", 60f, 34f, 0f),
+        ("buffer_stop", -18f, 34f, 0f), ("buffer_stop", 74f, 34f, 0f),
     });
 
     /// <summary>Metres downstream of the dam's upstream face its toe stands, <paramref name="depth"/> under the crest.</summary>
