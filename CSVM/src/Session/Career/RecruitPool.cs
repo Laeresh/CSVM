@@ -31,6 +31,9 @@ public sealed class RecruitPool
     /// kept within the top skill. The save keeps it, so a reload rolls the same pool.</summary>
     public int SkillLift { get; private set; }
 
+    /// <summary>The week's whole pool by slot, the hired included, as the save writes their files.</summary>
+    internal IReadOnlyList<CrewMember> Slots => _slots;
+
     /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed, the week and
     /// <paramref name="lift"/>, which shifts the recruit band whole, so every draw keeps its value.</summary>
     public void Restock(ulong careerSeed, int week, CareerTunes tunes, int lift = 0)

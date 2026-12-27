@@ -1444,7 +1444,7 @@ Engine-free types, unit-tested on their own, in a `Career` namespace beside `Ses
 - `Zeppelin`: modules and levels, hull and cell health, the port it is moored at or its travel
   order.
 - `CrewMember`: role, name, skills, traits, wage or share, morale, injury and the days left on it,
-  experience, level and stat points, a pilot's hidden stats; pilots also hold their sortie, kill and crash history.
+  experience, level and stat points, a pilot's hidden stats, personnel file (photo and notes); pilots also hold their sortie, kill and crash history.
 - `PlaneInstance`: the `CustomPlaneDef` record plus zone condition, damaged parts and history.
 - `Contract`: employer, job type, seed, port, threat rating, fee, expiry, negotiated terms.
 - `MissionSpec`: the generator's output, the one input the session needs to build a sortie.
@@ -1536,7 +1536,6 @@ phase builds on it.
    a crate pickup hook with our own crate models (#464), a bomb weapon type, nation against
    nation contracts (#477) and time of day on generated worlds (#493). The other ideas are backlog
    issues, each planned when it is picked:
-   - portraits and biographies (#485);
    - retirement and its endings (#487);
    - a 3D planning room (#490);
    - an economy retune, salvage value first, after the plan's jobs are in (#494).

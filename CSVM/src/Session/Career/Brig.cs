@@ -17,9 +17,11 @@ public enum CaptiveRank
 /// is saved. The ransom is fixed at the capture: the rank's price in the tunes times the contract's
 /// skulls, so a later tune does not move it. Recruited or released, it leaves the brig (phase 5, A7). A captured
 /// rival ace keeps its roster id, <see cref="Ace"/>, and its name, <see cref="AceName"/>. <see cref="Faction"/> is
-/// the faction it flew for, null for one taken before factions.
+/// the faction it flew for, null for one taken before factions. Its personnel file, <see cref="File"/>, goes along
+/// into the crew.
 /// </summary>
-public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace = null, string? AceName = null, string? Faction = null)
+public sealed record Captive(
+    ulong Seed, CaptiveRank Rank, int Ransom, int? Ace = null, string? AceName = null, string? Faction = null, PersonnelFile? File = null)
 {
     /// <summary>The stream a captive's seed is drawn on, keyed by the day, the prize and the captive.</summary>
     public const string Stream = "captive";
@@ -64,6 +66,7 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace 
                 Wage = tunes.WageFor(CrewRole.Pilot, ace.Skills.Average()),
                 Morale = tunes.CaptiveRecruitMorale,
                 MoraleCause = MoraleCause.Recruited,
+                File = File,
             };
             pilot.SetSkills(ace.Stats ?? CrewMember.FromFour(ace.Skills));
             pilot.Hidden = ace.Hidden;
@@ -74,7 +77,7 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace 
         var role = Rank == CaptiveRank.Pilot ? CrewRole.Pilot : (CrewRole)dice.Range(RoleDraw, (int)CrewRole.Mechanic, (int)CrewRole.RadioOperator);
         string name = Name(names);
         var member = CrewMember.Roll(role, dice, tunes.RecruitSkill, tunes, name == Unnamed ? null : name);
-        (member.Morale, member.MoraleCause) = (tunes.CaptiveRecruitMorale, MoraleCause.Recruited);
+        (member.Morale, member.MoraleCause, member.File) = (tunes.CaptiveRecruitMorale, MoraleCause.Recruited, File);
         return member;
     }
 
