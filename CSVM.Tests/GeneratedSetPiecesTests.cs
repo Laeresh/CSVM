@@ -9,7 +9,7 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>The designed blocks a world lays by rule, over each biome's shipped tiles with every share at 1.</summary>
+/// <summary>The set pieces a world lays by rule, over each biome's shipped tiles with the asked kind's share at 1.</summary>
 public class GeneratedSetPiecesTests
 {
     private readonly ITestOutputHelper _output;
@@ -136,6 +136,51 @@ public class GeneratedSetPiecesTests
         }
     }
 
+    /// <summary>A fort stands on dead level gravel of its own, off every line and landform, with each of its pieces on it.</summary>
+    [Theory]
+    [InlineData("desert", false, 3)]
+    [InlineData("desert", true, 10)]
+    [InlineData("islands", false, 7)]
+    [InlineData("plains", false, 3)]
+    [InlineData("appalachia", false, 3)]
+    public void AFortStandsOnLevelGroundOfItsOwn(string biome, bool coast, int seed)
+    {
+        var g = GeneratedWorld.Solve(Forted(biome, 1), seed, null, coast)!;
+        var fort = Assert.Single(g.SetPieces);
+        Assert.Equal((SetPieceKind.Fort, SetPieceKit.FortSize), (fort.Kind, fort.Size));
+        MixedBiomes.AssertApart(g, _output, 0);
+
+        float level = g.HeightAt(fort.Box.GetCenter().X, fort.Box.GetCenter().Y);
+        for (int k = 0; k < 33 * 33; k++)
+        {
+            var p = fort.Box.Position + (new Vector2(k % 33, k / 33) / 32f * fort.Box.Size);
+            Assert.Equal(level, g.HeightAt(p.X, p.Y), 0.01f);
+            Assert.False(g.RockAt(p.X, p.Y) || g.WaterAt(p.X, p.Y) || (g.Lines?.Near(p.X, p.Y, 0f) ?? false), $"the fort's ground is not its own at {p}");
+            Assert.True(g.EdgeField(p.X, p.Y, false) < 0f, $"scrub reaches into the fort at {p}");
+        }
+        Assert.All(MixedBiomes.Quads(g).Where(q => fort.Box.HasPoint(q.Box.GetCenter())), q => Assert.True(g.GravelAt(q.X, q.Z)));
+        var stood = g.Objects.Where(o => fort.Box.HasPoint(new Vector2(o.Position.X, o.Position.Z))).ToList();
+        Assert.Equal(SetPieceKit.Fort().Select(p => p.Model).Order(), stood.Select(o => o.Name).Order());
+        Assert.All(stood, o => Assert.True(o.Origin && MathF.Abs(o.Position.Y - level) < 0.01f, $"{o.Name} stands off the ground"));
+
+        // The front looks down the slope, and a saved grid stands the same fort again.
+        var gate = stood.Single(o => o.Name == "fort_gate").Position;
+        Assert.Equal(new Vector2(gate.X, gate.Z), fort.At(0.5f * SetPieceKit.FortSize.X, 0.5f * SetPieceKit.FortSize.Y + 80f));
+        Assert.Equal(fort, Assert.Single(GeneratedWorld.Solve(Forted(biome, 1), seed, null, coast, g.Saved)!.SetPieces));
+    }
+
+    /// <summary>On the survey grid a fort takes one field's cell: every track the world has without it stays.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(10)]
+    public void AFortBreaksNoSectionTrack(int seed)
+    {
+        var (with, without) = (GeneratedWorld.Solve(Forted("plains", 1), seed)!, GeneratedWorld.Solve(Forted("plains", 0), seed)!);
+        Assert.Single(with.SetPieces);
+        Assert.All(MixedBiomes.Quads(without).SelectMany(q => new[] { (q.X, q.Z, Dx: 1, Dz: 0), (q.X, q.Z, Dx: 0, Dz: 1) }).Where(s => without.TrackAt(s.X, s.Z, s.Dx, s.Dz)),
+            s => Assert.True(with.TrackAt(s.X, s.Z, s.Dx, s.Dz), $"the track beside quad {s} is gone"));
+    }
+
     /// <summary>A strike can name the dam's works. Its targets there are the powerhouse, the transformer yard and the pylons,
     /// never the wall.</summary>
     [Fact]
@@ -170,13 +215,20 @@ public class GeneratedSetPiecesTests
         Assert.All(worlds, w => Assert.Empty(GeneratedWorld.Solve(RailedWorlds.Tiles(w.Biome), w.Seed, null, w.Coast)!.SetPieces));
     }
 
-    // The biome's shipped tiles, with each kind of block its profile names a tile for on every seed.
+    // The biome's shipped tiles, with a fort on this share of the seeds and no other piece.
+    private static SeamTiles Forted(string biome, double share)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        return MixedBiomes.Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = share } });
+    }
+
+    // The biome's shipped tiles, with each kind of block its profile names a tile for on every seed and no fort.
     private static SeamTiles Everywhere(string biome)
     {
         var p = BiomeProfile.Named(biome)!;
         return MixedBiomes.Tiles(biome, p with
         {
-            SetPieces = p.SetPieces with { DamShare = p.SetPieces.DamTile.Length > 0 ? 1 : 0, HarbourShare = p.SetPieces.HarbourTiles.Count > 0 ? 1 : 0 },
+            SetPieces = p.SetPieces with { DamShare = p.SetPieces.DamTile.Length > 0 ? 1 : 0, HarbourShare = p.SetPieces.HarbourTiles.Count > 0 ? 1 : 0, FortShare = 0 },
         });
     }
 }

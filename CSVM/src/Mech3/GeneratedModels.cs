@@ -170,6 +170,9 @@ public sealed partial class GeneratedModels : Node
     // The flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
     private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f), "aagun");
 
+    // A fort tower's (fort.py's TOWER_RIG): the nest's gun 8.4 m up on its roof.
+    private static readonly Rig TowerRig = new(new Vector3(0f, 9.35f, 0f), new Vector3(0f, 9.6f, 0f), new Vector3(0f, 9.6f, -1.45f), NestSite);
+
     // The train's gun cars' rigs (sortie.py's FLAK_CAR_RIG and QUAD_CAR_RIG). The four-barrel car's site binds the original's
     // train gunner (ai.zrd MSG_TUR_TRAIN: NODES tcargun**, its slug gun held between 20 and 80 degrees of elevation).
     private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
@@ -314,6 +317,12 @@ public sealed partial class GeneratedModels : Node
         ["harbour_crane"] = new(60f, 0f, 0f, Small, Foot: Centred(5.6f, 6f)),
         ["oil_tank"] = new(60f, 35f, 40f, Fuel, Foot: Centred(19f, 18f)),
         ["freighter"] = new(150f, 0f, 0f, Works, Foot: Centred(51f, 7.2f)),
+        // The fort (fort.py), all TUNE. The magazine goes up as twice a fuel dump.
+        ["fort_wall"] = new(60f, 0f, 0f, House, Foot: new(-8f, 8f, -0.45f, 1.55f)),
+        ["fort_gate"] = new(80f, 0f, 0f, House, Foot: new(-8f, 8f, -3f, 2f)),
+        ["fort_tower"] = new(80f, 0f, 0f, House, Gun: TowerRig, Foot: Centred(4.6f, 4.6f)),
+        ["fort_barracks"] = new(60f, 0f, 0f, House, Foot: new(-16f, 16f, -4.5f, 6.9f)),
+        ["fort_magazine"] = new(100f, 50f, 40f, Ammo, Foot: new(-10f, 10f, -9f, 13.9f)),
         // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),

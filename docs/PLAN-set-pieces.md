@@ -131,7 +131,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, fort and ruins
 
-9. ☐ D9 The fort as a kit: models, layout and gun positions
+9. ☑ D9 The fort as a kit: models, layout and gun positions
 10. ☐ D10 The desert's adobe mission and the islands' stone temple
 11. ☐ D11 The Plains' burnt-out grain town and Appalachia's abandoned ironworks
 12. ☐ D12 The ruins laid as landmarks, one kind per biome
@@ -467,7 +467,24 @@ measured.
 
 # Wave D, fort and ruins
 
-## D9 ☐ The fort as a kit
+## D9 ☑ The fort as a kit
+
+**Landed.** A fort of 256 x 192 m stands in about a third of the worlds of every biome (`fort_share` 0.35).
+`fort.py` builds five models: a 16 m wall bay, the gate, a corner tower with a twin machine gun, a barracks and an
+earth-covered magazine, each with a wreck. `SetPieceKit.Fort` lays 46 wall bays, four towers, five barracks and
+the magazine. The camps' cookhouse, radio mast, water tower, tents, `flak_pit` and `mg_nest` fill the rest.
+`GeneratedSetPieces.Stand` finds flat ground for a kit of any size, turns its front to the lower side and levels it,
+so D12 can lay the ruins with it. The fort stands on `grounds.yard`, which Appalachia gained beside its coal towns'
+`grounds.waste`. On the Plains it takes the middle of one field and leaves every section track. Its guns belong to no
+team and sleep (`OppositionStage.PlaceEmplacements`), so a job that does not name the fort sees no target there.
+`SetPieceWorlds` lists 11 of the first 30 seeds in each biome and 6 on the islands, where flat ground is rarer.
+
+**Verified.** Forts stand apart from every other feature on all four biomes and the desert's coast. No shipped race
+course's world holds one. A flight on Plains 11 shows its eight guns neutral and asleep. That a job past a fort lists
+none of its guns has no test yet: E14's session at the fort carries it. The goldens have not run, and a Steam Deck
+frame cost is not measured.
+
+**Original approach (kept for reference).**
 
 **Goal.** A walled militia compound stands on open ground in any biome that turns it on.
 
@@ -585,7 +602,7 @@ the piece's models and guns by the job.
 **Model recommendation.** High: rules, co-op and balance meet here.
 
 **Verify.** Probes win and lose a strike and a defence at each of the three kinds, and a co-op suite
-sees the same result on host and guest.
+sees the same result on host and guest. A session that only flies past a fort lists none of its guns as a target.
 
 **⚠ Traps.** `GeneratedSites.PinsFor` pins the airfield for every strike, which changes the fill, so a
 strike at a piece must not pin it or its world is not the seed table's. No other offer on a board may

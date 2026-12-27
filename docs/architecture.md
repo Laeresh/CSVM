@@ -150,7 +150,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
 - `src/Mech3/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
 - `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
-- `src/Mech3/GeneratedSetPieces.cs`, where a generated world lays its designed blocks, a dam or a harbour.
+- `src/Mech3/GeneratedSetPieces.cs`, where a generated world lays its set pieces: a dam or a harbour as a block, a fort on open ground.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
 - `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
@@ -1230,7 +1230,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Pickup.cs`, a rescue's pickup plane: landed at the site on the path follower, held for its wait, and flown away.
 - `src/Session/Career/Train.cs`, a train on a generated world's rail: the rolling stock's copies posed car by car along the line, each a target, stopped by a dead locomotive.
 - `src/Session/Career/TrainWorlds.cs`, the generated worlds a train job may fly per biome: a table of the seeds whose solved rail gives a route.
-- `src/Session/Career/SetPieceWorlds.cs`, the generated worlds that hold a dam or a harbour, per kind and biome: a table of seeds.
+- `src/Session/Career/SetPieceWorlds.cs`, the generated worlds that hold a dam, a harbour or a fort, per kind and biome: a table of seeds.
 - `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried damage and the part rolls of each hit, stock and kills, the captain's orders and the traitor.
 - `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Talker delay before it obeys, the Hothead's refusal of Cover.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.

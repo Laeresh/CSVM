@@ -3212,6 +3212,14 @@ public static class GeneratedWorld
             {
                 (RidgeLines, ValleyLines) = _ridged.Lines(this);
             }
+            // Before everything people built, which then keeps off the fort's box as off a designed block's.
+            if (GeneratedSetPieces.Stand(this, SetPieceKind.Fort, SetPieceKit.FortSize, _profile.SetPieces.FortShare, 237) is { } fort)
+            {
+                Enter(fort);
+                Gravel(fort, new[] { new Rect2(Vector2.Zero, SetPieceKit.FortSize) });
+                float ground = HeightAt(fort.Box.GetCenter().X, fort.Box.GetCenter().Y);
+                objects.AddRange(SetPieceKit.Fort().ConvertAll(p => Placed(fort, p, ground)));
+            }
             bool camped = _profile.Camps.CampsMax + _profile.Camps.HideoutsMax > 0;
             if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
             {
@@ -3456,8 +3464,8 @@ public static class GeneratedWorld
         /// <summary>The world area (x, z) each pinned tile's box covers, where the solve laid it.</summary>
         public IReadOnlyList<Rect2> Pinned { get; }
 
-        /// <summary>The designed blocks this world holds, at most one of each kind.</summary>
-        public IReadOnlyList<SetPiece> SetPieces { get; }
+        /// <summary>The set pieces this world holds, at most one of each kind.</summary>
+        public IReadOnlyList<SetPiece> SetPieces { get; private set; }
 
         /// <summary>The quads along one side of the grid.</summary>
         public int Quads => _quads;
@@ -3523,7 +3531,7 @@ public static class GeneratedWorld
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
 
         /// <summary>Every box a feature keeps off: the pinned tiles', then the set pieces'.</summary>
-        internal IReadOnlyList<Rect2> Blocks { get; }
+        internal IReadOnlyList<Rect2> Blocks { get; private set; }
 
         /// <summary>The section tracks' ways down through the breaks (<see cref="GeneratedDescents"/>). Empty where none are open.</summary>
         internal IReadOnlyList<GeneratedDescents.Descent> Descents { get; } = Array.Empty<GeneratedDescents.Descent>();
@@ -4958,8 +4966,9 @@ public static class GeneratedWorld
                     share[(b * n) + a] = (float)r / c;
                     // Held under a half, so the noise never raises a ground where none of its quads is, nor drops one inside.
                     rock[(b * n) + a] = ((float)r / c) - 0.5f + Warp(x, z, 21);
-                    // A jungle valley's border follows its own field, past the tile's; a pad keeps none.
-                    scrub[(b * n) + a] = Math.Max(((float)s / c) - 0.5f + Warp(x, z, 22),
+                    // A jungle valley's border follows its own field, past the tile's; a pad keeps none. The ground a set piece
+                    // was levelled on is cleared of both, its rim too, or the scrub's strip would streak its gravel.
+                    scrub[(b * n) + a] = SetPieces.Any(p => p.Tile == null && p.Box.Grow(1f).HasPoint(new Vector2(x, z))) ? -0.5f : Math.Max(((float)s / c) - 0.5f + Warp(x, z, 22),
                         PadAt(x, z) ? -0.5f : Math.Min(Jungle(x, z), 0.5f));
                 }
             });
@@ -5571,17 +5580,39 @@ public static class GeneratedWorld
         private List<PlacedObject> LayHarbour(SetPiece harbour)
         {
             bool mirrored = Hash(Seed, 0, 232) < 0.5f;
-            foreach (var box in SetPieceKit.HarbourYard(mirrored))
-            {
-                for (var p = box.Position; p.Y < box.End.Y; p = p.X + MeshMetres < box.End.X ? new Vector2(p.X + MeshMetres, p.Y) : new Vector2(box.Position.X, p.Y + MeshMetres))
-                {
-                    var quad = (harbour.At(p.X + (0.5f * MeshMetres), p.Y + (0.5f * MeshMetres)) - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
-                    Yard((int)quad.X, (int)quad.Y);
-                }
-            }
+            Gravel(harbour, SetPieceKit.HarbourYard(mirrored));
             var apron = harbour.At(SetPieceKit.ApronMiddle.X, SetPieceKit.ApronMiddle.Y);
             float deck = HeightAt(apron.X, apron.Y);
             return SetPieceKit.Harbour(2 + (int)(2f * Hash(Seed, 0, 231)), mirrored).ConvertAll(p => Placed(harbour, p, deck));
+        }
+
+        // Lays gravel on the quads of boxes in a set piece's frame.
+        private void Gravel(SetPiece piece, IEnumerable<Rect2> boxes)
+        {
+            foreach (var box in boxes)
+            {
+                for (var p = box.Position; p.Y < box.End.Y; p = p.X + MeshMetres < box.End.X ? new Vector2(p.X + MeshMetres, p.Y) : new Vector2(box.Position.X, p.Y + MeshMetres))
+                {
+                    var quad = (piece.At(p.X + (0.5f * MeshMetres), p.Y + (0.5f * MeshMetres)) - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
+                    Yard((int)quad.X, (int)quad.Y);
+                }
+            }
+        }
+
+        // Takes a piece standing on the world's own ground among the blocks, its scrub turned to sand as a pad's is.
+        private void Enter(SetPiece piece)
+        {
+            // Half a quad smaller: a held box keeps a track a whole quad off, and one may run along the piece's ground.
+            _held.Insert(Blocks.Count, piece.Box.Grow(-0.5f * MeshMetres));
+            Blocks = Blocks.Append(piece.Box).ToList();
+            SetPieces = SetPieces.Append(piece).ToList();
+            _edges = null;
+            var low = (piece.Box.Position - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
+            for (int k = 0, wide = (int)(piece.Box.Size.X / MeshMetres); k < wide * (int)(piece.Box.Size.Y / MeshMetres); k++)
+            {
+                ref byte g = ref _ground[(((int)low.Y + (k / wide)) * _quads) + (int)low.X + (k % wide)];
+                g = g == (byte)Ground.Scrub ? (byte)Ground.Sand : g;
+            }
         }
 
         // A kit's piece in the world, its along and across metres from the block's low corner: over the datum, or on the ground.

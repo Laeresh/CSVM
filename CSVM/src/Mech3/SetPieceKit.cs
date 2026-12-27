@@ -6,8 +6,8 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The set pieces as a kit of <c>data/generated_models/setpieces.py</c>'s and <c>harbour.py</c>'s fixed piece files. It says which
-/// stand where for a harbour, or a viaduct, a tunnel or a dam of a given length over a given ground. A span differs per world, so pieces are
+/// The set pieces as a kit of the fixed piece files <c>setpieces.py</c>, <c>harbour.py</c> and <c>fort.py</c> bake. A harbour
+/// and a fort are fixed layouts. A viaduct, a tunnel and a dam span a given length and ground, so their pieces are
 /// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
 /// The numbers here are the generator's; keep them in step.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/SetPieceKit.cs.
@@ -48,6 +48,9 @@ public static class SetPieceKit
     /// <summary>The middle of a harbour's level apron, metres from its block's low corner.</summary>
     public static readonly Vector2 ApronMiddle = new(1024f, 1216f);
 
+    /// <summary>The ground a fort takes, along its front and back from it, in whole ground quads. All of it is gravel.</summary>
+    public static readonly Vector2 FortSize = new(256f, 192f);
+
     // The dam's downstream face: plumb this far out for CrestDrop, then battered Slope across per metre down.
     private const float CrestZ = 7f, CrestDrop = 4f, Slope = 0.75f;
 
@@ -67,6 +70,11 @@ public static class SetPieceKit
     // The yard behind the quay: its two streets' middles, half a street with its kerbs (harbour.py's STREET_HALF) and a
     // siding's rail head over the gravel. The streets lie two bays apart, kerb to kerb.
     private const float StreetHalf = 5.5f, FrontStreet = QuayLine + 14f, BackStreet = FrontStreet + (2f * StreetHalf) + (2f * QuayBay), RailTop = 0.62f;
+
+    // A fort's wall bay (fort.py's BAY), and how many run along its front and down each side. The gate is the front's
+    // middle one.
+    private const float FortBay = 16f;
+    private const int FortFront = 13, FortSide = 10;
 
     // The most ramp bays at a trestle's end, 12 m of fall.
     private const int RampMost = 8;
@@ -361,6 +369,54 @@ public static class SetPieceKit
     public static Rect2[] HarbourYard(bool mirrored) =>
         new[] { new Rect2(512f, 960f, 1024f, 192f), new Rect2(576f, 1152f, 896f, 64f), new Rect2(576f, 1216f, 192f, 64f), new Rect2(1280f, 1216f, 192f, 64f) }
             .Select(r => mirrored ? new Rect2((2f * ApronMiddle.X) - r.End.X, r.Position.Y, r.Size) : r).ToArray();
+
+    /// <summary>The fort in its ground's frame, along from the low corner and across toward its gate. A wall with a gun tower at
+    /// each corner stands round a parade ground. Barracks lie on two sides of that. The magazine is in the far corner from
+    /// them, banked and apart, and two flak pits stand between it and the gate.</summary>
+    public static List<Piece> Fort()
+    {
+        var middle = 0.5f * FortSize;
+        const float x = 0.5f * FortFront * FortBay, z = 0.5f * FortSide * FortBay;
+        var pieces = new List<Piece>();
+        void Put(string model, float along, float across, float heading = 0f) => pieces.Add(new Piece(model, middle.X + along, middle.Y + across, 0f, heading));
+        for (int k = 0; k < FortFront; k++)
+        {
+            float along = ((k + 0.5f) * FortBay) - x;
+            Put(k == FortFront / 2 ? "fort_gate" : "fort_wall", along, z);
+            Put("fort_wall", along, -z, 180f);
+        }
+        for (int k = 0; k < FortSide; k++)
+        {
+            float across = ((k + 0.5f) * FortBay) - z;
+            Put("fort_wall", x, across, 270f);
+            Put("fort_wall", -x, across, 90f);
+        }
+
+        // Each tower's door opens into the fort.
+        foreach (float side in new[] { -x, x })
+        {
+            Put("fort_tower", side, z);
+            Put("fort_tower", side, -z, 180f);
+        }
+        foreach (var (model, along, across, heading) in new[]
+        {
+            // The quarters face each other across a lane; the headquarters stands at the parade ground's head, facing the gate.
+            ("fort_barracks", -84f, -28f, 270f), ("fort_barracks", -84f, 12f, 270f), ("fort_barracks", -56f, -28f, 90f), ("fort_barracks", -56f, 12f, 90f),
+            ("fort_barracks", -8f, -58f, 0f), ("water_tower", -70f, -64f, 0f), ("cookhouse", -78f, 54f, 270f), ("radio_mast", 24f, -60f, 0f),
+            ("fort_magazine", 76f, -54f, 0f), ("dump_stack", 54f, -34f, 0f), ("dump_stack", 54f, -28f, 0f), ("dump_tarp", 62f, -31f, 90f),
+            ("flak_pit", 38f, -6f, 0f), ("flak_pit", 78f, 0f, 0f), ("mg_nest", -20f, 87f, 0f), ("mg_nest", 20f, 87f, 0f),
+            // The carts by the wall, the fuel beside them, and a company under canvas.
+            ("wagon_shed", 88f, 22f, 90f), ("wagon_shed", 88f, 40f, 90f), ("fuel_dump", 84f, 62f, 0f),
+            ("tent_wall", 28f, 46f, 0f), ("tent_wall", 37f, 46f, 0f), ("tent_wall", 46f, 46f, 0f), ("tent_wall", 55f, 46f, 0f), ("tent_wall", 28f, 58f, 0f),
+            ("tent_wall", 37f, 58f, 0f), ("tent_wall", 46f, 58f, 0f), ("tent_wall", 55f, 58f, 0f), ("tent_bell", 66f, 46f, 0f), ("tent_bell", 66f, 58f, 0f),
+            ("crate_stack", -40f, 62f, 0f), ("crate_stack", -48f, 62f, 90f), ("lumber_stacks", -56f, 48f, 0f), ("dump_drums", 74f, 66f, 0f),
+            ("pole_lamp", -12f, 66f, 0f), ("pole_lamp", 12f, 66f, 0f), ("pole_lamp", -70f, -8f, 270f), ("pole_lamp", 8f, -44f, 0f), ("pole_lamp", 60f, 32f, 180f),
+        })
+        {
+            Put(model, along, across, heading);
+        }
+        return pieces;
+    }
 
     /// <summary>Metres downstream of the dam's upstream face its toe stands, <paramref name="depth"/> under the crest.</summary>
     public static float Toe(float depth) => CrestZ + (Slope * Math.Max(depth - CrestDrop, 0f));

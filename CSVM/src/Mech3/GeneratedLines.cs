@@ -1531,7 +1531,7 @@ public sealed class GeneratedLines
         var t = _grid.Profile.SetPieces;
         foreach (var dam in _grid.SetPieces.Where(p => p.Kind == SetPieceKind.Dam))
         {
-            float side = dam.Tiles.Tiles[dam.Tile].Depth * dam.Tiles.CellMetres;
+            float side = dam.Size.Y;
             var (foot, mouth) = (dam.At(t.DamLineX, t.DamLineZ + DamFoot), dam.At(t.DamLineX, side));
             if (WayToWater(h, dam.Box, mouth + ((mouth - foot).Normalized() * WayMetres), Ground(h, foot.X, foot.Y)) is not { } way)
             {

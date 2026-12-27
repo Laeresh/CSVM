@@ -10,7 +10,8 @@
     "rock": { "replaces": "cliff01", "texture": "appalachia_sandstone", "edge": "appalachia_sandstone_edge" },
     "paved": { "texture": "appalachia_cinder", "edge": "appalachia_cinder_edge" },
     "beach": { "texture": "appalachia_gravel", "edge": "appalachia_gravel_edge" },
-    "yard": { "texture": "appalachia_culm", "edge": "appalachia_culm_edge" },
+    "yard": { "texture": "farm_yard", "edge": "farm_yard_edge" },
+    "waste": { "texture": "appalachia_culm", "edge": "appalachia_culm_edge" },
     "wheat_ripe": { "texture": "field_wheat_ripe", "cover": "wheat", "cover_height": 0.8 },
     "wheat_young": { "texture": "field_wheat_young", "cover": "wheat", "cover_height": 0.45 },
     "fallow": { "texture": "field_fallow" },
@@ -105,7 +106,8 @@
   },
   "set_pieces": {
     "dam_share": 0.5, "dam_tile": "dam", "dam_line_x": 1536, "dam_line_z": 1984, "dam_length": 315, "dam_crest": 46, "dam_level": 41,
-    "harbour_share": 0, "harbour_tiles": []
+    "harbour_share": 0, "harbour_tiles": [],
+    "fort_share": 0.35
   },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,

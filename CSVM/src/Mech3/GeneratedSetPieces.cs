@@ -6,21 +6,25 @@ using Godot;
 
 namespace CSVM.Mech3;
 
-/// <summary>What a designed block is: a dam with its lake, or a harbour.</summary>
+/// <summary>What a set piece is: a dam with its lake, a harbour or a fort.</summary>
 public enum SetPieceKind
 {
     Dam,
     Harbour,
+    Fort,
 }
 
-/// <summary>One designed block a world holds: its tile, turned, and the world box it covers.</summary>
-public sealed record SetPiece(SetPieceKind Kind, SeamTiles Tiles, int Tile, int Rotation, Rect2 Box)
+/// <summary>One set piece a world holds, with its quarter turns and the world box it covers. Its tile is null for one on the
+/// world's own ground.</summary>
+public sealed record SetPiece(SetPieceKind Kind, int? Tile, int Rotation, Rect2 Box)
 {
-    /// <summary>The world point <paramref name="x"/>, <paramref name="z"/> metres from the unturned block's low corner.</summary>
+    /// <summary>The unturned piece's size, metres.</summary>
+    public Vector2 Size => (Rotation & 1) == 0 ? Box.Size : new Vector2(Box.Size.Y, Box.Size.X);
+
+    /// <summary>The world point <paramref name="x"/>, <paramref name="z"/> metres from the unturned piece's low corner.</summary>
     public Vector2 At(float x, float z)
     {
-        var (tx, tz) = Tiles.Turned(Tile, Rotation, x, z);
-        return Box.Position + new Vector2(tx, tz);
+        return Box.Position + (Rotation & 3) switch { 0 => new Vector2(x, z), 1 => new Vector2(Size.Y - z, x), 2 => Size - new Vector2(x, z), _ => new Vector2(z, Size.X - x) };
     }
 
     /// <summary>A heading on the unturned block, degrees from +x toward +z, as the world has it.</summary>
@@ -29,7 +33,8 @@ public sealed record SetPiece(SetPieceKind Kind, SeamTiles Tiles, int Tile, int 
 
 /// <summary>Lays a biome's designed blocks by rule (<see cref="BiomeProfile.SetPieceTune"/>), after the fill and the large pads.
 /// Each kind draws on a stream of its own, so a world without one keeps its grid. The blocks are cells of the solved grid, so a
-/// saved grid keeps them, and <see cref="Read"/> finds them there again. A world with no room for a block it drew lays none.</summary>
+/// saved grid keeps them, and <see cref="Read"/> finds them there again. A fort is no tile: <see cref="Stand"/> finds it open
+/// ground once the land is shaped. A world with no room for a piece it drew lays none.</summary>
 internal static class GeneratedSetPieces
 {
     // How far the ridges reach the dam's block: over its lake, its wall and the valley's mouth they fade out.
@@ -37,6 +42,9 @@ internal static class GeneratedSetPieces
 
     // A dam's site: ground beside the block counts as a ridge from this mean relief, and the mouth is open below this one.
     private const float RidgeRelief = 80f, OpenRelief = 45f;
+
+    // TUNE. How far the ground a piece is levelled on may stand off its mean, and how far off it reads the slope it fronts.
+    private const float MostCut = 6f, SlopeNear = 160f, SlopeFar = 320f;
 
     /// <summary>The kind of block <paramref name="tile"/> is, or null for any other tile.</summary>
     internal static SetPieceKind? KindOf(BiomeProfile.SetPieceTune t, string tile) =>
@@ -53,7 +61,7 @@ internal static class GeneratedSetPieces
             if (kinds[p.Tile] is { } kind && p.Dx == 0 && p.Dz == 0)
             {
                 var (w, d) = tiles.SizeOf(p.Tile, p.Rotation);
-                found.Add(new SetPiece(kind, tiles, p.Tile, p.Rotation,
+                found.Add(new SetPiece(kind, p.Tile, p.Rotation,
                     new Rect2(low + (new Vector2(c % n, c / n) * tiles.CellMetres), new Vector2(w, d) * tiles.CellMetres)));
             }
         }
@@ -66,20 +74,16 @@ internal static class GeneratedSetPieces
         Func<int, TileSolver.Placement, bool> allow, Func<TileSolver.Solution, ParallelRidges?> ridgesOf)
     {
         var t = tiles.Profile!.SetPieces;
-        if (Drawn(214, t.DamShare) && Index(t.DamTile) is { } dam)
+        if (Drawn(seed, 214, t.DamShare) && Index(t.DamTile) is { } dam)
         {
             Place(SetPieceKind.Dam, ridgesOf(solved) is { } ridges ? DamSites(tiles, ridges, dam, n, border) : new List<(int, int, int)>(), 223);
         }
-        if (GeneratedWorld.LayoutOf(tiles.Profile, coast) != BiomeProfile.Landlocked && Drawn(227, t.HarbourShare))
+        if (GeneratedWorld.LayoutOf(tiles.Profile, coast) != BiomeProfile.Landlocked && Drawn(seed, 227, t.HarbourShare))
         {
             var harbours = t.HarbourTiles.Select(Index).OfType<int>().ToList();
             Place(SetPieceKind.Harbour, HarbourSites(tiles, harbours, n, seed, coast), 229);
         }
         return solved;
-
-        // Hashed: a seeded Random's first draw moves in even steps with its seed, so neighbouring seeds and the kinds would
-        // hold their blocks together.
-        bool Drawn(uint salt, double share) => share > 0.0 && ForestCover.U(ForestCover.Hash(0, 0, (uint)seed, salt)) < share;
 
         int? Index(string name)
         {
@@ -102,6 +106,40 @@ internal static class GeneratedSetPieces
         }
     }
 
+    /// <summary>A <paramref name="kind"/> of <paramref name="size"/> metres on open ground, which it levels, its front down the
+    /// slope. On a survey grid it stands in the middle of a field's cell, so its ground touches no track. Null where the seed,
+    /// salted by <paramref name="salt"/>, draws none or no ground is level enough.</summary>
+    internal static SetPiece? Stand(GeneratedWorld.Grid g, SetPieceKind kind, Vector2 size, double share, uint salt)
+    {
+        if (!Drawn(g.Seed, salt, share))
+        {
+            return null;
+        }
+        var ways = new[] { Vector2.Down, Vector2.Left, Vector2.Up, Vector2.Right };
+        foreach (var site in g.SeededSites(0.5f * size.Length(), (int)salt))
+        {
+            int turn = Enumerable.Range(0, 4).MinBy(k => Height(site + (ways[k] * SlopeNear)) + Height(site + (ways[k] * SlopeFar)));
+            var turned = (turn & 1) == 0 ? size : new Vector2(size.Y, size.X);
+            var box = new Rect2(Low(site.X, turned.X, g.Centre.X, g.SurveyX), Low(site.Y, turned.Y, g.Centre.Y, g.SurveyZ), turned);
+            if (GeneratedCamps.LevelBox(g, box, MostCut))
+            {
+                return new SetPiece(kind, null, turn, box);
+            }
+        }
+        Log.Info("world", $"generated world: seed {g.Seed} has no ground for its {kind}");
+        return null;
+
+        float Height(Vector2 p) => g.HeightAt(p.X, p.Y);
+
+        // The low side, on a mesh quad's, of a box `wide` metres across round a point or round the middle of its survey cell.
+        float Low(float p, float wide, float middle, IReadOnlyList<(int Edge, int Level)> lines)
+        {
+            float low = middle - g.HalfExtent, q = (p - low) / GeneratedWorld.MeshMetres;
+            q = lines.Count == 0 ? q : 0.5f * (lines.Last(l => l.Edge <= q).Edge + lines.First(l => l.Edge > q).Edge);
+            return low + (MathF.Round(q - (0.5f * wide / GeneratedWorld.MeshMetres)) * GeneratedWorld.MeshMetres);
+        }
+    }
+
     /// <summary>The world box round a dam's lake, wall and valley mouth, where the ridges fade out.</summary>
     internal static Rect2 DamCore(SetPiece dam, BiomeProfile.SetPieceTune t)
     {
@@ -120,6 +158,10 @@ internal static class GeneratedSetPieces
         float To(Vector2 a, Vector2 b) => p.DistanceTo(a + ((b - a) * Math.Clamp((p - a).Dot(b - a) / a.DistanceSquaredTo(b), 0f, 1f)));
     }
 
+    // Hashed: a seeded Random's first draw moves in even steps with its seed, so neighbouring seeds and the kinds would
+    // hold their pieces together.
+    private static bool Drawn(int seed, uint salt, double share) => share > 0.0 && ForestCover.U(ForestCover.Hash(0, 0, (uint)seed, salt)) < share;
+
     // Every site with a ridge on two sides of the block and an open valley mouth, the most enclosed first.
     private static List<(int Tile, int Rotation, int Low)> DamSites(SeamTiles tiles, ParallelRidges ridges, int tile, int n, int border)
     {
@@ -134,7 +176,7 @@ internal static class GeneratedSetPieces
             {
                 for (int col = border + 1; col + w < n - border; col++)
                 {
-                    var block = new SetPiece(SetPieceKind.Dam, tiles, tile, rotation,
+                    var block = new SetPiece(SetPieceKind.Dam, tile, rotation,
                         new Rect2(origin + (new Vector2(col, row) * tiles.CellMetres), new Vector2(w, d) * tiles.CellMetres));
                     var round = new[]
                     {

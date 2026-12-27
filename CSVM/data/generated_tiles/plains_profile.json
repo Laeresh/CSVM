@@ -103,7 +103,8 @@
   },
   "set_pieces": {
     "dam_share": 0, "dam_tile": "", "dam_line_x": 0, "dam_line_z": 0, "dam_length": 0, "dam_crest": 0, "dam_level": 0,
-    "harbour_share": 0, "harbour_tiles": []
+    "harbour_share": 0, "harbour_tiles": [],
+    "fort_share": 0.35
   },
   "breaks": {
     "seed_share": 0.7, "depth_min": 40, "depth_max": 60, "deep_share": 0.2, "deep_depth": 80, "floor_metres": 250, "floor_fall": 0.001, "wall_metres": 300,

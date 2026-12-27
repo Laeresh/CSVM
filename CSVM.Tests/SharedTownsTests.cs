@@ -181,7 +181,7 @@ public class SharedTownsTests
     {
         var a = ParallelRidgesTests.Profile;
         var p = BiomeProfile.Named(biome)!;
-        return BiomeProfile.Parse((p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } }).ToJson());
+        return BiomeProfile.Parse((p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Waste } }).ToJson());
     }
 
     // The desert with coal towns, survey grid, settlements and trees, and no camp.

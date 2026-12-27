@@ -1,6 +1,6 @@
 # Photo materials of the baked models
 
-Every photo material `coal_town.py`, `setpieces.py`, `harbour.py`, `farms.py` and `airfield.py` bake into the coal-town models, the set pieces, the farms and the control tower comes from Poly Haven under
+Every photo material `coal_town.py`, `setpieces.py`, `harbour.py`, `fort.py`, `farms.py` and `airfield.py` bake into the coal-town models, the set pieces, the farms and the control tower comes from Poly Haven under
 CC0 (public domain, no attribution required). Only the baked atlases in `models/` are in the repo.
 The source photos are fetched once, the 1K diffuse (`diff_1k.jpg`) and OpenGL normal
 (`nor_gl_1k.jpg`) of each asset, into a folder outside the repo, `<asset>/diff_1k.jpg` and
@@ -27,10 +27,10 @@ The source photos are fetched once, the 1K diffuse (`diff_1k.jpg`) and OpenGL no
 | stone_block_wall | https://polyhaven.com/a/stone_block_wall | CC0 | 2.1 m | dressed (voussoirs, quoins, copings, the date stone) |
 | wood_textured_concrete | https://polyhaven.com/a/wood_textured_concrete | CC0 | 1.8 m | formed (the dam's board-formed concrete) |
 | old_stone_wall | https://polyhaven.com/a/old_stone_wall | CC0 | 2 m | fieldstone (`farms.py`) |
-| rustic_stone_wall | https://polyhaven.com/a/rustic_stone_wall | CC0 | 1.52 m | tanstone (`farms.py`) |
+| rustic_stone_wall | https://polyhaven.com/a/rustic_stone_wall | CC0 | 1.52 m | tanstone (`farms.py`), fort_wash, fort_wash_low (`fort.py`) |
 | bark_brown_02 | https://polyhaven.com/a/bark_brown_02 | CC0 | 1 m | bark (`farms.py`) |
 | wood_chips | https://polyhaven.com/a/wood_chips | CC0 | 2 m | sawdust (`farms.py`) |
-| withered_grass | https://polyhaven.com/a/withered_grass | CC0 | 2 m | corn, hay, sod (`farms.py`) |
+| withered_grass | https://polyhaven.com/a/withered_grass | CC0 | 2 m | corn, hay, sod (`farms.py`), sod_dry (`fort.py`) |
 | forest_leaves_03 | https://polyhaven.com/a/forest_leaves_03 | CC0 | 2.3 m | brush (`farms.py`) |
 
 `glass` is a flat colour with no photo, as are the set pieces' `lamp`, `water` and `porcelain`; `foam` is generated streaks. The set pieces reuse the table's photos too: `gravel_stones` for ballast, cinder and the yard, `weathered_planks` for ties and the trestle's silvered deck, `red_brick` for the tunnel lining in three shades, `dirty_concrete` for whitewash, `rusty_metal_sheet` for galvanised and painted steel. `farms.py` draws `log_end` (growth rings) and `stack_ends` (stacked stove wood) itself, and repaints the table's photos for barn red, brown tin, limewash, earth, copper, canvas and the drums. `cargo_hull.py` repaints `dirty_concrete` for its canvas and `rusty_metal_sheet`, `rusty_metal_02` and `weathered_planks` for its plating, girders and deck, at a ship's tile sizes. `airfield.py` tints `red_brick` toward C1's hangars and repaints `dirty_concrete` for its cream render, its checks and its windsock, and `rusty_metal_sheet` for its rails; its `red_glass` is a flat colour. `harbour.py` repaints `dirty_concrete` for its quay deck, weed line and tarpaulins, `wood_textured_concrete` for the quay's face, `weathered_planks` for creosoted piles and varnished joinery, `rusty_corrugated_iron` for the sheds' roofs, `rusty_metal_sheet` for ship, tank and crane paint, and `rusty_metal_02` for rust. Each generator's table `MATS` sets a material's

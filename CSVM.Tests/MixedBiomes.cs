@@ -99,7 +99,7 @@ internal static class MixedBiomes
             Roads = a.Roads,
         };
         if (biome != "islands")
-            p = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } };
+            p = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Waste } };
         if (biome == "desert")
         {
             p = Surveyed(p);
@@ -116,6 +116,13 @@ internal static class MixedBiomes
     internal static BiomeProfile Patched(BiomeProfile p) => Forested(p, f => f with { WoodlotMetres = 1600f, WoodlotShare = 0.5f, FencerowShare = 0f, RockWobble = 32f });
 
     internal static SeamTiles Tiles(string biome, BiomeProfile profile) => SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, biome + ".json")), profile);
+
+    /// <summary>A biome's shipped tiles laying no set piece, for a test that names what one seed's world holds without them.</summary>
+    internal static SeamTiles Pieceless(string biome)
+    {
+        var p = BiomeProfile.Named(biome)!;
+        return Tiles(biome, p with { SetPieces = p.SetPieces with { DamShare = 0, HarbourShare = 0, FortShare = 0 } });
+    }
 
     internal static GeneratedWorld.Grid Solve(string biome, BiomeProfile profile, int seed, bool coast = false) =>
         GeneratedWorld.Solve(Tiles(biome, profile), seed, coast: coast)!;

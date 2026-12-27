@@ -709,7 +709,8 @@ public class GeneratedWorldTests
     public void TheGroundIsReplacedAndTheMarkersKept()
     {
         var gz = HandBuiltWorld(out var world, out int tile, out int marker);
-        GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert);
+        // A seed with no fort, whose yard would add its own materials.
+        GeneratedWorld.Apply(gz, 1, TileSolverTests.Desert);
 
         int cells = GeneratedWorld.ChunksPerSide * GeneratedWorld.ChunksPerSide;
         Assert.Equal(cells, world.PartitionCellNodes!.Count);

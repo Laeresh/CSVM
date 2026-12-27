@@ -193,15 +193,30 @@ public class SetPieceKitTests
         Assert.All(works, w => Assert.DoesNotContain(streets, s => s.Intersects(w.Box.Grow(-0.1f))));
         var yard = SetPieceKit.HarbourYard(mirrored);
         Assert.All(works.Where(w => w.Box.Position.Y > 1024f), w => Assert.All(new[] { w.Box.Position, w.Box.End }, c => Assert.Contains(yard, y => y.HasPoint(c))));
+    }
 
-        // Quarter turns alone: at 270 a piece's +X runs out to sea.
-        static Rect2 Box(SetPieceKit.Piece p)
+    /// <summary>The fort's works stand inside its walls, clear of one another and of the way in through its one gate.</summary>
+    [Fact]
+    public void FortStandsInsideItsWalls()
+    {
+        var pieces = SetPieceKit.Fort();
+        var middle = 0.5f * SetPieceKit.FortSize;
+        Assert.All(pieces, p => Assert.True(new Rect2(Vector2.Zero, SetPieceKit.FortSize).HasPoint(new Vector2(p.Along, p.Across)), $"{p} leaves the fort's ground"));
+        var shell = pieces.Where(p => p.Model is "fort_wall" or "fort_gate").Select(Box).ToArray();
+        Assert.Equal(46, shell.Length);
+        var gate = Assert.Single(pieces, p => p.Model == "fort_gate");
+        Assert.Equal((middle.X, 0f), (gate.Along, gate.Heading));
+        Assert.Equal(4, pieces.Count(p => p.Model == "fort_tower"));
+
+        var inside = shell.Skip(1).Aggregate(shell[0], (a, b) => a.Merge(b)).Grow(-2f);
+        var works = pieces.Where(p => p.Model is not ("fort_wall" or "fort_gate" or "fort_tower") && GeneratedModels.FootingOf(p.Model) != null).Select(p => (p.Model, Box: Box(p))).ToArray();
+        Assert.All(works, w => Assert.True(inside.Encloses(w.Box), $"{w} stands in a wall"));
+        var wayIn = new Rect2(middle.X - 5f, middle.Y - 20f, 10f, SetPieceKit.FortSize.Y - middle.Y + 20f);
+        Assert.All(works, w => Assert.False(w.Box.Intersects(wayIn), $"{w} blocks the gate"));
+        for (int i = 0; i < works.Length; i++)
         {
-            var foot = GeneratedModels.FootingOf(p.Model)!;
-            var turned = new[] { new Vector2(foot.X0, foot.Z0), new Vector2(foot.X1, foot.Z1) }
-                .Select(c => p.Heading switch { 90f => new Vector2(-c.Y, c.X), 180f => -c, 270f => new Vector2(c.Y, -c.X), _ => c }).ToArray();
-            var low = turned[0].Min(turned[1]);
-            return new Rect2(p.Along + low.X, p.Across + low.Y, turned[0].Max(turned[1]) - low);
+            for (int j = i + 1; j < works.Length; j++)
+                Assert.False(works[i].Box.Intersects(works[j].Box), $"{works[i]} stands in {works[j]}");
         }
     }
 
@@ -216,5 +231,15 @@ public class SetPieceKitTests
         Assert.Null(SetPieceKit.Assembly("barn", _ => 0f));
         Assert.All(SetPieceKit.Assembly("dam", _ => 0f)!.Value.Pieces.Where(p => p.Model.StartsWith("dam_block_", StringComparison.Ordinal)),
             p => Assert.Equal("dam_block_40", p.Model));
+    }
+
+    // The box a piece covers in its kit's frame, at a quarter turn: at 270 its +X runs toward -across.
+    private static Rect2 Box(SetPieceKit.Piece p)
+    {
+        var foot = GeneratedModels.FootingOf(p.Model)!;
+        var turned = new[] { new Vector2(foot.X0, foot.Z0), new Vector2(foot.X1, foot.Z1) }
+            .Select(c => p.Heading switch { 90f => new Vector2(-c.Y, c.X), 180f => -c, 270f => new Vector2(c.Y, -c.X), _ => c }).ToArray();
+        var low = turned[0].Min(turned[1]);
+        return new Rect2(p.Along + low.X, p.Across + low.Y, turned[0].Max(turned[1]) - low);
     }
 }

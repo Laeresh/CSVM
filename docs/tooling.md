@@ -1096,7 +1096,7 @@ contract for the destructible path:
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
 - A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
   its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
-  models in `farm_town.py`, `farms.py`, `coal_town.py`, `airfield.py` and `harbour.py`, and `model_kit.write_panes` cuts them from
+  models in `farm_town.py`, `farms.py`, `coal_town.py`, `airfield.py`, `harbour.py` and `fort.py`, and `model_kit.write_panes` cuts them from
   the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
   writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
@@ -1194,6 +1194,12 @@ finger pier with the yard's street and siding as a kit on one atlas (`quay_bay`,
 `yard_street`, `yard_track`, `buffer_stop`), and `transit_shed`, `harbour_crane`, `oil_tank` and `freighter`,
 each with a wreck. `-Panes` writes the lit windows of its `LIT` works alone. The freighter's y = 0 is her waterline, and
 her wreck lies on the harbour's bed 8 m under it.
+
+The generated fort is `fort.py` beside it (`-Species fort`), on `sortie.py`'s node contract, bake and `main()`
+with a material table of its own, so its lines start `SORTIE` and its cells land in `<folder>/sortie/`: a 16 m bay
+of limewashed wall (`fort_wall`), the gate's bay (`fort_gate`), a corner tower with a twin machine gun on its deck
+(`fort_tower`), `fort_barracks` and an earth-covered `fort_magazine`, each with a wreck and a far stand-in. The wall's
+foot is sunk 1.5 m. `-Panes` writes the barracks' lit windows alone.
 
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 
