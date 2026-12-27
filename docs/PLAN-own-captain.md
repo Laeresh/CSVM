@@ -57,6 +57,7 @@ pilot and every golden stays as it is.
 | 21 | Shape | **Two issues, one plan** |
 | 22 | SixthSense | **A chance to dodge**, 20 % at 9: a gun round does nothing, a rocket half its damage |
 | 23 | The most a stat starts at | **6** |
+| 24 | The captain page's layout | **The newspaper on the table**: the front page with the photo on the left, where each answer adds its sentence, a name card and a question card on the right |
 
 Assumed, told to the user and not objected to: the switch is on by default, the host's switch counts
 for guests, and a running career's captain has 1 in every stat until the first edit.
@@ -95,7 +96,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, the pages (#739)
 
-4. ☐ The captain page after the gang's name
+4. ☑ The captain page after the gang's name
 5. ☐ The captain's file: photo, clipping, the unfolded article, EDIT
 6. ☐ Co-op: a guest sees the host's captain
 
@@ -234,7 +235,7 @@ for business".
 **DRAFT parting words**, after "Before leaving, {last} had one thing to add:"
 
 - "I pay my debts. Ask anyone who owes me."
-- "The sky is big enough. It is the airfields that are crowded."
+- "The sky is big enough. The airfields are crowded."
 - "Write that I am taller."
 - "If you can read my tail number, you are too close."
 - "No comment. You can print that."
@@ -286,7 +287,19 @@ must be refused by its size before it is decoded.
 
 # Wave B, the pages
 
-## B4 ☐ The captain page after the gang's name
+## B4 ☑ The captain page after the gang's name
+
+**Landed.** `CareerCaptainPage`, a screen of its own (`CareerCaptain`), which the blank log's START opens. The
+answer under the cursor prints at once, and the question's sentence is lit. A press on a sentence opens its
+question on the picked answer. `BoardNote` gained a face, a colour, the lit entry and a report of where its
+entries were drawn. With pictures in `Mods/Captains` the page opens on the first of them. The parting
+words about the airfields are shorter than drafted, so that every answer fits its row.
+
+**Verified.** `OriginalLogbookTests` makes a captain by pad after the gang's name, by typing and by RANDOM, and
+goes back and forth. `career-captain-page` puts an own picture into a save. Posed captures `career:captain` at
+1920x1080 and `career:captain-done` at 1280x800. The page has not been used in the headset or on a Deck.
+
+**Original approach (kept for reference).**
 
 **Goal.** START on the blank log opens the captain page, and its own START begins day 1.
 
@@ -294,10 +307,11 @@ must be refused by its size before it is decoded.
 `CareerRosterShelf` (`_blank`, `ComposeBlank`), with the name box, six option rows and START. Typing
 goes through `OriginalHangarScreen.TypeInto`. The page has a left and a right side.
 
-**Approach.** The open log's next leaf. Left: the three name fields, the pronoun row, the picture with
-arrows. Right: the interview, one question at a time, and the article growing below it. A random
+**Approach.** The table's wood with three papers on it (decision 24). Left: the newspaper, with the
+picture and its arrows, the headline's gap and the article, one sentence an answer. Right: a card with
+the three name fields and the pronoun row, and under it a card with one question at a time. A random
 button fills every field and jumps to the end. B leads back to the options with everything kept. The
-same page serves EDIT (B5). A look prototype comes first, with two or three layouts for the user.
+same page serves EDIT, and the newspaper alone is the open article (B5).
 
 **Model recommendation.** high: layout and input on pad, keyboard, mouse and headset.
 

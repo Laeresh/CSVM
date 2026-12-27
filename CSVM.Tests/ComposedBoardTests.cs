@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Display;
@@ -176,6 +177,20 @@ public class ComposedBoardTests
         Assert.StartsWith("WEIGHT: 2\n\nDESCRIPTION", Head(1));
         Assert.StartsWith("\nDESCRIPTION", Head(2));
         Assert.Equal("The prose.", Head(4));
+    }
+
+    /// <summary>The marker pen covers its entry where the entries over it end, and an entry past the box takes none.</summary>
+    [Fact]
+    public void ANoteLightsTheEntryWhereItFlows()
+    {
+        var note = new BoardNote(new[] { Long, "Two." }, 10f, 20f, 185f, 100f, 7f, 11f, BoardInk.Row) { Lit = (1, new BoardTint(1, 2, 3)) };
+
+        Assert.Equal(new BoardFill(7f, 20f + Measured(Long, 185f) + 7f, 191f, 13f, 1, 2, 3), note.Light(Measured));
+        Assert.Null((note with { Lit = null }).Light(Measured));
+        IReadOnlyList<(float Y, float Height)>? spans = null;
+        (note with { Lit = null, Spans = s => spans = s }).Light(Measured);
+        Assert.Equal(new[] { (20f, Measured(Long, 185f)), (27f + Measured(Long, 185f), 13f) }, spans);
+        Assert.Null((note with { Height = Measured(Long, 185f) }).Light(Measured));
     }
 
     // Thirty characters is one line, thirteen pixels tall, which is the shape of the real face in

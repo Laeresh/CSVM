@@ -1,6 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
 using CSVM.Session.Career;
+using CSVM.UI.Boards;
+using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;
 using Godot;
 
@@ -99,6 +102,71 @@ internal static class PersonPhotoSuites
             {
                 ctx.Check(files.PhotoPath(stem) is { } art && Godot.FileAccess.FileExists(art), $"{stem} has its art");
             }
+        }
+    }
+
+    [Suite("career-captain-page",
+        "with pictures of the player's own in the captains' folder the captain page opens on the first, its arrows go on to the next and then to the "
+        + "shipped photos, and START writes the picture into the save, where it stays when its file is gone")]
+    internal static void CaptainPage(TestContext ctx)
+    {
+        MenuSuiteHost.RequireLayout(ctx);
+        var layout = OriginalAvailability.Load(ctx.DataRoot, out string? why);
+        ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
+        if (layout == null)
+        {
+            return;
+        }
+
+        string root = Directory.CreateDirectory(Path.Combine(ctx.ScratchDir, "captain-page-" + Guid.NewGuid().ToString("N"))).FullName;
+        string folder = Directory.CreateDirectory(Path.Combine(root, "Captains")).FullName;
+        foreach (var (name, colour) in new[] { ("b-first.png", Colors.Black), ("c-second.png", Colors.White) })
+        {
+            var image = Image.CreateEmpty(200, 300, false, Image.Format.Rgb8);
+            image.Fill(colour);
+            image.SavePng(Path.Combine(folder, name));
+        }
+
+        var before = CaptainPictures.Folder;
+        CaptainPictures.Folder = folder;
+        try
+        {
+            var store = new CareerStore(Path.Combine(root, "Careers"));
+            var shell = new OriginalShell(layout, new FreeFlightFeature(), new PlayerSetupFeature(), _ => null, dataRoot: ctx.DataRoot, data: ctx.Data,
+                career: new CareerFeature(() => store, newSeed: () => 7));
+            void Press(string key)
+            {
+                ((IOriginalScreenHost)shell).FocusKey(key);
+                shell.Step(new MenuCommands { Accept = true });
+            }
+
+            string Shown() => shell.Compose().Overlays.SelectMany(o => o.Pictures).Select(p => p.Art)
+                .Where(a => a.Library == BoardArtLibrary.Held || a.Name.Contains("crew_photos", StringComparison.Ordinal)).Select(a => Path.GetFileName(a.Name)).SingleOrDefault() ?? "none";
+
+            Press(OriginalShell.CareerKey);
+            Press(CareerRosterShelf.BlankKey);
+            shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
+            shell.Step(new MenuCommands { Accept = true });
+            ctx.Check(shell.Screen == OriginalScreen.CareerCaptain && Shown() == "b-first.png", $"the page opens on the player's first picture ({shell.Screen}, {Shown()})");
+            Press(CareerCaptainPage.PhotoOnKey);
+            ctx.Check(Shown() == "c-second.png", $"then the second ({Shown()})");
+            Press(CareerCaptainPage.PhotoOnKey);
+            ctx.Check(Shown() == "pilot_man_01.jpg.bin", $"then the first shipped photo ({Shown()})");
+            Press(CareerCaptainPage.PhotoBackKey);
+            for (int i = 0; i < 5; i++)
+            {
+                Press(CareerCaptainPage.AnswerPrefix + "0");
+            }
+
+            Press(CareerCaptainPage.StartKey);
+            Directory.Delete(folder, recursive: true);
+            var captain = store.Load("Rusty Gulls")?.OwnCaptain;
+            ctx.Check(captain is { Photo: null } && PersonPhotos.OfCaptain(captain) is { } print && print.GetPixel(PersonPhotos.Width / 2, PersonPhotos.Height / 2).R > 0.9f,
+                $"START wrote the second picture into the save ({captain?.Picture?.Length ?? 0} bytes, photo {captain?.Photo ?? "none"})");
+        }
+        finally
+        {
+            CaptainPictures.Folder = before;
         }
     }
 }

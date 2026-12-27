@@ -59,7 +59,7 @@
       "ask": "Any last words for our readers?",
       "answers": [
         { "key": "debts", "print": "I pay my debts. Ask anyone who owes me." },
-        { "key": "sky", "print": "The sky is big enough. It is the airfields that are crowded." },
+        { "key": "sky", "print": "The sky is big enough. The airfields are crowded." },
         { "key": "taller", "print": "Write that I am taller." },
         { "key": "close", "print": "If you can read my tail number, you are too close." },
         { "key": "none", "print": "No comment. You can print that." }

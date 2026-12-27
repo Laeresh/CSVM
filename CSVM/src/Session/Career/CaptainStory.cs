@@ -14,8 +14,13 @@ namespace CSVM.Session.Career;
 /// <paramref name="Stats"/> gains a point.</summary>
 public sealed record CaptainAnswer(string Key, string? Say, string Print, string? Headline, IReadOnlyList<PilotSkill>? Stats);
 
-/// <summary>A printed article: the newspaper's name, the headline and the text.</summary>
-public sealed record CaptainArticle(string Paper, string Headline, string Text);
+/// <summary>A printed article: the newspaper's name, the headline and the sentences. <paramref name="Sentences"/> holds the opening, then
+/// one entry a <see cref="CaptainQuestion"/>, empty while it is unanswered.</summary>
+public sealed record CaptainArticle(string Paper, string Headline, IReadOnlyList<string> Sentences)
+{
+    /// <summary>The article as one text.</summary>
+    public string Text => string.Join(' ', Sentences.Where(s => s.Length > 0));
+}
 
 /// <summary>
 /// The interview with a new captain and the newspaper article it makes, from the committed <c>CSVM/data/career_captain.json</c>,
@@ -71,7 +76,7 @@ public sealed partial class CaptainStory
         return captain.Answers.TryGetValue(question, out string? key) ? Answers(question).FirstOrDefault(a => a.Key == key) : null;
     }
 
-    /// <summary>The article about <paramref name="captain"/>. A question without an answer leaves its sentence out, so the page can
+    /// <summary>The article about <paramref name="captain"/>. A question without an answer leaves its sentence empty, so the page can
     /// show the article growing.</summary>
     public CaptainArticle Print(OwnCaptain captain, string gang, CareerOptions options)
     {
@@ -87,11 +92,10 @@ public sealed partial class CaptainStory
         };
         var sentences = new[] { CaptainQuestion.From, CaptainQuestion.Before, CaptainQuestion.Left, CaptainQuestion.Seen }
             .Select(q => Given(captain, q)?.Print)
-            .Prepend(_doc.Positions.GetValueOrDefault(options.Position))
-            .Prepend(_doc.Opening)
+            .Prepend($"{_doc.Opening} {_doc.Positions.GetValueOrDefault(options.Position)}".Trim())
             .Append(words.Length > 0 ? _doc.Closing : null);
         return new CaptainArticle(_doc.Papers.GetValueOrDefault(options.Region) ?? string.Empty,
-            Fill(Given(captain, CaptainQuestion.Seen)?.Headline ?? string.Empty), string.Join(' ', sentences.OfType<string>().Select(Fill)));
+            Fill(Given(captain, CaptainQuestion.Seen)?.Headline ?? string.Empty), sentences.Select(s => Fill(s ?? string.Empty)).ToList());
 
         // One pass over the committed text. ⚠ Never fill a filled text again: the names, the gang and the words are the player's
         // own and may hold a brace.

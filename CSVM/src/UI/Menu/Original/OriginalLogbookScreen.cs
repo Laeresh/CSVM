@@ -105,6 +105,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private readonly CareerLogbookPage[] _pages;
     private readonly CareerSortiePage[] _sorties;
     private readonly CareerRosterShelf _shelf;
+    private readonly CareerCaptainPage _captain;
     private readonly CareerGuestPage _guest;
     private readonly CareerCoopPage _coop;
     private readonly Func<NetPlayFeature?> _net;
@@ -175,6 +176,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             new CareerSortieBriefing(this, career, _chrome), new CareerSortieFlightCheck(this, career, _chrome), new CareerSortieDebrief(this, career, _chrome),
         };
         _shelf = new CareerRosterShelf(this, career, _chrome, _roster);
+        _captain = new CareerCaptainPage(this, career, _chrome, _roster);
     }
 
     /// <summary>Whether the co-op guest's page shows.</summary>
@@ -227,9 +229,10 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// makes a new one, so the presentation captures it once a turn.</summary>
     internal BoardLayers? LeafFaces { get; private set; }
 
-    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, the Hangar tab's refit or
-    /// the Zeppelin tab's ship.</summary>
+    /// <summary>Whether seat 0's typed characters feed a name box: the roster's new gang's, the captain page's, the Hangar tab's
+    /// refit or the Zeppelin tab's ship.</summary>
     internal bool CapturingText => (_host.Screen == OriginalScreen.CareerRoster && !_host.DialogOpen && _host.FocusedKey == CareerRosterPage.NameKey)
+        || (_host.Screen == _captain.Screen && !_host.DialogOpen && _captain.CapturingText)
         || (Tab == 2 && Hangar.CapturingText) || (Tab == 6 && ZeppelinTab.CapturingText);
 
     private CareerHangarSpread Hangar => (CareerHangarSpread)_pages[2];
@@ -243,7 +246,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
     private CareerSortiePage? SortiePage => Array.Find(_sorties, s => s.Shows(_host.Screen));
 
-    private CareerRosterShelf? Shelf => _host.Screen == _shelf.Screen ? _shelf : null;
+    // The pages before a career is open, which stand without the rail: the roster's shelf and the captain.
+    private CareerLogbookPage? Shelf => _host.Screen == _shelf.Screen ? _shelf : _host.Screen == _captain.Screen ? _captain : null;
 
     // Whether the Loading box stands, neither answered nor replaced by another.
     private bool LoadingStands => _host.DialogOpen && _host.FocusedKey == OriginalShell.DialogCancelKey;
@@ -260,7 +264,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public static bool IsAid(string? aid) => CareerPoseAid.IsAid(aid);
 
     /// <inheritdoc/>
-    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen
+    public bool Owns(OriginalScreen screen) => Array.Exists(Tabs, t => t.Screen == screen) || screen == _shelf.Screen || screen == _captain.Screen
         || Array.Exists(_sorties, s => s.Shows(screen))
         || screen is OriginalScreen.CareerGuest or OriginalScreen.CareerCoop;
 
@@ -332,6 +336,31 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 _shelf.Activate(Press(CareerRosterShelf.ScuttleKey));
             }
 
+            return true;
+        }
+
+        // career:captain is the captain page back at its third question, the cursor on another answer than the picked one. On captain-done every question is
+        // answered, with parting words of the player's own at their longest.
+        if (aid is CareerPoseAid.Aid + ":captain" or CareerPoseAid.Aid + ":captain-done")
+        {
+            bool done = aid.EndsWith("done", StringComparison.Ordinal);
+            var answers = new Dictionary<CaptainQuestion, string> { [CaptainQuestion.From] = "harbour", [CaptainQuestion.Before] = "freight", [CaptainQuestion.Left] = "crash" };
+            if (done)
+            {
+                (answers[CaptainQuestion.Left], answers[CaptainQuestion.Seen]) = ("bank", "menace");
+            }
+
+            (_roster.Draft, _roster.Options) = ("The Night Herons", CareerOptions.Default);
+            _captain.Pose(
+                new OwnCaptain("Ida", "Comet", "Marlowe", CaptainPronoun.She)
+                {
+                    Photo = "pilot_woman_05",
+                    Answers = answers,
+                    Words = done ? "I never miss a payday, a tailwind or a chance to be rude to a man with a badge." : null,
+                },
+                done ? CaptainQuestion.Words : CaptainQuestion.Left);
+            OpenCaptain();
+            _host.FocusKey(done ? CareerCaptainPage.StartKey : CareerCaptainPage.AnswerPrefix + "1");
             return true;
         }
 
@@ -699,7 +728,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     /// Chart, as Back does. A click on the paper does nothing.</summary>
     public bool CloseDropdown()
     {
-        if ((Tab == 0 && Chart.Skip()) || (Shelf?.Back() ?? Page?.ClickOff() ?? false))
+        if ((Tab == 0 && Chart.Skip()) || ((Shelf ?? Page)?.ClickOff() ?? false))
         {
             return true;
         }
@@ -842,8 +871,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
         if (Shelf is { } shelf)
         {
-            // The roster's shelf hangs on the panelled wall, no rail over it.
-            layers.Backdrop.Add(CareerLogbookChrome.Picture("wall", 0f, 0f, BoardFit.WideWidth, BoardFit.AuthoredHeight));
+            shelf.ComposeTable(layers);
             shelf.Compose(rows, focus, layers);
             return;
         }
@@ -928,7 +956,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     public void Open()
     {
         _career.Close();
-        (_roster.Draft, _roster.Options) = (string.Empty, CareerOptions.Default);
+        ClearDraft();
         _host.Open(OriginalScreen.CareerRoster);
     }
 
@@ -1152,9 +1180,27 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         Hangar.ShowBlueprint(plane);
     }
 
-    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, the refit's or the ship's.</summary>
+    /// <summary>Opens the captain page for the gang named on the roster, on the first answer.</summary>
+    internal void OpenCaptain()
+    {
+        _captain.Ready();
+        _host.Open(OriginalScreen.CareerCaptain);
+        _host.FocusKey(CareerCaptainPage.AnswerPrefix + "0");
+    }
+
+    /// <summary>Starts the gang named on the roster under <paramref name="captain"/> and opens its Chart.</summary>
+    internal void StartGang(OwnCaptain captain)
+    {
+        if (_career.Start(_roster.Draft, _roster.Options, captain))
+        {
+            ClearDraft();
+            OpenBridge();
+        }
+    }
+
+    /// <summary>Typed characters and Backspace into the name box: the roster's new gang's, the captain's, the refit's or the ship's.</summary>
     internal bool TypeText(MenuCommands commands, List<string> cues) =>
-        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : Tab == 6 ? ZeppelinTab.Type(commands, cues) : Hangar.Refit!.Type(commands, cues));
+        CapturingText && (_host.Screen == OriginalScreen.CareerRoster ? _roster.Type(commands) : _host.Screen == _captain.Screen ? _captain.Type(commands, cues) : Tab == 6 ? ZeppelinTab.Type(commands, cues) : Hangar.Refit!.Type(commands, cues));
 
     /// <summary>Opens the last spread shown, the closed log's door.</summary>
     internal void OpenLast() => OpenTab(Closed(_last) ? 1 : _last);
@@ -1286,6 +1332,14 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     {
         OpenTab(0);
         _host.FocusKey(CareerChartPage.CoopKey);
+    }
+
+    // The next new gang starts from an empty name, the default options and a fresh captain, its log on the shelf.
+    private void ClearDraft()
+    {
+        (_roster.Draft, _roster.Options) = (string.Empty, CareerOptions.Default);
+        _captain.Clear();
+        _shelf.Close();
     }
 
     // Leaves the career: onto the roster with the cursor on `gang`'s spine, else to the main menu. Leaving shuts the

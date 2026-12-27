@@ -139,9 +139,14 @@ public sealed class CareerFeature : IMenuFeature
             : _store().HasFile(trimmed) ? Lines.Text("career.that_names_save_does") : null;
     }
 
+    /// <summary>A whole captain for the captain page, another for each <paramref name="roll"/>.</summary>
+    public OwnCaptain RollCaptain(int roll) =>
+        CaptainStory.Shipped.Roll(CareerDice.For(_newSeed(), "own-captain", roll), CrewFiles.Shipped, new HashSet<string>());
+
     /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults
-    /// when null, and opens it. Refused, with nothing written, when <see cref="NameRefusal"/> answers.</summary>
-    public bool Start(string name, CareerOptions? options = null)
+    /// when null, and opens it. Its captain is <paramref name="captain"/>, or the one rolled when null. Refused, with nothing
+    /// written, when <see cref="NameRefusal"/> answers.</summary>
+    public bool Start(string name, CareerOptions? options = null, OwnCaptain? captain = null)
     {
         if (NameRefusal(name) != null)
         {
@@ -152,6 +157,11 @@ public sealed class CareerFeature : IMenuFeature
         var starters = tunes.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, StockFit(airframe)));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
+        if (captain != null)
+        {
+            Current.MakeCaptain(captain);
+        }
+
         Following = false;
         Save();
         return true;
