@@ -64,14 +64,21 @@ public sealed partial class CaptainStory
         }
     }
 
-    /// <summary>The captain <paramref name="name"/> a career rolled, as the page first shows them. Nothing is answered, and the photo is
-    /// the first one that goes with the name and that <paramref name="inUse"/> lacks.</summary>
+    /// <summary>The captain <paramref name="name"/> a career rolled, as the page first shows them: nothing answered, in a photo that goes
+    /// with the name (<see cref="StandIn"/>).</summary>
     public static OwnCaptain Named(string name, CrewFiles files, IReadOnlySet<string> inUse)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(files);
-        var pronoun = PronounOf(name.Split(' ')[0], files);
-        return OwnCaptain.Of(name, pronoun) with { Photo = files.PilotPhotos(pronoun == CaptainPronoun.She).FirstOrDefault(p => !inUse.Contains(p)) };
+        return StandIn(OwnCaptain.Of(name, PronounOf(name.Split(' ')[0], files)), files, inUse);
+    }
+
+    /// <summary><paramref name="captain"/> in the first shipped photo that goes with the pronoun and that <paramref name="inUse"/> lacks.</summary>
+    public static OwnCaptain StandIn(OwnCaptain captain, CrewFiles files, IReadOnlySet<string> inUse)
+    {
+        ArgumentNullException.ThrowIfNull(captain);
+        ArgumentNullException.ThrowIfNull(files);
+        return captain with { Photo = files.PilotPhotos(captain.Pronoun == CaptainPronoun.She).FirstOrDefault(p => !inUse.Contains(p)) };
     }
 
     /// <summary>What the reporter asks for <paramref name="question"/>.</summary>

@@ -1200,7 +1200,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/PersonnelFile.cs`, a hand's photo and three file notes: the saved picks, and the committed remake-authored lists they are drawn from by seed and name.
 - `src/Session/Career/ModPeople.cs`, the player's own people from `Mods/People`: the JSON files checked, the people skipped and the mistakes put right, each with its reason.
-- `src/Session/Career/OwnCaptain.cs`, the captain the player made: name, pronoun, answers, photo or packed own picture, cut to size however they came.
+- `src/Session/Career/OwnCaptain.cs`, the captain the player made: name, pronoun, answers, photo or own picture in a decal's bytes, cut to size however they came.
 - `src/Session/Career/CaptainStory.cs`, the interview with a new captain and the newspaper article its answers print, from committed remake-authored texts.
 - `src/Session/Career/CaptainPictures.cs`, the player's pictures in `Mods/Captains` that a captain may take.
 - `src/Session/Career/Casting.cs`, puts those people into one career as recruits, rival aces and captives, each once, on dice of its own.

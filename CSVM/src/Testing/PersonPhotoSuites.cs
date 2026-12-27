@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -107,7 +108,7 @@ internal static class PersonPhotoSuites
 
     [Suite("career-captain-page",
         "with pictures of the player's own in the captains' folder the captain page opens on the first, its arrows go on to the next and then to the "
-        + "shipped photos, and START writes the picture into the save, where it stays when its file is gone, through an edit too")]
+        + "shipped photos. In the newspaper's own type a press on each sentence opens its question, and the longest article there is keeps three quarters of its size on both papers. START writes the picture into the save, where it stays when its file is gone, through an edit too")]
     internal static void CaptainPage(TestContext ctx)
     {
         MenuSuiteHost.RequireLayout(ctx);
@@ -158,6 +159,7 @@ internal static class PersonPhotoSuites
                 Press(CareerCaptainPage.AnswerPrefix + "0");
             }
 
+            Sentences(ctx, shell, Press);
             Press(CareerCaptainPage.StartKey);
             Directory.Delete(folder, recursive: true);
             var captain = store.Load("Rusty Gulls")?.OwnCaptain;
@@ -179,6 +181,57 @@ internal static class PersonPhotoSuites
         finally
         {
             CaptainPictures.Folder = before;
+        }
+    }
+
+    // The article's sentences where the renderer draws them, at a Deck's window and a desktop's.
+    private static void Sentences(TestContext ctx, OriginalShell shell, Action<string> press)
+    {
+        var view = new ComposedBoardView();
+        try
+        {
+            foreach (var (width, height) in new[] { (1280f, 800f), (1920f, 1080f) })
+            {
+                var fit = BoardFit.For(width, height, BoardFit.WideWidth);
+                BoardNote Drawn(BoardNote note)
+                {
+                    var font = view.Installed(note.Face!.Value) ?? view.GetThemeDefaultFont();
+                    var fitted = ComposedBoardView.Fitted(fit, font, note);
+                    fitted.Light(ComposedBoardView.Measure(fit, font, fitted));
+                    return fitted;
+                }
+
+                Drawn(shell.Compose().Overlays.SelectMany(o => o.Notes).Single());
+                var rows = shell.Rows.Where(r => r.Key.StartsWith(CareerCaptainPage.SentencePrefix, StringComparison.Ordinal)).ToList();
+                bool apart = rows.Zip(rows.Skip(1)).All(p => p.First.Height > 10f && p.First.Y + p.First.Height <= p.Second.Y);
+                ctx.Check(rows.Count == 5 && apart, $"{width}x{height}: the {rows.Count} sentences stand one under another ({string.Join(", ", rows.Select(r => $"{r.Y:0}+{r.Height:0}"))})");
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    press(rows[i].Key);
+                    string asked = CaptainStory.Shipped.Ask((CaptainQuestion)i);
+                    ctx.Check(shell.Compose().Overlays.SelectMany(o => o.Lines).Any(l => l.Text == asked), $"a press on sentence {i + 1} opens \"{asked}\"");
+                }
+
+                // The longest of everything the player types and picks, on the captain page's paper and on the lower one over the log.
+                static string Wide(int letters) => string.Concat(Enumerable.Repeat("Wom ", letters)).Substring(0, letters - 1) + "m";
+                var longest = Enum.GetValues<StartingPosition>().Select(p => CaptainStory.Shipped.Print(
+                    new OwnCaptain(new string('m', OwnCaptain.MaxFirst), new string('m', OwnCaptain.MaxCall), new string('m', OwnCaptain.MaxLast), CaptainPronoun.They)
+                    {
+                        Answers = Enum.GetValues<CaptainQuestion>().ToDictionary(q => q, q => CaptainStory.Shipped.Answers(q).MaxBy(a => a.Print.Length)!.Key),
+                        Words = Wide(OwnCaptain.MaxWords),
+                    },
+                    Wide(CareerFeature.NameLimit), CareerOptions.Default with { Position = p })).MaxBy(a => a.Text.Length)!;
+                foreach (float paper in new[] { 548f, 482f })
+                {
+                    var note = CareerNewspaper.Print(0f, 0f, paper, 0f, longest, "x", null).Notes.Single();
+                    var fitted = Drawn(note);
+                    ctx.Check(fitted.Size >= note.Size * 0.75f, $"{width}x{height}: the longest article ({longest.Text.Length} letters) draws at {fitted.Size:0.0} of {note.Size:0.0} on a paper {paper:0} high");
+                }
+            }
+        }
+        finally
+        {
+            view.Free();
         }
     }
 }

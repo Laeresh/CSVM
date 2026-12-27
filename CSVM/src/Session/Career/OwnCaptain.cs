@@ -43,9 +43,6 @@ public sealed record OwnCaptain
     /// <summary>The size of an own picture in pixels, the shipped photos'.</summary>
     public const int PictureWidth = 384, PictureHeight = 464;
 
-    // Deflate's stored blocks keep even noise under this.
-    private const int MaxDeflated = (PictureWidth * PictureHeight) + 1024;
-
     private const int MaxKey = 20;
 
     /// <summary>A captain of these names. Throws where neither a first name nor a surname is left, for nobody can be called nothing.</summary>
@@ -77,8 +74,8 @@ public sealed record OwnCaptain
     /// <summary>The stem of a shipped photo (<see cref="CrewFiles.PilotPhotos"/>), or null.</summary>
     public string? Photo { get; init; }
 
-    /// <summary>The player's own picture, which stands before <see cref="Photo"/>: one byte of grey a pixel, deflated
-    /// (<see cref="Pack"/>). ⚠ Never keep an image file here. A guest reads its host's, and no peer's bytes may reach a decoder.</summary>
+    /// <summary>The player's own picture, which stands before <see cref="Photo"/>, in an own decal's bytes (<see cref="Pack"/>). The save
+    /// and a co-op career then carry it as they do decals. ⚠ Never keep an image file here: no peer's bytes may reach a decoder.</summary>
     public byte[]? Picture { get; init; }
 
     /// <summary>The whole name as the crew's are written: Edna 'Bandit' Iverson.</summary>
@@ -95,31 +92,23 @@ public sealed record OwnCaptain
             : new OwnCaptain(name, null, null, pronoun);
     }
 
-    /// <summary>The picture whose pixels are <paramref name="greys"/>, row by row, as <see cref="Picture"/> keeps it.</summary>
+    /// <summary>The picture whose pixels are <paramref name="greys"/>, a byte each and row by row, as <see cref="Picture"/> keeps it.
+    /// They come first in a decal's <see cref="DecalPixels.Bytes"/>, and the rest is 0. One picture is one array.</summary>
     public static byte[] Pack(byte[] greys)
     {
         ArgumentNullException.ThrowIfNull(greys);
-        return greys.Length == PictureWidth * PictureHeight ? DecalPixels.Squeeze(greys) : throw new ArgumentException($"a picture is {PictureWidth}x{PictureHeight}", nameof(greys));
-    }
-
-    /// <summary>The pixels of <paramref name="picture"/>, or null unless it holds exactly one picture.</summary>
-    public static byte[]? Unpack(byte[]? picture)
-    {
-        var greys = new byte[PictureWidth * PictureHeight];
-        return picture is { Length: > 0 and <= MaxDeflated } && DecalPixels.Fill(picture, greys) ? greys : null;
-    }
-
-    /// <summary>A saved picture's text, or null for one too long or no picture. The length is checked before anything is decoded.</summary>
-    internal static byte[]? PictureOf(string? text)
-    {
-        if (string.IsNullOrEmpty(text) || text.Length > (MaxDeflated + 2) / 3 * 4)
+        if (greys.Length != PictureWidth * PictureHeight)
         {
-            return null;
+            throw new ArgumentException($"a picture is {PictureWidth}x{PictureHeight}", nameof(greys));
         }
 
-        var bytes = new byte[(text.Length / 4 * 3) + 3];
-        return Convert.TryFromBase64String(text, bytes, out int length) && Unpack(bytes[..length]) != null ? bytes[..length] : null;
+        var bytes = new byte[DecalPixels.Bytes];
+        greys.CopyTo(bytes, 0);
+        return DecalPixels.Shared(bytes);
     }
+
+    /// <summary>The pixels of <paramref name="picture"/>, or null for none.</summary>
+    public static byte[]? Unpack(byte[]? picture) => picture?.Length == DecalPixels.Bytes ? picture[..(PictureWidth * PictureHeight)] : null;
 
     /// <summary><paramref name="key"/> as an answer's key may be, however long a save's text is.</summary>
     internal static string KeyOf(string? key) => ModPeople.Plain(key, MaxKey);

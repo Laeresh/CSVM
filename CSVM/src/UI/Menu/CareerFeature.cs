@@ -229,6 +229,12 @@ public sealed class CareerFeature : IMenuFeature
             plane.Build.PaintJob = null;
         }
 
+        // A picture the host does not send, or that this machine hides, leaves a shipped photo.
+        if (state.OwnCaptain is { Picture: null, Photo: null } bare)
+        {
+            state.MakeCaptain(CaptainStory.StandIn(bare, CrewFiles.Shipped, state.WornPhotos()));
+        }
+
         (_hostSave, _hostPictures) = (snapshot, picture);
         if (_visit == null)
         {

@@ -98,7 +98,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 4. ☑ The captain page after the gang's name
 5. ☑ The captain's file: photo, clipping, the unfolded article, EDIT
-6. ☐ Co-op: a guest sees the host's captain
+6. ☑ Co-op: a guest sees the host's captain
 
 ### Wave C, the captain's stats (#740)
 
@@ -297,7 +297,8 @@ words about the airfields are shorter than drafted, so that every answer fits it
 
 **Verified.** `OriginalLogbookTests` makes a captain by pad after the gang's name, by typing and by RANDOM, and
 goes back and forth. `career-captain-page` puts an own picture into a save. Posed captures `career:captain` at
-1920x1080 and `career:captain-done` at 1280x800. The page has not been used in the headset or on a Deck.
+1920x1080 and `career:captain-done` at 1280x800. In the same suite, measured in the newspaper's own type at both sizes, a press on
+each sentence opens its question, and the longest article possible draws at 11 of 14 or larger. The page has not been used in the headset or on a Deck.
 
 **Original approach (kept for reference).**
 
@@ -355,7 +356,17 @@ picture, and a captain without a record. A suite presses the clipping, closes it
 **⚠ Traps.** Leave the stat rows' space alone, C8 fills it. The photo is already toned: capture it on
 the article as it is before adding any newsprint effect.
 
-## B6 ☐ A guest sees the host's captain
+## B6 ☑ A guest sees the host's captain
+
+**Landed.** The record travels in the career's text. The own picture is kept in an own decal's bytes, which it
+fits, so it crosses as a decal does: once to each guest, under the host's CUSTOM DECALS and the guest's Hide
+Others' Decals. Where either keeps it back, the guest sees a shipped photo that goes with the pronoun. No
+network message was added, and a picture over the cap cannot be made, since its size is fixed.
+
+**Verified.** `CareerDecalTests` sends a captain in a picture of noise, the largest there is, from a host to a
+guest over two doors: held back, allowed, sent once, and hidden. `net-coop-career-decals` still passes.
+
+**Original approach (kept for reference).**
 
 **Goal.** A guest's copy of the career shows the captain's name, picture and article.
 

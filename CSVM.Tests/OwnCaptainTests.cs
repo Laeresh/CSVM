@@ -154,24 +154,19 @@ public class OwnCaptainTests
         var captain = save["captain"]!;
         (captain["first"], captain["words"]) = (new string('x', 5000), "a\n" + new string('y', 5000));
         captain["answers"]!["From"] = new string('z', 5000);
-        foreach (string picture in new[] { "no base64 !", Convert.ToBase64String(new byte[100]), Convert.ToBase64String(new byte[400000]), Convert.ToBase64String(Tooth(1)), Convert.ToBase64String(Tooth(-1)) })
+        captain["picture"] = "mine";
+        foreach (string? picture in new[] { null, "no base64 !", Convert.ToBase64String(new byte[100]) })
         {
-            captain["picture"] = picture;
+            save["pictures"] = new JsonObject { ["mine"] = picture };
             var read = CareerStore.Deserialize(save.ToJsonString())!.OwnCaptain!;
             Assert.Null(read.Picture);
             Assert.Equal((OwnCaptain.MaxFirst, OwnCaptain.MaxWords), (read.First.Length, read.Words!.Length));
             Assert.True(read.Answers[CaptainQuestion.From].Length <= 20);
         }
 
-        captain["picture"] = Convert.ToBase64String(Tooth(0));
-        Assert.NotNull(CareerStore.Deserialize(save.ToJsonString())!.OwnCaptain!.Picture);
-
         // A captain without a name, or with a pronoun there is none of, is a broken save.
         (captain["first"], captain["last"]) = (string.Empty, string.Empty);
         Assert.Null(CareerStore.Deserialize(save.ToJsonString()));
-
-        // A picture as many bytes off a whole one as told.
-        static byte[] Tooth(int off) => CSVM.Mech3.DecalPixels.Squeeze(new byte[(OwnCaptain.PictureWidth * OwnCaptain.PictureHeight) + off]);
     }
 
     [Fact]

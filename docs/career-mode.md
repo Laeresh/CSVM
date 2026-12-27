@@ -1271,12 +1271,12 @@ authored wingmen and three guests fly seven planes. A duel scenario seats its gu
 the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
 replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
 
-The planes' and the hull's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
+The planes', the hull's and the captain's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
 switch on its CO-OP page while the network is open. It starts off, as Allow Custom Decals does in the
 Multiplayer Lobby, and ends when the host closes the network. The host sends each picture once to each
 guest, ahead of the saved career, draft or launch that first names it, so a guest that joins later has
 them before the logbook opens. Off, or where a guest has Hide Others' Decals on, that guest sees the
-stock decal under each picture and the livery's logo. A guest's refit offers the stock decals alone, so no picture goes
+stock decal under each picture and the livery's logo, and one of the shipped photos for the captain. A guest's refit offers the stock decals alone, so no picture goes
 from a guest to the host's career, and a picture the guest's machine does not show stays on the host's
 plane unless the guest picks another decal there.
 

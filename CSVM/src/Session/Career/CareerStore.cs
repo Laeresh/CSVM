@@ -57,7 +57,7 @@ public sealed class CareerStore
     /// <summary>The production store, <c>Careers/</c> in <see cref="UserData.Root"/>.</summary>
     public static CareerStore UserCareers() => new(Path.Combine(UserData.Root, "Careers"));
 
-    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal stands once, under its key, in the
+    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal, the captain's picture too, stands once, under its key, in the
     /// <c>pictures</c> its wearers name. With <paramref name="picture"/> none stands in the text, and each wearer holds
     /// what that gives, null for the stock decal.</summary>
     public static string Serialize(CareerState state, Func<byte[], string?>? picture = null)
@@ -96,7 +96,7 @@ public sealed class CareerStore
 
             w.WriteEndArray();
             WriteCrew(w, state);
-            WriteCaptain(w, state.OwnCaptain, whole: picture == null);
+            WriteCaptain(w, state.OwnCaptain, text);
 
             // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
             if (state.Hands.ArticlesMode != ArticlesMode.Wages)
@@ -532,7 +532,7 @@ public sealed class CareerStore
 
             if (root.TryGetProperty("captain", out var captain))
             {
-                state.MakeCaptain(ReadCaptain(captain));
+                state.MakeCaptain(ReadCaptain(captain, picture));
             }
 
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
@@ -989,9 +989,8 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
-    // Optional, written only for a captain the player made. The picture stands in the player's own save alone (whole), since
-    // a co-op host sends its career after every action.
-    private static void WriteCaptain(Utf8JsonWriter w, OwnCaptain? captain, bool whole)
+    // Optional, written only for a captain the player made. Its picture is named as an own decal is.
+    private static void WriteCaptain(Utf8JsonWriter w, OwnCaptain? captain, Func<byte[], string?> picture)
     {
         if (captain == null)
         {
@@ -1004,9 +1003,9 @@ public sealed class CareerStore
         w.WriteString("last", captain.Last);
         w.WriteString("pronoun", captain.Pronoun.ToString());
         w.WriteStartObject("answers");
-        foreach (var (question, key) in captain.Answers.OrderBy(a => a.Key))
+        foreach (var (question, answer) in captain.Answers.OrderBy(a => a.Key))
         {
-            w.WriteString(question.ToString(), key);
+            w.WriteString(question.ToString(), answer);
         }
 
         w.WriteEndObject();
@@ -1020,16 +1019,16 @@ public sealed class CareerStore
             w.WriteString("photo", photo);
         }
 
-        if (whole && captain.Picture is { } own)
+        if (captain.Picture is { } own && picture(own) is { } key)
         {
-            w.WriteBase64String("picture", own);
+            w.WriteString("picture", key);
         }
 
         w.WriteEndObject();
     }
 
-    // Every text is cut as the page cuts it, and a picture that is none is left out: the save may be another machine's.
-    private static OwnCaptain ReadCaptain(JsonElement c)
+    // Every text is cut as the page cuts it, since the save may be another machine's.
+    private static OwnCaptain ReadCaptain(JsonElement c, Func<string, byte[]?> picture)
     {
         string? Text(string key) => c.TryGetProperty(key, out var v) ? v.GetString() : null;
         return new OwnCaptain(Text("first"), Text("call"), Text("last"), Enum.Parse<CaptainPronoun>(Text("pronoun") ?? string.Empty))
@@ -1038,7 +1037,7 @@ public sealed class CareerStore
                 .ToDictionary(q => q, q => OwnCaptain.KeyOf(c.GetProperty("answers").GetProperty(q.ToString()).GetString())),
             Words = ModPeople.Plain(Text("words"), OwnCaptain.MaxWords) is { Length: > 0 } words ? words : null,
             Photo = Text("photo"),
-            Picture = OwnCaptain.PictureOf(Text("picture")),
+            Picture = Text("picture") is { } own ? picture(own) : null,
         };
     }
 

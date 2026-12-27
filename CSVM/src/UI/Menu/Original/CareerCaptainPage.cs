@@ -133,7 +133,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(state);
         Clear();
         _editing = true;
-        _worn = state.Hands.Crew.Select(c => c.File?.Photo).OfType<string>().ToHashSet();
+        _worn = state.WornPhotos();
         var captain = state.OwnCaptain ?? CaptainStory.Named(state.Hands.Captain.Name, CrewFiles.Shipped, _worn);
         if (captain.Picture is { } saved)
         {
