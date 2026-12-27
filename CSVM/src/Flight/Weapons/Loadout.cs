@@ -312,6 +312,7 @@ public sealed class Loadout
     {
         Def = def;
         Guns = guns;
+        FirableGuns = guns.Where(g => !g.IsTurret).ToArray();
         Hardpoints = hardpoints;
         PylonStepOrder = StepOrder(hardpoints);
     }
@@ -327,20 +328,9 @@ public sealed class Loadout
     /// Those are two separate orders and neither may be respelt as the other.</summary>
     public IReadOnlyList<int> PylonStepOrder { get; }
 
-    /// <summary>The gun groups the player can actually fire (turret slots excluded, built inert).</summary>
-    public IEnumerable<GunGroup> FirableGuns
-    {
-        get
-        {
-            foreach (var g in Guns)
-            {
-                if (!g.IsTurret)
-                {
-                    yield return g;
-                }
-            }
-        }
-    }
+    /// <summary>The gun groups the player can actually fire (turret slots excluded, built inert). Built
+    /// once, since the HUD reads it every frame.</summary>
+    public IReadOnlyList<GunGroup> FirableGuns { get; }
 
     /// <summary>How many hardpoints each of the record's wings hangs on <paramref name="fit"/>, pylons
     /// 1-4 for the left and 5-8 for the right. Every screen draws its per-wing cells inside them.

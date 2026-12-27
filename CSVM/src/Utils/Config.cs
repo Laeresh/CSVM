@@ -290,8 +290,10 @@ public static class Config
         }
     }
 
-    // Record the key's default the first time it is queried (for the template dump).
-    private static void Register(string key, object fallback)
+    // Record the key's default the first time it is queried (for the template dump). Generic, so a
+    // per-tick read of a known key boxes nothing.
+    private static void Register<T>(string key, T fallback)
+        where T : notnull
     {
         lock (Gate)
         {

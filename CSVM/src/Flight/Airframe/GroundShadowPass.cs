@@ -313,8 +313,9 @@ public sealed partial class GroundShadowPass : Node3D
         if (players.Count == 0)
             return 1f;
         float factor = 0f;
-        foreach (var player in players)
-            factor = Mathf.Max(factor, GroundShadowLaw.DistanceFactor(at, player));
+        // Indexed: a foreach over the interface allocates its enumerator, once per aircraft per frame.
+        for (int i = 0; i < players.Count; i++)
+            factor = Mathf.Max(factor, GroundShadowLaw.DistanceFactor(at, players[i]));
         return factor;
     }
 
