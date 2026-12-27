@@ -23,7 +23,7 @@ public static class SetPieceWorlds
         (SetPieceKind.Harbour, "islands", false, new[] { 1, 2, 8, 10, 11, 18, 19, 20, 21, 22, 23, 26, 27, 28, 30 }),
         (SetPieceKind.Fort, "desert", false, new[] { 3, 11, 13, 14, 15, 18, 19, 20, 21, 27, 30 }),
         (SetPieceKind.Fort, "desert", true, new[] { 3, 11, 13, 14, 15, 18, 19, 20, 21, 27, 30 }),
-        (SetPieceKind.Fort, "islands", false, new[] { 13, 14, 15, 20, 21, 27 }),
+        (SetPieceKind.Fort, "islands", false, new[] { 11, 13, 14, 15, 20, 21, 27 }),
         (SetPieceKind.Fort, "plains", false, new[] { 3, 11, 13, 14, 15, 18, 19, 20, 21, 27, 30 }),
         (SetPieceKind.Fort, "appalachia", false, new[] { 3, 11, 13, 14, 15, 18, 19, 20, 21, 27, 30 }),
         (SetPieceKind.Ruin, "desert", false, new[] { 2, 5, 6, 8, 10, 11, 12, 13, 14, 15, 20, 21, 22, 24, 29, 30 }),

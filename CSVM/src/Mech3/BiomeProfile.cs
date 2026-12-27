@@ -1490,8 +1490,8 @@ public sealed record BiomeProfile
     }
 
     /// <summary>The roads <see cref="GeneratedRoads"/> plans: <see cref="Width"/> metres wide, no corner tighter than
-    /// <see cref="TurnRadius"/> metres, a spur's mouth flared on a <see cref="JunctionRadius"/> metre curb return. Crops keep
-    /// <see cref="Keep"/> metres off a road's edge, and a field a road cuts keeps no part narrower than <see cref="Sliver"/>
+    /// <see cref="TurnRadius"/> metres, a spur's mouth flared on a <see cref="JunctionRadius"/> metre curb return. Crops and wild growth keep
+    /// <see cref="Keep"/> metres off a road's edge. A field a road cuts keeps no part narrower than <see cref="Sliver"/>
     /// metres. <see cref="Texture"/> is the track strip's <c>data/generated_ground</c> stem. Each key is listed in
     /// docs/architecture/Mech3.md; a biome that lays no roads holds zeros.</summary>
     public sealed record RoadTune

@@ -288,7 +288,7 @@ def track_grain(rng, patch, pixels, metres):
     return (1 + GRAIN["patch"] * patch + GRAIN["mottle"] * mottle + sum(GRAIN[k] * n for k, n in noise.items()))[..., None]
 
 
-def track(rng):
+def track(rng, colours=TRACK):
     # A whole 7 m section-line track, its middle on the line, so the two halves are not mirror images. The track wanders a
     # little along the line and each verge frays on its own, clear by TRACK_HALF, where a lane's piece ends. Its ruts,
     # about 0.2 m across, keep their lines at this density.
@@ -302,10 +302,10 @@ def track(rng):
     verge = smooth(2.0, 2.3, d + 0.2 * patch + ragged)
     dust = smooth(1.05, 1.25, d) * (1 - verge)
     crown = np.clip(1 - rut - dust - verge, 0, 1)
-    rgb = sum(w[..., None] * np.array(TRACK[k]) for k, w in (("crown", crown), ("rut", rut), ("dust", dust), ("verge", verge)))
+    rgb = sum(w[..., None] * np.array(colours[k]) for k, w in (("crown", crown), ("rut", rut), ("dust", dust), ("verge", verge)))
     tuft = np.maximum(track_band(rng, 2.5, 0.6), 0) ** 2 * (crown + verge)
     # The tufts keep the grain, or at this density they read as flat cut-out blobs.
-    rgb = (rgb + np.clip(GRAIN["tuft"] * tuft, 0, 0.6)[..., None] * (np.array(TRACK["verge"]) * 0.8 - rgb))
+    rgb = (rgb + np.clip(GRAIN["tuft"] * tuft, 0, 0.6)[..., None] * (np.array(colours["verge"]) * 0.8 - rgb))
     rgb = rgb * track_grain(rng, patch, TRACK_PIXELS, TRACK_METRES)
     alpha = 1 - smooth(2.6, 3.0, np.abs(s) + 0.15 * patch + ragged)
     assert alpha[np.abs(s[:, 0]) >= TRACK_HALF].max() == 0, "the track's paint reaches past a lane's edge"

@@ -19,6 +19,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ground_textures  # noqa: E402
+import plains_ground  # noqa: E402
 from ground_textures import band, paint, relief  # noqa: E402
 
 BIOME = "desert"
@@ -102,6 +103,9 @@ GROUNDS = {"sand": sand, "scrub": scrub, "rock": rock, "paved": paved, "beach": 
 # Paving, then the beach, came after the first three and draw from generators of their own, so the
 # older grounds kept their bytes.
 GROUPS = (("sand", "scrub", "rock"), ("paved",), ("beach",))
+# The Plains' dirt track in pale dust, for a harbour's road. TUNE.
+TRACK = {"crown": (0.600, 0.530, 0.385), "rut": (0.520, 0.435, 0.315), "dust": (0.770, 0.675, 0.520), "verge": (0.560, 0.485, 0.340)}
+OVERLAYS = {"desert_track": lambda rng: plains_ground.track(rng, TRACK)}
 
 if __name__ == "__main__":
     ground_textures.main(sys.modules[__name__], sys.argv[1:])

@@ -135,7 +135,7 @@
     "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,
     "fringe": 0, "fringe_texture": "", "yard_texture": ""
   },
-  "roads": { "width": 0, "turn_radius": 0, "junction_radius": 0, "keep": 0, "sliver": 0, "texture": "" },
+  "roads": { "width": 7, "turn_radius": 15, "junction_radius": 0, "keep": 5, "sliver": 0, "texture": "island_track" },
   "camps": {
     "camp_kits": {}, "hideout_kits": {}, "camp_search": "", "hideout_search": "",
     "camps_min": 0, "camps_max": 0, "camp_cut": 0, "camp_grade": 0, "camp_clear": 0, "track_reach": 0,

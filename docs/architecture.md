@@ -139,6 +139,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedCrossings.cs`, level crossings: the rule for where a road may cross a rail, and the roads that carry a survey grid's tracks over an open one.
 - `src/Mech3/GeneratedDescents.cs`, the section tracks that go down through the breaks, graded into the ground, and ford the river.
 - `src/Mech3/GeneratedTrestles.cs`, the timber trestles that carry that road over the river, laid from the set-piece kit.
+- `src/Mech3/GeneratedPortRoad.cs`, the dirt road from a harbour inland to its world's fort or ruin, found over a lattice and evened into the ground.
 - `src/Mech3/GeneratedTownRoads.cs`, the gravel road between a survey grid's towns, the cheapest tree over its tracks and crossings, and the streets inside them.
 - `src/Mech3/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.

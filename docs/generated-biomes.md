@@ -185,6 +185,7 @@ Copy the values from the biome in the last column.
 | Tumbleweeds rolling downwind about the camera | `tumbleweeds.count` above 0 | A model in `tumbleweeds.folder` and `model` | Plains, desert |
 | Valley farms: blocks of strip fields with a stone farmstead | `farms.farms_max` above 0 | A line to follow (`farms.lines`), `farms.kits`, the field grounds, a yard, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Roads: lanes, camp tracks, coal town roads | `roads` | Farms or camps, whose roads they are | Appalachia |
+| A dirt road from the harbour to the nearer fort or ruin | `roads.width` above 0 | A harbour, a fort or a ruin, and a track picture | desert's coast and islands, where the ground lets one through |
 | Level crossings: section tracks carried over the rail | `roads.width` above 0 | The survey grid and an open rail (`lines.rail_route` `open`) | Plains |
 | Coal towns | `coal_towns.towns_max` above 0 | A rail with sidings (`lines.sidings_max`), `coal_towns.kits`, `grounds.waste` or `grounds.yard` | Appalachia |
 | Lumber camps | `camps.camps_max` above 0 | `camp_search`, `camp_kits`, `camps.dirt_texture`, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
@@ -288,7 +289,7 @@ set of inputs, and a profile may lay either or both:
   and `_edge`.
 - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road. It is a
   whole track, 10 m across and 64 m along a repeat, its middle on the line, its paint within 3.5 m of it;
-  `plains_ground.py` draws the one there is. `fields.track_junction` is a crossing 24 m each way, centred on it.
+  `plains_ground.py` draws the Plains' and its `track` any other in its own colours (`desert_track`, `island_track`). `fields.track_junction` is a crossing 24 m each way, centred on it.
 - **Town road.** `fields.town_road` names the picture of the road between a survey grid's towns, empty for none. It is
   16 m across and 64 m along a repeat, its paint within 7 m of the line. Two more pictures share its stem: `_street`, the
   road with no ditches, its paint within 4.4 m, and `_junction`, a crossing 32 m each way.
@@ -341,7 +342,15 @@ how it plans them. Corners round on arcs, a T junction's mouth flares, and a roa
 mesh cuts as it cuts a field, its picture running in metres along and across it, so no curve or joint shows a seam. The
 farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no straight way reaches runs
 beside the rail and over it square at a level crossing; no road crosses a river. The survey grid's tracks are its own,
-on quad edges. A biome without roads carries the block with every value 0.
+on quad edges. A biome without roads carries the block with every value 0. `keep` is the metres beside a road where no
+crop and no wild growth stands, the islands' jungle crowns included.
+
+`GeneratedPortRoad` lays the harbour's road, from an end of the port's back street to the front of the nearer fort or
+ruin. In a world with a harbour those two first look for ground such a road reaches, and turn their front to suit it.
+The road is up to about 6 km long and follows the land: its search climbs at most 15 m in 100, on dry open ground off
+rock, washes, reefs, pads and the rail. The ground along it is then cut or filled by a few metres toward 12 in 100,
+fading out 230 m to each side, and no 16 m of the road is left steeper than one in five. A harbour whose way is barred by the
+sea, by rock or by such a pitch has no road, and the world is otherwise the same.
 
 A survey track stops short of an open rail's earthwork on both sides, about 200 m from the rail. Where a biome has a
 `roads.width`, `GeneratedCrossings` joins the two ends with a road in the track's own picture. The road runs straight

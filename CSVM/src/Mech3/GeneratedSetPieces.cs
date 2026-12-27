@@ -109,22 +109,29 @@ internal static class GeneratedSetPieces
 
     /// <summary>A <paramref name="kind"/> of <paramref name="size"/> metres on open ground, which it levels, its front down the
     /// slope. On a survey grid it stands in the middle of a field's cell, so its ground touches no track. Null where the seed,
-    /// salted by <paramref name="salt"/>, draws none or no ground is level enough.</summary>
-    internal static SetPiece? Stand(GeneratedWorld.Grid g, SetPieceKind kind, Vector2 size, double share, uint salt)
+    /// salted by <paramref name="salt"/>, draws none or no ground is level enough. Where the world has a harbour the piece stands
+    /// where <paramref name="port"/>'s road reaches its front, or anywhere if no such ground is level enough.</summary>
+    internal static SetPiece? Stand(GeneratedWorld.Grid g, SetPieceKind kind, Vector2 size, double share, uint salt, Lazy<GeneratedPortRoad?> port)
     {
         if (!Drawn(g.Seed, salt, share))
         {
             return null;
         }
         var ways = new[] { Vector2.Down, Vector2.Left, Vector2.Up, Vector2.Right };
-        foreach (var site in g.SeededSites(0.5f * size.Length(), (int)salt))
+        // The port's road comes to few places on an island, so each mesh quad there is tried.
+        float clear = 0.5f * size.Length();
+        foreach (var (site, joined) in g.SeededSites(clear, (int)salt, 2).Where(_ => port.Value != null).Select(s => (s, true)).Concat(g.SeededSites(clear, (int)salt).Select(s => (s, false))))
         {
-            int turn = Enumerable.Range(0, 4).MinBy(k => Height(site + (ways[k] * SlopeNear)) + Height(site + (ways[k] * SlopeFar)));
-            var turned = (turn & 1) == 0 ? size : new Vector2(size.Y, size.X);
-            var box = new Rect2(Low(site.X, turned.X, g.Centre.X, g.SurveyX), Low(site.Y, turned.Y, g.Centre.Y, g.SurveyZ), turned);
-            if (GeneratedCamps.LevelBox(g, box, MostCut))
+            // Down the slope, or else the way nearest it that the road comes in by.
+            foreach (int turn in Enumerable.Range(0, 4).OrderBy(k => Height(site + (ways[k] * SlopeNear)) + Height(site + (ways[k] * SlopeFar))).Take(joined ? 4 : 1))
             {
-                return new SetPiece(kind, null, turn, box);
+                var turned = (turn & 1) == 0 ? size : new Vector2(size.Y, size.X);
+                var box = new Rect2(Low(site.X, turned.X, g.Centre.X, g.SurveyX), Low(site.Y, turned.Y, g.Centre.Y, g.SurveyZ), turned);
+                var piece = new SetPiece(kind, null, turn, box);
+                if ((!joined || port.Value!.Reaches(piece)) && GeneratedCamps.LevelBox(g, box, MostCut))
+                {
+                    return piece;
+                }
             }
         }
         Log.Info("world", $"generated world: seed {g.Seed} has no ground for its {kind}");

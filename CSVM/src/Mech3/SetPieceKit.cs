@@ -93,6 +93,9 @@ public static class SetPieceKit
     private static readonly int[] BlockHeights = { 10, 20, 30, 40, 50 };
     private static readonly int[] SpillwayHeights = { 30, 40, 50 };
 
+    /// <summary>The ends of the harbour's back street in its block's frame, alike in a mirrored port.</summary>
+    public static (Vector2 Low, Vector2 High) BackStreetEnds => (new Vector2(528f, BackStreet), new Vector2(1520f, BackStreet));
+
     /// <summary>The tunnel bores: half the clear width, the wall's height and the crown's rise, metres. The large
     /// one passes the Balmoral (27.2 m span) with 6.4 m a side; the small one the fighters up to the Kestrel.</summary>
     public static (float HalfWidth, float Wall, float Rise) Bore(bool small) => small ? (12f, 6f, 9f) : (20f, 8f, 14f);

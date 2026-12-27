@@ -49,6 +49,7 @@ world is the same in every job and every game mode, and a co-op guest builds wha
 | 13 | Shipped worlds? | A seed that gains a piece changes, and its goldens are re-pinned. Race courses and saved contracts are checked first |
 | 14 | Is the harbour joined to the land behind it? | **By a dirt road, not by rail** (D17), once the fort and the ruins give it somewhere to lead. A port with nothing in reach has no road |
 | 15 | Landing? | The work stays on branch `set-pieces` until the user says to land it |
+| 16 | What if the port's road reaches no fort or ruin? | **They move.** In a world with a harbour the fort and the ruin first look for ground the port's road reaches (D17) |
 
 ## ⚠ Read this before implementing anything
 
@@ -135,7 +136,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 10. ☑ D10 The desert's adobe mission and the islands' stone temple
 11. ☑ D11 The Plains' burnt-out grain town and Appalachia's abandoned ironworks
 12. ☑ D12 The ruins laid as landmarks, one kind per biome
-13. ☐ D17 A dirt road from the harbour inland to the nearest fort or ruin
+13. ☑ D17 A dirt road from the harbour inland to the nearest fort or ruin
 
 ### Wave E, jobs
 
@@ -577,7 +578,21 @@ so the Plains' and Appalachia's kits, shares and `SetPieceWorlds` rows are left.
 
 **⚠ Traps.** A ruin is no target and offers no strike site.
 
-## D17 ☐ The harbour's road
+## D17 ☑ The harbour's road
+
+**Landed.** `GeneratedPortRoad` lays a dirt road from an end of the port's back street to the front of the nearer fort or
+ruin, and evens the ground along it. A fort and a ruin in a harbour world first look for ground that road reaches. Of the
+27 harbour worlds in `SetPieceWorlds`, 17 hold a fort or a ruin and 13 of those have a road: all eight on the desert's
+coast (02, 10, 11, 18, 19, 21, 22, 30) and five on the islands (08, 10, 11, 22, 30). It is 1.0 to 5.9 km long. On
+islands 02 and 21 every way found holds a corner or a pitch too sharp, and on 20 and 27 no level ground is in reach.
+Islands 11 holds a fort it had no room for before. Both biomes have a track picture of their own, and the islands' jungle
+crowns keep 5 m off the road.
+
+**Verified.** `GeneratedPortRoadTests` on four worlds. The islands' and the railed worlds' sweeps hold every road they
+meet to its two ends, a 15 m radius, a pitch of one in five over any 16 m, and open dry ground off rock, washes, pads and
+lines. The user accepted the look on a montage of both biomes.
+
+**Original approach (kept for reference).**
 
 **Goal.** A dirt road runs from the port's back street inland to the nearest fort or ruin. A port with
 none in reach has no road, so no road ends in open country.
@@ -588,6 +603,12 @@ no way: its callers give it the nodes. Straight inland from the port the land ri
 first 2 km, measured on the 12 desert coasts in `SetPieceWorlds`. The rail is no way out either. The
 islands have none, none of those 12 coasts lays one, and `rail_grade` climbs 30 m in 2 km. The port is
 not what keeps the rail away: `TrainWorlds`' coast row is the same with and without harbours.
+
+**The count.** On a 32 m lattice at 8 % with 4 m of cut or fill, 7 of the 27 harbour worlds in `SetPieceWorlds` have a
+way from the port to a fort or a ruin. Desert coast 11 and 21 and islands 10 and 11 need 1.0 to 5.7 km; desert coast 10
+and 18 and islands 30 need about 10 km. The same 7 connect at 12 % and at 16 %, so the grade is not what decides it. Ten
+worlds hold no fort or ruin, and in ten the sea or rock parts it from the port. Within 6 km of road, all 12 desert coasts
+have level ground for a fort and 14 of the 15 islands worlds have some for the temple.
 
 **Approach.** Count first: how many of `SetPieceWorlds`' harbour worlds have a way to a fort or a ruin
 at a grade a road can take, and how long it is. Report that before drawing anything. Then find the way

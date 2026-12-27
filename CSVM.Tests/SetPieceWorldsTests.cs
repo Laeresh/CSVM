@@ -18,12 +18,15 @@ public class SetPieceWorldsTests
     public SetPieceWorldsTests(ITestOutputHelper output) => _out = output;
 
     [Fact]
-    public void TheIslandsRowsListEveryWorldWithABlock()
+    public void TheIslandsRowsListEveryWorldWithABlockAndTheirRoadsHold()
     {
         var tiles = RailedWorlds.Tiles("islands");
         var held = Enumerable.Range(1, SetPieceWorlds.Seeds).AsParallel().WithDegreeOfParallelism(4)
-            .SelectMany(seed => GeneratedWorld.Solve(tiles, seed)!.SetPieces.Select(p => (p.Kind, seed))).ToList();
-        AssertRows("islands", false, held, _out);
+            .Select(seed => (Seed: seed, World: GeneratedWorld.Solve(tiles, seed)!))
+            .Select(w => (w.Seed, w.World.SetPieces, Road: GeneratedPortRoadTests.AssertRoad(w.World, $"islands {w.Seed}"))).ToList();
+        AssertRows("islands", false, held.SelectMany(w => w.SetPieces.Select(p => (p.Kind, w.Seed))), _out);
+        _out.WriteLine($"islands: {held.Count(w => w.Road)} worlds have a road from the port");
+        Assert.True(held.Count(w => w.Road) >= 4);
     }
 
     /// <summary>The table lists exactly the seeds of <paramref name="held"/> for each kind, to its
