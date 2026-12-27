@@ -373,13 +373,15 @@ internal static class GraphicsSwitchSuites
                     ctx.Check(CloudShadow.Live is { } shadows && shadows.CloudsLayer == on && shadows.Tune == shadows.Saved,
                         $"at {word} the cloud shadows take the chapter's {(on ? "clouds layer" : "base tune")} ({(CloudShadow.Live is { } s ? $"clouds layer {s.CloudsLayer}, {s.Tune.Describe()}" : "none standing")})");
                     weapons._Process(0.0);
-                    var (tracer, smoke) = weapons.WornMaterials();
-                    bool veiled = tracer is ShaderMaterial { Shader: { } ts } && smoke is ShaderMaterial { Shader: { } ss }
-                        && ts.Code.Contains("blend_add", StringComparison.Ordinal) && ss.Code.Contains("blend_mix", StringComparison.Ordinal)
+                    var (tracer, smoke, impact) = weapons.WornMaterials();
+                    bool ours = tracer is ShaderMaterial { Shader: { } ts } && smoke is ShaderMaterial { Shader: { } ss }
+                        && ts.Code.Contains("blend_premul_alpha", StringComparison.Ordinal) && ss.Code.Contains("blend_mix", StringComparison.Ordinal)
                         && ts.Code.Contains("csky_pc_veil_at(", StringComparison.Ordinal) && ss.Code.Contains("csky_pc_veil_at(", StringComparison.Ordinal);
-                    ctx.Check(on ? veiled && tracer.RenderPriority == wantPriority && smoke.RenderPriority == wantPriority
-                            : tracer is StandardMaterial3D { RenderPriority: 0 } && smoke is StandardMaterial3D { RenderPriority: 0 },
-                        $"at {word} the tracers and gun smoke draw {(on ? $"veiled twins at priority {wantPriority}, with the puffers" : "their own StandardMaterial3D at 0")} ({tracer.GetType().Name} {tracer.RenderPriority}, {smoke.GetType().Name} {smoke.RenderPriority})");
+                    ctx.Check(ours && tracer.RenderPriority == wantPriority && smoke.RenderPriority == wantPriority,
+                        $"at {word} the tracers and gun smoke draw Enhanced's own veiled look at priority {wantPriority}, with the puffers ({tracer.GetType().Name} {tracer.RenderPriority}, {smoke.GetType().Name} {smoke.RenderPriority})");
+                    bool twin = impact is ShaderMaterial { Shader: { } hit } && hit.Code.Contains("blend_add", StringComparison.Ordinal) && hit.Code.Contains("csky_pc_veil_at(", StringComparison.Ordinal);
+                    ctx.Check(on ? twin && impact.RenderPriority == wantPriority : impact is StandardMaterial3D { RenderPriority: 0 },
+                        $"at {word} the impact flash draws {(on ? $"a veiled twin at priority {wantPriority}" : "its own StandardMaterial3D at 0")} ({impact.GetType().Name} {impact.RenderPriority})");
                     // The slab reads opaque depth alone, so a blended surface drawn before it is painted over against the sky.
                     var (blended, lifted, atZero, strayVeil) = BlendedCensus(live, wantPriority);
                     ctx.Check(blended > 0 && strayVeil == 0 && (on ? lifted > 0 && atZero == 0 : lifted == 0 && atZero > 0),

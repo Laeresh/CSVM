@@ -289,9 +289,12 @@ The splash of a plane or a torpedo under Enhanced: the spray and mist of `Genera
 picture, so the foam lies on the wave ocean. `AirBlasts` pools and steps it. The guns', the rockets' and the buildings' splashes stay the data's.
 
 ## src/Effects/BlastWave.cs
-The pressure wave of a high-explosive rocket under Enhanced, in place of `call_he_ring` and `call_he_ring1`, and of a torpedo, in place of `call_car_ring`. One mesh ball whose shader works out where each eye ray passes through the skin, so
+The pressure wave of a high-explosive rocket under Enhanced, in place of `call_he_ring` and `call_he_ring1`, of a torpedo, in place of `call_car_ring`, of an armour-piercing rocket (`call_cracks`) and of a sonic burst (`ring_up1` to `ring_down1`, three waves one after the other), the last two glowing in their ring's colour. One mesh ball whose shader works out where each eye ray passes through the skin, so
 the rim has no polygon edges, an eye inside sees it, and the depth picture cuts it softly where it meets the ground. The skin bends the screen picture, carries mist lit as the baked smoke is, and
-paints dust on what it runs over, or white spray where the caller says it stands on water. It sorts behind the fire and the smoke, because the screen picture holds neither. `AirBlasts` pools and steps it, starts it at the call of the rocket's upper ring or of the torpedo's ring, and holds the reach of each.
+paints dust on what it runs over, or white spray where the caller says it stands on water. It sorts behind the fire and the smoke, because the screen picture holds neither. `AirBlasts` pools and steps it, starts it at the call of the ring it stands in for, and holds the reach of each. The armour-piercing call runs on in the data, because its end puts the burst's smoke and light out, so `AirBlasts` hides that ring's mesh on the effect stage instead. While the volumetric clouds stand the wave draws after them, veiled as a puff is, and does not bend the picture where a cloud lies behind, because that picture holds no clouds.
+
+## src/Effects/GunfireLook.cs
+What a gun's shot looks like under Enhanced: the meshes and shaders of the tracer's streak, its tip, the muzzle flash and the smoke, by kind of ammunition, and `Tracer`, the streak's sizes. `Flight/Weapons/Projectile.cs` places them and wears them in place of the data's sprites when `Standing` says so, read every frame, so both graphics modes and `Utils/BrightTracersSetting.cs` switch live. A streak ends in a thread of smoke, takes no fog and never gets thinner than a pixel and a half. The bright tracer is wider and longer, and `TracerShape` caps its width in metres, so that a stream of far rounds does not hide the plane they fly at. Every size and colour is TUNE. Read `Flight/Weapons/GunBarrel.cs` next.
 
 ## src/Effects/HeatShimmer.cs
 Remake-only heat shimmer over a fireball, built only under `GraphicsMode.Enhanced` and only where

@@ -164,6 +164,7 @@ public sealed class TurretController
         YawNode = yawNode;
         PitchNode = pitchNode;
         Firepoints = firepoints;
+        GunBarrel.Prepare(firepoints);
         _rng = rng;
         _team = team;
         Activated = activated;

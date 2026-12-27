@@ -24,7 +24,7 @@ internal static class AirBlastSuites
 
     // ⚠ The damaged plane is the case that fails quietly: it burns from a puffer named as the wreck's.
     [Suite("air-blasts",
-        "under Enhanced every airframe's death in the air draws our fireballs and smoke in place of the data's, a damaged plane still flying keeps the data's own fire, a respawn ends ours, and a live switch to Original gives the rest of a death back to the data, which under Original draws all of it. The own plane burns ours, then blows up once where its data breaks it up, a rocket's fireball is ours where a building's is not, and so is the splash of a plane, which keeps its sound, and of a torpedo. One pressure wave stands in for the rings of a high-explosive rocket and of a torpedo (#495)")]
+        "under Enhanced every airframe's death in the air draws our fireballs and smoke in place of the data's, a damaged plane still flying keeps the data's own fire, a respawn ends ours, and a live switch to Original gives the rest of a death back to the data, which under Original draws all of it. The own plane burns ours, then blows up once where its data breaks it up, a rocket's fireball is ours where a building's is not, and so is the splash of a plane, which keeps its sound, and of a torpedo. One pressure wave stands in for the rings of a high-explosive rocket, of a torpedo and of an armour-piercing rocket, and three for a sonic burst's (#495)")]
     internal static void AirBlastsReplaceTheData(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -58,6 +58,9 @@ internal static class AirBlastSuites
                     return;
                 }
 
+                var cracks = factory.EffectStage!.FindChildren("ap_cracks*", string.Empty, true, false)
+                    .SelectMany(n => n.FindChildren("*", nameof(MeshInstance3D), true, false).Prepend(n)).OfType<MeshInstance3D>().ToArray();
+                ctx.Check(cracks.Length > 0 && cracks.All(m => m.Layers == 0), $"none of the {cracks.Length} armour-piercing rings of the data draws while ours stand");
                 int lane = 1;
                 foreach (string name in EffectCatalogue.AirframeDestroyAnims.Keys)
                 {
@@ -89,6 +92,7 @@ internal static class AirBlastSuites
                     GraphicsMode.Resolve(GraphicsMode.Default);
                     factory.FollowGraphicsMode();
                     plane.Run(3.5f);
+                    ctx.Check(cracks.All(m => m.Layers != 0), $"switched to Original, the armour-piercing rings draw again");
                     ctx.Check(factory.AirBlasts == null && plane.DataFireballs > 0,
                         $"switched to Original while it falls, the data plays the pieces' {plane.DataFireballs} fireballs");
                 }
@@ -216,6 +220,11 @@ internal static class AirBlastSuites
         ctx.Check(takes(Def("he_ground_effect"), "call_he_ring", Vector3.Zero) && takes(Def("he_ground_effect"), "call_he_ring1", Vector3.Zero) && blasts.WaveCount == waves + 1, $"one pressure wave stands in for the blast's two rings");
         ctx.Check(takes(Def("torpedo_ground_effect"), "call_car_ring", Vector3.Zero) && blasts.WaveCount == waves + 2, $"one for the ring of a torpedo on the ground");
         ctx.Check(takes(Def(EffectCatalogue.TorpedoWater), "call_car_ring", Vector3.Zero) && blasts.WaveCount == waves + 3, $"and one for its ring on the water");
+        // ⚠ The armour-piercing call has to run on: its end puts the burst's smoke and light out. Only its mesh is hidden.
+        ctx.Check(!takes(Def("ap_ground_effect"), "call_cracks", Vector3.Zero) && blasts.WaveCount == waves + 4, $"an armour-piercing rocket's ring gets a wave, and the data's call runs too");
+        var sonic = Def("sonic_ground_effect");
+        ctx.Check(new[] { "ring_up1", "ring_up2", "ring_up3", "ring_up4" }.All(ring => takes(sonic, ring, Vector3.Zero)) && blasts.WaveCount == waves + 4
+            && takes(sonic, "ring_down1", Vector3.Zero) && blasts.WaveCount == waves + 7, $"and three waves stand in for a sonic burst's five rings");
         for (float t = 0f; t < 6f; t += Dt)
             blasts._Process(Dt);
     }

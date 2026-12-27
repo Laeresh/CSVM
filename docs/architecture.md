@@ -323,6 +323,7 @@ rows).
 - `src/Flight/Weapons/Ballistics.cs`, the VELOCITY/ACCELERATION/GRAVITY integration step, shared by `ProjectilePool` and the reticle's projected impact point.
 - `src/Flight/Weapons/TanglerChoke.cs`, the choker's engine-dead duration and the `ENGINE_DEAD` globals it reads; the squared-over-raw radius mismatch, reproduced.
 - `src/Flight/Weapons/ImpactOutcome.cs`, what a weapon×surface hit should do (effect, sound, stand-in, damage) as a value; `Resolve` is pure and engine-free.
+- `src/Flight/Weapons/GunBarrel.cs`, where the drawn barrel of a gun ends, read off the mesh: the point Enhanced's flash, smoke and tracers start at.
 - `src/Flight/Weapons/Projectile.cs`, `ProjectilePool`, the weapon-fire subsystem: ballistics, guidance, fuses, the hit ray, tracers, impact and splash damage.
 - `src/Flight/Weapons/ProjectileFlyoutAnim.cs`, `ProjectilePool`'s `FLYOUT MODEL_ANIMATION` half: every ordnance round runs its own def on the sequence interpreter.
 - `src/Flight/Weapons/IncomingFire.cs`, `--incoming`: the incoming-fire test rig, a phantom shooter on each player's six, so the cues are reachable without an AI gunner.
@@ -527,7 +528,8 @@ rows).
 - `src/Effects/WindStreaks.cs`, the enhanced presentation's camera-local wind streaks, keyed to airspeed and load factor, over the authored speed cue.
 - `src/Effects/AirBlasts.cs`, the enhanced presentation's planes blown up in the air and its weapons' blasts: sprite fire inside baked, sun-lit smoke, the wreck's trails, and the pool every redrawn puffer is lent from.
 - `src/Effects/BakedSmoke.cs`, the baked, six-way lit smoke flipbook as one draw list, and the `IEmitterRenderer` that draws a `Puffer`'s particles with it.
-- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a high-explosive rocket or a torpedo: a ball of bent light, mist and dust in place of the data's flat rings.
+- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a rocket or a torpedo: a ball of bent light, mist and dust in place of the data's flat rings.
+- `src/Effects/GunfireLook.cs`, the enhanced presentation's meshes for a gun's shot: tracer, tip, muzzle flash and barrel smoke, by ammunition, plain or bright.
 - `src/Effects/WaterSplash.cs`, the enhanced presentation's splash of a plane or a torpedo: spray, mist, and foam laid on the waves by the depth buffer.
 - `src/Effects/HeatShimmer.cs`, the enhanced presentation's refracting quads over a fireball: one pooled MultiMesh reading the screen texture while the burst burns.
 - `src/Effects/WorldWind.cs`, the mission's global wind (static vector plus random-walk gust) and `EffectAmbience`, the seam a `Puffer` reads it through.
@@ -978,6 +980,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/GlobalIlluminationSetting.cs`, whether Enhanced lights with SDFGI plus SSIL (off, on): the flag/saved/config `WordSetting` lookup over on, off on an integrated GPU or under `--det`, applied live, with an unsaved lab word.
 - `src/Utils/GroundCoverSetting.cs`, how the Rich vegetation draws grass and crops near the camera (off, shells, cards): the flag/saved/config `WordSetting` lookup over cards (off on an integrated GPU), applied live.
 - `src/Utils/CloudGlowSetting.cs`, whether Enhanced's volumetric clouds glow round the frame's most significant point lights (off, on): the flag/saved/config `WordSetting` lookup over on (off on an integrated GPU), read every frame.
+- `src/Utils/BrightTracersSetting.cs`, whether Enhanced draws its long, bright tracers (off, on): the flag/saved/config `WordSetting` lookup over off, read every frame; Original keeps its own.
 - `src/Utils/SpeedWispsSetting.cs`, whether Enhanced draws the authored speed cue wisps (off, on): the flag/saved/config `WordSetting` lookup over off, read every step; Original always draws them.
 - `src/Utils/ReduceFlashingSetting.cs`, the Reduce Flashing accessibility option (off, on): the flag/saved/config `WordSetting` lookup that keeps the muzzle, round and gun-hit lights dark and a storm's lightning calm, and the one rule that softens explosion lights and screen flashes.
 - `src/Utils/WordSetting.cs`, one word setting's descriptor: words, key, flag, options-file field, row, fallback, store and live-apply hook, and the flag/saved/config/fallback lookup they share.

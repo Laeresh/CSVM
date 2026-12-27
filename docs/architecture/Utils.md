@@ -455,6 +455,9 @@ key, then `on`, or `off` on an integrated GPU (`FallbackFor`, as `GlobalIllumina
 `WorldLights.RankedHead` lights of the ranked texture, or none. The VIDEO page shows it as the Cloud Glow dropdown under
 Volumetric Clouds.
 
+## src/Utils/BrightTracersSetting.cs
+Whether Enhanced draws its long, bright tracers (`Effects/GunfireLook.cs`): `off` or `on`. It resolves as `SpeedWispsSetting` does: `--bright-tracers=`, the saved `brightTracers` word, the `graphics.brightTracers` key, then `off`. It has no live-apply hook: the rounds read `Drawn` every frame. The VIDEO page shows it as the Bright Tracers dropdown under Speed Wisps.
+
 ## src/Utils/SpeedWispsSetting.cs
 Whether Enhanced draws the authored speed cue wisps (`Flight/Hud/SpeedCue.cs`): `off` or `on`. It resolves as
 `CloudShadowSetting` does: `--speed-wisps=`, the saved `speedWisps` word, the `graphics.speedWisps` key, then `off`.

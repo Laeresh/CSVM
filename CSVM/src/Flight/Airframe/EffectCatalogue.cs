@@ -285,7 +285,8 @@ public static class EffectCatalogue
     /// <summary>Whether <paramref name="animName"/> is a weapon's blast that calls something the enhanced presentation draws
     /// itself: a fireball, a ball of smoke, a splash or a ring.</summary>
     public static bool IsWeaponBlast(string? animName) =>
-        animName is "he_ground_effect" or "flak_effect" or "scatter_effect" or "call_scatter_trails" or "torpedo_ground_effect" or TorpedoWater;
+        animName is "he_ground_effect" or "ap_ground_effect" or "sonic_ground_effect" or "flak_effect" or "scatter_effect" or "call_scatter_trails"
+            or "torpedo_ground_effect" or TorpedoWater;
 
     /// <summary>Whether a played impact effect throws a fireball that lights the world around it
     /// and heats the air over it (<see cref="BurstLightAnimNames"/>): the burst light and the heat

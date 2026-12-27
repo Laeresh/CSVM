@@ -31,11 +31,22 @@ public sealed partial class AirBlasts : Node3D
     // Metres a fire sorts ahead of where it stands, about the radius of the smoke of a blast.
     private const float FireNearer = 20f;
 
-    // The splashes and the pressure waves that stand at once.
-    private const int Splashes = 4, Waves = 6;
+    // The splashes and the pressure waves that stand at once. A sonic burst takes SonicWaves of them.
+    private const int Splashes = 4, Waves = 12, SonicWaves = 3;
 
     // The last radius of a rocket's and of a torpedo's pressure wave, and the seconds each takes there.
     private const float RocketReach = 46f, RocketSeconds = 1f, TorpedoReach = 65f, TorpedoSeconds = 1.3f;
+
+    // An armour-piercing rocket's and a sonic burst's. The waves of a sonic one follow each other, each a little smaller.
+    // They stand round the point its light comes from, above the ring they stand in for.
+    private const float PiercingReach = 18f, PiercingSeconds = 0.6f, PiercingLift = 2f;
+    private const float SonicReach = 44f, SonicStep = 5f, SonicSeconds = 1.1f, SonicApart = 0.22f, SonicLift = 30f;
+
+    // The data's ring of an armour-piercing rocket, whose definition also switches the burst's smoke and light off.
+    private const string PiercingRing = "ap_cracks";
+
+    // Each ring's own colour, and how strongly the wave shines in it.
+    private static readonly Color PiercingGlow = new(0.85f, 1f, 0.35f, 0.6f), SonicGlow = new(0.35f, 0.95f, 1f, 0.6f);
 
     // Each take's box in metres, as bake.py's TAKES have it.
     private static readonly float[] TakeWidths = { 38f, 46f, 40f };
@@ -56,6 +67,7 @@ public sealed partial class AirBlasts : Node3D
     private Puffer[][] _bigFires = null!, _smallFires = null!, _tinyFires = null!;
     private WaterSplash[] _splashes = null!;
     private BlastWave[] _waves = null!;
+    private (MeshInstance3D Ring, uint Layers)[] _hidden = Array.Empty<(MeshInstance3D, uint)>();
     private int _bigs, _smalls, _tinies, _splashed, _waved, _take;
 
     /// <summary>Gets the puffs of smoke alive now.</summary>
@@ -71,11 +83,15 @@ public sealed partial class AirBlasts : Node3D
     public int WaveCount => _waved;
 
     /// <summary>Builds the session's blasts under <paramref name="worldRoot"/> with their first draw behind the load screen.
-    /// <paramref name="light"/> lights what stands round a blast.</summary>
-    public static AirBlasts Attach(Node3D worldRoot, EffectAmbience ambience, Action<Vector3> light, Func<Vector3, float> surface)
+    /// <paramref name="light"/> lights what stands round a blast. The <paramref name="stage"/> holds the data's own effect
+    /// models, whose armour-piercing ring draws nothing while these stand.</summary>
+    public static AirBlasts Attach(Node3D worldRoot, EffectAmbience ambience, Action<Vector3> light, Func<Vector3, float> surface, Node? stage = null)
     {
         var blasts = new AirBlasts { Name = "air_blasts", _ambience = ambience, _light = light, _surface = surface };
         GeneratedModels.AddTextures(blasts._textures, GeneratedEffects.Stems.Concat(GeneratedEffects.SplashStems));
+        blasts._hidden = stage == null ? blasts._hidden : stage.FindChildren(PiercingRing + "*", string.Empty, true, false)
+            .SelectMany(ring => ring.FindChildren("*", nameof(MeshInstance3D), true, false).Prepend(ring)).OfType<MeshInstance3D>()
+            .Distinct().Select(ring => (ring, ring.Layers)).ToArray();
         worldRoot.AddChild(blasts);
         blasts._bigFires = blasts.Pool(BigFires, 1f);
         blasts._smallFires = blasts.Pool(SmallFires, SmallBlast);
@@ -97,12 +113,20 @@ public sealed partial class AirBlasts : Node3D
     {
         if (_ambience != EffectAmbience.Still)
             _ambience.SetRedraw(this);
+        foreach (var (ring, _) in _hidden)
+            ring.Layers = 0;
     }
 
     public override void _ExitTree()
     {
         if (_ambience.Redraw == this)
             _ambience.SetRedraw(null);
+        foreach (var (ring, layers) in _hidden)
+        {
+            if (IsInstanceValid(ring))
+                ring.Layers = layers;
+        }
+
         _textures.Dispose();
     }
 
@@ -144,8 +168,17 @@ public sealed partial class AirBlasts : Node3D
             _waves[_waved++ % Waves].Start(at, RocketReach, RocketSeconds, onWater);
         else if (name.Equals("call_car_ring", StringComparison.OrdinalIgnoreCase))
             _waves[_waved++ % Waves].Start(at, TorpedoReach, TorpedoSeconds, onWater);
-        // The rocket's ring on the ground, where the same wave runs along it.
-        else if (!name.Equals("call_he_ring", StringComparison.OrdinalIgnoreCase))
+        else if (name.Equals("ring_down1", StringComparison.OrdinalIgnoreCase))
+            Sonic(at + (Vector3.Up * SonicLift));
+        else if (name.Equals("call_cracks", StringComparison.OrdinalIgnoreCase))
+        {
+            _waves[_waved++ % Waves].Start(at + (Vector3.Up * PiercingLift), PiercingReach, PiercingSeconds, false, PiercingGlow);
+            // ⚠ The data's call runs too. It is what ends this burst's smoke and light, and its ring is hidden.
+            return false;
+        }
+
+        // The rocket's ring on the ground, where the same wave runs along it, and the sonic burst's four rings that rise.
+        else if (!name.Equals("call_he_ring", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("ring_up", StringComparison.OrdinalIgnoreCase))
             return false;
         return true;
     }
@@ -218,6 +251,12 @@ public sealed partial class AirBlasts : Node3D
             free.Add(fires);
         else
             _trailFires.Push(fires);
+    }
+
+    private void Sonic(Vector3 at)
+    {
+        for (int i = 0; i < SonicWaves; i++)
+            _waves[_waved++ % Waves].Start(at, SonicReach - (i * SonicStep), SonicSeconds, false, SonicGlow, i * SonicApart);
     }
 
     // One fireball and its smoke, scale times a plane's.
