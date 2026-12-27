@@ -57,6 +57,8 @@
   "shadow_quality_detail": "Wähle, wie die Schatten der Sonne gezeichnet werden. Niedrigere Stufen laufen schneller. Sichtbar, sobald die Auswahl übernommen ist.",
   "speed_wisps_detail": "Die blassen Schlieren des Originals, die bei hohem Tempo am Flugzeug vorbeiziehen. Aus überlässt das Tempogefühl Wind und Kamera. Gilt sofort.",
   "speed_wisps_original": "Nur mit Erweiterter Grafik: Die Originalwelt zeichnet ihre Schlieren immer.",
+  "bright_tracers_detail": "Längere, dickere und hellere Leuchtspuren, denen man leicht folgen kann. Gilt sofort.",
+  "bright_tracers_original": "Nur mit Erweiterter Grafik: Die Originalwelt behält ihre eigenen Leuchtspuren.",
   "spyglass_scale_detail": "Zeichnet das runde Bild eines Ziels außerhalb des Bildschirms größer.",
   "vegetation_models_detail": "Nur mit dichter Vegetation: Bäume, Kronen und Stadtgebäude in 3D. Gilt sofort.",
   "vegetation_models_original": "Nur mit Erweiterter Grafik: Die Originalwelt behält ihre Baumkarten und Gebäude.",

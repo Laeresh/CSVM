@@ -299,7 +299,7 @@ public sealed class WorldEffectsFactory
                 // Built here rather than per rig: one level, one touchdown vector (see the property).
                 TouchdownDefs = EffectCatalogue.TouchdownDefTable(worldProgram);
                 _buildAirBlasts = () => _airBlasts = AirBlasts.Attach(_worldRoot, _ambience,
-                    at => RegisterBurstLight(worldRuntime.Lights, "large_fireball", at, static () => true), SurfaceAt);
+                    at => RegisterBurstLight(worldRuntime.Lights, "large_fireball", at, static () => true), SurfaceAt, EffectStage);
                 WarmShimmer();
             }
             catch (Exception e)

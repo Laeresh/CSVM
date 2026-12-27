@@ -18,6 +18,7 @@
     "fog-per-view": "reads each splitscreen pane's rendered fog colour back from its viewport; headless renders none",
     "graphics-live-switch": "reads the drawn clutter buffers and every texture's image back after each switch, which the headless renderer keeps neither of",
     "graphics-retext-compiles": "its able-to-fail control reads a drawn pixel back, and headless draws none",
+    "gunfire-look": "reads the flash, tracer and smoke instance transforms and the plane's meshes back, which the headless renderer does not keep",
     "headlight-vegetation": "reads back rendered pixels; headless renders none",
     "menu-original-tracer": "reads the OS pointer's visibility and the monitor list from the display server, which headless does not provide",
     "mod-plane-art": "renders a plane mod into a viewport and reads its pixels back; headless renders none",

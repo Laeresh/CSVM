@@ -57,6 +57,8 @@
   "shadow_quality_detail": "Select how the sun's shadows are drawn. Lower levels run faster. Seen once the choices are applied.",
   "speed_wisps_detail": "The original's pale wisps that pass the aircraft at speed. Off leaves speed to the wind and the camera. Applies at once.",
   "speed_wisps_original": "Enhanced Graphics only: the original world always draws its speed wisps.",
+  "bright_tracers_detail": "Longer, thicker and brighter tracers that are easy to follow. Applies at once.",
+  "bright_tracers_original": "Enhanced Graphics only: the original world keeps its own tracers.",
   "spyglass_scale_detail": "Draw the round picture of an off-screen target larger.",
   "vegetation_models_detail": "Rich vegetation only: trees, crowns and city buildings in 3D. Applies at once.",
   "vegetation_models_original": "Enhanced Graphics only: the original world keeps its tree cards and buildings.",

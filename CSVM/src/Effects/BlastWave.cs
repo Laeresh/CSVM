@@ -13,12 +13,17 @@ internal sealed partial class BlastWave : MeshInstance3D
         shader_type spatial;
         render_mode blend_mix, unshaded, cull_front, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
         #include "res://shaders/csky_atmosphere.gdshaderinc"
+        #include "res://shaders/csky_volumetric_clouds.gdshaderinc"
 
         uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
         uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
         instance uniform float strength = 0.0;
         instance uniform float on_water = 0.0;
+        // A colour of its own and how strongly it glows in it.
+        instance uniform vec4 glow = vec4(1.0, 1.0, 1.0, 0.0);
         varying vec3 at;
+        varying flat float v_veil;
+        varying float v_clear;
 
         float hash31(vec3 p) {
             p = fract(p * 0.1031);
@@ -54,6 +59,9 @@ internal sealed partial class BlastWave : MeshInstance3D
 
         void vertex() {
             at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+            v_veil = csky_pc_veil_at(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
+            // The picture the skin bends holds no volumetric clouds, so before a cloud it must not bend, or it cuts a hole.
+            v_clear = csky_pc_veil_at(CAMERA_POSITION_WORLD, CAMERA_POSITION_WORLD + normalize(at - CAMERA_POSITION_WORLD) * 12000.0);
         }
 
         void fragment() {
@@ -85,7 +93,7 @@ internal sealed partial class BlastWave : MeshInstance3D
             float dust = smoothstep(0.7, 0.98, reached) * (1.0 - smoothstep(0.98, 1.02, reached)) * (0.35 + 0.65 * clumps((hit + centre) * 0.3)) * min(strength * 1.6, 0.9);
 
             // The skin bends what lies behind it outward, most of all at the front.
-            float bent = pow(min(q, 1.0), 5.0) * max(seen.x, seen.y) * min(strength * 2.0, 1.0);
+            float bent = pow(min(q, 1.0), 5.0) * max(seen.x, seen.y) * min(strength * 2.0, 1.0) * v_clear;
             vec2 way = normalize((VIEW_MATRIX * vec4(past, 0.0)).xy + 1e-5) * vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, -1.0);
             float bend = 0.07 * bent * radius / max(length(eye), radius) * PROJECTION_MATRIX[1][1];
             vec3 behind = texture(screen_tex, clamp(SCREEN_UV - way * bend, vec2(0.0), vec2(1.0))).rgb;
@@ -93,16 +101,18 @@ internal sealed partial class BlastWave : MeshInstance3D
             float haze = csky_fog_amount(centre, CAMERA_POSITION_WORLD);
             vec3 fog = csky_fog_color_at(CAMERA_POSITION_WORLD);
             vec3 white = mix((light_at(near) * mist.x + light_at(far) * mist.y) / max(mist.x + mist.y, 1e-4), fog, haze);
+            white = mix(white, white * glow.rgb, min(glow.a * 3.0, 1.0)) + glow.rgb * glow.a * (0.3 + 0.7 * front);
             vec3 earth = mix(mix(behind, mix(vec3(0.92, 0.84, 0.7), vec3(1.0), on_water) * light_at(vec3(0.0, 1.0, 0.0)), 0.7), fog, haze);
             // From the back to the front: the bent picture, the dust, the mist.
             vec3 lit = mix(behind * bent, earth, dust);
             float cover = 1.0 - (1.0 - bent) * (1.0 - dust);
             ALPHA = 1.0 - (1.0 - cover) * (1.0 - skin);
             ALBEDO = mix(lit, white, skin) / max(ALPHA, 1e-4);
+            ALPHA *= v_veil;
         }
         """;
 
-    private static readonly StringName Strength = "strength", OnWater = "on_water";
+    private static readonly StringName Strength = "strength", OnWater = "on_water", Glow = "glow";
     private static Shader? _shader;
 
     private float _reach, _seconds, _age;
@@ -120,13 +130,17 @@ internal sealed partial class BlastWave : MeshInstance3D
         Visible = false;
     }
 
-    /// <summary>Starts it round <paramref name="at"/>, to grow to a radius of <paramref name="reach"/> in
-    /// <paramref name="seconds"/>.</summary>
-    public void Start(Vector3 at, float reach, float seconds, bool onWater)
+    /// <summary>Starts it round <paramref name="at"/> after <paramref name="wait"/> seconds, to grow to a radius of
+    /// <paramref name="reach"/> in <paramref name="seconds"/>. A <paramref name="glow"/> gives it a colour, its alpha how
+    /// strongly it shines in it.</summary>
+    public void Start(Vector3 at, float reach, float seconds, bool onWater, Color? glow = null, float wait = 0f)
     {
         GlobalPosition = at;
         SetInstanceShaderParameter(OnWater, onWater ? 1f : 0f);
-        (_reach, _seconds, _age) = (reach, seconds, 0f);
+        SetInstanceShaderParameter(Glow, glow ?? new Color(1f, 1f, 1f, 0f));
+        // After the volumetric clouds while they stand, as every sprite is, or they paint over it.
+        MaterialOverride.RenderPriority = MultiMeshEmitterRenderer.DrawPriority;
+        (_reach, _seconds, _age) = (reach, seconds, -wait);
         Step(0f);
     }
 
@@ -136,8 +150,8 @@ internal sealed partial class BlastWave : MeshInstance3D
         if (_age >= _seconds)
             return;
         _age += dt;
-        float t = Mathf.Min(_age / _seconds, 1f);
-        Visible = t < 1f;
+        float t = Mathf.Clamp(_age / _seconds, 0f, 1f);
+        Visible = _age >= 0f && t < 1f;
         Scale = Vector3.One * (2.2f * _reach * Mathf.Max(0.05f, Mathf.Pow(t, 0.55f)));
         SetInstanceShaderParameter(Strength, Mathf.Pow(1f - t, 1.4f));
     }

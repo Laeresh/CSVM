@@ -402,6 +402,7 @@ public sealed class Loadout
             {
                 muzzles.Add(Resolve(markerNodes, name, def, $"slot {spec.Slot} ({spec.Mount})"));
             }
+            GunBarrel.Prepare(muzzles);
             int capacity = GunCapacity(spec, weapon);
             guns.Add(new GunGroup
             {

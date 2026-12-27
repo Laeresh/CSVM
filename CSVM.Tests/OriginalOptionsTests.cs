@@ -676,10 +676,10 @@ public class OriginalOptionsTests
         Wheel(host, 200f, 300f, -1);
         Assert.Equal(0, host.Module.Video.Top);
         Assert.True(Row(host, OriginalVideoPage.MonitorKey).Visible);
-        Wheel(host, 200f, 300f, 14);
-        Assert.Equal(14, host.Module.Video.Top);
+        Wheel(host, 200f, 300f, 15);
+        Assert.Equal(15, host.Module.Video.Top);
         Assert.True(Row(host, OriginalVideoPage.VrModeKey).Visible);
-        Wheel(host, 200f, 300f, -13);
+        Wheel(host, 200f, 300f, -14);
         Assert.Equal(1, host.Module.Video.Top);
         Assert.Equal(OriginalVideoPage.ViewDistanceKey, host.FocusedKey);
 
@@ -705,7 +705,7 @@ public class OriginalOptionsTests
         // Down scrolls every dropdown under View Distance in, stopping on VR Mode where live, then crosses both checkboxes.
         // Under the window the column holds only value rows, so Down from the checkbox leaves for ACCEPT CHANGES, with
         // CANCEL CHANGES under it.
-        for (int i = 0; i < (OperatingSystem.IsWindows() ? 15 : 14); i++)
+        for (int i = 0; i < (OperatingSystem.IsWindows() ? 16 : 15); i++)
         {
             Down(host);
         }
@@ -746,7 +746,7 @@ public class OriginalOptionsTests
 
         host.Module.Video.OpenOn(OriginalVideoPage.VrModeKey);
         Assert.Equal(OriginalVideoPage.VrModeKey, host.FocusedKey);
-        Assert.Equal(14, host.Module.Video.Top);
+        Assert.Equal(15, host.Module.Video.Top);
         Assert.Equal("On", Row(host, OriginalVideoPage.VrModeKey).Label);
         StepX(host, 1);
         Assert.False(host.Module.Video.VrModeChoice);
@@ -1102,6 +1102,8 @@ public class OriginalOptionsTests
         Down(host);
         Assert.Equal(OriginalVideoPage.SpeedWispsKey, host.FocusedKey);
         Down(host);
+        Assert.Equal(OriginalVideoPage.BrightTracersKey, host.FocusedKey);
+        Down(host);
         Assert.Equal(OriginalVideoPage.TextureCompressionKey, host.FocusedKey);
         Down(host);
         Assert.Equal(OriginalVideoPage.PrepareTexturesKey, host.FocusedKey);
@@ -1419,7 +1421,7 @@ public class OriginalOptionsTests
     /// <summary>The dropdown window's scroll column ends on the widest description's right edge (the
     /// fixture's 350 + 310). The window's descriptions wrap short of it.
     /// The D rows' own arrows stand at its two ends, each live only towards more rows. Their thumb
-    /// spans seven nineteenths of the track. A click on the down arrow scrolls one line.</summary>
+    /// spans the seven rows that show of all there are. A click on the down arrow scrolls one line.</summary>
     [Fact]
     public void TheVideoDropdownWindowCarriesItsOwnScrollColumn()
     {
@@ -1434,7 +1436,7 @@ public class OriginalOptionsTests
         Assert.True(down.Enabled);
         var window = Assert.Single(Lists(host)).Window;
         Assert.Equal(up.X, window.ThumbX);
-        Assert.Equal(7f / 21f * window.TrackHeight, window.ThumbHeight, 3);
+        Assert.Equal(7f / 22f * window.TrackHeight, window.ThumbHeight, 3);
         var composed = Compose(host);
         Assert.Contains(composed.Pictures, p => p.X == window.ThumbX && p.Y == window.ThumbY);
         var monitorDesc = Assert.Single(composed.Lines, l => l.Y == 245f && l.X == 350f);
@@ -1446,16 +1448,16 @@ public class OriginalOptionsTests
         // Resolution stands on Monitor's line now but keeps its own box, not Monitor's wider one.
         Assert.Equal((260f, 245f, 70f, 17f), Rect(Row(host, OriginalVideoPage.ResolutionKey)));
         Assert.True(Row(host, OriginalVideoPage.WindowKey + ":up").Enabled);
-        // Thirteen more clicks reach the foot, VR Mode on the bottom line, where down goes dead.
-        for (int i = 0; i < 13; i++)
+        // Fourteen more clicks reach the foot, VR Mode on the bottom line, where down goes dead.
+        for (int i = 0; i < 14; i++)
         {
             Click(host, OriginalVideoPage.WindowKey + ":down");
         }
 
-        Assert.Equal(14, host.Module.Video.Top);
+        Assert.Equal(15, host.Module.Video.Top);
         Assert.True(Row(host, OriginalVideoPage.VrModeKey).Visible);
         Assert.False(Row(host, OriginalVideoPage.WindowKey + ":down").Enabled);
-        for (int i = 0; i < 14; i++)
+        for (int i = 0; i < 15; i++)
         {
             Click(host, OriginalVideoPage.WindowKey + ":up");
         }
@@ -1914,7 +1916,7 @@ public class OriginalOptionsTests
                 OriginalVideoPage.VegetationQualityKey, OriginalVideoPage.VegetationModelsKey, OriginalVideoPage.GroundCoverKey,
                 OriginalVideoPage.CloudShadowsKey, OriginalVideoPage.ShadowDistanceKey, OriginalVideoPage.PostProcessingKey,
                 OriginalVideoPage.VolumetricCloudsKey, OriginalVideoPage.CloudGlowKey, OriginalVideoPage.GlobalIlluminationKey,
-                OriginalVideoPage.SpeedWispsKey, OriginalVideoPage.TextureCompressionKey, OriginalVideoPage.PrepareTexturesKey,
+                OriginalVideoPage.SpeedWispsKey, OriginalVideoPage.BrightTracersKey, OriginalVideoPage.TextureCompressionKey, OriginalVideoPage.PrepareTexturesKey,
                 OriginalVideoPage.VrModeKey, OriginalVideoPage.WaterQualityKey, OriginalVideoPage.GraphicsKey,
                 OriginalVideoPage.AcceptKey, OriginalVideoPage.CancelKey,
                 OriginalVideoPage.WindowKey + ":up", OriginalVideoPage.WindowKey + ":down",
