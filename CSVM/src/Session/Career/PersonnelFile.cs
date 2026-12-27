@@ -71,13 +71,13 @@ public sealed class CrewFiles
     }
 
     /// <summary>The file of <paramref name="hand"/>: the one they have, else one drawn. A file without a listed photo gets one
-    /// of its group's that is not <paramref name="inUse"/>, any of them once all are.</summary>
+    /// of its group's. A photo or note <paramref name="inUse"/> (<see cref="Taken"/>) is drawn only once its whole list is.</summary>
     public PersonnelFile For(ulong careerSeed, CrewMember hand, IReadOnlySet<string> inUse)
     {
         ArgumentNullException.ThrowIfNull(hand);
         ArgumentNullException.ThrowIfNull(inUse);
         var dice = CareerDice.For(careerSeed, Stream + hand.Name);
-        var file = hand.File ?? Draw(dice, hand);
+        var file = hand.File ?? Draw(dice, hand, inUse);
         return PhotoPath(file) != null ? file : file with { Photo = DrawPhoto(dice, hand, inUse) };
     }
 
@@ -87,10 +87,17 @@ public sealed class CrewFiles
     {
         ArgumentNullException.ThrowIfNull(file);
         string town = At(_doc.Towns, file.Town) ?? string.Empty, outfit = At(_doc.Outfits, file.Outfit) ?? string.Empty;
-        return new[] { At(_doc.From, file.From), At(Of(_doc.Before, role), file.Before), At(Of(_doc.Like, file.Trait), file.Like) }
-            .OfType<string>()
+        return Lines(file, role)
             .Select(n => n.Replace("{town}", town, StringComparison.Ordinal).Replace("{outfit}", outfit, StringComparison.Ordinal))
             .ToList();
+    }
+
+    /// <summary>What <paramref name="file"/> takes from the other hands on show: its photo's stem, and its notes with their slots
+    /// unfilled.</summary>
+    public IEnumerable<string> Taken(PersonnelFile file, CrewRole role)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return file.Photo is { } photo ? Lines(file, role).Append(photo) : Lines(file, role);
     }
 
     /// <summary>The art of <paramref name="file"/>'s photo, or null without one.
@@ -103,28 +110,41 @@ public sealed class CrewFiles
 
     private static int Place<T>(CareerDice dice, int index, List<T> list) => list.Count == 0 ? 0 : dice.Range(index, 0, list.Count - 1);
 
+    // The drawn place, or the next one free.
+    private static int Place(CareerDice dice, int index, List<string> list, IReadOnlySet<string> inUse)
+    {
+        int start = Place(dice, index, list);
+        int on = Enumerable.Range(0, list.Count).FirstOrDefault(i => !inUse.Contains(list[(start + i) % list.Count]));
+        return list.Count == 0 ? 0 : (start + on) % list.Count;
+    }
+
     private static string? At(List<string> list, int place) => place >= 0 && place < list.Count ? list[place] : null;
 
     private static List<string> Of<T>(Dictionary<string, List<string>> lists, T key)
         where T : struct, Enum => lists.GetValueOrDefault(key.ToString()) ?? new List<string>();
 
     // Fixed draw indices, so no draw moves another: 0 and 1 are the photo's.
-    private PersonnelFile Draw(CareerDice dice, CrewMember hand)
+    private PersonnelFile Draw(CareerDice dice, CrewMember hand, IReadOnlySet<string> inUse)
     {
         var traits = Enum.GetValues<PilotTraits>().Where(t => t != PilotTraits.None && hand.Traits.HasFlag(t) && Of(_doc.Like, t).Count > 0).ToList();
         var trait = traits.Count == 0 ? PilotTraits.None : traits[Place(dice, 6, traits)];
-        return new PersonnelFile(null, Place(dice, 2, _doc.Towns), Place(dice, 3, _doc.Outfits), Place(dice, 4, _doc.From),
-            Place(dice, 5, Of(_doc.Before, hand.Role)), trait, Place(dice, 7, Of(_doc.Like, trait)));
+        return new PersonnelFile(null, Place(dice, 2, _doc.Towns), Place(dice, 3, _doc.Outfits), Place(dice, 4, _doc.From, inUse),
+            Place(dice, 5, Of(_doc.Before, hand.Role), inUse), trait, Place(dice, 7, Of(_doc.Like, trait), inUse));
     }
 
+    private IEnumerable<string> Lines(PersonnelFile file, CrewRole role) =>
+        new[] { At(_doc.From, file.From), At(Of(_doc.Before, role), file.Before), At(Of(_doc.Like, file.Trait), file.Like) }.OfType<string>();
+
     // The group follows the role and the first name's mark; a name marked neither, or an ace's with no first name, takes either.
+    // A photo that shows a trade stands in a group of its own, "ground_man_Surgeon", which that job takes first.
     private string? DrawPhoto(CareerDice dice, CrewMember hand, IReadOnlySet<string> inUse)
     {
         string given = hand.Name.Split(' ')[0];
         bool woman = _doc.Women.Contains(given) || (!_doc.Men.Contains(given) && dice.Unit(1) < 0.5);
-        var group = _doc.Photos.GetValueOrDefault((hand.IsPilot ? "pilot" : "ground") + (woman ? "_woman" : "_man")) ?? new List<string>();
-        int start = Place(dice, 0, group);
-        return Enumerable.Range(0, group.Count).Select(i => group[(start + i) % group.Count]).FirstOrDefault(p => !inUse.Contains(p)) ?? At(group, start);
+        string key = (hand.IsPilot ? "pilot" : "ground") + (woman ? "_woman" : "_man");
+        var turned = new[] { $"{key}_{hand.Role}", key }.Select(k => _doc.Photos.GetValueOrDefault(k) ?? new List<string>())
+            .SelectMany(g => g.Skip(Place(dice, 0, g)).Concat(g.Take(Place(dice, 0, g)))).ToList();
+        return turned.Find(p => !inUse.Contains(p)) ?? turned.FirstOrDefault();
     }
 
     private sealed class Doc

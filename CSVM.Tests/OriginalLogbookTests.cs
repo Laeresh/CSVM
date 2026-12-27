@@ -6043,7 +6043,8 @@ public class OriginalLogbookTests
         Assert.DoesNotContain("RECRUITS", Lines(shell));
         Assert.DoesNotContain(state.Voyage.Recruits.Candidates[0].Name, Lines(shell));
         var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
-        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.All(new[] { pilot.Name, "Pilot", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Single(sheet.Pictures, p => p.Art.Name == CrewFiles.Shipped.PhotoPath(pilot.File!));
         var rules = sheet.Strokes.Where(s => s.Y1 == s.Y2 && s.Width <= 1f).GroupBy(s => s.X2 - s.X1).OrderByDescending(g => g.Key).First().ToList();
         Assert.Equal(CareerCrewSpread.StatRows, rules.Count);
         Assert.Contains(sheet.Lines, l => l.Text == Biography(pilot));
@@ -6238,7 +6239,8 @@ public class OriginalLogbookTests
         Press(shell, name);
         var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
         string fee = string.Format(System.Globalization.CultureInfo.InvariantCulture, "fee ${0:N0}", state.Hands.HireFee(pool[1]));
-        Assert.All(new[] { pool[1].Name, fee, "PHOTO", "BIOGRAPHY", Biography(pool[1]), CareerCrewContent.RecruitLines(pool[1])[0] }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.All(new[] { pool[1].Name, fee, "BIOGRAPHY", Biography(pool[1]), CareerCrewContent.RecruitLines(pool[1])[0] }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Single(sheet.Pictures, p => p.Art.Name == CrewFiles.Shipped.PhotoPath(pool[1].File!));
         Assert.DoesNotContain("RECRUITS", Lines(shell));
         Assert.Equal(hire, Assert.Single(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)).Key);
         Assert.Equal(hire, shell.FocusedKey);
@@ -6384,8 +6386,9 @@ public class OriginalLogbookTests
         var tag = CareerPrizesContent.CaptiveLines(career, state)[0].Tag;
         var recruit = captives[0].Recruit(state.Spoils.CapturedAce(captives[0]), AceNames.Shipped, state.Tunes);
         Assert.True(recruit.IsPilot);
-        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense", CareerCrewContent.RecruitLines(recruit)[0], Biography(recruit) };
+        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense", CareerCrewContent.RecruitLines(recruit)[0], Biography(recruit) };
         Assert.All(texts.Concat(tag.Skip(2)), t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Single(sheet.Pictures, p => p.Art.Name == CrewFiles.Shipped.PhotoPath(captives[0].File!));
         Assert.Equal(new[] { "RANSOM", "RECRUIT", "RELEASE" }, Enumerable.Range(0, 3).Select(k => Row(shell, CaptiveControl(state, 0, k)).Label));
         Assert.All(Enumerable.Range(0, 3), k => Assert.True(Row(shell, CaptiveControl(state, 0, k)) is { Enabled: true } r && OnPage(r, right: true), k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 

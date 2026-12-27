@@ -35,10 +35,10 @@ dice draw moves.
 | 2 | Who gets a file? | **Pilots, ground crew, recruits on offer and captives.** The captain's file stays as it is. |
 | 3 | What voice? | **Clipped file notes with no he or she**, so no text needs a pronoun placeholder. |
 | 4 | How is a biography built? | **Three drawn notes**: where from, what before, what they are like. The third follows a trait the hand holds. |
-| 5 | How many photos? | **48**: 12 each of men and women pilots in flying gear, and men and women ground crew in work clothes. A photo repeats among the hands on show only when its group has run out. |
+| 5 | How many photos? | **96**: 24 each of men and women pilots in flying gear, and men and women ground crew in work clothes. A photo repeats among the hands on show only when its group has run out. A photo that shows a trade goes to that job alone. |
 | 6 | How does a recruit show it? | **The same file, laid as paper over the logbook**, with HIRE on it. The list keeps its own HIRE. |
 | 7 | Does a file change? | **No.** The record lines below the skills already tell the rest. |
-| 8 | Who makes the photos? | **A style test of about 4 first**, for the user to judge. The generator for the rest is open: the user's OpenAI-compatible service if its API makes images, else a local model. Nothing is installed until the user has checked the API. |
+| 8 | Who makes the photos? | **A style test of about 4 first**, for the user to judge. The user's service makes images only on its website, so the generator is a **local model**, Z-Image Turbo. |
 | 9 | How does a file persist? | **The draw is saved**, not redrawn, because a longer list would otherwise change every pick. Fields are optional on read, so the save version stays. |
 | 10 | Which photo for which name? | **Each first name is marked man, woman or either.** A captive or ace has only a nickname and surname, and draws either. |
 | 11 | How is the tone checked? | **About 20 sample notes first**, for the user to judge before the rest is written (#634 is open on career texts that sound machine-written). |
@@ -80,13 +80,13 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, the texts
 
-5. ☐ C5: the full set of notes, after the user has judged the samples
+5. ◐ C5: the full set of notes, after the user has judged the samples
 
 ### Wave D, the photos
 
-6. ◐ D6: the prompt list and the style test
-7. ☐ D7: the generator for the batch (waits on the user's API check)
-8. ☐ D8: the 48 photos, picked and committed
+6. ☑ D6: the prompt list and the style test
+7. ☑ D7: the generator for the batch
+8. ◐ D8: the 96 photos, picked and committed
 
 ### Wave E, the close
 
@@ -95,7 +95,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ## Dependency and parallelism notes
 
 A1 → A2 → B3 → B4 is a chain; B3 and B4 both edit `CareerCrewSpread.cs`. C5 needs A1's sample notes
-judged. D6 needs only the user. D7 needs D6's verdict and the API check. D8 needs D7 and B3. The game
+judged. D6 needs only the user's verdict. D8 needs D6, D7 and B3. The game
 side runs with no photo in the repo: a hand whose photo list is empty is filed without one and gets
 it once the photos are there. No parallel worktrees.
 
@@ -240,7 +240,7 @@ new `career:crew-recruit` pose and its capture. The pad reaches the name, HIRE, 
 
 # Wave C, the texts
 
-## C5 ☐ The full set of notes, after the user has judged the samples
+## C5 ◐ The full set of notes, after the user has judged the samples
 
 **Goal.** Enough notes that two hands rarely read alike, in a tone the user has accepted.
 
@@ -248,7 +248,8 @@ new `career:crew-recruit` pose and its capture. The pad reaches the name, HIRE, 
 tacked-on closing clause, a quip or moral at the end, "not X but Y", lists of three, one rhythm
 throughout.
 
-**Approach.** A1 lands with about 20 sample notes. After the user's verdict the rest are written by
+**Approach.** The user accepted the 23 samples. The full set holds 146 notes, and two hands on show share
+one only once its list is used up. The user has yet to read the full set. The notes were written by
 hand into the data file: where from (shared), what before (per role), what they are like (per trait,
 and for hands with none). Towns lie in the career's own world and outfits are invented.
 
@@ -260,15 +261,18 @@ and for hands with none). Towns lie in the career's own world and outfits are in
 
 # Wave D, the photos
 
-## D6 ◐ The prompt list and the style test
+## D6 ☑ The prompt list and the style test
 
 **Goal.** The user accepts one photo style from about 4 pictures.
 
 **Evidence (confidence: lead-only).** Decisions 1, 5 and 8.
 
 **Approach.** `CSVM/data/crew_photos/prompts.txt` holds one prompt per portrait, each naming age, build,
-features, hair and clothing, over one shared style line. The first of each group are the test, and the
-user can run them on the service's website. Open: the four pictures and the user's verdict.
+features, hair and clothing, over one shared style line and one of four settings. The look imitates the
+original's briefing portraits in `rimage` (hard light, a body turned aside, one brown tone, scratched
+prints), by description only: no original picture goes into the model. Two of each group are the test,
+made with D7's script. The user accepted the look and asked for younger people, so pilots are
+described as 21 to 42 and ground crew as 20 to 48.
 
 **Model recommendation.** Medium.
 
@@ -278,41 +282,42 @@ user can run them on the service's website. Open: the four pictures and the user
 prompts. No prompt names or describes a real person. Judge the picture at 96 by 116 as well as at full
 size.
 
-## D7 ☐ The generator for the batch (waits on the user's API check)
+## D7 ☑ The generator for the batch
 
-**Goal.** One command makes the candidates for all 48 prompts and carries on where it stopped.
+**Goal.** One command makes the candidates for all 96 prompts and carries on where it stopped.
 
-**Evidence (confidence: lead-only).** The user has an OpenAI-compatible service with a
-requests-per-minute limit, and does not yet know whether its API makes images. The user's PC has an
-RTX 5080 with 16 GB, which by the models' published figures runs Z-Image Turbo or FLUX.2 klein 4B
-(both Apache 2.0) locally. <TODO: the user's API check decides which of the two is built.>
+**Evidence (confidence: lead-only).** The user's service has no image generation in its API. The user's
+PC has an RTX 5080 with 16 GB, and Z-Image Turbo is Apache 2.0.
 
-**Approach.** A Python script beside the prompt list. For the service: address, model and requests per
-minute as arguments, the key from the environment only. For a local model: ComfyUI's HTTP interface.
-Candidates go to `.scratch/crew-photos/`, with a contact sheet.
+**Approach.** `CSVM/data/crew_photos/crew_photos.py` runs stable-diffusion.cpp once per prompt. The tool
+and the models stand in the git-ignored `tmp/crew-photos/` of the main checkout, which can be deleted
+after D8. Candidates go to `.scratch/crew-photos/`, with a contact sheet per group.
 
 **Model recommendation.** Medium.
 
-**Verify.** <TODO: once the generator is chosen.>
+**Verify.** The four style-test prompts give four candidates each and a sheet per group. A second run
+makes nothing new.
 
-**⚠ Traps.** The key never reaches a file, a log or a commit. Install nothing before the user says so.
-A local run competes with the test battery for the graphics card.
+**⚠ Traps.** A run competes with the test battery for the graphics card, so never run both at once.
 
-## D8 ☐ The 48 photos, picked and committed
+## D8 ◐ The 96 photos, picked and committed
 
 **Goal.** Every file shows a photo.
 
 **Evidence (confidence: lead-only).** Decision 5. The box is 96 by 116 authored units, which a 4K
 screen draws at about four times that.
 
-**Approach.** The user picks 48 from the contact sheet. The script crops, tones and sizes them to
-384 by 464 as `CSVM/data/crew_photos/<stem>.jpg.bin`, and the data file lists their stems. The folder's
-README names the generator and says the people are invented.
+**Approach.** All 96 photos are in, with the picks suggested to the user, who may still change any: a
+new number in the picks file and another `--picks` run replaces that photo. The script's `--picks`
+crops, tones and sizes the picks to 384 by 464 as `CSVM/data/crew_photos/<stem>.jpg.bin`, and the data
+file lists their stems. The script's head names the generator and says the people are invented. Eleven
+ground photos show a trade (doctor's coat, radio headphones, storekeeper), and the data file lists each
+under its job.
 
 **Model recommendation.** Medium.
 
-**Verify.** A unit that every listed stem has its file and every group has 12; captures of the four
-poses; an export that carries the folder.
+**Verify.** A unit that every listed stem has its file and every group has 24; captures of the four
+poses. The export's `data/*.bin` filter reaches every folder under `CSVM/data`, as it does for `logbook`.
 
 **⚠ Traps.** Check the chosen model's licence on its own page before anything is committed. A photo
 decoded while a page is moving can cost a frame, so see whether `OriginalLogbookScreen.WarmArt` has to

@@ -243,8 +243,8 @@ public sealed class CareerState
     }
 
     /// <summary>Gives every hand on show the personnel file they keep (<see cref="CrewFiles"/>): the crew but the captain,
-    /// the moored port's recruits and the captives. One with a file keeps it. A photo is shared only once its
-    /// group is used up, over every port's recruits.
+    /// the moored port's recruits and the captives. One with a file keeps it. A photo or a note is shared only
+    /// once its list is used up, over every port's recruits.
     /// ⚠ Never call it for a followed career: a guest shows the host's files and draws none.</summary>
     public void FileHands(CrewFiles? files = null)
     {
@@ -254,8 +254,9 @@ public sealed class CareerState
             return;
         }
 
-        var inUse = Hands.Crew.Concat(Voyage.Ports.SelectMany(p => p.Recruits.Candidates)).Select(m => m.File)
-            .Concat(Spoils.Captives.Select(c => c.File)).Select(f => f?.Photo).OfType<string>().ToHashSet();
+        var inUse = Hands.Crew.Concat(Voyage.Ports.SelectMany(p => p.Recruits.Candidates))
+            .Concat(Spoils.Captives.Select(c => c.Recruit(Spoils.CapturedAce(c), AceNames.Shipped, Tunes)))
+            .SelectMany(m => m.File is { } file ? files.Taken(file, m.Role) : []).ToHashSet();
         foreach (var hand in Hands.Crew.Where(c => c.Role != CrewRole.Captain).Concat(Voyage.Recruits.Candidates))
         {
             hand.File = FileOf(hand);
@@ -266,11 +267,7 @@ public sealed class CareerState
         PersonnelFile FileOf(CrewMember hand)
         {
             var file = files.For(Seed, hand, inUse);
-            if (file.Photo is { } photo)
-            {
-                inUse.Add(photo);
-            }
-
+            inUse.UnionWith(files.Taken(file, hand.Role));
             return file;
         }
     }

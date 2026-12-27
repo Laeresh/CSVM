@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
 using CSVM.UI.Menu.Original;
@@ -20,12 +21,9 @@ public class CrewFilesTests
     // The logbook's glyph estimate is 0.48 of the size; the notes get a little less room than that.
     private const float Glyph = 0.5f;
 
-    // The committed lists with two photos a group, since the drawing rules need some.
-    private static readonly CrewFiles Pictured = CrewFiles.Parse(File.ReadAllText(ListsPath)
-        .Replace("\"pilot_man\": []", "\"pilot_man\": [\"pm0\", \"pm1\"]", StringComparison.Ordinal)
-        .Replace("\"pilot_woman\": []", "\"pilot_woman\": [\"pw0\", \"pw1\"]", StringComparison.Ordinal)
-        .Replace("\"ground_man\": []", "\"ground_man\": [\"gm0\", \"gm1\"]", StringComparison.Ordinal)
-        .Replace("\"ground_woman\": []", "\"ground_woman\": [\"gw0\", \"gw1\"]", StringComparison.Ordinal));
+    // The committed lists with two photos a group, so a group is soon used up.
+    private static readonly CrewFiles Pictured = WithPhotos(
+        "{\"pilot_man\":[\"pm0\",\"pm1\"],\"pilot_woman\":[\"pw0\",\"pw1\"],\"ground_man\":[\"gm0\",\"gm1\"],\"ground_woman\":[\"gw0\",\"gw1\"]}");
 
     private static string ListsPath => Path.Combine(TestData.RepoRoot, "CSVM", "data", "career_crew_files.json");
 
@@ -48,6 +46,7 @@ public class CrewFilesTests
         Assert.All(Texts(root, "towns").Concat(Texts(root, "outfits")), t => Assert.False(t.EndsWith('.'), t + " may end a note, which has its own full stop"));
         var likes = root.GetProperty("like").EnumerateObject().SelectMany(p => p.Value.EnumerateArray()).Select(e => e.GetString()!).ToList();
         var befores = root.GetProperty("before").EnumerateObject().SelectMany(p => p.Value.EnumerateArray()).Select(e => e.GetString()!).ToList();
+        Assert.All(Texts(root, "from").Concat(befores), n => Assert.DoesNotContain(" a {", n, StringComparison.Ordinal));
         foreach (string from in Texts(root, "from"))
         {
             foreach (string before in befores)
@@ -96,8 +95,50 @@ public class CrewFilesTests
         Assert.Equal(bent with { Photo = first }, Pictured.For(Seed, ida, new HashSet<string>()));
 
         // Without photos a file has its notes, and takes a photo once there are some.
-        ida.File = CrewFiles.Parse(File.ReadAllText(ListsPath)).For(Seed, ida, new HashSet<string>());
+        ida.File = WithPhotos("{}").For(Seed, ida, new HashSet<string>());
         Assert.Equal(ida.File with { Photo = first }, Pictured.For(Seed, ida, new HashSet<string>()));
+    }
+
+    [Fact]
+    public void ANote_RepeatsOnlyOnceItsListIsUsedUp()
+    {
+        using var lists = JsonDocument.Parse(File.ReadAllText(ListsPath));
+        int trades = lists.RootElement.GetProperty("before").GetProperty(nameof(CrewRole.Mechanic)).GetArrayLength();
+        var inUse = new HashSet<string>();
+        var files = Enumerable.Range(0, trades + 1).Select(n =>
+        {
+            var file = CrewFiles.Shipped.For(Seed, new CrewMember($"Walt Pike{n}", CrewRole.Mechanic), inUse);
+            inUse.UnionWith(CrewFiles.Shipped.Taken(file, CrewRole.Mechanic));
+            return file;
+        }).ToList();
+        Assert.Equal((trades + 1, trades, trades + 1), (files.DistinctBy(f => f.From).Count(), files.DistinctBy(f => f.Before).Count(), files.DistinctBy(f => f.Like).Count()));
+    }
+
+    [Fact]
+    public void APhotoThatShowsATrade_GoesToThatJobAlone()
+    {
+        var files = WithPhotos("{\"ground_man\":[\"plain0\",\"plain1\"],\"ground_man_Surgeon\":[\"coat\"]}");
+        string Photo(string name, CrewRole role, params string[] inUse) => files.For(Seed, new CrewMember(name, role), inUse.ToHashSet()).Photo!;
+        Assert.Equal("coat", Photo("Walt Pike", CrewRole.Surgeon));
+        Assert.StartsWith("plain", Photo("Walt Pike", CrewRole.Surgeon, "coat"), StringComparison.Ordinal);
+        Assert.Equal("coat", Photo("Walt Pike", CrewRole.Surgeon, "coat", "plain0", "plain1"));
+        Assert.All(Enumerable.Range(0, 40), n => Assert.StartsWith("plain", Photo($"Walt Pike{n}", CrewRole.Gunner, "plain0", "plain1"), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EveryListedPhoto_IsInTheRepository_AndEveryGroupHasItsShare()
+    {
+        using var lists = JsonDocument.Parse(File.ReadAllText(ListsPath));
+        var groups = lists.RootElement.GetProperty("photos").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.EnumerateArray().Select(e => e.GetString()!).ToList());
+        var listed = groups.Values.SelectMany(g => g).ToList();
+        string folder = Path.Combine(TestData.RepoRoot, "CSVM", "data", "crew_photos");
+        Assert.Equal(listed.Order(StringComparer.Ordinal), Directory.GetFiles(folder, "*.jpg.bin").Select(f => Path.GetFileName(f)[..^".jpg.bin".Length]).Order(StringComparer.Ordinal));
+        Assert.All(groups, g => Assert.All(g.Value, stem => Assert.StartsWith(stem[..stem.LastIndexOf('_')], g.Key, StringComparison.Ordinal)));
+        Assert.Equal(new[] { 24, 24, 24, 24 }, listed.GroupBy(stem => stem[..stem.LastIndexOf('_')]).Select(g => g.Count()));
+
+        // A trade group nobody asks for would leave its photos unseen.
+        var asked = Enum.GetNames<CrewRole>().SelectMany(r => new[] { "ground_man_" + r, "ground_woman_" + r }).Concat(new[] { "pilot_man", "pilot_woman", "ground_man", "ground_woman" });
+        Assert.Subset(asked.ToHashSet(), groups.Keys.ToHashSet());
     }
 
     [Fact]
@@ -148,6 +189,13 @@ public class CrewFilesTests
     /// <summary>Binds <see cref="CrewFiles.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() => CrewFiles.Shipped = CrewFiles.Load(ListsPath);
+
+    private static CrewFiles WithPhotos(string photos)
+    {
+        var lists = JsonNode.Parse(File.ReadAllText(ListsPath))!;
+        lists["photos"] = JsonNode.Parse(photos);
+        return CrewFiles.Parse(lists.ToJsonString());
+    }
 
     private static IEnumerable<string> Texts(JsonElement root, string key) => root.GetProperty(key).EnumerateArray().Select(e => e.GetString()!);
 

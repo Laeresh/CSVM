@@ -641,7 +641,8 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         if (hand.File != null)
         {
             card.Lines.Add(new BoardLine(string.Join(" ", CrewFiles.Shipped.Notes(hand.File, hand.Role)), BioX, PhotoY + 4f + (2f * BioRule) - DetailSize - 3f, BioWidth, DetailSize,
-                BoardInk.Row, Leading: BioRule, Colour: Ink) { Height = BioLines * BioRule });
+                BoardInk.Row, Leading: BioRule, Colour: Ink)
+            { Height = BioLines * BioRule });
         }
     }
 
