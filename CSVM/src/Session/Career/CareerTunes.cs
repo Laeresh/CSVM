@@ -67,6 +67,10 @@ public sealed record CareerTunes
     /// <summary>The most traits a recruited pilot comes with.</summary>
     public int RecruitMaxTraits { get; init; } = 2;
 
+    /// <summary>The chance that a recruit on offer, a new rival ace or a captive is one of the player's own people
+    /// (<see cref="Casting"/>). Provisional.</summary>
+    public double ModPersonChance { get; init; } = 0.25;
+
     /// <summary>A Greedy recruit's asking wage over the band's, and their share over the Articles'.
     /// Provisional, the user to confirm.</summary>
     public double GreedyWageFactor { get; init; } = 1.25;

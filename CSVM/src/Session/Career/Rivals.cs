@@ -66,11 +66,17 @@ public sealed class RosterAce
 
     public PilotTraits Traits { get; }
 
-    /// <summary>A defected crewman's six stats, which a recruit of the ace takes back; null for an ace rolled as one.</summary>
+    /// <summary>The six stats of a defected crewman or a player's own person, which a recruit of the ace takes back. Null for
+    /// an ace rolled as one.</summary>
     public int[]? Stats { get; init; }
 
-    /// <summary>A defected crewman's hidden stats, kept for life; null for an ace rolled as one.</summary>
+    /// <summary>Their hidden stats, kept for life; null for an ace rolled as one.</summary>
     public HiddenStats? Hidden { get; init; }
+
+    /// <summary>The player's own person this is, as <see cref="CrewMember.Person"/>, and their biography.</summary>
+    public string? Person { get; init; }
+
+    public string? Bio { get; init; }
 
     public AceState State { get; set; }
 
@@ -90,8 +96,43 @@ public sealed class RosterAce
     /// <summary>The ace as the plain values a launch spec carries.</summary>
     public CareerAceSpec Spec => new(Id, Name, Airframe, Militia, Skills.ToArray(), (int)Traits);
 
+    /// <summary><paramref name="pilot"/> as an ace of <paramref name="gang"/> under roster id <paramref name="id"/>, in
+    /// <paramref name="militia"/>'s paint. The four ratings are the pilot's, whose six and hidden stats are kept beside them.</summary>
+    public static RosterAce Of(CrewMember pilot, int id, string gang, string militia, int airframe, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(pilot);
+        return new RosterAce(id, gang, pilot.Name, militia, pilot.ToFour(tunes), pilot.Traits)
+        {
+            Airframe = airframe,
+            Stats = Enum.GetValues<PilotSkill>().Select(s => pilot[s]).ToArray(),
+            Hidden = pilot.Hidden,
+            Person = pilot.Person,
+            Bio = pilot.Bio,
+        };
+    }
+
     /// <summary>Whether it can fly for its gang in <paramref name="week"/>: active and not away.</summary>
     public bool Available(int week) => State == AceState.Active && week >= ReturnsOnWeek;
+
+    /// <summary>The ace as the pilot a recruited captive becomes: name, skills and traits plus
+    /// <see cref="PilotTraits.RivalAce"/>, the gang as <see cref="CrewMember.Rival"/>.</summary>
+    public CrewMember AsPilot(CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var pilot = new CrewMember(Name, CrewRole.Pilot)
+        {
+            Traits = Traits | PilotTraits.RivalAce,
+            Rival = Gang,
+            Wage = tunes.WageFor(CrewRole.Pilot, Skills.Average()),
+            Morale = tunes.CaptiveRecruitMorale,
+            MoraleCause = MoraleCause.Recruited,
+            Person = Person,
+            Bio = Bio,
+        };
+        pilot.SetSkills(Stats ?? CrewMember.FromFour(Skills));
+        pilot.Hidden = Hidden;
+        return pilot;
+    }
 }
 
 /// <summary>One active rival: its pirate gang, or a hated security company or nation, its home region, strength and grudge against the gang.
@@ -203,13 +244,16 @@ public sealed class Rivals
     /// <summary>The roster id the next ace takes; ids are never reused.</summary>
     public int NextAceId { get; private set; }
 
+    /// <summary>Who casts the player's own people as new aces; null casts none.</summary>
+    internal Casting? People { get; set; }
+
     /// <summary>The active rivals of <paramref name="seed"/>, the pirate gangs picked without repeats. Each has a
     /// home region (repeating only past five), a strength in <see cref="CareerTunes.RivalStrength"/> and a grudge of 0.
-    /// Each has a leader and <see cref="CareerTunes.RivalLieutenants"/> lieutenants.</summary>
-    public static Rivals Roll(ulong seed, Factions factions, AceNames names, CareerTunes tunes)
+    /// Each has a leader and <see cref="CareerTunes.RivalLieutenants"/> lieutenants, some cast by <paramref name="people"/>.</summary>
+    public static Rivals Roll(ulong seed, Factions factions, AceNames names, CareerTunes tunes, Casting? people = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        var rivals = new Rivals(seed, factions, names);
+        var rivals = new Rivals(seed, factions, names) { People = people };
         var gangs = factions.All.Where(f => f.Kind == FactionKind.PirateGang).ToList();
         int count = Math.Clamp(tunes.RivalCount, 0, gangs.Count);
         var homes = Shuffled(Enum.GetValues<CareerRegion>().Length, Math.Min(count, Enum.GetValues<CareerRegion>().Length), CareerDice.For(seed, "rival-home"));
@@ -292,13 +336,8 @@ public sealed class Rivals
             return null;
         }
 
-        var ace = new RosterAce(NextAceId++, gang, member.Name, LiveryOf(gang) ?? RolledAce.MilitiasFlying(airframe)[0], member.ToFour(tunes), member.Traits)
-        {
-            Airframe = airframe,
-            Grudge = true,
-            Stats = Enum.GetValues<PilotSkill>().Select(s => member[s]).ToArray(),
-            Hidden = member.Hidden,
-        };
+        var ace = RosterAce.Of(member, NextAceId++, gang, LiveryOf(gang) ?? RolledAce.MilitiasFlying(airframe)[0], airframe, tunes);
+        ace.Grudge = true;
         _aces.Add(ace);
         return ace;
     }
@@ -461,7 +500,7 @@ public sealed class Rivals
     }
 
     // A new ace of gang, pure in the career's seed and its roster id, named apart from every ace ever on a roster.
-    // A law ace keeps the faction's own livery or none, as it always has; a rival's wears LiveryOf.
+    // A law ace keeps the faction's own livery or none, as it always has; a rival's wears LiveryOf and may be a player's person.
     private RosterAce Mint(string gang, CareerTunes tunes, bool law = false)
     {
         int id = NextAceId++;
@@ -469,6 +508,7 @@ public sealed class Rivals
         var rolled = RolledAce.Mint(CareerDice.For(_seed, AceStream, id).Next(0), Factions.AirframesOfLivery(livery), livery, _names, tunes,
             _aces.Select(a => a.Name).ToHashSet(StringComparer.Ordinal));
         var ace = new RosterAce(id, gang, rolled.Name, rolled.Militia, rolled.Skills.ToArray(), rolled.Traits) { Airframe = rolled.Airframe, Law = law };
+        ace = law ? ace : People?.Cast(ace, tunes) ?? ace;
         _aces.Add(ace);
         return ace;
     }

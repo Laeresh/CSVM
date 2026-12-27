@@ -104,6 +104,12 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private const float PhotoHeight = 116f;
     private const float BioX = InX + PhotoWidth + 12f;
     private const float BioRule = 18f;
+
+    // A glyph's width over its size in the biography's fit. The least size is 8 points, below which the renderer shrinks
+    // no block.
+    private const float BioGlyph = 0.5f;
+    private const float BioLeast = 32f / 3f;
+
     private const float StatsHead = PhotoY + PhotoHeight + 12f;
     private const float StatTop = StatsHead + 20f;
     private const float StatPitch = 22f;
@@ -532,6 +538,40 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         }
     }
 
+    /// <summary>A hand's biography in type that fits it on its rules (<see cref="BioRows"/>). A player's own person's stands
+    /// in place of the drawn notes. One too long for the smallest type is cut at a word, with three dots.</summary>
+    internal static (string Text, float Size) Biography(CrewMember hand)
+    {
+        string text = hand.Bio ?? (hand.File is { } file ? string.Join(" ", CrewFiles.Shipped.Notes(file, hand.Role)) : string.Empty);
+
+        // The renderer breaks no word, so one longer than the line fits in no size.
+        bool Fits(string words, float size) => WordRows(words, BioWidth, size, BioGlyph) <= BioRows(size)
+            && Utils.LineBreaks.Pieces(words).All(p => p.Text.Length * BioGlyph * size <= BioWidth);
+        foreach (float size in new[] { DetailSize, 12f, BioLeast })
+        {
+            if (Fits(text, size))
+            {
+                return (text, size);
+            }
+        }
+
+        int end = Math.Min(text.Length, (int)(BioRows(BioLeast) * BioWidth / (BioGlyph * BioLeast)));
+        string cut;
+        do
+        {
+            // At the last word's start, or a letter back in a text without spaces.
+            end = text.LastIndexOf(' ', end - 1) is > 0 and var space ? space : end - 1;
+            cut = text[..end].TrimEnd(' ', '.', ',', ';', ':') + "...";
+        }
+        while (end > 1 && !Fits(cut, BioLeast));
+
+        return (cut, BioLeast);
+    }
+
+    /// <summary>The lines of writing in type of <paramref name="size"/> that the biography's box holds, their rules drawn closer
+    /// for smaller type.</summary>
+    internal static int BioRows(float size) => (int)((BioLines * DetailSize / size) + 0.001f);
+
     // The recruits under the right page's heading, a block each: the fee before HIRE, then the role, wage and skills. The
     // name is a row of its own. HIRE's refusals foot the page.
     private static void ComposeRecruits(BoardLayers layers, CareerState state, float x)
@@ -625,10 +665,14 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
     private static void Rule(BoardLayers layers, float x, float y, float width) =>
         layers.Strokes.Add(new BoardStroke(x, y, x + width, y, Faded.R, Faded.G, Faded.B, 0.5f) { Width = 1f });
 
-    // The notes on the biography's rules and the photo over its box, which says PHOTO without one, the captain's among them.
+    // The biography on its rules and the photo over its box, which says PHOTO without one, the captain's among them.
     private static void ComposeFile(BoardLayers card, CrewMember hand)
     {
-        if (hand.File is not { } file || CrewFiles.Shipped.PhotoPath(file) is not { } photo)
+        if (PersonPhotos.Of(hand.Person) is { } own)
+        {
+            card.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Held, hand.Person!, Pixels: own), InX + 1f, PhotoY + 1f, Width: PhotoWidth - 2f, Height: PhotoHeight - 2f));
+        }
+        else if (hand.File is not { } file || CrewFiles.Shipped.PhotoPath(file) is not { } photo)
         {
             card.Lines.Add(new BoardLine(Utils.Lines.Text("career_crew.photo"), InX, BoardLine.InkCentredTop(PhotoY, PhotoHeight, DetailSize), PhotoWidth, DetailSize,
                 BoardInk.Row, Justify: BoardJustify.Center, Colour: Faded));
@@ -638,11 +682,16 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
             card.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Loose, photo), InX + 1f, PhotoY + 1f, Width: PhotoWidth - 2f, Height: PhotoHeight - 2f));
         }
 
-        if (hand.File != null)
+        var (bio, size) = Biography(hand);
+        float pitch = BioRule * size / DetailSize, top = PhotoY + 4f + BioRule;
+        for (int k = 0; k <= BioRows(size); k++)
         {
-            card.Lines.Add(new BoardLine(string.Join(" ", CrewFiles.Shipped.Notes(hand.File, hand.Role)), BioX, PhotoY + 4f + (2f * BioRule) - DetailSize - 3f, BioWidth, DetailSize,
-                BoardInk.Row, Leading: BioRule, Colour: Ink)
-            { Height = BioLines * BioRule });
+            Rule(card, BioX, top + (k * pitch), BioWidth);
+        }
+
+        if (bio.Length > 0)
+        {
+            card.Lines.Add(new BoardLine(bio, BioX, top + pitch - size - 3f, BioWidth, size, BoardInk.Row, Leading: pitch, Colour: Ink) { Height = BioRows(size) * pitch });
         }
     }
 
@@ -680,11 +729,6 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         card.Fills.Add(new BoardFill(InX, PhotoY, PhotoWidth, PhotoHeight, Faded.R, Faded.G, Faded.B, 0.12f));
         card.Fills.Add(new BoardFill(InX, PhotoY, PhotoWidth, PhotoHeight, Faded.R, Faded.G, Faded.B, Border: true));
         Write(card, Utils.Lines.Text("career_crew.biography"), BioX, PhotoY, BioWidth, DetailSize, bold: true, Faded);
-        for (int k = 1; k <= BioLines + 1; k++)
-        {
-            Rule(card, BioX, PhotoY + 4f + (k * BioRule), BioWidth);
-        }
-
         ComposeFile(card, member);
 
         Write(card, Utils.Lines.Text("career_crew.skills"), InX, StatsHead, InWidth, DetailSize, bold: true, Faded);
@@ -749,10 +793,11 @@ internal sealed class CareerCrewSpread : CareerLogbookPage
         return _pickId != null && at >= 0 ? at : null;
     }
 
-    // The picked captive's index in the brig, or none while no captive's file is open or it has left.
+    // The picked captive's index in the brig, or none while no captive's file is open or it has left. A co-op host's next
+    // snapshot reads the hand anew, so it is no part of the match.
     private int? CaptivePick(CareerState state)
     {
-        int at = _captive == null ? -1 : state.Spoils.Captives.ToList().IndexOf(_captive);
+        int at = _captive == null ? -1 : state.Spoils.Captives.ToList().FindIndex(c => c with { Hand = _captive.Hand } == _captive);
         return at >= 0 ? at : null;
     }
 

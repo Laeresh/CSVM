@@ -1,0 +1,118 @@
+using System;
+using System.Runtime.CompilerServices;
+using CSVM.Session.Career;
+using CSVM.Utils;
+using Godot;
+
+namespace CSVM.UI.Menu.Original;
+
+/// <summary>
+/// The pictures of the player's own people (<see cref="ModPeople"/>) for the personnel file, cropped to its photo box. They
+/// print in the shipped photos' brown unless the person's file keeps their colours. Each is read once, on its first look.
+/// </summary>
+internal static class PersonPhotos
+{
+    /// <summary>A photo's size in pixels, the shipped ones'.</summary>
+    internal const int Width = 384, Height = 464;
+
+    /// <summary>The white paper round a photo in pixels, the shipped ones'.</summary>
+    internal const int Edge = 14;
+
+    /// <summary>The colour of that paper.</summary>
+    internal static readonly Color Paper = new("f0ece1");
+
+    // The share of the pixels at either end of the grey range that goes to full black or white. The inks run from dark to
+    // light. data/crew_photos/crew_photos.py prints the shipped photos with the same.
+    private const float Clip = 0.01f;
+
+    private static readonly Color[] Inks = { new("100a08"), new("8c7963"), new("faf8f0") };
+
+    private static readonly ConditionalWeakTable<ModPerson, StrongBox<Image?>> Read = new();
+
+    /// <summary>The picture of the hand whose <see cref="CrewMember.Person"/> is <paramref name="id"/>. Null for a hand of the
+    /// career's own, an unknown person and a picture that does not decode; the shipped photo shows then.</summary>
+    public static Image? Of(string? id) =>
+        ModPeople.Current.Find(id) is { Picture: { } path } person ? Read.GetValue(person, p => new StrongBox<Image?>(Load(path, p.KeepColours))).Value : null;
+
+    /// <summary><paramref name="source"/> as a photo on its paper. One too wide loses both sides alike and one too tall its foot, since a
+    /// face stands high in a picture. The source is changed.</summary>
+    internal static Image Print(Image source, bool keepColours)
+    {
+        if (source.IsCompressed())
+        {
+            source.Decompress();
+        }
+
+        source.ClearMipmaps();
+        source.Convert(Image.Format.Rgba8);
+        int w = source.GetWidth(), h = source.GetHeight();
+        int cw = Math.Clamp((int)Math.Round((double)h * Width / Height), 1, w), ch = Math.Clamp((int)Math.Round((double)w * Height / Width), 1, h);
+        var cut = source.GetRegion(new Rect2I((w - cw) / 2, 0, cw, ch));
+        cut.Resize(Width, Height, Image.Interpolation.Lanczos);
+
+        // Over white, so a see-through ground prints as paper.
+        var photo = Image.CreateEmpty(Width, Height, false, Image.Format.Rgba8);
+        photo.Fill(Colors.White);
+        photo.BlendRect(cut, new Rect2I(0, 0, Width, Height), Vector2I.Zero);
+        var inner = new Rect2I(Edge, Edge, Width - (2 * Edge), Height - (2 * Edge));
+        var print = Image.CreateEmpty(Width, Height, false, Image.Format.Rgba8);
+        print.Fill(Paper);
+        print.BlitRect(keepColours ? photo : Tone(photo), inner, inner.Position);
+        return print;
+    }
+
+    // shortcut: decodes on the main thread, so a very large picture holds the first look at its file. Decode it on a worker, as
+    // ComposedBoardView.Warm does, once a player's pack shows the wait.
+    private static Image? Load(string path, bool keepColours)
+    {
+        byte[] bytes = FileAccess.GetFileAsBytes(path);
+        var image = new Image();
+        var read = ModPeople.IsPng(bytes) switch
+        {
+            true => image.LoadPngFromBuffer(bytes),
+            false => image.LoadJpgFromBuffer(bytes),
+            null => Error.FileUnrecognized,
+        };
+        if (read == Error.Ok && !image.IsEmpty())
+        {
+            return Print(image, keepColours);
+        }
+
+        Log.Warn("core", $"person picture {path} does not decode, so a shipped photo stands in");
+        return null;
+    }
+
+    private static Image Tone(Image photo)
+    {
+        byte[] data = photo.GetData();
+        int count = data.Length / 4;
+        byte[] greys = new byte[count];
+        int[] tally = new int[256];
+        for (int i = 0; i < count; i++)
+        {
+            greys[i] = (byte)(((data[i * 4] * 299) + (data[(i * 4) + 1] * 587) + (data[(i * 4) + 2] * 114)) / 1000);
+            tally[greys[i]]++;
+        }
+
+        int dark = 0, light = 255, clip = (int)(count * Clip);
+        for (int seen = tally[0]; dark < 255 && seen <= clip; seen += tally[dark])
+        {
+            dark++;
+        }
+
+        for (int seen = tally[255]; light > 0 && seen <= clip; seen += tally[light])
+        {
+            light--;
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            // A picture of one grey has no range to stretch and keeps it.
+            float grey = light > dark ? Math.Clamp((greys[i] - dark) / (float)(light - dark), 0f, 1f) : greys[i] / 255f;
+            var ink = grey < 0.5f ? Inks[0].Lerp(Inks[1], grey * 2f) : Inks[1].Lerp(Inks[2], (grey * 2f) - 1f);
+            (data[i * 4], data[(i * 4) + 1], data[(i * 4) + 2]) = ((byte)ink.R8, (byte)ink.G8, (byte)ink.B8);
+        }
+
+        return Image.CreateFromData(Width, Height, false, Image.Format.Rgba8, data);
+    }
+}
