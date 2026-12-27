@@ -135,6 +135,8 @@ public sealed record ModeSpec
         else if (arg == "--intro") { ForceIntro = true; }
         else if (arg == "--menu") { ForceMenu = true; }
         else if (arg.StartsWith("--menu=")) { ForceMenu = true; MenuStartScreen = arg["--menu=".Length..]; }
+        // The career's crew page over a scratch career, posed by CareerPoseAid.Person.
+        else if (arg.StartsWith("--person=")) { ForceMenu = true; MenuStartScreen = "career:person=" + arg["--person=".Length..]; }
         else if (arg.StartsWith("--presentation=")) { PresentationOverride = arg["--presentation=".Length..]; }
         else
         {

@@ -77,6 +77,16 @@ public sealed class RecruitPool
         return slot >= 0 && _hired.Add(slot);
     }
 
+    /// <summary>Puts <paramref name="member"/> on offer in <paramref name="slot"/> in place of the hand rolled for it
+    /// (<see cref="Casting"/>). A slot outside the pool is ignored.</summary>
+    internal void Seat(int slot, CrewMember member)
+    {
+        if (slot >= 0 && slot < _slots.Count)
+        {
+            _slots[slot] = member;
+        }
+    }
+
     /// <summary>Marks saved slots hired; slots outside the pool are ignored.</summary>
     internal void RestoreHired(IEnumerable<int> slots)
     {

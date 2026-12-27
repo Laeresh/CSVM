@@ -18,10 +18,10 @@ public enum CaptiveRank
 /// skulls, so a later tune does not move it. Recruited or released, it leaves the brig (phase 5, A7). A captured
 /// rival ace keeps its roster id, <see cref="Ace"/>, and its name, <see cref="AceName"/>. <see cref="Faction"/> is
 /// the faction it flew for, null for one taken before factions. Its personnel file, <see cref="File"/>, goes along
-/// into the crew.
+/// into the crew. <see cref="Hand"/> is the player's own person it is, saved whole in place of the seed's roll.
 /// </summary>
 public sealed record Captive(
-    ulong Seed, CaptiveRank Rank, int Ransom, int? Ace = null, string? AceName = null, string? Faction = null, PersonnelFile? File = null)
+    ulong Seed, CaptiveRank Rank, int Ransom, int? Ace = null, string? AceName = null, string? Faction = null, PersonnelFile? File = null, CrewMember? Hand = null)
 {
     /// <summary>The stream a captive's seed is drawn on, keyed by the day, the prize and the captive.</summary>
     public const string Stream = "captive";
@@ -59,18 +59,15 @@ public sealed record Captive(
         ArgumentNullException.ThrowIfNull(tunes);
         if (ace != null)
         {
-            var pilot = new CrewMember(ace.Name, CrewRole.Pilot)
-            {
-                Traits = ace.Traits | PilotTraits.RivalAce,
-                Rival = ace.Gang,
-                Wage = tunes.WageFor(CrewRole.Pilot, ace.Skills.Average()),
-                Morale = tunes.CaptiveRecruitMorale,
-                MoraleCause = MoraleCause.Recruited,
-                File = File,
-            };
-            pilot.SetSkills(ace.Stats ?? CrewMember.FromFour(ace.Skills));
-            pilot.Hidden = ace.Hidden;
+            var pilot = ace.AsPilot(tunes);
+            pilot.File = File;
             return pilot;
+        }
+
+        if (Hand != null)
+        {
+            Hand.File = File;
+            return Hand;
         }
 
         var dice = CareerDice.For(Seed, RecruitStream);
@@ -86,9 +83,9 @@ public sealed record Captive(
     public string Name(AceNames names)
     {
         ArgumentNullException.ThrowIfNull(names);
-        if (AceName != null)
+        if ((Hand?.Name ?? AceName) is { } known)
         {
-            return AceName;
+            return known;
         }
 
         if (names.Nicknames.Count == 0 || names.Surnames.Count == 0)

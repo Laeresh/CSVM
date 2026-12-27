@@ -625,6 +625,11 @@ public partial class Launcher : Node3D
         // After BindGameData, whose graft may skip a plane mod a scenario names. Player scenarios follow the plane mods' rule.
         Session.Career.ScenarioLibrary.Current = Session.Career.ScenarioLibrary.Open(Session.Career.ScenarioLibrary.ShippedRoot,
             modsFolder is { Length: > 0 } ? Session.Career.ScenarioLibrary.FolderIn(dataRoot, modsFolder) : null, Flight.Hangar.ModPlanes.Current);
+        // The player's own people follow the same rule.
+        if (modsFolder is { Length: > 0 })
+        {
+            Session.Career.ModPeople.Current = Session.Career.ModPeople.Open(Session.Career.ModPeople.FolderIn(dataRoot, modsFolder));
+        }
         _probeRunner = new Tooling.ProbeRunner(_paths);
         // --dump: the game files' models into a folder for analysis scripts, then quit.
         if (_spec.Probes.DumpPath is { } dumpFolder)

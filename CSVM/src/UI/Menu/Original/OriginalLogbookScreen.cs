@@ -1519,6 +1519,23 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // Crew-brig and brig pick the brig aid's last captive, the rival ace, and crew-recruit opens the first recruit's file.
     private bool PoseCrew(string aid)
     {
+        if (aid.StartsWith(CareerPoseAid.Person, StringComparison.Ordinal))
+        {
+            // The player's own person of that id, put first among the crew aid's recruits, their file open.
+            string id = aid[CareerPoseAid.Person.Length..];
+            _aid.Pose(CareerPoseAid.Aid + ":crew");
+            if (ModPeople.Current.Find(id) is not { } person)
+            {
+                Log.Error("ui", $"--person={id} is none of the people that loaded: {string.Join(", ", ModPeople.Current.People.Select(p => p.Id))}");
+                return true;
+            }
+
+            _career.Current!.People.Offer(person);
+            _career.Current.FileHands();
+            _pages[3].Activate(new OriginalRow(CareerCrewSpread.RecruitRowPrefix + "0", string.Empty, OriginalRowKind.ListRow, 0f, 0f, 0f, 0f, true, 0, null));
+            return true;
+        }
+
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
         if (page is not ("crew-picked" or "crew-trait" or "crew-hire" or "crew-recruit" or "crew-scrolled" or "articles" or "crew-brig" or "brig")
             || !_aid.Pose(CareerPoseAid.Aid + (page is "crew-hire" or "crew-recruit" or "crew-picked" or "crew-trait" ? ":crew" : page == "crew-brig" ? ":brig" : ":" + page)))
