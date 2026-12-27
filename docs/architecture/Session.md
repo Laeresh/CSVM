@@ -803,6 +803,19 @@ asking wage is fixed when they join, from `CareerTunes.WageFor`; the Articles pa
 The traits after Hothead are Greedy (a bigger asking wage and share), Loyal (never angry, never a traitor, holding the code `CareerTunes.CodeBreakingJobs` breaks) and RivalAce (ace of another gang). `InjuryOutcome` (unhurt, wounded, badly hurt, killed) is what a crash roll came to.
 `Downed` marks a wingman behind the lines awaiting his rescue; `IsFit` is false while it holds.
 
+## src/Session/Career/PersonnelFile.cs
+A hand's personnel file (`CrewMember.File`, `Captive.File`): a photo's stem and the places of its picks in the lists of `CrewFiles`, which reads the committed `CSVM/data/career_crew_files.json`, written for the remake. No rule reads a file.
+`CrewFiles.For` draws one on the `crew-file:` stream with the hand's name, so no other draw moves and an ace taken twice prefers the same photo. The photo's group follows the role and the first name's mark (man, woman or either), and a photo or a note is shared only once its list is used up (`Taken`). A photo that shows a trade, such as a doctor's coat, is listed under its group and job (`ground_man_Surgeon`) and goes to that job alone. The last note follows a trait the hand holds. `Notes` fills the town and outfit slots; `PhotoPath` answers only a stem the lists hold, since a save or a co-op host's snapshot can carry any text.
+`CareerState.FileHands` files every hand on show but the captain: the crew, the moored port's recruits and the captives. It changes no file already drawn, except to fill in a photo it lacks. `CareerFeature` calls it on every save and on opening, which files an older career; a followed career is never filed, so a guest shows its host's. The save keeps the picks as places in the lists, so the lists are append-only.
+
+## src/Session/Career/ModPeople.cs
+The player's own people, read from the JSON files directly in `<dataRoot>/Mods/People` and in each of its subfolders, a pack. `ModPerson` is one of them, its id the pack and the name (`docs/mods/people.md` has the keys). `Skipped` holds each person left out and `Mended` each mistake put right, with file and reason, and both are logged. `Picture` is a path from the folder's own listing, never one built from the file's text. `Current` is the launch's, opened by the launcher under the plane mods' rule: none under `--det` or `--run-tests` unless `--mods=` names a folder.
+`ModPerson.As` makes the `CrewMember` in the place of a rolled hand, whose stats and traits stand where the file gives none. `MaxName` and `MaxBio` cap a file's texts and, in `CareerStore`, a save's, since a co-op host's snapshot can carry any text.
+
+## src/Session/Career/Casting.cs
+Puts those people into one career (`CareerState.People`), each at most once. `CastRecruits` runs over every port after the week's pools restocked, `Cast` on a new rival ace (never a law ace) and on a captive the brig takes. Each place passes `CareerTunes.ModPersonChance` on the `mod-person` stream, so no draw of the career's own moves and a career without people saves byte for byte as before. A person fits by `ModPerson.Places`, by kind (a pilot for a pilot, ground crew for ground crew) and, for an ace, by `Gang`.
+`Met` holds the ids that joined the crew, a roster or the brig, whatever became of them, and the save keeps it. A recruit nobody hired is not in it and may be offered again. The save writes a person whole wherever they stand (a recruit's slot, `Captive.Hand`, `RosterAce.Person` and `Bio`), so a pack changed or removed changes nobody.
+
 ## src/Session/Career/Articles.cs
 `ArticlesMode` (wages, shares, mixed) and the pure rules on a member, the mode and the tunes. `WageOf` is the paid wage: the
 asking wage in full, none, or `MixedWageShare` of it. `ShareOf` is the fraction of each payment a member takes: none under

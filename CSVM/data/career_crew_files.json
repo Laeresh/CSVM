@@ -1,0 +1,223 @@
+{
+  "about": "The career's personnel files, read by src/Session/Career/PersonnelFile.cs and written for the remake. A file is a photo and three notes: from (where the hand is from), before (what they did, by role) and like (what they are like, by a trait they hold, None without one). {town} and {outfit} are filled from their lists. A note is a file clerk's short sentence with no he or she. A save keeps each pick as its place in the list, so append only: a line may be reworded where it stands. men, women and either mark every first name of CrewMember, which picks the photo's group. photos lists the stems of CSVM/data/crew_photos by group; a group named for a job, as ground_man_Surgeon, holds photos that show that trade, and a group with none leaves the box empty.",
+  "men": ["Jack", "Frank", "Hank", "Eddie", "Buck", "Walt", "Gus", "Otis", "Amos", "Floyd", "Virgil", "Roscoe", "Cyrus", "Elmer", "Abe", "Ike", "Hector", "Mack", "Wes", "Tom", "Chester", "Luis", "Earl", "Joe", "Rufus", "Nate"],
+  "women": ["Betty", "Rosa", "Mabel", "Vera", "Ruby", "Ida", "June", "Clara", "Hazel", "Nell", "Edna", "Opal", "Lena", "Pearl", "Dot", "Marta", "Lottie", "Fern", "Inez", "Greta", "Alma", "Bea", "Winnie", "Agnes", "Myrtle", "Cora", "Tillie"],
+  "either": ["Lou", "Sam", "Dex"],
+  "towns": [
+    "Tacoma", "Fresno", "Pueblo", "Laramie", "Duluth", "Baton Rouge", "Savannah", "Albany", "Scranton", "Tulsa",
+    "El Paso", "Boise", "Eureka", "Bakersfield", "Wichita", "Omaha", "Peoria", "Toledo", "Mobile", "Macon",
+    "Knoxville", "Buffalo", "Halifax", "Winnipeg", "Veracruz", "Hilo", "Butte", "Galveston", "Norfolk", "Bangor"
+  ],
+  "outfits": [
+    "Hollis Brothers", "Dunmore Air Freight", "Sawtooth Air Mail", "Ames & Pryor", "Great Basin Mail",
+    "the Corley Circus", "Tidemark Freight", "Voss Air Cargo", "Merritt & Daughters", "the Quinlan Line"
+  ],
+  "from": [
+    "Born in {town}.",
+    "Grew up over a feed store in {town}.",
+    "Raised by an aunt in {town}.",
+    "Gives {town} as home. No papers.",
+    "From a dairy farm outside {town}.",
+    "Born at sea and raised in {town}.",
+    "Left {town} at fifteen.",
+    "Grew up in a railway camp near {town}.",
+    "Family runs a bakery in {town}.",
+    "Grew up in an orphanage in {town}.",
+    "One of nine children from {town}.",
+    "Born in {town}. Moved every year after that.",
+    "Came from {town} by freight train.",
+    "Last address is a boarding house in {town}.",
+    "Parents keep a hotel in {town}.",
+    "Grew up beside the airfield in {town}.",
+    "Joined from {town}. Next of kin not given.",
+    "Has a brother in the {town} police."
+  ],
+  "before": {
+    "Pilot": [
+      "Two years on the mail run for {outfit}.",
+      "Flew escort for {outfit}. Left over back pay.",
+      "Dusted cotton until the farm was sold.",
+      "Learned on a borrowed trainer. No licence on file.",
+      "Towed advertising banners for two summers.",
+      "Hauled night freight for {outfit}.",
+      "Flew repaired planes on test for {outfit}.",
+      "Flew a floatplane for a cannery.",
+      "Carried payroll for a mining company.",
+      "One season in a militia squadron. Discharge not explained.",
+      "Flew liquor over the border at night.",
+      "Flew for {outfit} until it went bankrupt.",
+      "Taught beginners at a flying school.",
+      "Won two air races, then sold the plane.",
+      "Spotted fish from the air for a trawler company.",
+      "Photographed railway routes from the air.",
+      "Drove a truck for {outfit} before learning to fly.",
+      "Dismissed by {outfit} after a forced landing.",
+      "Flew doctors out to lumber camps."
+    ],
+    "Mechanic": [
+      "Rebuilt engines for {outfit}.",
+      "Repaired tractors before planes.",
+      "Three years of night shifts at an engine works.",
+      "Repaired trucks, then planes, for {outfit}.",
+      "Learned the trade in a navy yard.",
+      "Built racing engines until the backer ran out of money.",
+      "Worked at the propeller bench for {outfit}.",
+      "Ran a garage that burned down.",
+      "Served an apprenticeship in a locomotive shop."
+    ],
+    "Quartermaster": [
+      "Kept the stores at {outfit}. Books in order.",
+      "Ran a shop for ship's supplies.",
+      "Bought fuel for {outfit}.",
+      "Kept a hotel's storeroom for five years.",
+      "Counted stock in a cannery warehouse.",
+      "Army supply clerk. Left with good papers.",
+      "Clerk in a pawnshop. Knows prices.",
+      "Loaded freight for {outfit}, later kept its lists.",
+      "Purser on a river steamer."
+    ],
+    "Surgeon": [
+      "Ship's doctor on a grain freighter.",
+      "Two years in a mining town clinic.",
+      "Served in an army field hospital. Commended once.",
+      "Trained as a dentist and changed to surgery.",
+      "Lost a licence over unpaid fees.",
+      "Company doctor for {outfit}.",
+      "Ran a night clinic by the docks.",
+      "Assisted at a city hospital for six years.",
+      "Treated ranch animals before medical school."
+    ],
+    "Gunner": [
+      "Four years on a coast battery.",
+      "Trick shooter at county fairs.",
+      "Served on an armoured train.",
+      "Guarded cargo for {outfit}.",
+      "Tested guns at an arms factory.",
+      "Two seasons as harpooner on a whaler.",
+      "Machine gunner in a militia. Rank not given.",
+      "Hunted meat for a logging camp.",
+      "Manned a turret on a freight zeppelin."
+    ],
+    "Navigator": [
+      "Plotted freight routes for {outfit}.",
+      "Second mate on a coastal steamer.",
+      "Drew maps for a railway survey.",
+      "Taught geometry at a night school.",
+      "River pilot for six years.",
+      "Kept the weather charts at an airfield.",
+      "Navigated night flights for {outfit}.",
+      "Navigator on a whaler until it was sold.",
+      "Surveyed oil fields from the air."
+    ],
+    "RadioOperator": [
+      "Worked the night key at a rail depot.",
+      "Telephone operator, later on radio.",
+      "Ship's radio on the Pacific run.",
+      "Built radio sets for a department store.",
+      "Read the news at a small station.",
+      "Telegraph messenger at twelve, operator at eighteen.",
+      "Kept the radio watch for {outfit}.",
+      "Two winters at a coast guard listening post.",
+      "Repaired radios for {outfit}."
+    ]
+  },
+  "like": {
+    "None": [
+      "Sends money home every payday.",
+      "Reads in the bunk. Seldom goes ashore.",
+      "Plays cards most nights and pays what is owed.",
+      "Writes a letter home every Sunday.",
+      "Cooks well and will do it if asked.",
+      "Quiet. Works the shift and goes to bed.",
+      "Owes small sums in several ports.",
+      "Plays the harmonica after supper.",
+      "Late for roll call on the last ship. Warned twice.",
+      "Asks for a bunk away from the engines.",
+      "Feeds stray cats in port.",
+      "Does not drink.",
+      "Cannot swim. Is taking lessons.",
+      "Collects matchboxes from every port.",
+      "Gets airsick in bad weather.",
+      "Patient with new hands.",
+      "Argues about baseball.",
+      "Sleeps through alarms.",
+      "Mends clothes for the others at a fair price."
+    ],
+    "Gunslinger": [
+      "Shoots well. Uses a lot of ammunition.",
+      "Practises on floating barrels.",
+      "Asks for extra ammunition before every flight.",
+      "Cleans the guns without being told.",
+      "Won a shooting match in the last port.",
+      "Opens fire early and usually hits."
+    ],
+    "Careful": [
+      "Checks the plane twice before every flight.",
+      "Reads the weather report before breakfast.",
+      "Turns back when fuel runs low.",
+      "Keeps a written list for landings.",
+      "Packs the parachute personally.",
+      "Flies around storms, even when late."
+    ],
+    "Hothead": [
+      "Fined twice for leaving formation.",
+      "Broke a chair over a card game.",
+      "Keeps up a chase after being called back.",
+      "Threw a wrench at a mechanic. Apologised later.",
+      "Swears on the open radio.",
+      "Two fights on the last ship's record."
+    ],
+    "Greedy": [
+      "Asked about the pay first.",
+      "Counts every share twice.",
+      "Sells cigarettes to the crew at a profit.",
+      "Wants prize money in cash.",
+      "Lends money at ten percent a week.",
+      "Asks what the cargo is worth."
+    ],
+    "Loyal": [
+      "Turned down better pay to stay with a crew.",
+      "Stayed with the last crew until it broke up.",
+      "Speaks well of former captains.",
+      "Paid a crewmate's hospital bill.",
+      "Sat up two nights with a wounded gunner.",
+      "Refused to testify against an old crew."
+    ],
+    "RivalAce": [
+      "Flew for another gang until this year.",
+      "Keeps the old gang's badge in a drawer.",
+      "Will not say why the old gang let go.",
+      "Still gets angry letters from the old gang.",
+      "Does not talk about the last captain.",
+      "Knows how the old gang flies."
+    ]
+  },
+  "photos": {
+    "pilot_man": [
+      "pilot_man_01", "pilot_man_02", "pilot_man_03", "pilot_man_04", "pilot_man_05", "pilot_man_06", "pilot_man_07", "pilot_man_08",
+      "pilot_man_09", "pilot_man_10", "pilot_man_11", "pilot_man_12", "pilot_man_13", "pilot_man_14", "pilot_man_15", "pilot_man_16",
+      "pilot_man_17", "pilot_man_18", "pilot_man_19", "pilot_man_20", "pilot_man_21", "pilot_man_22", "pilot_man_23", "pilot_man_24"
+    ],
+    "pilot_woman": [
+      "pilot_woman_01", "pilot_woman_02", "pilot_woman_03", "pilot_woman_04", "pilot_woman_05", "pilot_woman_06", "pilot_woman_07", "pilot_woman_08",
+      "pilot_woman_09", "pilot_woman_10", "pilot_woman_11", "pilot_woman_12", "pilot_woman_13", "pilot_woman_14", "pilot_woman_15", "pilot_woman_16",
+      "pilot_woman_17", "pilot_woman_18", "pilot_woman_19", "pilot_woman_20", "pilot_woman_21", "pilot_woman_22", "pilot_woman_23", "pilot_woman_24"
+    ],
+    "ground_man": [
+      "ground_man_01", "ground_man_02", "ground_man_03", "ground_man_04", "ground_man_07", "ground_man_09", "ground_man_10", "ground_man_11",
+      "ground_man_12", "ground_man_13", "ground_man_14", "ground_man_15", "ground_man_17", "ground_man_19", "ground_man_20", "ground_man_22",
+      "ground_man_23", "ground_man_24"
+    ],
+    "ground_woman": [
+      "ground_woman_01", "ground_woman_02", "ground_woman_03", "ground_woman_06", "ground_woman_07", "ground_woman_08", "ground_woman_09", "ground_woman_10",
+      "ground_woman_11", "ground_woman_12", "ground_woman_13", "ground_woman_14", "ground_woman_16", "ground_woman_18", "ground_woman_20", "ground_woman_21",
+      "ground_woman_22", "ground_woman_23", "ground_woman_24"
+    ],
+    "ground_man_Surgeon": ["ground_man_06", "ground_man_18"],
+    "ground_man_RadioOperator": ["ground_man_08", "ground_man_16"],
+    "ground_man_Quartermaster": ["ground_man_05", "ground_man_21"],
+    "ground_woman_Surgeon": ["ground_woman_05", "ground_woman_17"],
+    "ground_woman_RadioOperator": ["ground_woman_04", "ground_woman_19"],
+    "ground_woman_Quartermaster": ["ground_woman_15"]
+  }
+}

@@ -163,6 +163,7 @@ public sealed class CareerFeature : IMenuFeature
     {
         Current = _store().Load(name);
         Following = false;
+        Current?.FileHands();
         if (Current?.Jobs.Launch != null)
         {
             Current.Jobs.SettleLaunch();
@@ -602,6 +603,7 @@ public sealed class CareerFeature : IMenuFeature
         // A guest's copy of its host's career never reaches this machine's careers.
         if (Current != null && !Following)
         {
+            Current.FileHands();
             _store().Save(Current);
             _finished.Remove(Current.Name);
             _careers = null;

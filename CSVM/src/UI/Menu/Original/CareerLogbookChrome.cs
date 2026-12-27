@@ -561,7 +561,7 @@ internal sealed class CareerLogbookChrome
         Math.Max(1, (int)Math.Ceiling(text.Length * TagGlyph * size / width));
 
     /// <summary>The lines <paramref name="text"/> wraps to at <paramref name="width"/> in type of <paramref name="size"/>,
-    /// broken between words as the renderer breaks them, each glyph <paramref name="glyph"/> of the size wide. A page lays
+    /// broken as the renderer breaks them. Each glyph is <paramref name="glyph"/> of the size wide, a Japanese one twice that. A page lays
     /// the lines under a block of type too small to shrink from it.</summary>
     internal static int WordRows(string text, float width, float size, float glyph)
     {
@@ -572,16 +572,16 @@ internal sealed class CareerLogbookChrome
         {
             rows++;
             float run = 0f;
-            foreach (string word in paragraph.Split(' '))
+            foreach (var (word, spaced) in Utils.LineBreaks.Pieces(paragraph))
             {
-                float wide = word.Length * glyph;
-                if (run > 0f && run + glyph + wide > width)
+                float wide = word.Length * glyph * (Utils.LineBreaks.HasWide(word) ? 2f : 1f), gap = spaced ? glyph : 0f;
+                if (run > 0f && run + gap + wide > width)
                 {
                     (rows, run) = (rows + 1, wide);
                 }
                 else
                 {
-                    run += (run > 0f ? glyph : 0f) + wide;
+                    run += (run > 0f ? gap : 0f) + wide;
                 }
             }
         }

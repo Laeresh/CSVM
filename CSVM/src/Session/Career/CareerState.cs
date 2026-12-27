@@ -68,11 +68,14 @@ public readonly record struct CareerEvent(CareerEventKind Kind, int Days, string
 public sealed class CareerState
 {
     private readonly List<PlaneInstance> _planes = new();
+    private Rivals _rivals = new(0, Factions.None, AceNames.None);
+
     private CareerState(string name, ulong seed, Ledger ledger)
     {
         Name = name;
         Seed = seed;
         Ledger = ledger;
+        People = new Casting(this);
         Voyage = new Voyage(this, seed);
         Zeppelin = new Zeppelin(this);
         Notoriety = new Notoriety(this);
@@ -171,7 +174,14 @@ public sealed class CareerState
 
     /// <summary>The active rival gangs and their aces' roster, rolled at the start and simulated each payday. A security
     /// company or nation joins while its standing is hated (<see cref="Rivals.Review"/>). The setter is the store's seam.</summary>
-    public Rivals Rivals { get; internal set; } = new(0, Factions.None, AceNames.None);
+    public Rivals Rivals
+    {
+        get => _rivals;
+        internal set => (_rivals, value.People) = (value, People);
+    }
+
+    /// <summary>The player's own people in this career: who has been in it, and who comes next.</summary>
+    public Casting People { get; }
 
     /// <summary>The gang's heat and fame, the law's lines and fee.</summary>
     public Notoriety Notoriety { get; }
@@ -189,13 +199,15 @@ public sealed class CareerState
     /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
     /// is rolled from the seed. It runs on <paramref name="tunes"/> for <paramref name="options"/>, moored at the
-    /// region's start port with the position's heat and standing (<see cref="StartAt"/>).</summary>
-    public static CareerState New(string name, ulong seed, IEnumerable<CustomPlaneDef> starters, CareerTunes? tunes = null, CareerOptions? options = null)
+    /// region's start port with the position's heat and standing (<see cref="StartAt"/>). Its aces and recruits are cast
+    /// from <paramref name="people"/>, the launch's when null.</summary>
+    public static CareerState New(string name, ulong seed, IEnumerable<CustomPlaneDef> starters, CareerTunes? tunes = null, CareerOptions? options = null, ModPeople? people = null)
     {
         ArgumentNullException.ThrowIfNull(starters);
         options ??= CareerOptions.Default;
         tunes = (tunes ?? CareerTunes.Default).For(options);
         var state = new CareerState(name, seed, new Ledger(tunes.StartingCash, tunes.StartingDebt)) { Tunes = tunes, Options = options };
+        state.People.Installed = people ?? ModPeople.Current;
         state.StartAt();
         state.Legends.Lay();
         foreach (var build in starters)
@@ -212,7 +224,7 @@ public sealed class CareerState
         state.Hands.EnlistStartingCrew();
 
         // Rolled before the boards, whose targets favour the rivals homed in each port's region.
-        state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes);
+        state.Rivals = Rivals.Roll(seed, Factions.Shipped, AceNames.Shipped, tunes, state.People);
         foreach (var port in state.Voyage.Ports)
         {
             port.Shelf.Restock(port.Seed, 0, tunes, cheap: port.Port.Cheap);
@@ -220,6 +232,7 @@ public sealed class CareerState
             port.Board.Refresh(port.Seed, 0, tunes, state.Standing, rivals: state.Rivals);
         }
 
+        state.People.CastRecruits();
         return state;
     }
 
@@ -254,6 +267,36 @@ public sealed class CareerState
         var def = new CustomPlaneDef { Name = name, Airframe = airframe, Engine = CustomPlaneDef.EngineNone };
         def.LoadPatternDefaults(CustomPlaneDef.StockPattern);
         return def;
+    }
+
+    /// <summary>Gives every hand on show the personnel file they keep (<see cref="CrewFiles"/>): the crew but the captain,
+    /// the moored port's recruits and the captives. One with a file keeps it. A photo or a note is shared only
+    /// once its list is used up, over every port's recruits.
+    /// ⚠ Never call it for a followed career: a guest shows the host's files and draws none.</summary>
+    public void FileHands(CrewFiles? files = null)
+    {
+        files ??= CrewFiles.Shipped;
+        if (files == CrewFiles.None)
+        {
+            return;
+        }
+
+        var inUse = Hands.Crew.Concat(Voyage.Ports.SelectMany(p => p.Recruits.Candidates))
+            .Concat(Spoils.Captives.Select(c => c.Recruit(Spoils.CapturedAce(c), AceNames.Shipped, Tunes)))
+            .SelectMany(m => m.File is { } file ? files.Taken(file, m.Role) : []).ToHashSet();
+        foreach (var hand in Hands.Crew.Where(c => c.Role != CrewRole.Captain).Concat(Voyage.Recruits.Candidates))
+        {
+            hand.File = FileOf(hand);
+        }
+
+        Spoils.FileCaptives(FileOf);
+
+        PersonnelFile FileOf(CrewMember hand)
+        {
+            var file = files.For(Seed, hand, inUse);
+            inUse.UnionWith(files.Taken(file, hand.Role));
+            return file;
+        }
     }
 
     /// <summary>Passes <paramref name="days"/> days in port. Each day refreshes every port's board and
@@ -749,6 +792,7 @@ public sealed class CareerState
             port.Recruits.Restock(port.Seed, Week, Tunes, HeatRules.RecruitLift(Notoriety.Fame, Tunes));
         }
 
+        People.CastRecruits();
         Broker.NewWeek();
         Service.CloseTerm();
         Rivals.Tick(Week, Day, Voyage.Ports, Tunes);

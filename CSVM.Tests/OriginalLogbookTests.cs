@@ -6079,9 +6079,11 @@ public class OriginalLogbookTests
         Assert.DoesNotContain("RECRUITS", Lines(shell));
         Assert.DoesNotContain(state.Voyage.Recruits.Candidates[0].Name, Lines(shell));
         var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
-        Assert.All(new[] { pilot.Name, "Pilot", "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.All(new[] { pilot.Name, "Pilot", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense" }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Single(sheet.Pictures, p => p.Art.Name == CrewFiles.Shipped.PhotoPath(pilot.File!));
         var rules = sheet.Strokes.Where(s => s.Y1 == s.Y2 && s.Width <= 1f).GroupBy(s => s.X2 - s.X1).OrderByDescending(g => g.Key).First().ToList();
         Assert.Equal(CareerCrewSpread.StatRows, rules.Count);
+        Assert.Contains(sheet.Lines, l => l.Text == Biography(pilot));
         Assert.All(CareerCrewContent.CrewLines(state, pilot), l => Assert.True(sheet.Lines.Single(s => s.Text == l).Y > rules.Max(r => r.Y1), l));
         Assert.True(OnPage(Row(shell, CareerCrewPage.FireRowPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture)), right: true));
         Assert.False(Row(shell, CrewRaise(index, PilotSkill.NaturalTouch)).Enabled);
@@ -6106,6 +6108,12 @@ public class OriginalLogbookTests
         Assert.Contains(shell.Rows, r => r.Key == CareerCrewPage.FireRowPrefix + mechanic.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.RaiseRowPrefix, StringComparison.Ordinal));
         Assert.Contains("Skill", Lines(shell));
+        Assert.Contains(Biography(career.Current.Hands.Crew[mechanic]), Lines(shell));
+
+        // The captain's file keeps its empty photo box and rules.
+        Press(shell, CareerCrewSpread.MemberRowPrefix + "0");
+        Assert.Contains("PHOTO", Lines(shell));
+        Assert.Null(career.Current.Hands.Captain.File);
         var blank = (X: CareerLogbookChrome.TextX(right: false) + 20f, Y: shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).Max(r => r.Y + r.Height) + 20f);
         shell.Step(new MenuCommands { Pointer = new MenuPointer(blank.X, blank.Y, true, true) });
         shell.Step(new MenuCommands { Pointer = new MenuPointer(blank.X, blank.Y, false, false) });
@@ -6254,6 +6262,45 @@ public class OriginalLogbookTests
     }
 
     [Fact]
+    public void ARecruitsName_OpensTheirFile_WithHireOnIt()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        var pool = state.Voyage.Recruits.Candidates.ToList();
+        string name = CareerCrewSpread.RecruitRowPrefix + "1", hire = CareerCrewPage.HireRowPrefix + "1";
+        Assert.Equal(pool.Select(r => r.Name), shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.RecruitRowPrefix, StringComparison.Ordinal)).Select(r => r.Label));
+
+        // The file covers the list and holds the recruit's name, fee, notes and HIRE, where the cursor goes.
+        Press(shell, name);
+        var sheet = shell.Compose().Overlays.Single(o => o.Revs != 0f && o.Lines.Any(l => l.Text == "PERSONNEL FILE"));
+        string fee = string.Format(System.Globalization.CultureInfo.InvariantCulture, "fee ${0:N0}", state.Hands.HireFee(pool[1]));
+        Assert.All(new[] { pool[1].Name, fee, "BIOGRAPHY", Biography(pool[1]), CareerCrewContent.RecruitLines(pool[1])[0] }, t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Single(sheet.Pictures, p => p.Art.Name == CrewFiles.Shipped.PhotoPath(pool[1].File!));
+        Assert.DoesNotContain("RECRUITS", Lines(shell));
+        Assert.Equal(hire, Assert.Single(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal)).Key);
+        Assert.Equal(hire, shell.FocusedKey);
+
+        // Back returns to the name in the list; HIRE on the file enlists the recruit with that file and closes it.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal((OriginalScreen.CareerCrew, name), (shell.Screen, shell.FocusedKey));
+        Press(shell, name);
+        var file = pool[1].File;
+        Press(shell, hire);
+        Assert.Contains(pool[1], state.Hands.Crew);
+        Assert.Contains("RECRUITS", Lines(shell));
+        Assert.True(career.Open(state.Name));
+        Assert.Equal(file, career.Current!.Hands.Crew.Single(c => c.Name == pool[1].Name).File);
+
+        // With the cash gone the file's HIRE greys under its refusal.
+        state = career.Current;
+        state.Ledger.TrySpend(state.Day, LedgerCategory.Market, state.Ledger.Cash);
+        Press(shell, CareerCrewSpread.RecruitRowPrefix + "0");
+        Assert.False(Row(shell, CareerCrewPage.HireRowPrefix + "0").Enabled);
+        Assert.Contains(shell.Compose().Overlays.SelectMany(o => o.Lines), l => l.Text == CareerWords.NoCash + "." && l.Colour == CareerLogbookChrome.Alarm);
+    }
+
+    [Fact]
     public void TheCrewSpread_ChangeOpensTheArticlesChoice_WhichSignsAndCloses()
     {
         var shell = Bridge(out var career);
@@ -6375,8 +6422,9 @@ public class OriginalLogbookTests
         var tag = CareerPrizesContent.CaptiveLines(career, state)[0].Tag;
         var recruit = captives[0].Recruit(state.Spoils.CapturedAce(captives[0]), AceNames.Shipped, state.Tunes);
         Assert.True(recruit.IsPilot);
-        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "PHOTO", "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense", CareerCrewContent.RecruitLines(recruit)[0] };
+        var texts = new[] { tag[0], tag[1], "ransom " + CareerWords.Money(captives[0].Ransom), "BIOGRAPHY", "Const", "Draw", "Eye", "Hand", "Touch", "Sense", CareerCrewContent.RecruitLines(recruit)[0], Biography(recruit) };
         Assert.All(texts.Concat(tag.Skip(2)), t => Assert.Contains(sheet.Lines, l => l.Text == t));
+        Assert.Single(sheet.Pictures, p => p.Art.Name == CrewFiles.Shipped.PhotoPath(captives[0].File!));
         Assert.Equal(new[] { "RANSOM", "RECRUIT", "RELEASE" }, Enumerable.Range(0, 3).Select(k => Row(shell, CaptiveControl(state, 0, k)).Label));
         Assert.All(Enumerable.Range(0, 3), k => Assert.True(Row(shell, CaptiveControl(state, 0, k)) is { Enabled: true } r && OnPage(r, right: true), k.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -7334,6 +7382,14 @@ public class OriginalLogbookTests
         Assert.DoesNotContain(shell.Rows, r => r.Key == fire);
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+    }
+
+    // The notes of a filed hand as the page writes them.
+    private static string Biography(CrewMember hand)
+    {
+        string text = string.Join(" ", CrewFiles.Shipped.Notes(hand.File!, hand.Role));
+        Assert.NotEmpty(text);
+        return text;
     }
 
     // A click on `key`, which picks the row and leaves the focus on it, then the pad's A.

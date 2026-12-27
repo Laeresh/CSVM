@@ -31,6 +31,9 @@ public sealed class RecruitPool
     /// kept within the top skill. The save keeps it, so a reload rolls the same pool.</summary>
     public int SkillLift { get; private set; }
 
+    /// <summary>The week's whole pool by slot, the hired included, as the save writes their files.</summary>
+    internal IReadOnlyList<CrewMember> Slots => _slots;
+
     /// <summary>Rolls the week's pool, replacing what was left. Pure in the seed, the week and
     /// <paramref name="lift"/>, which shifts the recruit band whole, so every draw keeps its value.</summary>
     public void Restock(ulong careerSeed, int week, CareerTunes tunes, int lift = 0)
@@ -72,6 +75,16 @@ public sealed class RecruitPool
     {
         int slot = _slots.IndexOf(candidate);
         return slot >= 0 && _hired.Add(slot);
+    }
+
+    /// <summary>Puts <paramref name="member"/> on offer in <paramref name="slot"/> in place of the hand rolled for it
+    /// (<see cref="Casting"/>). A slot outside the pool is ignored.</summary>
+    internal void Seat(int slot, CrewMember member)
+    {
+        if (slot >= 0 && slot < _slots.Count)
+        {
+            _slots[slot] = member;
+        }
     }
 
     /// <summary>Marks saved slots hired; slots outside the pool are ignored.</summary>

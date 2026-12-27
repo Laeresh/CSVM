@@ -125,6 +125,7 @@ public sealed class Hands
         member.Id = NextCrewId++;
         member.RollHidden(_career.Seed, Tunes);
         _crew.Add(member);
+        _career.People.Meet(member.Person);
         return member;
     }
 
@@ -536,7 +537,8 @@ public sealed class Hands
             }
 
             ulong seed = CareerDice.For(_career.Seed, Captive.Stream, _career.Day, -2, id).Next(0);
-            _career.Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction));
+            _career.Spoils.Imprison(new Captive(seed, CaptiveRank.Pilot, Tunes.CaptivePilotRansom * Math.Max(1, threat), AceName: traitor.Name, Faction: rival?.Faction, File: traitor.File,
+                Hand: traitor.Person == null ? null : traitor.AsPrisoner(Tunes)));
             return new TraitorOutcome(traitor, AceFate.Captured);
         }
 

@@ -118,7 +118,8 @@ public sealed class CrewMember
     /// <summary>The number of a pilot's stats, one per <see cref="PilotSkill"/>.</summary>
     public static readonly int StatCount = Enum.GetValues<PilotSkill>().Length;
 
-    private static readonly string[] GivenNames =
+    /// <summary>The first names rolled, each marked in <c>career_crew_files.json</c> for its photo.</summary>
+    internal static readonly string[] GivenNames =
     {
         "Jack", "Betty", "Frank", "Rosa", "Hank", "Lou", "Mabel", "Eddie",
         "Vera", "Sam", "Ruby", "Buck", "Ida", "Walt", "June", "Gus",
@@ -228,6 +229,17 @@ public sealed class CrewMember
     /// follows them; null until the rivals attach one.</summary>
     public string? Rival { get; set; }
 
+    /// <summary>The photo and notes of the member's personnel file, kept for life once <see cref="CareerState.FileHands"/>
+    /// drew them. Null before, and for the captain.</summary>
+    public PersonnelFile? File { get; internal set; }
+
+    /// <summary>The id of the player's own person this is (<see cref="ModPerson.Id"/>), which finds their picture; null for a
+    /// rolled hand.</summary>
+    public string? Person { get; internal set; }
+
+    /// <summary>Such a person's own biography, which stands in place of the file's notes; null for none.</summary>
+    public string? Bio { get; internal set; }
+
     /// <summary>A pilot's rating in <paramref name="skill"/>; setting clamps to 0 to <see cref="MaxSkill"/>.</summary>
     public int this[PilotSkill skill]
     {
@@ -301,6 +313,33 @@ public sealed class CrewMember
         ArgumentNullException.ThrowIfNull(stats);
         ArgumentNullException.ThrowIfNull(tunes);
         return hidden ?? new HiddenStats(stats[(int)PilotSkill.SteadyHand], stats[(int)PilotSkill.Constitution], tunes.PilotTalker);
+    }
+
+    /// <summary>The hand as a prisoner who may be recruited again: off the crew, with the stats, traits and record they had, at
+    /// <see cref="CareerTunes.CaptiveRecruitMorale"/>.</summary>
+    public CrewMember AsPrisoner(CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        var prisoner = new CrewMember(Name, Role)
+        {
+            Skill = Skill,
+            Traits = Traits,
+            Experience = Experience,
+            Level = Level,
+            StatPoints = StatPoints,
+            Hidden = Hidden,
+            Sorties = Sorties,
+            Kills = Kills,
+            Crashes = Crashes,
+            Wage = Wage,
+            Morale = tunes.CaptiveRecruitMorale,
+            MoraleCause = MoraleCause.Recruited,
+            File = File,
+            Person = Person,
+            Bio = Bio,
+        };
+        prisoner.SetSkills(_skills);
+        return prisoner;
     }
 
     /// <summary>Moves morale by <paramref name="delta"/> for <paramref name="cause"/>; a move of 0 keeps the last cause.</summary>

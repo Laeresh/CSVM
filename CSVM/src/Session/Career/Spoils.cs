@@ -366,6 +366,15 @@ public sealed class Spoils
     /// rebel taken in the hub's settling.</summary>
     internal void Imprison(Captive captive) => _captives.Add(captive);
 
+    /// <summary>Gives each captive the personnel file <paramref name="file"/> answers for the member it would become.</summary>
+    internal void FileCaptives(Func<CrewMember, PersonnelFile> file)
+    {
+        for (int i = 0; i < _captives.Count; i++)
+        {
+            _captives[i] = _captives[i] with { File = file(_captives[i].Recruit(CapturedAce(_captives[i]), AceNames.Shipped, Tunes)) };
+        }
+    }
+
     /// <summary>Adds <paramref name="n"/> crates of <paramref name="kind"/>, or takes them when negative; a kind at zero
     /// leaves the list.</summary>
     internal void StowCrates(GoodsKind kind, int n)
@@ -382,7 +391,8 @@ public sealed class Spoils
     }
 
     /// <summary>Puts a sortie's captives in the brig, met primary or not, rolled by <see cref="Captive.Roll"/> from the
-    /// contract's target faction. Pilots go in before crew, each in boarding order, up to <see cref="Zeppelin.BrigCap"/>; the rest are released.</summary>
+    /// contract's target faction. Pilots go in before crew, each in boarding order, up to <see cref="Zeppelin.BrigCap"/>; the rest are
+    /// released. One held may be a player's own person (<see cref="Casting"/>).</summary>
     internal CaptiveOutcome TakeCaptives(SortieResult result, Contract contract)
     {
         var taken = result.Prizes
@@ -390,7 +400,7 @@ public sealed class Spoils
                 .Select(i => Captive.Roll(_career.Seed, _career.Day, p, i, contract.Threat, Tunes, contract.TargetFaction)))
             .OrderByDescending(c => c.Rank)
             .ToList();
-        var held = taken.Take(Math.Max(0, _career.Zeppelin.BrigCap - _captives.Count)).ToList();
+        var held = taken.Take(Math.Max(0, _career.Zeppelin.BrigCap - _captives.Count)).Select(_career.People.Cast).ToList();
         _captives.AddRange(held);
         return new CaptiveOutcome(held, taken.Skip(held.Count).ToList());
     }
