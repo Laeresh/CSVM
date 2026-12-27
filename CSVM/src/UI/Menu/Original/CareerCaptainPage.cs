@@ -14,8 +14,8 @@ namespace CSVM.UI.Menu.Original;
 /// The new gang's captain, made after its name and options: three papers on the table. The newspaper on the left prints the
 /// article (<see cref="CaptainStory"/>) with the picture and its arrows. Beside it lie a card with the name and the pronoun,
 /// and one with a question at a time. An answer under the cursor prints at once, lit, and a press on a sentence opens its
-/// question. The gang is started, and first saved,
-/// by START here, so Back leaves nothing on the shelf.
+/// question. The gang is started, and first saved, by START here, so Back leaves nothing on the shelf. EDIT in the captain's
+/// file opens the page on a running career's captain (<see cref="Edit"/>), where the button reads DONE.
 /// </summary>
 internal sealed class CareerCaptainPage : CareerLogbookPage
 {
@@ -35,11 +35,12 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     public const string RandomKey = "CP_RANDOM";
     public const string StartKey = "CP_START";
 
-    // The newspaper, its photo and its article's box.
-    private const float NewsX = 46f, NewsY = 26f, NewsWidth = 560f, NewsHeight = 548f, NewsTilt = -1f;
-    private const float PrintX = NewsX + 18f, PrintWidth = NewsWidth - 36f;
-    private const float PhotoX = NewsX + 20f, PhotoY = NewsY + 122f, PhotoWidth = 196f, PhotoHeight = 237f;
-    private const float TextX = NewsX + 236f, TextWidth = 306f, TextHeight = NewsHeight - 144f;
+    // The newspaper, and its photo's left and foot.
+    private const float NewsX = 46f, NewsY = 26f, NewsHeight = 548f, NewsTilt = -1f;
+    private const float PhotoX = NewsX + CareerNewspaper.PhotoX, PhotoFoot = NewsY + CareerNewspaper.PhotoY + CareerNewspaper.PhotoHeight;
+
+    // The name under the photo clears its arrows.
+    private const float NameDrop = 36f;
 
     // The name card and the question card, one above the other.
     private const float CardX = 652f, CardWidth = 366f;
@@ -51,13 +52,10 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     private const float Arrow = 22f;
     private const float ButtonY = 524f, ButtonHeight = 26f;
 
-    // The newspaper's type in authored pixels. TUNE.
-    private const float MastheadSize = 33f, HeadlineSize = 17f, ArticleSize = 14f, CaptionSize = 11f;
-
     // An unanswered question's gap in the article.
     private static readonly string Gap = new('_', 31);
 
-    private static readonly BoardTint Newsprint = new(239, 233, 218), CardPaper = new(251, 246, 226), Lit = new(230, 212, 154);
+    private static readonly BoardTint CardPaper = new(251, 246, 226), Lit = new(230, 212, 154);
 
     private static readonly CaptainPronoun[] Pronouns = Enum.GetValues<CaptainPronoun>();
     private static readonly CaptainQuestion[] Questions = Enum.GetValues<CaptainQuestion>();
@@ -65,8 +63,11 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     private readonly CareerRosterPage _roster;
     private readonly Dictionary<CaptainQuestion, string> _answers = new();
 
-    // The pictures on offer: the player's own files, then the shipped photos' stems.
-    private readonly List<(string Name, bool Own)> _photos = new();
+    // The pictures on offer: the one in the save, the player's own files, then the shipped photos' stems.
+    private readonly List<Shot> _photos = new();
+
+    // The shipped photos the crew wears, which are not on offer.
+    private HashSet<string> _worn = new();
 
     // Where the article's entries were last drawn, the opening first.
     private IReadOnlyList<(float Y, float Height)> _spans = Array.Empty<(float, float)>();
@@ -77,6 +78,9 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     private CaptainQuestion _question;
     private int _photo;
     private int _rolls;
+
+    // Whether the page changes the open career's captain, in place of making a new gang's.
+    private bool _editing;
 
     // The own picture picked, as the save keeps it and as it prints. The view keeps a texture for each image it is given.
     private (byte[] Packed, Image Print)? _own;
@@ -89,14 +93,25 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     /// <summary>Whether the focused row is one of the text boxes.</summary>
     public bool CapturingText => Chrome.Host.FocusedKey is FirstKey or CallKey or LastKey or WordsKey;
 
+    /// <summary>The row of the question's picked answer, or of its first.</summary>
+    public string AnswerKey => AnswerPrefix
+        + Math.Max(0, CaptainStory.Shipped.Answers(_question).ToList().FindIndex(a => a.Key == _answers.GetValueOrDefault(_question))).ToString(CultureInfo.InvariantCulture);
+
     private bool Named => (ModPeople.Plain(_first, OwnCaptain.MaxFirst) + ModPeople.Plain(_last, OwnCaptain.MaxLast)).Length > 0;
 
     private string OwnWords => ModPeople.Plain(_words, OwnCaptain.MaxWords);
 
-    private bool Finished => Named && Questions.All(Answered) && Career.NameRefusal(_roster.Draft) == null;
+    private bool Finished => Named && Questions.All(Answered) && (_editing || Career.NameRefusal(_roster.Draft) == null);
+
+    // The career whose captain is changed, or null for a new gang's.
+    private CareerState? Edited => _editing ? Career.Current : null;
 
     /// <summary>Forgets the captain, so the next gang's page rolls a new one.</summary>
-    public void Clear() => _photos.Clear();
+    public void Clear()
+    {
+        _photos.Clear();
+        (_editing, _worn) = (false, new HashSet<string>());
+    }
 
     /// <summary>Readies the page: the captain left by Back, or a rolled name and photo with nothing answered. A player with pictures
     /// of their own starts on the first of them.</summary>
@@ -107,19 +122,29 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
             return;
         }
 
-        _photos.AddRange(CaptainPictures.In(CaptainPictures.Folder).Select(p => (p, true)));
-        int own = _photos.Count;
-        _photos.AddRange(new[] { false, true }.SelectMany(CrewFiles.Shipped.PilotPhotos).Select(p => (p, false)));
-        if (_photos.Count == 0)
+        OfferPhotos();
+        Fill(Career.RollCaptain(_rolls++, _worn) with { Answers = new Dictionary<CaptainQuestion, string>() }, Questions[0]);
+        ShowOwnFirst();
+    }
+
+    /// <summary>Lays <paramref name="state"/>'s captain on the page to be changed. One the career rolled comes with their name alone.</summary>
+    public void Edit(CareerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        Clear();
+        _editing = true;
+        _worn = state.Hands.Crew.Select(c => c.File?.Photo).OfType<string>().ToHashSet();
+        var captain = state.OwnCaptain ?? CaptainStory.Named(state.Hands.Captain.Name, CrewFiles.Shipped, _worn);
+        if (captain.Picture is { } saved)
         {
-            _photos.Add((string.Empty, false));
+            _photos.Add(new Shot(string.Empty, Own: true, saved));
         }
 
-        Fill(Career.RollCaptain(_rolls++) with { Answers = new Dictionary<CaptainQuestion, string>() }, Questions[0]);
-        if (own > 0)
+        OfferPhotos();
+        Fill(captain, Questions[0]);
+        if (state.OwnCaptain == null)
         {
-            _photo = _photos.Count - 1;
-            StepPhoto(1);
+            ShowOwnFirst();
         }
     }
 
@@ -139,11 +164,12 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         static OriginalRow Box(string key, string text, float x, float y, float width) =>
             new(key, text, OriginalRowKind.TextField, x, y, width, BoxHeight, true, 0, null);
 
-        rows.Add(Plaque(PhotoBackKey, "<", PhotoX + 4f, PhotoY + PhotoHeight + 7f, Arrow, Arrow, _photos.Count > 1));
-        rows.Add(Plaque(PhotoOnKey, ">", PhotoX + PhotoWidth - Arrow - 4f, PhotoY + PhotoHeight + 7f, Arrow, Arrow, _photos.Count > 1));
+        rows.Add(Plaque(PhotoBackKey, "<", PhotoX + 4f, PhotoFoot + 7f, Arrow, Arrow, _photos.Count > 1));
+        rows.Add(Plaque(PhotoOnKey, ">", PhotoX + CareerNewspaper.PhotoWidth - Arrow - 4f, PhotoFoot + 7f, Arrow, Arrow, _photos.Count > 1));
         for (int i = 0; i < Questions.Length && i + 1 < _spans.Count; i++)
         {
-            rows.Add(Plaque(SentencePrefix + i.ToString(CultureInfo.InvariantCulture), string.Empty, TextX - 3f, _spans[i + 1].Y, TextWidth + 6f, _spans[i + 1].Height));
+            rows.Add(Plaque(SentencePrefix + i.ToString(CultureInfo.InvariantCulture), string.Empty, NewsX + CareerNewspaper.TextX - 3f, _spans[i + 1].Y,
+                CareerNewspaper.TextWidth + 6f, _spans[i + 1].Height));
         }
 
         rows.Add(Box(FirstKey, _first, CardX + Inset, FieldY(0), BoxWidth));
@@ -176,7 +202,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
 
         rows.Add(Plaque(BackKey, Lines.Text("career.captain_back"), 640f, ButtonY, 84f, ButtonHeight));
         rows.Add(Plaque(RandomKey, Lines.Text("career.captain_random"), 732f, ButtonY, 104f, ButtonHeight));
-        rows.Add(Plaque(StartKey, Lines.Text("career.start"), 844f, ButtonY, 96f, ButtonHeight, Finished));
+        rows.Add(Plaque(StartKey, Lines.Text(_editing ? "career_sortie.done" : "career.start"), 844f, ButtonY, 96f, ButtonHeight, Finished));
     }
 
     /// <inheritdoc/>
@@ -215,10 +241,14 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
                 Chrome.Host.FocusKey(row.Key == FirstKey ? CallKey : row.Key == CallKey ? LastKey : AnswerPrefix + "0");
                 break;
             case RandomKey:
-                Fill(Career.RollCaptain(_rolls++), Questions[^1]);
+                Fill(Career.RollCaptain(_rolls++, _worn), Questions[^1]);
                 break;
             case BackKey:
                 Back();
+                break;
+            case WordsKey or StartKey when Finished && _editing:
+                Career.EditCaptain(Made());
+                Router.LeaveCaptain();
                 break;
             case WordsKey or StartKey when Finished:
                 Router.StartGang(Made());
@@ -226,9 +256,15 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         }
     }
 
-    /// <summary>Back to the gang's name and options, the captain kept.</summary>
+    /// <summary>Back to the gang's name and options, the captain kept. A captain being changed stays as they were.</summary>
     public override bool Back()
     {
+        if (_editing)
+        {
+            Router.LeaveCaptain();
+            return true;
+        }
+
         Chrome.Host.Open(OriginalScreen.CareerRoster);
         Chrome.Host.FocusKey(CareerRosterPage.StartKey);
         return true;
@@ -261,10 +297,9 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(layers);
         string? focused = focus >= 0 && focus < rows.Count && !Chrome.Host.DialogOpen ? rows[focus].Key : null;
-        var news = Sheet(NewsX, NewsY, NewsWidth, NewsHeight, NewsTilt, Newsprint);
-        var name = Sheet(CardX, NameY, CardWidth, NameHeight, NameTilt, CardPaper);
-        var ask = Sheet(CardX, AskY, CardWidth, AskHeight, AskTilt, CardPaper);
-        ComposeNews(news, focused);
+        var news = ComposeNews(focused);
+        var name = CareerNewspaper.Sheet(CardX, NameY, CardWidth, NameHeight, NameTilt, CardPaper);
+        var ask = CareerNewspaper.Sheet(CardX, AskY, CardWidth, AskHeight, AskTilt, CardPaper);
         ComposeCards(name, ask);
 
         foreach (var row in rows)
@@ -312,19 +347,6 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
 
     private static float FieldY(int field) => NameY + 52f + (field * FieldPitch);
 
-    // A paper on the table with its shadow, turned about its middle with all that is laid on it.
-    private static BoardLayers Sheet(float x, float y, float width, float height, float tilt, BoardTint paper)
-    {
-        var sheet = CareerLogbookChrome.Card(tilt, x + (width / 2f), y + (height / 2f));
-        sheet.Fills.Add(new BoardFill(x + 3f, y + 4f, width, height, 0, 0, 0, 0.3f));
-        sheet.Fills.Add(new BoardFill(x, y, width, height, paper.R, paper.G, paper.B));
-        return sheet;
-    }
-
-    // A line centred in the newspaper's own type.
-    private static BoardLine Serif(string text, float x, float y, float width, float size) =>
-        new(text, x, y, width, size, BoardInk.Row, Justify: BoardJustify.Center, Face: LanguiFace.Chart(bold: true), Colour: CareerLogbookChrome.Ink) { Marquee = true };
-
     private bool Answered(CaptainQuestion question) =>
         (question == CaptainQuestion.Words && OwnWords.Length > 0) || CaptainStory.Shipped.Answers(question).Any(a => a.Key == _answers.GetValueOrDefault(question));
 
@@ -349,7 +371,11 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
             _answers[asked] = key;
         }
 
-        (_photo, _own, _question) = (Math.Max(0, _photos.IndexOf((captain.Photo ?? string.Empty, false))), null, question);
+        _question = question;
+
+        // A photo that is not on offer leaves the first shipped one.
+        int at = _photos.FindIndex(p => captain.Picture != null ? p.Saved == captain.Picture : !p.Own && p.Name == captain.Photo);
+        Show(at >= 0 ? at : Math.Max(0, _photos.FindIndex(p => !p.Own)));
     }
 
     private void Answer(int answer)
@@ -379,8 +405,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     {
         if (!Chrome.Host.Press.Pointer)
         {
-            int picked = CaptainStory.Shipped.Answers(_question).ToList().FindIndex(a => a.Key == _answers.GetValueOrDefault(_question));
-            Chrome.Host.FocusKey(AnswerPrefix + Math.Max(0, picked).ToString(CultureInfo.InvariantCulture));
+            Chrome.Host.FocusKey(AnswerKey);
         }
     }
 
@@ -391,24 +416,49 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
     {
         for (int tried = 0; tried < _photos.Count; tried++)
         {
-            _photo = (_photo + step + _photos.Count) % _photos.Count;
-            _own = null;
-            if (!_photos[_photo].Own)
+            if (Show((_photo + step + _photos.Count) % _photos.Count))
             {
-                return;
-            }
-
-            if (PersonPhotos.Packed(_photos[_photo].Name) is { } packed && PersonPhotos.OfCaptain(new OwnCaptain("...", null, null, _pronoun) { Picture = packed }) is { } print)
-            {
-                _own = (packed, print);
                 return;
             }
         }
     }
 
-    // The newspaper: its name, the headline, the photo with the captain's name under it, and the article. The answer under the
-    // cursor prints before it is picked, and the question's sentence is lit.
-    private void ComposeNews(BoardLayers news, string? focused)
+    // Shows picture `at`; false for an own one that does not decode.
+    private bool Show(int at)
+    {
+        (_photo, _own) = (at, null);
+        var shot = _photos[at];
+        if (shot.Own && (shot.Saved ?? PersonPhotos.Packed(shot.Name)) is { } packed && PersonPhotos.OfCaptain(packed) is { } print)
+        {
+            _own = (packed, print);
+        }
+
+        return !shot.Own || _own != null;
+    }
+
+    private void OfferPhotos()
+    {
+        _photos.AddRange(CaptainPictures.In(CaptainPictures.Folder).Select(p => new Shot(p, Own: true)));
+        _photos.AddRange(new[] { false, true }.SelectMany(CrewFiles.Shipped.PilotPhotos).Where(p => !_worn.Contains(p)).Select(p => new Shot(p, Own: false)));
+        if (_photos.TrueForAll(p => p.Own))
+        {
+            _photos.Add(new Shot(string.Empty, Own: false));
+        }
+    }
+
+    // The player's first own picture that decodes, where there is one.
+    private void ShowOwnFirst()
+    {
+        if (_photos[0].Own)
+        {
+            _photo = _photos.Count - 1;
+            StepPhoto(1);
+        }
+    }
+
+    // The newspaper, a gap for each unanswered question. The answer under the cursor prints before it is picked, and the
+    // question's sentence is lit.
+    private BoardLayers ComposeNews(string? focused)
     {
         var captain = Made();
         var answers = CaptainStory.Shipped.Answers(_question);
@@ -421,39 +471,11 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
             };
         }
 
-        var article = CaptainStory.Shipped.Print(captain, _roster.Draft.Trim(), _roster.Options);
-        news.Lines.Add(Serif(article.Paper, PrintX, NewsY + 14f, PrintWidth, MastheadSize));
-        var ink = CareerLogbookChrome.Ink;
-        news.Strokes.Add(new BoardStroke(PrintX, NewsY + 62f, PrintX + PrintWidth, NewsY + 62f, ink.R, ink.G, ink.B));
-        news.Strokes.Add(new BoardStroke(PrintX, NewsY + 66f, PrintX + PrintWidth, NewsY + 66f, ink.R, ink.G, ink.B) { Width = 1f });
-        if (article.Headline.Length > 0)
-        {
-            news.Lines.Add(Serif(article.Headline, PrintX, NewsY + 78f, PrintWidth, HeadlineSize));
-        }
-        else
-        {
-            var faded = CareerLogbookChrome.Faded;
-            news.Strokes.Add(new BoardStroke(PrintX + 97f, NewsY + 98f, PrintX + PrintWidth - 97f, NewsY + 98f, faded.R, faded.G, faded.B) { Width = 1f });
-        }
-
-        var frame = CareerLogbookChrome.Faded;
-        news.Fills.Add(new BoardFill(PhotoX, PhotoY, PhotoWidth, PhotoHeight, frame.R, frame.G, frame.B, Border: true));
-        var art = _own is { } own ? new BoardArt(BoardArtLibrary.Held, _photos[_photo].Name, Pixels: own.Print)
-            : CrewFiles.Shipped.PhotoPath(captain.Photo) is { } path ? new BoardArt(BoardArtLibrary.Loose, path) : null;
-        if (art != null)
-        {
-            news.Pictures.Add(new BoardPicture(art, PhotoX + 1f, PhotoY + 1f, Width: PhotoWidth - 2f, Height: PhotoHeight - 2f));
-        }
-
-        news.Lines.Add(Serif(captain.Name, PhotoX, PhotoY + PhotoHeight + 36f, PhotoWidth, CaptionSize));
-        var printed = article.Sentences;
-        news.Notes.Add(new BoardNote(printed.Select(s => s.Length > 0 ? s : Gap).ToList(), TextX, PhotoY - 2f, TextWidth, TextHeight, 7f, ArticleSize, BoardInk.Row, Shrink: true)
-        {
-            Face = LanguiFace.Chart(bold: false),
-            Colour = CareerLogbookChrome.Ink,
-            Spans = spans => _spans = spans,
-            Lit = printed[(int)_question + 1].Length > 0 ? ((int)_question + 1, Lit) : null,
-        });
+        var article = CaptainStory.Shipped.Print(captain, Edited?.Name ?? _roster.Draft.Trim(), Edited?.Options ?? _roster.Options);
+        var photo = _own is { } own ? new BoardArt(BoardArtLibrary.Held, _photos[_photo].Name, Pixels: own.Print) : PersonPhotos.ArtOf(captain);
+        int asked = (int)_question + 1;
+        return CareerNewspaper.Print(NewsX, NewsY, NewsHeight, NewsTilt, article with { Sentences = article.Sentences.Select(s => s.Length > 0 ? s : Gap).ToList() },
+            captain.Name, photo, NameDrop, article.Sentences[asked].Length > 0 ? (asked, Lit) : null, spans => _spans = spans);
     }
 
     private void ComposeCards(BoardLayers name, BoardLayers ask)
@@ -473,4 +495,7 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
             CareerLogbookChrome.Write(ask, Lines.Text("career.captain_words"), x, AskY + AskHeight - Inset - BoxHeight - 18f, width, size, bold: false, CareerLogbookChrome.Faded);
         }
     }
+
+    // A picture on offer: an own file's path or a shipped photo's stem, or the packed one the save holds.
+    private sealed record Shot(string Name, bool Own, byte[]? Saved = null);
 }

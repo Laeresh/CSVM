@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using CSVM.Session.Career;
+using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
 
@@ -28,14 +29,21 @@ internal static class PersonPhotos
     private static readonly Color[] Inks = { new("100a08"), new("8c7963"), new("faf8f0") };
 
     private static readonly ConditionalWeakTable<ModPerson, StrongBox<Image?>> Read = new();
+    private static readonly ConditionalWeakTable<byte[], StrongBox<Image?>> Prints = new();
 
     /// <summary>The picture of the hand whose <see cref="CrewMember.Person"/> is <paramref name="id"/>. Null for a hand of the
     /// career's own, an unknown person and a picture that does not decode; the shipped photo shows then.</summary>
     public static Image? Of(string? id) =>
         ModPeople.Current.Find(id) is { Picture: { } path } person ? Read.GetValue(person, p => new StrongBox<Image?>(Load(path, p.KeepColours))).Value : null;
 
-    /// <summary>The player's own picture of their captain, printed as <see cref="Of"/>'s are; null where it holds none.</summary>
-    internal static Image? OfCaptain(OwnCaptain captain) => OwnCaptain.Unpack(captain.Picture) is { } greys ? OnPaper(Ink(greys)) : null;
+    /// <summary>The player's own picture of their captain (<see cref="OwnCaptain.Picture"/>), printed as <see cref="Of"/>'s are; null where it holds none.</summary>
+    internal static Image? OfCaptain(byte[]? picture) =>
+        picture == null ? null : Prints.GetValue(picture, p => new StrongBox<Image?>(OwnCaptain.Unpack(p) is { } greys ? OnPaper(Ink(greys)) : null)).Value;
+
+    /// <summary>What shows <paramref name="captain"/>: their own picture, else the shipped photo, or null for neither.</summary>
+    internal static BoardArt? ArtOf(OwnCaptain captain) =>
+        OfCaptain(captain.Picture) is { } print ? new BoardArt(BoardArtLibrary.Held, "captain", Pixels: print)
+        : CrewFiles.Shipped.PhotoPath(captain.Photo) is { } path ? new BoardArt(BoardArtLibrary.Loose, path) : null;
 
     /// <summary>The picture file at <paramref name="path"/> as <see cref="OwnCaptain.Picture"/> keeps it, or null when it does not decode.</summary>
     internal static byte[]? Packed(string path) => Decode(path) is { } image ? OwnCaptain.Pack(Greys(Cut(image))) : null;

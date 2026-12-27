@@ -64,6 +64,16 @@ public sealed partial class CaptainStory
         }
     }
 
+    /// <summary>The captain <paramref name="name"/> a career rolled, as the page first shows them. Nothing is answered, and the photo is
+    /// the first one that goes with the name and that <paramref name="inUse"/> lacks.</summary>
+    public static OwnCaptain Named(string name, CrewFiles files, IReadOnlySet<string> inUse)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(files);
+        var pronoun = PronounOf(name.Split(' ')[0], files);
+        return OwnCaptain.Of(name, pronoun) with { Photo = files.PilotPhotos(pronoun == CaptainPronoun.She).FirstOrDefault(p => !inUse.Contains(p)) };
+    }
+
     /// <summary>What the reporter asks for <paramref name="question"/>.</summary>
     public string Ask(CaptainQuestion question) => _doc.Questions.GetValueOrDefault(question)?.Ask ?? string.Empty;
 
@@ -125,7 +135,7 @@ public sealed partial class CaptainStory
 
         // Draws 0, 1 and 8 are the name's.
         var (first, call, last) = CrewMember.RollName(dice, Array.Empty<string>());
-        var pronoun = files.IsWoman(first) switch { true => CaptainPronoun.She, false => CaptainPronoun.He, null => CaptainPronoun.They };
+        var pronoun = PronounOf(first, files);
         bool woman = pronoun == CaptainPronoun.She || (pronoun == CaptainPronoun.They && dice.Unit(10) < 0.5);
         var photos = files.PilotPhotos(woman);
         var free = photos.Where(p => !inUse.Contains(p)).DefaultIfEmpty(photos.FirstOrDefault()).ToList();
@@ -136,6 +146,9 @@ public sealed partial class CaptainStory
                 .ToDictionary(q => q, q => Answers(q)[dice.Range(12 + (int)q, 0, Answers(q).Count - 1)].Key),
         };
     }
+
+    private static CaptainPronoun PronounOf(string first, CrewFiles files) =>
+        files.IsWoman(first) switch { true => CaptainPronoun.She, false => CaptainPronoun.He, null => CaptainPronoun.They };
 
     private static string Capital(string word) => char.ToUpperInvariant(word[0]) + word[1..];
 

@@ -139,9 +139,16 @@ public sealed class CareerFeature : IMenuFeature
             : _store().HasFile(trimmed) ? Lines.Text("career.that_names_save_does") : null;
     }
 
-    /// <summary>A whole captain for the captain page, another for each <paramref name="roll"/>.</summary>
-    public OwnCaptain RollCaptain(int roll) =>
-        CaptainStory.Shipped.Roll(CareerDice.For(_newSeed(), "own-captain", roll), CrewFiles.Shipped, new HashSet<string>());
+    /// <summary>A whole captain for the captain page, another for each <paramref name="roll"/>, in a photo that <paramref name="worn"/> lacks.</summary>
+    public OwnCaptain RollCaptain(int roll, IReadOnlySet<string> worn) =>
+        CaptainStory.Shipped.Roll(CareerDice.For(_newSeed(), "own-captain", roll), CrewFiles.Shipped, worn);
+
+    /// <summary>Makes <paramref name="captain"/> the open career's captain. Refused on a co-op guest's copy, whose captain is the host's.</summary>
+    public bool EditCaptain(OwnCaptain captain) => Change(c =>
+    {
+        c.MakeCaptain(captain);
+        return true;
+    });
 
     /// <summary>Starts and saves a new career named <paramref name="name"/> on <paramref name="options"/>, the defaults
     /// when null, and opens it. Its captain is <paramref name="captain"/>, or the one rolled when null. Refused, with nothing

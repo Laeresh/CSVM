@@ -189,6 +189,14 @@ public class OwnCaptainTests
 
         Assert.DoesNotContain(made.Hands.Crew.Skip(1), m => m.File!.Photo == taken);
         Assert.Null(made.Hands.Captain.File);
+
+        // A captain changed later takes a recruit's face, and the recruit another.
+        var ashore = made.Voyage.Recruits.Candidates.First(m => m.IsPilot);
+        string theirs = ashore.File!.Photo!;
+        made.MakeCaptain(Edna with { Photo = theirs });
+        made.FileHands();
+        Assert.NotEqual(theirs, ashore.File!.Photo);
+        Assert.NotNull(ashore.File.Photo);
     }
 
     [Fact]

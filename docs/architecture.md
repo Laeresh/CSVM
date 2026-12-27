@@ -807,7 +807,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSortieHost.cs`, the career's sortie state: the draft FLY opens with its ammo content, LAUNCH's exit and the debrief and its way on, and each co-op guest's seat, result and debrief.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the bridge's keys and presses: WAIT A DAY, the skip, the event sortie, a pending event's box and SCUTTLE's question.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge's rows say: the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
-- `src/UI/Menu/Original/CareerCaptainPage.cs`, a new gang's captain made on the table: the newspaper with the photo and the article, the name card and the interview, whose START starts the gang.
+- `src/UI/Menu/Original/CareerCaptainPage.cs`, a captain made on the table, a new gang's or, by EDIT, a running career's: the newspaper with the photo and the article, the name card and the interview.
+- `src/UI/Menu/Original/CareerNewspaper.cs`, the newspaper with the captain's article as drawn: the front page and the folded clipping.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the gang roster's keys and presses: a saved gang opened, the typed name and START.
 - `src/UI/Menu/Original/CareerRosterContent.cs`, the roster's words and name rule: a gang's label, the name's refusal and the typed draft.
 - `src/UI/Menu/Original/CareerRosterShelf.cs`, the logbook's gang roster: the gangs' logs standing spine out on a bookshelf, the last flown one leaning out on a ribbon, a picked one lying open with its figures, what's next, OPEN and SCUTTLE, the blank log last, opening on the name box.
@@ -830,7 +831,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerRefitBlueprint.cs`, REFIT's blueprint on the table: the plane's smoothed top view with its pins, the work order's slot lit, a one-line parts list and the armour and hardpoints.
 - `src/UI/Menu/Original/CareerRefitPage.cs`, REFIT's visit on the Hangar tab: the blueprint and the work order's clipboard, its parts, presses and paint sheets, the name box, BOOK THE WORK and SCRAP IT.
 - `src/UI/Menu/Original/CareerStandingSpread.cs`, the logbook's Standing tab: a gauge row per faction, the rival gangs with their aces on the right page, each page's list scrolled, on the reputation page's standing keys.
-- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's, captive's or recruit's personnel file laid over them with its photo, notes and actions, on the crew page's keys.
+- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's, captive's or recruit's personnel file laid over them with its photo, notes and actions, on the crew page's keys. The captain's holds the newspaper clipping and EDIT.
 - `src/UI/Menu/Original/PersonPhotos.cs`, the pictures of the player's own people, cropped and toned as the personnel file's photos.
 - `src/UI/Menu/Original/CareerMarketSpread.cs`, the logbook's Market tab: one Hold, Item, Shelf and Price table under four filter tabs on the left page, the picked line's text, figures, facts and BUY, BUY ALL, SELL and SELL ALL on the right, with the double-click and Shift-click trades.
 - `src/UI/Menu/Original/CareerMarketContent.cs`, what the Market tab trades and says: one line a stock across the shelf and the hold, its prices, buys and sales, flavour text, figures and fits.

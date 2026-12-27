@@ -292,6 +292,12 @@ public sealed class CareerState
 
         PersonnelFile FileOf(CrewMember hand)
         {
+            // A captain changed later may take the face of somebody ashore, who gets another.
+            if (OwnCaptain is { Picture: null, Photo: { } worn } && hand.File?.Photo == worn && !Hands.Crew.Contains(hand))
+            {
+                hand.File = hand.File with { Photo = null };
+            }
+
             var file = files.For(Seed, hand, inUse);
             inUse.UnionWith(files.Taken(file, hand.Role));
             return file;

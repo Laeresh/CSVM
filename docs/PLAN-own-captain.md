@@ -97,7 +97,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, the pages (#739)
 
 4. ☑ The captain page after the gang's name
-5. ☐ The captain's file: photo, clipping, the unfolded article, EDIT
+5. ☑ The captain's file: photo, clipping, the unfolded article, EDIT
 6. ☐ Co-op: a guest sees the host's captain
 
 ### Wave C, the captain's stats (#740)
@@ -322,7 +322,19 @@ captures through `CareerPoseAid`, viewed before they are shown. The look is the 
 every field must be usable as pre-filled. The gang must not be saved before the last START, or leaving
 the page leaves a half-made career on the shelf.
 
-## B5 ☐ The captain's file
+## B5 ☑ The captain's file
+
+**Landed.** The captain's file shows the picture and a folded clipping with the headline, which opens the
+article over the log. The article is the captain page's front page (`CareerNewspaper`), with the photo on the
+left and one column of text, in place of the two columns drafted. EDIT opens the captain page on the career's
+captain, and DONE there changes them (`CareerFeature.EditCaptain`). The photos the crew wears are not on offer,
+and a recruit whose photo the captain takes gets another. A finished career and a guest's copy have no EDIT.
+
+**Verified.** `OriginalLogbookTests` opens and closes the clipping, edits, leaves an edit, and gives a rolled
+captain their first article. `career-captain-page` keeps an own picture through an edit after its file is gone.
+Posed captures `career:crew-captain`, `crew-article` and `crew-rolled`. Not used in the headset or on a Deck.
+
+**Original approach (kept for reference).**
 
 **Goal.** The captain's file shows the photo and a folded clipping, a press opens the article, and EDIT
 opens the captain page.

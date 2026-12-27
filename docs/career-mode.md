@@ -1395,7 +1395,7 @@ career without touching its logic.
 | Chart | The hub: the strategic map with a pin per port, a picked port's tag with its trip and TRAVEL, the standing orders, the coming events, the debt and each plane's state, heat and fame on two stopwatches, WAIT A DAY and the skip to the next event |
 | Contracts | The port's offers with threat rating, fee and expiry, what the radio reveals, the negotiation's points and terms, ACCEPT, FLY and ABANDON |
 | Hangar | The deck and the hold, the picked plane's condition and the shop queue's job tickets; REFIT lays the plane's blueprint on the table with the mechanic's work order, STRIP ALL strips it into the hold |
-| Crew | Pilots and crew with their skills, morale and personnel files, hire and fire, the Articles, and the brig's captives |
+| Crew | Pilots and crew with their skills, morale and personnel files, the captain's with their newspaper article and EDIT, hire and fire, the Articles, and the brig's captives |
 | Market | Ammunition and parts bought, and the hold's parts, rounds, rockets and cargo sold |
 | Aircraft | Planes on offer, new at their stock fit or used and worn, the gang's planes sold whole, and the found planes taken as prizes |
 | Zeppelin | Modules, upgrades and repairs of the hull, and the captured zeppelins |

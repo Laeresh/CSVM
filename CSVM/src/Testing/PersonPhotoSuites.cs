@@ -91,9 +91,9 @@ internal static class PersonPhotoSuites
         var captain = new OwnCaptain("Edna", "Bandit", "Iverson", CaptainPronoun.She) { Picture = PersonPhotos.Packed(path) };
         var straight = PersonPhotos.Print(Image.LoadFromFile(path), keepColours: false);
         File.Delete(path);
-        var print = PersonPhotos.OfCaptain(captain);
+        var print = PersonPhotos.OfCaptain(captain.Picture);
         ctx.Check(print != null && print.GetData().AsSpan().SequenceEqual(straight.GetData()), $"the packed picture ({captain.Picture?.Length ?? 0} bytes) prints as the file did");
-        ctx.Check(PersonPhotos.OfCaptain(captain with { Picture = null }) == null, $"a captain without a picture prints none");
+        ctx.Check(PersonPhotos.OfCaptain(null) == null, $"a captain without a picture prints none");
 
         var files = CrewFiles.Shipped;
         foreach (bool woman in new[] { false, true })
@@ -107,7 +107,7 @@ internal static class PersonPhotoSuites
 
     [Suite("career-captain-page",
         "with pictures of the player's own in the captains' folder the captain page opens on the first, its arrows go on to the next and then to the "
-        + "shipped photos, and START writes the picture into the save, where it stays when its file is gone")]
+        + "shipped photos, and START writes the picture into the save, where it stays when its file is gone, through an edit too")]
     internal static void CaptainPage(TestContext ctx)
     {
         MenuSuiteHost.RequireLayout(ctx);
@@ -161,8 +161,20 @@ internal static class PersonPhotoSuites
             Press(CareerCaptainPage.StartKey);
             Directory.Delete(folder, recursive: true);
             var captain = store.Load("Rusty Gulls")?.OwnCaptain;
-            ctx.Check(captain is { Photo: null } && PersonPhotos.OfCaptain(captain) is { } print && print.GetPixel(PersonPhotos.Width / 2, PersonPhotos.Height / 2).R > 0.9f,
+            ctx.Check(captain is { Photo: null } && PersonPhotos.OfCaptain(captain.Picture) is { } print && print.GetPixel(PersonPhotos.Width / 2, PersonPhotos.Height / 2).R > 0.9f,
                 $"START wrote the second picture into the save ({captain?.Picture?.Length ?? 0} bytes, photo {captain?.Photo ?? "none"})");
+
+            Press(OriginalLogbookScreen.TabKey(3));
+            Press(CareerCrewSpread.MemberRowPrefix + "0");
+            ctx.Check(Shown() == "captain", $"the captain's file shows it ({Shown()})");
+            Press(CareerCrewSpread.EditKey);
+            Press(CareerCaptainPage.PhotoOnKey);
+            ctx.Check(shell.Screen == OriginalScreen.CareerCaptain && Shown() == "pilot_man_01.jpg.bin", $"EDIT opens the page on it, ahead of the shipped photos ({shell.Screen}, {Shown()})");
+            Press(CareerCaptainPage.PhotoBackKey);
+            Press(CareerCaptainPage.StartKey);
+            var edited = store.Load("Rusty Gulls")?.OwnCaptain;
+            ctx.Check(shell.Screen == OriginalScreen.CareerCrew && edited?.Picture != null && captain?.Picture != null && edited.Picture.AsSpan().SequenceEqual(captain.Picture),
+                $"DONE keeps the picture whose file is gone ({shell.Screen}, {edited?.Picture?.Length ?? 0} bytes)");
         }
         finally
         {
