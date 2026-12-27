@@ -22,8 +22,8 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # After the flag, so no __pycache__ lands beside the tiles.
-from tile_core import (AIRFIELD_CELLS, AIRFIELD_OBJECTS, AIRFIELD_PAINT, AIRFIELD_PAVED, BASE_CELLS, BASE_OBJECTS, N,  # noqa: E402
-                       PAVED, QUADS, ROCK, SAND, SPACING, airfield_pad, base_pad, load_profile, outer_edges, patterns,
+from tile_core import (AIRFIELD_CELLS, AIRFIELD_OBJECTS, AIRFIELD_PAINT, AIRFIELD_PAVED, BASE_CELLS, BASE_OBJECTS, DAM_CELLS, N,  # noqa: E402
+                       PAVED, QUADS, ROCK, SAND, SPACING, airfield_pad, base_pad, dam_basin, load_profile, outer_edges, patterns,
                        settle, write)
 
 # This module is the landform tile_core reads.
@@ -112,6 +112,15 @@ def set_piece(cells, pad_at, paved, seed):
     return h, "".join(out)
 
 
+def dam(seed):
+    """The dam's block: dam_basin's hills and valley on the floor, its VV seams on every outer edge."""
+    rng = np.random.default_rng(seed)
+    x, z = np.meshgrid(np.arange(3 * N + 1) * SPACING, np.arange(3 * N + 1) * SPACING)
+    outer = outer_edges(DAM_CELLS, [BASE_SEAM] * 12)
+    h, _ = settle(LAND, rng, FLOOR + dam_basin(rng, x, z), np.zeros_like(x), outer, x, z)
+    return h, ground(h)
+
+
 def jobs():
     """The biome's tiles in seed order; a kind added goes last, so every older tile keeps its seed."""
     out = []
@@ -124,6 +133,8 @@ def jobs():
     out.append(("airfield", AIRFIELD_CELLS, [BASE_SEAM] * 10, 0.0, partial(set_piece, AIRFIELD_CELLS, airfield_pad, AIRFIELD_PAVED)))
     # Weight 0: the game lays it after its fill as the large base pad (TileSolver.Lay).
     out.append(("base-flat", BASE_CELLS, [BASE_SEAM] * 8, 0.0, partial(set_piece, BASE_CELLS, base_pad, [])))
+    # Weight 0: a set piece the game lays by rule.
+    out.append(("dam", DAM_CELLS, [BASE_SEAM] * 12, 0.0, dam))
     return out
 
 

@@ -1826,6 +1826,170 @@
       }
     }
   },
+  "pieces": {
+    "Dam": {
+      "GroundDefence": {
+        "story": [
+          "Half the valley gets its light from the power station under our dam, and {target} means to put it out. Its raiders are on their way. Hold them off, Captain, and there's {fee} in it for you. Let them through, and there will be no light, no pumps and no work for anyone up here.",
+          "We built that dam with borrowed money, and {target} would love to see us paying for a ruin. The wall will stand whatever they throw at it. The turbine hall and the transformers won't. Keep the raiders off them.",
+          "Word has reached us that {target_epithet} is coming for the power station at our dam. We have a few guns on the ground there and nothing in the air, which is why we're talking to you."
+        ],
+        "tail": [
+          "The dam lies to the {direction}. Meet them before they get into the valley, because there's little room to turn once they're over the station.",
+          "Head {direction} and stay close to the dam. If the turbine hall goes, the job goes with it."
+        ]
+      },
+      "Patrol": {
+        "story": [
+          "The engineers at the dam have stopped going to work, and I can't blame them. {target} buzzes the place whenever it likes. Fly the valley, circle the dam, and shoot down whatever you find there. {fee} buys us a quiet week.",
+          "{target} has taken to loitering over our dam as if it held the deeds. We want its planes out of that valley. Fly the route round the wall and clear it.",
+          "A dam is a large thing to lose, Captain, and we'd rather not learn what {target_epithet} wants with ours. Its fighters are circling there now. See that they stop."
+        ],
+        "tail": [
+          "Your route runs round the dam, to the {direction}. Watch the ridges on either side.",
+          "Fly {direction} and pick up the route at the dam. They won't be hard to find."
+        ]
+      },
+      "Recon": {
+        "story": [
+          "{target} has shut the valley road to its dam and won't say why. Dams don't need secrets, Captain. We want somebody to fly low past the wall and the power station below it, look over the other places we've marked, and come home with it all in their head.",
+          "Every map we own shows a dam in that valley and nothing else. Our people say {target} has been building there. Go and see. Pass low, look hard, and don't stop to argue with its fighters.",
+          "Before we put money into a quarrel with {target}, we'd like to know what its power station looks like up close. {fee} for a good look at the dam and the other sites on our list. We aren't paying you to shoot."
+        ],
+        "tail": [
+          "The dam comes first. Fly {direction}, come down low over the power station, then take the other marks as they fall.",
+          "Start with the dam to the {direction}, and keep your wits about you in the valley."
+        ]
+      },
+      "Strike": {
+        "story": [
+          "There's a dam up the valley, Captain, and {target} runs its factories off the water behind it. We can't touch the wall, and we'd drown the wrong people if we could. The power station at its foot is another matter. Knock that out and every lathe they own stops turning. We'll pay {fee} to see their lights go off.",
+          "We asked {target} politely to stop selling its current to our enemies, and it laughed at us. So we want the power station below the dam wrecked: the turbine hall, the transformer yard and the pylons that carry the line away. Leave the dam itself alone; no bomb you carry will scratch it.",
+          "{target_epithet} thinks a power station tucked under a dam is safe from everyone. We mean to teach it otherwise. Fly up the valley, get past its fighters, and leave nothing at the foot of that wall that can spin or spark."
+        ],
+        "tail": [
+          "Head {direction} until you see the dam across the valley. The power station lies right at its foot, so mind the slopes when you pull out.",
+          "The dam lies {direction} of here. Don't waste a round on the wall; it's the station below it we want gone."
+        ]
+      }
+    },
+    "Fort": {
+      "GroundDefence": {
+        "story": [
+          "Our people are holding the fort, walls, guns and all, and {target} is coming for it from the air. The garrison has guns on the towers and in the yard, but guns alone won't stop them all. Get up there and help.",
+          "{target} wants our fort gone, because it can't take the road while the fort stands. The magazine is full and the barracks are full, so you can see why we'd pay {fee} to keep the bombs off them.",
+          "The garrison sent word: {target_epithet} has been seen forming up, and it's headed for the fort. They'll shoot at anything that isn't you. Do the same."
+        ],
+        "tail": [
+          "The fort is to the {direction}. Its own gunners will help you, so draw the raiders over the walls if you can.",
+          "Fly {direction} and stay near the fort. Keep them off the magazine above all."
+        ]
+      },
+      "Patrol": {
+        "story": [
+          "The fort keeps the road open and {target} keeps trying to close it. Its fighters are over the walls again. Fly the route round the fort and send them down.",
+          "The garrison can hold the ground, but it can't do a thing about {target} sitting overhead and reporting every wagon that leaves the gate. {fee} if you clear the air round that fort.",
+          "{target_epithet} has planes circling the old fort like crows round a farmyard. We don't care what they're looking for. We care that they stop looking."
+        ],
+        "tail": [
+          "Your route runs round the fort, {direction} of here. You'll see the towers first.",
+          "Fly {direction} to the fort and follow the circuit from there."
+        ]
+      },
+      "Recon": {
+        "story": [
+          "There's a fort out there that wasn't on last year's maps, and {target} put it there. Before we decide how worried to be, we want it looked at. Fly low past the walls, then past the other marks, and count what you can on the way.",
+          "{target} says the fort is empty. We think {target} is lying. {fee} says so too. Take a low pass over the yard and see who runs for cover.",
+          "We'd send a man on foot, but the last one hasn't come back. So we need eyes in the air. {target_epithet} holds the fort and a few other places we've marked. See them all, and leave the shooting for another day."
+        ],
+        "tail": [
+          "The fort is your first mark, to the {direction}. One low pass over the yard, then on to the next.",
+          "Head {direction}. Take the fort first, while they're still wondering who you are."
+        ]
+      },
+      "Strike": {
+        "story": [
+          "{target} has built itself a fort, walls and towers and all, and it stands there daring somebody to do something about it. We'd like that to be you. Blow the magazine, flatten the barracks, and don't expect the garrison to sit still for it. {fee} when it's done.",
+          "There's a fort out there that has been taking a cut from every wagon on the road, and {target} pays the men inside it. The guns on its towers have kept everyone polite so far. We've run out of manners. Take out the magazine and the barracks.",
+          "We tried the front gate once. It cost us good people. {target_epithet} never thought to put a roof on the place, though, and that's where you come in. Hit the magazine, hit the barracks, and watch the towers."
+        ],
+        "tail": [
+          "The fort lies {direction}, towers at the corners and a wall round a yard. The guns on those towers are awake, so don't fly the same line twice.",
+          "Go {direction} until you see the walls. The magazine is banked with earth and stands apart from the barracks. It'll make a fine noise."
+        ]
+      }
+    },
+    "Harbour": {
+      "GroundDefence": {
+        "story": [
+          "We've got steamers unloading and the tanks are full, and {target} has picked this of all times to come calling. If the oil goes up, half the port goes with it. Keep its raiders off the ships and the tank farm, and {fee} is yours.",
+          "A harbour can't run away, Captain. That's the trouble with owning one. {target} has sworn to burn ours, and its planes are on the way. The dockers will man what guns they have. The sky is your business.",
+          "Every crate of flour this town eats comes over our quay. {target_epithet} knows it, and means to sink the ships where they lie. Stand over the harbour until it gives up."
+        ],
+        "tail": [
+          "The harbour is to the {direction}. Keep them away from the steamers and the oil tanks; the sheds we can rebuild.",
+          "Fly {direction} to the coast and stay over the port. They'll go for the ships and the tanks."
+        ]
+      },
+      "Patrol": {
+        "story": [
+          "{target} has been stopping ships outside the harbour and charging them for the privilege. The skippers are talking about another port. Fly the route round the harbour and shoot down the toll collectors.",
+          "We make our money when ships come in, and ships don't come in with {target} circling over the pier. Clear the air above that harbour and we'll pay {fee}.",
+          "The last steamer to leave the port was shot up before it cleared the pier, and {target_epithet} was seen laughing about it. We want a patrol round the harbour, and we want its guns loaded."
+        ],
+        "tail": [
+          "Your route circles the harbour, {direction} of here. Pick it up at the coast.",
+          "Head {direction} and follow the route round the port. They like to wait over the water."
+        ]
+      },
+      "Recon": {
+        "story": [
+          "{target} has had steamers coming in with their lamps out, and nobody on the waterfront will say what's in them. We want you to fly past the harbour low enough to read the crates, look over the other places we've marked, and get out again.",
+          "You can learn a lot about a man from what he keeps on his dock. We'd like to know what {target} keeps on its. Go in low over the harbour, then the other marks. {fee}, and no need to fire a shot.",
+          "Our insurers have questions about a certain harbour, and {target} has stopped answering letters. Go and look at what's moored there and what's stacked on the quay. Come back with an answer."
+        ],
+        "tail": [
+          "The harbour is your first mark, to the {direction}. Come in low over the quay and don't hang about.",
+          "Fly {direction} to the coast. Pass the harbour first, then the rest."
+        ]
+      },
+      "Strike": {
+        "story": [
+          "{target} has a harbour full of steamers and a tank farm full of oil, and we have a grudge. You can see where this is going. Sink the ships at their moorings, burn the tanks, and we'll pay {fee} for the smoke.",
+          "Everything {target} throws at us comes in by sea. The steamers unload at its harbour, the oil goes into the tanks behind the yard, and a week later it's falling on our heads. We'd like you to break that chain at the quay.",
+          "Our own ships used to call at that port, until {target_epithet} seized them and sent us the bill for the berths. We don't want them back any more. We want every steamer in that harbour on the bottom and the oil tanks alight."
+        ],
+        "tail": [
+          "The harbour lies {direction}. The steamers are moored at the quay and the pier; the oil tanks stand behind the yard.",
+          "Head {direction} until you reach the coast. Ships first or tanks first, it's all the same to us, as long as none are left."
+        ]
+      }
+    },
+    "Ruin": {
+      "Patrol": {
+        "story": [
+          "You know {ruin}? Everyone does. It makes a fine landmark, and that's the trouble: {target} uses it to gather its fighters before every raid. Be there when they turn up.",
+          "{target} has been using {ruin} as a meeting place, and nobody goes that way any more. We'll pay {fee} to have the route round it cleared.",
+          "There's nothing left at {ruin} worth fighting over, and yet {target_epithet} has fighters circling it. Whatever they think they're guarding, we want them gone."
+        ],
+        "tail": [
+          "The route goes round {ruin}, {direction} of here. It stands out for miles.",
+          "Head {direction} until you see {ruin}, then follow the circuit round it."
+        ]
+      },
+      "Recon": {
+        "story": [
+          "Nobody has had any business at {ruin} for years. So why does {target} keep flying out there? Something is hidden in that place or something is about to be. Pass it low, look over the other sites we've marked, and tell us what you see.",
+          "People around here won't go near {ruin}. We don't believe in ghosts, Captain, but we do believe in {target}, and it has been seen there. {fee} for a close look at it and the other marks.",
+          "{target_epithet} needs somewhere quiet to stack what it steals, and there's nowhere quieter than {ruin}. We only want to know if we're right. Fly low, look, and leave."
+        ],
+        "tail": [
+          "Your first mark is {ruin}, to the {direction}. Come down low; you won't see a thing from up high.",
+          "Fly {direction} to {ruin} and take the other marks from there."
+        ]
+      }
+    }
+  },
   "ports": {
     "amarillo": {
       "areas": [
@@ -1935,5 +2099,23 @@
         "beyond the Kokee ridgelines"
       ]
     }
+  },
+  "ruins": {
+    "grain_town": [
+      "the burnt-out grain town",
+      "the dead town on the old siding"
+    ],
+    "ironworks": [
+      "the abandoned ironworks",
+      "the old ironworks in the valley"
+    ],
+    "mission": [
+      "the old mission in the desert",
+      "the ruined adobe mission"
+    ],
+    "temple": [
+      "the old temple in the jungle",
+      "the overgrown stone temple"
+    ]
   }
 }

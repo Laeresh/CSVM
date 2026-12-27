@@ -9,6 +9,7 @@
     "scrub": { "replaces": "terpat01", "texture": "desert_scrub", "bare": "desert_scrub_bare", "edge": "desert_scrub_edge" },
     "rock": { "replaces": "cliff01", "texture": "desert_rock", "edge": "desert_rock_edge" },
     "paved": { "texture": "airfield_paved" },
+    "yard": { "texture": "farm_yard", "edge": "farm_yard_edge" },
     "beach": { "texture": "desert_beach", "edge": "desert_beach_edge" }
   },
   "rock_slope": 0.7,
@@ -95,6 +96,12 @@
     "small_min": 1, "small_max": 3, "medium_min": 0, "medium_max": 2, "large_min": 0, "large_max": 1,
     "small_metres": 60, "medium_metres": 170, "large_metres": 500, "fade_metres": 150, "relief": 30, "spacing": 1500
   },
+  "set_pieces": {
+    "dam_share": 0, "dam_tile": "", "dam_line_x": 0, "dam_line_z": 0, "dam_length": 0, "dam_crest": 0, "dam_level": 0,
+    "harbour_share": 0.5, "harbour_tiles": ["harbour-LL", "harbour-LS", "harbour-SL", "harbour-SS"],
+    "fort_share": 0.35,
+    "ruin_share": 0.5, "ruin": "mission"
+  },
   "breaks": {
     "seed_share": 0, "depth_min": 0, "depth_max": 0, "deep_share": 0, "deep_depth": 0, "floor_metres": 0, "floor_fall": 0, "wall_metres": 0,
     "band_metres": 0, "meander": 0, "bend": 1, "gully_metres": 1, "gully_warp": 0, "gully_width": 1, "crossing_share": 0, "crossing_grade": 0
@@ -128,7 +135,7 @@
     "pasture_share": 0, "pasture_tone": 0, "tone_spread": 0, "yard_rise": 0, "hedge_share": 0, "hedge_width": 0, "hedge_tone": 0,
     "fringe": 0, "fringe_texture": "", "yard_texture": ""
   },
-  "roads": { "width": 0, "turn_radius": 0, "junction_radius": 0, "keep": 0, "sliver": 0, "texture": "" },
+  "roads": { "width": 7, "turn_radius": 15, "junction_radius": 0, "keep": 1, "sliver": 0, "texture": "desert_track" },
   "camps": {
     "camp_kits": {}, "hideout_kits": {}, "camp_search": "", "hideout_search": "",
     "camps_min": 0, "camps_max": 0, "camp_cut": 0, "camp_grade": 0, "camp_clear": 0, "track_reach": 0,

@@ -8,10 +8,10 @@ namespace CSVM.Mech3;
 /// <summary>
 /// The floors of the hangars and buildings a mission stands, which no Rich vegetation grows on or within the
 /// chapter's clearance of. A hangar is a rearm base's building (<c>rabaset</c>n) or a Capture the Flag base
-/// (<c>ctf_</c>n), cleared in every chapter. A building is a node the chapter's vegetation entry lists, or one a
-/// generated world stood, whose airfield clearing is a footprint too. A hangar's footprint is the convex hull of its own geometry in world XZ, nearest LOD. A building's is one hull
-/// per connected mesh piece, so a village in one mesh clears each house. The standing rule, the layers that keep
-/// off and the names: the module entry, docs/architecture/Mech3.md.
+/// (<c>ctf_</c>n). A building is a node the chapter's vegetation entry lists, or one a
+/// generated world stood, whose airfield clearing is a footprint too. A hangar's footprint is the convex hull of its own
+/// geometry in world XZ, nearest LOD. A listed building's is one hull per connected mesh piece, so a village clears each
+/// house, and a stood model's one a mesh. See the module entry, docs/architecture/Mech3.md.
 /// </summary>
 public sealed class HangarFootprints
 {
@@ -204,7 +204,7 @@ public sealed class HangarFootprints
         }
 
         // Each hangar's subtree by node index, so the world walk's transforms place its vertices. A building's subtree
-        // is marked -1, and a hangar under or over it stays the hangar's.
+        // is marked -1, a stood model's -2, and a hangar under or over it stays the hangar's.
         var owner = new Dictionary<int, int>();
         var points = new List<List<Vector2>>();
         void Own(GameZNode node, int slot)
@@ -231,18 +231,25 @@ public sealed class HangarFootprints
         {
             foreach (var node in gamez.Nodes)
             {
-                if ((stood?.Contains(node.Index) == true || isBuilding?.Invoke(node.Name) == true) && !owner.ContainsKey(node.Index) && Stands(node))
-                    Own(node, -1);
+                bool model = stood?.Contains(node.Index) == true;
+                if ((model || isBuilding?.Invoke(node.Name) == true) && !owner.ContainsKey(node.Index) && Stands(node))
+                    Own(node, model ? -2 : -1);
             }
         }
         var pieces = gamez.Generated?.AirfieldClearing().ToList() ?? new List<Vector2[]>();
         if (owner.Count == 0 && pieces.Count == 0)
             return None;
         var groups = new Dictionary<GameZMesh, int[][]>(ReferenceEqualityComparer.Instance);
+        var wholes = new Dictionary<GameZMesh, Vector2[]>(ReferenceEqualityComparer.Instance);
         VegetationGround.WalkWorld(gamez, worldName, (node, mesh, xf) =>
         {
             if (!owner.TryGetValue(node.Index, out int h))
                 return;
+            if (h == -2)
+            {
+                pieces.Add(Whole(mesh, xf, wholes));
+                return;
+            }
             if (h < 0)
             {
                 if (!groups.TryGetValue(mesh, out var grouped))
@@ -262,6 +269,19 @@ public sealed class HangarFootprints
     /// <summary>The XZ hull of each connected piece of a mesh, vertices joined by sharing a polygon, placed by <paramref name="xf"/>.</summary>
     internal static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf) => Pieces(mesh, xf, Groups(mesh));
 
+    /// <summary>The one XZ hull of a mesh's drawn vertices, placed by <paramref name="xf"/>. <paramref name="known"/> keeps each
+    /// mesh's own hull, which any upright placement turns and moves. A harbour stands thousands of pieces off a few meshes.</summary>
+    internal static Vector2[] Whole(GameZMesh mesh, Transform3D xf, Dictionary<GameZMesh, Vector2[]> known)
+    {
+        Vector2[] Placed(Transform3D at) => Outline(mesh.Polygons.SelectMany(p => p.VertexIndices).Distinct().Where(v => v >= 0 && v < mesh.Vertices.Count)
+            .Select(v => at * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList());
+        if (!new Vector2(xf.Basis.Y.X, xf.Basis.Y.Z).IsZeroApprox())
+            return Placed(xf);
+        if (!known.TryGetValue(mesh, out var own))
+            known[mesh] = own = Placed(Transform3D.Identity);
+        return Array.ConvertAll(own, v => xf * new Vector3(v.X, 0f, v.Y) is var p ? new Vector2(p.X, p.Z) : default);
+    }
+
     /// <summary>A convex outline grown by <paramref name="clearance"/> metres, each corner a polygon circumscribing the
     /// round ring. No clearance leaves it as it is.</summary>
     internal static Vector2[] Grow(Vector2[] outline, float clearance)
@@ -274,7 +294,10 @@ public sealed class HangarFootprints
     // The hulls of the pieces Groups found, placed by xf.
     private static IEnumerable<Vector2[]> Pieces(GameZMesh mesh, Transform3D xf, int[][] groups) =>
         groups.Select(g => g.Select(v => xf * mesh.Vertices[v]).Select(p => new Vector2(p.X, p.Z)).ToList())
-            .Select(p => Hull(p) is { Length: > 0 } hull ? hull : Hull(p.SelectMany(Thick)));
+            .Select(Outline);
+
+    // A piece's hull. A line in XZ, a pole, is widened to one.
+    private static Vector2[] Outline(List<Vector2> points) => Hull(points) is { Length: > 0 } hull ? hull : Hull(points.SelectMany(Thick));
 
     // A mesh's drawn vertices grouped into connected pieces, in Pieces' order. A shared mesh is grouped once per walk.
     private static int[][] Groups(GameZMesh mesh)

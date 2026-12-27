@@ -12,9 +12,9 @@ namespace CSVM.Session.Career;
 /// <summary>
 /// A contract's story, read from the committed <c>CSVM/data/career_prose.json</c>, which
 /// <c>CSVM/data/career_prose.py</c> writes. A template per job and employer faction kind is the employer's pitch,
-/// a template per event kind or base defence kind the crew chief's. Faction names, faction epithets, port areas and the ship's name fill
-/// its slots. Every pick is a draw on the contract's seed on <see cref="Stream"/>, so the board, the briefing and a reload read the same text.
-/// No other stream's draws move. A template whose slot this contract cannot fill is passed over.
+/// a template per event kind or base defence kind the crew chief's. A job about a set piece has the piece's own.
+/// Faction names, faction epithets, port areas and the ship's name fill its slots. Every pick is a draw on the contract's seed on <see cref="Stream"/>, so every page and reload shows the same text
+/// and no other draw moves. A template whose slot this contract cannot fill is passed over.
 /// </summary>
 public sealed partial class CareerProse
 {
@@ -104,7 +104,7 @@ public sealed partial class CareerProse
             return Defence(state, contract);
         }
 
-        return Pick(contract.Seed, 0, Texts("jobs", contract.Job.ToString(), KindOf(contract), "story"), slots);
+        return Pick(contract.Seed, 0, Texts(PathOf(contract, "story")), slots);
     }
 
     /// <summary>What the employer adds at the briefing of <paramref name="mission"/>: where to go, and the ace's name on a
@@ -135,7 +135,7 @@ public sealed partial class CareerProse
             slots["ace"] = new[] { ace };
         }
 
-        return Pick(contract.Seed, 1, Texts("jobs", contract.Job.ToString(), KindOf(contract), "tail"), slots);
+        return Pick(contract.Seed, 1, Texts(PathOf(contract, "tail")), slots);
     }
 
     private static void Add(Dictionary<string, string[]> slots, string slot, string[] values)
@@ -157,6 +157,11 @@ public sealed partial class CareerProse
     };
 
     private static string KindOf(Contract contract) => Factions.Shipped.Of(contract.EmployerFaction)?.Kind.ToString() ?? string.Empty;
+
+    // Where a contract's templates lie: a job about a set piece has the piece's own, any other its job's by who hires.
+    private static string[] PathOf(Contract contract, string part) => contract.Generated?.Piece is { } piece
+        ? new[] { "pieces", piece.ToString(), contract.Job.ToString(), part }
+        : new[] { "jobs", contract.Job.ToString(), KindOf(contract), part };
 
     // A template whose every slot fills, then each slot's value, each a draw on the seed's own stream.
     private static string? Pick(ulong seed, int which, string[] templates, Dictionary<string, string[]> slots)
@@ -202,6 +207,8 @@ public sealed partial class CareerProse
             Add(slots, "place", Texts("ports", port.Id, "areas"));
         }
 
+        // The biome's own ruin; the other set pieces' templates name them outright.
+        Add(slots, "ruin", Texts("ruins", SetPieceWorlds.PlaceOf(contract.Generated)));
         return slots;
     }
 

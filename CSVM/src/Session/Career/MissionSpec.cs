@@ -202,6 +202,9 @@ public sealed record MissionSpec
     /// whose borrowed hulls pool their engines, and on a hand-built spec. The generator sets it from the contract.</summary>
     public string? ChapterWorld { get; init; }
 
+    /// <summary>The set piece the job is about (<see cref="SetPieceWorlds.PlaceOf"/>), which the briefing names. Null for a job about none.</summary>
+    public string? Place { get; init; }
+
     /// <summary>The area's centre: the route's centre on a patrol and a bounty, the target cluster's on
     /// a strike. On a duel it is midway between the captain and the ace. On a client defence, an escort,
     /// an assault and a cargo raid it is the hull's record position.</summary>
@@ -233,8 +236,8 @@ public sealed record MissionSpec
     /// <summary>The base pads a strike's or a ground defence's buildings stand on, none where the catalogue offers no pad.</summary>
     public IReadOnlyList<PadSite> Pads { get; init; } = Array.Empty<PadSite>();
 
-    /// <summary>The town a strike's or a ground defence's buildings stand in, or the pirate base a strike destroys
-    /// (<see cref="MissionGenerator.SettlementFor"/>); null elsewhere. A base's own models are the strike's targets.</summary>
+    /// <summary>The site a strike or a ground defence names (<see cref="MissionGenerator.SettlementFor"/>), null elsewhere. Its
+    /// buildings stand in a town; a pirate base's or a set piece's own models are the targets.</summary>
     public SettlementSite? Settlement { get; init; }
 
     /// <summary>A rescue's pickup site and the heading of its run, its one waypoint; null elsewhere.</summary>

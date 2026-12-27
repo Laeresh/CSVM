@@ -1950,6 +1950,11 @@ public sealed class CareerStore
             w.WriteString("biome", stage.Biome);
             w.WriteNumber("seed", stage.Seed);
             w.WriteBoolean("coast", stage.Coast);
+            if (stage.Piece is { } piece)
+            {
+                w.WriteString("piece", piece.ToString());
+            }
+
             if (stage.Grid is { } grid)
             {
                 w.WriteStartArray("cells");
@@ -1996,7 +2001,8 @@ public sealed class CareerStore
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)
                         ? new SavedGrid(cells.EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray(), g.GetProperty("pins").EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray())
-                        : null)
+                        : null,
+                    g.TryGetProperty("piece", out var piece) ? Enum.Parse<SetPieceKind>(piece.GetString() ?? string.Empty) : null)
                 : null,
         };
 

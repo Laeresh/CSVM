@@ -84,7 +84,7 @@ public static class CareerCoop
         }
 
         var stage = spec.World.GeneratedSeed is { } seed && spec.World.GeneratedBiome is { } biome
-            ? new GeneratedStage(biome, seed, spec.World.GeneratedCoast, sortie.Generated?.Grid)
+            ? new GeneratedStage(biome, seed, spec.World.GeneratedCoast, sortie.Generated?.Grid, sortie.Generated?.Piece)
             : null;
         return new CareerCoopWord(spec.World.Chapter, spec.World.CareerSeed, sortie with { Generated = stage });
     }
@@ -175,6 +175,7 @@ public static class CareerCoop
                 w.WriteString("biome", g.Biome);
                 w.WriteNumber("seed", g.Seed);
                 w.WriteBoolean("coast", g.Coast);
+                WriteInt(w, "piece", (int?)g.Piece);
                 if (g.Grid is { } grid)
                 {
                     WriteStrings(w, "cells", grid.Cells);
@@ -219,7 +220,7 @@ public static class CareerCoop
                 : (CareerDefenceSpec?)null;
             var stage = o.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
-                    g.TryGetProperty("cells", out var cells) ? new SavedGrid(Strings(cells), Strings(g.GetProperty("pins"))) : null)
+                    g.TryGetProperty("cells", out var cells) ? new SavedGrid(Strings(cells), Strings(g.GetProperty("pins"))) : null, (SetPieceKind?)Int(g, "piece"))
                 : null;
             var sortie = new CareerSortieSpec(o.GetProperty("job").GetInt32(), o.GetProperty("threat").GetInt32(), o.GetProperty("seed").GetUInt64(),
                 o.GetProperty("wingmen").GetInt32(), ReadSeats(o, "seats", picture), defence, o.GetProperty("shown").GetInt32(), Text(o, "livery"),

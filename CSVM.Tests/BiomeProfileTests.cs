@@ -144,8 +144,7 @@ public class BiomeProfileTests
     public void TownsAndBeltsAWorldCannotHoldAreRefused()
     {
         var (a, p) = (BiomeProfile.Named("appalachia")!, BiomeProfile.Named("plains")!);
-        var coal = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Yard } };
-        var bare = a with { Grounds = a.Grounds with { Waste = a.Grounds.Yard } };
+        var coal = p with { CoalTowns = a.CoalTowns, Grounds = p.Grounds with { Waste = a.Grounds.Waste } };
         BiomeProfile.Parse(coal.ToJson());
         foreach (var (bad, key, says) in new (BiomeProfile, string, string)[]
         {
@@ -153,10 +152,10 @@ public class BiomeProfileTests
             (coal with { Lines = coal.Lines with { SeedShare = 0f } }, "coal_towns.towns_max", "rail share"),
             (coal with { Lines = coal.Lines with { SidingsMin = 0, SidingsMax = 0 } }, "coal_towns.towns_max", "lines.sidings_max"),
             (coal with { Grounds = p.Grounds }, "coal_towns.towns_max", "grounds.waste"),
-            (a with { Grounds = a.Grounds with { Yard = null } }, "coal_towns.towns_max", "grounds.waste"),
-            (a with { Farms = a.Farms with { YardTexture = string.Empty } }, "coal_towns.towns_max", "grounds.waste"),
-            (bare with { Settlements = p.Settlements }, "settlements", "fields.seed_share"),
-            (bare with { Trees = p.Trees }, "trees.belt_share", "fields.seed_share"),
+            (a with { Grounds = a.Grounds with { Yard = null, Waste = null } }, "coal_towns.towns_max", "grounds.waste"),
+            (a with { Farms = a.Farms with { YardTexture = string.Empty }, Grounds = a.Grounds with { Waste = null } }, "coal_towns.towns_max", "grounds.waste"),
+            (a with { Settlements = p.Settlements }, "settlements", "fields.seed_share"),
+            (a with { Trees = p.Trees }, "trees.belt_share", "fields.seed_share"),
             (p with { Trees = p.Trees with { MiddleTree = null } }, "trees.middle_tree", "model"),
             (p with { Trees = p.Trees with { OuterTree = null } }, "trees.outer_tree", "model"),
             (p with { Trees = p.Trees with { DeadTree = null } }, "trees.dead_tree", "model"),
@@ -170,6 +169,40 @@ public class BiomeProfileTests
         // What a count leaves out needs no name: one row stands no outer tree, and trees in valley yards need no survey grid.
         BiomeProfile.Parse((p with { Trees = p.Trees with { RowsMin = 1, RowsMax = 1, OuterTree = null, DeadMin = 0, DeadMax = 0, DeadTree = null } }).ToJson());
         BiomeProfile.Parse((a with { Trees = p.Trees with { BeltShare = 0 } }).ToJson());
+    }
+
+    /// <summary>A harbour with no tile, no yard ground or no sea is refused, with the key.</summary>
+    [Fact]
+    public void AHarbourAWorldCannotHoldIsRefused()
+    {
+        var p = BiomeProfile.Named("islands")!;
+        foreach (var bad in new[]
+        {
+            p with { SetPieces = p.SetPieces with { HarbourTiles = Array.Empty<string>() } },
+            p with { Grounds = p.Grounds with { Yard = null } },
+            p with { Sea = p.Sea with { Layouts = new[] { BiomeProfile.Landlocked } } },
+        })
+        {
+            Assert.Contains("set_pieces.harbour_share", Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message);
+        }
+    }
+
+    /// <summary>A fort with no yard ground to stand on is refused, with the key.</summary>
+    [Fact]
+    public void AFortWithNoYardGroundIsRefused()
+    {
+        var p = BiomeProfile.Named("desert")!;
+        var bad = p with { Grounds = p.Grounds with { Yard = null }, SetPieces = p.SetPieces with { HarbourShare = 0 } };
+        Assert.Contains("set_pieces.fort_share", Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message);
+    }
+
+    /// <summary>A ruin's share with no ruin of that name is refused, with the key.</summary>
+    [Fact]
+    public void AnUnknownRuinIsRefused()
+    {
+        var p = BiomeProfile.Named("desert")!;
+        var bad = p with { SetPieces = p.SetPieces with { Ruin = "castle" } };
+        Assert.Contains("set_pieces.ruin_share", Assert.Throws<JsonException>(() => BiomeProfile.Parse(bad.ToJson())).Message);
     }
 
     /// <summary>A forest with no tree set, no floor picture or a length that divides at 0 is refused, with the profile and the

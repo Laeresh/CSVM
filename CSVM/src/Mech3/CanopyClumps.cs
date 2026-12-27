@@ -342,11 +342,12 @@ public static class CanopyClumps
     /// <summary>Draws the clumps over <paramref name="mask"/>, their atlas composed from the listed card kinds in
     /// <paramref name="kinds"/> where <paramref name="tileFor"/> gives a species no tile, their colour spread
     /// from <paramref name="entry"/>. Hands the cards over to them. Null when no listed card resolves. No clump reaches
-    /// over <paramref name="hangars"/>, and no crown stands on one.</summary>
+    /// over <paramref name="hangars"/> or stands on one of <paramref name="ways"/>, and no crown reaches over either.</summary>
     public static Field? Build(CanopyMask mask, IReadOnlyList<ClutterBuilder.KindExport> kinds, VegetationEntry entry,
-        TextureArchive textures, Func<string, ClumpTile?> tileFor, string? chapter = null, HangarFootprints? hangars = null)
+        TextureArchive textures, Func<string, ClumpTile?> tileFor, string? chapter = null, HangarFootprints? hangars = null, HangarFootprints? ways = null)
     {
         hangars ??= HangarFootprints.None;
+        ways ??= HangarFootprints.None;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         bool painted = entry.Picks.Any(p => CanopyMask.IsCanopy(entry, p.Texture));
         // A set the remake adds counts only as forest (KindExport.Mass): scattered bushes raise no clumps.
@@ -386,7 +387,7 @@ public static class CanopyClumps
         var (atlas, side) = Compose(cards.Select(c => c.Image!).ToList(), sizes, weights, tileHeight, slots, strips);
         var tiles = used.Select(t => $"{species[strips.IndexOf(t)]} in {slots.Count(s => s >= 0 && strips[s] == t)} slots from {t.Tile.Source}").ToList();
         var placed = Place(mask, rate, cardHeight, tileHeight, brightness, tint, rise: painted ? PaintedRiseM : 0f);
-        var clumps = placed.Where(c => !hangars.Covers(c.Base, c.Width / 2f)).ToList();
+        var clumps = placed.Where(c => !hangars.Covers(c.Base, c.Width / 2f) && !ways.Covers(c.Base)).ToList();
         var band = Band(painted);
 
         var material = ShaderTwins.Follow(new ShaderMaterial(), _shader ??= ShaderTwins.Make(ShaderCode, "canopy-clumps", "canopy-clumps"));
@@ -413,7 +414,7 @@ public static class CanopyClumps
         {
             var crowns = CrownModels(mask, CrownsPerCell, CrownBrightness, CrownTint, shapes: crownModels.Count);
             var reaches = Reaches(crownModels);
-            var standing = OffHangars(crowns, reaches, hangars);
+            var standing = OffHangars(OffHangars(crowns, reaches, hangars), reaches, ways);
             field.CrownsOffHangars = crowns.Count - standing.Count;
             field.Stand(standing, crownModels, reaches);
         }

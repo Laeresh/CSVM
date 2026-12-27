@@ -352,6 +352,97 @@ def airfield_pad(rng, x, z):
     return smoothstep(rim + BASE_EASE, rim, out)
 
 
+# The harbour: 2 x 2 cells, open sea along the box's -z side and land along its +z side. Its west and east side points
+# are land (the shore runs in a bay between two headlands) or sea (the port stands out on a cape). Every outer edge
+# carries a seam the biome's coasts have. The apron is level at HARBOUR_DECK over the sea behind a straight quay line at
+# HARBOUR_APRON's -z side, and the land rises behind it to the plain. TUNE.
+HARBOUR_CELLS = [(0, 0), (1, 0), (0, 1), (1, 1)]
+HARBOUR_APRON = (512.0, 1024.0, 1536.0, 1408.0)
+HARBOUR_DECK = 5.0
+HARBOUR_RISE = 640.0
+
+
+def harbour_edges(west, east):
+    """The harbour's outer seams in outer_edges' order, for its side points' classes (L or S)."""
+    seam = lambda a, b: a + b if a == b else f"{a}{b}5"
+    return [seam(west, "S"), "SS", seam("S", east), "SS", "LL", seam("L", west), seam(east, "L"), "LL"]
+
+
+def harbour(land, west, east, seed):
+    """The harbour's heights. Within COAST_BAND of the box's edges the cut follows the corners' mask, as coast's does, so every
+    seam meets."""
+    rng = np.random.default_rng(seed)
+    side = 2 * CELL
+    x, z = np.meshgrid(np.arange(2 * N + 1) * SPACING, np.arange(2 * N + 1) * SPACING)
+    outer = outer_edges(HARBOUR_CELLS, harbour_edges(west, east))
+    plain, _ = settle(land, rng, profile(land, "LL", np.zeros_like(x))[0], np.zeros_like(x), outer, x, z)
+    # The sea share of the 3 x 3 corners, bilinear in each cell: every crossing stands at the middle of its edge.
+    corners = np.array([[1, 1, 1], [west == "S", 0, east == "S"], [0, 0, 0]], dtype=float)
+    ci, cj = np.minimum((x // CELL).astype(int), 1), np.minimum((z // CELL).astype(int), 1)
+    u, v = x / CELL - ci, z / CELL - cj
+    sea = ((corners[cj, ci] * (1 - u) + corners[cj, ci + 1] * u) * (1 - v)
+           + (corners[cj + 1, ci] * (1 - u) + corners[cj + 1, ci + 1] * u) * v)
+    rim = (plain + land.SEA_DEPTH) * smoothstep(0.5, land.BEACH_TOP, sea) - land.SEA_DEPTH
+    # Inside, the shore swings from each side's crossing to the quay's ends, its metres worn by noise off the quay.
+    x0, z0, x1, z1 = HARBOUR_APRON
+    at = {"L": 0.5 * CELL, "S": 1.5 * CELL}
+    run = np.arange(0, side + 1, 16.0)
+    line = (z0 + (at[west] - z0) * smoothstep(x0 - 32, x0 - 380, run) + (at[east] - z0) * smoothstep(x1 + 32, x1 + 380, run))
+    far = np.hypot(x[..., None] - run, z[..., None] - line).min(-1)
+    off = np.hypot(np.maximum(np.maximum(x0 - x, x - x1), 0), np.maximum(np.maximum(z0 - z, z - z1), 0))
+    wear = fbm(rng, x, z, 520, 4, side) - 0.5
+    shore = np.where(z > np.interp(x, run, line), far, -far) + 420 * wear * smoothstep(40, 300, off)
+    beach = (plain + land.SEA_DEPTH) * smoothstep(0, land.BEACH_METRES, shore) - land.SEA_DEPTH
+    # Behind the apron the land climbs to the plain in uneven spurs; beside it the shore keeps the deck's height.
+    rise = HARBOUR_DECK + (plain - HARBOUR_DECK) * smoothstep(0, 1, off / HARBOUR_RISE + 1.5 * wear * smoothstep(60, 360, off))
+    inside = np.minimum(np.maximum(beach, np.where((off < 100) & (z >= z0), HARBOUR_DECK, -land.SEA_DEPTH)), rise)
+    inside = np.where(off == 0, HARBOUR_DECK, np.where((x >= x0) & (x <= x1) & (z < z0), -land.SEA_DEPTH, inside))
+    d = np.minimum.reduce([x, side - x, z, side - z])
+    edge = 1 - smoothstep(BAND_IN, land.COAST_BAND, d)
+    return rim * edge + inside * (1 - edge)
+
+
+# The dam's block: 3 x 3 cells of hills on the plain seam, falling to it before every edge. A winding valley with two side
+# coves drains to the +z side, and the dam's line crosses its mouth along x at DAM_LINE, which the profile's set_pieces
+# names too, with the wall's size and the lake's level. Heights are over the floor. TUNE.
+DAM_CELLS = [(x, z) for z in range(3) for x in range(3)]
+DAM_LINE = (1536.0, 1984.0)
+DAM_HILLS = 200.0
+
+
+def dam_basin(rng, x, z):
+    """The dam block's height over its floor."""
+    side = 3 * CELL
+    dx, dz = DAM_LINE
+    big = fbm(rng, x, z, 900, 4, side) - 0.5
+    fine = fbm(rng, x, z, 380, 3, side) - 0.5
+    e = np.minimum.reduce([x, side - x, z, side - z])
+    # Rounded box corners, so the block's foot shows no square.
+    cx, cz = np.abs(x - side / 2) / (side / 2), np.abs(z - side / 2) / (side / 2)
+    e = np.minimum(e, side / 2 * (1 - (cx ** 3 + cz ** 3) ** (1 / 3)))
+    hills = (DAM_HILLS + 190 * big) * smoothstep(170, 1000, e + 420 * big)
+    ways = [  # from, bend, to, the bottom at either end, half the floor's width at either end, the sides' slope
+        ((dx, side), (dx + 160, 2560), (dx, dz), 0.0, 1.0, 230.0, 60.0, 0.5),
+        ((dx, dz), (1800, 1500), (1330, 1180), 1.0, 8.0, 60.0, 130.0, 0.5),
+        ((1330, 1180), (930, 900), (1200, 430), 8.0, 75.0, 130.0, 40.0, 0.42),
+        ((1600, 1500), (2040, 1400), (2420, 900), 5.0, 80.0, 100.0, 40.0, 0.42),
+        ((1270, 1130), (950, 1330), (560, 1260), 9.0, 80.0, 90.0, 35.0, 0.42),
+        ((1500, 1650), (1200, 1800), (880, 1720), 4.0, 85.0, 60.0, 30.0, 0.45),
+    ]
+    valley = np.full_like(x, np.inf)
+    for a, bend_at, b, low, high, wide0, wide1, steep in ways:
+        d, t = curve_distance(x, z, a, bend_at, b)
+        # The sides wander, but not at the dam, whose abutments need them where the line says.
+        near = smoothstep(120, 420, np.hypot(x - dx, z - dz))
+        out = np.maximum(d + 260 * fine * near - (wide0 + (wide1 - wide0) * t), 0)
+        # A side valley's floor climbs late, so the lake backs well up it.
+        valley = np.minimum(valley, low + (high - low) * t ** 2.5 + steep * out * out / (out + 45))
+    k = 24.0
+    soft = np.clip(0.5 + 0.5 * (hills - valley) / k, 0, 1)
+    h = hills * (1 - soft) + valley * soft - k * soft * (1 - soft)
+    return np.maximum(h, 0) * smoothstep(0, 200, e)
+
+
 def corner_mask(values, wu, wv):
     """The corners' values, bilinear at warped tile positions wu, wv."""
     return (values[(0, 0)] * (1 - wu) * (1 - wv) + values[(1, 0)] * wu * (1 - wv)

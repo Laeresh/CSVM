@@ -941,11 +941,13 @@ void fragment() {
         $"((CAMERA_VISIBLE_LAYERS & {CullLayers.FlatSeaLayer | CullLayers.SunLayer}u) == {CullLayers.FlatSeaLayer}u)");
 
     /// <summary>The generated ground's swash, after the tint: each breaker climbs the shore's slope
-    /// (<c>csky_ocean_swash_climb</c>). ⚠ Keep the footprint outside the branch: it reads screen derivatives.</summary>
+    /// (<c>csky_ocean_swash_climb</c>). It fades out on a face steeper than a shore, so none runs up a quay's wall or a
+    /// ship's side. ⚠ Keep the footprint outside the branch: it reads screen derivatives.</summary>
     internal static string GroundSwashLines => $$"""
             float swash_fp = max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001);
             if (csky_ocean_on > 0.5 && !{{FlatSeaEye}}) {
-                ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);
+                float swash_up = smoothstep(0.35, 0.6, abs((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y));
+                ALBEDO = mix(ALBEDO, csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp), swash_up);
             }
         """;
 

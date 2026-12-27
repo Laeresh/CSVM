@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading.Tasks;
 using CSVM.Mech3;
+using CSVM.Session.Career;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -21,7 +22,7 @@ public class AppalachiaSweepTests
     public AppalachiaSweepTests(ITestOutputHelper output) => _out = output;
 
     /// <summary>Every seed holds <see cref="RailedWorlds.Appalachia"/>'s rail rules, and 20 to 34 of seeds 1 to 40 build a tunnel.
-    /// The train table's row lists every routed world. Seeds 1 to 12 hold every layer, with per-seed counts in the profile's
+    /// The train table's row lists every routed world, <see cref="SetPieceWorlds"/>' every world with a block. Seeds 1 to 12 hold every layer, with per-seed counts in the profile's
     /// bounds and a tunnel on at least half.</summary>
     [Fact]
     public void EveryLayerHoldsOverManySeeds()
@@ -29,6 +30,7 @@ public class AppalachiaSweepTests
         var profile = ParallelRidgesTests.Profile;
         var routed = new bool[Seeds + 1];
         var built = new bool[Seeds + 1];
+        var blocks = new ConcurrentBag<(SetPieceKind Kind, int Seed)>();
         var layers = new (bool Tunnel, int? Towns, int Farmsteads, int Fields, string Camps)[Layered + 1];
         // Each seed's world is its own, so seeds solve side by side; four bound the worlds held at once. Seeds are handed out
         // one at a time, so the heavy layered seeds spread over the threads rather than queue on one.
@@ -37,6 +39,10 @@ public class AppalachiaSweepTests
         {
             var (g, route, tunnel) = RailedWorlds.Appalachia(seed, _out);
             (routed[seed], built[seed]) = (route, tunnel);
+            foreach (var block in g.SetPieces)
+            {
+                blocks.Add((block.Kind, seed));
+            }
             if (seed <= Layered)
             {
                 layers[seed] = Layers(g, seed);
@@ -54,6 +60,7 @@ public class AppalachiaSweepTests
         Assert.InRange(held.Count(l => l.Tunnel), 6, Layered);
         Assert.All(held, l => Assert.InRange(l.Farmsteads, 1, profile.Farms.FarmsMax));
         RailedWorlds.AssertTableRow("appalachia", false, Enumerable.Range(1, Seeds).Where(s => routed[s]), _out);
+        SetPieceWorldsTests.AssertRows("appalachia", false, blocks, _out);
     }
 
     // A second solve of the seed lays the same farms, camps, coal towns and forest.

@@ -245,6 +245,24 @@ public static class GeneratedCamps
         return (linked, GeneratedFarms.GiveWay(farms, made, rt), towns);
     }
 
+    /// <summary>Levels <paramref name="box"/> to its mean height for a set piece, eased back to the ground past it. It leaves the
+    /// ground and returns false where a camp could not stand, or where a height is over <paramref name="cut"/> metres off the
+    /// mean. It runs before the towns and camps, so none is asked about.</summary>
+    internal static bool LevelBox(GeneratedWorld.Grid g, Rect2 box, float cut)
+    {
+        var heights = new List<float>();
+        for (float z = box.Position.Y; z <= box.End.Y; z += Q)
+        {
+            for (float x = box.Position.X; x <= box.End.X; x += Q)
+                heights.Add(g.HeightAt(x, z));
+        }
+        var zone = new Zone(box.GetCenter(), Vector2.Right, Vector2.Down, new[] { (new Rect2(-0.5f * box.Size, box.Size), 0f) }, heights.Average(), 0f);
+        if (heights.Max() - heights.Min() > 2f * cut || !Fits(g, zone, cut, new List<Camp>(), true))
+            return false;
+        Level(g, zone);
+        return true;
+    }
+
     // A town's streets in world points, each running out either way to the road's start. The main street runs between its
     // first two rows and straight on past its last station by TownRoad and a turn. A front street runs before the first row.
     // Its stations stand at each house of the row, midway between its fronts and the backs below. They keep at most the road
@@ -830,7 +848,7 @@ public static class GeneratedCamps
         float inner = g.HalfExtent - g.BorderMetres - Q;
         if (MathF.Abs(p.X - g.Centre.X) > inner || MathF.Abs(p.Y - g.Centre.Y) > inner || g.WaterAt(p.X, p.Y) || g.RockAt(p.X, p.Y)
             || (g.Face?.RockAt(p.X, p.Y) ?? false) || g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Y).Length() < (1.15f * pad.Radius) + 40f)
-            || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)))
+            || g.Blocks.Any(b => b.Grow(60f).HasPoint(p)))
             return false;
         if (g.Taken.Near(p, TownKeep) || g.Taken.Survey.Holds(p, 0f) || camps.Any(c => c.Reach.HasPoint(p)))
             return false;

@@ -210,7 +210,7 @@ internal static class GeneratedModelSuites
         builder.Add(new GeneratedWorld.PlacedObject(SeamTiles.TileObject.ModelKind, name, at, 0f, 10f), index, (_, _) => 0f) ?? -1;
 
     // A day build adds no pane, no runway glow and no lamp glow, which a lamp's light needs (Wire). The night build lights
-    // some houses and the manned tower, both street lamps, the tower's red light and the one runway glow.
+    // some houses, the manned tower with its red light, both street lamps, the pier's green light and the one runway glow.
     private static void Windows(TestContext ctx, GameZ night)
     {
         var day = new GameZ();
@@ -225,7 +225,7 @@ internal static class GeneratedModelSuites
         int cab = night.Nodes[tower.Children[0]].Children.Select(c => night.Nodes[c]).Where(n => n.Name == "pm_lit").Sum(n => night.Meshes[n.MeshIndex].Polygons.Count / 2);
         int panes = GeneratedModels.WindowsOf("control_tower")?.Sum(w => w.Length) ?? 0;
         ctx.Check(cab > 0 && cab == panes, $"the control tower lights all {panes} of its windows ({cab})");
-        ctx.Check(lit > 0 && lamps == 3 && glows.Count == 1 && night.Meshes[glows[0].MeshIndex].Lights.Count == 1 && !dayGlow
+        ctx.Check(lit > 0 && lamps == 4 && glows.Count == 1 && night.Meshes[glows[0].MeshIndex].Lights.Count == 1 && !dayGlow
                 && day.Nodes.All(n => !n.Name.StartsWith("pm_lit", StringComparison.Ordinal) && n.Name is not ("pm_lamp" or "pm_glow")),
             $"a day build adds no pane, no lamp glow and no runway glow, a night one lights {lit} house(s), {lamps} lamp(s) and {glows.Count} runway glow(s)");
     }
@@ -294,9 +294,9 @@ internal static class GeneratedModelSuites
         float hp = live.Pool.MaxHealth;
         routed.Clear();
         runtime.DamageAt(anchor, hp * 0.5f);
-        bool smoke = routed.Contains(fx.Smoke) && !routed.Contains(fx.Fire);
+        bool smoke = routed.SequenceEqual(new[] { fx.Smoke });
         runtime.DamageAt(anchor, hp * 0.25f);
-        ctx.Check(smoke && routed.Contains(fx.Fire) && live.Pool.Status == DestructibleRegistry.State.Damaged,
+        ctx.Check(smoke && routed.SequenceEqual(new[] { fx.Smoke, fx.Fire }) && live.Pool.Status == DestructibleRegistry.State.Damaged,
             $"{name} at half its {hp} hit points calls {fx.Smoke}, at a quarter {fx.Fire} [{string.Join(",", routed)}]");
 
         routed.Clear();

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
+using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -164,6 +165,80 @@ public class SetPieceKitTests
         Assert.True(house.Across > SetPieceKit.Toe(0f));
     }
 
+    /// <summary>A harbour's works stand clear of each other and inside its block, on the quay, the pier or the apron. Its
+    /// steamers float at their waterline, clear of the quay and the pier.</summary>
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void HarbourStandsClearOfItself(int ships, bool mirrored)
+    {
+        var pieces = SetPieceKit.Harbour(ships, mirrored);
+        Assert.Equal(ships, pieces.Count(p => p.Model == "freighter"));
+        Assert.All(pieces.Where(p => p.Model == "freighter"), p => Assert.Equal(-5f, p.Y));
+        var works = pieces.Where(p => GeneratedModels.FootingOf(p.Model) != null && p.Model != "street_lamp").Select(p => (p.Model, Box: Box(p))).ToArray();
+        var block = new Rect2(500f, 640f, 1048f, 790f);
+        Assert.All(works, w => Assert.True(block.Encloses(w.Box), $"{w} leaves the port"));
+        for (int i = 0; i < works.Length; i++)
+        {
+            for (int j = i + 1; j < works.Length; j++)
+                Assert.False(works[i].Box.Grow(-0.1f).Intersects(works[j].Box.Grow(-0.1f)), $"{works[i]} stands in {works[j]}");
+        }
+
+        // The quay's deck, and the finger pier's with its head.
+        var decks = new[] { new Rect2(512f, 960f, 1024f, 64f), new Rect2(mirrored ? 940f : 1072f, 720f, 36f, 240f) };
+        Assert.All(works.Where(w => w.Model == "freighter"), s => Assert.DoesNotContain(decks, d => d.Intersects(s.Box)));
+
+        // Nothing stands on a street, and what stands behind the quay stands on the gravel.
+        var streets = pieces.Where(p => p.Model == "yard_street").Select(p => p.Heading == 0f ? new Rect2(p.Along - 16f, p.Across - 5.5f, 32f, 11f) : new Rect2(p.Along - 5.5f, p.Across - 16f, 11f, 32f)).ToArray();
+        Assert.All(works, w => Assert.DoesNotContain(streets, s => s.Intersects(w.Box.Grow(-0.1f))));
+        var yard = SetPieceKit.HarbourYard(mirrored);
+        Assert.All(works.Where(w => w.Box.Position.Y > 1024f), w => Assert.All(new[] { w.Box.Position, w.Box.End }, c => Assert.Contains(yard, y => y.HasPoint(c))));
+    }
+
+    /// <summary>The fort's works stand inside its walls, clear of one another and of the way in through its one gate.</summary>
+    [Fact]
+    public void FortStandsInsideItsWalls()
+    {
+        var pieces = SetPieceKit.Fort();
+        var middle = 0.5f * SetPieceKit.FortSize;
+        Assert.All(pieces, p => Assert.True(new Rect2(Vector2.Zero, SetPieceKit.FortSize).HasPoint(new Vector2(p.Along, p.Across)), $"{p} leaves the fort's ground"));
+        var shell = pieces.Where(p => p.Model is "fort_wall" or "fort_gate").Select(Box).ToArray();
+        Assert.Equal(46, shell.Length);
+        var gate = Assert.Single(pieces, p => p.Model == "fort_gate");
+        Assert.Equal((middle.X, 0f), (gate.Along, gate.Heading));
+        Assert.Equal(4, pieces.Count(p => p.Model == "fort_tower"));
+
+        var inside = shell.Skip(1).Aggregate(shell[0], (a, b) => a.Merge(b)).Grow(-2f);
+        var works = pieces.Where(p => p.Model is not ("fort_wall" or "fort_gate" or "fort_tower") && GeneratedModels.FootingOf(p.Model) != null).Select(p => (p.Model, Box: Box(p))).ToArray();
+        Assert.All(works, w => Assert.True(inside.Encloses(w.Box), $"{w} stands in a wall"));
+        var wayIn = new Rect2(middle.X - 5f, middle.Y - 20f, 10f, SetPieceKit.FortSize.Y - middle.Y + 20f);
+        Assert.All(works, w => Assert.False(w.Box.Intersects(wayIn), $"{w} blocks the gate"));
+        for (int i = 0; i < works.Length; i++)
+        {
+            for (int j = i + 1; j < works.Length; j++)
+                Assert.False(works[i].Box.Intersects(works[j].Box), $"{works[i]} stands in {works[j]}");
+        }
+    }
+
+    /// <summary>A ruin's pieces stand on its own ground, whole ground quads of it, and none stands in another.</summary>
+    [Theory]
+    [InlineData("mission")]
+    [InlineData("temple")]
+    [InlineData("grain_town")]
+    [InlineData("ironworks")]
+    public void ARuinsPiecesStandApart(string name)
+    {
+        var (size, lay) = SetPieceKit.Ruins[name];
+        Assert.Equal(Vector2.Zero, size.PosMod(GeneratedWorld.MeshMetres));
+        var pieces = lay().Where(p => GeneratedModels.FootingOf(p.Model) != null).Select(p => (p.Model, Box: Box(p).Grow(-0.45f))).ToArray();
+        Assert.All(pieces, p => Assert.True(new Rect2(Vector2.Zero, size).Encloses(p.Box), $"{p} leaves the ruin's ground"));
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            for (int j = i + 1; j < pieces.Length; j++)
+                Assert.False(pieces[i].Box.Intersects(pieces[j].Box), $"{pieces[i]} stands in {pieces[j]}");
+        }
+    }
+
     /// <summary>The debug assemblies stand by name; another name is not one.</summary>
     [Fact]
     public void AssembliesStandByName()
@@ -175,5 +250,15 @@ public class SetPieceKitTests
         Assert.Null(SetPieceKit.Assembly("barn", _ => 0f));
         Assert.All(SetPieceKit.Assembly("dam", _ => 0f)!.Value.Pieces.Where(p => p.Model.StartsWith("dam_block_", StringComparison.Ordinal)),
             p => Assert.Equal("dam_block_40", p.Model));
+    }
+
+    // The box a piece covers in its kit's frame, at a quarter turn: at 270 its +X runs toward -across.
+    private static Rect2 Box(SetPieceKit.Piece p)
+    {
+        var foot = GeneratedModels.FootingOf(p.Model)!;
+        var turned = new[] { new Vector2(foot.X0, foot.Z0), new Vector2(foot.X1, foot.Z1) }
+            .Select(c => p.Heading switch { 90f => new Vector2(-c.Y, c.X), 180f => -c, 270f => new Vector2(c.Y, -c.X), _ => c }).ToArray();
+        var low = turned[0].Min(turned[1]);
+        return new Rect2(p.Along + low.X, p.Across + low.Y, turned[0].Max(turned[1]) - low);
     }
 }

@@ -550,6 +550,21 @@ Hit points follow the comparable chapter destructible's `HEALTH`:
 | flak_pit | 30 | C1 `aagun**` (`turrets\aa_gun.zrd`); ammunition cooking off. Its gun site takes the chapter AA gunner, and the copy's names are indexed without the pool of the chapter definition its name matches |
 | mg_nest | 30 | C5 M01 `maagun01` (`destroy_aagun01`'s `health`); ammunition cooking off. Its gun site takes the turret truck's gunner with a plane's .30 ([turrets.md](turrets.md#the-machine-gun-nest)) |
 | flak_car, quad_car | 40 | a car's (TUNE); ammunition cooking off. The flak car's gun site `aagun` takes the chapter AA gunner, the quad car's `tcargun` the original's train gunner (`MSG_TUR_TRAIN`, the 60-calibre slug gun held at 20 to 80 degrees of elevation; its 2.5 s refire is one barrel's, so the career's train fires every 0.625 s) |
+| transit_shed | 80 | (TUNE) |
+| harbour_crane, oil_tank | 60 | the tank C4's helium dock tanks (TUNE), a 35 m blast of 40 |
+| freighter | 150 | twice C1B's freighter hold (TUNE) |
+| fort_wall, fort_barracks | 60 | C1 `s_build`/`m_build` (TUNE) |
+| fort_gate, fort_tower | 80 | (TUNE); the tower's gun site is the mg_nest's |
+| fort_magazine | 100 | (TUNE); ammunition cooking off and a 50 m blast of 40 |
+| mission_church, burnt_elevator, iron_furnace | 150 | (TUNE); every ruin falls in dust and nothing in one burns, so its second damage stage smokes as its first does |
+| iron_stack, iron_hall | 120 | (TUNE) |
+| temple_gate | 100 | (TUNE) |
+| burnt_bank, iron_stoves | 80 | (TUNE) |
+| mission_arcade, temple_shrine, burnt_store, iron_chimney, iron_ovens, iron_engine | 60 | (TUNE) |
+| mission_cells, burnt_crib | 40 | (TUNE) |
+| temple_wall, temple_idol, burnt_church | 30 | (TUNE) |
+| mission_wall, mission_well, burnt_house, burnt_tank | 20 | (TUNE) |
+| mission_cross | 10 | (TUNE) |
 | dump_stack, dump_tarp, dump_drums | 10, 15, 15 | the crate_stack, tent_wall and tent_bell they stand in for; the stack a 20 m blast of 12 |
 
 Two things no chapter definition authors are done in code on the definition's death

@@ -165,6 +165,8 @@ public sealed record BiomeProfile
 
     public required PadTune Pads { get; init; }
 
+    public required SetPieceTune SetPieces { get; init; }
+
     public required BreaksTune Breaks { get; init; }
 
     public required ButteTune Buttes { get; init; }
@@ -285,6 +287,22 @@ public sealed record BiomeProfile
         CheckSearch(p, "camps.hideout_search", p.Camps.HideoutsMax > 0, p.Camps.HideoutSearch, GeneratedCamps.HideoutSearches);
         CheckTownsAndBelts(p);
         CheckForest(p);
+        if (p.SetPieces.DamShare > 0 && (p.SetPieces.DamTile.Length == 0 || p.ParallelRidges.SeedShare <= 0 || p.SetPieces.DamLength <= 0f || p.SetPieces.DamCrest <= p.SetPieces.DamLevel))
+        {
+            throw new JsonException("a biome profile that lays dams (set_pieces.dam_share) lays parallel ridges and names the dam's tile, length, and a crest over its level");
+        }
+        if (p.SetPieces.HarbourShare > 0 && (p.SetPieces.HarbourTiles.Count == 0 || p.Grounds.Yard == null || p.Sea.Layouts.All(l => l == Landlocked)))
+        {
+            throw new JsonException("a biome profile that lays harbours (set_pieces.harbour_share) names their tiles and grounds.yard, and has a sea");
+        }
+        if (p.SetPieces.FortShare > 0 && p.Grounds.Yard == null)
+        {
+            throw new JsonException("a biome profile that lays forts (set_pieces.fort_share) names grounds.yard");
+        }
+        if (p.SetPieces.RuinShare > 0 && !SetPieceKit.Ruins.ContainsKey(p.SetPieces.Ruin))
+        {
+            throw new JsonException($"a biome profile that lays ruins (set_pieces.ruin_share) names one of {string.Join(", ", SetPieceKit.Ruins.Keys)} as set_pieces.ruin");
+        }
         if (p.Tumbleweeds.Count > 0 && (p.Tumbleweeds.Folder.Length == 0 || p.Tumbleweeds.Model.Length == 0))
         {
             throw new JsonException("a biome profile that rolls tumbleweeds names their model's folder and file");
@@ -1230,6 +1248,28 @@ public sealed record BiomeProfile
         public required float Spacing { get; init; }
     }
 
+    /// <summary>The set pieces a world lays, at most one of a kind, each on its share of the seeds
+    /// (<see cref="GeneratedSetPieces"/>). A dam and a harbour are tiles of weight 0; a fort and a ruin (<see cref="SetPieceKit.Ruins"/>) stand
+    /// on the finished land. The dam's block names its wall's middle on the unturned tile
+    /// (<see cref="DamLineX"/>, <see cref="DamLineZ"/>), the wall running along x with the lake toward -z. Its crest and lake
+    /// stand <see cref="DamCrest"/> and <see cref="DamLevel"/> over the ground there. The harbour's tiles are one design for each
+    /// shape of coast it meets.</summary>
+    public sealed record SetPieceTune
+    {
+        public required double DamShare { get; init; }
+        public required string DamTile { get; init; }
+        public required float DamLineX { get; init; }
+        public required float DamLineZ { get; init; }
+        public required float DamLength { get; init; }
+        public required float DamCrest { get; init; }
+        public required float DamLevel { get; init; }
+        public required double HarbourShare { get; init; }
+        public required IReadOnlyList<string> HarbourTiles { get; init; }
+        public required double FortShare { get; init; }
+        public required double RuinShare { get; init; }
+        public required string Ruin { get; init; }
+    }
+
     /// <summary>The breaks, on <see cref="SeedShare"/> of the seeds: one dry draw crossing the map, bent
     /// <see cref="Meander"/> metres each way over <see cref="Bend"/>. It is cut <see cref="DepthMin"/> to <see cref="DepthMax"/>
     /// deep, <see cref="DeepDepth"/> on <see cref="DeepShare"/> of them. Its floor reaches <see cref="FloorMetres"/> each side, its walls
@@ -1450,8 +1490,8 @@ public sealed record BiomeProfile
     }
 
     /// <summary>The roads <see cref="GeneratedRoads"/> plans: <see cref="Width"/> metres wide, no corner tighter than
-    /// <see cref="TurnRadius"/> metres, a spur's mouth flared on a <see cref="JunctionRadius"/> metre curb return. Crops keep
-    /// <see cref="Keep"/> metres off a road's edge, and a field a road cuts keeps no part narrower than <see cref="Sliver"/>
+    /// <see cref="TurnRadius"/> metres, a spur's mouth flared on a <see cref="JunctionRadius"/> metre curb return. Crops and wild growth keep
+    /// <see cref="Keep"/> metres off a road's edge. A field a road cuts keeps no part narrower than <see cref="Sliver"/>
     /// metres. <see cref="Texture"/> is the track strip's <c>data/generated_ground</c> stem. Each key is listed in
     /// docs/architecture/Mech3.md; a biome that lays no roads holds zeros.</summary>
     public sealed record RoadTune

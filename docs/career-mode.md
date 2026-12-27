@@ -683,6 +683,25 @@ offer expires.
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (each co-op guest flies beside the captain against an ace of its own, see [Co-op](#co-op); the AI wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 | **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in any order, all of them one primary, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. A zone counts once one person has flown through both its gates; the gang's people share the zones flown, an AI wingman flies none, and a down drops a half-flown zone but no flown one. Offered only as a unique contract, a stunt preset's or a scenario's | Instant Action's `stunt_flying` zones, the camera plane's escort |
 
+### Jobs about a set piece
+
+A generated world may hold a dam, a cargo harbour, a militia fort or its biome's ruin
+([`generated-biomes.md`](generated-biomes.md)), at most one of each. At a biome port, three in ten strikes, ground
+defences, recons and patrols are about one (`CareerTunes.SetPieceChance`, provisional). The offer then flies a world known to
+hold it (`SetPieceWorlds`), and its story, briefing and markers name it. It is still the same job at the same fee.
+
+| Piece | Strike and ground defence | Recon and patrol |
+|---|---|---|
+| Dam | the powerhouse, the transformer yard and the pylons; the wall cannot be destroyed | the first checkpoint, or the loop the patrol flies |
+| Harbour | the steamers and the oil tanks | the same |
+| Fort | the magazine and the barracks | the same |
+| Ruin (mission, temple, grain town or ironworks) | never | the same |
+
+The piece's own buildings are the targets, so nothing else is placed but the flak a strike or a defence buys. A fort has
+eight guns of its own, which stand in for that flak at its price. They fight for whoever holds the fort: against the gang
+on a strike, against the raiders on a ground defence. On every other job, over the same world, they stay silent, and no
+building of a piece is a target.
+
 ### Hulls in job slots
 
 A cargo raid's transport, an escort's and a client defence's client, and a zeppelin assault's target
