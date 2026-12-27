@@ -134,7 +134,7 @@ public sealed class EmitterDirector
         // nested inside this scope and is suppressed by it, its cost is folded into this one.
         using var _ = PerfSample.Scope(PerfSite.EffectPoolMiss);
         long buildStart = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (_factory.Create(PufferState.FromAnimEvent(data), out var miss) is not { } emitter)
+        if (_factory.Create(PufferState.FromAnimEvent(data, def.AnimName ?? def.Name), out var miss) is not { } emitter)
         {
             if (miss != null)
                 _count(miss);
@@ -164,7 +164,7 @@ public sealed class EmitterDirector
         var key = KeyFor(name, host, def);
         if (_emitters.ContainsKey(key))
             return false;
-        if (_factory.Create(PufferState.FromAnimEvent(data), out _) is not { } emitter)
+        if (_factory.Create(PufferState.FromAnimEvent(data, def.AnimName ?? def.Name), out _) is not { } emitter)
             return false;
         _emitters[key] = new Entry(emitter, def, null, Claimed: false);
         Prewarmed++;

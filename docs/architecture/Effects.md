@@ -13,7 +13,7 @@ bit) into an `IEmitterRenderer` (`EmitterRenderer.cs`); this class owns only the
 The authored state picks burst, distance-trail or sustained mode; callers drive it through
 `Emit`/`Stop`, `Burst` and the hard-kill `Clear`, and `CreateWith` reaches all three with no atlas,
 archive or GPU. The bake also says which frames are grey sprites, for a biome's night. `_Process` writes the frame's draws farthest-first against pane 0. `Create`'s `stream` names the scatter's `Rng` stream, drawn in `Init`. `BirthAlpha` is
-an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. A puff laid past where a realtime frame draws its host waits for the host (`Utils/RenderPoses.cs`). `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
+an opacity each particle keeps from birth, 1 except on the code-built exhaust trail. A puff laid past where a realtime frame draws its host waits for the host (`Utils/RenderPoses.cs`). `FollowAlphaDepth` bakes an archive's atlases again in place when their frames change depth on a live switch. Where `EffectAmbience.Redraw` lends puffers for its state (`AirBlasts.cs`), `Emit` runs those in its place. The distance fade, the accumulator, the pools and the two unauthored-interval constants carry their own constraint. Keys and decode: [../formats/effects.md](../formats/effects.md), [../org/puffer.md](../org/puffer.md).
 
 ## src/Effects/WorldWind.cs
 Two types delivering the mission's authored wind to every puffer. `WorldWind` is the gust model, a
@@ -267,6 +267,31 @@ pane its own, `FlightController` drives it, and a live switch takes it out of th
 cruise fraction of `PlaneStats.FdSpeed`, rising with the speed fraction plus a term on
 `FlightModel.LoadFactorDemand`, length growing with airspeed, and the drift accumulated on the CPU
 rather than off a clock, since the rate changes with airspeed. Every constant is TUNE.
+
+## src/Effects/AirBlasts.cs
+Remake-only drawing of the planes' and the weapons' effects, built only under `GraphicsMode.Enhanced`: sprite fire (`Mech3/GeneratedEffects.cs`) inside baked smoke
+(`BakedSmoke.cs`). It has three ways in. An `AirDeath` wraps the emitter factory of every crash rig and takes that rig's fireball, smoke ball and splash calls through
+`AnimRuntime.TakesCall`. From the first of them to the next respawn it also takes the trails of the wreck and its pieces. Before that the plane is only damaged, and burns
+from a puffer of the same name. The own ship's definition calls no fireball: it burns until its pilot is out, and the blast comes with its break-up. `Weapon` takes a
+weapon's call of the same shared names (`EffectCatalogue.IsWeaponBlast` tells a weapon's caller from a building's). `Lend` hands a `Puffer` ours to run in its place
+(`Mech3/RedrawnPuffers.cs`) for as long as the data runs it, and `Return` pools them. With no `AirBlasts` standing the data draws everything, so a live switch needs no work per
+plane. The smoke of one death is one draw list, sorted back to front for the first pane. Reduce Flashing leaves out the first flash. Its dice are `Rng.AirBlast`, so no other
+effect's draws move. The buildings' effects are not drawn here.
+
+## src/Effects/BakedSmoke.cs
+The smoke flipbook of `data/air_blast`, which `bake.py` there simulates and writes: three takes, light from six sides, heat, and motion vectors between frames. `BakedSmoke` is one
+`MultiMesh` of puffs (`Put`, `Show`), and `BakedSmokeRenderer` is `Puffer`'s seam onto it, for a state with `PufferState.BakedFrom`. The shader lights a puff at the level the zone's ground
+takes (`csky_vegetation_sun`), with half the authored light's colour. The cloud band's gate is read puff by puff, because a trail can fall through it. A small puff thins from further off
+than a wide one, so a rocket's trail does not hide what its pilot aims at. Read `AirBlasts.cs` next.
+
+## src/Effects/WaterSplash.cs
+The splash of a plane or a torpedo under Enhanced: the spray and mist of `GeneratedEffects.Splash`, and a box of foam that spreads and thins. The box paints the surface it finds in the depth
+picture, so the foam lies on the wave ocean. `AirBlasts` pools and steps it. The guns', the rockets' and the buildings' splashes stay the data's.
+
+## src/Effects/BlastWave.cs
+The pressure wave of a high-explosive rocket under Enhanced, in place of `call_he_ring` and `call_he_ring1`, and of a torpedo, in place of `call_car_ring`. One mesh ball whose shader works out where each eye ray passes through the skin, so
+the rim has no polygon edges, an eye inside sees it, and the depth picture cuts it softly where it meets the ground. The skin bends the screen picture, carries mist lit as the baked smoke is, and
+paints dust on what it runs over, or white spray where the caller says it stands on water. It sorts behind the fire and the smoke, because the screen picture holds neither. `AirBlasts` pools and steps it, starts it at the call of the rocket's upper ring or of the torpedo's ring, and holds the reach of each.
 
 ## src/Effects/HeatShimmer.cs
 Remake-only heat shimmer over a fireball, built only under `GraphicsMode.Enhanced` and only where

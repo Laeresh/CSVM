@@ -60,12 +60,6 @@ public sealed partial class ProjectilePool : Node3D
     /// the round lights the cloud round the shooter, which then flickers at the gun's rate.</summary>
     public const float TracerGlowStart = 45f;
 
-    /// <summary>The impact burst's upper ring's disc normal in its own node's frame. The
-    /// <c>he_ringer1</c> model's box is 8.48 m square in X and Y and 1 m deep in Z. Its disc
-    /// therefore stands in the XY plane and faces along Z, where the ground ring's lies in
-    /// XZ.</summary>
-    public static readonly Vector3 UpperRingDiscNormal = Vector3.Back;
-
     /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
     /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
     /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
@@ -109,10 +103,9 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Plays a named IMPACT effect (its puffer half) at a hit point through the world-effects
     /// runtime. These are the gun/rocket smoke and fireballs whose <c>ANIMATION</c> is an ON_CALL
     /// effect def rather than a gamez model. Null in views with no anim runtime. After the point come the
-    /// template's own basis (<see cref="EffectOrient"/>) and the basis the burst's upper ring takes
-    /// (<see cref="UpperRingOrient"/>, null leaving its authored axis). Last is the time bound in
-    /// seconds, 0 for the runtime's own and <see cref="GunEffectTtl"/> for guns.</summary>
-    public System.Action<string, Vector3, Basis, Basis?, float>? EffectSink;
+    /// template's own basis (<see cref="EffectOrient"/>) and the time bound in seconds, 0 for the
+    /// runtime's own and <see cref="GunEffectTtl"/> for guns.</summary>
+    public System.Action<string, Vector3, Basis, float>? EffectSink;
 
     /// <summary>Stops every running play of a named effect (<c>AnimRuntime.Stop</c>). <see cref="ShootDown"/>
     /// takes a burst back with it. Null wherever <see cref="EffectSink"/> is.</summary>
@@ -751,16 +744,6 @@ public sealed partial class ProjectilePool : Node3D
     /// expiry). A normal straight down turns half a turn about X.</summary>
     public static Basis SurfaceUpBasis(Vector3 normal) => ShortestArc(Vector3.Up, normal);
 
-    /// <summary>Enhanced Graphics only: the basis the impact burst's upper ring is placed with.
-    /// The ring's own disc normal (<see cref="UpperRingDiscNormal"/>, not world up) is rotated onto
-    /// the reverse of the round's flight direction. The ring then faces back up the path the rocket
-    /// came down. Null in the faithful presentation and for a round with no usable velocity. It
-    /// leaves the ring on the fixed axis the original spawns it on (docs/org/ordnanceTypes.md,
-    /// "The upper ring in Enhanced Graphics").</summary>
-    public static Basis? UpperRingOrient(Vector3 velocity) =>
-        GraphicsMode.Enhanced && velocity.LengthSquared() > 1e-6f
-            ? ShortestArc(UpperRingDiscNormal, -velocity.Normalized()) : null;
-
     /// <summary>The shortest rotation taking unit <paramref name="from"/> onto <paramref name="to"/>;
     /// a zero <paramref name="to"/> is identity, and an opposite one is half a turn about an axis
     /// perpendicular to <paramref name="from"/>.</summary>
@@ -961,7 +944,7 @@ public sealed partial class ProjectilePool : Node3D
         EffectStop?.Invoke(_bursts[at].Effect);
         if (_bursts[at].Round.Weapon.DestroyAnimation is { } anim)
         {
-            EffectSink?.Invoke(anim, _bursts[at].At, Basis.Identity, null, 0f);
+            EffectSink?.Invoke(anim, _bursts[at].At, Basis.Identity, 0f);
         }
 
         _bursts.RemoveAt(at);
@@ -1911,8 +1894,7 @@ public sealed partial class ProjectilePool : Node3D
 
     // The template basis an IMPACT effect is placed with. The SURFACE_ANIMATION slot takes the
     // struck normal's rotation, the ANIMATION slot the fixed world axis.
-    // ⚠ Keep the decoded rule in both presentations. The enhanced remake-only rule is
-    // UpperRingOrient's alone.
+    // ⚠ Keep the decoded rule in both presentations.
     private static Basis EffectOrient(in ImpactOutcome outcome, Vector3 normal) =>
         outcome.SurfaceOriented ? SurfaceUpBasis(normal) : Basis.Identity;
 
@@ -2577,7 +2559,7 @@ public sealed partial class ProjectilePool : Node3D
         if (outcome.EffectOwed && outcome.EffectName is { } fxName
             && (!weapon.IsGun || GunEffectDue(fxName)))
         {
-            EffectSink?.Invoke(fxName, point, EffectOrient(outcome, normal), UpperRingOrient(velocity),
+            EffectSink?.Invoke(fxName, point, EffectOrient(outcome, normal),
                 weapon.IsGun ? GunEffectTtl : 0f);
             if (Striking is { Round.Shot: not 0 } burst)
             {
@@ -2957,7 +2939,7 @@ public sealed partial class ProjectilePool : Node3D
             FlyoutDown?.Invoke(down);
         if (p.Weapon.DestroyAnimation is { } anim)
         {
-            EffectSink?.Invoke(anim, p.Pos, Basis.Identity, null, 0f);
+            EffectSink?.Invoke(anim, p.Pos, Basis.Identity, 0f);
             if (_flyoutDestroysLogged < 2)
             {
                 _flyoutDestroysLogged++;

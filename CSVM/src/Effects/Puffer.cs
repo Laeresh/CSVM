@@ -160,6 +160,10 @@ public sealed partial class Puffer : Node3D
     private Vector3 _trailPrev;    // last emit-line end, world space
     private float _trailCarry;     // meters of motion carried into the next interval
 
+    // The enhanced presentation's emitters that run in this one's place, and who lent them (AirBlasts.Lend).
+    private Puffer[]? _redrawn;
+    private AirBlasts? _lender;
+
     private bool _sustaining;      // continuous TIME_INTERVAL mode (AnimRuntime's PUFFER_STATE)
     private float _sustainCarry;   // seconds carried into the next emission interval
     private Vector3 _sustainPrevOrigin; // last frame's emitter origin, for sub-frame interpolation
@@ -177,7 +181,16 @@ public sealed partial class Puffer : Node3D
 
     /// <summary>Live particle count, diagnostics only (the <c>--debug-anim</c> puffer census, which
     /// is how a headless run confirms a crash's emitters are actually spawning).</summary>
-    public int LiveCount => _liveCount;
+    public int LiveCount
+    {
+        get
+        {
+            int live = _liveCount;
+            foreach (var ours in Redrawn ?? Array.Empty<Puffer>())
+                live += ours._liveCount;
+            return live;
+        }
+    }
 
     /// <summary>Every live particle's world position, for a suite reading where a real emitter
     /// laid its puffs.</summary>
@@ -238,6 +251,9 @@ public sealed partial class Puffer : Node3D
     /// each time it starts burning.</summary>
     internal float FirePhase { get; set; }
 
+    // Ours, while they stand: a live switch to Original frees them with their lender.
+    private Puffer[]? Redrawn => _redrawn != null && IsInstanceValid(_lender) ? _redrawn : null;
+
     /// <summary>Builds an emitter for <paramref name="state"/>, loading its texture frames into an
     /// atlas; null if a frame is missing. The burst lasts <paramref name="activeDuration"/> (ignored by
     /// DISTANCE_INTERVAL states). With <paramref name="sustained"/> it emits continuously instead. A null
@@ -246,6 +262,13 @@ public sealed partial class Puffer : Node3D
     public static Puffer? Create(PufferState state, TextureArchive textures, float activeDuration = 0.3f,
         bool sustained = false, bool? softParticles = null, EffectAmbience? ambience = null, string stream = Rng.Puffer)
     {
+        if (state.BakedFrom is { } from)
+        {
+            var baked = new Puffer();
+            baked.Init(state, new BakedSmokeRenderer(from), activeDuration, sustained, ambience, stream: stream);
+            return baked;
+        }
+
         var (frameNames, sequenced) = FramesOf(state);
         var (atlas, diesDark, _) = BuildAtlas(frameNames, textures, sequenced);
         if (atlas == null)
@@ -269,7 +292,8 @@ public sealed partial class Puffer : Node3D
         var puffer = new Puffer();
         puffer.Init(state, new MultiMeshEmitterRenderer(atlas, frameNames.Count, additive,
             softParticles ?? state.SoftParticles ?? !(state.Colors.Count > 0 || diesDark), fire, smoke,
-            GreyFrames(state, textures), RampEnd(state)),
+            GreyFrames(state, textures), RampEnd(state))
+        { WorldLit = state.WorldLit },
             activeDuration, sustained, ambience, fireColumns: fire, stream: stream);
         return puffer;
     }
@@ -362,6 +386,9 @@ public sealed partial class Puffer : Node3D
     /// <summary>Kills the effect and clears every live particle (called at/*before* respawn).</summary>
     public void Clear()
     {
+        foreach (var ours in Redrawn ?? Array.Empty<Puffer>())
+            ours.Clear();
+        ReturnRedrawn();
         _emitting = false;
         _trailing = false;
         _sustaining = false;
@@ -381,6 +408,23 @@ public sealed partial class Puffer : Node3D
     /// site.</summary>
     public void Emit(Vector3 worldPos, Basis worldBasis, float dt, float staticBurnMps = 0f)
     {
+        if (_ambience.Redraw != _lender)
+        {
+            ReturnRedrawn();
+            _lender = _ambience.Redraw;
+            _redrawn = _lender?.Lend(_state);
+        }
+        if (_redrawn != null)
+        {
+            SustainEnd();
+            TrailEnd();
+            foreach (var ours in _redrawn)
+            {
+                ours.BirthAlpha = BirthAlpha;
+                ours.Emit(worldPos, worldBasis, dt, staticBurnMps);
+            }
+            return;
+        }
         if (_state.DistanceInterval <= 0f)
         {
             SustainAt(worldPos, worldBasis, dt);
@@ -410,6 +454,7 @@ public sealed partial class Puffer : Node3D
     /// (<see cref="Clear"/> is the hard kill).</summary>
     public void Stop()
     {
+        ReturnRedrawn();
         SustainEnd();
         TrailEnd();
     }
@@ -419,6 +464,8 @@ public sealed partial class Puffer : Node3D
     /// it returns straight out of; this puts the node back where <see cref="SetActive"/> left
     /// it.</summary>
     public override void _Ready() => SetProcess(_active);
+
+    public override void _ExitTree() => ReturnRedrawn();
 
     public override void _Process(double delta) => Advance(delta, RenderPoses.Fraction);
 
@@ -540,6 +587,7 @@ public sealed partial class Puffer : Node3D
                 Frame = flipbook ? FrameFor(lifeFrac) : p.Frame,
                 Alpha = (hasRamp ? 1f : FadeFor(lifeFrac)) * distAlpha * p.BirthAlpha,
                 Color = hasRamp ? RampColor(lifeFrac) : Colors.White,
+                LifeFrac = lifeFrac,
             };
         }
 
@@ -554,7 +602,7 @@ public sealed partial class Puffer : Node3D
         for (int i = 0; i < drawn; i++)
         {
             ref var item = ref _drawItems[i];
-            _renderer.Write(i, item.Pos, item.Size, item.Frame, item.Alpha, item.Color);
+            _renderer.Write(i, item.Pos, item.Size, item.Frame, item.Alpha, item.Color, item.LifeFrac);
         }
 
         _renderer.Show(drawn);
@@ -887,6 +935,14 @@ public sealed partial class Puffer : Node3D
     // Stops sustained emission; live particles finish their lifetimes.
     private void SustainEnd() => _sustaining = false;
 
+    // Hands ours back to stop and burn out. The next run borrows again.
+    private void ReturnRedrawn()
+    {
+        if (Redrawn is { } ours)
+            _lender!.Return(ours);
+        (_redrawn, _lender) = (null, null);
+    }
+
     // Records this frame's fire particles and tells the ambience when the emitter starts or stops
     // burning. The sums are over world positions and grown sizes; zero fires is the stop.
     private void PublishFire(Vector3 sum, float size, int fires)
@@ -1107,7 +1163,7 @@ public sealed partial class Puffer : Node3D
     private struct DrawItem
     {
         public Vector3 Pos;
-        public float Size, Frame, Alpha;
+        public float Size, Frame, Alpha, LifeFrac;
         public Color Color;
     }
 }

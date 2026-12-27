@@ -214,6 +214,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
 - `src/Mech3/WorldSession.cs`, builds a chapter world and binds its `AnimProgram`, from load through the sound prewarm; `Options` is the whole caller seam.
 - `src/Mech3/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
+- `src/Mech3/RedrawnPuffers.cs`, the enhanced presentation's table of the planes' and weapons' puffers, and the fire and smoke it draws in place of each.
 - `src/Mech3/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
 - `src/Mech3/AircraftStage.cs`, stages the aircraft-archive subtrees a cutscene animates into a chapter world's node table, at that chapter's pointer base.
 - `src/Mech3/SessionArchives.cs`, opens the five archives a chapter build needs and the matching `WorldSession.Options` lifetime flags, per `ArchiveIntent`.
@@ -524,6 +525,10 @@ rows).
 - `src/Effects/HullMarks.cs`, the tears and holes rounds leave on a zeppelin: one capped draw list under each struck part, laid on the drawn surface by the depth buffer.
 - `src/Effects/HullHitSounds.cs`, the rip, the clank and the dull knock over the thud of a round on a zeppelin, on a few voices that take turns.
 - `src/Effects/WindStreaks.cs`, the enhanced presentation's camera-local wind streaks, keyed to airspeed and load factor, over the authored speed cue.
+- `src/Effects/AirBlasts.cs`, the enhanced presentation's planes blown up in the air and its weapons' blasts: sprite fire inside baked, sun-lit smoke, the wreck's trails, and the pool every redrawn puffer is lent from.
+- `src/Effects/BakedSmoke.cs`, the baked, six-way lit smoke flipbook as one draw list, and the `IEmitterRenderer` that draws a `Puffer`'s particles with it.
+- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a high-explosive rocket or a torpedo: a ball of bent light, mist and dust in place of the data's flat rings.
+- `src/Effects/WaterSplash.cs`, the enhanced presentation's splash of a plane or a torpedo: spray, mist, and foam laid on the waves by the depth buffer.
 - `src/Effects/HeatShimmer.cs`, the enhanced presentation's refracting quads over a fireball: one pooled MultiMesh reading the screen texture while the burst burns.
 - `src/Effects/WorldWind.cs`, the mission's global wind (static vector plus random-walk gust) and `EffectAmbience`, the seam a `Puffer` reads it through.
 - `src/Effects/Weather.cs`, weather.json reader → `WeatherState`: per-zone fog, sunlight, cloud whiteout, wind, precipitation.

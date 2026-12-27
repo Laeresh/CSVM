@@ -74,6 +74,10 @@ public sealed class WorldEffectsFactory
     // first fireball without those. The faithful presentation leaves this null.
     private HeatShimmer? _shimmer;
 
+    // The session's planes blown up in the air, built and freed with the shimmer, and what builds them on a live switch.
+    private AirBlasts? _airBlasts;
+    private Action? _buildAirBlasts;
+
     // The builder for the planes-gamez half of a crash rig's template stage. Kept for the session
     // rather than per rig so all rigs share one material cache, the way every rig already shares
     // the world scene builder. Unpainted: the chute is not livery-bearing.
@@ -115,6 +119,9 @@ public sealed class WorldEffectsFactory
     /// <summary>The session's heat-shimmer pool, null on the faithful presentation always.
     /// Observation only; the pool stays owned here.</summary>
     internal HeatShimmer? Shimmer => _shimmer;
+
+    /// <summary>The session's planes blown up in the air, null on the faithful presentation always. Observation only.</summary>
+    internal AirBlasts? AirBlasts => _airBlasts;
 
     /// <summary>The effect-template ROOT names the world-effects stage builds, the set
     /// <see cref="EffectPools"/> sizes, exposed so the committed pool config can be checked
@@ -291,6 +298,8 @@ public sealed class WorldEffectsFactory
                 _worldEffects = BuildWorldEffectsRuntime(gamez, worldScene, textures, worldProgram);
                 // Built here rather than per rig: one level, one touchdown vector (see the property).
                 TouchdownDefs = EffectCatalogue.TouchdownDefTable(worldProgram);
+                _buildAirBlasts = () => _airBlasts = AirBlasts.Attach(_worldRoot, _ambience,
+                    at => RegisterBurstLight(worldRuntime.Lights, "large_fireball", at, static () => true), SurfaceAt);
                 WarmShimmer();
             }
             catch (Exception e)
@@ -311,9 +320,16 @@ public sealed class WorldEffectsFactory
         }
         if (projectiles != null && projectiles.EffectSink == null)
         {
-            projectiles.EffectSink = (name, pt, orient, ringOrient, ttl) =>
+            // A weapon's own fireball, and those its blast's definition calls, are ours where air blasts stand.
+            effects.TakesCall = (caller, name, at) => EffectCatalogue.IsWeaponBlast(caller.AnimName) && _airBlasts?.Weapon(name, at, onWater: caller.AnimName == EffectCatalogue.TorpedoWater) == true;
+            projectiles.EffectSink = (name, pt, orient, ttl) =>
             {
-                if (!effects.PlayEffectAt(name, pt, null, ttl, orient, callOrient: ringOrient))
+                if (_airBlasts?.Weapon(name, pt) == true)
+                {
+                    RegisterBurstLight(worldRuntime.Lights, name, pt, static () => true);
+                    return;
+                }
+                if (!effects.PlayEffectAt(name, pt, null, ttl, orient))
                     return;
                 // Unconditional: the whole rule, the mode gate included, lives in each helper, so
                 // there is one place a burst light or a shimmer is decided rather than two that
@@ -323,10 +339,6 @@ public sealed class WorldEffectsFactory
                 RegisterHeatShimmer(name, pt, stillBurning);
             };
             projectiles.EffectStop = name => effects.Stop(name);
-            // The one callee a burst may re-base, and only when the pool hands a basis in, which is
-            // the enhanced presentation alone (ProjectilePool.UpperRingOrient).
-            effects.OrientedCallAnimNames = new HashSet<string>(
-                EffectCatalogue.ImpactUpperRingAnimNames, StringComparer.OrdinalIgnoreCase);
             // The sink's own carrier test, so an IMPACT name that is both a bound def and a gamez
             // root (ballflare.flt) plays the def rather than a static instance of its template.
             projectiles.EffectHandles = effects.Handles;
@@ -396,7 +408,7 @@ public sealed class WorldEffectsFactory
     }
 
     /// <summary>A live graphics-mode switch. The world-effects runtime takes the replaced-light set of
-    /// the mode now standing. The faithful mode frees the heat shimmer pool, which it never builds.
+    /// the mode now standing. The faithful mode frees the heat shimmer pool and the air blasts, which it never builds.
     /// Enhanced builds and warms a fresh one, as a fresh session does.</summary>
     internal void FollowGraphicsMode()
     {
@@ -407,6 +419,12 @@ public sealed class WorldEffectsFactory
             _shimmer.GetParent()?.RemoveChild(_shimmer);
             _shimmer.QueueFree();
             _shimmer = null;
+            if (_airBlasts != null)
+            {
+                _airBlasts.GetParent()?.RemoveChild(_airBlasts);
+                _airBlasts.QueueFree();
+                _airBlasts = null;
+            }
         }
         else if (_worldEffects != null)
         {
@@ -712,6 +730,14 @@ public sealed class WorldEffectsFactory
         Log.Info("anim", $"world effects: baked {baked} puffer atlas(es) ahead in {Stopwatch.GetElapsedTime(mark).TotalMilliseconds:0} ms");
     }
 
+    // The height of the ground or the water a wreck lies on. A splash's call stands at the wreck, some metres over or under it.
+    private float SurfaceAt(Vector3 at)
+    {
+        using var ray = PhysicsRayQueryParameters3D.Create(at + (Vector3.Up * 25f), at + (Vector3.Down * 40f), CollisionLayers.World);
+        using var hit = _worldRoot.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+        return hit.Count > 0 ? ((Vector3)hit["position"]).Y : at.Y;
+    }
+
     // Under Enhanced the pool is built and drawn once with the session. Its first draw compiles a
     // screen-reading shader, which on the first fireball's frame cost 50 ms or more.
     private void WarmShimmer()
@@ -720,6 +746,7 @@ public sealed class WorldEffectsFactory
             return;
         _shimmer = HeatShimmer.Attach(_worldRoot);
         _shimmer.Warm();
+        _buildAirBlasts?.Invoke();
     }
 
     /// <summary>One per-plane crash rig, mid-build. The four steps are the build's own natural
@@ -955,12 +982,17 @@ public sealed class WorldEffectsFactory
             // Scoped crash runtime: no ambient start, puffers via the session textures, non-portable
             // crash-def node ptrs resolved by name.
             // ⚠ The emitter factory parents at the world root, not the crash root, see its own doc.
+            IEmitterFactory emitters = new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience);
+            var death = new AirDeath(emitters, _destroyAnim, OwnShip, () => _factory._airBlasts, OwnShip ? null : _worldSounds);
             var crashRuntime = AnimRuntime.ForCrashRig(
                 NewCrashTemplateStage(_factory._spec.Labs.DebugAnim),
                 _crashSeed,
-                new PufferEmitterFactory(_textures, _factory._worldRoot, _factory._ambience),
+                death,
                 _factory._spec.Labs.DebugAnim);
             _crashRuntime = crashRuntime;
+            // The own crash calls its splash 10 m over a wreck that lies at any attitude, so as far beside it.
+            crashRuntime.TakesCall = (caller, name, at) => death.Take(caller.AnimName, name,
+                caller.AnimName == EffectCatalogue.CrashDefPrefix + "water" && name == AirDeath.Splash ? _controller.GlobalPosition : at, crashRuntime.WreckVelocity?.Invoke() ?? Vector3.Zero);
             // ⚠ Deliberately asymmetric, do not "fix" into one branch. Every other plane's boom is its
             // def's own authored Sound events, played positionally. Own-ship crash audio has one owner
             // in FlightAudio.OnCrash, and letting that rig play here would double it.

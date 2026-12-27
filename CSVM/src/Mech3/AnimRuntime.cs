@@ -142,13 +142,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <c>EffectCatalogue.CrashSurfaceLevelAnimNames</c> + <c>BailoutAnimNames</c>, docs/architecture.md.</summary>
     public HashSet<string>? LevelPlacedTemplateNames;
 
-    /// <summary>Named CALL_ANIMATION callees whose relocated copy takes the basis a
-    /// <see cref="PlayEffectAt"/> hands in, instead of the axis it stands on, keyed by
-    /// <c>AnimName ?? Name</c>. Set once by the world-effects rig, from
-    /// <c>EffectCatalogue.ImpactUpperRingAnimNames</c>. ⚠ Never make it blanket. A callee outside
-    /// this set is authored against a fixed axis, and re-basing it moves choreography.</summary>
-    public HashSet<string>? OrientedCallAnimNames;
-
     /// <summary>Defs whose authored lights are tracked but never submitted, because the enhanced
     /// burst light stands in for them, keyed by <c>AnimName ?? Name</c>. Set by the world-effects
     /// rig under Enhanced Graphics alone; null on the faithful path, which draws every light.</summary>
@@ -172,6 +165,11 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// effect, so the local Start is skipped. Set on the WORLD runtime, whose puffer factory is gone
     /// after the build; null everywhere else, where CALL_ANIMATION starts the callee locally.</summary>
     public Func<string, Vector3, Node3D?, bool, bool>? ExternalEffect;
+
+    /// <summary>Takes a <c>CALL_ANIMATION</c> before anything else does, given the calling definition, the callee's name and
+    /// the call site's world point. True skips the local start. The enhanced presentation draws the planes' and the
+    /// weapons' fireballs through it, whose definition the buildings share, so the caller is what tells them apart.</summary>
+    public Func<AnimDefinition, string, Vector3, bool>? TakesCall;
 
     /// <summary>Stops a named effect on the external runtime <see cref="ExternalEffect"/> routes to
     ///, the reverse channel, for undoing a routed effect the data has no stop event for:
@@ -735,11 +733,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // Nonzero while an explicit mission trigger starts. Its call closure has the same right to
     // summon authored library roots as a range trigger, without widening ordinary Play calls.
     private int _missionCallDepth;
-
-    // The basis the play now dispatching wants its OrientedCallAnimNames callees placed with, null
-    // outside such a play. Held here rather than passed down because the dispatch that places a
-    // callee sits several event-walk frames below PlayEffectAt's own Start.
-    private Basis? _callPlacementOrient;
 
     private EmitterDirector? _emitters;
 
@@ -1807,72 +1800,60 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         _templateStage.Unfollow(s => s == site || site.IsAncestorOf(s));
 
     /// <summary>Stages the named effect at a world point: each matching template root moves onto it,
-    /// then the definition starts. The basis is <paramref name="orient"/>, or <paramref name="callOrient"/>
-    /// for its <see cref="OrientedCallAnimNames"/> callees. The <paramref name="inputNode"/> argument is
-    /// the callee's INPUT_NODE, read by its <c>NodeActive</c> gate. With <paramref name="follow"/> the
+    /// then the definition starts. The basis is <paramref name="orient"/>. The
+    /// <paramref name="inputNode"/> argument is the callee's INPUT_NODE, read by its <c>NodeActive</c> gate. With <paramref name="follow"/> the
     /// copy keeps riding it. ⚠ Give an input-governed def no TTL (its lifetime is authored); others
     /// take <paramref name="ttl"/> or <see cref="EffectTtl"/>.</summary>
     public bool PlayEffectAt(string animName, Vector3 worldPoint, Node3D? inputNode = null,
-        float ttl = 0f, Basis? orient = null, bool follow = false, Basis? callOrient = null)
+        float ttl = 0f, Basis? orient = null, bool follow = false)
     {
         float bound = ttl > 0f ? ttl : EffectTtl;
         bool matched = false;
-        // Restored rather than cleared. A nested play (a callee that plays an effect of its own)
-        // must hand its caller's orientation back, not leave the runtime unoriented.
-        var outerCallOrient = _callPlacementOrient;
-        _callPlacementOrient = callOrient;
-        try
+        // The checkout (TakeNextSlot) plus the Start it feeds, coarse over
+        // the (usually one) def this anim name resolves to, not per particle.
+        using (PerfSample.Scope(PerfSite.EffectCheckout))
         {
-            // The checkout (TakeNextSlot) plus the Start it feeds, coarse over
-            // the (usually one) def this anim name resolves to, not per particle.
-            using (PerfSample.Scope(PerfSite.EffectCheckout))
+            foreach (var def in _program.ByAnimName(animName))
             {
-                foreach (var def in _program.ByAnimName(animName))
+                // Anchor on the def's own template root when it resolves: its at_node and
+                // motion targets live under it. Null falls back to global name resolution.
+                // Pooled, that root is this call's slot, and only that copy moves onto the site.
+                var roots = _templateStage.TakeNextSlot(def);
+                // ⚠ Before Start, every play. The copy is a reused node tree, not the fresh one
+                // the original instances per call. Its last run leaves it in its END pose.
+                ResetCheckedOutCopies(animName, roots);
+                var anchor = roots.FirstOrDefault();
+                // The original clones a fresh, detached light per call (FUN_00520910), so a
+                // reused copy's lights start dark. Without this, gunhit_lt (lit on a 20% roll
+                // with no INACTIVE) would stay lit on every later hit that missed the roll.
+                if (anchor != null)
+                    Light.DiscardFor(anchor);
+                bool governed = inputNode != null && IsInstanceValid(inputNode)
+                                && DefConditionsOnInputNode(def);
+                if (governed)
                 {
-                    // Anchor on the def's own template root when it resolves: its at_node and
-                    // motion targets live under it. Null falls back to global name resolution.
-                    // Pooled, that root is this call's slot, and only that copy moves onto the site.
-                    var roots = _templateStage.TakeNextSlot(def);
-                    // ⚠ Before Start, every play. The copy is a reused node tree, not the fresh one
-                    // the original instances per call. Its last run leaves it in its END pose.
-                    ResetCheckedOutCopies(animName, roots);
-                    var anchor = roots.FirstOrDefault();
-                    // The original clones a fresh, detached light per call (FUN_00520910), so a
-                    // reused copy's lights start dark. Without this, gunhit_lt (lit on a 20% roll
-                    // with no INACTIVE) would stay lit on every later hit that missed the roll.
-                    if (anchor != null)
-                        Light.DiscardFor(anchor);
-                    bool governed = inputNode != null && IsInstanceValid(inputNode)
-                                    && DefConditionsOnInputNode(def);
-                    if (governed)
-                    {
-                        Stop(def.AnimName, anchor);
-                        _inputNodes[(def, anchor)] = inputNode!;
-                    }
-                    // ⚠ After the stops above, which end what a copy taken again was following.
-                    if (follow && inputNode != null && IsInstanceValid(inputNode))
-                        _templateStage.PlaceFollowing(roots, inputNode, worldPoint, LevelsTemplate(def));
-                    else
-                        _templateStage.PlaceOn(roots, worldPoint, LevelsTemplate(def), orient);
-                    Start(def, anchor);
-                    // After Start, not with the placement. A governed def's Stop above hides the
-                    // root again, so this must be the last word on it for the instance now running.
-                    _templateStage.Reveal(def, anchor, visible: true);
-                    matched = true;
-                    if (!governed && bound > 0f)
-                    {
-                        // One deadline per (def, anchor). A replay restarts the instance, so an
-                        // older entry would stop the NEW instance at the OLD deadline. A second gun
-                        // hit 0.2 s after the first would then emit for 0.1 s.
-                        _effectTtls.RemoveAll(t => t.Def == def && t.Anchor == anchor);
-                        _effectTtls.Add((def, anchor, _effectClock + bound));
-                    }
+                    Stop(def.AnimName, anchor);
+                    _inputNodes[(def, anchor)] = inputNode!;
+                }
+                // ⚠ After the stops above, which end what a copy taken again was following.
+                if (follow && inputNode != null && IsInstanceValid(inputNode))
+                    _templateStage.PlaceFollowing(roots, inputNode, worldPoint, LevelsTemplate(def));
+                else
+                    _templateStage.PlaceOn(roots, worldPoint, LevelsTemplate(def), orient);
+                Start(def, anchor);
+                // After Start, not with the placement. A governed def's Stop above hides the
+                // root again, so this must be the last word on it for the instance now running.
+                _templateStage.Reveal(def, anchor, visible: true);
+                matched = true;
+                if (!governed && bound > 0f)
+                {
+                    // One deadline per (def, anchor). A replay restarts the instance, so an
+                    // older entry would stop the NEW instance at the OLD deadline. A second gun
+                    // hit 0.2 s after the first would then emit for 0.1 s.
+                    _effectTtls.RemoveAll(t => t.Def == def && t.Anchor == anchor);
+                    _effectTtls.Add((def, anchor, _effectClock + bound));
                 }
             }
-        }
-        finally
-        {
-            _callPlacementOrient = outerCallOrient;
         }
         return matched;
     }
@@ -3430,6 +3411,13 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                             NoteRoutedWait(callName);
                         return true;
                     }
+                    if (TakesCall != null && callAnchor != null && IsInstanceValid(callAnchor)
+                        && TakesCall(def, callName, VisualOriginOf(callAnchor) + (callAnchor.GlobalTransform.Basis * siteOffset)))
+                    {
+                        if (ev.WaitsForCompletion && !instant)
+                            NoteRoutedWait(callName);
+                        return true;
+                    }
                     // The world runtime cannot render an effect template, its puffer factory being
                     // torn down after the build, so a death's effect call goes to the world-effects
                     // runtime instead and the local Start that would build nothing is skipped.
@@ -3556,9 +3544,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                 // moves with the hull (the pieces integrate in the root's frame,
                                 // docs/org/sequences.md). Other relocating calls hold their placement.
                                 bool rides = _damage.InDeathCall;
-                                // Null for every callee the play did not name, which is the whole
-                                // faithful path: those keep the axis their template stands on.
-                                var placeOrient = OrientedCall(target);
+                                // Null leaves a callee on the axis its template stands on.
+                                Basis? placeOrient = null;
                                 // The six-number AT_NODE gives a template root the site's rotation
                                 // as well (docs/org/sequences.md), which is a dropped bomb's heading.
                                 // Every shipped second triple is zero, so its presence is all it says.
@@ -4089,12 +4076,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     // inherit its caller's rotation.
     private bool LevelsTemplate(AnimDefinition def) =>
         LevelPlacedTemplateNames != null && LevelPlacedTemplateNames.Contains(def.AnimName ?? def.Name);
-
-    // The basis this callee's relocated copy takes, when the play now dispatching carries one and
-    // named this callee (OrientedCallAnimNames). Null leaves the copy on the axis it stands on.
-    private Basis? OrientedCall(AnimDefinition def) =>
-        _callPlacementOrient is { } basis && OrientedCallAnimNames != null
-        && OrientedCallAnimNames.Contains(def.AnimName ?? def.Name) ? basis : null;
 
     // Whether any live motion is still driving something inside a template copy: the hold that
     // keeps a finished effect's root revealed, since a reveal is paired with the EFFECT's life and
