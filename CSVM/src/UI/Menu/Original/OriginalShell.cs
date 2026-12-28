@@ -447,6 +447,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private readonly IReadOnlyList<IOriginalScreenModule> _modules;
     private readonly SliderControl _slider = new();
     private readonly CinemaFilm _film = new();
+    private readonly OriginalRest _rest = new();
     // The standing messagebox, which any screen family raises and the shell alone answers.
     private readonly OriginalShellDialog _box;
     // The three typed cheats, whose screens belong to two different modules.
@@ -610,21 +611,20 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     /// <summary>The current screen's rows: a standing dialog's answers alone,
     /// else the screen's own.</summary>
-    public IReadOnlyList<OriginalRow> Rows => _box.Standing != null ? _box.Rows() : BuildRows();
+    public IReadOnlyList<OriginalRow> Rows
+    {
+        get
+        {
+            RowBuilds++;
+            return _box.Standing != null ? _box.Rows() : BuildRows();
+        }
+    }
 
     /// <summary>The focused row's index into <see cref="Rows"/>, or -1 when nothing can take focus.</summary>
     public int Focus => EnsureFocus(Rows);
 
     /// <summary>The focused row's key, or "".</summary>
-    public string FocusedKey
-    {
-        get
-        {
-            var rows = Rows;
-            int focus = EnsureFocus(rows);
-            return focus >= 0 ? rows[focus].Key : string.Empty;
-        }
-    }
+    public string FocusedKey => _rest.Key(Stand) ?? KeyOf(Rows);
 
     /// <summary>The row under the pointer, or -1.</summary>
     public int Hover => _hover;
@@ -749,6 +749,11 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// <inheritdoc/>
     public Spec.GameData Data { get; }
 
+    /// <summary>How often <see cref="Rows"/> was built, for the suite that holds an idle frame to no build.</summary>
+    internal int RowBuilds { get; private set; }
+
+    private OriginalStand Stand => new(_screen, _box.Standing, NetInfo.IsOpen, _focus[(int)_screen]);
+
     private CSVM.Mech3.UiStrings MenuStrings =>
         Campaign.Strings ?? Hangar?.Strings ?? CSVM.Mech3.UiStrings.Empty;
 
@@ -834,6 +839,18 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     /// outside the screen modules, such as the version stamp's folder icons in Game Mode.</summary>
     public void RaiseWarning(string message) => RaiseDialog(message, DialogIcon.Warning, Ok());
 
+    /// <summary>Takes a report from outside the shell's frames and hands it on. After a true one the next frame builds
+    /// its rows, as it does after a frame's own report and a <see cref="Compose"/>.</summary>
+    public bool Report(bool changed)
+    {
+        if (changed)
+        {
+            _rest.End();
+        }
+
+        return changed;
+    }
+
     /// <summary>One menu frame of the network door, whatever screen shows: the door is stepped, the
     /// cabin's co-op offer renewed and the games list kept current. Returns whether the
     /// picture changed. It has whenever the door's <see cref="NetPlayFeature.Revision"/> moved,
@@ -848,8 +865,9 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         int revision = net.Revision;
         net.LocalSeats = _setup.Seats.Count;
         net.Step(dt);
+        _ = Report(net.Revision != revision);
         bool changed = FollowCoopGuest(net) | FollowDogfight(net) | Campaign.StepCoop() | (Logbook?.StepCoop() ?? false) | (net.Revision != revision);
-        return Connection.Tick(dt) | Lobby.Tick(dt) || changed;
+        return Report(Connection.Tick(dt) | Lobby.Tick(dt) || changed);
     }
 
     /// <summary>The games list following the door's join again: a guest whose link to its host
@@ -1071,6 +1089,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
     private OriginalStep ApplyFrame(MenuCommands commands)
     {
         ArgumentNullException.ThrowIfNull(commands);
+        _rest.Open(commands);
         // A capture in progress swallows the frame. The player is pressing a control to BIND it.
         // Reading the same press as a menu command would move the cursor and fire a row under them.
         // The capture reads the seat's own hardware, which is where Escape is answered.
@@ -1111,6 +1130,13 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             changed = true;
         }
 
+        if (!changed && _rest.Key(Stand) != null)
+        {
+            Options.SyncWindows();
+            return new OriginalStep(cues, null, false);
+        }
+
+        _rest.End();
         var rows = Rows;
         int focus = EnsureFocus(rows);
 
@@ -1275,15 +1301,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             changed = true;
         }
 
-        // A tab step changes the screen, so the frame's Accept and Back are not read against it.
-        bool tabbed = exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousTab != commands.NextTab
-            && Logbook is { } logbook && logbook.StepTab(commands.NextTab ? 1 : -1);
-        bool filtered = !tabbed && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.PreviousFilter != commands.NextFilter
-            && Logbook is { } book && book.StepFilter(commands.NextFilter ? 1 : -1);
-        // The contents binding (P, the pad's X) replays a career Legends briefing, as its REPLAY plaque does (#474).
-        bool replayed = !tabbed && !filtered && exit == null && _box.Standing == null && !NetInfo.IsOpen && commands.Contents
-            && _screen == OriginalScreen.CareerBriefing && Logbook is { } briefed && briefed.ReplayBriefing();
-        if (tabbed || filtered || replayed)
+        if (exit == null && _box.Standing == null && !NetInfo.IsOpen && Logbook is { } logbook && StepLogbook(logbook, commands))
         {
             cues.Add(OriginalCues.Click);
             changed = true;
@@ -1300,14 +1318,23 @@ public sealed partial class OriginalShell : IOriginalScreenHost
         }
 
         Options.SyncWindows();
+        _rest.Close(commands, Stand, changed || exit != null ? null : KeyOf(rows));
         return new OriginalStep(cues, exit, changed);
     }
+
+    // A tab step changes the screen, so the frame's Accept and Back are not read against it. The contents binding (P, the
+    // pad's X) replays a career Legends briefing, as its REPLAY plaque does (#474).
+    private bool StepLogbook(OriginalLogbookScreen logbook, MenuCommands commands) =>
+        (commands.PreviousTab != commands.NextTab && logbook.StepTab(commands.NextTab ? 1 : -1))
+        || (commands.PreviousFilter != commands.NextFilter && logbook.StepFilter(commands.NextFilter ? 1 : -1))
+        || (commands.Contents && _screen == OriginalScreen.CareerBriefing && logbook.ReplayBriefing());
 
 #pragma warning disable SA1202 // ApplyFrame above stays beside the Step that delegates to it.
     /// <summary>The screen as a composed board in the authored space, a standing dialog over it
     /// and the pointer drawn last.</summary>
     public ComposedBoard Compose()
     {
+        _rest.End();
         var rows = Rows;
         int focus = EnsureFocus(rows);
         // Under a dialog the screen is drawn from its own rows with nothing focused. The dialog's
@@ -1685,6 +1712,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             }
         }
     }
+
+    private string KeyOf(IReadOnlyList<OriginalRow> rows) => EnsureFocus(rows) is >= 0 and var focus ? rows[focus].Key : string.Empty;
 
     private int EnsureFocus(IReadOnlyList<OriginalRow> rows)
     {

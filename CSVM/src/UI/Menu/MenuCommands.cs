@@ -31,7 +31,11 @@ public interface IMenuInputSource
 /// reading it needs. A <paramref name="DoubleClicked"/> click came soon after the last and near it, a
 /// <paramref name="Shift"/> one with the Shift key held.</summary>
 public readonly record struct MenuPointer(
-    float X, float Y, bool Pressed, bool Clicked, int Wheel = 0, bool RightPressed = false, bool DoubleClicked = false, bool Shift = false);
+    float X, float Y, bool Pressed, bool Clicked, int Wheel = 0, bool RightPressed = false, bool DoubleClicked = false, bool Shift = false)
+{
+    /// <summary>Whether no button is down and the wheel stands, wherever the pointer is.</summary>
+    public bool AtRest => !Pressed && !Clicked && Wheel == 0 && !RightPressed;
+}
 
 /// <summary>
 /// One frame of one seat's semantic menu commands, already device-neutral: cursor steps arrive
@@ -106,4 +110,11 @@ public sealed record MenuCommands
     /// real press came from (<see cref="Bindings.ActiveDevice"/>). It commands nothing; a screen
     /// reads it only to word a hint.</summary>
     public bool OnPad { get; init; }
+
+    /// <summary>Whether the frame commands nothing, the pointer and the hint side left out. ⚠ A presentation may skip
+    /// work on such a frame, so a command added to this record is read here too.</summary>
+    public bool Silent =>
+        MoveY == 0 && MoveX == 0 && ScrollY == 0 && Typed.Length == 0
+        && !(Accept || KeylessAccept || Back || Join || Loadout || Contents || Erase || Paste || Unbind)
+        && !(PreviousTab || NextTab || PreviousFilter || NextFilter);
 }

@@ -241,7 +241,7 @@ public sealed partial class PausePreferences : Control
     /// engine path calls it from <see cref="_Process"/>; a suite calls it to press by hand.</summary>
     public bool Drive(MenuCommands commands)
     {
-        SyncControlsSeats();
+        bool moved = _shell.Report(SyncControlsSeats());
         var step = _shell.Step(commands);
         foreach (string cue in step.Cues)
         {
@@ -259,7 +259,7 @@ public sealed partial class PausePreferences : Control
             _audio?.EndMixPreview();
         }
 
-        SyncControlsSeats();
+        moved |= SyncControlsSeats();
         // Edit Custom applies the page's staged edits as ACCEPT CHANGES does, then hands over the screen.
         if (_shell.Options.GameOptions.TakeEditRequest())
         {
@@ -292,7 +292,7 @@ public sealed partial class PausePreferences : Control
             return false;
         }
 
-        return step.Changed;
+        return step.Changed || moved;
     }
 
     /// <summary>Closes the leaf without applying anything, the session's own way to take it away
@@ -321,13 +321,8 @@ public sealed partial class PausePreferences : Control
 
     // The rebinding pages' player rows, in step with the seats this leaf was opened over. Kept off
     // every other screen, since nothing else reads them and the sync walks the whole roster.
-    private void SyncControlsSeats()
-    {
-        if (_shell.Screen is OriginalScreen.ControlsPrefs or OriginalScreen.Keys)
-        {
-            _controlsSeats?.Sync(_pollers);
-        }
-    }
+    private bool SyncControlsSeats() =>
+        _shell.Screen is OriginalScreen.ControlsPrefs or OriginalScreen.Keys && (_controlsSeats?.Sync(_pollers) ?? false);
 
     // An accepted rebinding page reaching the flight behind the leaf. The page stages from the saved
     // file, not from the seats. Without this push a seat keeps the keymap and scheme it was built on

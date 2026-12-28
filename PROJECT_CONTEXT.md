@@ -283,6 +283,6 @@ The plane painter is in (`--paint-editor`, or Edit on the hangar's paint tab): [
 
 Generated worlds: the desert, island, plains and Appalachia biomes are in (`--stage=generated:<biome>,<seed>`); [`docs/generated-biomes.md`](docs/generated-biomes.md) is how to add a biome, from a chapter or from a look brief. PLAN-appalachia-biome is closed: its at-the-controls checks are #626 and the dam is #618. `--sky=` picks dawn, day, dusk or night; photo mode's lamps are #646.
 
-In progress: [`docs/PLAN-code-structure.md`](docs/PLAN-code-structure.md), god classes, circular dependencies and allocations; next is A6.
+In progress: [`docs/PLAN-code-structure.md`](docs/PLAN-code-structure.md), god classes, circular dependencies and allocations; next is A3.
 
 Career mode phases 1 to 6 are closed (PLAN-career-loop, PLAN-career-wingmen-market, PLAN-career-zeppelin-travel, PLAN-career-full-board, PLAN-career-living-sky and PLAN-career-legends-coop); the at-the-controls checks of phases 1 to 5 are PLAN-career-logbook E54's batch. In progress: [`docs/PLAN-career-logbook.md`](docs/PLAN-career-logbook.md), the career's screens redrawn at 16:9 in the chart-table design. Trains on the generated rails (#496, PLAN-trains) are closed: the train defence and train attack jobs on the railed biomes; the train rescue job is #604. Authored scenarios are in: [`docs/guides/scenario-editor.md`](docs/guides/scenario-editor.md) is how to make one (`--scenario-editor`).

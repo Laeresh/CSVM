@@ -528,7 +528,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 3. ☐ A3 Remove the remaining measured flight allocations
 4. ☐ A4 Hold the per-frame `StringName`s as constants
 5. ☐ A5 Take LINQ out of the career's simulation tick
-6. ☐ A6 Build a menu screen's rows only when they can have changed
+6. ☑ A6 Build a menu screen's rows only when they can have changed
 
 ### Wave B, dependencies
 
@@ -633,8 +633,8 @@ few pixels. The audit named `ComposedBoardView.HoldMoving` as the ready answer.
   anything else shows a stale picture.
 - `HoldMoving` was not the answer: it holds pictures over the whole board, and the route and the zeppelin
   lie under the ports' names.
-- Three costs stay: the rows are still built each frame (A6), a moving pointer still composes the board,
-  and an arrival composes every frame until it lands.
+- Two costs stay: a moving pointer still composes the board, and an arrival composes every frame until it
+  lands. A6 took the rows out of an idle frame.
 
 ## A3 ☐ Remove the remaining measured flight allocations
 
@@ -715,11 +715,43 @@ and `CareerTrainDefenceTests` cover the ending. The user runs this before and af
 **⚠ Traps.** No unit test calls `StepWaves`; only `StageDue` has one. Write units for the order of the
 releases first, against the code as it is.
 
-## A6 ☐ Build a menu screen's rows only when they can have changed
+## A6 ☑ Build a menu screen's rows only when they can have changed
+
+**Landed.** `OriginalRest` says whether the shell is at rest: the last whole frame asked for nothing and
+changed nothing, and the screen, the messagebox, the network box and the focus are still the same. A frame at
+rest returns from `OriginalShell.ApplyFrame` before the rows, and `FocusedKey` answers the key it kept. Any
+command and any other pointer ends the rest, and no row list is kept, so a press always meets rows built in
+its own frame. `OriginalShell.Report` takes the changes from outside the frame. `Compose` ends the rest too,
+which carries the reports raised after the seats over to the next frame.
+
+Of the four places that might change rows unreported, one did. `MenuControlsSeats.Sync` now returns whether it
+moved a player row, and the menu and the pause leaf report it. The career's and the campaign's co-op rows
+follow a network word, which moves the door's `Revision`, or a local press. `Advance` still reports in the
+frame in which the chart lands. The work inside `BuildRows` that the traps list depends on the screen, the
+career, an open list and the focus, and doing it again changes nothing.
+
+**Verified.** Idle rates of optimised builds on the synthetic data, in a 1280x720 window on Xvfb with software
+rendering, one run at a time, in windows of 10 s after the first:
+
+| Screen | Before (`5d18b2e52`) | After |
+|---|---|---|
+| Main menu | 0.60 to 0.67 MB/s at 122 frames/s, 5.0 to 5.7 KB a frame | 0.14 MB/s at 111 frames/s, 1.3 KB a frame |
+| Career chart | 2.4 to 2.5 MB/s at 64 frames/s, 38 to 39 KB a frame | 0.64 to 0.71 MB/s at 63 frames/s, 10 to 12 KB a frame |
+| Career hangar | 1.3 to 1.4 MB/s at 46 frames/s, 29 to 31 KB a frame | 0.23 to 0.24 MB/s at 49 frames/s, 4.8 to 5.0 KB a frame |
+
+`CSVM.Tests/OriginalIdleFrameTests.cs` holds every command and every pointer input to a build in its own
+frame, and a new command has to be read by `MenuCommands.Silent` to pass.
+`OriginalCoverageTests.AnIdleFrameOfEveryScreenBuildsNoRows` stands still on every screen the synthetic layout
+reaches. With a temporary check that rebuilt the rows in each skipped frame, the shell's unit suites stood
+idle after every step, more than 32,000 skipped frames. The rows differed only in three tests that change the
+model by hand between two frames.
+
+Units `Tier!=Release` 10,552 passed and 417 skipped for want of game data; `tier:ci` 191 of 191; `tier:quick` 7
+passed and 6 skipped. The goldens and the complete gate did not run.
 
 **Goal.** An idle Original menu screen does not build its row list every frame.
 
-**Evidence (confidence: traced).** `OriginalShell.ApplyFrame`
+**Original approach (kept for reference).** `OriginalShell.ApplyFrame`
 (`UI/Menu/Original/OriginalShell.cs:1071`) calls `ScreenRows` every frame. That is nearly all of the main
 menu's 0.79 MB/s. On the career chart it is more than half of what A2 left: `BuildRows`
 of `OriginalLogbookScreen` 17.5% and of `CareerChartPage` 13.4%, `TagAt` 12%, which places the picked port's

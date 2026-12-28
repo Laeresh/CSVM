@@ -145,9 +145,9 @@ OriginalPresentation.Activate 456
 OriginalPresentation.OpenCampaignAid 135
 OriginalPresentation.OpenLobbyAid 163
 OriginalPresentation.Tick 233
-OriginalShell 3002
+OriginalShell 3031
 OriginalShell.Activate 106
-OriginalShell.ApplyFrame 234
+OriginalShell.ApplyFrame 235
 OriginalShell.OriginalShell 106
 PaintDocument 1503
 PaintProjection.Cover 205

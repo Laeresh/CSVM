@@ -1541,6 +1541,15 @@ the screen as a `ComposedBoard` whose backdrop takes a section's `movie` row at 
 caret alone where Accept in one reaches the screen's own commit; the pointer's bitmap answers an enter or leave; and a film
 in front of the board takes every frame, the tail of the press that ended it included (`CinemaFilm`). `CopyWay` is the device the seat last moved, which a host's copy hint names. `OriginalRow.HitTest` is the pointer's row, the last listed row under it winning, and a hit on an `OriginalRow.Cover` (a laid page's area) answers none. A `ScrollY` step (the right stick) moves one of the screen's `Lists` a row, the one the focused row stands in, else the first that runs past its window, and leaves the cursor where it stood; no step while a messagebox stands. `Logbook` is the career's 16:9 router (`OriginalLogbookScreen.cs`), built only with `logbook` set and listed ahead of `Career`; a frame's `PreviousTab` or `NextTab` edge goes to its `StepTab` while no box stands, and a step that moves takes the place of that frame's Accept and Back. Screen by screen: [../org/menu-inventory.md](../org/menu-inventory.md).
 
+## src/UI/Menu/Original/OriginalRest.cs
+When the shell may answer a frame without building its rows. A rest begins at the end of a whole frame that asked for nothing
+(`MenuCommands.Silent`, a pointer lying still with no button down) and changed nothing. It holds while the next frames ask for nothing either and
+the `OriginalStand` (the screen, the messagebox, whether a network box asks, the focused row) is the same. In a rest `OriginalShell.ApplyFrame`
+returns before the rows and `FocusedKey` answers the key kept here. No row list is kept, so a press always meets rows built in its own frame.
+⚠ Whatever changes a screen's rows outside `ApplyFrame` has to go through `OriginalShell.Report`, which ends the rest as `Compose` does: `StepNet` reports the door's
+`Revision` and the tickers behind it, and `OriginalPresentation.Tick` and `PausePreferences.Drive` hand in what moved before the seats run. In a rest
+`FocusedKey` answers an unreported row's old key until the next input. `CSVM.Tests/OriginalIdleFrameTests.cs` holds each kind of input to a build of its own.
+
 ## src/UI/Menu/Original/OriginalShellDialog.cs
 The standing messagebox as a type of its own, which the shell holds one of: the `OriginalDialog`/`OriginalDialogAnswer` pair,
 the `DIALOG:*` answer keys (`OkKey` and its three siblings, which `OriginalShell` restates as `DialogOkKey` and the rest), the box
