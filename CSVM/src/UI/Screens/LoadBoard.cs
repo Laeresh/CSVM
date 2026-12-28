@@ -393,7 +393,7 @@ public sealed partial class LoadBoard : Control
     private (float Width, float Height) AnswerStrip()
     {
         var art = Campaign.CampaignBoards.DialogSlot(Campaign.CampaignBoards.DialogLeftKey).Art;
-        return Menu.Original.OriginalWidgets.PlaqueSizeOf(
+        return StripMeasure.PlaqueSizeOf(
             art, _ => _view?.ArtSize(art) is { X: > 0f } size ? ((int)size.X, (int)size.Y) : null);
     }
 

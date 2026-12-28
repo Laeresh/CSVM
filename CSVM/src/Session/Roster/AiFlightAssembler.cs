@@ -6,7 +6,6 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
 
@@ -16,7 +15,7 @@ internal sealed class AiFlightAssembler
 {
     private readonly FlightRosterPolicy _policy;
     private readonly LiveryResolver _liveries;
-    private readonly WorldEffectsFactory? _worldEffects;
+    private readonly CrashRigFactory? _rigFactory;
     private readonly Node3D _worldRoot;
     private readonly AircraftAssemblyResources _aircraft;
     private readonly FlightWorldBindings _world;
@@ -37,7 +36,7 @@ internal sealed class AiFlightAssembler
     private bool _noAssistLogged;
 
     public AiFlightAssembler(FlightRosterPolicy policy, LiveryResolver liveries,
-        WorldEffectsFactory? worldEffects, Node3D worldRoot, AircraftAssemblyResources aircraft,
+        CrashRigFactory? rigFactory, Node3D worldRoot, AircraftAssemblyResources aircraft,
         FlightWorldBindings world, int humanCount,
         Func<System.Collections.Generic.IReadOnlyList<Vector3>> persons, CrashRigQueue? crashRigs = null)
     {
@@ -45,7 +44,7 @@ internal sealed class AiFlightAssembler
         _crashRigs = crashRigs;
         _policy = policy;
         _liveries = liveries;
-        _worldEffects = worldEffects;
+        _rigFactory = rigFactory;
         _worldRoot = worldRoot;
         _aircraft = aircraft;
         _world = world;
@@ -291,12 +290,12 @@ internal sealed class AiFlightAssembler
 
             if (_world.CrashProgram != null && _world.WorldScene != null)
             {
-                if (_worldEffects == null)
-                    throw new InvalidOperationException("crash-enabled AI assembly needs world effects");
+                if (_rigFactory == null)
+                    throw new InvalidOperationException("crash-enabled AI assembly needs a crash rig factory");
                 // The planes gamez goes in here exactly as it does on the player rig: the destroy
                 // def's `chuteman` is a template root of planes.zbd, and an asymmetry here would
                 // give the parachute to one kind of kill only.
-                var rig = _worldEffects!.BeginFlightCrashRuntime(controller, planeBuilder, spawn.PlaneName,
+                var rig = _rigFactory!.BeginFlightCrashRuntime(controller, planeBuilder, spawn.PlaneName,
                     _world.Gamez, _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose: false,
                     worldSounds: _world.WorldRuntime?.Sounds, planesGamez: _aircraft.PlanesGamez);
                 // The rig is the heaviest block here and the only one the aeroplane does not need in

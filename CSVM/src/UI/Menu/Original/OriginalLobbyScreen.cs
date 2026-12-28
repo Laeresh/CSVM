@@ -674,7 +674,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
         {
             _listTop = OriginalDropLists.Top(drop, _listTop, _host.FocusedRow);
             OriginalDropLists.AddRows(drop, _listTop, rows,
-                (art, width, height) => OriginalWidgets.StripSize(art, _host.Measure, width, height));
+                (art, width, height) => StripMeasure.StripSize(art, _host.Measure, width, height));
             return;
         }
 

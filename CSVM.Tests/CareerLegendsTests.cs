@@ -151,7 +151,7 @@ public class CareerLegendsTests
         Assert.Equal(expected.Keys, granted.Select(g => g.Seq));
         foreach (var (seq, plane) in granted)
         {
-            var award = CampaignProgression.AwardBuild(expected[seq].Airframe)!;
+            var award = AwardPlanes.Build(expected[seq].Airframe)!;
             award.Name = expected[seq].Name;
             Assert.Equal(CustomPlaneStore.Serialize(award), CustomPlaneStore.Serialize(plane.Build));
         }

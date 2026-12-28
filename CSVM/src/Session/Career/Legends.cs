@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CSVM.Flight.Hangar;
 using CSVM.Session.Campaign;
 using CSVM.Utils;
 
@@ -297,7 +298,7 @@ public sealed class Legends
         var reward = CampaignProgression.MissionRewards
             .Where(r => r.Ordinal == seq + 1 && r.AwardsAircraft && (mask & (1 << r.ObjectiveBit)) != 0)
             .Select(r => (MissionReward?)r).FirstOrDefault();
-        if (reward is not { } r || CampaignProgression.AwardBuild(r.Airframe) is not { } build)
+        if (reward is not { } r || AwardPlanes.Build(r.Airframe) is not { } build)
         {
             return null;
         }

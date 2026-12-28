@@ -475,7 +475,7 @@ internal static class CutsceneSkipSuites
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host, resources,
             new FlightWorldBindings
             {
                 Projectiles = pool,

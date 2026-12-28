@@ -509,6 +509,12 @@ and none wraps, which is what keeps a step away from an end from landing on the 
 slider widget builds one from its own geometry and the presentation that owns the pointer decides
 what a new value writes back. Driven by `Menu/Original/SliderControl.cs`.
 
+## src/UI/Boards/StripMeasure.cs
+What one frame of a board's art measures: a strip's file size with the height divided by its frames, or
+the caller's fallback where the file is missing, and a plaque's size by the same rule, with the shipped
+size for the briefing's rimage plaque, which the measurer cannot see. The menu's screens and
+`UI/Screens/LoadBoard.cs`'s leave question size their buttons by it.
+
 ## src/UI/Boards/AuthoredPointer.cs
 A keyboard seat's mouse on a board drawn in the authored 800x600 space: the viewport pointer
 (`ScreenPointer.cs`) mapped back through `BoardFit` into authored pixels, with the left button, and
@@ -680,16 +686,6 @@ pause: its memento is the seated profile's own picture, `Rows` marks a note line
 `Icon` turns one world pose into the chart icon a session and a suite place alike, through the
 shared `MissionMap`, which draws nothing for a pose off the window. `RowAt` is the pointer's hit
 test over the five 132x28 plates, `Step` moves the pad and arrow cursor to the strip drawn in the pressed direction by `Boards/SpatialFocus.cs`'s rule, and a pointer draws the dialog's own cursor; an unreadable extraction leaves the pause to the chrome board. Decode: [../org/pause-screen.md](../org/pause-screen.md).
-
-## src/UI/Screens/PausePreferences.cs
-The Preferences leaf over a paused mission: an `OriginalShell` of its own on the Options screen,
-over the held world and drawn through `ComposedBoardView`, its display rows the `DisplaySettingRows`
-both Options screens draw. Either pause board's PREFERENCES opens it, the pausing player's reader
-drives it, and every door out closes it onto the sheet with an `OptionsApplyExit` already applied;
-the halt is never touched. Its other features are throwaways and its `ControlsFeature` the menu's
-own, whose `Accepted` it hands to the flying seats `Open` was given (`ApplyProfile`), so a rebind
-or mouse scheme takes hold before the resume, as do the head turn and targeting switch it carries. The Game Options
-page's Edit Custom applies its staged edits (`Staged`) and closes it for `EditHudLayout`, the session's HUD layout editor. `Build` answers null with no decoded layout. Decode: [../org/pause-screen.md](../org/pause-screen.md).
 
 ## src/UI/Boards/BoardMenuItem.cs
 The rows a board menu can offer: Resume, Photo, Restart, Preferences, Exit and Scroll. The board owning the
@@ -902,7 +898,7 @@ or the reading of the pointer that overrides it (`TheaterPointer.cs` under a hea
 the eye's size where the desktop cursor cannot reach). With no override every read is the mouse's,
 call for call, and every read is off the screen while the load screen stands (`Utils/LoadGate.cs`),
 `SecondaryPressed` (the right button) included. Its readers are `AuthoredPointer.cs`, `Screens/PauseBoard.cs`,
-`Screens/PausePreferences.cs`, `Screens/LoadBoard.cs`'s leave question (the override alone) and seat 0's
+`Menu/Original/PausePreferences.cs`, `Screens/LoadBoard.cs`'s leave question (the override alone) and seat 0's
 pointer in `Launch/ProcessMenu.cs`, which the Original presentation reads.
 
 ## src/UI/Overlays/ObjectivesHud.cs
@@ -1543,7 +1539,7 @@ standing (`Standing`) and the focus its raise took (`FocusBefore`), `Raise`, `Ta
 at the messagebox slots and `Compose` over the screen's own picture. It holds no screen and no cursor: the shell's `RaiseDialog`
 hands it the focus (the standing box's own `FocusBefore` for a box raised over one on the same screen) and moves the cursor onto the first answer, and its `AnswerDialog` puts the remembered focus back before the
 answer runs. The rollover frame is the pointer's alone, the cursor's answer marked with an outline three pixels clear of the strip.
-An answer plaque is sized through `OriginalWidgets.PlaqueSizeOf`, so the box reaches into no module; every module only raises, and a door onto a new screen closes the box it left behind. `Shift` moves the box and its answer rows right by half a wide board's extra width, centring it over a 1067-wide career screen; the shell sets it from the board it composed, the board the pointer maps through too. [../org/campaign-board.md](../org/campaign-board.md).
+An answer plaque is sized through `Boards/StripMeasure.cs`, so the box reaches into no module; every module only raises, and a door onto a new screen closes the box it left behind. `Shift` moves the box and its answer rows right by half a wide board's extra width, centring it over a 1067-wide career screen; the shell sets it from the board it composed, the board the pointer maps through too. [../org/campaign-board.md](../org/campaign-board.md).
 
 ## src/UI/Menu/Original/OriginalScreenHost.cs
 The two sides of the seam between `OriginalShell` and a standalone screen module. `IOriginalScreenHost` is what a module reads off the shell and
@@ -1574,7 +1570,7 @@ shows the mechanism before a career page uses it.
 The layout-widget readings more than one Original screen module needs, a file-level static because a module is a sealed class of its own and a rule
 two of them follow can live in neither: the slot number a numbered widget key carries (`AR_D_POINT2`, `OL_D_AMMO1`, and the same key behind a
 `<key>:<index>` list row), where a section's background pane lands on the board, which for art smaller than the board is the centre its own
-script sets rather than the corner it is authored at, a strip art's one-frame size, and the plaque size the shell's own messagebox measures an answer at.
+script sets rather than the corner it is authored at. What a strip or a plaque measures is `Boards/StripMeasure.cs`'s.
 The rows a screen drawn by the shared board component carries are here too, read off an `ICampaignPage`, because the campaign module and the shell's
 per-seat aircraft screen build them the same way, with `ENTRY:` naming a scrapbook row the pointer only highlights. A pane that fills the board centres onto its own corner, and one authored away from the corner
 keeps it. Each module binds its own measurer to the pane rule once, so no call site carries one. The open-dropdown window rule is the other such
@@ -1645,7 +1641,7 @@ between its own seams so the border art survives, the two plaques moving down wi
 from the top of their run where the canvas caps the growth, each checkbox title on its box's centre line, the descriptions spread evenly down their
 window, and a single tightened pitch is the fallback. It stages its five settings in the form's `OptionsChoices`, shows them as `*Choice`, and leaves through the form's `Apply`.
 Two open lists end in an item that names no value: Modding Folder's asks for the folder dialog (`TakeFolderRequest`) and HUD Layout's Edit Custom asks for the layout editor
-(`TakeEditRequest`, a saved edit staging Custom through `TakeSavedCustom`), which `OriginalPresentation.cs` opens over a flight-less preview and `Screens/PausePreferences.cs` over the flight.
+(`TakeEditRequest`, a saved edit staging Custom through `TakeSavedCustom`), which `OriginalPresentation.cs` opens over a flight-less preview and `PausePreferences.cs` over the flight.
 
 ## src/UI/Menu/Original/OriginalAudioPage.cs
 The AUDIO page: four slider rows over `Utils/AudioMix.cs`'s 0..100 on the authored pitches 58, 57, 53 and 53, Master taking the In-Game Music row
@@ -1773,6 +1769,16 @@ over a `PauseSheet` its mission resolves, following `PauseState.Changed`, driven
 player's reader alone. What it draws is `PauseScreens`' composition through `ComposedBoardView`, so
 the screen tests off engine and this node owns the cursor, the pointer and the five actions. An Instant Action sortie's sheet is the blackboard, which it writes in `BoardPalette.EscapeBlackboard` rather than the campaign sheet's ink. A career sortie's board sets `Under` to the briefing's chart and orders slip (`CareerSortieBriefing.Orders`, G91): the blackboard sheet's strips, moved under the slip by `CareerSortieBriefing.PauseStrips`, and its cursor stand over that wide board with none of the dialog's frame or words, and the pointer maps through the wide fit. The readout's icons stand on that chart through `ComposedBoard.ChartAt`: the pausing player's plane in the ownship art, each wingman still flying, AI or human, in its grey twin (`MissionMap.WingmanArt`), one off the chart held at its edge. While the clock runs on under a network pause the board recomposes ten times a second. That
 seat's pointer shares the cursor on `BoardMenuPointer`'s rule: entering a strip moves it, a press holds the strip, the release on it fires, and the OS pointer gives way to the dialog's own. Its readout is a delegate, since the objectives follow the running mission. Preferences stands `PausePreferences` over the held world and `Reprime`s on its close, and photo mode does the same over the frozen world. It draws no control hints, since the original's sheet carries none. Decode: [../org/pause-screen.md](../org/pause-screen.md).
+
+## src/UI/Menu/Original/PausePreferences.cs
+The Preferences leaf over a paused mission: an `OriginalShell` of its own on the Options screen,
+over the held world and drawn through `ComposedBoardView`, its display rows the `DisplaySettingRows`
+both Options screens draw. Either pause board's PREFERENCES opens it, the pausing player's reader
+drives it, and every door out closes it onto the sheet with an `OptionsApplyExit` already applied;
+the halt is never touched. Its other features are throwaways and its `ControlsFeature` the menu's
+own, whose `Accepted` it hands to the flying seats `Open` was given (`ApplyProfile`), so a rebind
+or mouse scheme takes hold before the resume, as do the head turn and targeting switch it carries. The Game Options
+page's Edit Custom applies its staged edits (`Staged`) and closes it for `EditHudLayout`, the session's HUD layout editor. `Build` answers null with no decoded layout. Decode: [../org/pause-screen.md](../org/pause-screen.md).
 
 ## src/UI/Menu/Original/OriginalRaceTable.cs
 A stunt race's standings drawn as the original's multiplayer scores page, engine-free. `Rows(standings, zoneCount)` turns `StuntRace.Standings()` into `RaceTableRow`s in `UI/Screens/RaceRows.cs`' words, and `Compose(rows, pageX, pageY, strings, layers, top)` writes `MP_LOBBY_STATSCREEN.PNG` into the backdrop at that page corner and the headers and ten rows from `top` into the lines, at `MULTIPLAYERLOBBY_STATS.SCRIPT`'s positions and faces: rows from (+24, +69) at a 20-pixel pitch, the name column 154 wide and left-justified, then cells 62, 61, 60 and 57 wide, centred. The original has no race table, so the race borrows the page: place and callsign at the name column's left and the aircraft at its right, each in its own box (`AircraftWidth` holds every stock name) and scrolling there when wider, best, gap and runs in the next three, the fifth empty, under remake-only headers. A row whose pilot left the race draws in the scores page's grey for a flagged row (`0xffbbbbbb`), and `ComposeRows` writes the headers and rows alone over a page already drawn, the lobby's own Game Scores after a race; that page's Dogfight lines take the same header boxes (`HeaderBoxes`) and figure cells (`AddFigures`). A held scores display composes it over its own frame. A field past ten rows draws the thumb of `ScrollBar`, the script's `OriginalScrollBar` at (+419, +66), 195 tall, with no track since its `KF` is clear; the arrows are the caller's rows. Geometry: [../org/menu-inventory.md](../org/menu-inventory.md), the Multiplayer Lobby.

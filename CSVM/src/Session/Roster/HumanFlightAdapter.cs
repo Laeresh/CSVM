@@ -12,7 +12,6 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.World;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -39,7 +38,7 @@ internal sealed class HumanFlightAdapter
     private readonly FlightRosterPolicy _policy;
     private readonly LiveryResolver _liveries;
     private readonly IFlightStarts _spawns;
-    private readonly WorldEffectsFactory _worldEffects;
+    private readonly CrashRigFactory _rigFactory;
     private readonly Node3D _worldRoot;
     private readonly AircraftAssemblyResources _aircraft;
     private readonly FlightWorldBindings _world;
@@ -65,13 +64,13 @@ internal sealed class HumanFlightAdapter
     private MilitiaFits? _militias;
 
     public HumanFlightAdapter(FlightRosterPolicy policy, LiveryResolver liveries, IFlightStarts spawns,
-        WorldEffectsFactory worldEffects, Node3D worldRoot, AircraftAssemblyResources aircraft,
+        CrashRigFactory rigFactory, Node3D worldRoot, AircraftAssemblyResources aircraft,
         FlightWorldBindings world, HumanRosterBindings human, AiFlightAssembler botPilots)
     {
         _policy = policy;
         _liveries = liveries;
         _spawns = spawns;
-        _worldEffects = worldEffects;
+        _rigFactory = rigFactory;
         _worldRoot = worldRoot;
         _aircraft = aircraft;
         _world = world;
@@ -89,10 +88,10 @@ internal sealed class HumanFlightAdapter
 
     /// <summary>Phase 1 of the damage-visuals setup: the object itself, from the built model and
     /// the airframe's own stats. Both spawners call this unconditionally, before any crash runtime
-    /// exists, because a rig without a crash program still flips torn panels through a null sink
-    /// (see <see cref="DamageVisuals.DamageEffectSink"/>). Phase 2, the sink and the stops, is
-    /// wired by <see cref="WorldEffectsFactory.BuildFlightCrashRuntime"/>: only that half needs a
-    /// live runtime, and folding this half in with it would leave the parked damage lab blank.</summary>
+    /// exists. A rig without a crash program still flips torn panels through a null sink
+    /// (<see cref="DamageVisuals.DamageEffectSink"/>). Phase 2, the sink and the stops, is wired by
+    /// <see cref="CrashRigFactory.BuildFlightCrashRuntime"/>, since only that half needs a live runtime.
+    /// Folding this half in with it would leave the parked damage lab blank.</summary>
     public static DamageVisuals BuildDamageVisuals(PlaneBuilder planeBuilder, Node3D planeModel,
         PlaneStats stats, AnimProgram? crashProgram)
     {
@@ -429,7 +428,7 @@ internal sealed class HumanFlightAdapter
         }
 
         // Visible damage, phase 1: the object, unconditionally. Phase 2 (the sink and the stops)
-        // is wired by WorldEffectsFactory.BuildFlightCrashRuntime, since only that half needs a
+        // is wired by CrashRigFactory.BuildFlightCrashRuntime, since only that half needs a
         // live rig runtime.
         if (controller.Damage != null)
         {
@@ -643,7 +642,7 @@ internal sealed class HumanFlightAdapter
             // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for the own
             // ship, so that asymmetry is stated once, there. The planes gamez goes in on every rig
             // too, or a kill would drop a parachute for one spawner and not the other.
-            _worldEffects.BuildFlightCrashRuntime(controller, planeBuilder, planeName, _world.Gamez,
+            _rigFactory.BuildFlightCrashRuntime(controller, planeBuilder, planeName, _world.Gamez,
                 _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose,
                 worldSounds: _world.WorldRuntime?.Sounds, planesGamez: _aircraft.PlanesGamez);
             // The very first spawn's propellers: Respawn() spins them on every later respawn, but

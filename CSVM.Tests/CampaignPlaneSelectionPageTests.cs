@@ -198,7 +198,7 @@ public class CampaignPlaneSelectionPageTests
         var starter = PlaneFit.For(5, null, DevastatorStock());
         Assert.Equal(new[] { 2, 2, 2, 2 }, PlaneRatings.For(starter));
 
-        var blueStreak = PlaneFit.For(3, CampaignProgression.AwardBuild(3), null);
+        var blueStreak = PlaneFit.For(3, AwardPlanes.Build(3), null);
         Assert.Equal(new[] { 4, 2, 4, 1 }, PlaneRatings.For(blueStreak));
     }
 
@@ -208,10 +208,10 @@ public class CampaignPlaneSelectionPageTests
     [Fact]
     public void TheRatingsReadTheArmamentsWeightAndTheEnginesPower()
     {
-        var jumpingJane = PlaneFit.For(2, CampaignProgression.AwardBuild(2), null);
+        var jumpingJane = PlaneFit.For(2, AwardPlanes.Build(2), null);
         Assert.Equal(new[] { 1, 3, 0, 3 }, PlaneRatings.For(jumpingJane));
 
-        var annie = PlaneFit.For(10, CampaignProgression.AwardBuild(10), null);
+        var annie = PlaneFit.For(10, AwardPlanes.Build(10), null);
         Assert.Equal(new[] { 2, 3, 0, 2 }, PlaneRatings.For(annie));
     }
 
@@ -219,7 +219,7 @@ public class CampaignPlaneSelectionPageTests
     [Fact]
     public void AnEngineLessRecordRatesPoorForSpeed()
     {
-        var def = CampaignProgression.AwardBuild(3)!;
+        var def = AwardPlanes.Build(3)!;
         def.Engine = CustomPlaneDef.EngineNone;
 
         Assert.Equal(0, PlaneRatings.Speed(PlaneFit.For(3, def, null)));

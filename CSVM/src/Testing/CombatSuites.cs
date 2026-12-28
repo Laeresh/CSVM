@@ -1990,7 +1990,7 @@ internal static class CombatSuites
                     bool firstPerson = PilotView.IsFirstPerson(view);
                     var controller = new Node3D { Name = "controller_replica" };
                     var runtime = AnimRuntime.ForCrashRig(
-                        WorldEffectsFactory.NewCrashTemplateStage(), 1, new CountingEmitterFactory(), false);
+                        CrashRigFactory.NewCrashTemplateStage(), 1, new CountingEmitterFactory(), false);
                     runtime.ManualAdvance = true;
                     runtime.FirstPersonView = () => firstPerson;
                     try
@@ -2008,12 +2008,12 @@ internal static class CombatSuites
                         ctx.Host.AddChild(controller);
                         ctx.Host.AddChild(runtime);
 
-                        var rootNames = WorldEffectsFactory.CrashStageRootNames(world.Session.Program,
+                        var rootNames = CrashRigFactory.CrashStageRootNames(world.Session.Program,
                             world.Gamez, controller, ownShip: true);
                         var overlays = new[] { "two_bulletholes", "three_bulletholes", "four_bulletholes" };
                         ctx.Check(overlays.All(o => rootNames.Contains(o, System.StringComparer.OrdinalIgnoreCase)),
                             $"{name}: the stage closure asks for all three overlay roots [{string.Join(", ", overlays.Where(o => rootNames.Contains(o, System.StringComparer.OrdinalIgnoreCase)))}]");
-                        var staged = WorldEffectsFactory.StageCrashTemplates(world.Gamez,
+                        var staged = CrashRigFactory.StageCrashTemplates(world.Gamez,
                             world.Session.Builder.Scene, crashRoot, rootNames, EffectPools.Load());
                         ctx.Check(staged.Slot0 == rootNames.Count,
                             $"{name}: every root the closure asked for built from this chapter's gamez ({staged.Slot0}/{rootNames.Count})");

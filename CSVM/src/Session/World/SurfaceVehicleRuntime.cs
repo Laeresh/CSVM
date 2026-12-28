@@ -5,7 +5,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.Campaign;
+using CSVM.Session.Roster;
 using CSVM.Utils;
 using Godot;
 

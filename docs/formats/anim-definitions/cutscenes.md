@@ -1151,7 +1151,7 @@ three codes. Three divergences, each deliberate:
 - **965's rebuild flies the Blue Streak build in its shipped skins, unpainted.** The case's tables
   (40/30 with both twin bytes, two hardpoints of six, 20 armour across, the injector bit) are the
   special-plane template for airframe 3 (`docs/org/hangar.md`), so CSVM assembles the rebuild
-  from `CampaignProgression.AwardBuild(3)` (`AirframeSwapCode.AwardAirframe`) rather than the
+  from `AwardPlanes.Build(3)` (`AirframeSwapCode.AwardAirframe`) rather than the
   stock fit, with its two rockets on the case's own pylons 1 and 2 (`AirframeSwapCode.Hardpoints`)
   where the template's 1/1 is 1 and 5, and the same swap onto `player_bhawk` with no build stays a
   stock Bloodhawk with no injector. The livery is the absence of one: `pbloodhawk` authors no `paint_pattern`, and

@@ -285,7 +285,7 @@ public partial class GameSession : Node3D
     private SessionBoards? _boards;
     // The options leaf the pause board stands under PREFERENCES. The leaf is the Launcher's to
     // build (only it holds the decoded layout and the options writer); null leaves no door.
-    private Func<UI.Screens.PausePreferences?>? _pauseOptionsFactory;
+    private Func<UI.Menu.Original.PausePreferences?>? _pauseOptionsFactory;
     // The trailer-target resolver every net follower this session builds shares. Built
     // with the rigs (it needs the player rig), so the F13 overlay, built earlier, reads it through
     // this field rather than holding a reference it could not have had yet.
@@ -2686,8 +2686,8 @@ public partial class GameSession : Node3D
             Log.Info("core", $"co-op: enemy aircraft hulls x{Flight.Hangar.Difficulty.CoopGuestFactor(rosterSpec.Match.CoopGuests):0.0#} for {rosterSpec.Match.CoopGuests} guest(s)");
         }
 
-        var flightRoster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn), _liveryResolver,
-            _worldEffectsFactory, _worldRoot!, aircraftResources, worldBindings, humanBindings,
+        var flightRoster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn, CareerDirector.SightOf(rosterSpec)), _liveryResolver,
+            new CrashRigFactory(_spec, _worldRoot!, _ambience, _worldEffectsFactory.Pools), _worldRoot!, aircraftResources, worldBindings, humanBindings,
             flightStarts);
         var rosterBuild = flightRoster.BuildPlayers(_seatRigs);
         state.MeshInstances += rosterBuild.MeshInstances;
@@ -3157,14 +3157,14 @@ public partial class GameSession : Node3D
             FindNodes = state.WorldRuntime is { } rosterWorld
                 ? name => rosterWorld.FindNodes(name)
                 : null,
-            Spawn = (plan, pos, look, pilot) => flightRoster.SpawnAi(
-                CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
+            Spawn = (plan, pos, look, pilot) => flightRoster.SpawnAi(CampaignRosterPlan.SpawnFor(plan, pos, look, pilot)),
             AttachMarkers = state.WorldRuntime is { } markerWorld
                 && state.WorldScene is { } markerScene && state.Gamez is { } markerGamez
                 ? (block, rig) => grafted +=
                     RosterMarkers.Attach(markerGamez, markerScene, markerWorld, block, rig)
                 : null,
             RegisterVoice = voices.RegisterAi,
+            PilotSkills = pilot => CareerSorties.SkillsOf(pilot, CareerTunes.Default),
             Rng = Rng.NewSystemRandom(Rng.Ai),
         });
         // ⚠ The first bind ran before any roster rig existed, so a row whose approach node the

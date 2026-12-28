@@ -2639,8 +2639,8 @@ public partial class FlightController : Node3D
         }
         if (Nitro.ReleasedThisTick && PlaneModel != null && CrashRig.Runtime != null)
         {
-            // Unscoped Stop is safe here: this runtime is bound to this one aircraft only
-            // (WorldEffectsFactory.BuildFlightCrashRuntime), so every live instance it holds is
+            // Unscoped Stop is safe here. This runtime is bound to this one aircraft only
+            // (CrashRigFactory.BuildFlightCrashRuntime), so every live instance it holds is
             // already this plane's own.
             CrashRig.Runtime.Stop("nitro_boost");
             CrashRig.Runtime.Play("nitro_decay", PlaneModel, applyReset: false);

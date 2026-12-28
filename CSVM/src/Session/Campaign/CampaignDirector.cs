@@ -34,7 +34,7 @@ public readonly record struct CampaignMissionResult(
 /// <see cref="CampaignProgression"/>, folds the destruction log into the profile and raises
 /// <see cref="ReturnToCabin"/> for the session layer to act on.
 /// </summary>
-public sealed class CampaignDirector
+public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
 {
     /// <summary>The name the original registers the campaign wingman's aircraft under
     /// (<c>docs/formats/saved-games.md</c>, <c>docs/formats/campaign-screens.md</c>), and the
@@ -468,6 +468,30 @@ public sealed class CampaignDirector
         return director;
     }
 
+    /// <summary>Makes every later <c>WARP_VEHICLE</c> wait for the host's draw instead of drawing
+    /// from this machine's world stream. Set on a guest, whose aircraft the host flies.</summary>
+    public void TakeWarpsFromHost() => WarpsFromHost = true;
+
+    /// <summary>The host's <c>WARP_VEHICLE</c> draw for the vehicle whose name hashes to
+    /// <paramref name="vehicleKey"/> (<see cref="NetWorldLink.NameKey"/>). Placed at once when the
+    /// directive already ran here, else held until it does.</summary>
+    public void TakeHostWarp(int vehicleKey, int index)
+    {
+        if (_warpsAwaitingPick.TryGetValue(vehicleKey, out var waiting) && waiting.Count > 0)
+        {
+            var (vehicle, points) = waiting.Dequeue();
+            PlaceHostWarp(vehicle, points, index);
+            return;
+        }
+
+        if (!_warpPicksAwaitingDirective.TryGetValue(vehicleKey, out var picks))
+        {
+            _warpPicksAwaitingDirective[vehicleKey] = picks = new Queue<int>();
+        }
+
+        picks.Enqueue(index);
+    }
+
     /// <summary>The suite/test entry: a director over an already-loaded script, mission and
     /// profile, with no profile file behind it unless one is handed in. The mission scope
     /// <paramref name="missionZrdr"/> only arms danger zones. Its <c>dzones.zrd</c> says what is
@@ -589,7 +613,7 @@ public sealed class CampaignDirector
         foreach (var planned in plan.Spawns)
         {
             var spawn = WingmanSeat is { } seat && planned.Name.Equals(WingmanName, StringComparison.OrdinalIgnoreCase)
-                ? Seated(planned, seat)
+                ? planned.SeatedBy(seat, inputs.PilotSkills)
                 : planned;
             // The block's own coordinates and yaw, as the original's roster spawn places, or a
             // world node of its name; most blocks have none. A co-op grid keeps clear of the same
@@ -688,15 +712,6 @@ public sealed class CampaignDirector
         }
         Log.Info("core", $"campaign: roster spawned {_roster.Count + _vessels.Count} of {blocks.Count} block(s): {escorts} escort(s), {inert} deactivated, {_paths?.Count ?? 0} on a path, {_vessels.Count} surface vehicle(s)");
         return $" + {_roster.Count} roster aircraft" + (_vessels.Count > 0 ? $" + {_vessels.Count} surface vehicle(s)" : "");
-
-        // The gang wingman's build, paint and pilot on its block. Its armour lost is the session's to put on.
-        static RosterSpawnPlan Seated(RosterSpawnPlan planned, CareerSeatSpec seat) => planned with
-        {
-            Build = seat.Build,
-            Scheme = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, planned.PlaneNode),
-            Skills = seat.Pilot is { } pilot ? Career.CareerSorties.SkillsOf(pilot, Career.CareerTunes.Default) : planned.Skills,
-            Nitro = CustomPlaneBuild.HasNitrous(seat.Build),
-        };
     }
 
     /// <summary>The world phase: binds the graph to the built world's runtimes. Called by
@@ -968,30 +983,6 @@ public sealed class CampaignDirector
         }
 
         Log.Info("core", $"{sb}");
-    }
-
-    /// <summary>Makes every later <c>WARP_VEHICLE</c> wait for the host's draw instead of drawing
-    /// from this machine's world stream. Set on a guest, whose aircraft the host flies.</summary>
-    internal void TakeWarpsFromHost() => WarpsFromHost = true;
-
-    /// <summary>The host's <c>WARP_VEHICLE</c> draw for the vehicle whose name hashes to
-    /// <paramref name="vehicleKey"/> (<see cref="NetWorldLink.NameKey"/>). Placed at once when the
-    /// directive already ran here, else held until it does.</summary>
-    internal void TakeHostWarp(int vehicleKey, int index)
-    {
-        if (_warpsAwaitingPick.TryGetValue(vehicleKey, out var waiting) && waiting.Count > 0)
-        {
-            var (vehicle, points) = waiting.Dequeue();
-            PlaceHostWarp(vehicle, points, index);
-            return;
-        }
-
-        if (!_warpPicksAwaitingDirective.TryGetValue(vehicleKey, out var picks))
-        {
-            _warpPicksAwaitingDirective[vehicleKey] = picks = new Queue<int>();
-        }
-
-        picks.Enqueue(index);
     }
 
     private static CampaignMission? MissionFor(ZrdrSet zrdr, int seq)
@@ -1800,6 +1791,10 @@ public sealed class CampaignDirector
         public Action<string, Node3D>? AttachMarkers;
 
         public Action<FlightController?, int?> RegisterVoice = (_, _) => { };
+
+        /// <summary>The skills of the crew pilot on the wingman's seat (<see cref="WingmanSeat"/>). Only
+        /// a build that seats one needs it, and fails without it.</summary>
+        public Func<CareerPilotSpec, AiSkillVector>? PilotSkills;
         public Random Rng = new();
     }
 

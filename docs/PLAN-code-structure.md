@@ -193,8 +193,8 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 |---|---|---|
 | `Mech3` | `Mech3` < `Mech3.Anim`, until D31 replaces it | 22 |
 | `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 103 |
-| `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 13 |
-| `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 10 |
+| `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
+| `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
 
 `Flight.Airframe` below `Flight.Weapons` would cost 135 exceptions in `Flight`. `UI.Menu` stands below
 `UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse cost the same 15 at `aedb2ad`.
@@ -202,10 +202,10 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 of those below, and
 the five constants of B11, which crossed between families. B13's test counted 165, because it also sees a type
 that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. B14's
-first stage took 17 of them away, so 148 are left, and the counts here and in the table are those. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
-nearly all of `UI.*`, `Spec`, `Tooling`) are layered, and so are `Extraction`, `Mech3` and `Mech3.Anim`, which
-form a second one. `FlightController` starts 41 of the 148, `AnimRuntime` 18,
-`TurretController` 12, `ProjectilePool` 11, `PausePreferences` 9.
+first two stages took 40 of them away, so 125 are left, and the counts here and in the table are those.
+`Session` and `UI` have none. Without the 125 the namespaces of `Flight` are layered too, and so are `Mech3` and
+`Mech3.Anim`. `FlightController` starts 41 of the 125, `AnimRuntime` 18, `TurretController` 12,
+`ProjectilePool` 11.
 
 | From, to | Count | Types |
 |---|---|---|
@@ -214,28 +214,21 @@ form a second one. `FlightController` starts 41 of the 148, `AnimRuntime` 18,
 | `Flight.Airframe` to `Flight.Camera` | 19 | AircraftPresentation: PlaneShake; AssistedFlight: LevelChase; DamageLab: MouseCapture; FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, MouseCapture, PilotView, PilotViewMode, PlaneShake, SeatLook, SeatMouse, XrChase; FlightControllerBuild: PlaneShake; GroundShadowPass: PlayerRig; SeatControls: MouseCapture; SeatWiring: PilotViewMode |
 | `Flight.Airframe` to `Flight.Ai` | 17 | AircraftPresentation: AiEngineAudio, AiWeaponAudio; FlightController: AcquiringShooter, AiEngineAudio, AiGunner, AiModeMachine, AiNetFollower, AiPilot, AiRocketeer, AiWeaponAudio, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor; FlightControllerBuild: AiPilot; ZeppelinMotion: AiNetFollower |
 | `Flight.Airframe` to `Flight.Hud` | 15 | AircraftContactSweep: HudMessages; AircraftPresentation: SpeedCue; DamageLab: GaugeCluster; FlightController: CanopyHoleCue, CompassTape, FirstPersonDressing, FlightHud, FlightHudState, HudLayoutEditor, HudMessages, OrderPad, OrderPadHud, SpeedCue, TargetHud, WarningShotCue |
-| `UI.Screens` to `UI.Menu.Original` | 10 | LoadBoard: OriginalWidgets; PausePreferences: OriginalArtSizes, OriginalAudioPage, OriginalGameOptionsPage, OriginalOptionsScreen, OriginalPresentation, OriginalScreen, OriginalShell, OriginalStep, PointerSeat |
 | `Flight.Weapons` to `Flight.Ai` | 9 | ISurfaceVehicles: SurfaceVehicle; ProjectilePool: AiNetFollower, AiPilot, SurfaceVehicle; TargetPool: SurfaceVehicle; TurretController: AiPilot, AiTargetRanking, SurfaceVehicle, WeatherSight |
 | `Flight.Airframe` to `Flight.Audio` | 7 | AircraftBody: FlightAudio, HitConfirmCue; AircraftPresentation: FlightAudio; FlightController: EngineAudioCurves, EngineDrive, FlightAudio, GunVoice |
 | `Flight.Weapons` to `Flight.Hud` | 5 | FireControl: WeaponCursor; PylonOrdnance: CockpitVisibility, XrCockpit; SeatTargeting: TargetHud; TargetingFrame: TargetHud |
-| `Session.Roster` to `Session.World` | 5 | AiFlightAssembler: WorldEffectsFactory; CrashRigQueue: WorldEffectsFactory; FlightRoster: WorldEffectsFactory; FlightWorldBindings: SurfaceVehicleRuntime; HumanFlightAdapter: WorldEffectsFactory |
 | `Flight.Modes` to `Flight.Camera` | 2 | CourseVisuals: PlayerRig; DangerZonePhotograph: CameraController |
 | `Flight.Weapons` to `Flight.Audio` | 2 | TurretController: GunVoice, GunVoiceHome |
 | `Flight.Weapons` to `Flight.Modes` | 2 | TargetPool: SeatModes, StuntZone |
-| `Session.Campaign` to `Session.Career` | 2 | CampaignDirector: CareerSorties, CareerTunes |
-| `Session.World` to `Session.Campaign` | 2 | NetWorldLink: CampaignDirector; SurfaceVehicleRuntime: RosterSpawnPlan |
 | `Flight.Audio` to `Flight.Hud` | 1 | FlightAudio: CanopyHoleCue |
 | `Flight.Modes` to `Flight.Airframe` | 1 | CourseVisuals: FlightController |
-| `Session.Objectives` to `Session.Campaign` | 1 | ObjectiveSites: CampaignDirector |
-| `Session.Roster` to `Session.Campaign` | 1 | FlightRoster: CampaignProgression |
-| `Session.Roster` to `Session.Career` | 1 | FlightRosterPolicy: CareerDirector |
-| `Session.Roster` to `Session.InstantAction` | 1 | BotSeats: InstantActionRuntime |
 
 ### Cycles between types
 
 At `aedb2ad` there were 46 cycles. The eight largest had 125, 90, 87, 45, 42, 39, 16 and 13 types; without the
-168 references above they have 115, 87, 60, 45, 39, 16, 13 and 10. B11 has since split the 90. What the largest
-ones hang on:
+168 references above they have 115, 87, 60, 45, 39, 16, 13 and 10. B11 has since split the 90 into 65 and 10,
+and B14's second stage took the 65 to 60, without `CampaignDirector`, `CampaignRosterPlan`, `ObjectiveSites`,
+`NetWorldLink` and `CutsceneController`. What the largest ones hang on:
 
 | Types | Where | Verdict | The types most referenced inside it |
 |---|---|---|---|
@@ -337,7 +330,7 @@ Members of the cycles of five types and more:
 
 ### Types over 1,000 lines
 
-71 types. Fan-out is the number of project types the type uses, fan-in the number that use it. The most
+70 types. Fan-out is the number of project types the type uses, fan-in the number that use it. The most
 changed since October: `GameSession` 39 commits, `CareerDirector` 31, `Launcher` 31, `GeneratedWorld` 30,
 `FlightController` 29, `Site` 29, `GeneratedModels` 27, `AiFlightAssembler` 26, `WeatherRig` 25,
 `ZeppelinRuntime` 24, `HumanFlightAdapter` 24.
@@ -411,7 +404,6 @@ takes 22 parameters, `TurretController`'s 15.
 | `UI.Menu.Original.OriginalGameOptionsPage` | 1073 | 36 | 9 | 48 / 4 | CSVM.UI.Menu.Original.IOriginalOptionsPage.Activate 57 |
 | `Mech3.ForestCover` | 1060 | 59 | 24 | 13 / 6 | Clear 125 |
 | `Mech3.Anim.NameResolver<TNode>` | 1056 | 39 | 32 | 2 / 2 | DropNodes 66 |
-| `Session.World.WorldEffectsFactory` | 1043 | 28 | 13 | 45 / 7 | BuildWorldEffectsRuntime 78 |
 | `UI.Menu.Original.CareerRefitPage` | 1034 | 51 | 14 | 55 / 2 | BuildRows 89 |
 | `Session.Roster.HumanFlightAdapter` | 1019 | 19 | 16 | 112 / 2 | Assemble 495 |
 | `Session.Career.Opposition` | 1010 | 44 | 24 | 82 / 4 | SpawnEnemy 143 |
@@ -551,7 +543,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ B11 Remove the five upward reads through a `const`
 12. ☑ B12 Let the order test see a `const`
 13. ☑ B13 Hold the order inside the families, with exceptions that only shrink
-14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 1 of 6)
+14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 2 of 6)
 
 ### Wave C, god classes
 
@@ -909,16 +901,44 @@ without `PlaneStats` in `TargetPool`, and 48 type cycles instead of 49. Units `T
 417 skipped for want of game data, `tier:ci` 190 of 190, `tier:quick` 7 passed and 6 skipped. The goldens have
 not run on it.
 
+**Landed, stage 2.** 23 pairs are gone and none came in, so 125 are left, and `Session` and `UI` hold their
+order without an exception. Behaviour is unchanged. Seven of the changes move something:
+
+| What | From | To |
+|---|---|---|
+| `PausePreferences` | `UI.Screens` | `UI.Menu.Original`, whose shell it hosts |
+| `StripMeasure`: a strip's and a plaque's size | `OriginalWidgets` | `UI.Boards`, for `LoadBoard` and the menu |
+| `CrashRigFactory`, `CrashRigBuild`, `EffectTemplates` | `WorldEffectsFactory` | `Session.Roster` |
+| `RosterSpawnPlan` | `Session.Campaign` | `Session.Roster`, a file of its own |
+| `AwardPlanes`: the builds of the award planes | `CampaignProgression` | `Flight.Hangar` |
+| `WavePilots`: a wave pilot's stats and accent | `InstantActionRuntime` | `Session.Roster` |
+| `FlightWorldBindings.SurfaceVehicles` | typed `SurfaceVehicleRuntime` | typed `ISurfaceVehicles`, which exists |
+
+`WorldEffectsFactory` was split rather than moved. Its crash rig half and its world half shared only the
+template staging and the pool sizes, and each had its own readers. It has 346 lines instead of 1043 and no size
+cap any more.
+
+The other four turn a reference around. `CampaignDirector` implements `IMissionObjectives` for `ObjectiveSites`
+and `IWarpDraws` for `NetWorldLink`. `FlightRosterPolicy.From` takes the AI's share of sight from the launch,
+and `RosterInputs.PilotSkills` reads a crew pilot's skills. Both fail loudly where a career forgets them,
+since a default would fly it with other ranges or skills unnoticed.
+
+**Verified, stage 2.** `FamilyOrderTests` named exactly these 23 pairs as gone and no new one. `analyse.py
+upward` counts 124 of 9,216, the 125 without `PlaneStats` in `TargetPool`. There are 50 type cycles instead of
+48: `CampaignDirector` and `CampaignRosterPlan` are a pair now that they are out of the career's, and
+`CrashRigBuild` is no longer nested in the factory that makes it. Units outside `Tier=Release`, `tier:ci` and
+`tier:quick` pass. The goldens and the suites that need the game data have not run on it.
+
 **Goal.** B13's list is empty.
 
 **Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Each stage merges on its own. Stages 2 to 6 add up to the 148 that stage 1 left.
+**Approach.** Each stage merges on its own. Stages 3 to 6 add up to the 125 that are left.
 
 | Stage | Pairs | What it takes |
 |---|---|---|
 | 1. Small moves, landed | 17 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` with its `RayReport` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
-| 2. `UI` and `Session` | 23 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
+| 2. `UI` and `Session`, landed | 23 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
 | 3. `Mech3` | 22 | `AnimRuntime` makes 18, so C21, C22 and the animation's part of D31 decide how many are left |
 | 4. `Flight.Weapons` | 41 | an interface at the lower side, or a callback |
 | 5. The rest of `Flight` | 21 | 17 of them start in `Flight.Airframe`, 3 in `Flight.Modes` and 1 in `Flight.Audio` |
@@ -947,10 +967,10 @@ fields is used by the rest of the class.
 in what the methods read from it. `AnimRuntime` stays the only entry point for its callers, and the two types
 out of it are internal to `Mech3`. They come with an ADR that supersedes
 [ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md), which declined a split on the mode axis and asks
-for a fresh caller census before it is reopened. The census: 101 types use 154 members of `AnimRuntime`;
-109 name it, 83 of them outside `Mech3`. `WorldEffectsFactory` uses 40 members, `WorldSession` 37, `Probes` 18,
-`CutsceneController` and `DestructibleDamage` 13 each. 88 members have one user. `analyse.py users AnimRuntime`
-prints the list.
+for a fresh caller census before it is reopened. The census: 104 types use 154 members of `AnimRuntime`;
+112 name it, 86 of them outside `Mech3`. `WorldSession` uses 37 members, `WorldEffectsFactory` 26, `Probes` 18,
+`CrashRigBuild` 16, `CutsceneController` and `DestructibleDamage` 13 each. 85 members have one user.
+`analyse.py users AnimRuntime` prints the list.
 
 **Model recommendation.** Medium.
 

@@ -90,7 +90,7 @@ internal static class DamageSuites
                 var pool = new Node3D { Name = $"pool{slot}" };
                 pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
                 stage.AddChild(pool);
-                int built = Session.World.WorldEffectsFactory.BuildEffectStage(source.Gamez,
+                int built = Session.Roster.EffectTemplates.BuildEffectStage(source.Gamez,
                     source.Scene, pool, new[] { "planeflakes" });
                 ctx.Check(built == 1, $"slot {slot} staged its planeflakes copy");
                 foreach (var child in pool.GetChildren())
@@ -103,7 +103,7 @@ internal static class DamageSuites
             }
 
             var runtime = new AnimRuntime(
-                Session.World.WorldEffectsFactory.NewCrashTemplateStage())
+                Session.Roster.CrashRigFactory.NewCrashTemplateStage())
             {
                 AutoStart = false,
                 ManualAdvance = true,
@@ -176,7 +176,7 @@ internal static class DamageSuites
                 var pool = new Node3D { Name = $"pool{slot}" };
                 pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
                 stage.AddChild(pool);
-                Session.World.WorldEffectsFactory.BuildEffectStage(source.Gamez,
+                Session.Roster.EffectTemplates.BuildEffectStage(source.Gamez,
                     source.Scene, pool, new[] { "planeflakes" });
                 foreach (var child in pool.GetChildren())
                 {
@@ -187,7 +187,7 @@ internal static class DamageSuites
                 }
             }
 
-            var runtime = new AnimRuntime(Session.World.WorldEffectsFactory.NewCrashTemplateStage())
+            var runtime = new AnimRuntime(Session.Roster.CrashRigFactory.NewCrashTemplateStage())
             {
                 AutoStart = false,
                 ManualAdvance = true,
@@ -579,7 +579,7 @@ internal static class DamageSuites
                 ctx.Host.AddChild(live);
                 var spec = SessionSpec.Parse(System.Array.Empty<string>());
                 var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
-                var factory = new Session.World.WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(spec, ctx.Host);
                 var inputs = new AircraftAssemblyResources
                 {
                     PlanesGamez = planesGamez,

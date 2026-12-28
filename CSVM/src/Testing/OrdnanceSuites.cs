@@ -2559,7 +2559,7 @@ internal static class OrdnanceSuites
                     SoftBurst(ctx, null, name, ctx.Camera.GlobalPosition, runs, Dt);
                     continue;
                 }
-                var roots = EffectCatalogue.StageRootsFor(world.Session.Program, new[] { name }, WorldEffectsFactory.StageRootResolver(world.Gamez));
+                var roots = EffectCatalogue.StageRootsFor(world.Session.Program, new[] { name }, EffectTemplates.StageRootResolver(world.Gamez));
                 EffectStageSuiteHelper.WithEffectStage(ctx, world, name, roots, (stage, runtime, point) => SoftBurst(ctx, runtime, name, point, runs, Dt));
             }
         });
@@ -3528,7 +3528,7 @@ internal static class OrdnanceSuites
     internal static Node3D StageBurstRoots(TestContext ctx, AnimSource source, string animName, int slots)
     {
         var roots = Flight.Airframe.EffectCatalogue.StageRootsFor(source.Program, new[] { animName },
-            Session.World.WorldEffectsFactory.StageRootResolver(source.Gamez));
+            Session.Roster.EffectTemplates.StageRootResolver(source.Gamez));
         ctx.Check(roots.Count > 0,
             $"{animName}: its call closure's anchor roots derived ({roots.Count}: {string.Join(", ", roots)})");
         var stage = new Node3D { Name = $"BurstStage_{animName}" };
@@ -3537,7 +3537,7 @@ internal static class OrdnanceSuites
             var pool = new Node3D { Name = $"pool{slot}" };
             pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
             stage.AddChild(pool);
-            int built = Session.World.WorldEffectsFactory.BuildEffectStage(source.Gamez,
+            int built = Session.Roster.EffectTemplates.BuildEffectStage(source.Gamez,
                 source.Scene, pool, roots);
             ctx.Same(roots.Count, built, $"{animName}: template roots staged from the chapter gamez (slot {slot})");
             foreach (var child in pool.GetChildren())

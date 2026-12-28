@@ -1577,7 +1577,7 @@ its centroid (`PlaneDamage.MapStruckPart`), so a piece is the zone a hit is char
 returns `destroyed > piece1..piece4` (nose, tail, left wing, right wing), each piece's origin on its
 zone's centre and drawing that zone's triangles with the source materials, which the stock crash and
 destroy defs fling by name. `AddAnchors` puts an empty node at a zone centre for each stock fire
-anchor the model lacks (`pdpN` from the ladders, the AI-stage names). `WorldEffectsFactory`'s wreck
+anchor the model lacks (`pdpN` from the ladders, the AI-stage names). `CrashRigBuild`'s wreck
 step calls both for a mod only. Format: [../formats/mod-planes.md](../formats/mod-planes.md).
 
 ## src/Flight/Airframe/ConvexHull.cs
@@ -1704,9 +1704,9 @@ tables every effect producer must stay inside, static and engine-free. It owns t
 effect names, the crash rig's own def tables and the two surface-indexed def vectors, the
 damage-stage and prop-choreography menus, the canopy-hole family the own ship alone binds, the
 destroy-def lookup, the collider overlay's surface colour key, and the anchor-root derivation that IS
-`WorldEffectsFactory`'s stage source. An unstageable anchor fails the build rather than leaving a def
+both effect stages' source. An unstageable anchor fails the build rather than leaving a def
 anchored on nothing. Every name producer carries a producer-range tripwire in `CSVM.Tests` asserting
-its whole range resolves inside these tables. Read `Session/World/WorldEffectsFactory.cs` next.
+its whole range resolves inside these tables. Read `Session/Roster/EffectTemplates.cs` next.
 
 ## src/Flight/Airframe/SurfaceDefTable.cs
 One of the original's per-surface anim-def vectors (`"player_crash_" + name`, `"ai_crash_" +
@@ -1878,6 +1878,12 @@ airframe availability masks with the colour and shade defaults a pattern selecti
 maps a first-schema store file's free triple onto an authored swatch. Engine-free and pure, so a
 paint pick stays an index pair rather than free RGB. Decode:
 [../formats/paint.md](../formats/paint.md), "The swatch table and the pattern defaults".
+
+## src/Flight/Hangar/AwardPlanes.cs
+The five special planes the campaign awards, as builds: the original's template table by airframe id,
+and the paint its rows share. `Build` answers a fresh `CustomPlaneDef`, or null for an airframe the
+table does not award. The campaign's rewards, the Legends rewards and the roster's airframe hand-over
+read it. Decode: [../formats/paint.md](../formats/paint.md), "Saved custom planes".
 
 ## src/Flight/Camera/PlayerRig.cs
 One rendered view's state bag: the player index, the camera and its optional `SubViewport`, the

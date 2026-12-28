@@ -364,7 +364,7 @@ public sealed class InstantActionDirector
                         // its own skins, never the Fortune Hunters default.
                         var waveScheme = WaveMilitiaScheme(inputs, wave.EnemyName);
                         // One draw for the pilot and its voice.
-                        var stats = InstantActionRuntime.RandomPilotStats(Rng.Stream(Rng.Ai).Randi());
+                        var stats = WavePilots.Stats(Rng.Stream(Rng.Ai).Randi());
                         bool pinned = _spec.Aircraft.AiAttackSkillExplicit;
                         int? skill = Flight.Hangar.Difficulty.Parse(wave.EnemySkill);
                         // ⚠ Pass no RosterSkills under --ai-attack=N: a roster slot outranks the pin.
@@ -386,7 +386,7 @@ public sealed class InstantActionDirector
                         // The same authored actor volumes as the ace and wingmen
                         // (docs/formats/instant-action.md).
                         InstantActionRuntime.ApplyActorVolumes(pilot.Machine);
-                        int accentId = InstantActionRuntime.ResolveWaveAccentId(
+                        int accentId = WavePilots.AccentId(
                             wave.EnemyAccentId, Rng.Stream(Rng.Ai).Randi());
                         inputs.RegisterVoice(enemy, accentId);
                         roster.Add(enemy);

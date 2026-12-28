@@ -48,10 +48,10 @@ public sealed partial class PauseBoard : Control
     /// the halt is never dropped, so the world stays the still frame it already is.</summary>
     public Action? PhotoMode { get; set; }
 
-    /// <summary>Open the options over the pause, the same <see cref="PausePreferences"/> leaf the
+    /// <summary>Open the options over the pause, the same <c>Menu.Original.PausePreferences</c> leaf the
     /// Original sheet's PREFERENCES strip opens. ⚠ Null leaves the row off the menu rather than
-    /// offering a row that does nothing, which is why it is read at every fresh pause and set
-    /// before the board sees one.</summary>
+    /// offering a row that does nothing. It is therefore read at every fresh pause and set before the
+    /// board sees one.</summary>
     public Action? Preferences { get; set; }
 
     /// <summary>The pointer in canvas pixels and whether its button is down, or null for no pointer

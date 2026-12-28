@@ -6304,7 +6304,7 @@ internal static class CareerSuites
                 Textures = textures,
                 Shakes = Flight.Camera.ShakeDefs.Load(ctx.Zrdr),
             };
-            var roster = new Session.Roster.FlightRoster(Session.Roster.FlightRosterPolicy.From(spec), new Session.Roster.LiveryResolver(spec.Aircraft, ctx.DataRoot),
+            var roster = new Session.Roster.FlightRoster(Session.Roster.FlightRosterPolicy.From(spec, sight: CareerDirector.SightOf(spec)), new Session.Roster.LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 null!, ctx.Host, inputs, new Session.Roster.FlightWorldBindings { Projectiles = live, Gamez = ctx.Planes }, new Session.Roster.HumanRosterBindings());
             var at = new Vector3(0f, 500f, 0f);
             var pilot = AiPilot.HoldingCourse(at, at + Vector3.Forward);

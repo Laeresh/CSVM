@@ -26,10 +26,11 @@ public enum AnchorPlacement
 }
 
 /// <summary>The record of which authored anims are playable effects, and what their defs need
-/// staged. Owns the name tables every effect producer must stay inside, <c>WorldEffectsFactory</c>
-/// consumes these names to build and stage the runtime; the naming lives here, never there.
+/// staged. Owns the name tables every effect producer must stay inside. <c>WorldEffectsFactory</c>
+/// and <c>CrashRigFactory</c> consume these names to build and stage their runtimes; the naming
+/// lives here, never there.
 /// ⚠ Names cross every play seam (<c>GrazeEffectSink</c>, <c>ExternalEffect</c>,
-/// <c>ProjectilePool.EffectSink</c>) as bare strings, never a typed entry, a typed entry would
+/// <c>ProjectilePool.EffectSink</c>) as bare strings, never a typed entry. A typed entry would
 /// thread this module's types through the deliberately engine-free <c>ImpactOutcome</c>. The
 /// producer-range tripwires in <c>CSVM.Tests</c> close the drift a typo would otherwise open.</summary>
 public static class EffectCatalogue
@@ -259,11 +260,11 @@ public static class EffectCatalogue
             ["player_warhawk"] = "warhawk",
         };
 
-    // Airframe model-root names authored as anchors, none of which any chapter gamez ships: the
-    // eleven `player_*` roots, `piratefighter` (pfsmoketrail), `kestrel` (ai_crash_*) and the
-    // eleven destroy defs' own names. The anchor is whichever airframe stages the def
-    // (org/vehicleDamage.md), so none is a template.
-    // ⚠ Also the crash stage's place-exempt set (WorldEffectsFactory.NewCrashTemplateStage): where
+    // Airframe model-root names authored as anchors, none of which any chapter gamez ships. They are the
+    // eleven `player_*` roots, `piratefighter` (pfsmoketrail), `kestrel` (ai_crash_*) and the eleven
+    // destroy defs' own names. The anchor is whichever airframe stages the def (org/vehicleDamage.md), so
+    // none is a template.
+    // ⚠ Also the crash stage's place-exempt set (CrashRigFactory.NewCrashTemplateStage): where
     // such a name does resolve it is the aircraft, and a relocating CALL would TopLevel-pin it.
     public static readonly string[] AirframeScopedAnchors =
         new[] { "piratefighter", AiCrashAnimRoot }

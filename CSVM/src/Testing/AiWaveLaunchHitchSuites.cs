@@ -14,7 +14,6 @@ using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -125,7 +124,7 @@ internal static class AiWaveLaunchHitchSuites
             ctx.Host.AddChild(live);
 
             var spec = SessionSpec.Parse(Array.Empty<string>());
-            var factory = new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero);
+            var factory = new CrashRigFactory(spec, ctx.Host);
             var resources = SuiteConstants.AircraftResources(ctx, planesGamez, textures,
                 ctx.Data.Messages);
             for (int i = 0; i < rigCount; i++)

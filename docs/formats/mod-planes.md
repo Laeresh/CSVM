@@ -377,7 +377,7 @@ refused.
 - The two hangar fields, the economy over a mod's row, the custom plane file's `modAirframe` and
   the missing-mod fallback are covered by `CSVM.Tests/ModPlaneHangarTests.cs`, and the builder with
   a mod loaded by the `menu-original-hangar-mod` suite.
-- The damage rules are `Flight/Airframe/AutoWreck.cs`, which `Session/World/WorldEffectsFactory.cs`
+- The damage rules are `Flight/Airframe/AutoWreck.cs`, which `Session/Roster/CrashRigBuild.cs`
   runs for a mod before the crash rig binds. Covered by the `mod-plane-wreck` suite: a hand-made
   fuselage, two wings and a fin cut into four pieces, each in its own zone and on its own side, with
   every drawn triangle in exactly one piece; each missing anchor at its zone's centre and the model's

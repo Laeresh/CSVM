@@ -724,7 +724,7 @@ internal sealed class Opposition
         InstantActionRuntime.ApplyActorVolumes(pilot.Machine, _director.Sight);
         // The ace speaks in its militia's accent, re-rolled as an Instant Action wave's is.
         int? accent = ace == null ? null
-            : InstantActionRuntime.ResolveWaveAccentId(Mech3.InstantAction.Militias.First(m => m.Name == ace.Militia).AccentId, Rng.Stream(Rng.Ai).Randi());
+            : WavePilots.AccentId(Mech3.InstantAction.Militias.First(m => m.Name == ace.Militia).AccentId, Rng.Stream(Rng.Ai).Randi());
         inputs.RegisterVoice(ai, accent);
         ai.Downed += (_, killer) =>
         {

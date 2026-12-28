@@ -10,6 +10,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session.Campaign;
+using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -197,7 +198,7 @@ internal static class NetCutsceneSuites
     private static void Voice(TestContext ctx, TestWorld world, TextureArchive textures, SoundArchive sounds,
         FlightController copy, FlightController mine)
     {
-        new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+        new CrashRigFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host)
             .BuildFlightCrashRuntime(copy, new PlaneBuilder(ctx.Planes, textures), Airframes[1], world.Gamez,
                 world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                 worldSounds: world.Runtime.Sounds, planesGamez: ctx.Planes);

@@ -10,7 +10,6 @@ using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -148,7 +147,7 @@ internal static class RacePresenceSuites
         var spec = SessionSpec.Parse(new[] { "--hold=0,0,0,1" });
         var roster = new FlightRoster(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host,
             SuiteConstants.AircraftResources(ctx, planesGamez, textures,
                 ctx.Data.Messages, _ => new CamParams()),
             new FlightWorldBindings

@@ -62,7 +62,7 @@ internal static class DestroyChoreographySuites
                 var pool = new Node3D { Name = $"pool{slot}" };
                 pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
                 stage.AddChild(pool);
-                Session.World.WorldEffectsFactory.BuildEffectStage(source.Gamez,
+                Session.Roster.EffectTemplates.BuildEffectStage(source.Gamez,
                     source.Scene, pool, new[] { "planeflakes" });
                 foreach (var child in pool.GetChildren())
                 {
@@ -75,7 +75,7 @@ internal static class DestroyChoreographySuites
 
             ctx.Check(copies.Count == 4, $"four planeflakes copies staged ({copies.Count})");
             var runtime = new AnimRuntime(
-                Session.World.WorldEffectsFactory.NewCrashTemplateStage())
+                Session.Roster.CrashRigFactory.NewCrashTemplateStage())
             {
                 AutoStart = false,
                 ManualAdvance = true,
@@ -706,7 +706,7 @@ internal static class DestroyChoreographySuites
             pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
             stage.AddChild(pool);
             int at = slot;
-            Session.World.WorldEffectsFactory.BuildEffectStage(world.Gamez, world.Session.Builder.Scene, pool,
+            Session.Roster.EffectTemplates.BuildEffectStage(world.Gamez, world.Session.Builder.Scene, pool,
                 roots.Where(r => pools.SlotsFor(r, 1) > at));
             foreach (var child in pool.GetChildren())
                 if (child is Node3D copy)
@@ -1016,7 +1016,7 @@ internal static class DestroyChoreographySuites
                 ctx.Host.AddChild(live);
                 var spec = SessionSpec.Parse(System.Array.Empty<string>());
                 var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
-                var factory = new Session.World.WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(spec, ctx.Host);
                 var inputs = new AircraftAssemblyResources
                 {
                     PlanesGamez = planesGamez,
@@ -1136,12 +1136,12 @@ internal static class DestroyChoreographySuites
 
     // ---- binding the crash rig must leave the airframe under the controller --------------------
 
-    // Builds the crash rig the way WorldEffectsFactory.BuildFlightCrashRuntime does, binds the
+    // Builds the crash rig the way CrashRigFactory.BuildFlightCrashRuntime does, binds the
     // crash-rig subset, and asserts the two things that go wrong in flight. ⚠ The airframe model stays
-    // a plain child of the controller, not world-pinned: on the Devastator the reset defs' authored
-    // name is the model root itself, and the reset chain must not relocate the aircraft the way it
-    // places effect templates. ⚠ Every pooled template copy of one root must show the same lit mesh
-    // count as its slot-0 sibling; a copy the reset pass missed stays lit for the whole session.
+    // a plain child of the controller, not world-pinned. On the Devastator the reset defs' authored name
+    // is the model root itself, so the reset chain must not relocate the aircraft like a template.
+    // ⚠ Every pooled template copy of one root must show the same lit mesh count as its slot-0 sibling.
+    // A copy the reset pass missed stays lit for the whole session.
     [Suite("crash-rig-anchors",
         "binding the crash rig leaves the airframe model under the controller (even the Devastator, whose model root shares the crash defs' authored NAME) and stages every pooled copy in the same reset pose")]
     internal static void CrashRigAnchors(TestContext ctx)
@@ -1157,7 +1157,7 @@ internal static class DestroyChoreographySuites
                 {
                     var controller = new Node3D { Name = "controller_replica" };
                     var runtime = AnimRuntime.ForCrashRig(
-                        Session.World.WorldEffectsFactory.NewCrashTemplateStage(),
+                        Session.Roster.CrashRigFactory.NewCrashTemplateStage(),
                         1, new CountingEmitterFactory(), false);
                     runtime.ManualAdvance = true;
                     try
@@ -1169,9 +1169,9 @@ internal static class DestroyChoreographySuites
                         crashRoot.SetMeta(AnimRuntime.NameMeta, "player");
                         crashRoot.Transform = planeModel.Transform;
                         controller.AddChild(crashRoot);
-                        var rootNames = Session.World.WorldEffectsFactory.CrashStageRootNames(
+                        var rootNames = Session.Roster.CrashRigFactory.CrashStageRootNames(
                             world.Session.Program, world.Gamez, controller);
-                        Session.World.WorldEffectsFactory.StageCrashTemplates(world.Gamez,
+                        Session.Roster.CrashRigFactory.StageCrashTemplates(world.Gamez,
                             world.Session.Builder.Scene, crashRoot, rootNames,
                             Utils.EffectPools.Load());
                         var copies = new List<(string Root, int Slot, Node3D Copy)>();
@@ -1331,7 +1331,7 @@ internal static class DestroyChoreographySuites
                 var controller = new Node3D { Name = "controller_replica" };
                 var emitters = new CountingEmitterFactory();
                 var runtime = AnimRuntime.ForCrashRig(
-                    Session.World.WorldEffectsFactory.NewCrashTemplateStage(), 1, emitters, false);
+                    Session.Roster.CrashRigFactory.NewCrashTemplateStage(), 1, emitters, false);
                 runtime.ManualAdvance = true;
                 try
                 {
@@ -1378,7 +1378,7 @@ internal static class DestroyChoreographySuites
     // replica rig cannot see a defect that only the staged neighbours or the pre-warm can cause,
     // which is why this arm exists beside the one above.
     [Suite("nitro-boost-flown-rig",
-        "a nitro engage on the rig WorldEffectsFactory builds for a session, reached through FlightController's own step with the command held: the boost engages, nitro_boost anchors on the flown airframe rather than a staged neighbour, and its nitropuffN exhaust puffers are emitting on the aircraft's own exhaust nodes, and a choke drops the running boost through the next step")]
+        "a nitro engage on the rig CrashRigFactory builds for a session, reached through FlightController's own step with the command held: the boost engages, nitro_boost anchors on the flown airframe rather than a staged neighbour, and its nitropuffN exhaust puffers are emitting on the aircraft's own exhaust nodes, and a choke drops the running boost through the next step")]
     internal static void NitroBoostFlownRig(TestContext ctx)
     {
         const string model = "player_warhawk";
@@ -1391,8 +1391,8 @@ internal static class DestroyChoreographySuites
             FlightController? player = null;
             try
             {
-                var factory = new Session.World.WorldEffectsFactory(
-                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(
+                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
                 var spawn = new Vector3(0f, 500f, 0f);
                 var stats = PlaneStats.Load(ctx.Zrdr, model);
                 // Built as HumanFlightAdapter builds the flown aircraft, spinning props included.
@@ -1524,8 +1524,8 @@ internal static class DestroyChoreographySuites
             var built = new List<FlightController>();
             try
             {
-                var factory = new Session.World.WorldEffectsFactory(
-                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(
+                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
                 var stats = PlaneStats.Load(ctx.Zrdr, model);
                 FlightController? Build(bool human, Vector3 spawn, int index)
                 {
@@ -1831,8 +1831,8 @@ internal static class DestroyChoreographySuites
             FlightController? ai = null;
             try
             {
-                var factory = new Session.World.WorldEffectsFactory(
-                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(
+                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
                 var spawn = new Vector3(0f, 500f, 0f);
                 var stats = PlaneStats.Load(ctx.Zrdr, model);
                 var builder = new PlaneBuilder(planesGamez, textures);
@@ -2002,8 +2002,8 @@ internal static class DestroyChoreographySuites
                     ctx.Check(false, $"the shipped weapons carry a gun and an HE rocket (gun={gun?.Id}, he={heRocket?.Id})");
                     return;
                 }
-                var factory = new Session.World.WorldEffectsFactory(
-                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(
+                    SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
                 var spawn = new Vector3(0f, 500f, 0f);
                 var stats = PlaneStats.Load(ctx.Zrdr, model);
                 var builder = new PlaneBuilder(planesGamez, textures);
@@ -2131,7 +2131,7 @@ internal static class DestroyChoreographySuites
             var controller = new Node3D { Name = "controller_replica" };
             var fake = new CountingEmitterFactory();
             var runtime = AnimRuntime.ForCrashRig(
-                Session.World.WorldEffectsFactory.NewCrashTemplateStage(), 1, fake, false);
+                Session.Roster.CrashRigFactory.NewCrashTemplateStage(), 1, fake, false);
             runtime.ManualAdvance = true;
             try
             {
@@ -2144,9 +2144,9 @@ internal static class DestroyChoreographySuites
                 controller.AddChild(crashRoot);
                 var program = world.Session.Program;
                 var crashDefs = Flight.Airframe.EffectCatalogue.CrashDefTable(program);
-                var rootNames = Session.World.WorldEffectsFactory.CrashStageRootNames(
+                var rootNames = Session.Roster.CrashRigFactory.CrashStageRootNames(
                     program, world.Gamez, controller, crashDefs);
-                Session.World.WorldEffectsFactory.StageCrashTemplates(world.Gamez,
+                Session.Roster.CrashRigFactory.StageCrashTemplates(world.Gamez,
                     world.Session.Builder.Scene, crashRoot, rootNames, Utils.EffectPools.Load());
                 var wreck = builder.BuildDestroyed(model);
                 if (wreck != null)
@@ -2233,7 +2233,7 @@ internal static class DestroyChoreographySuites
     }
 
     // Every wreck node's rest pose, the local mirror of
-    // `WorldEffectsFactory.CollectRestPoses`, so the suite's respawn ritual can re-home the
+    // `CrashRigBuild.CollectRestStates`, so the suite's respawn ritual can re-home the
     // flung pieces the way `FlightController.Respawn` does.
     internal static void CollectRestPoses(Node3D node, List<(Node3D Node, Transform3D RestPose)> into)
     {
@@ -2288,7 +2288,7 @@ internal static class DestroyChoreographySuites
                 ctx.Host.AddChild(live);
                 var spec = SessionSpec.Parse(System.Array.Empty<string>());
                 var liveries = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
-                var factory = new Session.World.WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero);
+                var factory = new Session.Roster.CrashRigFactory(spec, ctx.Host);
                 var inputs = new AircraftAssemblyResources
                 {
                     PlanesGamez = planesGamez,
@@ -2394,8 +2394,8 @@ internal static class DestroyChoreographySuites
             var planesGamez = ctx.Planes;
             var textures = new TextureArchive(ctx.ChapterTextures(world.Chapter));
             var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
-            var factory = new Session.World.WorldEffectsFactory(
-                SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+            var factory = new Session.Roster.CrashRigFactory(
+                SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
             FlightController? ai = null;
             FlightController? human = null;
             StaticBody3D? dirt = null;
@@ -3186,8 +3186,8 @@ internal static class DestroyChoreographySuites
     private static void PlayerDestroyArm(TestContext ctx, TestWorld world, GameZ planesGamez,
         TextureArchive textures, string planeName, bool autogyro)
     {
-        var factory = new Session.World.WorldEffectsFactory(
-            SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+        var factory = new Session.Roster.CrashRigFactory(
+            SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
         FlightController? player = null;
         try
         {
@@ -3340,8 +3340,8 @@ internal static class DestroyChoreographySuites
     private static void DeathThenRespawn(TestContext ctx, TestWorld world, GameZ planesGamez,
         TextureArchive textures, string planeName, float respawnAt)
     {
-        var factory = new Session.World.WorldEffectsFactory(
-            SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host, () => Vector3.Zero);
+        var factory = new Session.Roster.CrashRigFactory(
+            SessionSpec.Parse(System.Array.Empty<string>()), ctx.Host);
         FlightController? player = null;
         Flight.Hud.CockpitOverlay? pass = null;
         string label = $"{planeName} respawned at {respawnAt:0} s";

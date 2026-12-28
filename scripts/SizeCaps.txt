@@ -18,8 +18,8 @@ AssistedFlight.Steer 144
 AudioSubbandSynthesis.Transform 267
 BiomeProfile 1663
 CameraController 1085
-CampaignDirector 2550
-CampaignDirector.BuildRoster 154
+CampaignDirector 2545
+CampaignDirector.BuildRoster 145
 CampaignDirector.TravelersMet 115
 CampaignFeature 1526
 CampaignRosterPlan.Build 160
@@ -203,7 +203,6 @@ WeaponLab.BuildUi 144
 WeatherRig 2482
 WeatherRig.Tick 172
 WorldBuilder 1404
-WorldEffectsFactory 1043
 WorldSession 1108
 WorldSession.Build 489
 WorldSpec.Take 116

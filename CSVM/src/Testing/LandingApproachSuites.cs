@@ -4337,7 +4337,7 @@ internal static class LandingApproachSuites
             {
                 // The session's propeller slot: the crash runtime its two definitions play on,
                 // spun the way both flight assemblers spin a fresh aeroplane.
-                new WorldEffectsFactory(Spec.SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+                new CrashRigFactory(Spec.SessionSpec.Parse(Array.Empty<string>()), ctx.Host)
                     .BuildFlightCrashRuntime(rig, builder, planeNode, world.Gamez,
                         world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                         planesGamez: ctx.Planes);

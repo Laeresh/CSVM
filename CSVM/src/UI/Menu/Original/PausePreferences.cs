@@ -5,12 +5,11 @@ using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.UI.Boards;
-using CSVM.UI.Menu;
-using CSVM.UI.Menu.Original;
+using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.UI.Screens;
+namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The Preferences leaf over a paused mission: the Original presentation's Options screen with the

@@ -1435,7 +1435,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     // A strip's one-frame size from this shell's own measurer, the shared reading.
     private (float Width, float Height) StripSize(BoardArt? art, float fallbackWidth, float fallbackHeight) =>
-        OriginalWidgets.StripSize(art, Measure, fallbackWidth, fallbackHeight);
+        StripMeasure.StripSize(art, Measure, fallbackWidth, fallbackHeight);
 
     // One of a section's own button strips as a row, at its authored corner in its measured size.
     private void AddStrip(MenuLayoutScreen screen, List<OriginalRow> rows, string key, OriginalRowKind kind, bool enabled, int column)

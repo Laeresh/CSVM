@@ -490,7 +490,7 @@ internal static class AirframeSwapSuites
         ctx.Check(AirframeSwapCodes.For(966) is { AwardAirframe: null }
                   && AirframeSwapCodes.For(967) is { AwardAirframe: null },
             $"and the other two codes hand over the stock fit, the way their cases do");
-        var build = CampaignProgression.AwardBuild(AirframeSwapCodes.BlueStreakAirframe);
+        var build = AwardPlanes.Build(AirframeSwapCodes.BlueStreakAirframe);
         ctx.Check(build != null, $"the special-plane table carries that template");
         if (build == null)
         {
@@ -1855,7 +1855,7 @@ internal static class AirframeSwapSuites
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host, resources,
             new FlightWorldBindings
             {
                 Projectiles = pool,

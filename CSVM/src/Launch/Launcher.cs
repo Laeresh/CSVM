@@ -2360,7 +2360,7 @@ public partial class Launcher : Node3D
     // The in-flight Preferences leaf both pause boards open, composed by ProcessMenu. Its options
     // apply is PersistOptions, as the menu's is. ⚠ No ShowMenu: the flight returns to the sheet
     // over its own world, not tearing down what the pause stands on.
-    private UI.Screens.PausePreferences? BuildPauseOptions() => _menu.PauseOptions(PersistOptions);
+    private UI.Menu.Original.PausePreferences? BuildPauseOptions() => _menu.PauseOptions(PersistOptions);
 
     // The host's exit sink: the one place a menu leaves through. The host has already hidden the
     // presentation, with its state kept so a failed build can show it again where it stood.
@@ -2999,7 +2999,7 @@ public sealed record LauncherContext
     /// or answers null where the install carries no decoded menu layout for it to compose from. A
     /// factory rather than the node, since the session parents it and only the Launcher holds the
     /// layout, the shared rebinding feature, the menu's audio and the options file's writer.</summary>
-    public System.Func<UI.Screens.PausePreferences?>? PauseOptions { get; init; }
+    public System.Func<UI.Menu.Original.PausePreferences?>? PauseOptions { get; init; }
 
     /// <summary>A campaign mission ended, won or lost: the Launcher frees this session a frame later
     /// and shows the menu at the debrief of the named profile's flown mission, carrying the result

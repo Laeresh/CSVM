@@ -126,9 +126,9 @@ internal sealed class InspectionLabs
         // The template roots come from the crash/damage defs against this stage's own anchor set.
         // That set is built first and parented after, so the lab stages what
         // BuildFlightCrashRuntime derives without changing this subtree's child order.
-        var labAnchors = WorldEffectsFactory.BuildCrashAnchorSet();
-        int effectRoots = WorldEffectsFactory.BuildEffectStage(state.Gamez, session.Builder.Scene,
-            labStage, WorldEffectsFactory.CrashStageRootNames(session.Program, state.Gamez, labAnchors));
+        var labAnchors = CrashRigFactory.BuildCrashAnchorSet();
+        int effectRoots = EffectTemplates.BuildEffectStage(state.Gamez, session.Builder.Scene,
+            labStage, CrashRigFactory.CrashStageRootNames(session.Program, state.Gamez, labAnchors));
         labStage.AddChild(labAnchors);
         session.Root.AddChild(labStage);
         session.Runtime.IndexStage(labStage);

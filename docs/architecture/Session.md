@@ -106,11 +106,11 @@ it travels to the Original presentation's page inside `UI/Menu/MenuReturnDestina
 
 ## src/Session/InstantAction/InstantActionRuntime.cs
 Owns one Instant Action mission's actor set: the loaded `InstantActionDef`, the ace's spawn draw,
-the wingmen's fan placement, each wave member's personality row and accent draw, the objective-zeppelin selection,
+the wingmen's fan placement, the objective-zeppelin selection,
 and the mission's end with the decoded `WrapupHoldS` that `Advance` spends before the `WrapupDue`
 cue for the board; a race's `WaiveLives` makes every death free and leaves the def's count. The static, engine-free helpers `InstantActionDirector` calls are here
-(`ChooseAceSpawn`, `WingmanSlotFor`/`FlownWingmen`, `RandomPilotStats`/
-`ResolveWaveAccentId`, `VoiceAccentIds` (voice prewarm), the zeppelin lookups, `ShotPercent`).
+(`ChooseAceSpawn`, `WingmanSlotFor`/`FlownWingmen`, `VoiceAccentIds` (voice prewarm), the zeppelin
+lookups, `ShotPercent`); a wave member's personality and accent draws are `Session/Roster/WavePilots.cs`'s.
 The end half holds no engine type and calls no `GD.*`, like `VersusMatch`, and the director owns
 every log line about it. Format and decode: [../formats/instant-action.md](../formats/instant-action.md).
 
@@ -132,6 +132,9 @@ missing number, and every directive is found by exact name over the block's flat
 list, so a truncated or misspelled key lands in no field and stays dead. The four target
 directives and `SET_HELP_LABEL` read `Flight/Weapons/ObjectiveTarget.cs` values, where a nested list is ONE
 path keyed `parent/child`. Format and decode: [../formats/objectives.md](../formats/objectives.md).
+
+## src/Session/Objectives/IMissionObjectives.cs
+The flown mission's script and graph as `ObjectiveSites` reads them. `CampaignDirector` implements it.
 
 ## src/Session/Objectives/ObjectiveSites.cs
 The flown mission's flagged target sites, offered to each player's `TargetPool` carrying the flag
@@ -229,6 +232,10 @@ placement index and has the host send each broadside cannon's deploy and retract
 `WARP_VEHICLE` picks, and `FollowGenerators` has it build the host's generator launches at the
 host's ordinals. Pools go out off `DestructibleDamaged` at once and `DestructibleChipped` once per
 seat tick, and apply through `ApplyReplicatedHealth`. `FollowVoice` relays each `AiVoiceRuntime.Raised` by ordinal as world event 7, which a guest hands to `TakeRaise`, and feeds a guest's hull events to `TakeHull`. A career sortie's words (events 8 to 10) go through `SendCareerWord` and arrive at `CareerWord`; a host takes from a guest only its own seat's. A race seat's presence (event 13, `SendSeatPresence`) goes from its owner to every machine, a host applying and relaying a guest's, and lands on `NetWorldSeats.SeatPresence`. Layouts: [../org/multiplayer-messages.md](../org/multiplayer-messages.md).
+
+## src/Session/World/IWarpDraws.cs
+A mission's `WARP_VEHICLE` draws as `NetWorldLink` carries them: the host's draw going out, and a
+guest told to wait for it and handed it. `CampaignDirector` implements it.
 
 ## src/Session/World/VersusDirector.cs
 The engine side of one Dogfight (`--vs`), split screen or over the wire, the sibling of `InstantActionDirector` and `CampaignDirector`: `TryCreate` builds the `VersusMatch`, teamed off the lobby's seats, ahead of the roster, and `Wire` feeds it every seat's Downed report (reported to the host on the wire; scored here in a local match, which posts the death lines too), sets each pilot's crash-cam respawn (a bot seat's never waits for Fire Guns, whatever Auto Respawn says) and builds the `VersusSpawnRotation` of the host or the local machine, which relaxes its one-living-seat-per-point rule for a field larger than the table rather than failing. Having a wire and having a seat roster are separate questions: a local match with bots holds a roster and no wire, and decides its returns, scores and rematch itself.
@@ -434,6 +441,12 @@ after-the-spawn half (volumes, maneuvers, gunner ratings), shared by the campaig
 the generator launch so the two cannot drift; `SpawnFor` hands the block's rating slots on as they are, so an unset one flies the def's; `BuildGeneratorTemplate`/`ResolveGeneratorLaunch`
 serve the enemy generators, and `WidenForDedg` is the one write an awake `DEDG` makes to a member's activation radius. Nets and modes: [../org/aiPilot.md](../org/aiPilot.md).
 
+## src/Session/Roster/RosterSpawnPlan.cs
+One campaign roster block, planned: the def, the airframe node, the pose, the net or the leader, the
+volumes, the skills and the pool overrides, resolved and engine-free. `CampaignRosterPlan` makes it, the
+roster places it, and `SurfaceVehicleRuntime` builds the hull of a `Surface` one. `SeatedBy` lays a
+gang seat's build, paint and pilot over a block. Read `Session/Campaign/CampaignRoster.cs` next.
+
 ## src/Session/World/ScriptedPathVehicles.cs
 One campaign mission's scripted-path vehicles. `Place` binds a spawned body to its authored
 `ScriptedPath`, snapping it onto waypoint 0 at its ride height, facing down the first leg, and freezing it there;
@@ -612,7 +625,7 @@ contracts keep the roster from taking all of `SessionSpec` or exposing either as
 leaving its required dependencies explicit at the production seam. `HumanRosterBindings.RigCount`
 counts SEATS, guests on other machines included, and `NetSeats` is that roster indexed by seat,
 empty outside a network match, `SeatLeft` says which guest's seat has left it, and `SeatFit` is a co-op seat's loadout. `SoloStuntBoard` is how a
-solo stunt run gets its results board without the roster naming a screen, and `CourseScores` how a course run's HUD opens the session's score store, to read its bests and record its segments, without the roster resolving which file that is. `FlightWorldBindings.Racing` is the session's race flag, which both assemblers read. `FlightRosterPolicy.Sight` is `CareerDirector.SightOf` the spec, the share of the airframe's attack range an AI takes (below 1 on a career night only). Read `FlightRoster.cs` next.
+solo stunt run gets its results board without the roster naming a screen, and `CourseScores` how a course run's HUD opens the session's score store, to read its bests and record its segments, without the roster resolving which file that is. `FlightWorldBindings.Racing` is the session's race flag, which both assemblers read. `FlightRosterPolicy.Sight` is `CareerDirector.SightOf` the spec, handed to `From` by the launch, which a career spec without it fails: the share of the airframe's attack range an AI takes (below 1 on a career night only). Read `FlightRoster.cs` next.
 
 ## src/Session/Roster/CrashRigQueue.cs
 The session's queue of crash rigs whose aeroplane is already flying. A mid-flight AI introduction is
@@ -621,7 +634,32 @@ block of it the aeroplane does not need in order to be in the world, so `AiFligh
 the rig and hands it here instead of building it. `Pump`, once a frame from the session, advances
 the head build by one step, while `Defer` arms the aeroplane itself so any reader of the rig builds
 it in place first. `Drop` is the rollback path and `Discard` the membership clear's. Read
-`WorldEffectsFactory.cs` for the build being stepped.
+`CrashRigBuild.cs` for the build being stepped.
+
+## src/Session/Roster/CrashRigFactory.cs
+Builds the crash runtime of every plane a session flies: `BuildFlightCrashRuntime` in one call, or
+`BeginFlightCrashRuntime` as a `CrashRigBuild` a caller steps. The crash seed is drawn at that call,
+so a deferred rig keeps its place in the stream. It holds what all rigs of a session share: the
+planes gamez's scene builder with its material cache, the wind and the pool sizes. The rig's template
+stage is composed by its statics (`CrashStageRootNames`, `StageCrashTemplates`,
+`NewCrashTemplateStage`), which the suites replicate a rig with, and `BuildCrashAnchorSet` is the
+damage lab's stand-in for a plane. Read `CrashRigBuild.cs` next.
+
+## src/Session/Roster/CrashRigBuild.cs
+One plane's crash rig, carried out in steps: the template stage a pool slot at a time, the wreck, the
+bind, and the pre-warm a slice at a time so a rig's two hundred emitters never land on one frame.
+Despite its name the runtime binds every def that plays ON one aircraft: the crash-def vector, the
+destroy def, the panel damage shims, the prop choreography, and on the own ship the canopy holes, whose `PLAYER_1ST_PERSON` branch this rig's own pilot answers. The own ship's family and mute: [vehicleDamage.md](../org/vehicleDamage.md#a-remote-players-aircraft).
+The wreck step builds the airframe's `destroyed` subtree, and for a plane mod also runs `Flight/Airframe/AutoWreck.cs` before the bind indexes the rig: its pieces when the model ships no wreck, and its fire anchors for each stock anchor name the model lacks.
+The bind step snapshots the built parent, pose and visibility of the airframe, the wreck and every template a bound def adopts (`OBJECT_ADD_CHILD`'s child, the eject's `cpilot`), which is what a respawn restores.
+The names it binds are `Flight/Airframe/EffectCatalogue.cs`; the slot mechanism is `Mech3/TemplateStage.cs`.
+
+## src/Session/Roster/EffectTemplates.cs
+Staging effect templates out of a gamez, for a crash rig and for the world effects alike.
+`BuildEffectStage` builds the named roots under a parent, without colliders, with a second gamez asked
+only for a root the first has none of. `StageRootResolver` answers `EffectCatalogue.StageRootsFor`
+for a gamez and a bind scope: a template root to stage, a name already in scope, or one that resolves
+nowhere. Read `Flight/Airframe/EffectCatalogue.cs` next.
 
 ## src/Session/Roster/AiAirframePool.cs
 The wave aeroplanes a mission is going to need, built before it starts and held outside the tree, so
@@ -653,6 +691,12 @@ unnamed bot a callsign drawn once from `CallsignPool`, cut to the Callsign box's
 of a tier's effect. `RatingsOf` applies both to one seat, drawn on the session's seed and the seat number and off no stream, so the host's pilot and every machine's voice read the same nine. Under a lobby's outlaw list, or a race course's plane list, the draw passes over each airframe it refuses, asked as `AirframeAdmitted`, and each pair whose def it would strip, asked as `ArmsAdmitted`; a bot it leaves no airframe for is left out. `LegalFit` is the stock fit a bot flies under the list, each outlawed ammunition or rocket replaced by the first allowed one, never the torpedo. Only the host seats bots; a guest reads the roster and calls `RatingsOf` alone. Decodes:
 [../formats/missions.md](../formats/missions.md#message-table), [../formats/instant-action.md](../formats/instant-action.md). Read `HumanFlightAdapter.cs` next, which arms and paints a bot by its militia.
 
+## src/Session/Roster/WavePilots.cs
+The two draws that make an Instant Action wave member's pilot: `Stats`, a row of the original's five
+personalities, and `AccentId`, the re-roll of the wingman accent range. Pure over the caller's own
+draw. `InstantActionDirector` spawns by them, a bot seat and a career ace draw through them too.
+Decode: [../formats/instant-action.md](../formats/instant-action.md).
+
 ## src/Session/Roster/HumanFlightAdapter.cs
 `FlightRoster`'s private seat path: `Assemble` builds the painted model, `FlightController`, loadout and ordnance, carried turrets, HUD and instruments, damage visuals, audio, stunt and match bindings, target selection, the start placement, the Danger Zone eye, the crash runtime, and last
 the `Display.SplitScreen.SeatAirframe` stamp that keeps the model out of this pilot's spyglass disc and the cockpit-hidden body out of this pilot's pane alone. The cockpit bind hands `PlaneBuilder.Cockpit` and `CockpitPanel` to `CockpitVisibility.Bind` and skips `CockpitReseat` for a body cockpit; under the stereo path a body cockpit's panel is what `XrCockpit.Body` lifts, mirroring `PlaneBuilder.StereoBody`'s twins, whose originals leave the pilot's pane by `Reseat`; on the flat screen the dressing's `Interior` is that panel and its `Body` holds `PlaneBuilder.FlatBody`'s twins, made after the ghost stamp and before the stores hang, which the cockpit pass mirrors (`FirstPersonDressing.BuildPass`), so on the pilot's pane the body hides a store behind it, as the stereo body does. A seat of the bindings' `NetSeats` without a pane
@@ -665,14 +709,14 @@ that assembly, the one path a bought plane takes. A racer, in Instant Action too
 
 
 ## src/Session/World/WorldEffectsFactory.cs
-Builds the two effect stages a session needs and the runtimes bound to them: the world-effects
-runtime for impacts and destruction, and the per-plane crash runtime, which despite its name binds
-every def that plays ON one aircraft (the crash-def vector, the destroy def, the panel damage shims,
-the prop choreography, and on the own ship the canopy holes, whose `PLAYER_1ST_PERSON` branch this rig's own pilot answers). The own ship's family and mute: [vehicleDamage.md](../org/vehicleDamage.md#a-remote-players-aircraft). Both stages are built in pool slots sized from `data/effect_pools.json`
-and handed to their runtime sealed, and both pre-warm their emitters after the bind so a first burst
-finds its puffers already made; `EnsureWorldEffects` hands the effects runtime the world's `WorldLights` as a contributor, so a burst's authored `LIGHT_STATE` renders on both presentations, and `FollowGraphicsMode` re-reads the replaced-light set and frees the heat shimmer on a live switch. `BeginFlightCrashRuntime` opens the crash build as a handle a caller
-steps a phase at a time (`CrashRigQueue.cs`), where the pre-warm itself repeats a slice at a time so a rig's two hundred emitters never
-land on one frame, and `BuildFlightCrashRuntime` is the one-call form. The wreck step builds the airframe's `destroyed` subtree, and for a plane mod also runs `Flight/Airframe/AutoWreck.cs` before the bind indexes the rig: its pieces when the model ships no wreck, and its fire anchors for each stock anchor name the model lacks. The bind step also snapshots the built parent, pose and visibility of the airframe, the wreck and every template a bound def adopts (`OBJECT_ADD_CHILD`'s child, the eject's `cpilot`), which is what a respawn restores. The names it binds are `Flight/Airframe/EffectCatalogue.cs`; the slot mechanism is `Mech3/TemplateStage.cs`.
+Builds the session's one world-effects runtime for impacts and destruction, on the first call of
+`EnsureWorldEffects`, and wires it to the world runtime and the projectile pool. Its template stage
+is built in pool slots sized from `data/effect_pools.json` (`Pools`, which the crash rigs share) and
+handed to the runtime sealed, and its emitters and atlases are made after the bind, so a first burst
+finds them ready. The effects runtime contributes to the world's `WorldLights`, so a burst's authored
+`LIGHT_STATE` renders on both presentations. The burst light and the heat shimmer an effect takes
+under Enhanced are decided here, and `FollowGraphicsMode` moves both on a live switch. A plane's own
+rig is `Session/Roster/CrashRigFactory.cs`'s. Read `Session/Roster/EffectTemplates.cs` next.
 
 ## src/Session/World/WeatherAudio.cs
 The flown weather kind's sound, built by `Launch/GameSession.cs` over a full world that loads sound (not under `--mute`): a rain loop under overlay-kind rain, a wind loop under a strong wind and a thunder clap under lightning, each an `AudioStreamPlayer` on the Effects bus off a shipped MP3 (`data/sounds/weather_*.mp3.bin`, credited in `data/sounds/credits.txt`) through `Mech3/WorldSounds.cs`'s `Shipped`. `Create` returns null for a kind with none of them, so no kind, clear, light, medium and heavy build no node. `Tick` sets the loops through `Flight/Audio/FlightAudio.cs`'s `UpdateLoop` at the first player's eye height (one mix per machine, not per pane) and plays each clap `WeatherRig.Flashed` scheduled once `WeatherRig.Lightning`'s clock, which steps with the sim, passes its time. Levels and timing are `Effects/WeatherSound.cs`'s.
@@ -1070,7 +1114,7 @@ A choice's outcome is cash, debt, the member's morale, everyone's, standing, hea
 ## src/Session/Career/Legends.cs
 The Legends acts on a career's calendar, owned by `CareerState` as `Legends`, and their table, read strictly from the committed `CSVM/data/career_legends.json` (`Shipped`; no acts, with a warning, when the file is missing or unreadable). Each act names its region, its bonus and its missions, each a `LegendsMission`: the campaign seq, its employer (null where the gang flies for itself) and target faction ids, its fee and its fame. `Lay` puts the acts `CareerTunes.LegendsWeeksApart` weeks apart from `LegendsFirstWeek`, any act whose day is past skipped. `Open` starts an act on its day when the zeppelin is moored in its region and no act runs, and skips it otherwise; with `CareerTunes.LegendsOn` off (the default) it and the skip's stops do nothing. `Running`, `Next` and `Warned` (from `LegendsWarningDays` ahead) are what the pages and the launch read; `ActState.NextMission` is the seq flown next.
 While an act runs, `Jobs.Accept`, `Jobs.TakeEventSortie` and a trip out of its region (`Voyage.TripQuote`) are refused, and every event (`Jobs.Raise`) and base defence (`Jobs.RaiseDefence`, a travel ambush) raised is held in `HeldEvent` and `HeldDefence`, the collectors displacing any other defence. `Record` moves the act on for a met mission and leaves it on a failed one; the last mission met ends it `Done`, and `GiveUp` ends it `GivenUp`. Either end raises what it held, as if raised then. `CareerStore` saves every act by id and the held callouts.
-`CareerState.CompleteLegendsMission(met, objectives)` returns a `LegendsResult`. A met mission is paid by `Pay` before the sortie's days pass: the fee, plus the act's bonus on its last mission, scaled by `CareerTunes.FeeScale` to the hundred as a board fee is and earned under `ContractFee`, with crew shares charged on it. Then the mission's fame, the employer's `StandingGain` and the target's `StandingTargetLoss` (no heat, no rivals). Its story plane comes from `CampaignProgression.MissionRewards`, the original's reward table keyed by ordinal and gated on its objective bit in `objectives` (bit 0 set by the met mission), built by `AwardBuild` and named from the table; it joins the hangar through `Spoils.Stow`, or waits among the found planes with the deck full. A mission is met once per career, so each plane comes once. A swap mission's swapped airframe is the same as its reward (CM02 967, CM07 965, CM19 966), so it gives one plane, never two. The table's cash never pays. A failed mission pays nothing and moves nothing.
+`CareerState.CompleteLegendsMission(met, objectives)` returns a `LegendsResult`. A met mission is paid by `Pay` before the sortie's days pass: the fee, plus the act's bonus on its last mission, scaled by `CareerTunes.FeeScale` to the hundred as a board fee is and earned under `ContractFee`, with crew shares charged on it. Then the mission's fame, the employer's `StandingGain` and the target's `StandingTargetLoss` (no heat, no rivals). Its story plane comes from `CampaignProgression.MissionRewards`, the original's reward table keyed by ordinal and gated on its objective bit in `objectives` (bit 0 set by the met mission), built by `AwardPlanes.Build` and named from the table; it joins the hangar through `Spoils.Stow`, or waits among the found planes with the deck full. A mission is met once per career, so each plane comes once. A swap mission's swapped airframe is the same as its reward (CM02 967, CM07 965, CM19 966), so it gives one plane, never two. The table's cash never pays. A failed mission pays nothing and moves nothing.
 
 ## src/Session/Career/MissionSpec.cs
 A generated sortie as plain data, the one input the session builds a career sortie from: the

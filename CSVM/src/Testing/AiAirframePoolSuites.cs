@@ -10,7 +10,6 @@ using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;
 
@@ -149,7 +148,7 @@ internal static class AiAirframePoolSuites
             ctx.Host.AddChild(live);
             var built = new FlightRoster(FlightRosterPolicy.From(spec),
                 new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-                new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+                new CrashRigFactory(spec, ctx.Host), ctx.Host,
                 SuiteConstants.AircraftResources(ctx, planesGamez, textures,
                     ctx.Data.Messages),
                 new FlightWorldBindings

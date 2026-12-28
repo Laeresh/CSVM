@@ -164,7 +164,7 @@ internal static class CampaignRosterSuites
             {
                 var spec = SessionSpec.Parse(Array.Empty<string>());
                 var spawner = new FlightRoster(FlightRosterPolicy.From(spec), new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-                    new Session.World.WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+                    new Session.Roster.CrashRigFactory(spec, ctx.Host), ctx.Host,
                     new AircraftAssemblyResources
                     {
                         PlanesGamez = ctx.Planes,

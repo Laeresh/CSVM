@@ -15,7 +15,6 @@ using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -455,7 +454,7 @@ internal static class NetSeatSuites
         Func<IReadOnlyList<Vector3>>? ears = null) =>
         new(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host,
             new AircraftAssemblyResources
             {
                 PlanesGamez = field.PlanesGamez,
