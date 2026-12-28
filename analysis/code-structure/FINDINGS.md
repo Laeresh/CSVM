@@ -29,7 +29,8 @@ The extractor takes about 45 s on four cores and writes to `.scratch/code-struct
 | `members.tsv` | per member of a type of 1,000 lines and more: lines, place, the state it reads, the members it calls |
 
 `analyse.py` answers from those files. Its header lists the commands `cycles`, `upward`, `clusters`, `users`
-and `parts`. It reads the family ranks out of `CSVM.Tests/FamilyOrderTests.cs`. `clusters` needs `networkx`.
+and `parts`. It reads the family ranks and the order inside the families out of
+`CSVM.Tests/FamilyOrderTests.cs`. `clusters` needs `networkx`.
 
 ## What its answers are worth
 
@@ -46,4 +47,6 @@ and `parts`. It reads the family ranks out of `CSVM.Tests/FamilyOrderTests.cs`. 
   counts them as members. The blast damage cluster then reads 84 fields instead of 13.
 - Compiled metadata holds no read of a `const` or an enum member, because the compiler inlines both. Only the
   source shows them, which is why `FamilyOrderTests` reads it as well.
+- A type the code uses without writing its name, as in `out _` or `is { } stats`, has no reference here. The
+  metadata has it: `FamilyOrderTests` lists 165 pairs where `upward` counts 163.
 - Godot's source generators do not run here, so names they generate do not bind and are missing.

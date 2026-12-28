@@ -18,19 +18,13 @@ import sys
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DATA = REPO / ".scratch" / "code-structure"
 
-# The order inside the families that PLAN-code-structure decided, lowest first. Once FamilyOrderTests
-# carries it (B13), read it from there as the family ranks are.
-INSIDE = {
-    "Mech3": ["", "Anim"],
-    "Flight": ["Weapons", "Modes", "Airframe", "Camera", "Audio", "Ai", "Hud", "Hangar"],
-    "Session": ["Objectives", "Roster", "World", "Campaign", "InstantAction", "Career"],
-    "UI": ["Menu", "Hangar", "Campaign", "Paint", "Screens", "Menu.Original", "Overlays", "Labs"],
-}
+TEST = (REPO / "CSVM.Tests" / "FamilyOrderTests.cs").read_text(encoding="utf-8-sig")
 
-# Within a family the test holds these already: lower first.
+# What a searched order must keep, lower first: the camera reads the airframe alone, the lab and the
+# custom plane are read by nobody beside them, and the hangar's tables read the shared menu.
 HELD = {
-    "Flight": [("Airframe", "Camera")] + [(n, "Hangar") for n in INSIDE["Flight"][:-1]],
-    "UI": [("Menu", "Hangar")] + [(n, "Labs") for n in INSIDE["UI"][:-1]],
+    "Flight": [("Airframe", "Camera")] + [(n, "Hangar") for n in ("Weapons", "Modes", "Airframe", "Camera", "Audio", "Ai", "Hud")],
+    "UI": [("Menu", "Hangar")] + [(n, "Labs") for n in ("Menu", "Hangar", "Campaign", "Paint", "Screens", "Menu.Original", "Overlays")],
 }
 
 # Mech3's five parts, lowest first, by the first pattern a type's name matches. Unmatched is Scene.
@@ -85,8 +79,21 @@ def named(name):
 
 
 def families():
-    test = (REPO / "CSVM.Tests" / "FamilyOrderTests.cs").read_text(encoding="utf-8-sig")
-    return sorted(((p, int(r)) for p, r in re.findall(r'\("(CSVM[\w.]*)", (\d+)\)', test)), key=lambda f: -len(f[0]))
+    return sorted(((p, int(r)) for p, r in re.findall(r'\("(CSVM[\w.]*)", (\d+)\)', TEST)), key=lambda f: -len(f[0]))
+
+
+def orders():
+    """The order of the namespaces in each family that has several, lowest first, by the family's name."""
+    table = re.search(r"string\[\]\[\] Inside =\s*\{(.*?)\n    \};", TEST, re.S)[1]
+    found = {}
+    for row in re.findall(r"new\[\]\s*\{(.*?)\}", table, re.S):
+        names = re.findall(r'"CSVM\.([\w.]+)"', row)
+        family = names[0].split(".")[0]
+        found[family] = [n.removeprefix(family).lstrip(".") for n in names]
+    return found
+
+
+INSIDE = orders()
 
 
 def under(ns, prefix):

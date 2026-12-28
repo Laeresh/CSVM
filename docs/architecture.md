@@ -23,10 +23,11 @@ and landed-work stories go in the commit message.
 **The family order.** The top-level namespaces are ranked families, lowest first: `Utils`,
 `Extraction`, `Mech3`, `Video`, `Bindings`, `Sticks`, `Effects`, `Net`, `Display` and `UI.Boards`, `Flight`,
 `Spec`, `Session`, `Tooling`, `UI`, `Launch`, `Testing`. A type names only types in its own family
-or a lower one; `Tooling` naming `Testing` is the one standing exception, and the remaining
-inversions are listed pair by pair. The sub-namespace rules the index states under `Flight` and
-`UI` are the same test's within-family rows. `CSVM.Tests/FamilyOrderTests.cs` holds the table,
-the rows and the pair list, and is the authority where this paragraph and it differ.
+or a lower one; `Tooling` naming `Testing` is the one standing exception. The namespaces inside
+`Mech3`, `Flight`, `Session` and `UI` are ordered the same way, and the type pairs that still break
+that inner order are listed in `CSVM.Tests/FamilyOrderExceptions.cs`, which only shrinks.
+`CSVM.Tests/FamilyOrderTests.cs` holds both orders and is the authority where this paragraph and it
+differ.
 
 ## Module index
 
@@ -238,8 +239,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 The plane as a flying, shooting, damageable thing, plus its HUD and stunt mode. Reads plane stats
 from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Eight
 sub-namespaces, one folder each. `Airframe`, `Weapons` and `Ai` name each other; `Camera` names
-only `Airframe`, and nothing else in `Flight` names `Hangar` (the family order's within-family
-rows).
+only `Airframe`, and nothing else in `Flight` names `Hangar` (`CSVM.Tests/FamilyOrderTests.cs`
+holds both rules).
 
 **`Flight.Airframe`**, the flying node, its physics, collision, damage and the weapon-effect registries it carries.
 
@@ -533,7 +534,7 @@ rows).
 The menu screens and splitscreen rig, the in-flight pause and results boards, plus the interactive debug labs. Every lab has a scripted
 `--debug-*` twin so a finding can be reproduced headlessly, see `docs/cli.md`. Six sub-namespaces, one folder each, beside
 the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` are built from `Boards`; `Hangar` names only
-`Boards` and the shared `UI.Menu`, and nothing names `Labs` (the family order's within-family rows).
+`Boards` and the shared `UI.Menu`, and nothing names `Labs` (the order inside the family).
 
 **`UI.Boards`**, the widget library every screen draws with: the composed board and its view, fit, palette and faces, the board menu and the seat input it polls, the list and slider widgets, the splitscreen rig and the canvas-layer order.
 

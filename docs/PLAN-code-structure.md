@@ -65,7 +65,7 @@ again. Rows 3 to 19 come from a question round over the open points. Nothing in 
 | 4 | Allocations can be measured on the normal build | The Debug DLL is not optimised and allocates differently. Build with `--no-incremental -p:Optimize=true` first |
 | 5 | `Testing` can simply leave the game's assembly | The release gate runs the engine suites inside the exported tarball (`sandbox/LinuxRelease.ps1:252`), so a build without them cannot pass it. Hence the two exports of D32 |
 | 6 | Suites read a tunes file, so D33 has to keep its format | No tunes file exists. The values are initialisers in `CareerTunes`, and `CareerState` does not save them (`CareerState.cs:570`) |
-| 7 | The order with the fewest upward references can become the rule as it is | It puts `Flight.Camera` below `Flight.Airframe` and `UI.Menu` above `UI.Hangar`, and `FamilyOrderTests.WithinFamilyRulesHold` demands the opposite of both. The order that respects its rules has 163 exceptions, not 156 |
+| 7 | The order with the fewest upward references can become the rule as it is | It puts `Flight.Camera` below `Flight.Airframe` and `UI.Menu` above `UI.Hangar`, and the rules `FamilyOrderTests` holds demand the opposite of both. The order that respects them has 163 exceptions, not 156 |
 | 8 | A headless run shows what an idle menu costs a player | Headless renders at 64x64 (`render=64x64` in the log). Every `BoardLine.Marquee` caption overflows its box at that size and scrolls, so its text is drawn each frame, and `DrawMarquee` makes finalisable objects. At 1280x720 none of the career chart's captions scrolls. Measure a menu in a window (Xvfb will do), and compare per frame |
 
 | Confidence | Items | What that means for you |
@@ -192,22 +192,23 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 | Family | Order | Exceptions |
 |---|---|---|
 | `Mech3` | `Mech3` < `Mech3.Anim`, until D31 replaces it | 22 |
-| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 113 |
+| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 115 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 13 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 15 |
 
 `Flight.Airframe` below `Flight.Weapons` would cost 135 exceptions in `Flight`. `UI.Menu` stands below
 `UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse costs the same 15.
 
-At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward: the 163 below, and the five constants
-of B11, which crossed between families. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
+At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 of those below, and
+the five constants of B11, which crossed between families. B13's test counts 165, because it also sees a type
+that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
 nearly all of `UI.*`, `Spec`, `Tooling`) are layered, and so are `Extraction`, `Mech3` and `Mech3.Anim`, which
-form a second one. `FlightController` starts 41 of the 163, `AnimRuntime` 18, `ProjectilePool` and
-`TurretController` 14 each, `PausePreferences` 9.
+form a second one. `FlightController` starts 41 of the 165, `AnimRuntime` 18,
+`TurretController` 15, `ProjectilePool` 14, `PausePreferences` 9.
 
 | From, to | Count | Types |
 |---|---|---|
-| `Flight.Weapons` to `Flight.Airframe` | 27 | BombRing: AircraftWeapons, CollisionLayers, FlightController; IncomingFire: AircraftWeapons, FlightController; ProjectilePool: AircraftBody, AircraftWeapons, BeeperTags<TAircraft>, CollisionLayers, CraterAsk, CraterGate, DisablingIntensity, EffectCatalogue, FlightController, PhysicsConstants; SeatTargeting: FlightController; TargetPool: FlightController, PlaneDamage, PlaneRoster; TurretController: AircraftBody, CollisionLayers, FlightController, GodotWorldQuery, IWorldQuery, PlaneStats, TurretMount, ZeppelinDamage |
+| `Flight.Weapons` to `Flight.Airframe` | 29 | BombRing: AircraftWeapons, CollisionLayers, FlightController; IncomingFire: AircraftWeapons, FlightController; ProjectilePool: AircraftBody, AircraftWeapons, BeeperTags<TAircraft>, CollisionLayers, CraterAsk, CraterGate, DisablingIntensity, EffectCatalogue, FlightController, PhysicsConstants; SeatTargeting: FlightController; TargetPool: FlightController, PlaneDamage, PlaneRoster, PlaneStats; TurretController: AircraftBody, CollisionLayers, FlightController, GodotWorldQuery, IWorldQuery, PlaneStats, RayReport, TurretMount, ZeppelinDamage |
 | `Mech3` to `Mech3.Anim` | 22 | AnimRuntime: CutsceneFastForward, DefinitionEnds, DestructibleDamage, EmitterCensusRow, EmitterDirector, EmitterPrewarm, IAnimMotion, IEmitterFactory, Landing, LightChannel, MotionSet, NameResolver<TNode>, PoseChannel, RangeGateAuthority, SoundChannel, SpentEmitterFactory, SpinMotion, TemplateStage<TNode>; MissionSetup: NameResolver<TNode>; WorldSession: EmitterDirector, IEmitterFactory, MotionSet |
 | `Flight.Airframe` to `Flight.Camera` | 19 | AircraftPresentation: PlaneShake; AssistedFlight: LevelChase; DamageLab: MouseCapture; FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, MouseCapture, PilotView, PilotViewMode, PlaneShake, SeatLook, SeatMouse, XrChase; FlightControllerBuild: PlaneShake; GroundShadowPass: PlayerRig; SeatControls: MouseCapture; SeatWiring: PilotViewMode |
 | `Flight.Airframe` to `Flight.Ai` | 17 | AircraftPresentation: AiEngineAudio, AiWeaponAudio; FlightController: AcquiringShooter, AiEngineAudio, AiGunner, AiModeMachine, AiNetFollower, AiPilot, AiRocketeer, AiWeaponAudio, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor; FlightControllerBuild: AiPilot; ZeppelinMotion: AiNetFollower |
@@ -551,7 +552,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 11. ☑ B11 Remove the five upward reads through a `const`
 12. ☑ B12 Let the order test see a `const`
-13. ☐ B13 Hold the order inside the families, with exceptions that only shrink
+13. ☑ B13 Hold the order inside the families, with exceptions that only shrink
 14. ☐ B14 Bring the list of exceptions to zero, in stages
 
 ### Wave C, god classes
@@ -830,8 +831,8 @@ scan finds 1,587. Seven of the rest come through a `using static` and four throu
 metadata names. 9 of its 7,413 pairs exist only in the scan, all in the same namespace or downward: a member
 that shares its name with a type, or a name in a log string. The scan takes about a second. With B11's five
 files put back the test names exactly the five pairs, and it names a `using static` of `NetPlayFeature` in
-`MatchSpec` with its line. Units `Tier!=Release` 10,509 passed and 417
-skipped for want of game data. No game code changed, so no engine suite ran.
+`MatchSpec` with its line. Units `Tier!=Release` 10,509 passed and 417 skipped for want of game data. No game
+code changed, so no engine suite ran.
 
 **Original item (kept for reference).**
 
@@ -853,7 +854,22 @@ A trial of the scan took 1.5 s and found the same eight lines as Roslyn, which t
 **⚠ Traps.** The pattern must match overlapping names, with a lookahead. A plain one reads
 `Tooling.SyntheticPlane.Plane` as `Tooling.SyntheticPlane` and misses the constant.
 
-## B13 ☐ Hold the order inside the families, with exceptions that only shrink
+## B13 ☑ Hold the order inside the families, with exceptions that only shrink
+
+**Landed.** `FamilyOrderTests` holds the order of the namespaces beside the family ranks, and
+`CSVM.Tests/FamilyOrderExceptions.cs` lists the 165 type pairs that break it. An unlisted pair fails, and so
+does a listed pair the code no longer has. A `using static` may not point upward inside a family either. The
+list between families was empty and is gone, so nothing can be excepted there. A namespace new to a family needs
+a place in the order. `Flight.Camera` keeps its narrower rule as a test of its own. `analyse.py` reads the order
+from the test, so there is one copy.
+
+**Verified.** The list holds the 163 pairs of the source count and two more, which the table under "The order
+inside the families" now includes. No pair is missing through `nameof`. Each of these failed the test by name: a
+constant of `Session.Career.Heat` read in `Session.Roster`, a `using static` the same way, a listed pair taken
+out, and an invented pair put in. Units `Tier!=Release` 10,510 passed and 417 skipped for want of game data. No
+game code changed, so no engine suite ran.
+
+**Original item (kept for reference).**
 
 **Goal.** A new upward reference between two namespaces of one family fails a test, and removing one
 forces its entry out of the list.
@@ -865,8 +881,6 @@ families". It was chosen for its count, within the rules the test holds already.
 it. The test fails on a pair that is not listed and on a listed pair that no longer exists, as `Allowed` does
 for the families. The new order holds three of the four rules in `WithinFamilyRulesHold`. The fourth is
 narrower than the order and stays: `Flight.Camera` names only `Flight.Airframe` in `Flight`.
-
-**Model recommendation.** Medium.
 
 **Verify.** Put one new upward reference in and see it fail; remove a listed one and see it fail. The list the
 test produces has the 163 pairs of the table, or the difference is explained.
@@ -880,21 +894,22 @@ exists only through `nameof` is missing from its list.
 
 **Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Each stage merges on its own. Stages 2 to 6 add up to the 163, and stage 1 takes its 16 out of
+**Approach.** Each stage merges on its own. Stages 2 to 6 add up to the 165, and stage 1 takes its 17 out of
 their counts.
 
 | Stage | Pairs | What it takes |
 |---|---|---|
-| 1. Small moves, as soon as B13 is in | 16 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
+| 1. Small moves, as soon as B13 is in | 17 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` with its `RayReport` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
 | 2. `UI` and `Session` | 28 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
 | 3. `Mech3` | 22 | `AnimRuntime` makes 18, so C21, C22 and the animation's part of D31 decide how many are left |
-| 4. `Flight.Weapons` | 46 | an interface at the lower side, or a callback |
+| 4. `Flight.Weapons` | 48 | an interface at the lower side, or a callback |
 | 5. The rest of `Flight` | 26 | 17 of them start in `Flight.Airframe`, 8 in `Flight.Modes` and 1 in `Flight.Audio` |
 | 6. `FlightController` | 41 | last, after the fresh decision of C24 |
 
 **Model recommendation.** Medium for the moves, high for the stages 4 to 6.
 
-**Verify.** B13's list is shorter by the pairs named in the commit, and `tier:ci` passes.
+**Verify.** `CSVM.Tests/FamilyOrderExceptions.cs` is shorter by the pairs named in the commit, and `tier:ci`
+passes.
 
 **⚠ Traps.** A moved type can bring its own references up with it. Count again after each move with
 `python analysis/code-structure/analyse.py upward`.
