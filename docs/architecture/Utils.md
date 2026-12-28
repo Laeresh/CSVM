@@ -345,7 +345,9 @@ windowed process ever compiles. Collects only between the harness's `Begin` and 
 Finds a shader text that takes a derivative after a `discard`: `dFdx`, `dFdy`, `fwidth`, or a
 `texture()` whose sampler has mip levels. The result is undefined there. NVIDIA and lavapipe keep a
 discarded pixel running and show nothing. On AMD the mip level then changes from render to render,
-so a dithered surface shimmers and no golden of it repeats. The checker follows `fragment()` and
+so a dithered surface shimmers and no golden of it repeats. Godot's scene shader takes derivatives of
+its own after the text, for the edge `ALPHA_ANTIALIASING_EDGE` switches on, and its scissor discards
+first, so that pair counts too (`docs/org/textures.md`). The checker follows `fragment()` and
 `light()` through the functions they call and through `res://` includes. The suite
 `shader-discard-order` holds every generator to it, and `TestHarness` every text a suite hands to Godot.
 

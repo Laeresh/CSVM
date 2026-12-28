@@ -70,11 +70,6 @@ public sealed class ClutterBuilder
     // The node the near models of the vegetation and the city stand under (ModelRoot).
     private const string ModelRootName = "vegetation_models";
 
-    // The cutout the scissor variant applies, at Godot's own default threshold. ⚠ Emit it only when
-    // the archive calls the card's alpha hard: a cut through soft ink both erases what sits under
-    // the threshold and solidifies what sits above it, and the original cuts nothing at all.
-    private const string ScissorLine = "    ALPHA_SCISSOR_THRESHOLD = 0.5;\n";
-
     // The seed of the substitute/scale stream: the constant the original seeds its own world
     // build with, borrowed as a label rather than as a claim, our PRNG, traversal and draw count
     // all differ, so the sequences cannot and do not agree. What IS reproduced is the property
@@ -1250,7 +1245,7 @@ public sealed class ClutterBuilder
             : "";
         return $$"""
         shader_type spatial;
-        render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{(blend ? ", blend_mix, depth_prepass_alpha" : "")}}{{(blend || !GraphicsMode.Enhanced ? "" : SceneBuilder.CoverageMode)}};
+        render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{(blend ? ", blend_mix, depth_prepass_alpha" : "")}}{{(blend || !GraphicsMode.Enhanced ? "" : CutoutCoverage.Mode)}};
 
         uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, {{(clampUv ? "repeat_disable" : "repeat_enable")}};
 
@@ -1261,7 +1256,7 @@ public sealed class ClutterBuilder
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_mip_bias.gdshaderinc"
-        {{(spherical ? FacadeInclude : "")}}{{(rich || veg ? VegetationBeams.Include : "")}}
+        {{(blend || !GraphicsMode.Enhanced ? "" : CutoutCoverage.Include + "\n")}}{{(spherical ? FacadeInclude : "")}}{{(rich || veg ? VegetationBeams.Include : "")}}
 
         // ⚠ Never declare an instance uniform below this include. Godot indexes them by declaration
         // order and merges the mapping across one GeometryInstance3D's materials, so two shaders
@@ -1289,11 +1284,11 @@ public sealed class ClutterBuilder
             ALBEDO = col.rgb{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
         {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{SceneBuilder.TintLine}}
             ALPHA = col.a;
-        {{(blend ? "" : ScissorLine)}}{{(blend || !GraphicsMode.Enhanced ? "" : SceneBuilder.CoverageLines + "\n")}}    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
+        {{(blend ? "" : CutoutCoverage.Cut(GraphicsMode.Enhanced) + "\n")}}    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
                 discard;
             }
-        }
+        {{(blend || !GraphicsMode.Enhanced ? "" : CutoutCoverage.Discard + "\n")}}}
         """;
     }
 

@@ -15,8 +15,8 @@ internal static class ShaderOrderSuites
     private const int EverySwitch = 7;
 
     [Suite("shader-discard-order",
-        "no shader a generator writes takes a derivative or a mip-mapped read after it discards, under either graphics "
-        + "mode, shadowed or not: found by calling every static text generator in the assembly over its switches")]
+        "no shader a generator writes takes a derivative or a mip-mapped read after it discards, nor has the engine take "
+        + "one for its coverage edge, under either graphics mode, shadowed or not: found by calling every static text generator in the assembly over its switches")]
     internal static void DiscardOrder(TestContext ctx)
     {
         bool enhanced = GraphicsMode.Enhanced;
@@ -54,7 +54,7 @@ internal static class ShaderOrderSuites
             ShadowQualitySetting.Resolve(shadows, null, null);
         }
 
-        var discarding = texts.Where(t => t.Key.Contains("discard", StringComparison.Ordinal)).ToList();
+        var discarding = texts.Where(t => t.Key.Contains("discard", StringComparison.Ordinal) || t.Key.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal)).ToList();
         var broken = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var (text, by) in discarding)
         {

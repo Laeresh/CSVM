@@ -110,6 +110,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/WorldMerge.cs`, under Enhanced the static world's opaque surfaces sharing a node frame and material drawn as one mesh.
 - `src/Mech3/MapEdgeExtender.cs`, rolling window of repeated border tiles and clutter continuing the world past the map edge, one per session.
 - `src/Mech3/Clutter.cs`, stamps the boot-script clutter templates onto matching-textured terrain at the polygon's own UV lattice.
+- `src/Mech3/CutoutCoverage.cs`, the shader text that ends an alpha cutout: the scissor, or Enhanced's edge through the MSAA samples.
 - `src/Mech3/ClutterActivation.cs`, draws each clutter stamp only while the world node it was stamped from is visible.
 - `src/Mech3/ClutterInstances.cs`, a clutter kind's drawn instances: one MultiMesh, or under Enhanced one range-culled node per map cell, and under Rich its near model's cells or a building's city box and near variants.
 - `src/Mech3/ClutterTemplates.cs`, the `templates.zrd` reader: each clutter decoration model's authored substitution table, scale range and fade distances.

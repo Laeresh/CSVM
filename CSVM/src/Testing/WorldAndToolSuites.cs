@@ -3995,12 +3995,12 @@ internal static class WorldAndToolSuites
             {
                 spriteCards += sprite ? 1 : 0;
                 bool blend = code.Contains("blend_mix");
-                bool cutout = code.Contains("ALPHA_SCISSOR_THRESHOLD");
-                // Both halves or neither, since the render mode alone is a no-op. The edge is an offset
-                // on the scissor threshold, so only 0.0 keeps the faithful cut (docs/org/textures.md).
-                bool covered = code.Contains(SceneBuilder.CoverageMode.TrimStart(',', ' '))
-                    && code.Contains("ALPHA_ANTIALIASING_EDGE = 0.0;")
-                    && code.Contains("ALPHA_TEXTURE_COORDINATE");
+                bool cutout = code.Contains("ALPHA_SCISSOR_THRESHOLD") || code.Contains("cut_out");
+                // Both halves or neither, since the render mode alone is a no-op. The edge stands on the
+                // scissor's own 0.5, which keeps the faithful cut (docs/org/textures.md).
+                bool covered = code.Contains(CutoutCoverage.Mode.TrimStart(',', ' '))
+                    && code.Contains("ALPHA_ANTIALIASING_EDGE = csky_cutout_edge(ALPHA, 0.5,")
+                    && code.Contains(CutoutCoverage.Discard) && !code.Contains("ALPHA_SCISSOR_THRESHOLD");
                 bool token = code.Contains("alpha_to_coverage") || code.Contains("ALPHA_ANTIALIASING_EDGE");
                 if (blend)
                 {

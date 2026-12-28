@@ -28,6 +28,18 @@ public sealed class ShaderOrderTests
     public void ADerivativeAfterADiscardIsNamed(string body, string found) =>
         Assert.Equal(found, ShaderOrder.DerivativeAfterDiscard($"{Head}void fragment() {{\n{body} }}", _ => "drop(at.y);"));
 
+    /// <summary>The engine takes derivatives of its own after the text, for the coverage edge, and its scissor discards first.</summary>
+    [Theory]
+    [InlineData("ALPHA = texture(art, UV).a; ALPHA_SCISSOR_THRESHOLD = 0.5; ALPHA_ANTIALIASING_EDGE = 0.0;", false)]
+    [InlineData("ALPHA = texture(art, UV).a; ALPHA_ANTIALIASING_EDGE = 0.5; if (at.x < 0.5) { discard; }", false)]
+    [InlineData("ALPHA = 0.0; ALPHA_ANTIALIASING_EDGE = at.x; ALPHA_TEXTURE_COORDINATE = UV; if (at.x < 0.5) { discard; }", false)]
+    [InlineData("ALPHA = texture(art, UV).a; ALPHA_ANTIALIASING_EDGE = 0.5;", true)]
+    [InlineData("ALPHA = texture(art, UV).a; ALPHA_SCISSOR_THRESHOLD = 0.5;", true)]
+    [InlineData("ALPHA = texture(art, UV).a; ALPHA_ANTIALIASING_EDGE = ALPHA; ALPHA = 0.0; if (at.x < 0.5) { discard; }", true)]
+    public void TheEnginesCoverageEdgeCountsAsARead(string body, bool sound) =>
+        Assert.Equal(sound ? null : "fwidth(ALPHA) in the engine's coverage edge",
+            ShaderOrder.DerivativeAfterDiscard($"{Head}void fragment() {{\n{body} }}", _ => string.Empty));
+
     /// <summary>None of these does: the read comes first, or it takes no derivative.</summary>
     [Theory]
     [InlineData("vec4 c = texture(art, UV); float w = fwidth(at.x); if (c.a < w) { discard; } ALBEDO = c.rgb;")]

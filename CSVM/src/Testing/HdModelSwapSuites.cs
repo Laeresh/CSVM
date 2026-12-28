@@ -1379,7 +1379,7 @@ internal static class HdModelSwapSuites
         var paint = Albedo(mats[2]);
         ctx.Check(paint != null && paint.GetWidth() == PaintSide && paint.GetHeight() == PaintSide && paint.GetImage().HasMipmaps(),
             $"{PackPaint} samples the pack's own {PaintSide}x{PaintSide} base-colour texture, mip-mapped");
-        ctx.Check(Code(mats[2]).Contains("cull_disabled", StringComparison.Ordinal) && Code(mats[2]).Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal)
+        ctx.Check(Code(mats[2]).Contains("cull_disabled", StringComparison.Ordinal) && (Code(mats[2]).Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal) || Code(mats[2]).Contains(CutoutCoverage.Discard, StringComparison.Ordinal))
                 && packed.Scene.AlphaOf(mats[2]) == SceneBuilder.TransparencyClass.ScissorSurface,
             $"a doubleSided MASK material is two-sided and scissored");
         ctx.Check(packed.Scene.AlphaOf(mats[3]) == SceneBuilder.TransparencyClass.BlendSurface
@@ -1389,7 +1389,7 @@ internal static class HdModelSwapSuites
         ctx.Check(Unlit(mats[1]) && !Unlit(mats[0]),
             $"a texture-named surface with KHR_materials_unlit is unlit on a lit model, one without it keeps the model's lighting");
         float cutoff = mats[2].GetShaderParameter("alpha_cutoff").AsSingle();
-        ctx.Check(Code(mats[2]).Contains("ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;", StringComparison.Ordinal) && Mathf.Abs(cutoff - PaintCutoff) < 1e-4f,
+        ctx.Check(Code(mats[2]).Contains(CutoutCoverage.Cut(GraphicsMode.Enhanced, "alpha_cutoff"), StringComparison.Ordinal) && Mathf.Abs(cutoff - PaintCutoff) < 1e-4f,
             $"a MASK material cuts at its file's alphaCutoff {PaintCutoff}, read {cutoff}");
         var factor = mats[2].GetShaderParameter("albedo_color").AsColor();
         bool near = Mathf.Abs(factor.R - PaintFactor.R) + Mathf.Abs(factor.G - PaintFactor.G) + Mathf.Abs(factor.B - PaintFactor.B)

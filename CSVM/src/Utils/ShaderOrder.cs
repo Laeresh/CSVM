@@ -6,11 +6,11 @@ using System.Text.RegularExpressions;
 namespace CSVM.Utils;
 
 /// <summary>
-/// Finds a shader text that takes a derivative after a <c>discard</c>. A mip-mapped <c>texture()</c> takes one to pick
-/// its level. A derivative is a difference between neighbouring pixels, and it is undefined once one of them is
-/// discarded. NVIDIA and the software renderer hide the fault; on AMD the picture changes from render to render.
-/// ⚠ Discard after the last such read, or take the derivative first and discard then.
-/// Preprocessor branches are read as if all were compiled.
+/// Finds a shader text that takes a derivative after a <c>discard</c>, as a mip-mapped <c>texture()</c> does to pick
+/// its level. It is a difference between neighbouring pixels, undefined once one of them is discarded. NVIDIA and the
+/// software renderer hide the fault; on AMD the picture changes from render to render.
+/// ⚠ Discard after the last such read, or take the derivative first and discard then. The engine takes one of its own
+/// after the text, for <c>ALPHA_ANTIALIASING_EDGE</c>. Preprocessor branches are read as if all were compiled.
 /// </summary>
 public static class ShaderOrder
 {
@@ -21,6 +21,9 @@ public static class ShaderOrder
     private static readonly Regex Includes = new(@"^\s*#include\s+""(?<path>[^""]+)""", Rules | RegexOptions.Multiline, Patience);
     private static readonly Regex Samplers = new(@"\buniform\s+(\w+\s+)?sampler\w+\s+(?<name>\w+)\s*(:(?<hints>[^;]*))?;", Rules, Patience);
     private static readonly Regex Functions = new(@"\b\w+\s+(?<name>\w+)\s*\((?<args>[^(){};]*)\)\s*\{", Rules, Patience);
+    private static readonly Regex Edge = new(@"\bALPHA_(ANTIALIASING_EDGE|TEXTURE_COORDINATE)\b", Rules, Patience);
+    private static readonly Regex Cut = new(@"\bALPHA_(SCISSOR_THRESHOLD|HASH_SCALE)\b", Rules, Patience);
+    private static readonly Regex Alpha = new(@"\bALPHA\s*[*+/-]?=(?!=)\s*(?<value>[^;]*);", Rules, Patience);
     private static readonly Regex Steps = new(@"\b(?<discard>discard)\b|\b(?<call>\w+)\s*\(", Rules, Patience);
 
     /// <summary>What <paramref name="code"/> reads by a derivative after its fragment stage has discarded, null when the
@@ -29,7 +32,8 @@ public static class ShaderOrder
     {
         // The includes first: a path's own "//" would read as a comment.
         string text = Comments.Replace(Flatten(code, include, new HashSet<string>(StringComparer.Ordinal)), string.Empty);
-        if (!text.Contains("discard", StringComparison.Ordinal))
+        bool cuts = Cut.IsMatch(text);
+        if (!cuts && !text.Contains("discard", StringComparison.Ordinal))
             return null;
         // A sampler that names no filter takes the engine's default, which may read mip levels.
         var levels = Samplers.Matches(text).ToDictionary(m => m.Groups["name"].Value,
@@ -72,7 +76,19 @@ public static class ShaderOrder
 
         var none = new Dictionary<string, string>(StringComparer.Ordinal);
         // The engine runs the light stage after the fragment stage, on the same pixels.
-        return Walk("fragment", none, 0) ?? Walk("light", none, 0);
+        return Walk("fragment", none, 0) ?? EngineEdge(text, cuts, discarded) ?? Walk("light", none, 0);
+    }
+
+    // Godot's scene shader discards by its own scissor or hash after the fragment stage, and then takes fwidth(ALPHA) and
+    // the derivatives of ALPHA_TEXTURE_COORDINATE. They are sound behind a discard only over constants, which is how
+    // csky_cutout_edge.gdshaderinc hands its own edge through.
+    private static string? EngineEdge(string text, bool cuts, bool discarded)
+    {
+        if (!Edge.IsMatch(text) || !(cuts || discarded))
+            return null;
+        bool constant = !cuts && !text.Contains("ALPHA_TEXTURE_COORDINATE", StringComparison.Ordinal)
+            && Alpha.Matches(text).LastOrDefault() is { } last && last.Groups["value"].Value == "0.0";
+        return constant ? null : "fwidth(ALPHA) in the engine's coverage edge";
     }
 
     private static string Flatten(string code, Func<string, string> include, HashSet<string> seen) =>

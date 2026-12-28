@@ -323,23 +323,6 @@ public sealed class SceneBuilder
     /// clutter MultiMesh still be forced blue per instance.</summary>
     internal const string ClutterFlagTintLine = "    ALBEDO = mix(COLOR.rgb, csky_tint.rgb, csky_tint.a);";
 
-    /// <summary>Enhanced Graphics only: the render-mode token that hands a cutout's alpha to the
-    /// MSAA coverage mask, so its edge resolves through the project's 4x samples instead of
-    /// stepping 1 bit per pixel. Appended to the CUTOUT arm alone, never to a blended one, whose
-    /// alpha already resolves in the transparent pass and would come out dithered instead.
-    /// The <c>_and_one</c> spelling hardens the resolved alpha back toward the scissor's own hard
-    /// step, so the plain mode ships (<c>docs/org/textures.md</c>).</summary>
-    internal const string CoverageMode = ", alpha_to_coverage";
-
-    /// <summary>The fragment half of <see cref="CoverageMode"/>, and not optional: without it the
-    /// render mode changes no pixel. With it Godot draws the cutout in the transparent pass, sorted
-    /// per instance and blended (<c>docs/org/textures.md</c>). ⚠ The value is an OFFSET Godot adds
-    /// to <c>ALPHA_SCISSOR_THRESHOLD</c>, not an alpha. At 0 the edge sits on the scissor's own
-    /// 0.5, the faithful silhouette. At 0.5 it sits at 1.0,
-    /// which halves an opaque texel's coverage wherever the texture magnifies.</summary>
-    internal const string CoverageLines = "    ALPHA_ANTIALIASING_EDGE = 0.0;\n"
-        + "    ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(albedo_tex, 0));";
-
     /// <summary>Enhanced's edge clamp of <c>suv</c>: half a mip-0 texel of the bound texture, scaled to the sampled
     /// mip. A tap at level n reaches 2^n mip-0 texels; the major axis sets n. <c>uv_edge_inset</c> only picks the axes.
     /// ⚠ Measure in <c>textureSize</c>'s texels. An HD replacement reports the original's size (TextureArchive).
@@ -459,7 +442,7 @@ public sealed class SceneBuilder
     internal bool GammaBlendAlpha;
 
     /// <summary>Keep this builder's cutouts on the plain scissor under Enhanced, without the
-    /// <see cref="CoverageMode"/> arm. ⚠ Set for a subtree drawn into a transparent viewport (the
+    /// <see cref="CutoutCoverage.Mode"/> arm. ⚠ Set for a subtree drawn into a transparent viewport (the
     /// cockpit pass). Coverage writes the resolved sample fraction into the target's alpha, so the
     /// composite shows the world through a gauge face. Set before building: it keys the shader.</summary>
     internal bool NoAlphaCoverage;
@@ -3108,7 +3091,7 @@ void light() {{
         if (fullbright || sunLit)
             sb.Append(", unshaded");
         if (coverage)
-            sb.Append(CoverageMode);
+            sb.Append(CutoutCoverage.Mode);
         if (noShadowReceive)
             sb.Append(", shadows_disabled");
         // A part under the interior draws in the transparent pass and still sorts its own faces.
@@ -3221,7 +3204,7 @@ void light() {{
                 + (samplerClamp ? "repeat_disable;" : "repeat_enable;"));
             // The chapter's own mip LOD bias, one global because the original's is one device
             // render state a chapter sets once (docs/org/textures.md).
-            sb.AppendLine(MipBiasInclude);
+            sb.AppendLine(coverage ? MipBiasInclude + "\n" + CutoutCoverage.Include : MipBiasInclude);
         }
         if (floorArm)
             sb.AppendLine(CityGround.Declarations);
@@ -3500,9 +3483,7 @@ void fragment() {{");
         if (slabVeil && fogText)
             sb.AppendLine(SlabFogLine);
         if (scissor)
-            sb.AppendLine(replacement ? "    ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;" : "    ALPHA_SCISSOR_THRESHOLD = 0.5;");
-        if (coverage)
-            sb.AppendLine(CoverageLines);
+            sb.AppendLine(CutoutCoverage.Cut(coverage, replacement ? "alpha_cutoff" : "0.5"));
         // A cloud shadow's share of the ambient light; AO reaches the ambient term alone.
         if (terrainShadow)
             sb.AppendLine("    AO = csky_cloud_ao(v_terrain_pos);");
@@ -3513,6 +3494,8 @@ void fragment() {{");
             sb.AppendLine("    if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_clutter_alpha)) { discard; }");
         if (raceGhost)
             sb.AppendLine(stereoGhost ? RaceGhost.StereoFragmentLine : RaceGhost.FragmentLine);
+        if (coverage)
+            sb.AppendLine(CutoutCoverage.Discard);
         sb.AppendLine("}");
         if (terrainShadow)
             sb.AppendLine(TerrainShadowLight("csky_terrain_sun(v_terrain_pos)", waterLit ? WaterSpecular : 0f, "v_terrain_pos"));
@@ -3586,7 +3569,7 @@ void fragment() {{");
         if (blend)
             sb.Append(", blend_mix, depth_draw_never");
         if (scissor && GraphicsMode.Enhanced)
-            sb.Append(CoverageMode);
+            sb.Append(CutoutCoverage.Mode);
         sb.AppendLine(";");
         // A sprite whose UVs never leave the unit square never needs the sampler to wrap, and
         // wrapping it bleeds the texture's opposite edge in at the UV border, the same
@@ -3596,6 +3579,8 @@ void fragment() {{");
         // The same chapter mip bias the world mesh takes. The original's is one device render
         // state, so a billboard samples at the level the terrain under it does.
         sb.AppendLine(MipBiasInclude);
+        if (scissor && GraphicsMode.Enhanced)
+            sb.AppendLine(CutoutCoverage.Include);
         // Same global distance-fog params as the world shader. Clouds always fog, so this shader
         // never reads csky_fog_on, and an OPAQUE cloud sprite therefore declares no instance
         // uniform at all, deliberately keeping it off the instance-uniform buffer.
@@ -3651,9 +3636,7 @@ void fragment() {{
         if (blend && GraphicsMode.Enhanced)
             sb.AppendLine(SlabVeilLine);
         if (scissor)
-            sb.AppendLine("    ALPHA_SCISSOR_THRESHOLD = 0.5;");
-        if (scissor && GraphicsMode.Enhanced)
-            sb.AppendLine(CoverageLines);
+            sb.AppendLine(CutoutCoverage.Cut(GraphicsMode.Enhanced) + (GraphicsMode.Enhanced ? "\n" + CutoutCoverage.Discard : ""));
         sb.AppendLine("}");
         return sb.ToString();
     }
@@ -3707,7 +3690,7 @@ void fragment() {{
         if (blend)
             sb.Append(", blend_mix, depth_draw_never");
         if (scissor && GraphicsMode.Enhanced)
-            sb.Append(CoverageMode);
+            sb.Append(CutoutCoverage.Mode);
         sb.AppendLine(";");
         // Enhanced reads lit, fogged and glow as uniforms and shader-clamps an opaque facade, so those keys share a text.
         // Each text costs the first TAA frame its advanced variants. A blend's glow changes its alpha line, so stays text.
@@ -3727,6 +3710,8 @@ void fragment() {{
         // The chapter mip bias, as in GetBillboardShader. A facade stands in the same street as
         // the walls beside it, and must choose its level the same way.
         sb.AppendLine(MipBiasInclude);
+        if (scissor && GraphicsMode.Enhanced)
+            sb.AppendLine(CutoutCoverage.Include);
         // csky_world_light arrives with the atmosphere include and is READ only when !glow
         // (a light source does not dim with the mission's SUNLIGHT); declaring it either way
         // costs nothing, since a global uniform is project-wide rather than per-instance.
@@ -3781,9 +3766,7 @@ void fragment() {{{(shaderClamp ? "\n    vec2 suv = clamp(UV, uv_edge_inset, 1.0
         if (blend && GraphicsMode.Enhanced)
             sb.AppendLine(SlabVeilLine);
         if (scissor)
-            sb.AppendLine("    ALPHA_SCISSOR_THRESHOLD = 0.5;");
-        if (scissor && GraphicsMode.Enhanced)
-            sb.AppendLine(CoverageLines);
+            sb.AppendLine(CutoutCoverage.Cut(GraphicsMode.Enhanced) + (GraphicsMode.Enhanced ? "\n" + CutoutCoverage.Discard : ""));
         sb.AppendLine("}");
         return sb.ToString();
     }

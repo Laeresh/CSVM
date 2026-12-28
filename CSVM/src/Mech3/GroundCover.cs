@@ -491,7 +491,7 @@ public static class GroundCover
     // the lit ground's, through FOG. ⚠ Never give it an instance uniform.
     private static string ShaderCode() => $$"""
         shader_type spatial;
-        render_mode skip_vertex_transform, cull_disabled, shadows_disabled{{SceneBuilder.CoverageMode}};
+        render_mode skip_vertex_transform, cull_disabled, shadows_disabled{{CutoutCoverage.Mode}};
 
         uniform sampler2D card_tex : filter_linear_mipmap, repeat_enable;
         uniform vec2 cover_band;
@@ -505,6 +505,7 @@ public static class GroundCover
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_time.gdshaderinc"
+        {{CutoutCoverage.Include}}
         {{(Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowInclude : "")}}
 
         varying flat float v_alpha;
@@ -551,12 +552,10 @@ public static class GroundCover
             vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
             FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_amount(fog_world, CAMERA_POSITION_WORLD));
             ALPHA = card.a;
-            ALPHA_SCISSOR_THRESHOLD = 0.5;
-            ALPHA_ANTIALIASING_EDGE = 0.0;
-            ALPHA_TEXTURE_COORDINATE = uv * vec2(textureSize(card_tex, 0));
+        {{CutoutCoverage.Cut(covered: true, uv: "uv", texture: "card_tex")}}
             {{(Utils.ShadowQualitySetting.TerrainShadows ? "AO = csky_cloud_ao(v_origin);" : "")}}
             // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
-            if (!keep) {
+            if (!keep || cut_out) {
                 discard;
             }
         }

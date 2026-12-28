@@ -500,7 +500,7 @@ public static class VegetationModels
     // ⚠ Never give it an instance uniform: each model cell would take 16 slots of Godot's global buffer.
     private static string ShaderCode(bool lit, bool fogged, bool canopy, bool gain, bool scaled) => $$"""
         shader_type spatial;
-        render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{SceneBuilder.CoverageMode}};
+        render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{CutoutCoverage.Mode}};
 
         uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
         uniform vec3 grade = vec3(1.0);
@@ -512,6 +512,7 @@ public static class VegetationModels
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_mip_bias.gdshaderinc"{{VegetationBeams.Include}}
+        {{CutoutCoverage.Include}}
         #include "res://shaders/csky_time.gdshaderinc"
         {{ClutterBuilder.TerrainShadowDecl}}
         const float csky_fog_on = 1.0;
@@ -550,12 +551,12 @@ public static class VegetationModels
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
         {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{VegetationBeams.Lines(canopy ? CanopyClumps.Saturated("col.rgb * grade", CanopyClumps.CrownSaturation.ToString("0.###", CultureInfo.InvariantCulture)) : "col.rgb * grade")}}{{(fogged ? ClutterBuilder.FogLines : "")}}
             ALPHA = col.a;
-            ALPHA_SCISSOR_THRESHOLD = 0.5;
-        {{SceneBuilder.CoverageLines}}
+        {{CutoutCoverage.Cut(covered: true)}}
             // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if ({{FarSideParam}} ? !csky_clutter_dither_keep(FRAGCOORD.xy, v_card) : !csky_clutter_dither_keep(FRAGCOORD.xy, v_far) || csky_clutter_dither_keep(FRAGCOORD.xy, v_card)) {
                 discard;
             }
+        {{CutoutCoverage.Discard}}
         }
         """;
 
