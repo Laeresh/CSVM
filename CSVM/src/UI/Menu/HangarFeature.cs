@@ -147,6 +147,12 @@ public sealed class HangarFeature : IMenuFeature
     /// <see cref="Mods"/>' plane i, built on its parent. Every int airframe this feature takes is a row.</summary>
     public int AirframeRows => HangarEconomy.Airframes.Length + ModSet.Planes.Count;
 
+    /// <summary>The airframe rows the list shows, in row order: over a wallet the ones its progress has
+    /// unlocked, else all of them. ⚠ A position in this list is not an airframe row; read the row out of it
+    /// (docs/org/hangar.md, "The airframe stat table").</summary>
+    public int[] OfferedAirframes => Enumerable.Range(0, AirframeRows)
+        .Where(row => Wallet?.IsAirframeAvailable(StockIdOfRow(row), ModOfRow(row)) ?? true).ToArray();
+
     /// <summary>The zrdr scope the stock armour allocations are read from, or null.</summary>
     public ZrdrSet? Zrdr { get; }
 
