@@ -3729,7 +3729,7 @@ lamp light (B11 left it out, and E51 bakes the light into the table).
 (`CareerLogbookChrome.Motion`) that the Original presentation advances each frame through
 `OriginalLogbookScreen.Advance`. `Compose` reads the arrival against the screen it last composed
 (`ArrivalFor`, the prototype's `arrival()`): `Hub`, `Open`, `Close`, `Turn`, `Unroll` or `Step`.
-Each composer draws the pose at the clock's time, so a moving logbook is composed again every frame.
+Each composer draws the pose at the clock's time, so an arrival is composed again every frame until it lands; the loops move on panels of their own.
 - *The log's flight.* On `Open` the closed log's cover grows from its corner on the Chart to the
   open log's right half, which the folded log covers, over the veil coming up; the spread shows
   when it lands. On `Close` the cover flies back over the Chart's paper as the veil goes. The cover

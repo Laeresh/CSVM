@@ -330,8 +330,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         if (!ComposeLeg(table, state))
         {
-            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
-                Chrome.Motion.Bob, Chrome.Motion.Pulse, Chrome.Motion.March);
+            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null, Chrome.Motion);
         }
     }
 
@@ -480,7 +479,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         if (!ComposeLeg(layers, state))
         {
-            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null, Chrome.Motion.Bob);
+            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null, Chrome.Motion);
         }
 
         ComposePaper(state, null, Array.Empty<OriginalRow>(), -1, layers);
@@ -702,7 +701,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
 
         var (from, to) = (CareerChartPage.Sheets.Lifted(at.From), CareerChartPage.Sheets.Lifted(at.To));
-        CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, at.To, 0f, null, Chrome.Motion.March,
+        CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, at.To, Chrome.Motion,
             (from.X + ((to.X - from.X) * at.Share), from.Y + ((to.Y - from.Y) * at.Share)), MapSheets.Course(from, to));
         return true;
     }

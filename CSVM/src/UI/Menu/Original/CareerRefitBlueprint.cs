@@ -81,13 +81,14 @@ internal static class CareerRefitBlueprint
     public static (float X, float Y) OnBoard(BlueprintView view, (float X, float Y) pixel) =>
         (Drawing.X + (pixel.X * Drawing.Width / view.Width), Drawing.Y + (pixel.Y * Drawing.Height / view.Height));
 
-    /// <summary>The strategic chart on the table under the blueprint, as under the sortie chart, its zeppelin <paramref name="bob"/> low.</summary>
-    public static void ComposeTable(CareerFeature career, BoardLayers table, float bob = 0f)
+    /// <summary>The strategic chart on the table under the blueprint, as under the sortie chart, its zeppelin bobbing on
+    /// <paramref name="motion"/>.</summary>
+    public static void ComposeTable(CareerFeature career, BoardLayers table, LogbookMotion? motion = null)
     {
         ArgumentNullException.ThrowIfNull(career);
         if (career.Current is { } state)
         {
-            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, null, bob);
+            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, null, motion);
         }
     }
 

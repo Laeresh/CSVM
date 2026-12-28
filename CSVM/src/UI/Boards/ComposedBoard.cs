@@ -551,11 +551,28 @@ public sealed record BoardPanel(
     /// <summary>The opacity every shape in the panel is drawn at, over its own: a note fading in as it drops. 1 by default.</summary>
     public float Fade { get; init; } = 1f;
 
+    /// <summary>Draws the panel's shapes anew as a clock has them now: a moored zeppelin's bob. Null, the default, for a panel
+    /// that stands still. A renderer asks it each frame (<see cref="Reposed"/>), so the board holds while the panel moves.</summary>
+    public Func<BoardPanel>? Repose { get; init; }
+
     /// <summary>Whether the panel draws sampled smoothly: turned, grown, or <see cref="Linear"/>.</summary>
     public bool Smooth => Revs != 0f || Scale != 1f || Linear;
 
     /// <summary>Whether the panel draws through a transform: turned, grown or moved.</summary>
     public bool Moved => Revs != 0f || Scale != 1f || Shift != default;
+
+    /// <summary>The panel with its shapes as <see cref="Repose"/> has them now, at its own turn, growth, shift and fade. One
+    /// that stands still is itself.</summary>
+    public BoardPanel Reposed() => Repose?.Invoke() is not { } now ? this : this with
+    {
+        Backdrop = now.Backdrop,
+        Fills = now.Fills,
+        Pictures = now.Pictures,
+        Strokes = now.Strokes,
+        Lines = now.Lines,
+        Notes = now.Notes,
+        Plaques = now.Plaques,
+    };
 
     /// <summary>Every shape in the order it draws: backdrop, fills, pictures, strokes, lines, notes,
     /// plaques. The same order as the board's own layers, so a page composed as a screen draws the

@@ -898,7 +898,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     /// <summary>Runs the motion's clock on <paramref name="seconds"/>, then lets a landed voyage raise its event. True while the
-    /// logbook's table shows and the clock runs, since its loops never rest, so the screen is composed again.</summary>
+    /// logbook's table shows and an arrival plays, so the screen is composed again. At rest only the panels that follow the
+    /// clock move (<see cref="ComposedBoardView.PoseMoving"/>).</summary>
     public bool Advance(double seconds)
     {
         bool moved = Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;

@@ -50,6 +50,7 @@ again. Rows 1 and 2 are settled. Rows 3 to 7 are open, and the items that need t
 | 2 | The five prototype changes also cure the collector's pauses on the career chart | The prototype lowered the chart from 27.0 to 16.2 MB/s and the pauses stayed between 5 and 10 ms/s. They come from composing the board every frame (A2) |
 | 3 | A cache in `MapSheets` is safe for the pins' hit boxes | The unit suites run in parallel, and an unguarded dictionary there is a race. The cache is a `Lazy` in `CareerChartPage`, beside `Walks` |
 | 4 | Allocations can be measured on the normal build | The Debug DLL is not optimised and allocates differently. Build with `--no-incremental -p:Optimize=true` first |
+| 5 | A headless run shows what an idle menu costs a player | Headless renders at 64x64 (`render=64x64` in the log). Every `BoardLine.Marquee` caption overflows its box at that size and scrolls, so its text is drawn each frame, and `DrawMarquee` makes finalisable objects. At 1280x720 none of the career chart's captions scrolls. Measure a menu in a window (Xvfb will do), and compare per frame |
 
 | Confidence | Items | What that means for you |
 |---|---|---|
@@ -79,7 +80,8 @@ again. Rows 1 and 2 are settled. Rows 3 to 7 are open, and the items that need t
 
 ### Allocation rates at commit `6beb7d2`
 
-About 145 frames/s in the menus, windows of 10 s.
+Headless, about 145 frames/s in the menus, windows of 10 s. The menu rows overstate what a player's
+window costs (claim 5 above); they compare with each other, not with A2's figures from a window.
 
 | Scenario | MB/s | Finalisable objects/s | GC pause, ms per second |
 |---|---|---|---|
@@ -520,7 +522,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave A, allocations
 
 1. ☑ A1 Drop five per-frame allocations in flight and on the career chart
-2. ◐ A2 Separate the logbook's standing board from its moving pictures
+2. ☑ A2 Separate the logbook's standing board from its moving pictures
 3. ☐ A3 Remove the remaining measured flight allocations
 4. ☐ A4 Hold the per-frame `StringName`s as constants
 5. ☐ A5 Take LINQ out of the career's simulation tick
@@ -576,39 +578,46 @@ which are the two that read the changed places. `gun-hit-rate` fails on syntheti
 the change. The goldens and the complete gate did not run. The rates in "What the audit measured" are the
 prototype's; the landed commit was not measured again.
 
-## A2 ◐ Separate the logbook's standing board from its moving pictures
+## A2 ☑ Separate the logbook's standing board from its moving pictures
 
-**Goal.** An open logbook at rest draws only what moves: the bobbing zeppelin, the marching route and the
-picked port's pulse. The collector does not pause the career menus while nobody presses anything.
-
-**Evidence (confidence: traced).** `OriginalPresentation.Tick` (`UI/Menu/Original/OriginalPresentation.cs:1197`)
-reported a change in every frame in which the logbook showed, because its loops never rest. That composed
-the whole board anew, every frame, for a zeppelin that moves by a few pixels.
-
-**Approach.** A panel may follow a clock. `BoardPanel.Repose` holds the panel's composer and
+**Landed.** A panel may follow a clock. `BoardPanel.Repose` holds the panel's composer and
 `BoardLayers.AddMoving` lays such a panel. `ComposedBoardView` gives each one a part of its own, a child
 canvas item, and `PoseMoving` draws those parts anew while every other canvas item keeps its draw
 commands. `LogbookMotion.Advance` asks for a compose only until one has drawn the arrival's last motion at
-its end. `MapSheets.Compose` and `CareerSortieBriefing.ComposePins` lay the zeppelin with the route on
-one moving panel and the pulse on another when they are given the `LogbookMotion`, and draw straight into
-the layers when they are not.
+its end. Given the `LogbookMotion`, `MapSheets.Compose` lays the zeppelin with its route on one moving panel
+and the pulse on another, and `CareerSortieBriefing.ComposePins` lays the sortie's route on one. Without it
+both draw straight into the layers.
 
-**Verify.** The state of the checks:
+**Verified.** Idle rates of optimised builds in a 1280x720 window on Xvfb with software rendering, one
+run at a time, in windows of 10 s after the first:
 
-- Pixel comparison against an unchanged build, software rendering, synthetic data: 13 logbook poses
-  byte-identical, and 8 more byte-identical with a stand-in for the zeppelin's icon, which the synthetic
-  data lacks.
-- Units `Tier!=Release`: 10,492 passed, none failed, 417 skipped for want of game data.
-- `CSVM.Tests/OriginalLogbookTests.cs` holds 17 poses to the rule that no compose is asked once the arrival
-  has landed and that the panels on the clock alone show what a compose would draw.
-- Outstanding: the format check, the content gate, `tier:ci`, `tier:quick`, and the idle rates of the
-  chart and the hangar measured before and after.
+| Screen | Before (`f89574d42`) | After |
+|---|---|---|
+| Career chart | 6.2 MB/s at 55 frames/s, 113 KB a frame | 2.1 MB/s at 55 frames/s, 39 KB a frame |
+| Career hangar | 5.1 to 5.5 MB/s at 37 frames/s, 140 KB a frame | 1.1 to 1.2 MB/s at 39 frames/s, 30 KB a frame |
+
+The build before collected first between 13 and 23 s of uptime on both screens, for 68 and 82 ms. The build
+after did so between 33 and 43 s on the chart (60 ms) and between 73 and 83 s in the hangar (72 ms), each
+the only collection in 93 s. The frame rate is the software renderer's and says nothing about a graphics
+card.
+
+Units `Tier!=Release` 10,492 passed and 417 skipped for want of game data; `tier:ci` 190 of 190;
+`tier:quick` 7 passed and 6 skipped. 13 logbook poses render byte-identical to the build before, and 8
+more with a stand-in for the zeppelin's icon, which the synthetic data lacks. With the clock running,
+grabs of the chart differ in the route and the pulse alone. `CSVM.Tests/OriginalLogbookTests.cs` holds 17
+poses to the rule that no compose is asked once the arrival has landed and that the panels on the clock
+alone show what a compose would draw. The goldens and the complete gate did not run.
+
+**Original approach (kept for reference).** `OriginalPresentation.Tick`
+(`UI/Menu/Original/OriginalPresentation.cs:1197`) reported a change in every frame in which the logbook
+showed, because its loops never rest. That composed the whole board anew for a zeppelin that moves by a
+few pixels. The audit named `ComposedBoardView.HoldMoving` as the ready answer.
 
 **⚠ Traps.**
 - A moving panel's composer may read only the clock and what holds until the next compose. Reading
   anything else shows a stale picture.
-- `ComposedBoardView.HoldMoving` looks like the ready answer and is not: it holds pictures over the whole
-  board, and the route and the zeppelin lie under the ports' names.
+- `HoldMoving` was not the answer: it holds pictures over the whole board, and the route and the zeppelin
+  lie under the ports' names.
 - Three costs stay: the rows are still built each frame (A6), a moving pointer still composes the board,
   and an arrival composes every frame until it lands.
 
@@ -678,10 +687,12 @@ before any release, so that it joins a step after the one it waits for.
 
 **Evidence (confidence: direction-sound).** `OriginalShell.ApplyFrame`
 (`UI/Menu/Original/OriginalShell.cs:1071`) calls `ScreenRows` every frame. That is nearly all of the main
-menu's 0.79 MB/s, and on the career chart and hangar it is what remains once A2 stops the composing.
+menu's 0.79 MB/s. On the career chart it is more than half of what A2 left: `BuildRows`
+of `OriginalLogbookScreen` 17.5% and of `CareerChartPage` 13.4%, `TagAt` 12%, which places the picked port's
+tag anew on each call, and the rows' keys and labels about 9% (headless trace).
 
-**Approach.** <TODO: decide after measuring A2.> Two directions: keep the rows until a change is
-reported, or keep them until an input arrives that reads them. The logbook's spreads also read the career
+**Approach.** <TODO: choose one of two directions.> The rows are kept until a change is reported, or they
+are kept until an input arrives that reads them. The logbook's spreads also read the career
 in `BuildRows` (`Workshop.WorkOrders` and `PlaneInstance.Fixes` in the hangar), so what invalidates the
 rows has to be settled per screen.
 

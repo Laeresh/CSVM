@@ -1193,7 +1193,7 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         changed |= Hangar.HangarBlueprint.TakeLanded();
         changed |= Hangar.ZeppelinBlueprint.TakeLanded();
-        // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
+        // An arrival in the logbook is drawn by composing its pose at the clock's time, each frame until it has landed.
         changed |= _shell.Logbook?.Advance(dt) ?? false;
         // Its motions' art decodes on a worker while its screens show, so a motion's first frame only draws it. One upload
         // a frame, so the uploads never stack (F61).
@@ -1213,9 +1213,18 @@ public sealed class OriginalPresentation : IMenuPresentation
         {
             Redraw();
         }
-        else if (picture)
+        else
         {
-            _view.QueueRedraw();
+            if (picture)
+            {
+                _view.QueueRedraw();
+            }
+
+            // The logbook's loops never rest: the zeppelin's bob, the marching route and the port's pulse move over a standing board.
+            if (_shell.Logbook is { Motion.Runs: true })
+            {
+                _view.PoseMoving();
+            }
         }
     }
 

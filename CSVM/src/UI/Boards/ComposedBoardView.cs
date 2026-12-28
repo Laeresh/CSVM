@@ -533,6 +533,20 @@ public sealed partial class ComposedBoardView : Control
         QueueRedraw();
     }
 
+    /// <summary>Draws every panel that follows a clock (<see cref="BoardPanel.Repose"/>) as its clock has it now. The rest of the
+    /// board keeps the canvas commands it holds, so a board that only moves this way is neither composed nor drawn again.</summary>
+    public void PoseMoving()
+    {
+        foreach (var part in _parts)
+        {
+            if (part.Visible && part._board is { Overlays: [{ Repose: not null } moving] } shown)
+            {
+                part._board = PartBoard(new[] { moving.Reposed() }, shown.AuthoredWidth);
+                part.QueueRedraw();
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public override void _Draw()
     {
@@ -609,6 +623,11 @@ public sealed partial class ComposedBoardView : Control
 
         return text.ToString();
     }
+
+    // A part's board: `panels` alone, over no layers of its own.
+    private static ComposedBoard PartBoard(IReadOnlyList<BoardPanel> panels, int width) =>
+        new(Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>(), Array.Empty<BoardLine>(), Array.Empty<BoardPlaque>(), overlays: panels)
+        { AuthoredWidth = width };
 
     // One frame of a stacked strip, in texture pixels. A strip's frames divide its height evenly,
     // and a name the extraction is missing simply draws nothing.
@@ -973,19 +992,20 @@ public sealed partial class ComposedBoardView : Control
         }
     }
 
-    // Hands the panels from the first smooth one on to the parts, one per run of smooth or sharp panels (BoardPanel.Smooth).
-    // Each samples as its run needs, and parts left over are hidden. A board with no smooth panel uses none.
+    // Hands the panels from the first smooth or moving one on to the parts. A run of smooth or sharp panels (BoardPanel.Smooth)
+    // shares a part. A moving panel has its own, so its next pose redraws nothing else (PoseMoving). Each part samples as
+    // its run needs, and parts left over are hidden. A board of still, sharp panels uses none.
     private void ShowParts(ComposedBoard board)
     {
         var panels = board.Panels().ToList();
-        int first = _isPart ? -1 : panels.FindIndex(p => p.Smooth);
+        int first = _isPart ? -1 : panels.FindIndex(p => p.Smooth || p.Repose != null);
         _ownPanels = first < 0 ? panels.Count : first;
         int used = 0;
         for (int start = first; start >= 0 && start < panels.Count; used++)
         {
             bool turned = panels[start].Smooth;
-            int end = start;
-            while (end < panels.Count && panels[end].Smooth == turned)
+            int end = start + 1;
+            while (panels[start].Repose == null && end < panels.Count && panels[end].Smooth == turned && panels[end].Repose == null)
             {
                 end++;
             }
@@ -1001,9 +1021,7 @@ public sealed partial class ComposedBoardView : Control
             var part = _parts[used];
             part.TextureFilter = turned ? TextureFilterEnum.Linear : TextureFilterEnum.Nearest;
             part.Visible = true;
-            part.Show(new ComposedBoard(Array.Empty<BoardPicture>(), Array.Empty<BoardStroke>(), Array.Empty<BoardLine>(),
-                Array.Empty<BoardPlaque>(), overlays: panels.GetRange(start, end - start))
-            { AuthoredWidth = board.AuthoredWidth }, _palette, string.Empty, string.Empty);
+            part.Show(PartBoard(panels.GetRange(start, end - start), board.AuthoredWidth), _palette, string.Empty, string.Empty);
             start = end;
         }
 
