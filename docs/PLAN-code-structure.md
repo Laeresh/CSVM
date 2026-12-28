@@ -7,8 +7,9 @@ pointer; any live prose linking this file by path is unlinked in the same commit
 
 This plan holds the result of a code audit with three subjects: god classes, circular dependencies and
 unnecessary memory allocations. It delivers the changes the audit recommends, and it is the record of
-the audit's figures, because the analysers that produced them were throwaway programs that are not in
-the repo. The audit read commit `6beb7d2`; every path is relative to `CSVM/src/` and every line number
+the audit's figures. The structure figures can be produced again with
+[`analysis/code-structure/`](../analysis/code-structure/FINDINGS.md); the scripts behind the allocation
+rates are not in the repo. The audit read commit `6beb7d2`; every path is relative to `CSVM/src/` and every line number
 belongs to that commit unless an item says otherwise.
 
 No item is drawn from a `backlog` issue. The audit covers production code: `Testing/` is left out of
@@ -27,20 +28,32 @@ campaign, the zeppelins, the animations and the generated worlds were read, not 
 **No item changes what the game does or draws.** Every item is a refactor or an allocation change, so a
 moved golden, a changed pixel or a changed simulation value is a defect of the item.
 
-## Decisions (2026-12-27)
+## Decisions (2026-12-27, 2026-12-28)
 
 The user asked that old decisions not weigh too heavily, or that they be put forward for confirmation
-again. Rows 1 and 2 are settled. Rows 3 to 7 are open, and the items that need them say so.
+again. Rows 3 to 19 come from a question round over the open points. Nothing in this table is open.
 
 | # | Question | Decision |
 |---|---|---|
 | 1 | Are the five prototype allocation changes taken over? | **Yes**, landed as A1 |
 | 2 | Is a moving logbook composed anew every frame? | **No**, the standing board and the moving pictures are separated (A2) |
-| 3 | Does `AnimRuntime` stay one facade, split only on the event-kind axis ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md))? | <TODO: the user's call.> The audit recommends **no**: the condition evaluation, the vehicle parts and the target resolution separate cleanly on another axis (C21, C22) |
-| 4 | Does the order rule bind families only (`CSVM.Tests/FamilyOrderTests.cs`)? | <TODO: the user's call.> The audit recommends **no**: extend it to namespaces with a list of exceptions that may only shrink (B13) |
-| 5 | Does everything stay in one assembly? | <TODO: the user's call.> The audit recommends **no**, starting with `Testing` (D32) |
-| 6 | May `Tooling` read `Testing`? | <TODO: the user's call.> The audit recommends **no**, once `Testing` stands on its own (D32) |
-| 7 | Are the net messages listed by hand? | <TODO: the user's call.> The audit recommends **yes, keep it**. The cycle of 87 types it makes is harmless |
+| 3 | Does `AnimRuntime` stay one facade, split only on the event-kind axis ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md))? | **The facade stays the only entry point, and its inside may also be cut along other lines**: conditions, vehicle parts, target resolution (C21, C22). A new ADR supersedes 0001 when C21 lands |
+| 4 | Does the order rule bind families only (`CSVM.Tests/FamilyOrderTests.cs`)? | **No.** It also binds the namespaces inside a family, with a list of exceptions that only shrinks (B13) |
+| 5 | Does everything stay in one assembly? | **Yes, and the players' build leaves `Testing` out.** Each release is exported twice from one commit: the export with tests runs all suites as today, and the players' export gets the payload and copy checks that exist and a start check (D32) |
+| 6 | May `Tooling` read `Testing`? | **At its one documented place.** `ProbeRunner`'s call of the harness stays, and is compiled out of the players' build (D32) |
+| 7 | Are the net messages listed by hand? | **Yes.** The cycle of 87 types it makes is harmless |
+| 8 | How does the order test see a `const`? | **By a text scan of the source.** The same test rejects every upward `using static` (B12) |
+| 9 | Must A3 to A6 first show that they pay? | **No, all four are built.** For A3 to A5 the user runs two prepared commands before and after the change, together with the item's gate, and the figures go into the commit message |
+| 10 | When does a menu screen build its rows? | **Only in a frame that reads them**: one with a real input or a reported change (A6) |
+| 11 | How far is `FlightController` thinned out? | **Presence only.** Weapon handling and damage get a fresh decision once C21 to C23 have landed (C24) |
+| 12 | May a capped size grow? | **Only with a reason**: a `Size-Cap:` line in the commit message, as `Goldens:` does for a moved shot (C25) |
+| 13 | How far does the list of exceptions shrink? | **To zero, in stages** that merge on their own (B14) |
+| 14 | How is `Mech3` split? | **One part at a time**: painting, then the file readers, then the animation; the generated world and the scene last (D31) |
+| 15 | `SessionSpec` or `CareerTunes`? | **Both.** 13 readers take the parts of `SessionSpec` they read, and `CareerTunes` gets six nested groups (D33) |
+| 16 | Which order holds inside the families? | The one under "The order inside the families", with `Flight.Weapons` below `Flight.Airframe` |
+| 17 | How does the work reach main? | **Item by item**, starting with A1, A2 and this plan. The user runs the complete `RunTests.ps1` with the goldens on their machine before each merge |
+| 18 | In which sequence? | **Guards first**, as under "Dependency and parallelism notes" |
+| 19 | Is the structure analyser kept? | **Yes**, in `analysis/code-structure/`, and no gate runs it |
 
 ## ⚠ Read this before implementing anything
 
@@ -50,13 +63,16 @@ again. Rows 1 and 2 are settled. Rows 3 to 7 are open, and the items that need t
 | 2 | The five prototype changes also cure the collector's pauses on the career chart | The prototype lowered the chart from 27.0 to 16.2 MB/s and the pauses stayed between 5 and 10 ms/s. They come from composing the board every frame (A2) |
 | 3 | A cache in `MapSheets` is safe for the pins' hit boxes | The unit suites run in parallel, and an unguarded dictionary there is a race. The cache is a `Lazy` in `CareerChartPage`, beside `Walks` |
 | 4 | Allocations can be measured on the normal build | The Debug DLL is not optimised and allocates differently. Build with `--no-incremental -p:Optimize=true` first |
-| 5 | A headless run shows what an idle menu costs a player | Headless renders at 64x64 (`render=64x64` in the log). Every `BoardLine.Marquee` caption overflows its box at that size and scrolls, so its text is drawn each frame, and `DrawMarquee` makes finalisable objects. At 1280x720 none of the career chart's captions scrolls. Measure a menu in a window (Xvfb will do), and compare per frame |
+| 5 | `Testing` can simply leave the game's assembly | The release gate runs the engine suites inside the exported tarball (`sandbox/LinuxRelease.ps1:252`), so a build without them cannot pass it. Hence the two exports of D32 |
+| 6 | Suites read a tunes file, so D33 has to keep its format | No tunes file exists. The values are initialisers in `CareerTunes`, and `CareerState` does not save them (`CareerState.cs:570`) |
+| 7 | The order with the fewest upward references can become the rule as it is | It puts `Flight.Camera` below `Flight.Airframe` and `UI.Menu` above `UI.Hangar`, and `FamilyOrderTests.WithinFamilyRulesHold` demands the opposite of both. The order that respects its rules has 163 exceptions, not 156 |
+| 8 | A headless run shows what an idle menu costs a player | Headless renders at 64x64 (`render=64x64` in the log). Every `BoardLine.Marquee` caption overflows its box at that size and scrolls, so its text is drawn each frame, and `DrawMarquee` makes finalisable objects. At 1280x720 none of the career chart's captions scrolls. Measure a menu in a window (Xvfb will do), and compare per frame |
 
 | Confidence | Items | What that means for you |
 |---|---|---|
-| **Traced to an exact mechanism in code** | A1, A2, B11, B12 | Confirm the trace, then implement. |
-| **Direction sound, magnitude a judgement call** | A3, A6, B13, B14, C21, C22, C23, C24, C25 | The counts are measured. The size of the gain is not. |
-| **Leads only** | A4, A5, D31, D32, D33 | Budget for investigation; an item may end in a disproof. |
+| **Traced to an exact mechanism in code** | A1, A2, A6, B11, B12 | Confirm the trace, then implement. |
+| **Direction sound, magnitude a judgement call** | A3, B13, B14, C21, C22, C23, C24, C25, D31, D32, D33 | The counts are measured. The size of the gain is not. |
+| **Leads only** | A4, A5 | The allocating calls are read out of the source and were not measured. |
 
 ## What the audit measured
 
@@ -68,8 +84,8 @@ again. Rows 1 and 2 are settled. Rows 3 to 7 are open, and the items that need t
 - **Cohesion.** For each large class, methods were clustered by the fields they use, leaving out the
   few fields that nearly all methods touch. "Shared fields" are the cluster's fields that methods outside
   it also use.
-- **The order inside families.** A search over orderings of the namespaces for the fewest references that
-  point upward. The result is a heuristic minimum, so a slightly better order may exist.
+- **The order inside the families.** All orders of a family's namespaces were counted, and among those that
+  keep the rules `FamilyOrderTests` holds already, the one with the fewest upward references was taken.
 - **Allocation rates.** Godot 4.7 headless through `RunProbe.ps1`, optimised build, `--perf` (its
   `[perf] gc` and `[perf] alloc` rows). Call sites come from `dotnet-trace collect --providers
   Microsoft-Windows-DotNETRuntime:0x80000000039:5`; .NET 10 reports samples as event 303, which
@@ -169,54 +185,56 @@ M is methods, F is fields, "shared" the fields among them that the rest of the c
 `GameSession` and `Launcher` have no large cluster with few shared fields. Their size comes from build
 sequences, so C23 applies to them and C21 does not.
 
-### Upward references inside the families
+### The order inside the families
 
-The order with the fewest upward references, lowest first:
+The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lowest first:
 
-`Utils` < `Bindings` < `Sticks` < `Extraction` < `Mech3` < `Mech3.Anim` < `Effects` < `Net` <
-`Flight.Weapons` < `Video` < `Display` < `Flight.Camera` < `UI.Boards` < `Flight.Modes` < `Flight.Audio` <
-`Flight.Airframe` < `Flight.Hangar` < `Flight.Ai` < `Session.Objectives` < `Flight.Hud` < `Spec` <
-`Session.Roster` < `Session.World` < `Session.Campaign` < `UI.Hangar` < `Session.InstantAction` <
-`Session.Career` < `UI.Menu` < `UI.Paint` < `UI.Campaign` < `Tooling` < `UI.Screens` < `UI.Overlays` <
-`UI.Labs` < `UI.Menu.Original` < `Launch`
+| Family | Order | Exceptions |
+|---|---|---|
+| `Mech3` | `Mech3` < `Mech3.Anim`, until D31 replaces it | 22 |
+| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 113 |
+| `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 13 |
+| `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 15 |
 
-156 of 9,138 type references point upward in it. Without them the 23 namespaces that now form one cycle
-(`Flight.*`, `Session.*`, nearly all of `UI.*`, `Spec`, `Tooling`) are layered, and so are `Extraction`,
-`Mech3` and `Mech3.Anim`, which form a second one.
+`Flight.Airframe` below `Flight.Weapons` would cost 135 exceptions in `Flight`. `UI.Menu` stands below
+`UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse costs the same 15.
+
+168 of 9,138 references between namespaces point upward: the 163 below, and the five constants of B11, which
+cross between families. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
+nearly all of `UI.*`, `Spec`, `Tooling`) are layered, and so are `Extraction`, `Mech3` and `Mech3.Anim`, which
+form a second one. `FlightController` starts 41 of the 163, `AnimRuntime` 18, `ProjectilePool` and
+`TurretController` 14 each, `PausePreferences` 9.
 
 | From, to | Count | Types |
 |---|---|---|
 | `Flight.Weapons` to `Flight.Airframe` | 27 | BombRing: AircraftWeapons, CollisionLayers, FlightController; IncomingFire: AircraftWeapons, FlightController; ProjectilePool: AircraftBody, AircraftWeapons, BeeperTags<TAircraft>, CollisionLayers, CraterAsk, CraterGate, DisablingIntensity, EffectCatalogue, FlightController, PhysicsConstants; SeatTargeting: FlightController; TargetPool: FlightController, PlaneDamage, PlaneRoster; TurretController: AircraftBody, CollisionLayers, FlightController, GodotWorldQuery, IWorldQuery, PlaneStats, TurretMount, ZeppelinDamage |
 | `Mech3` to `Mech3.Anim` | 22 | AnimRuntime: CutsceneFastForward, DefinitionEnds, DestructibleDamage, EmitterCensusRow, EmitterDirector, EmitterPrewarm, IAnimMotion, IEmitterFactory, Landing, LightChannel, MotionSet, NameResolver<TNode>, PoseChannel, RangeGateAuthority, SoundChannel, SpentEmitterFactory, SpinMotion, TemplateStage<TNode>; MissionSetup: NameResolver<TNode>; WorldSession: EmitterDirector, IEmitterFactory, MotionSet |
+| `Flight.Airframe` to `Flight.Camera` | 19 | AircraftPresentation: PlaneShake; AssistedFlight: LevelChase; DamageLab: MouseCapture; FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, MouseCapture, PilotView, PilotViewMode, PlaneShake, SeatLook, SeatMouse, XrChase; FlightControllerBuild: PlaneShake; GroundShadowPass: PlayerRig; SeatControls: MouseCapture; SeatWiring: PilotViewMode |
 | `Flight.Airframe` to `Flight.Ai` | 17 | AircraftPresentation: AiEngineAudio, AiWeaponAudio; FlightController: AcquiringShooter, AiEngineAudio, AiGunner, AiModeMachine, AiNetFollower, AiPilot, AiRocketeer, AiWeaponAudio, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor; FlightControllerBuild: AiPilot; ZeppelinMotion: AiNetFollower |
 | `Flight.Airframe` to `Flight.Hud` | 15 | AircraftContactSweep: HudMessages; AircraftPresentation: SpeedCue; DamageLab: GaugeCluster; FlightController: CanopyHoleCue, CompassTape, FirstPersonDressing, FlightHud, FlightHudState, HudLayoutEditor, HudMessages, OrderPad, OrderPadHud, SpeedCue, TargetHud, WarningShotCue |
-| `Flight.Camera` to `Flight.Airframe` | 11 | CameraController: IWorldQuery; MouseCapture: MouseFlight; PlayerRig: FlightController; SeatLook: AnalogAxes, FlightModel, PlaneStats; SeatMouse: MouseFlight; StaticCameras: CollisionLayers, IWorldQuery, RayReport; XrRig: FlightController |
 | `UI.Screens` to `UI.Menu.Original` | 10 | LoadBoard: OriginalWidgets; PausePreferences: OriginalArtSizes, OriginalAudioPage, OriginalGameOptionsPage, OriginalOptionsScreen, OriginalPresentation, OriginalScreen, OriginalShell, OriginalStep, PointerSeat |
 | `Flight.Weapons` to `Flight.Ai` | 9 | ISurfaceVehicles: SurfaceVehicle; ProjectilePool: AiNetFollower, AiPilot, SurfaceVehicle; TargetPool: SurfaceVehicle; TurretController: AiPilot, AiTargetRanking, SurfaceVehicle, WeatherSight |
-| `Flight.Audio` to `Flight.Airframe` | 6 | EngineAudioCurves: DamagedEngineTimer, FlightModel, PlaneStats, SoundCurve; EnhancedSoundTuning: SoundCurve; FlightAudio: PlaneStats |
+| `Flight.Airframe` to `Flight.Audio` | 7 | AircraftBody: FlightAudio, HitConfirmCue; AircraftPresentation: FlightAudio; FlightController: EngineAudioCurves, EngineDrive, FlightAudio, GunVoice |
 | `Flight.Weapons` to `Flight.Hud` | 6 | FireControl: WeaponCursor; ProjectilePool: ScreenSize; PylonOrdnance: CockpitVisibility, XrCockpit; SeatTargeting: TargetHud; TargetingFrame: TargetHud |
 | `Session.Roster` to `Session.World` | 5 | AiFlightAssembler: WorldEffectsFactory; CrashRigQueue: WorldEffectsFactory; FlightRoster: WorldEffectsFactory; FlightWorldBindings: SurfaceVehicleRuntime; HumanFlightAdapter: WorldEffectsFactory |
 | `Flight.Modes` to `Flight.Airframe` | 3 | CourseVisuals: FlightController; PauseState: HaltReason; StartCount: PhysicsConstants |
 | `Flight.Modes` to `Flight.Hud` | 3 | StuntRunHud: HudMetrics, MarkerDraw; VersusStatusLine: HudMetrics |
 | `UI.Screens` to `UI.Overlays` | 3 | LoadScreens: MissionMap; PauseReadout: MissionMap; PauseScreens: MissionMap |
+| `Flight.Modes` to `Flight.Camera` | 2 | CourseVisuals: PlayerRig; DangerZonePhotograph: CameraController |
 | `Flight.Weapons` to `Flight.Audio` | 2 | TurretController: GunVoice, GunVoiceHome |
 | `Flight.Weapons` to `Flight.Modes` | 2 | TargetPool: SeatModes, StuntZone |
 | `Session.Campaign` to `Session.Career` | 2 | CampaignDirector: CareerSorties, CareerTunes |
 | `Session.World` to `Session.Campaign` | 2 | NetWorldLink: CampaignDirector; SurfaceVehicleRuntime: RosterSpawnPlan |
 | `UI.Campaign` to `UI.Overlays` | 2 | CampaignBriefingPage: MissionMap; LegendsBriefing: MissionMap |
-| `Extraction` to `Mech3` | 1 | GameFileCopy: Messages |
 | `Flight.Audio` to `Flight.Hud` | 1 | FlightAudio: CanopyHoleCue |
 | `Session.Objectives` to `Session.Campaign` | 1 | ObjectiveSites: CampaignDirector |
 | `Session.Roster` to `Session.Campaign` | 1 | FlightRoster: CampaignProgression |
 | `Session.Roster` to `Session.Career` | 1 | FlightRosterPolicy: CareerDirector |
 | `Session.Roster` to `Session.InstantAction` | 1 | BotSeats: InstantActionRuntime |
-| `Spec` to `Tooling` | 1 | AircraftSpec: SyntheticPlane |
-| `Spec` to `UI.Menu` | 1 | MatchSpec: NetPlayFeature |
-| `UI.Boards` to `UI.Screens` | 1 | BoardMenuView: ResultsBoard |
 
 ### Cycles between types
 
-46 cycles. The eight largest have 125, 90, 87, 45, 42, 39, 16 and 13 types; without the 156 references above they
+46 cycles. The eight largest have 125, 90, 87, 45, 42, 39, 16 and 13 types; without the 168 references above they
 have 115, 87, 60, 45, 39, 16, 13 and 10. What the largest ones hang on:
 
 | Types | Where | Verdict | The types most referenced inside it |
@@ -533,33 +551,46 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☐ B11 Remove the five upward reads through a `const`
 12. ☐ B12 Let the order test see a `const`
 13. ☐ B13 Hold the order inside the families, with exceptions that only shrink
-14. ☐ B14 Shorten the list of exceptions, largest groups first
+14. ☐ B14 Bring the list of exceptions to zero, in stages
 
 ### Wave C, god classes
 
 21. ☐ C21 Extract the clusters that share no field
 22. ☐ C22 Extract the clusters that share one to three fields
 23. ☐ C23 Cut the long build methods into named steps
-24. ☐ C24 Thin out `FlightController`
+24. ☐ C24 Take the presence out of `FlightController`
 25. ☐ C25 Cap type and method sizes at today's values
 
 ### Wave D, organisation
 
-31. ☐ D31 Split `Mech3`
-32. ☐ D32 Move `Testing` into its own assembly
-33. ☐ D33 Divide `SessionSpec` and `CareerTunes`
+31. ☐ D31 Split `Mech3`, one part at a time
+32. ☐ D32 Leave `Testing` out of the players' build
+33. ☐ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
 ## Dependency and parallelism notes
 
-The recommended order is A1, A2, B11, C21, C23, then the namespaces and assemblies (B13, B14, D31, D32).
-B11 comes before B12, or B12 lands red. B12 comes before B13, which reuses its reader. B14 needs B13's
-list. D31 is easier after B14 and C21, since `GeneratedWorld`, `SceneBuilder` and `AnimRuntime` hold the
-125-type cycle together. D32 needs decision 5 and settles decision 6 with it.
+The guards come first, so that the later items cannot make worse what they are about to change:
+
+1. B11, B12, B13: the order test, complete and inside the families.
+2. C25: the size caps, before the extractions that lower them.
+3. A6: the menu rows.
+4. A3, A4, A5: the flight and career allocations.
+5. D32: the players' build.
+6. C21, C22, C23: the clusters and the long build methods.
+7. C24: the presence of `FlightController`, then the fresh decision on its other two clusters.
+8. D33: `SessionSpec` and `CareerTunes`.
+9. D31: `Mech3`, part by part.
+10. B14: the small moves as soon as B13 is in, the other stages between the items above,
+    `FlightController`'s own references last.
+
+Fixed in this sequence: B11 before B12, or B12 lands red. B12 before B13, which reuses its scan. B13 before
+B14, which works off its list. C25 before C21. C21 to C23 before D31, since `GeneratedWorld`, `SceneBuilder`
+and `AnimRuntime` hold the 125-type cycle together. The decision after C24 before B14's last stage.
 
 File contention: C21, C22 and A3 all edit `Flight/Weapons/Projectile.cs`. C21, C22 and D31 edit
 `Mech3/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23 and C24 edit
-`Flight/Airframe/FlightController.cs` or its builders. None of these pairs runs in parallel. A4, A5 and
-B11 touch files no other item needs and can run beside anything.
+`Flight/Airframe/FlightController.cs` or its builders. D31 touches every file that reads `Mech3`, 966 of them.
+None of these runs beside another. A4, A5, B11 and D32 touch files no other item needs.
 
 ---
 
@@ -640,7 +671,8 @@ rays alone.
 
 **Verify.** The flight scenario above on an optimised build before and after, the `[perf] alloc` bytes per
 tick, then `tier:ci` and `tier:quick`. The HUD suites and the goldens cover the drawing, on a machine with
-the game data.
+the game data. The user runs the storm course of A4 before and after as well, and both figures go into the
+commit message.
 
 **⚠ Traps.** Godot's draw calls that take arrays copy them, so a reused buffer is safe only if its length
 is exact. A longer buffer draws its stale tail. `Pads.Listed` must also be right before the first signal
@@ -659,8 +691,16 @@ Start with `Ocean.PublishShips`, the only unconditional site.
 
 **Model recommendation.** Medium, low effort. It is a mechanical change over many files.
 
-**Verify.** <TODO: a scenario that runs the ocean, the weather and a course.> Its `fin_per_s` in the
-`[perf] gc` row must be above zero before the change and lower after it. Then `tier:ci`.
+**Verify.** The user runs this on an optimised build with the game data, before and after:
+
+```
+.\scripts\RunProbe.ps1 -TimeoutSec 120 --course=C1/sample_out_and_back --graphics=enhanced --water-quality=waves --weather=storm --perf
+```
+
+`fin_per_s` in the `[perf] gc` row must be above zero before the change and lower after it. The command is
+put together from `docs/cli.md` and has not been run. It reaches the ocean, the weather, the clouds and the
+course. It does not reach the headset's sites, the theater screen, or `CanopyClumps` and `GeneratedForest`,
+which need `--stage=generated:<biome>,<seed>`; those are checked by reading. Then `tier:ci`.
 
 ## A5 ☐ Take LINQ out of the career's simulation tick
 
@@ -678,32 +718,59 @@ happens.
 **Model recommendation.** Medium. The conditions are subtle, and their order matters: a stage is judged
 before any release, so that it joins a step after the one it waits for.
 
-**Verify.** <TODO: name the career suites that cover StepWaves and the ending.> A career sortie's
-`[perf] alloc` row before and after.
+**Verify.** The engine suites `career-scenario-waves`, `career-waypoint-patrol`, `career-recon`,
+`career-recon-nets`, `career-smuggling` and `career-sortie`. All six need the game data. The units
+`CareerBonusTests`, `CareerDefenceTests`, `CareerEscortTests`, `CareerSortieEndTests`, `CareerTrainAttackTests`
+and `CareerTrainDefenceTests` cover the ending. The user runs this before and after, and compares the
+`[perf] alloc` row:
+
+```
+.\scripts\RunProbe.ps1 -TimeoutSec 120 --career-contract-seed=1 --career-job=strike --perf
+```
+
+**⚠ Traps.** No unit test calls `StepWaves`; only `StageDue` has one. Write units for the order of the
+releases first, against the code as it is.
 
 ## A6 ☐ Build a menu screen's rows only when they can have changed
 
 **Goal.** An idle Original menu screen does not build its row list every frame.
 
-**Evidence (confidence: direction-sound).** `OriginalShell.ApplyFrame`
+**Evidence (confidence: traced).** `OriginalShell.ApplyFrame`
 (`UI/Menu/Original/OriginalShell.cs:1071`) calls `ScreenRows` every frame. That is nearly all of the main
 menu's 0.79 MB/s. On the career chart it is more than half of what A2 left: `BuildRows`
 of `OriginalLogbookScreen` 17.5% and of `CareerChartPage` 13.4%, `TagAt` 12%, which places the picked port's
 tag anew on each call, and the rows' keys and labels about 9% (headless trace).
 
-**Approach.** <TODO: choose one of two directions.> The rows are kept until a change is reported, or they
-are kept until an input arrives that reads them. The logbook's spreads also read the career
-in `BuildRows` (`Workshop.WorkOrders` and `PlaneInstance.Fixes` in the hangar), so what invalidates the
-rows has to be settled per screen.
+Three places build the rows in an idle frame (line numbers of this item at `aedb2ad`):
+- `ApplyFrame` builds them for `EnsureFocus` (`OriginalShell.cs:1114`).
+- It builds them again for `HitTest` (`:1148`), because a mouse's `Pointer` is set in every frame, moved or
+  not.
+- `FocusedKey` (`:619`) builds them for every caller, `CapturingText` and `FollowKeyboard` among them.
+
+**Approach.** The shell builds rows only in a frame that reads them. Such a frame has a pointer that moved,
+clicked, wheeled or is held, a move, a scroll, an Accept or an Unbind, or it has a reported change. A frame
+without any of these returns before `ScreenRows`, and `FocusedKey` answers from the last build. No row list is
+kept across a frame with an input, so a press always meets rows built in its own frame.
 
 **Model recommendation.** High. A row list that is one frame stale is a wrong press.
 
-**Verify.** The idle rates of the main menu, the chart and the hangar before and after; the menu unit
-suites; the engine's menu suites.
+**Verify.** The idle rates of the main menu, the chart and the hangar before and after, in a window as for A2;
+the menu unit suites; the engine's menu suites. A unit that counts the row builds of an idle frame on every
+screen, and one per kind of input that sees exactly the rows of its frame.
 
-**⚠ Traps.** Net news, a co-op host's words and a finished background render all change rows without an
-input. Each reports its change today, because it also has to ask for a compose. A cache must listen to the
-same reports.
+**⚠ Traps.**
+- Net news, a co-op host's words and a finished background render change rows without an input. Some reports
+  are raised after the seats have run (`OriginalPresentation.cs:1184` to `:1197`), so they must carry over to
+  the next frame.
+- Four places may change rows without a report today. This is read out of the source and not proven:
+  `SyncControlsSeats` returns nothing (`OriginalPresentation.cs:1059`, `:1158`), the career host's `StepCoop`
+  (`OriginalLogbookScreen.cs:1022`), `OriginalCampaignScreen.cs:755`, and `Advance`, which judges its motion
+  before `Chart.Settle()` runs (`OriginalLogbookScreen.cs:905`).
+- Several screens do work inside `BuildRows` that an idle frame would then skip. Look at each before the change:
+  `OriginalLogbookScreen.cs:634`, `:654`; `CareerLogbookChrome.cs:795`, `:872`; `CareerChartPage.cs:179`,
+  `:723`; `CareerMarketSpread.cs:492`; `CareerRosterShelf.cs:100`; `CareerSortieFlightCheck.cs:754`;
+  `OriginalInstantActionScreen.cs:843`; `OriginalHangarScreen.cs:1419`; `OriginalLobbyScreen.cs:675`;
+  `OriginalBotPanel.cs:173`; `OriginalGameOptionsPage.cs:481`; `OriginalVideoPage.cs:366`.
 
 # Wave B, dependencies
 
@@ -711,14 +778,14 @@ same reports.
 
 **Goal.** No type reads a constant out of a family or namespace above its own.
 
-**Evidence (confidence: traced).** All five stand in the source at `f89574d42`:
+**Evidence (confidence: traced).** All five constants, read in eight lines, stand in the source at `f89574d42`:
 
 | Read at | Reads |
 |---|---|
 | `Spec/MatchSpec.cs:143`, `:150`, `:263` | `UI.Menu.NetPlayFeature.DefaultPort` |
 | `Spec/AircraftSpec.cs:487` | `Tooling.SyntheticPlane.Plane` |
 | `UI/Boards/ComfortQuads.cs:115` | `Flight.Camera.XrRig.HandOverCut` |
-| `UI/Boards/BoardMenuView.cs:24` | `UI.Screens.ResultsBoard.ReferenceHeight` (inside the family `UI`) |
+| `UI/Boards/BoardMenuView.cs:24`, `:25` | `UI.Screens.ResultsBoard.ReferenceHeight` |
 | `Extraction/GameFileCopy.cs:33` | `Mech3.Messages.GameFile` |
 
 **Approach.** `NetPlayFeature.DefaultPort` is itself `NetPorts.ShippedGame`, so `MatchSpec` reads that.
@@ -736,51 +803,66 @@ there.
 **Evidence (confidence: traced).** `CSVM.Tests/FamilyOrderTests.cs` scans compiled metadata, and its own
 header says that an inlined `const` is invisible to it. That is how the five reads of B11 went unseen.
 
-**Approach.** Read the source as well. <TODO: choose between a Roslyn reference in CSVM.Tests, which
-resolves names exactly and costs a compile, and a text scan for qualified names and using directives,
-which is cheap and approximate.>
+**Approach.** A text scan of `CSVM/src` beside the scan of the metadata: every qualified name `A.B` in a file,
+resolved over the file's namespace and its using directives against the constants the source declares. The
+same test fails on a `using static` of a type in a higher family, because that is the one form whose
+constants the scan cannot place. The source holds 57 `using static CSVM...` lines.
+
+A trial of the scan took 1.5 s and found the same eight lines as Roslyn, which took 16 s.
 
 **Model recommendation.** Medium.
 
-**Verify.** The test fails when one of B11's reads is put back, and passes without it.
+**Verify.** The test fails when one of B11's reads is put back, fails on an upward `using static`, and passes
+without either.
+
+**⚠ Traps.** The pattern must match overlapping names, with a lookahead. A plain one reads
+`Tooling.SyntheticPlane.Plane` as `Tooling.SyntheticPlane` and misses the constant.
 
 ## B13 ☐ Hold the order inside the families, with exceptions that only shrink
 
 **Goal.** A new upward reference between two namespaces of one family fails a test, and removing one
 forces its entry out of the list.
 
-**Evidence (confidence: direction-sound).** 156 of 9,138 references stand against an order of all
-namespaces. The order and the references are under "Upward references inside the families".
+**Evidence (confidence: direction-sound).** 163 references stand against the order under "The order inside the
+families". It was chosen for its count, within the rules the test holds already.
 
-**Approach.** Extend `FamilyOrderTests` to an order of namespaces and a list of the 156 type pairs. The
-test fails on a pair that is not listed and on a listed pair that no longer exists. Needs decision 4.
+**Approach.** Extend `FamilyOrderTests` to the order of the namespaces and a list of the type pairs that break
+it. The test fails on a pair that is not listed and on a listed pair that no longer exists, as `Allowed` does
+for the families. The new order holds three of the four rules in `WithinFamilyRulesHold`. The fourth is
+narrower than the order and stays: `Flight.Camera` names only `Flight.Airframe` in `Flight`.
 
 **Model recommendation.** Medium.
 
-**Verify.** Put one new upward reference in and see it fail; remove a listed one and see it fail.
+**Verify.** Put one new upward reference in and see it fail; remove a listed one and see it fail. The list the
+test produces has the 163 pairs of the table, or the difference is explained.
 
-**⚠ Traps.** The order comes out of a search that minimises the count, not out of the design. Look at it
-before it becomes a rule: it puts `Flight.Weapons` below `Flight.Airframe` and `UI.Menu.Original` above
-`UI.Labs`, and either may read wrong to the person who has to follow it.
+**⚠ Traps.** The 163 were counted in the source. The test reads the metadata and B12's scan, so a pair that
+exists only through `nameof` is missing from its list.
 
-## B14 ☐ Shorten the list of exceptions, largest groups first
+## B14 ☐ Bring the list of exceptions to zero, in stages
 
-**Goal.** The groups that make most of the 156 are gone.
+**Goal.** B13's list is empty.
 
-**Evidence (confidence: direction-sound).** `Flight.Weapons` to `Flight.Airframe` 27, `Mech3` to
-`Mech3.Anim` 22, `Flight.Airframe` to `Flight.Ai` 17 and to `Flight.Hud` 15, `Flight.Camera` to
-`Flight.Airframe` 11, `UI.Screens` to `UI.Menu.Original` 10. Those six are 102 of the 156.
+**Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Small types that stand in the wrong namespace go first, since moving them costs nothing:
-`CollisionLayers`, `PhysicsConstants`, `IWorldQuery`, `MouseFlight`, `AnalogAxes` and `HaltReason` are read
-from below `Flight.Airframe`; `MissionMap` is read from below `UI.Overlays`; `HudMetrics`, `ScreenSize` and
-`MarkerDraw` from below `Flight.Hud`. The rest needs an interface at the lower side or a callback.
-`PausePreferences` alone makes 9 of the 10 references from `UI.Screens` to `UI.Menu.Original`, and
-`WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World`.
+**Approach.** Each stage merges on its own. Stages 2 to 6 add up to the 163, and stage 1 takes its 16 out of
+their counts.
 
-**Model recommendation.** Medium for the moves, high for the groups around `FlightController`.
+| Stage | Pairs | What it takes |
+|---|---|---|
+| 1. Small moves, as soon as B13 is in | 16 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
+| 2. `UI` and `Session` | 28 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
+| 3. `Mech3` | 22 | `AnimRuntime` makes 18, so C21, C22 and the animation's part of D31 decide how many are left |
+| 4. `Flight.Weapons` | 46 | an interface at the lower side, or a callback |
+| 5. The rest of `Flight` | 26 | 17 of them start in `Flight.Airframe`, 8 in `Flight.Modes` and 1 in `Flight.Audio` |
+| 6. `FlightController` | 41 | last, after the fresh decision of C24 |
+
+**Model recommendation.** Medium for the moves, high for the stages 4 to 6.
 
 **Verify.** B13's list is shorter by the pairs named in the commit, and `tier:ci` passes.
+
+**⚠ Traps.** A moved type can bring its own references up with it. Count again after each move with
+`python analysis/code-structure/analyse.py upward`.
 
 # Wave C, god classes
 
@@ -794,9 +876,13 @@ callback host (84) out of `CampaignDirector`, cloud deck dimming (62) out of `We
 fields is used by the rest of the class.
 
 **Approach.** One commit per cluster: move the fields and the methods into a type beside the class, pass
-in what the methods read from it. The two out of `AnimRuntime` need decision 3 and an ADR that supersedes
-[ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md). That ADR declined a split on the mode axis
-and says it can be reopened from a fresh caller census; these clusters lie on neither axis.
+in what the methods read from it. `AnimRuntime` stays the only entry point for its callers, and the two types
+out of it are internal to `Mech3`. They come with an ADR that supersedes
+[ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md), which declined a split on the mode axis and asks
+for a fresh caller census before it is reopened. The census: 101 types use 154 members of `AnimRuntime`;
+109 name it, 83 of them outside `Mech3`. `WorldEffectsFactory` uses 40 members, `WorldSession` 37, `Probes` 18,
+`CutsceneController` and `DestructibleDamage` 13 each. 88 members have one user. `analyse.py users AnimRuntime`
+prints the list.
 
 **Model recommendation.** Medium.
 
@@ -837,19 +923,20 @@ subject. The order of the steps does not change.
 **Verify.** `tier:ci`, `tier:quick`, and the complete gate with the goldens, since the start of every
 session runs through them.
 
-## C24 ☐ Thin out `FlightController`
+## C24 ☐ Take the presence out of `FlightController`
 
-**Goal.** `FlightController` (4,266 lines, 146 fields) loses its presence, its weapon handling and its
-damage and crash handling.
+**Goal.** The presence of `FlightController` (4,266 lines, 146 fields) is a type of its own: `Inert`,
+`ApplyPresence`, `Parked`, `Rule`, `StopPositionalLoops` and the members around them.
 
-**Evidence (confidence: direction-sound).** It uses 171 types and 92 use it, more than any other pair of
-figures in the code. The clusters share more fields here than elsewhere: presence 1, weapon handling 9,
-damage and crash 13.
+**Evidence (confidence: direction-sound).** The cluster has 62 lines and shares one field, `_lifecycle`.
+`FlightController` uses 171 types and 92 use it, more than any other pair of figures in the code.
 
-**Approach.** Presence first. For the other two, decide which side owns each shared field before moving a
-method. <TODO: an ownership table of the 9 and the 13 shared fields.>
+**Approach.** As C22. Its other two clusters are not part of this item: weapon handling (246 lines, 9 shared
+fields) and damage and crash (543 lines, 13 shared). Once C21 to C23 have landed, run
+`analyse.py clusters FlightController` again and put the two to the user with the figures of that day. The
+question is then which side owns each shared field, and B14's last stage waits for the answer.
 
-**Model recommendation.** Max. It has the largest blast radius in the project.
+**Model recommendation.** High.
 
 **Verify.** The complete gate with the goldens, and the determinism suites.
 
@@ -860,56 +947,147 @@ method. <TODO: an ownership table of the 9 and the 13 shared fields.>
 **Evidence (confidence: direction-sound).** 71 types over 1,000 lines and 146 methods of 100 lines or more.
 Five of the largest types are also among the most often changed files since October.
 
-**Approach.** A check in the content gate with today's values as the caps, in a file that a commit may only
-lower. It follows `scripts/CheckCommentCaps.ps1` and is called from `CheckCommitContent.ps1`, so that every
-harness gets it.
+**Approach.** A check in the content gate with today's values as the caps, in one file. It follows
+`scripts/CheckCommentCaps.ps1` and is called from `CheckCommitContent.ps1`, so that every harness gets it. A
+commit may lower a cap freely. One that raises a cap or adds a row needs a `Size-Cap: <type or method>: <why>`
+line in its message. `CheckWaiver.ps1` reads such lines out of a message file, and
+`GoldenBaseCore.ps1` reads `Goldens:` lines out of the commits since the base.
 
 **Model recommendation.** Medium.
 
-**Verify.** The gate's own self-test, with a row for a type that grows and one for a type that shrinks.
+**Verify.** The gate's own self-test: a type that grows with and without a `Size-Cap:` line, one that shrinks,
+and a new type over the limit.
 
 **⚠ Traps.** Shader sources and data tables are long on purpose, so the check needs an exemption for them.
 
 # Wave D, organisation
 
-## D31 ☐ Split `Mech3`
+## D31 ☐ Split `Mech3`, one part at a time
 
-**Goal.** The file readers, the generated world, the animation and the painting are namespaces of their own.
+**Goal.** The file readers, the animation, the painting, the generated world and the scene are namespaces of
+their own.
 
-**Evidence (confidence: lead-only).** `Mech3` holds about 99,000 lines and a cycle of 125 types. Its members
-are listed under "Cycles between types".
+**Evidence (confidence: direction-sound).** `Mech3` holds about 99,000 lines and a cycle of 125 types. Sorted by
+their names (`analyse.py parts`), its types fall into five parts, lowest first:
 
-**Approach.** <TODO: assign each type to one of the four parts and count the references between them.>
-`GameZ`, `SceneBuilder`, `GeneratedWorld`, `BiomeProfile` and `AnimRuntime` are the types the cycle hangs on,
-so they decide where the cuts can go.
+| Part | Types | Lines | Types outside that use it |
+|---|---|---|---|
+| Files | 109 | 14,553 | 362 |
+| Anim | 45 | 12,016 | 125 |
+| Paint | 70 | 10,697 | 92 |
+| Generated | 65 | 36,488 | 93 |
+| Scene | 65 | 21,266 | 167 |
 
-**Model recommendation.** High.
+104 of the 486 references between the parts point upward. 35 small types sit in the wrong part, and moving them
+leaves 52:
 
-**Verify.** B13's test with the new namespaces in its order.
+| To | Types |
+|---|---|
+| Files | `CoastProfile`, `CraterShape`, `FogClutter`, `FogClutterNode`, `FogVolumeBox`, `FogVolumeFace`, `HdArt`, `HookApproach`, `MapSpanningSlab`, `MissionCutscenes`, `ModeShader`, `SurfaceRegistry` |
+| Anim | `MissionRadio`, `MissionSetup` |
+| Paint | `DrawnTriangle`, `FaceTree`, `PatternLibrary` |
+| Generated | `SavedGrid`, `SurfaceTriangle`, `TexturePack` |
+| Scene | `AirframeLivery`, `ClutterTemplateSpec`, `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `InstantAction`, `InstantActionDef`, `MilitiaFits`, `ModAirframes`, `ModelAnimations`, `OpacityWriter`, `PoseChannel`, `RosterMarkers`, `SurfaceCopies` |
 
-## D32 ☐ Move `Testing` into its own assembly
+The 52 that are left:
 
-**Goal.** The game's assembly holds no test code.
+| From, to | Count | Mostly |
+|---|---|---|
+| Generated to Scene | 33 | the generated world reads `SceneBuilder`, `ClutterBuilder`, `ShaderTwins` and `WorldBuilder` |
+| Anim to Scene | 8 | `AnimRuntime` to `PlaneBuilder`, `PoseChannel`, `SubtreeBounds`, `WorldLights`, `WorldSounds`; `DestructibleRegistry` to `SceneBuilder` |
+| Paint to Scene | 6 | `PaintModel`, `PlanePainter` and `PlaneSurfaces` to `AirframeLivery`, `ModAirframes`, `PlaneBuilder` |
+| Files to Scene | 3 | `FogVolumeSpec` to `WorldBuilder`, `ModeShader` to `ShaderTwins`, `TextureArchive` to `SceneBuilder` |
+| Files to Generated | 1 | `GameZ` to `GeneratedWorld` |
+| Files to Anim | 1 | `AnimDefs` to `AnimRuntime` |
 
-**Evidence (confidence: lead-only).** `Testing` has about 186,000 lines and is compiled into the game.
-Needs decisions 5 and 6.
+**Approach.** Painting first, then the file readers, then the animation. The generated world and the scene come
+last, once the 33 references between them are cut. Each part is a merge of its own: cut its upward references,
+move the files and the namespace, add the namespace to B13's order.
 
-**Approach.** First a trial: <TODO: does Godot load scripts from a second assembly cleanly, in the editor,
-under --run-tests and in an export?> If it does not, the item closes as disproven and the size stays.
+**Model recommendation.** High for the cuts, medium for the moves.
 
-**Model recommendation.** High for the trial, medium for the move.
+**Verify.** B13's test with the new namespaces in its order, `tier:ci`, and the goldens, which a pure move leaves
+unchanged.
 
-**Verify.** `--run-tests` finds the same suites, and the exported build starts.
+**⚠ Traps.**
+- 966 files have `using CSVM.Mech3;`, and `main` takes about four merges a day. Move a part only while no other
+  branch with `Mech3` work is open, and merge it the same day.
+- The parts are sorted by name and the moves by a search over the references. Both are proposals. A type that
+  reads wrong in its part stays where it makes sense, and its reference is cut instead.
 
-## D33 ☐ Divide `SessionSpec` and `CareerTunes`
+## D32 ☐ Leave `Testing` out of the players' build
+
+**Goal.** The build that players download holds no test code, and the release gate still runs every suite.
+
+**Evidence (confidence: direction-sound).** `Testing` has about 186,000 lines and is compiled into the game.
+A trial build without it compiles, and `CSVM.dll` of the `ExportRelease` configuration falls from 21.3 to
+13.8 MB. It was compiled only, not exported and not started. No type under `src/Testing` derives from a Godot
+type and no scene names one. The only reference into it is `Tooling/ProbeRunner.cs:248` to `:273`.
+
+**Approach.** The environment variable `CSVM_SHIP=1`, which MSBuild reads as a property, removes
+`src/Testing/**` from the compile and defines a symbol. `#if` on that symbol guards the block in `ProbeRunner`,
+and in the players' build `--run-tests` prints that the build has no suites and exits non-zero.
+`ExportRelease.ps1` (`Invoke-PresetExport`) and `.github/workflows/macos-release.yml` make both exports of one
+commit. `sandbox/LinuxRelease.ps1` runs the suites on the export with tests, and the payload check, the copy
+check and a new start check on the players' export. `PublishRelease.ps1` uploads the players' export alone.
+
+**Model recommendation.** High for the release scripts, medium for the rest.
+
+**Verify.** `--run-tests` finds the same suites in the export with tests. The players' export starts, answers
+`--run-tests` as above and holds no `CSVM.Testing` type. One complete release run without the upload.
+
+**⚠ Traps.**
+- The suites never run in the archive that players get. The two exports must come from one commit and differ in
+  this one property, and the start check has to load a world, not only the menu.
+- Whether an export reuses the last build's output is not checked. Until it is, build clean between the two, or
+  the second archive may hold the first one's assembly.
+
+## D33 ☐ Narrow the readers of `SessionSpec` and group `CareerTunes`
 
 **Goal.** A reader of one group of settings does not depend on all of them.
 
-**Evidence (confidence: lead-only).** `CareerTunes` has 436 fields and 78 users. `SessionSpec` is the type
-most referenced inside the cycle of 90; without it the cycle has 77 types.
+**Evidence (confidence: direction-sound).** `SessionSpec` is the type most referenced inside the cycle of 90;
+without it the cycle has 77 types. 13 of its readers use one or two of its parts:
 
-**Approach.** <TODO: group CareerTunes' fields by their users.>
+| Reader | Parts |
+|---|---|
+| `Opposition`, `Site`, `CareerCoop` | `World` |
+| `GltfExporter` | `Probes` |
+| `SessionVoices`, `SeatFields` | `Aircraft`, `Match` |
+| `GangFlight` | `Probes`, `World` |
+| `CareerDirector` | `Det`, `World` |
+| `CampaignDirector` | `Aircraft`, `World` |
+| `WeatherRig` | `Look`, `World` |
+| `VersusDirector` | `Kind`, `Match` |
+| `BasePaths`, `ModdingFolder` | `Det`, `Host` |
+
+`CareerTunes` has 436 values. 415 are read, 329 of them by one type and 65 by two. By reader they fall into six
+groups, and 64 are shared between groups or belong to a small reader such as `CareerState` (14):
+
+| Group | Values | Read by |
+|---|---|---|
+| `Contracts` | 110 | `MissionGenerator`, `ContractModifiers`, `Jobs`, `ContractBoard`, `UniqueContracts`, `CareerBriefing`, `Negotiation`, `Deal` |
+| `Sortie` | 58 | `Opposition`, `CareerDirector`, `GangFlight`, `GroundPlacer`, `Site`, `Pickup`, `CareerSorties`, `Mooring`, `CrateHook`, `Traffic`, `Train` |
+| `Market` | 56 | `Market`, `Broker`, `PortShelf`, `Articles`, `Cargo`, `Workshop`, `Spoils`, `SalvageItem`, `GoodsRoom` |
+| `Heat` | 50 | `Heat`, `Rivals`, `Factions`, `Standing`, `Legends` |
+| `Crew` | 47 | `Hands`, `CrewMember`, `RecruitPool`, `PilotTraits`, `CareerCrewContent`, `Notoriety` |
+| `Travel` | 30 | `Zeppelin`, `CareerTravel`, `Voyage`, `CareerZeppelinContent`, `CareerEvents` |
+
+**Approach.** Two changes that land separately.
+- `SessionSpec`: the 13 readers take the parts they read. `CampaignDirector` and `CareerCoop` also call
+  `With...` and `From...` members of the whole spec, so those calls move to their callers or keep the spec as
+  an argument of that one method.
+- `CareerTunes`: six nested records (`ContractTunes` and so on), read as `tunes.Heat.X`. A shared value stays on
+  `CareerTunes`. A test that changes one writes `tunes with { Heat = tunes.Heat with { X = 1 } }`. One group per
+  commit.
 
 **Model recommendation.** Medium.
 
-**Verify.** <TODO: name the suites that read the tunes file; every tuned value must read back unchanged.>
+**Verify.** `dotnet build` finds every reader. A unit written first lists every value of `CareerTunes.Default` and
+of `For` with each option, and reads the same after each group. Then the career units and suites.
+
+**⚠ Traps.**
+- `CareerTunes.For` scales the costs it holds and folds the Killed odds into BadlyHurt, so it has to reach into
+  the groups. A value it misses stays unscaled without an error.
+- About 105 places build a tunes object with `with` or `new`, and 92 files in `CSVM.Tests` name the type.
+- `CareerTunes` is in no cycle, so this half brings readability and no shorter cycle.
