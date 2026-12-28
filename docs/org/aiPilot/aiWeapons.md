@@ -485,7 +485,7 @@ but a round in flight, the second against any but that and a person
 ([above](#a-gun-round-is-judged-as-it-leaves)).
 
 `AiWeaponsDrive` holds the gun at a gas bag its rounds cannot damage, the original's zeppelin match
-(`0x004b692d`). It asks `ZeppelinDamage.MayDamageGasbag`, so the bag's armor grade decides and not the
+(`0x004b692d`). It asks `GasbagGate.MayDamageGasbag`, so the bag's armor grade decides and not the
 `DAMAGES_ZEPPELIN` bit alone. On an original hull the two agree, and no shipped gun fires. A bag that
 belongs to no hull carries no grade and counts as an original hull's.
 

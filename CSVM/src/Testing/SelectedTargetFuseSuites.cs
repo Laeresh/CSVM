@@ -134,7 +134,7 @@ internal static class SelectedTargetFuseSuites
         range.Fuses(() => range.Flying, AimAssist.PlayerTeam, () => range.Flying!.Spend(1000f, 1000f));
     }
 
-    private sealed record OneBoat(IReadOnlyList<SurfaceVehicle> Vessels) : ISurfaceVehicles
+    private sealed record OneBoat(IReadOnlyList<ISurfaceHull> Vessels) : ISurfaceVehicles
     {
         public void CollectVehicles(AimCandidateSet into)
         {

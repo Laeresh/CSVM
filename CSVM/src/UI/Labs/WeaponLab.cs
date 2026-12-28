@@ -19,8 +19,8 @@ namespace CSVM.UI.Labs;
 /// <see cref="Flight.Airframe.FlightController"/>'s bound <see cref="Loadout"/>, and the aircraft's own
 /// trigger fires it. Guns arm the plane's gun groups, hardpoint weapons arm its pylons; picking a
 /// hardpoint weapon re-arms every pylon and rebuilds the mounted ordnance models. The mount
-/// stepper drives <see cref="Flight.Airframe.AircraftWeapons.SelectGunGroup"/> and
-/// <see cref="Flight.Airframe.AircraftWeapons.SelectPylon"/>, and "reset to stock" restores the launch
+/// stepper drives <see cref="Flight.Weapons.AircraftWeapons.SelectGunGroup"/> and
+/// <see cref="Flight.Weapons.AircraftWeapons.SelectPylon"/>, and "reset to stock" restores the launch
 /// fit. In a lab session the bound loadout is <see cref="Loadout.ForRig"/>'s, so any weapon
 /// reaches any mount without editing <c>stock_loadouts.json</c>. Full decode, including click-to-
 /// place: docs/architecture.md.

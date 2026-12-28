@@ -463,7 +463,7 @@ internal static class AiSuites
             var hostPos = new Vector3(0f, 500f, 0f);
             host = BuildRig(HostPlane, stats, 0, hostPos);
             host.Weapons.Turrets = TurretController.BuildCarried(
-                turretDefs, stats, host.PlaneModel!, weapons, host, live);
+                turretDefs, stats.TurretMounts, stats.DefName, host.PlaneModel!, weapons, host, live);
             ctx.Check(host.Weapons.Turrets.Length == 1,
                 $"the mount resolves against the built model turrets={host.Weapons.Turrets.Length}");
             if (host.Weapons.Turrets.Length != 1)
@@ -630,7 +630,7 @@ internal static class AiSuites
                 host.AddChild(model);
                 try
                 {
-                    var turrets = TurretController.BuildCarried(turretDefs, stats, model, weapons, host, pool);
+                    var turrets = TurretController.BuildCarried(turretDefs, stats.TurretMounts, stats.DefName, model, weapons, host, pool);
                     var fit = Loadout.Bind(stock.For(stats.DefName)!, model, weapons);
                     string before = turrets.Length > 0 ? $"{turrets[0].Weapon.Id} {turrets[0].RefireWindow}" : "none";
                     TurretController.ArmFromLoadout(turrets, fit, stats.GunRefireSeconds);
@@ -3101,7 +3101,7 @@ internal static class AiSuites
             var gunAt = new Vector3(20000f, 500f, 0f);
             var carrier = PoolRig(FlightRoster.ShooterIdBase + 10, enemyTeam, human: false,
                 TurretCarrier, carrierStats, gunAt);
-            var carried = TurretController.BuildCarried(turretDefs, carrierStats,
+            var carried = TurretController.BuildCarried(turretDefs, carrierStats.TurretMounts, carrierStats.DefName,
                 carrier.PlaneModel!, weapons, carrier, live);
             ctx.Check(carried.Length > 0,
                 $"the {TurretCarrier}'s carried gunner builds count={carried.Length}");
@@ -3110,7 +3110,7 @@ internal static class AiSuites
             var gunner = carried[0];
             float reach = gunner.Def.DetectionRange;
             int acquisitions = 0;
-            FlightController? warnedAbout = null;
+            ICombatAircraft? warnedAbout = null;
             live.TurretAcquiredPlayer += (_, about) =>
             {
                 acquisitions++;
@@ -3151,7 +3151,7 @@ internal static class AiSuites
             decoy.PlaceHeld(outOfReach, gunAt);
             StepGun(60);
             ctx.Check(acquisitions == 1 && ReferenceEquals(warnedAbout, flown),
-                $"the player alone in the field raises the site once events={acquisitions} about={warnedAbout?.Name.ToString() ?? "none"}");
+                $"the player alone in the field raises the site once events={acquisitions} about={warnedAbout?.NodeName ?? "none"}");
             ctx.Check(played.Count == turretBefore + 1
                 && played[^1].Trigger == AiVoiceDispatcher.WaTurret
                 && played[^1].Tag == wingman.Name

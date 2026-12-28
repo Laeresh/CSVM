@@ -1,6 +1,6 @@
 using System;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>Selecting and auto-advancing across a weapon's ammo slots, rocket hardpoints (H) and
 /// firable gun groups (G) alike, as pure index math. <see cref="Weapons.FireControl"/>'s internal cursor:

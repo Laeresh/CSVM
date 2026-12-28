@@ -235,7 +235,7 @@ public sealed class GunnerAcquisition
         // structure target has the aircraft judged one by one.
         return AiTargetRanking.KeepsStandingTarget(shooter.Position, shooter.Forward,
             attack, AiScorer.Jet,
-            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft && AiTargetRanking.WithdrawnByAircraftFirst(rank) && EnemyAircraftRanks(gunner, shooter),
+            PickerRules.AircraftFirst && !gunner.StructuresWithAircraft && AiTargetRanking.WithdrawnByAircraftFirst(rank) && EnemyAircraftRanks(gunner, shooter),
             rank);
     }
 
@@ -422,7 +422,7 @@ public sealed class GunnerAcquisition
         // Deriving it would change what a mode plane or heli targets, a claim wanting its own evidence.
         int standing = gunner.Target == null ? -1 : _sources.IndexOf(gunner.Target);
         int best = AiTargetRanking.SelectBest(ownPos, ownFwd, attack, AiScorer.Jet,
-            AiTargetRanking.AircraftFirst && !gunner.StructuresWithAircraft, _candidates, out score, gunner.PlayersPreferred, standing);
+            PickerRules.AircraftFirst && !gunner.StructuresWithAircraft, _candidates, out score, gunner.PlayersPreferred, standing);
         if (best < 0)
             return null;
         // Only the ranked arm stamps the hold. An assigned primary_target wins outright at every

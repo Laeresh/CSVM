@@ -1,6 +1,6 @@
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>The one intensity number a <c>SONIC</c> or <c>FLASH</c> burst produces, from the
 /// original's <c>FUN_0042e840</c>. Both consumers read it: the player's screen wash takes the

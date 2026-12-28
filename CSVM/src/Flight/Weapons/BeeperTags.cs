@@ -1,8 +1,7 @@
 using System.Collections.Generic;
-using CSVM.Flight.Weapons;
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>What a beeper tag reads off the aircraft it paints: the sim position the seeker's
 /// query measures to, whether the aircraft is still in play (a tag on one that is not collapses),
@@ -218,10 +217,4 @@ public sealed class BeeperTags<TAircraft>
             RemainingS = remainingS;
         }
     }
-}
-
-// The aircraft already carries the three members by these names; this part only names the
-// contract, so the registry and its tests can run without an engine.
-public partial class FlightController : IBeeperSubject
-{
 }

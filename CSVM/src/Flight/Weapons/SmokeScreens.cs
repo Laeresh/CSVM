@@ -6,7 +6,7 @@ using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>The smoke screen's blend-wash sink, <c>ScreenFlash.PlayBlend</c>'s shape without the
 /// start delay (the smoke caller passes none): the victim's player index, the colour, the weight
@@ -142,28 +142,24 @@ public sealed class SmokeScreenTunables
     }
 }
 
-/// <summary>The world's active smoke screens (docs/org/ordnanceTypes.md "SMOKE_SCREEN is a stun
-/// trap"): the launch path spawns no round for a <c>SMOKE_SCREEN</c> weapon, it calls
-/// <see cref="Lay"/>, and every sim step while a screen's <c>TIME</c> runs it walks the roster
-/// and hits every in-play aircraft other than the layer inside the cone about the layer's LIVE
-/// backward axis. A human victim gets the grey-green wash on its own pane, an AI victim gets
-/// <see cref="FlightController.TryStunPilot"/> for the stun interval, refreshed every step it
-/// stays inside. It is not an occluder: nothing here reads or writes visibility, targeting or
-/// collision.
-/// ⚠ The wash cooldown is per victim per screen. The original keeps one slot per screen because
-/// it has one player; per pane is the plan's Decision 2, so viewer 1 in the cloud does not
-/// silence viewer 3's wash.</summary>
+/// <summary>The world's active smoke screens (docs/org/ordnanceTypes.md "SMOKE_SCREEN is a stun trap"). The launch
+/// path spawns no round for a <c>SMOKE_SCREEN</c> weapon, it calls <see cref="Lay"/>. While a screen's <c>TIME</c>
+/// runs, every sim step hits each in-play aircraft inside the cone about the layer's LIVE backward axis, the layer
+/// excepted. A human victim gets the grey-green wash on its own pane, an AI victim gets
+/// <see cref="ICombatAircraft.TryStunPilot"/>, refreshed every step it stays inside. It is not an occluder:
+/// nothing here reads or writes visibility, targeting or collision.
+/// ⚠ The wash cooldown is per victim per screen, where the original keeps one slot per screen for its one player.</summary>
 public sealed class SmokeScreens
 {
     private readonly SmokeScreenTunables _tunables;
-    private readonly Func<IReadOnlyList<FlightController>> _roster;
+    private readonly Func<IReadOnlyList<ICombatAircraft>> _roster;
     private readonly SmokeWashSink? _wash;
     private readonly List<Screen> _screens = new();
 
     /// <summary>One registry with a roster it walks and a wash sink for its human victims. The
     /// roster delegate is read every step, so aircraft that spawn after a screen is laid are
     /// walked too. A null sink means humans inside see nothing, as in a headless run.</summary>
-    public SmokeScreens(SmokeScreenTunables tunables, Func<IReadOnlyList<FlightController>> roster,
+    public SmokeScreens(SmokeScreenTunables tunables, Func<IReadOnlyList<ICombatAircraft>> roster,
         SmokeWashSink? wash)
     {
         _tunables = tunables;
@@ -180,7 +176,7 @@ public sealed class SmokeScreens
     public int ActiveCount => _screens.Count;
 
     /// <summary>Whether <paramref name="layer"/> has a screen running.</summary>
-    public bool IsLaying(FlightController layer)
+    public bool IsLaying(ICombatAircraft layer)
     {
         foreach (var s in _screens)
         {
@@ -194,7 +190,7 @@ public sealed class SmokeScreens
     /// lays a screen for <paramref name="timeSeconds"/> (the weapon's <c>SmokeScreenTime</c>,
     /// <c>TIME</c>). Nothing else is spawned. A non-positive time lays nothing. Two screens from
     /// one layer both run; each is its own object in the original's list too.</summary>
-    public void Lay(FlightController layer, float timeSeconds)
+    public void Lay(ICombatAircraft layer, float timeSeconds)
     {
         if (timeSeconds <= 0f)
             return;
@@ -247,7 +243,7 @@ public sealed class SmokeScreens
     // both through the layer object each frame, never a pose captured at the lay. The human
     // branch keys on the victim being the player; ours keys on the seat. The wash goes to
     // whichever pane flies the victim, and the stun's own guards refuse a human.
-    private void Walk(Screen screen, IReadOnlyList<FlightController> roster, float dt)
+    private void Walk(Screen screen, IReadOnlyList<ICombatAircraft> roster, float dt)
     {
         var layer = screen.Layer;
         var layerPos = layer.WorldPosition;
@@ -278,12 +274,12 @@ public sealed class SmokeScreens
 
     private sealed class Screen
     {
-        public readonly FlightController Layer;
+        public readonly ICombatAircraft Layer;
         public ISmokeEmitter? Emitter;
         public float RemainingS;
         private readonly Dictionary<int, float> _rearm = new();
 
-        public Screen(FlightController layer, float remainingS)
+        public Screen(ICombatAircraft layer, float remainingS)
         {
             Layer = layer;
             RemainingS = remainingS;

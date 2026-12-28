@@ -1,4 +1,4 @@
-namespace CSVM.Flight.Ai;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>The flown weather's cut to every AI notice range: a pilot's attack radius, a gun's detection range, a leashed
 /// plane's engage range. Each takes <see cref="Share"/> of its length when the watcher or the target is below

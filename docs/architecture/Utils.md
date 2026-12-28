@@ -21,7 +21,12 @@ place a layer bit is given a meaning; a new layer goes here rather than inline a
 The ray half of the seam onto the live physics world, with the `RayReport` a cast answers with. A
 caller that asks for a line of sight and nothing else takes this one, as a carried turret does.
 `Flight/Airframe/IWorldQuery.cs` extends it by the sweep and the overlap test, which name an
-airframe's collision parts, and `GodotWorldQuery` answers both.
+airframe's collision parts.
+
+## src/Utils/GodotRayQuery.cs
+`IRayQuery` over Godot's `DirectSpaceState`. It resolves the wrapped node's world at each call rather than
+caching it, since the node may be bound before it joins the tree, and holds its one reused query object.
+`Flight/Airframe/GodotWorldQuery.cs` extends it by the sweep and the overlap test.
 
 ## src/Utils/HoldToRepeat.cs
 Tap-versus-hold timing for a single button: `Press` arms the timer, `Tick(dt)` returns true once

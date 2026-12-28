@@ -1,6 +1,7 @@
 using System;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Weapons;
 using Godot;
 
 namespace CSVM.Flight.Ai;
@@ -473,6 +474,15 @@ public sealed class AiPilot
             return 0f;
         miss = toOther + (closure * Mathf.Min(closing / closureSq, AvoidHorizonS));
         return Mathf.Max(0f, 1f - (miss.Length() / bubbleM));
+    }
+
+    /// <summary>Sets <see cref="Intruder"/> for this step from the aircraft of <paramref name="pool"/>
+    /// (<see cref="ConflictScan"/>), <paramref name="host"/> being the one this pilot flies. No pool is no traffic, which
+    /// is what a racing aircraft reads: it collides with nothing, so it avoids nothing.</summary>
+    public void SeekIntruder(ProjectilePool? pool, FlightController host)
+    {
+        var other = pool == null ? null : ConflictScan.Deepest(pool.Aircraft, host, Gunner?.Target);
+        Intruder = other == null ? null : (other.WorldPosition, other.WorldVelocity);
     }
 
     /// <summary>The stun handler's entry (decoded: <c>FUN_004200d0</c>): hands off the stick for

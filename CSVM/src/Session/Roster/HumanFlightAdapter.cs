@@ -763,7 +763,7 @@ internal sealed class HumanFlightAdapter
                 // Hang the FLYOUT-model ordnance under the pylons, one body per pylon,
                 // hidden as its ammo depletes. Uses the same gamez prototype the round flies.
                 controller.Weapons.Ordnance = PylonOrdnance.Build(controller.Weapons.Loadout, _world.Projectiles, controller.Weapons.InfiniteAmmo,
-                    controller.Dressing.Stereo, controller.Dressing.Visibility);
+                    controller.Dressing.StoreHanger);
                 // A fit carrying the career's bomb shows where a drop now would land.
                 if (controller.Weapons.Loadout.Hardpoints.Any(h => h.Weapon.IsBomb))
                 {
@@ -799,7 +799,7 @@ internal sealed class HumanFlightAdapter
             // ⚠ A human's carried gunner IS positional, unlike the pilot's own forward guns. The
             // original's turret path hands its sound slot a world position whoever owns the mount.
             controller.Weapons.Turrets = TurretController.BuildCarried(
-                turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
+                turretDefs, stats.TurretMounts, stats.DefName, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                 new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
             if (controller.Weapons.Loadout != null)
                 TurretController.ArmFromLoadout(controller.Weapons.Turrets, controller.Weapons.Loadout, stats.GunRefireSeconds);

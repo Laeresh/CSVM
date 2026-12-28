@@ -116,7 +116,7 @@ public sealed record AircraftSpec
     /// <summary><c>--ai-targeting=&lt;aircraft-first|decoded&gt;</c>: whether both AI pickers rank
     /// live enemy aircraft ahead of every turret and structure candidate, which is the default.
     /// The other word runs the decoded picker's own order, which has no class priority
-    /// (<see cref="Flight.Ai.AiTargetRanking.AircraftFirst"/>). The class biases are spent either
+    /// (<see cref="PickerRules.AircraftFirst"/>). The class biases are spent either
     /// way.</summary>
     public bool AircraftFirstTargeting { get; private set; } = true;
 

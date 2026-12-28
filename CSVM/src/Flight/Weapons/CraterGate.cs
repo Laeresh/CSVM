@@ -1,6 +1,5 @@
-using CSVM.Flight.Weapons;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>Which rule, if either, hands one ground strike to the crater sink.
 /// <c>Faithful</c> is the original's own. A carve taken through it suppresses the weapon's impact

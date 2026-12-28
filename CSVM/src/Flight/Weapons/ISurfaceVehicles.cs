@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CSVM.Flight.Ai;
 
 namespace CSVM.Flight.Weapons;
 
@@ -12,7 +11,7 @@ namespace CSVM.Flight.Weapons;
 public interface ISurfaceVehicles
 {
     /// <summary>Every hull built so far, roster and generator launches alike.</summary>
-    IReadOnlyList<SurfaceVehicle> Vessels { get; }
+    IReadOnlyList<ISurfaceHull> Vessels { get; }
 
     /// <summary>Appends every built hull to <paramref name="into"/>'s vehicle list.</summary>
     void CollectVehicles(AimCandidateSet into);

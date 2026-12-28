@@ -1,7 +1,4 @@
 using System.Collections.Generic;
-using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Modes;
 using CSVM.Mech3;
 using Godot;
 
@@ -56,7 +53,7 @@ public sealed class TargetPool
     /// <paramref name="objectives"/> under their own record's flag, and <paramref name="subParts"/>
     /// only while <paramref name="selectedWeapon"/> carries <c>LOCK_ON</c>. ⚠ Never walk
     /// <see cref="AimCandidateSet.Structures"/> or its turret list: every crate and gun would land
-    /// on a cycle. ⚠ <paramref name="ownTeam"/> is the <c>FlightController.Team</c> FIELD.</summary>
+    /// on a cycle. ⚠ <paramref name="ownTeam"/> is the aircraft's own <see cref="IBeeperSubject.Team"/>.</summary>
     public void Rebuild(AimCandidateSet scan, IReadOnlyList<AimCandidate>? subParts, int ownTeam,
         object? self, IReadOnlyList<AimCandidate>? objectives = null,
         WeaponDef? selectedWeapon = null)
@@ -127,25 +124,16 @@ public sealed class TargetPool
     /// for hull, turret and structure alike, with no second name-of-source switch.</summary>
     internal static string NameOf(object? source) => source switch
     {
-        FlightController fc => fc.NodeName,
-        SurfaceVehicle hull => hull.Name,
+        ICombatAircraft fc => fc.NodeName,
+        ISurfaceHull hull => hull.Name,
         ObjectiveSite site => site.Node,
-        StuntZone zone => zone.DzName,
+        IDangerZone zone => zone.ZoneName,
         TurretController t => t.Label,
         ProjectilePool.Flyout f => f.Name,
         DestructibleRegistry.Instance inst =>
             GodotObject.IsInstanceValid(inst.Anchor) ? AnchorNameOf(inst) : inst.Def.Name,
         _ => "",
     };
-
-    /// <summary>The name line an aircraft's marker prints for a pane on <paramref name="ownTeam"/>.
-    /// A mode's tag (a flag carrier's) wins while it stands, read by that pane's side. Under it a
-    /// network seat reads by its callsign. Under that is the airframe's common name (plane type
-    /// alone, decision 10), never the node name the selection is held by. Null with no airframe
-    /// bound. The race's pilot labels print the same line.</summary>
-    internal static string? AircraftDisplayName(FlightController? plane, int ownTeam) =>
-        plane?.MarkerName?.Invoke(ownTeam) ?? plane?.PilotName
-        ?? (plane?.Stats is { } stats ? PlaneRoster.PlaneDisplayName(stats) : null);
 
     /// <summary>Every name a candidate ALSO answers to, nearest first, appended to
     /// <paramref name="into"/>: a zeppelin zone's owning airship, then each node above the pool's
@@ -193,14 +181,14 @@ public sealed class TargetPool
     {
         switch (target)
         {
-            case FlightController fc:
+            case ICombatAircraft fc:
                 position = fc.WorldPosition;
                 velocity = fc.WorldVelocity;
                 forward = fc.NoseDirection;
                 // A round in flight holds its target across frames, so the node can be gone by now.
-                live = fc.InPlay && GodotObject.IsInstanceValid(fc) && fc.IsInsideTree();
+                live = fc.InPlay && GodotObject.IsInstanceValid(fc.Node) && fc.Node.IsInsideTree();
                 return true;
-            case SurfaceVehicle hull:
+            case ISurfaceHull hull:
                 // A hull that has not been woken is present but not live, as an inert pilot is. It is
                 // not a target until its WAKEUP_ENEMIES clause runs.
                 live = !hull.Inert && !hull.IsDestroyed && GodotObject.IsInstanceValid(hull.Body)
@@ -234,7 +222,7 @@ public sealed class TargetPool
                 velocity = round.Velocity;
                 forward = Vector3.Zero;
                 return true;
-            // A StuntZone ends here on purpose. The next race gate selects itself, and a rocket fired through it would burst there.
+            // A Danger Zone ends here on purpose. The next race gate selects itself, and a rocket fired through it would burst there.
             default:
                 position = velocity = forward = Vector3.Zero;
                 live = false;
@@ -249,8 +237,8 @@ public sealed class TargetPool
     {
         Node? node = target switch
         {
-            FlightController fc when GodotObject.IsInstanceValid(fc) => fc.Body,
-            SurfaceVehicle hull => hull.Body,
+            ICombatAircraft fc when GodotObject.IsInstanceValid(fc.Node) => fc.Body?.Node,
+            ISurfaceHull hull => hull.Body,
             TurretController gun => gun.Site,
             DestructibleRegistry.Instance pool => pool.DamageNode,
             _ => null,
@@ -267,8 +255,8 @@ public sealed class TargetPool
     {
         switch (source)
         {
-            case FlightController fc when GodotObject.IsInstanceValid(fc) && fc.IsInsideTree():
-                position = fc.GlobalPosition;
+            case ICombatAircraft fc when GodotObject.IsInstanceValid(fc.Node) && fc.Node.IsInsideTree():
+                position = fc.Node.GlobalPosition;
                 return true;
             case TurretController t:
                 position = t.Centre;
@@ -287,7 +275,7 @@ public sealed class TargetPool
     /// "P{n}" for an aircraft slot, <see cref="NameOf"/> for anything else. One rule for both, since
     /// the two get read side by side when a run is being explained.</summary>
     internal static string TargetLabel(object? source) =>
-        source is FlightController fc ? $"P{fc.PlayerIndex + 1}" : NameOf(source);
+        source is ICombatAircraft fc ? $"P{fc.PlayerIndex + 1}" : NameOf(source);
 
     // The torpedo gate on the zeppelin sub-part channel. No shipped mission table flags a gasbag,
     // an engine or a cannon, so those parts stand in for a flag nothing authors, and the stand-in
@@ -354,18 +342,16 @@ public sealed class TargetPool
         string name = NameOf(c.Source);
         switch (kind)
         {
-            case AimTargetKind.Vehicle when c.Source is SurfaceVehicle hull:
+            case AimTargetKind.Vehicle when c.Source is ISurfaceHull hull:
                 // The hull's block slot 20, else its def's own title, resolved at spawn (docs/org/
                 // targeting.md). Never the airframe-style fallback the aeroplane arm takes below.
                 return TargetRef.ForHull(c, cls, name, hull.MarkerName, objective: objective);
             case AimTargetKind.Vehicle:
-                var plane = c.Source as FlightController;
-                var dmg = plane?.Damage;
-                return TargetRef.ForAircraft(c, cls, name, AircraftDisplayName(plane, ownTeam),
-                    dmg == null ? null : TargetRef.Fraction(dmg.WholeHealth, dmg.WholeHealthMax),
-                    dmg == null ? null : TargetRef.Fraction(dmg.WholeArmor, dmg.WholeArmorMax),
-                    objective, plane?.ObjectiveTypeLabel, plane?.ObjectiveCategory,
-                    plane?.ObjectiveCategoryId ?? CategoryId.None);
+                var plane = c.Source as ICombatAircraft;
+                return TargetRef.ForAircraft(c, cls, name, plane?.DisplayNameFor(ownTeam),
+                    plane?.HealthShare, plane?.ArmorShare,
+                    objective, plane?.Objective.TypeLabel, plane?.Objective.Category,
+                    plane?.Objective.CategoryId ?? CategoryId.None);
             case AimTargetKind.Turret:
                 // No health figure exists for an emplacement: the retail loaders read no HEALTH key
                 // and its aliveness is its healthy node's visibility.
@@ -389,11 +375,11 @@ public sealed class TargetPool
 
                 // A Danger Zone reads its targets.zrd triple in the objective's blue, as the original's
                 // stunt marker does. A course's sequence entry has no label pair, so line 1 stays blank.
-                if (c.Source is StuntZone zone)
+                if (c.Source is IDangerZone zone)
                 {
-                    return TargetRef.ForStructure(c, cls, name, NullIfEmpty(zone.Category), NullIfEmpty(zone.Help),
+                    return TargetRef.ForStructure(c, cls, name, NullIfEmpty(zone.CategoryText), NullIfEmpty(zone.HelpText),
                         objective: true,
-                        displayName: zone.Description.Length > 0 ? zone.Description : zone.DzName);
+                        displayName: zone.DescriptionText.Length > 0 ? zone.DescriptionText : zone.ZoneName);
                 }
 
                 var inst = c.Source as DestructibleRegistry.Instance;
@@ -412,7 +398,7 @@ public sealed class TargetPool
 
         // Another race pilot is never a target, so no cycle, --target= or spyglass reaches it. Its
         // label is TargetHud.RaceMarks' instead. An AI aircraft in a race session stays selectable.
-        if (c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true })
+        if (c.Source is ICombatAircraft { Racing: true, IsHumanPiloted: true })
         {
             return;
         }
@@ -429,7 +415,7 @@ public sealed class TargetPool
         // candidate, ranked Objective ahead of every Enemy Target, rather than a synthetic site
         // beside the aeroplane it stands on (docs/org/targeting.md).
         bool objective = objectiveTarget
-            || (kind == AimTargetKind.Vehicle && c.Source is FlightController { ObjectiveTarget: true });
+            || (kind == AimTargetKind.Vehicle && c.Source is ICombatAircraft { Objective.Stands: true });
 
         // ⚠ Plumb objectiveTarget, never fake it through otherTarget: that lands an objective site
         // on the Non-Aircraft cycle instead of the Enemy one. A zeppelin sub-part stands in for a

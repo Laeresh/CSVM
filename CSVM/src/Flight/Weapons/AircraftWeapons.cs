@@ -1,7 +1,6 @@
 using System;
-using CSVM.Flight.Weapons;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Weapons;
 
 /// <summary>One aircraft's weapons. They are the loadout and the pool it fires into, the ordnance,
 /// the smoke screens, the carried turret gunners and the fire-control machine. The session and

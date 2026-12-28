@@ -249,13 +249,10 @@ holds both rules).
 - `src/Flight/Airframe/PlaneStats.cs`, typed per-plane stats from vehicle/engines/player.json: dynamics, engine sound, destroyable parts.
 - `src/Flight/Airframe/PlaneRoster.cs`, pure display-name lookups: an aircraft's readable name from its stats, and a humanized scenario name.
 - `src/Flight/Airframe/ZeppelinBroadside.cs`, the pure broadside law: the decoded side arc, the per-cannon deploy machine and re-fire timer, the lead and gasbag picks.
-- `src/Flight/Airframe/ZeppelinDamage.cs`, the pure zeppelin kill arithmetic: the survivor count over the `healthy` list, the engine recount, the gasbag gate, stages.
+- `src/Flight/Airframe/ZeppelinDamage.cs`, the pure zeppelin kill arithmetic: the survivor count over the `healthy` list, the engine recount, stages.
 - `src/Flight/Airframe/ZeppelinMotion.cs`, the kinematic zeppelin motion law: forward-only net flight under the record's limits, the eased steer law, the stop approach.
 - `src/Flight/Airframe/ZeppelinReplica.cs`, a network guest's zeppelin: the original's chase onto the host's dead-reckoned samples.
 - `src/Flight/Airframe/FlightReentryLatch.cs`, flight's consumed-input latch: a control still held when flight regains input reads as released on every command it is bound to.
-- `src/Flight/Airframe/DisablingIntensity.cs`, the decoded `SONIC`/`FLASH` intensity plateau and `FLASH`'s facing test, on squared distances; feeds wash and stun.
-- `src/Flight/Airframe/SmokeScreens.cs`, the smoke screen's stun trap: the world's active screens walked over the roster each sim step, the cone rule, the wash cadence.
-- `src/Flight/Airframe/BeeperTags.cs`, the beeper's paint and the seeker's pick: the world tag list with its countdown and tail, the tagging gate, the selection rule.
 - `src/Flight/Airframe/FlightModel.cs`, the arcade velocity-vector flight physics: thrust/drag/gravity/lift, stall, calibrated control rates.
 - `src/Flight/Airframe/StickRamp.cs`, the keyboard stick as an accumulator: a held key ramps the axis at 2.5/s, release or reversal drops it to centre in one frame.
 - `src/Flight/Airframe/MouseFlight.cs`, the mouse as a stick: a cursor offset over the pane per axis, each deadzoned and rescaled, plus the autogyro exchange; engine-free.
@@ -275,7 +272,7 @@ holds both rules).
 - `src/Flight/Airframe/CollisionDamage.cs`, the original's collision arithmetic: the severity cosine, the damage pair's terms, the camera kick, and the grace windows.
 - `src/Flight/Airframe/AircraftBody.cs`, the flying plane's physics body: the shared `PlaneCollider` hulls on the aircraft layer; struck shape → part name.
 - `src/Flight/Airframe/IWorldQuery.cs`, the one seam onto the live physics world: a shape swept along a motion, a ray, and a standing overlap test.
-- `src/Flight/Airframe/GodotWorldQuery.cs`, the only adapter over `DirectSpaceState`; implements `IWorldQuery`.
+- `src/Flight/Airframe/GodotWorldQuery.cs`, the only adapter over `DirectSpaceState` that sweeps an airframe's parts; implements `IWorldQuery` over `GodotRayQuery`.
 - `src/Flight/Airframe/GroundShadowLaw.cs`, the aircraft ground shadow as a pure rule: direction, both fades, footprint scale, derived colour, spread and ramp.
 - `src/Flight/Airframe/GroundShadowSilhouette.cs`, one caster's shape: the aircraft's own triangles rasterised top-down into its 64x64 coverage texture every frame.
 - `src/Flight/Airframe/GroundShadowPass.cs`, the per-frame pass that draws it: a modulating quad per aircraft per audience over the ground a downward ray finds, the player's shape going to the pane whose pilot flies it, original graphics mode only.
@@ -289,14 +286,13 @@ holds both rules).
 - `src/Flight/Airframe/PlaneDamage.cs`, the decoded damage ledger: per-part pools plus the whole-vehicle pair, the armour-first take-hit flow, and the kill rule.
 - `src/Flight/Airframe/DamageVisuals.cs`, flips the torn-skin `pdpN` panels (paired by mesh position) at the data's injure thresholds, plus fire trails.
 - `src/Flight/Airframe/AircraftPresentation.cs`, what one aircraft shows and sounds like beyond its model: audio, wobble, animated parts, smoke and speed cues, livery, damage visuals.
-- `src/Flight/Airframe/AircraftWeapons.cs`, one aircraft's weapons: the loadout, the pool it fires into, ordnance, smoke screens, turrets and the fire-control machine.
 - `src/Flight/Airframe/CrashRig.cs`, one aircraft's crash rig: the runtime its crash and destroy defs play on, its deferred build, and a respawn's undo.
-- `src/Flight/Airframe/CraterGate.cs`, whether a round's ground strike asks for a crater: the original's `CAN_MODIFY` rule and the remake's carve option, as one `CraterAsk`.
 - `src/Flight/Airframe/EffectCatalogue.cs`, the name tables saying which authored anims are playable effects, and the anchor roots both effect binds stage from.
 - `src/Flight/Airframe/SurfaceDefTable.cs`, one of the original's per-surface anim-def vectors and the cascade that indexes it with a struck material's surface id.
 - `src/Flight/Airframe/DamageLab.cs`, the `--damage` and F19 slider panel: one slider per part, driving a parked plane's visuals or the flown plane's real ledger.
 - `src/Flight/Airframe/FlightController.cs`, the flying-aircraft node: input → FlightModel → transform, weapons, collision, crash and respawn.
 - `src/Flight/Airframe/FlightControllerBuild.cs`, FlightRoster's internal, write-once construction handoff for a controller before tree attachment.
+- `src/Flight/Airframe/FlightControllerCombat.cs`, `FlightController` as `ICombatAircraft`: the members it does not carry under the contract's own names.
 - `src/Flight/Airframe/PropellerSlot.cs`, one aircraft's propeller slot: the spinning discs or the stopped blade, and the engine-out, hookup film, death and spawn edges that move it.
 - `src/Flight/Airframe/IFlightInputSource.cs`, the seam a sim step reads this frame's pilot intent through; `Bind` resolves one of its three adapters once per aircraft.
 - `src/Flight/Airframe/SeatWiring.cs`, what a session wires into a seat: its devices, HUD parent, pause, starting view and four process-wide controls.
@@ -333,12 +329,30 @@ holds both rules).
 - `src/Flight/Weapons/GlidebombModel.cs`, the career glidebomb's own model: built from its glTF file, wings folded on the pylon and unfolding in the fall, the glide wobble and trail.
 - `src/Flight/Weapons/BombRing.cs`, the bomb sight: a ground ring where a drop now would land, from the same fall the bomb flies.
 - `src/Flight/Weapons/SweepCadence.cs`, the original's alternate-step collision sweep: which sim steps sweep, and the skipped step's motion carried into the next one.
+- `src/Flight/Weapons/BeeperTags.cs`, the beeper's paint and the seeker's pick: the world tag list with its countdown and tail, the tagging gate, the selection rule.
+- `src/Flight/Weapons/CraterGate.cs`, whether a round's ground strike asks for a crater: the original's `CAN_MODIFY` rule and the remake's carve option, as one `CraterAsk`.
+- `src/Flight/Weapons/DisablingIntensity.cs`, the decoded `SONIC`/`FLASH` intensity plateau and `FLASH`'s facing test, on squared distances; feeds wash and stun.
+- `src/Flight/Weapons/AircraftWeapons.cs`, one aircraft's weapons: the loadout, the pool it fires into, ordnance, smoke screens, turrets and the fire-control machine.
+- `src/Flight/Weapons/SmokeScreens.cs`, the smoke screen's stun trap: the world's active screens walked over the roster each sim step, the cone rule, the wash cadence.
+- `src/Flight/Weapons/WeatherSight.cs`, the launch's weather cut to every AI notice range, applied when the watcher or the target is below the weather's ceiling.
+- `src/Flight/Weapons/WeaponCursor.cs`, `FireControl`'s internal ammo-slot index math (`NextArmed`/`NextSelectable`); nothing else calls it.
+- `src/Flight/Weapons/ICombatAircraft.cs`, an aircraft as the weapons see it: pose, side, marker label, weapons, and the stun, choke and shot report they send it.
+- `src/Flight/Weapons/IAircraftBody.cs`, an aircraft's physics body as a round meets it: the hulls' geometry for the fuse and the blast, and the hit.
+- `src/Flight/Weapons/ISurfaceHull.cs`, one boat or truck as the weapons and the target cycle read it.
+- `src/Flight/Weapons/IDangerZone.cs`, a Danger Zone as the target cycle shows it: its name and its three label parts.
+- `src/Flight/Weapons/IGunVoice.cs`, a mounted gun's firing voice as the gun drives it, and where the gun gets one from.
+- `src/Flight/Weapons/ISpyglassSwitch.cs`, the pilot's spyglass switch, which the targeting input flips.
+- `src/Flight/Weapons/ObjectiveMark.cs`, the mission's objective marker as one aircraft carries it: whether it stands, and its line 1.
+- `src/Flight/Weapons/PickerRules.cs`, what the aeroplanes' and the turrets' target pickers share: the aircraft-first switch and the weight scale.
+- `src/Flight/Weapons/GasbagGate.cs`, which weapons hurt a zeppelin's gas bags: the penetration tier against the hull's armor grade.
+- `src/Flight/Weapons/TurretMount.cs`, one entry of a vehicle def's `turrets` block: which gunner row drives which rig subtree.
 
 **`Flight.Ai`**, the AI pilot, its laws and voices, and the surface hulls driven by the scripted-path follower.
 
 - `src/Flight/Ai/SurfaceVehicle.cs`, one built hull: the scripted-path follower over its patrol net, the wake and injure anims, and the pool a hit reaches.
 - `src/Flight/Ai/SurfaceGunner.cs`, a hull's own gun: the non-jet acquisition, the 20 s target hold, the mount, and the fire decision on the def's authored tuple.
 - `src/Flight/Ai/AiPilot.cs`, the non-player `FlightModel` driver: standing orders, patrol, gunner, escort and mode machine into one `FlightInput` per sim step.
+- `src/Flight/Ai/ConflictScan.cs`, which other aircraft a pilot is about to collide with: the deepest predicted conflict among the pool's aircraft.
 - `src/Flight/Ai/AiRearmOrder.cs`, a bot's rearm standing order: the rockets-out and hull trigger, the bay's open side, the gate and the final leg through a base, and the hand-back.
 - `src/Flight/Ai/AiControlLaw.cs`, the original's own AI steering law: an aim point, its velocity and one of four decoded tables into stick and throttle lever.
 - `src/Flight/Ai/AiEscort.cs`, the formation-escort law a netless `mode wingman` flies: leader and target snapshots into one station point and its velocity.
@@ -353,7 +367,6 @@ holds both rules).
 - `src/Flight/Ai/CtfBotObjective.cs`, a Capture the Flag bot's order each step: carry home, chase the carrier, take a floating flag, defend or attack.
 - `src/Flight/Ai/StuntBotObjective.cs`, a stunt race bot's way round the course: steer for the next zone, run it on its ribbon, fluff by tier.
 - `src/Flight/Ai/StuntBotFlyer.cs`, a stunt race bot's hands between gates (#322 prototype): a proportional law flying the bridge to the next gate's line.
-- `src/Flight/Ai/WeatherSight.cs`, the launch's weather cut to every AI notice range, applied when the watcher or the target is below the weather's ceiling.
 - `src/Flight/Ai/ZvzBotObjective.cs`, a Zeppelin vs Zeppelin bot's target each step: its hull's attacker, its pursuer, then the other hull's parts by loadout.
 - `src/Flight/Ai/PursuitQuarry.cs`, the flight law's one-step snapshot of the standing target of any class: an aircraft, a turret or a zeppelin part.
 - `src/Flight/Ai/AiNetFollower.cs`, walks an `AiNet` patrol graph as waypoints, nose-picked edges and along-leg arrival; shared by `AiPilot` and `ZeppelinMotion`.
@@ -390,7 +403,6 @@ holds both rules).
 **`Flight.Hud`**, everything drawn over the pilot's view, and the cockpit.
 
 - `src/Flight/Hud/TargetHud.cs`, the per-pane targeting HUD: the selected target's bracket and label, the spyglass disc and its gates, the nearest-hostile fallback, the F16 / `--debug-markers` every-aircraft overlay.
-- `src/Flight/Hud/WeaponCursor.cs`, `FireControl`'s internal ammo-slot index math (`NextArmed`/`NextSelectable`); nothing else calls it.
 - `src/Flight/Hud/CockpitVisibility.cs`, the per-mode hiding of the pilot's OWN plane in first person, from that pilot's pane alone; `Rules` is pure, `Bind`/`Apply` write it onto a built model.
 - `src/Flight/Hud/CockpitReseat.cs`, the Cockpit view's copies of the wingtip lights and prop discs, seated on the interior's own fins and nacelles, and the open-air lights it hides (remake-only).
 - `src/Flight/Hud/FirstPersonDressing.cs`, what a pilot's own aircraft wears in first person, frame by frame: the body hide, the interior pass and the panel needles.
@@ -897,6 +909,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/CullLayers.cs`, the visual-layer bits cameras and geometry agree on (sun, spyglass sun, flat sea, headset, head overlay, world flare band), below every layer that reads them.
 - `src/Utils/CollisionLayers.cs`, the named physics layers (world / aircraft / moving hull): the one place a layer bit is assigned a meaning.
 - `src/Utils/IRayQuery.cs`, the ray half of the seam onto the live physics world, and the `RayReport` a cast answers with; `IWorldQuery` extends it.
+- `src/Utils/GodotRayQuery.cs`, that ray over Godot's `DirectSpaceState`, the live world resolved at each call.
 - `src/Utils/AiStepCost.cs`, the wall cost of one AI walk over the flight roster and the aircraft it walked, the `--perf` term that attributes frame cost to the AI rather than to the whole frame.
 - `src/Utils/AtomicFile.cs`, whole-file replacement through a sibling temp file and one rename, the write path every store of player data uses so a kill or a full disk never leaves a truncated save.
 - `src/Utils/AudioBuses.cs`, the four bus names `CSVM/default_bus_layout.tres` ships, so every site that builds an audio player names its category instead of a string.

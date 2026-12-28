@@ -561,7 +561,7 @@ the volley. Decode: [../formats/mission-entities.md](../formats/mission-entities
 ## src/Session/World/ZeppelinCatalogue.cs
 The shipped zeppelin classes: `CSVM/data/zeppelins/rules.json` and every class file beside it, read through Godot on
 first use of `Shipped` and resolved by `Mech3/ZeppelinClass`. Loading hands the rules' penetration tiers to the gas
-bag gate (`ZeppelinDamage.PenetrationTiers`). A malformed shipped file throws. `Load` takes an OS path too, which the
+bag gate (`GasbagGate.PenetrationTiers`). A malformed shipped file throws. `Load` takes an OS path too, which the
 unit tests read. Format page: [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md).
 
 ## src/Session/World/ZeppelinRigger.cs

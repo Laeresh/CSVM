@@ -238,10 +238,9 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
 
     /// <summary>Roster blocks that carry their own objective-target flag (aiv slot 37), by block
     /// name, with the MSG_OBJ_* label their own slot 39 authors. The mission's record of which
-    /// blocks carry a marker, for the sortie log and the suites. ⚠ Not what draws one: the marker
-    /// is stamped onto the block's own aircraft at the spawn
-    /// (<see cref="FlightController.ObjectiveTarget"/>), so a bay-launched block gets one too and
-    /// nothing here has to be looked up per frame.</summary>
+    /// blocks carry a marker, for the sortie log and the suites. ⚠ Not what draws one. That is
+    /// <see cref="FlightController.Objective"/>, stamped onto the block's own aircraft at the spawn, so a
+    /// bay-launched block gets one too.</summary>
     public IReadOnlyDictionary<string, string> RosterObjectiveMarkers => _rosterObjectiveMarkers;
 
     /// <summary>The directive kinds this session has declined for want of a consumer, one entry per
@@ -1235,7 +1234,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
             || !graph.HelpLabels.TryGetValue(name, out var key)
             || !_roster.TryGetValue(name, out var rig)
             || !GodotObject.IsInstanceValid(rig)
-            || !rig.ObjectiveTarget)
+            || !rig.Objective.Stands)
         {
             return;
         }
@@ -1243,9 +1242,8 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         // A blank write is how a mission clears a label, and an unresolved key printed verbatim is
         // right for a readout and wrong for a marker: both read as no label at all.
         string text = _strings == null || string.IsNullOrWhiteSpace(key) ? "" : _strings.Get(key).Trim();
-        rig.ObjectiveCategory =
-            text.Length == 0 || text.StartsWith("MSG_", StringComparison.Ordinal) ? null : text;
-        rig.ObjectiveCategoryId = TargetRef.CategoryOf(key);
+        string? label = text.Length == 0 || text.StartsWith("MSG_", StringComparison.Ordinal) ? null : text;
+        rig.Objective = rig.Objective with { Category = label, CategoryId = TargetRef.CategoryOf(key) };
     }
 
     // The wingman's aircraft and fit off the profile, for the mission that has one. Resolved here
@@ -1396,7 +1394,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
                 _rosterObjectiveMarkers.Remove(target.Key);
                 if (_roster.TryGetValue(target.Key, out var rig) && GodotObject.IsInstanceValid(rig))
                 {
-                    rig.ObjectiveTarget = false;
+                    rig.Objective = rig.Objective with { Stands = false };
                 }
             }
         }

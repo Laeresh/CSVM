@@ -2,7 +2,7 @@
 # Written by CheckSizeCaps.ps1 -Update; its header says what counts and how a cap may grow.
 # "-" marks a data table, which may grow; set it by hand.
 AiControlLaw.Steer 129
-AiFlightAssembler.Assemble 213
+AiFlightAssembler.Assemble 211
 AiGeneratorRuntime.Spawn 113
 AiModeMachine 1009
 AiModeMachine.Update 103
@@ -18,7 +18,7 @@ AssistedFlight.Steer 144
 AudioSubbandSynthesis.Transform 267
 BiomeProfile 1663
 CameraController 1085
-CampaignDirector 2545
+CampaignDirector 2543
 CampaignDirector.BuildRoster 145
 CampaignDirector.TravelersMet 115
 CampaignFeature 1526
@@ -50,7 +50,7 @@ CustomPlaneStore.Serialize 103
 CutsceneController 1576
 DefaultBindings.BuildFlight -
 DogfightLobby 1753
-FlightController 4266
+FlightController 4265
 FlightController.ApplyFireOutcome 117
 FlightController.SimStep 383
 FlightController._Process 211
@@ -162,7 +162,7 @@ Probes.DebrisShading 108
 Probes.FlightEnvelope 312
 Probes.Loadouts 112
 Probes.SustainedClimb 117
-ProjectilePool 4666
+ProjectilePool 4636
 ProjectilePool.Dispatch 121
 ProjectilePool.SimStep 174
 ProjectilePool.Spawn 173
@@ -193,7 +193,7 @@ TargetingOverlay.Redraw 103
 TextureArchive 1149
 TextureDropIn.Count 138
 TileSolver.TrySolve 150
-TurretController 1127
+TurretController 1126
 TurretController.SimStep 113
 VersusDirector 1181
 VolumetricClouds 1086

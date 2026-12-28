@@ -278,7 +278,7 @@ internal static class TurretMountSightlineSuites
                     part.HullArmor = grade;
                 before = gun.ShotsFired;
                 Step(gun, 8f, () => gun.ShotsFired > before + 1);
-                ctx.Check(ZeppelinDamage.MayDamageGasbag(gun.Weapon, grade) == (grade == ArmorGrade.None) && gun.ShotsFired > before + 1 && ReferenceEquals(gun.TargetSource, clear),
+                ctx.Check(GasbagGate.MayDamageGasbag(gun.Weapon, grade) == (grade == ArmorGrade.None) && gun.ShotsFired > before + 1 && ReferenceEquals(gun.TargetSource, clear),
                     $"a hull's gun with the box before the nearer of two parts of a hull of armor {grade} fires at the farther ({gun.ShotsFired - before} shot(s), {gun.Gate}, on the {(ReferenceEquals(gun.TargetSource, clear) ? "farther" : "nearer")})");
             }
 
@@ -407,7 +407,7 @@ internal static class TurretMountSightlineSuites
             host.Setup(new FlightModel(stats), null, new CamParams(), from, from + new Vector3(0f, 1f, -1f));
             stage.AddChild(host);
             ctx.SyncPhysics();
-            var gunner = TurretController.BuildCarried(TurretDefs.Load(ctx.Zrdr), stats, model, weapons, host, pool).Single();
+            var gunner = TurretController.BuildCarried(TurretDefs.Load(ctx.Zrdr), stats.TurretMounts, stats.DefName, model, weapons, host, pool).Single();
             gunner.Def.InaccuracyDeg = 0f;
             gunner.Def.YawMinDeg = gunner.Def.YawMaxDeg = gunner.Def.PitchMinDeg = gunner.Def.PitchMaxDeg = null;
             int shots = Fire(gunner, Vector3.Zero);

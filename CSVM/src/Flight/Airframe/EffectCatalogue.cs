@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
 
@@ -150,7 +151,7 @@ public static class EffectCatalogue
             ["he_ground_effect"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
             ["large_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f, Life: 0.3f),
             ["small_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 2.5f, 120f, 0.25f, Life: 0.3f),
-            ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f, Life: 1.75f),
+            ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f, Life: ProjectilePool.TorpedoBurstRunS),
             ["ballflare.flt"] = new(new Color(1.0f, 0.7f, 0.42f), 1.8f, 160f, 0.3f),
             ["flash_effect"] = new(new Color(0.72f, 0.84f, 1.0f), 14.0f, 350f, 0.22f),
             // Our own models' deaths (GeneratedEffects): the house's is the large fireball's, the others scale from it.

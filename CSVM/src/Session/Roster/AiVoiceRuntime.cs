@@ -321,7 +321,7 @@ public sealed partial class AiVoiceRuntime : Node
 
     // The turret warning is a broadcast, so the gunner is not the speaker: one of the warned
     // player's own flight says it, elected on that player's team (decoded, id 0 broadcasts).
-    private void OnTurretAcquired(TurretController turret, FlightController player) =>
+    private void OnTurretAcquired(TurretController turret, ICombatAircraft player) =>
         Play(_dispatcher.Broadcast(AiVoiceDispatcher.WaTurret, player.Team, _now));
 
     // ⚠ Subscribed for every AI, not only for the registered speakers. The commit below raises a

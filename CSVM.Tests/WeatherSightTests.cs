@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using CSVM.Effects;
-using CSVM.Flight.Ai;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Career;
 using CSVM.Session.World;

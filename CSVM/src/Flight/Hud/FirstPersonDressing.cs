@@ -55,6 +55,10 @@ public sealed class FirstPersonDressing
     /// interior.</summary>
     public XrCockpit? Stereo { get; set; }
 
+    /// <summary>Hangs the stereo copy of an underwing store in <see cref="Stereo"/> and has <see cref="Visibility"/> take
+    /// the store itself out of the pilot's pane. Null outside a stereo seat.</summary>
+    public StereoStoreHanger? StoreHanger => Stereo == null ? null : HangStore;
+
     /// <summary>The lights and propeller discs copied onto the interior, kept on their originals'
     /// visibility and spin while the interior is drawn.</summary>
     public CockpitReseat? Reseat { get; set; }
@@ -110,5 +114,13 @@ public sealed class FirstPersonDressing
     {
         _panelShown = shown;
         _hud.SetCockpitView(shown);
+    }
+
+    private bool HangStore(Node3D copy, Node3D pylon, Node3D store)
+    {
+        if (Stereo?.Hang(copy, pylon) != true)
+            return false;
+        Visibility?.Reseat(store);
+        return true;
     }
 }

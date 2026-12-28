@@ -54,6 +54,8 @@ public sealed partial class SurfaceVehicleRuntime : Node, ISurfaceVehicles
     /// <summary>Every hull built so far, roster and generator launches alike.</summary>
     public IReadOnlyList<SurfaceVehicle> Vessels => _vessels;
 
+    IReadOnlyList<ISurfaceHull> ISurfaceVehicles.Vessels => _vessels;
+
     /// <summary>The pool a hull's gun scans and fires through. Null in a build with no weapons
     /// (the suite labs, a bare stage), which leaves every hull unarmed rather than half-built.</summary>
     public ProjectilePool? Projectiles { get; set; }

@@ -989,8 +989,8 @@ internal static class CoopEpisodeOwnerSuites
     {
         var mine = pool.RigOfShooter(was.OwnerId);
         var theirs = pool.RigOfShooter(was.OtherId);
-        bool Live(FlightController? rig) =>
-            rig != null && GodotObject.IsInstanceValid(rig) && rig.IsInsideTree();
+        bool Live(ICombatAircraft? rig) =>
+            rig != null && GodotObject.IsInstanceValid(rig.Node) && rig.Node.IsInsideTree();
         report.AppendLine($"shooter ids: owner {(Live(mine) ? "live" : "missing")}, " +
             $"other {(Live(theirs) ? "live" : "missing")}");
         ctx.Check(Live(mine),

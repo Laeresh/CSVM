@@ -125,17 +125,6 @@ public partial class FlightController : Node3D
     /// a respawn.</summary>
     public Action? Respawned;
 
-    /// <summary>0-based player index, this plane's seat in the race and its pane, and the
-    /// identity a round it fired carries (<c>ProjectilePool.Spawn</c>'s shooter id).</summary>
-    public int PlayerIndex;
-
-    /// <summary>Whether a person is flying this plane. Gates the gun aim assist
-    /// (B6): true runs <see cref="AimAssist"/> as normal, false takes the muzzle axis
-    /// unassisted, the same fallback a barrel with no slot already uses. Defaults true; the AI
-    /// spawner sets it false. It is the original's human-versus-AI split (`FUN_004b6530`'s
-    /// else-branch), not "pane 1 only".</summary>
-    public bool IsHumanPiloted = true;
-
     /// <summary>This pilot's chance to bail out of a down, <c>constitution_chance</c> at its rating,
     /// set by the session as the AI spawns. A person's rig ignores it (<see cref="BailedOut"/>).</summary>
     public float BailChance;
@@ -469,6 +458,16 @@ public partial class FlightController : Node3D
     /// <see cref="ReportWeaponFired"/> and raise it too. A networked session sends the event.</summary>
     public event Action<WeaponDef, Vector3, Vector3, float?>? WeaponFired;
 
+    /// <summary>0-based player index, this plane's seat in the race and its pane, and the
+    /// identity a round it fired carries (<c>ProjectilePool.Spawn</c>'s shooter id).</summary>
+    public int PlayerIndex { get; set; }
+
+    /// <summary>Whether a person is flying this plane. It gates the gun aim assist (B6). True runs
+    /// <see cref="AimAssist"/> as normal, false takes the muzzle axis unassisted, as a barrel with no
+    /// slot does. Defaults true; the AI spawner sets it false. It is the original's human-versus-AI split
+    /// (`FUN_004b6530`'s else-branch), not "pane 1 only".</summary>
+    public bool IsHumanPiloted { get; set; } = true;
+
     /// <summary>This aircraft's team, everywhere "is this hostile" is asked reads this instead of
     /// deriving a team from <see cref="PlayerIndex"/> (shooter ids are not team ids). Unset, it
     /// falls back to <see cref="AimAssist.TeamOfPilot"/>, so free flight and <c>--vs</c> keep every
@@ -501,24 +500,9 @@ public partial class FlightController : Node3D
     /// (<see cref="BeginStartCount"/>). Null outside a race.</summary>
     public StartCirclePlace? OpeningCircle { get; set; }
 
-    /// <summary>This aircraft carries the mission's objective marker (the roster block's own
-    /// <c>aiv</c> slot 37, the original's entity <c>+0x4d</c>), so its ordinary candidate sorts
-    /// ahead of every enemy on the Enemy cycle instead of a second synthetic one standing beside
-    /// it. ⚠ Stamped at the spawn, never derived here: the aeroplane is the marker, which is what
-    /// gives it the wake and death gate for free (docs/org/targeting.md).</summary>
-    public bool ObjectiveTarget { get; set; }
-
-    /// <summary>The resolved label half of that marker's line 1 (slot 38, "Bomber"), or null where
-    /// the block authors none, which is every shipped block but one.</summary>
-    public string? ObjectiveTypeLabel { get; set; }
-
-    /// <summary>The resolved category half of that marker's line 1 (slot 39, "Follow"), or
-    /// null.</summary>
-    public string? ObjectiveCategory { get; set; }
-
-    /// <summary>The message id <see cref="ObjectiveCategory"/> was resolved from, what colours the
-    /// marker.</summary>
-    public CategoryId ObjectiveCategoryId { get; set; }
+    /// <summary>The mission's objective marker on this aircraft, stamped at the spawn. ⚠ Never derived here: the
+    /// aeroplane is the marker, which gives it the wake and death gate for free (docs/org/targeting.md).</summary>
+    public ObjectiveMark Objective { get; set; }
 
     /// <summary>The name line a pane on a given team reads on this aircraft's marker while a mode
     /// tags it. Null falls back to <see cref="PilotName"/>, then the airframe's own name. A flag
@@ -866,16 +850,16 @@ public partial class FlightController : Node3D
     /// </summary>
     public bool InCutscene { get; set; }
 
-    /// <summary>This pane's pilot HUD, for the one assembler that builds its readouts and the one
-    /// debug mode that hides its instruments. Internal, not public: nothing outside this assembly
-    /// draws on a live aircraft, and the per-frame feed is this node's alone.</summary>
-    internal FlightHud PilotHud => _pilotHud;
-
     /// <summary>The node's <c>Name</c> as a string, held between renames. Every pane's target pool
     /// names every aircraft on every rendered frame, and each Godot read is a fresh string plus a
     /// finalizable StringName. ⚠ Only held inside the tree: Godot raises <c>Renamed</c> for an
     /// in-tree rename alone, so off the tree this reads <c>Name</c> each time.</summary>
-    internal string NodeName => IsInsideTree() ? _nodeName ??= Name : Name;
+    public string NodeName => IsInsideTree() ? _nodeName ??= Name : Name;
+
+    /// <summary>This pane's pilot HUD, for the one assembler that builds its readouts and the one
+    /// debug mode that hides its instruments. Internal, not public: nothing outside this assembly
+    /// draws on a live aircraft, and the per-frame feed is this node's alone.</summary>
+    internal FlightHud PilotHud => _pilotHud;
 
     // The sweep/ray seam: set in Bind, and lazy here too so a bare test rig that never binds
     // still gets one (GetWorld3D() only needs tree membership, which Bind does not gate).
@@ -3817,9 +3801,7 @@ public partial class FlightController : Node3D
         Pilot!.TorpedoLeadSpeed = IsBotSeat && GunnerAcquisition.ReadyGasbagPylon(Weapons.Loadout, Pilot.Rocketeer, Weapons.InfiniteAmmo) is { } torpedo
             ? torpedo.Weapon.Velocity ?? ProjectilePool.DefaultVelocity
             : null;
-        // A racing aircraft collides with nothing, so it avoids nothing.
-        var intruder = Modes.Racing ? null : Weapons.Projectiles?.DeepestConflict(this, Pilot.Gunner?.Target);
-        Pilot.Intruder = intruder == null ? null : (intruder.WorldPosition, intruder.WorldVelocity);
+        Pilot.SeekIntruder(Modes.Racing ? null : Weapons.Projectiles, this);
         var input = Pilot!.Next(_model, dt);
         _throttleSetting = input.Throttle;
         _leverGap = _throttleSetting - _throttle;

@@ -1090,7 +1090,7 @@ not an air race. A cloud cover, no weather, a free flight with `--weather=`, Ins
 multiplayer get 1. The one named ceiling is `WeatherState.WeatherCeiling` (`CSVM/src/Effects/Weather.cs`): `RainCeiling`
 under rain and storm, the highest zone's `FogHigh` after the overlay under a sandstorm, null otherwise. Night's share is
 baked into the stored ranges once, so the weather's, which depends on where each plane flies, is a launch-scoped static,
-`CSVM/src/Flight/Ai/WeatherSight.cs`, set in `GameSession.BuildFlightRigs` beside `ScaleDetection` and cleared at the
+`CSVM/src/Flight/Weapons/WeatherSight.cs`, set in `GameSession.BuildFlightRigs` beside `ScaleDetection` and cleared at the
 session's exit. `WeatherSight.Range` cuts a range when the watcher or the target is below the ceiling and leaves it
 exact when both are above. Its readers: the jet scorer's gate in `AiTargetRanking.Score`, `GunnerAcquisition`'s
 assigned-target and withdrawal gates, `TurretController.AcquireTarget` and `OfferPass`, `ZvzBotObjective.Pick`'s pursuer

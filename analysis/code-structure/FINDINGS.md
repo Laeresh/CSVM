@@ -3,7 +3,7 @@
 **Question.** Which types and namespaces of `CSVM/src` depend on each other in a circle, which references
 point against the family order, and which parts of the largest classes share no state with the rest?
 
-**Verdict.** 53 type cycles, the largest of 87 net messages and 73 types in `Mech3`. 102 of 9,318 references
+**Verdict.** 55 type cycles, the largest of 87 net messages and 73 types in `Mech3`. 61 of 9,303 references
 between namespaces point upward, all of them inside `Flight`. The clusters, the tables and what follows from them are in
 [`docs/PLAN-code-structure.md`](../../docs/PLAN-code-structure.md).
 
@@ -48,5 +48,5 @@ and `parts`. It reads the family ranks and the order inside the families out of
 - Compiled metadata holds no read of a `const` or an enum member, because the compiler inlines both. Only the
   source shows them, which is why `FamilyOrderTests` reads it as well.
 - A type the code uses without writing its name, as in `is { } stats`, has no reference here. The
-  metadata has it: `FamilyOrderTests` lists 103 pairs where `upward` counts 102.
+  metadata has it, so `FamilyOrderTests` can list a pair that `upward` does not count.
 - Godot's source generators do not run here, so names they generate do not bind and are missing.

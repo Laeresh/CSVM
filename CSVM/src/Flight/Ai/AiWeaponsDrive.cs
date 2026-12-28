@@ -91,7 +91,7 @@ public sealed class AiWeaponsDrive
     // A bag off any hull carries no grade and reads as an original hull's.
     private static bool WastedOnGasbag(object? target, WeaponDef gun) =>
         target is DestructibleRegistry.Instance { Gasbag: true } bag
-        && !ZeppelinDamage.MayDamageGasbag(gun, bag.HullArmor ?? ArmorGrade.Heavy);
+        && !GasbagGate.MayDamageGasbag(gun, bag.HullArmor ?? ArmorGrade.Heavy);
 
     // One AI-gunner tick: the acquisition keeps or re-acquires the standing target. The gunner then
     // gets the SELECTED gun group's weapon and muzzle midpoint, the sim pose (never the render

@@ -272,7 +272,7 @@ internal static class RacePresenceSuites
         TargetHud.CollectRacePilots(flown, scan, pilots);
         bool marks = flown.PilotHud.TargetHud is { RaceMarks: true };
         r.Labelled = marks && pilots.Contains(parked);
-        r.Label = TargetPool.AircraftDisplayName(parked, flown.Team) ?? "";
+        r.Label = parked.DisplayNameFor(flown.Team) ?? "";
     }
 
     // The parked airframe's instances: how many carry seat 2's ghost stamp, and how many surfaces

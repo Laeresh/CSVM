@@ -1,6 +1,6 @@
 # Flight
 
-The plane as a flying, shooting, damageable thing, plus its HUD and stunt mode. Reads plane stats from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Eight sub-namespaces, one folder each, and one page for all of them: `Flight.Airframe` (the flying node, its physics, collision and damage), `Flight.Weapons` (fire control, the projectile pool, targeting, turrets), `Flight.Ai` (the AI pilot and the surface hulls), `Flight.Camera`, `Flight.Hud`, `Flight.Modes` (stunt, Dogfight and the pause state), `Flight.Hangar` (the custom plane and its economy) and `Flight.Audio`. `Airframe`, `Weapons` and `Ai` name each other, since the controller owns the pilot and the pool that both drive it back; `Camera` names only `Airframe`, and nothing else in `Flight` names `Hangar`; `CSVM.Tests/FamilyOrderTests.cs` holds both rules. The module index in `docs/architecture.md` groups the entries by sub-namespace.
+The plane as a flying, shooting, damageable thing, plus its HUD and stunt mode. Reads plane stats from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Eight sub-namespaces, one folder each, and one page for all of them: `Flight.Airframe` (the flying node, its physics, collision and damage), `Flight.Weapons` (fire control, the projectile pool, targeting, turrets), `Flight.Ai` (the AI pilot and the surface hulls), `Flight.Camera`, `Flight.Hud`, `Flight.Modes` (stunt, Dogfight and the pause state), `Flight.Hangar` (the custom plane and its economy) and `Flight.Audio`. `Weapons` names no other part of `Flight` and reads an aircraft through its `ICombatAircraft`; `Airframe` and `Ai` name each other, since the controller owns the pilot that drives it back; `Camera` names only `Airframe`, and nothing else in `Flight` names `Hangar`; `CSVM.Tests/FamilyOrderTests.cs` holds both rules. The module index in `docs/architecture.md` groups the entries by sub-namespace.
 
 One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traffic modules.
 
@@ -83,7 +83,7 @@ sites arrive through `objectives` under their record's flag, `objective` on the 
 Non-Aircraft, a site marked `AlsoObjective` on both, and a roster block's own flag marks its aeroplane's candidate. Sub-parts arrive through `subParts` only
 while `selectedWeapon` carries `LOCK_ON`; a gun emplacement is on no cycle. The gamez ancestor chain `CollectOwners`
 hands the `rating_biases` match, and a pool's own anchor name `NameOf` returns, are cached per destructible instance:
-each name read allocates a finalizable `StringName`. A human aircraft carrying the race flag is on no cycle; `AircraftDisplayName` is the marker's name line. A stunt zone with no label pair, a course's sequence entry, gets a blank line 1 and its `Gate n` name. `TryTargetGeometry`, `TryRenderPosition` and `TargetLabel` read any target source's sim geometry, drawn position and log name for the AI's weapons, its acquisition, a round's held target and the HUD markers. `BodyOf` names the node a judged hit lands on. Read `TargetSelection.cs`; decode: [../org/targeting.md](../org/targeting.md).
+each name read allocates a finalizable `StringName`. A human aircraft carrying the race flag is on no cycle; `ICombatAircraft.DisplayNameFor` is the marker's name line. A stunt zone with no label pair, a course's sequence entry, gets a blank line 1 and its `Gate n` name. `TryTargetGeometry`, `TryRenderPosition` and `TargetLabel` read any target source's sim geometry, drawn position and log name for the AI's weapons, its acquisition, a round's held target and the HUD markers. `BodyOf` names the node a judged hit lands on. Read `TargetSelection.cs`; decode: [../org/targeting.md](../org/targeting.md).
 
 ## src/Flight/Weapons/TargetSelection.cs
 One pilot's target selection: the sticky choice, the eleven actions and the lifecycle. One instance
@@ -144,6 +144,59 @@ fires on the authored window, interval and magazine, dropping non-aircraft candi
 not shoot a boat, which is why the aircraft-first preference is not spent here. No pursue gate and no
 quick draw, neither reaching a hull. `AttackRadius` is the hull's own ATTACK volume, the one both decoded scorers admit on, never its activation ([../org/aiPilot.md](../org/aiPilot.md)). Its `GunVoice` is renewed per tick from the hull origin ([../org/weaponFire.md](../org/weaponFire.md)). Suites: `surface-vehicle-guns`, `surface-gun-voices`.
 
+## src/Flight/Weapons/ICombatAircraft.cs
+An aircraft as the weapons see it, so `Flight.Weapons` names nothing above itself: where it is and
+points, whether it stands in play, its side and shooter id, what its marker prints, the `AircraftWeapons`
+it carries, and the three things a weapon does to it (`TryStunPilot`, `TryChokeEngine`,
+`ReportWeaponFired`). It extends `IBeeperSubject`, the part a beeper tag reads. `FlightController` is the
+one implementation, its adapter members in `Airframe/FlightControllerCombat.cs`. A scan holds the
+aircraft itself as `AimCandidate.Source`, so two references to one aircraft are one object. `Node` is the
+scene node, for the validity test and the rendered position. A reader above `Weapons` that needs more
+matches the value on `FlightController`.
+
+## src/Flight/Weapons/IAircraftBody.cs
+An aircraft's physics body as `ProjectilePool` meets it: its `Rig`, the hull geometry the proximity fuse
+and the blast measure against, and `TakeProjectileHit`. `Airframe/AircraftBody.cs` is the one
+implementation, so a struck collider that is one of these is an aircraft. The pool's registered bodies are
+`ProjectilePool.Aircraft`.
+
+## src/Flight/Weapons/ISurfaceHull.cs
+One boat or truck as the weapons and the target cycle read it: its names, its node, its side, whether it is
+inert or destroyed, and the point and velocity it is led by. `Ai/SurfaceVehicle.cs` is the one implementation.
+
+## src/Flight/Weapons/IDangerZone.cs
+A Danger Zone as `TargetPool` shows it: its marker name and the three label parts of its `targets.zrd` entry. `Modes/StuntMission.cs`'s `StuntZone` is the one implementation.
+
+## src/Flight/Weapons/IGunVoice.cs
+A mounted gun's firing voice as `TurretController` drives it (`Renew` per round, `Tick`, `Stop`), and
+`IGunVoices`, where a turret gets one for its weapon's cue. `Audio/GunVoice.cs` implements both.
+
+## src/Flight/Weapons/ISpyglassSwitch.cs
+The one bit of the targeting HUD that `SeatTargeting` flips. `Hud/TargetHud.cs` holds it.
+
+## src/Flight/Weapons/ObjectiveMark.cs
+The mission's objective marker as one aircraft carries it (`FlightController.Objective`), off its roster
+block's slots 37 to 39: whether it stands, the two resolved halves of its line 1 and the message id that
+colours it. The spawn stamps it, `SET_HELP_LABEL` rewrites its category, and `REMOVE_OBJECTIVE_TARGET`
+clears `Stands` alone, so the labels stay on the aircraft. `TargetPool` reads it.
+
+## src/Flight/Weapons/PickerRules.cs
+What the aeroplanes' target picker (`Ai/AiTargetRanking.cs`) and a turret's (`TurretController`) share: the
+decoded `WeightScale`, 1200 m a weight unit, and `AircraftFirst`, the launch-scoped switch behind
+`--ai-targeting=`.
+
+## src/Flight/Weapons/GasbagGate.cs
+Which weapons hurt a zeppelin's gas bags. `MayDamageGasbag` lets a weapon through whose penetration tier
+reaches the hull's armor grade, and grade heavy is exactly the `DAMAGES_ZEPPELIN` flag. The tier comes from
+`PenetrationTiers` by weapon id, which `Session/World/ZeppelinCatalogue.cs` hands over, else 3 for a
+`DAMAGES_ZEPPELIN` weapon and 0 for any other. It gates the gas bags only. `ZeppelinRuntime` asks it per
+hit, `TurretController` and `AiWeaponsDrive` before they shoot. Pinned by `ZeppelinDamageTests`.
+
+## src/Flight/Weapons/TurretMount.cs
+One entry of a vehicle def's `turrets` block, read by `Airframe/PlaneStats.cs`: the `ai.zrd` gunner row's
+title, the rig subtree it drives, and which viewpoint it belongs to. `TurretController.BuildCarried` takes
+the list.
+
 ## src/Flight/Weapons/ISurfaceVehicles.cs
 What a plane and its projectile pool read of a mission's surface hulls: `Vessels`, the list the
 proximity fuse measures against, and `CollectVehicles`, which puts every hull on the aim assist's
@@ -151,7 +204,7 @@ and the target scan's vehicle list. `FlightController.SurfaceVehicles` and
 `ProjectilePool.SurfaceVehicles` hold it. The session builds and steps the hulls, so its
 `Session/World/SurfaceVehicleRuntime.cs` is the one implementation and `Flight` never names it.
 
-## src/Flight/Hud/WeaponCursor.cs
+## src/Flight/Weapons/WeaponCursor.cs
 `FireControl`'s internal ammo-slot index math, an `internal` class nothing else may call: `NextArmed`
 is the firing cursor, the selected slot while it has rounds and otherwise the next armed slot
 forward-wrapping, and `NextSelectable`/`PrevSelectable` are where a manual selector press lands, the
@@ -181,7 +234,7 @@ on ever reducing a speed are stated at the members that hold them. Behaviour:
 [../org/ordnanceTypes.md](../org/ordnanceTypes.md); the census behind a fixed `dt` for `March`:
 [../formats/weapons.md](../formats/weapons.md). Read `Projectile.cs` for the pool that steps it.
 
-## src/Flight/Airframe/DisablingIntensity.cs
+## src/Flight/Weapons/DisablingIntensity.cs
 The shared `SONIC`/`FLASH` intensity, decoded in
 [../org/ordnanceTypes.md](../org/ordnanceTypes.md): a static, Godot-`Node`-free `TryResolve`
 returning the wash weight and the stun duration, plus `FacingDot` for the `FLASH` direction
@@ -210,7 +263,7 @@ unit mismatch the floor covers, and whether an aircraft is caught at all is the 
 squared-radius test in `ProjectilePool.StepTanglerClouds`. The seconds go to
 `FlightController.TryChokeEngine`; this module knows nothing about aircraft. Read `Projectile.cs`.
 
-## src/Flight/Airframe/SmokeScreens.cs
+## src/Flight/Weapons/SmokeScreens.cs
 The `SMOKE_SCREEN` mechanism, decoded in [../org/ordnanceTypes.md](../org/ordnanceTypes.md)
 "SMOKE_SCREEN is a stun trap", as three types in one file. `SmokeScreenRule` is static and
 Godot-`Node`-free, holding the catch test and the human wash's cadence; `SmokeScreenTunables` reads
@@ -220,12 +273,11 @@ registry, where `Lay` is the fire path's entry on every machine (such a weapon s
 inside the cone about the layer's live pose. It is not an occluder: no collision, no visibility and no targeting role. Each screen drives
 its own emitter over the `ISmokeEmitter` seam, whose engine side is `SmokeScreenEmitters`.
 
-## src/Flight/Airframe/BeeperTags.cs
+## src/Flight/Weapons/BeeperTags.cs
 The `BEEPER` and `BEEPER_SEEKER` pair, decoded in
 [../org/ordnanceTypes.md](../org/ordnanceTypes.md) "The beeper and the seeker, which are one weapon
 in two halves", as three types in one file. `IBeeperSubject` is the three facts a tag reads off its
-aircraft, implemented by `FlightController` through a partial declaration here so the registry and
-its tests run without an engine. `BeeperTagRule` is the static arithmetic: the countdown with its
+aircraft, which `ICombatAircraft` extends, so the registry and its tests run without an engine. `BeeperTagRule` is the static arithmetic: the countdown with its
 dead-aircraft slam, the inverted alignment dot, and the running-best comparison with its four
 literals. `BeeperTags<TAircraft>` is the world registry holding every creation gate, the per-step
 list with its tail, and the seeker's per-frame `PickTarget`. Read `Projectile.cs` next.
@@ -452,7 +504,7 @@ What one aircraft shows and sounds like beyond its model, owned by `FlightContro
 An assembler sets each part once at the build; the aircraft advances and resets them, and none
 of them decides flight. Read `DamageVisuals.cs` next.
 
-## src/Flight/Airframe/AircraftWeapons.cs
+## src/Flight/Weapons/AircraftWeapons.cs
 One aircraft's weapons, owned by `FlightController` as `Weapons`: the `Loadout` and the shared
 `ProjectilePool` it fires into, the mounted `Ordnance`, the `SmokeScreens` a pylon lays into, the
 carried `Turrets` and the scripted triggers and caps a session or lab sets before the node enters
@@ -471,7 +523,7 @@ frame-budgeted pump completes; every reader forces it through `Ensure`, so a kil
 rig unreachable. `Bind` sets the whole rig in one call, and `ResetToRest` is a respawn's undo of
 what the death defs played, from the built-state snapshot. Read `AircraftLifecycle.cs` next.
 
-## src/Flight/Airframe/CraterGate.cs
+## src/Flight/Weapons/CraterGate.cs
 Whether a round's ground strike asks for a crater, as a pure function with no scene behind it.
 Two rules meet in `For`: the original's own, the struck node's `CAN_MODIFY` flag over a `CRATER`
 weapon, which no shipped node satisfies, and the remake's own carve option, under which any rocket
@@ -576,10 +628,8 @@ Chain: [../formats/mission-entities.md](../formats/mission-entities.md).
 ## src/Flight/Airframe/ZeppelinDamage.cs
 The pure zeppelin kill arithmetic, engine-free: `Survivors` and `IsDead` over the record's `healthy`
 list, counted literally entry by entry because a shipped chapter names one gasbag twice; the
-`AliveEngines` recount; `MayDamageGasbag`, the gasbag-only routing gate, where a weapon's penetration
-tier (`PenetrationTiers` by weapon id, else 3 for a `DAMAGES_ZEPPELIN` weapon and 0 for any other) must
-reach the hull's armor grade and grade heavy is exactly the `DAMAGES_ZEPPELIN` flag; and `CrossedStages` over the
-record's stage list, where every crossed threshold fires once. The zone pools live in
+`AliveEngines` recount; and `CrossedStages` over the record's stage list, where every crossed threshold
+fires once. Which weapons reach a gas bag at all is `Weapons/GasbagGate.cs`. The zone pools live in
 `DestructibleRegistry` and `Session/ZeppelinRuntime` supplies the aliveness views. Pinned by
 `ZeppelinDamageTests` and the `zeppelin-damage` suite. Read `ZeppelinMotion.cs` next.
 
@@ -609,8 +659,14 @@ an optional `Machine`, an optional `Escort` and a bot's `RearmOrder`), one `Flig
 `FlightController` whose `Pilot` is set. A `Machine` is stepped first and picks this step's aim point
 and parameter table; an `Escort` whose leader is in play takes the dispatch away from every mode but
 stunned and avoid crash, which is the original's own wingman fork. `Stun` is the AI stun's entry,
-leaving the throttle lever where it was so the aircraft coasts under power. Both danger-zone entries are here and share one `StartDangerZoneRun`: the reached net node's tag, and the decoded daredevil roll's proximity pick, which is offered only while a combat mode carries the machine's `Evading` flag. A standing rearm run disengages the gunner and replaces patrol in the dispatch. A standing `ObjectiveRun` (a Capture the Flag bot's flag) outranks pursuit and the rearm run with the gunner left engaged, only a stun, avoid crash, a live escort and a maneuver coming first. A `Tether` past its radius (a defender's) takes the quarry away as a rearm run does. `ResetForSpawn` is a seat pilot's one reset on a return: the gunner's quarry, the machine, the launcher, a stun, a rearm run and a danger-zone run are dropped, and the new placement's course and lever taken, while the orders a mission or launch set stay. A standing order added later clears there too. `TorpedoLeadSpeed` carries the bot-seat torpedo lead ([../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)). `Intruder` is the aircraft the host found on the deepest predicted conflict, and `AvoidAim` swings the step's aim point away from it, a remake-only rule.
+leaving the throttle lever where it was so the aircraft coasts under power. Both danger-zone entries are here and share one `StartDangerZoneRun`: the reached net node's tag, and the decoded daredevil roll's proximity pick, which is offered only while a combat mode carries the machine's `Evading` flag. A standing rearm run disengages the gunner and replaces patrol in the dispatch. A standing `ObjectiveRun` (a Capture the Flag bot's flag) outranks pursuit and the rearm run with the gunner left engaged, only a stun, avoid crash, a live escort and a maneuver coming first. A `Tether` past its radius (a defender's) takes the quarry away as a rearm run does. `ResetForSpawn` is a seat pilot's one reset on a return: the gunner's quarry, the machine, the launcher, a stun, a rearm run and a danger-zone run are dropped, and the new placement's course and lever taken, while the orders a mission or launch set stay. A standing order added later clears there too. `TorpedoLeadSpeed` carries the bot-seat torpedo lead ([../org/aiPilot/aiWeapons.md](../org/aiPilot/aiWeapons.md)). `Intruder` is the aircraft `SeekIntruder` found on the deepest predicted conflict, and `AvoidAim` swings the step's aim point away from it, a remake-only rule.
 Pure and seeded, so a fixed-dt run is deterministic. Decode: [../org/aiPilot.md](../org/aiPilot.md).
+
+## src/Flight/Ai/ConflictScan.cs
+Which other aircraft a pilot is about to collide with, a remake-only rule: `Deepest` walks the pool's
+registered aircraft for the deepest predicted conflict (`AiPilot.ConflictDepth`), past the pilot's own
+quarry, a racing aircraft and the aircraft flying the same net. `AiPilot.SeekIntruder` runs it once per sim
+step. Decode: [../org/aiPilot.md](../org/aiPilot.md).
 
 ## src/Flight/Ai/AiRearmOrder.cs
 A bot's rearm standing order, engine-free. `Update`, called by `Session/World/RearmRuntime.cs` each
@@ -717,7 +773,7 @@ a lower base weight than everyone else (unless the shooter passes `playersPrefer
 ahead/behind on a half-metre deadband, altitude sign and closing, and an effectively infinite rank
 beyond the scorer's own ATTACK radius, the volume both decoded scorers admit on (the activation volume is the engine's awake test alone and reaches admission nowhere). `AiScorer` names the engine's two implementations and is required
 because the wrong one is silent: `Other` drops those three geometry terms. Snapshots in, index and
-score out, engine-free. `Jet` also refuses a candidate `MaxHolders` (three) other AI pilots hold (`Holders`), and `SelectBest` takes the minimum of the rest; `ObjectiveBiasFor` matches `rating_biases` patterns, first match wins, saturating at always-target and at exclusion; a candidate's `ClassBias` carries the def's `target_bias`/`struct_bias` in raw rank units beside the objective bias, both negative and so both attracting. `KeepsStandingTarget` is the decoded hold's own per-tick test, a standing target kept while it still scores valid. `AircraftFirst`, the launch-scoped switch behind `--ai-targeting=`, is CSVM's departure: while any aircraft ranks, every structure-class candidate is withdrawn except one whose `rating_biases` term attracts (`WithdrawnByAircraftFirst`), so a picker fights a structure only with no aeroplane in reach, and the same withdrawal runs inside the hold so an aeroplane coming into reach takes an ally off a building at once. A gunner opts out of it alone through `AiGunner.StructuresWithAircraft`, off by default and set only on a career ground defence's raiders (`CareerDirector`), so they keep a site's buildings ranked with the gang in reach; every campaign, Instant Action and multiplayer picker reads the switch unchanged.
+score out, engine-free. `Jet` also refuses a candidate `MaxHolders` (three) other AI pilots hold (`Holders`), and `SelectBest` takes the minimum of the rest; `ObjectiveBiasFor` matches `rating_biases` patterns, first match wins, saturating at always-target and at exclusion; a candidate's `ClassBias` carries the def's `target_bias`/`struct_bias` in raw rank units beside the objective bias, both negative and so both attracting. `KeepsStandingTarget` is the decoded hold's own per-tick test, a standing target kept while it still scores valid. `PickerRules.AircraftFirst`, the launch-scoped switch behind `--ai-targeting=`, is CSVM's departure: while any aircraft ranks, every structure-class candidate is withdrawn except one whose `rating_biases` term attracts (`WithdrawnByAircraftFirst`), so a picker fights a structure only with no aeroplane in reach, and the same withdrawal runs inside the hold so an aeroplane coming into reach takes an ally off a building at once. A gunner opts out of it alone through `AiGunner.StructuresWithAircraft`, off by default and set only on a career ground defence's raiders (`CareerDirector`), so they keep a site's buildings ranked with the gang in reach; every campaign, Instant Action and multiplayer picker reads the switch unchanged.
 
 ## src/Flight/Ai/GunnerAcquisition.cs
 One AI aircraft's target acquisition, stepped from the sim step before the guns: the decoded hold
@@ -728,7 +784,7 @@ ordnance gate. `AcquiringShooter` is the shooter's view the host answers once pe
 leaves the pick on `AiGunner.Target`, or drops it for a `Disengaged` gunner, and `RankedSources`/`ScannedStructureCount` expose the last
 sweep. It counts who holds what off the live roster on every tick and sweep, never in a counter, and tries the assigned target first; `IsFull` answers the limit for a rule that orders targets itself. `ReadyGasbagPylon` names the pylon that gate passes. `FlightController` owns one as `Acquisition`. Decode: [../org/aiPilot.md](../org/aiPilot.md).
 
-## src/Flight/Ai/WeatherSight.cs
+## src/Flight/Weapons/WeatherSight.cs
 The launch's weather cut to every AI notice range, a static set once per session by `GameSession` (`CareerDirector.WeatherSightOf` and the sky's `WeatherState.WeatherCeiling`) and cleared at its end. `Range` gives a range its share when the watcher or the target is below the ceiling and the whole range when both are above, two comparisons per check. Its readers are the jet scorer's gate in `AiTargetRanking.Score`, the assigned-target and withdrawal gates of `GunnerAcquisition`, `TurretController`'s detection gate, `ZvzBotObjective`'s pursuer gate and a career leashed plane's default engage test (`Opposition.StepLeashes`; an authored engage range is cut by neither night nor weather). A surface hull's guns keep their radius, as they do at night. Pinned by `WeatherSightTests` and the `career-weather-sight` suite.
 
 ## src/Flight/Ai/ZvzBotObjective.cs
@@ -1543,7 +1599,7 @@ def's `RESET_STATE`, but drawn through the airframe's builder settings, so it is
 launch pose; `Update` shows or hides each per its live `Hardpoint.Ammo`, the root's only owner. `FlightController` drives `Update` after the rockets, and the
 mounted body rides the plane and is freed with it. `Unmount` takes the set back off, detaching each
 body from its pylon immediately rather than queueing it, so the weapon lab's rebuild-on-swap cannot
-leave the old ordnance hanging beside the new. `--fly` only. In a stereo seat each body also gets a copy built through the stereo interior's shader and hung on `XrCockpit.Hang`, steady and stencilled beside the interior's wing, at the place the plane's `vr_cockpits.json` store fields give it; the body leaves the pilot's pane through `CockpitVisibility.Reseat`, and the pylon, the launch point, stays put.
+leave the old ordnance hanging beside the new. `--fly` only. In a stereo seat each body also gets a copy built through the stereo interior's shader and hung on `XrCockpit.Hang` through the `StereoStoreHanger` that `FirstPersonDressing` hands `Build`, steady and stencilled beside the interior's wing, at the place the plane's `vr_cockpits.json` store fields give it; the body leaves the pilot's pane through `CockpitVisibility.Reseat`, and the pylon, the launch point, stays put.
 
 ## src/Flight/Weapons/GlidebombModel.cs
 The career glidebomb's own model, read once from `data/ordnance_models/glidebomb.glb.bin` (made by
@@ -1625,6 +1681,11 @@ wire takes no stick arm at all: the buffer's presence IS the ownership, so no se
 The same partial holds `ApplyProfile`, the one method a seat takes a keymap, mouse scheme,
 sensitivity, chase camera and control scheme through, at build and on a Controls page accepted in
 flight. `ControlScheme`'s setter hands the Assisted law a fresh state when the value changes.
+
+## src/Flight/Airframe/FlightControllerCombat.cs
+`FlightController` as `ICombatAircraft`, the aircraft the weapons see. It holds only the members the node
+does not carry under the contract's own names: its node and body, the race flag, whether its pilot escorts,
+the airframe's target bias, the two damage shares and `DisplayNameFor`, the marker's name line.
 
 ## src/Flight/Airframe/IFlightInputSource.cs
 The seam a sim step reads this frame's pilot intent through: `Read(dt)` returns one `FlightInput`.
@@ -2064,9 +2125,8 @@ quad is flat where the original modulates the ground's own polygons, which the d
 Read [../org/shadows.md](../org/shadows.md) next.
 
 ## src/Flight/Airframe/GodotWorldQuery.cs
-The only adapter over Godot's `DirectSpaceState`, implementing `IWorldQuery`. It resolves the
-wrapped node's world at each call rather than caching it, since the node may be bound before it
-joins the tree, and `Sweep` holds the airframe's whole per-part cast and rest-info dance,
+The adapter over Godot's `DirectSpaceState` for an airframe's parts, implementing `IWorldQuery`. The ray
+and the live world are `Utils/GodotRayQuery.cs`'s, which it extends, and `Sweep` holds the airframe's whole per-part cast and rest-info dance,
 including the small nudge past the first overlap that a rest query coming back empty exactly at
 the unsafe fraction requires. `FlushQueuedShapes` puts the shapes switched on since the server's last
 tick in front of the queries, for a fixed-step session, which may not wait for that tick.

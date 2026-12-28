@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Effects;
-using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
 using CSVM.Net;
@@ -120,7 +118,7 @@ public sealed partial class ProjectilePool : Node3D
 
     /// <summary>Asked before a strike on a shootable round spends its health, with the struck round, the weapon
     /// and the shooter. True means another machine decides the strike, as for
-    /// <see cref="FlightController.HitRouter"/>. Null, as in every offline session, spends it here.</summary>
+    /// <c>FlightController.HitRouter</c>. Null, as in every offline session, spends it here.</summary>
     public System.Func<Flyout, WeaponDef, int, bool>? FlyoutHitRouter;
 
     /// <summary>Whether the world-effects runtime binds a def of this name (<c>AnimRuntime.Handles</c>).
@@ -143,7 +141,11 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>The world's beeper tags: a <c>BEEPER</c> hit on an aircraft calls its
     /// <c>TryTag</c>, a <c>BEEPER_SEEKER</c> round asks its <c>PickTarget</c> each frame. Assigned by
     /// the session beside the sinks above; null (a lab, a headless view) tags and seeks nothing.</summary>
-    public BeeperTags<FlightController>? BeeperTags;
+    public BeeperTags<ICombatAircraft>? BeeperTags;
+
+    /// <summary>How long a torpedo's burst is seen, s: its effect's own run (docs/org/ordnanceTypes.md, "The burst
+    /// light in Enhanced Graphics"). A word that the round was shot down finds nothing to take back after it.</summary>
+    internal const float TorpedoBurstRunS = 1.75f;
 
     internal const float WorldGravity = PhysicsConstants.NomGravity; // the sprite debris (casings,
                                                                      // sparks) falls at it; a round
@@ -311,9 +313,6 @@ public sealed partial class ProjectilePool : Node3D
     private const float SplashFadeOutTime = 1.0f;   // s
     // The column's authored flipbook rate; docs/formats/weapon-effects/ordnance.md as above.
     private const float SplashFlipbookFps = 4f;
-    // How long a torpedo's burst is seen, s: its effect's own run (docs/org/ordnanceTypes.md, "The burst
-    // light in Enhanced Graphics"). A word that the round was shot down finds nothing to take back after it.
-    private static readonly float BurstRunS = EffectCatalogue.BurstLightShapes["torpedo_ground_effect"].Life;
     // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
     // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
     private static readonly float SplashColumnWidthScale = 8f;
@@ -479,7 +478,7 @@ public sealed partial class ProjectilePool : Node3D
     private readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = CollisionLayers.WorldAndAircraft };
     // The flying aircraft bodies rounds can strike, one per rig (FlightController._Ready
     // registers), how a round's shooter id resolves to the one body its hit ray must exclude.
-    private readonly List<AircraftBody> _aircraft = new();
+    private readonly List<IAircraftBody> _aircraft = new();
     private readonly List<TurretController> _worldTurrets = new();
     private readonly SphereShape3D _proximitySphere = new();
     // The destructible blast sphere stays world-masked on purpose: planes never enter the
@@ -575,7 +574,7 @@ public sealed partial class ProjectilePool : Node3D
     /// one list both turret families reach, so a session-wide listener subscribes once here
     /// instead of per gunner as each is built; <c>Session.Roster.AiVoiceRuntime</c> broadcasts
     /// <c>WA-Turret</c> on it.</summary>
-    public event Action<TurretController, FlightController>? TurretAcquiredPlayer;
+    public event Action<TurretController, ICombatAircraft>? TurretAcquiredPlayer;
 
     /// <summary>A shootable round has been shot out of the air, its health spent on this machine.</summary>
     public event Action<Flyout>? FlyoutDown;
@@ -654,6 +653,10 @@ public sealed partial class ProjectilePool : Node3D
     /// hit confirm's rate limit reads too.</summary>
     public double SimClock => _simClock;
 
+    /// <summary>The registered aircraft bodies, in the order they joined. ⚠ Walk it by index on a per-step path: a
+    /// foreach over the interface allocates its enumerator.</summary>
+    public IReadOnlyList<IAircraftBody> Aircraft => _aircraft;
+
     /// <summary>What the last <see cref="Spawn"/> was given and made: the launcher's velocity, and the round's
     /// shootable state, null for any round but a torpedo. A launch is reported to the wire straight after it.</summary>
     public (Vector3 InheritVel, Flyout? Shootable) LastLaunch { get; private set; }
@@ -687,8 +690,8 @@ public sealed partial class ProjectilePool : Node3D
 
     /// <summary>The target of a round of <paramref name="weapon"/> as its fire message carries it, null for one that
     /// holds none. An aircraft is not sent: that hit is the shooter's machine to claim, and the copy keeps its sweep fuse.</summary>
-    public static FireTarget? TargetToSend(WeaponDef weapon, FlightController rig) =>
-        CarriesLockOn(weapon) && rig.HeldTarget is { } held and not FlightController && TryHeldTarget(held, 0f, out var at, out var velocity)
+    public static FireTarget? TargetToSend(WeaponDef weapon, ICombatAircraft rig) =>
+        CarriesLockOn(weapon) && rig.HeldTarget is { } held and not ICombatAircraft && TryHeldTarget(held, 0f, out var at, out var velocity)
             ? new FireTarget(at, velocity) : null;
 
     /// <summary>The steering step's per-frame speed penalty (<c>FUN_005af960</c>): the round's own
@@ -855,17 +858,16 @@ public sealed partial class ProjectilePool : Node3D
     public static Node3D? InstanceBody(SceneBuilder scene, GameZNode prototype) =>
         scene.BuildSubtree(prototype, skip: null, collisionSkip: _ => true);
 
-    /// <summary>Registers a flying aircraft's body as a strikeable target: rounds from every
-    /// OTHER identity can hit it, and this plane's own rounds exclude it per shot (the body's
-    /// <see cref="AircraftBody.PlayerIndex"/> is matched against each round's shooter id).</summary>
-    public void RegisterAircraft(AircraftBody body) => _aircraft.Add(body);
+    /// <summary>Registers a flying aircraft's body as a strikeable target. Rounds from every OTHER identity can hit
+    /// it. Its own exclude it per shot, by <see cref="IAircraftBody.PlayerIndex"/> against the round's shooter id.</summary>
+    public void RegisterAircraft(IAircraftBody body) => _aircraft.Add(body);
 
     /// <summary>The registered aircraft that fired a round carrying <paramref name="shooterId"/>, or
     /// null for an unowned round (<see cref="NoShooter"/>) or a plane no longer registered. Shooter
     /// ids ARE unique across a session (a human's is its pane index, an AI's is
     /// <c>FlightRoster.ShooterIdBase + n</c>), so this resolves one plane, not a class of
     /// them.</summary>
-    public FlightController? RigOfShooter(int shooterId)
+    public ICombatAircraft? RigOfShooter(int shooterId)
     {
         if (shooterId < 0)
         {
@@ -1050,10 +1052,9 @@ public sealed partial class ProjectilePool : Node3D
             into.Add((cloud.Centre, cloud.Remaining));
     }
 
-    /// <summary>Appends every registered aircraft to the assist's candidate set, reading the one
-    /// live roster this pool already keeps for the hit ray and the fuse rather than a second list
-    /// that could drift. Reads each rig's own <see cref="FlightController.Team"/>. A crashed or
-    /// INERT pilot (<see cref="FlightController.InPlay"/>) is present but not live; the shooter
+    /// <summary>Appends every registered aircraft to the assist's candidate set. ⚠ Read the live roster the hit ray and
+    /// the fuse use, never a second list, which could drift. Reads each rig's own <see cref="IBeeperSubject.Team"/>.
+    /// A crashed or INERT pilot (<see cref="IBeeperSubject.InPlay"/>) is present but not live; the shooter
     /// excludes itself through <see cref="AimScan.Self"/>.</summary>
     public void CollectAircraft(AimCandidateSet into)
     {
@@ -1062,39 +1063,6 @@ public sealed partial class ProjectilePool : Node3D
             var rig = body.Rig;
             into.AddVehicle(rig.WorldPosition, rig.WorldVelocity, rig.Team, rig.InPlay, rig);
         }
-    }
-
-    /// <summary>The aircraft <paramref name="self"/> is on the deepest predicted conflict with
-    /// (<see cref="AiPilot.ConflictDepth"/>), or null for none. Skips <paramref name="except"/>, a
-    /// pursuer's own quarry, and a racing aircraft, which nothing collides with.
-    /// ⚠ Do not drop the same-net skip: aircraft walking one net fly it as a formation, inside the
-    /// bubble, and the rule scatters them (docs/org/aiPilot.md).</summary>
-    public FlightController? DeepestConflict(FlightController self, object? except)
-    {
-        FlightController? deepest = null;
-        float worst = 0f;
-        var pos = self.WorldPosition;
-        var velocity = self.WorldVelocity;
-        int? net = self.Pilot?.Patrol?.Net.Id;
-        foreach (var body in _aircraft)
-        {
-            var rig = body.Rig;
-            if (ReferenceEquals(rig, self) || ReferenceEquals(rig, except) || !rig.Shootable)
-                continue;
-            if (net != null && rig.Pilot?.Patrol?.Net.Id == net)
-                continue;
-            var toOther = rig.WorldPosition - pos;
-            if (toOther.LengthSquared() > AiPilot.AvoidReachM * AiPilot.AvoidReachM)
-                continue;
-            float depth = AiPilot.ConflictDepth(toOther, rig.WorldVelocity - velocity, out _);
-            if (depth > worst)
-            {
-                worst = depth;
-                deepest = rig;
-            }
-        }
-
-        return deepest;
     }
 
     /// <summary>Appends the whole of the engine's first candidate pool: the aircraft roster and,
@@ -1644,7 +1612,7 @@ public sealed partial class ProjectilePool : Node3D
                 {
                     var fuseNormal = towardHull.LengthSquared() > 1e-8f
                         ? towardHull.Normalized() : Vector3.Zero;
-                    Impact(p.Weapon, fusePoint, fused, fuseNormal, vel, -1, p.Shooter, p.Team, p.Owner);
+                    Impact(p.Weapon, fusePoint, fused?.Node, fuseNormal, vel, -1, p.Shooter, p.Team, p.Owner);
                     RetireRound(ref p);
                     continue;
                 }
@@ -1732,10 +1700,10 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Raises <see cref="TurretAcquiredPlayer"/>. Internal, and called from
     /// <see cref="TurretController"/> alone: the gunner owns the episode rule (once per
     /// acquisition, re-armed by losing the target), this only carries the report.</summary>
-    internal void ReportTurretAcquisition(TurretController turret, FlightController player) =>
+    internal void ReportTurretAcquisition(TurretController turret, ICombatAircraft player) =>
         TurretAcquiredPlayer?.Invoke(turret, player);
 
-    internal void UnregisterAircraft(AircraftBody body) => _aircraft.Remove(body);
+    internal void UnregisterAircraft(IAircraftBody body) => _aircraft.Remove(body);
 
     /// <summary>The tracer streaks drawn this frame each side of the cloud band's midpoint, summed
     /// over the ammo textures, and the visual layers each side carries.</summary>
@@ -1944,7 +1912,7 @@ public sealed partial class ProjectilePool : Node3D
     // zeros into +0x70/+0x74 when nothing is painted. It runs before the steering gate is read, so
     // whatever target the shooter handed a seeker at spawn is overwritten on its first frame and a
     // seeker only ever steers at a painted aircraft.
-    private static void RetargetSeeker(ref Proj p, BeeperTags<FlightController>? tags)
+    private static void RetargetSeeker(ref Proj p, BeeperTags<ICombatAircraft>? tags)
     {
         if (!p.Weapon.BeeperSeeker)
             return;
@@ -2496,9 +2464,9 @@ public sealed partial class ProjectilePool : Node3D
     // normal is down and its surface `default`, so a structure shows no `buildings` row either.
     private void LandJudged(in Proj p, object? target, Vector3 point, Vector3 velocity)
     {
-        var struck = target is FlightController { Shootable: false } ? null : TargetPool.BodyOf(target);
+        var struck = target is ICombatAircraft { Shootable: false } ? null : TargetPool.BodyOf(target);
         Impact(p.Weapon, point, struck, Vector3.Down, velocity,
-            (struck as AircraftBody)?.NearestShape(point, out _, out _) ?? -1, p.Shooter, p.Team, p.Owner, judged: true);
+            (struck as IAircraftBody)?.NearestShape(point, out _, out _) ?? -1, p.Shooter, p.Team, p.Owner, judged: true);
     }
 
     private void Impact(WeaponDef weapon, Vector3 point, Node? collider, Vector3 normal, Vector3 velocity,
@@ -2514,7 +2482,7 @@ public sealed partial class ProjectilePool : Node3D
         // org/ordnanceTypes.md "Which row a burst reads").
         int surface = shapeIdx >= 0 ? SurfaceIdOf(collider) : SurfaceRegistry.Default;
         // A judged landing draws the row alone, as an aircraft hit does. Another machine's copy names no target.
-        bool rowAlone = judged || (shapeIdx >= 0 && collider is AircraftBody);
+        bool rowAlone = judged || (shapeIdx >= 0 && collider is IAircraftBody);
         bool hasEffectsRuntime = EffectSink != null;
         // The weapon's own hook runs before anything else (FUN_005ac7a0's first act) and its mask
         // feeds the resolve, so Apply performs a row already stripped of what the hook silenced.
@@ -2522,7 +2490,7 @@ public sealed partial class ProjectilePool : Node3D
         // The terrain carve runs between the hook and the row's own bindings, under the hook's
         // Effects bit. ⚠ Do not answer the gate here: CraterGate holds both rules, and the
         // faithful one refuses every played round as the original does (docs/org/craters.md).
-        var ask = shapeIdx >= 0 && collider is not AircraftBody
+        var ask = shapeIdx >= 0 && collider is not IAircraftBody
             && (suppression & ImpactSuppression.Effects) == 0
             ? CraterGate.For(weapon, SceneBuilder.CanModify(collider), CraterGate.Enabled)
             : CraterAsk.None;
@@ -2547,7 +2515,7 @@ public sealed partial class ProjectilePool : Node3D
 
         // The scorch follows the carve decision, not the effect sink. A mark is owed on struck
         // ground where either carve rule cut a bowl or a fireball burned. Water takes none.
-        if (shapeIdx >= 0 && collider is not AircraftBody && surface != SurfaceRegistry.Water)
+        if (shapeIdx >= 0 && collider is not IAircraftBody && surface != SurfaceRegistry.Water)
             ScorchSink?.Invoke(point, normal, outcome.EffectName, carved);
 
         // Verification breadcrumb: the first few impacts confirm hit detection and surface
@@ -2607,19 +2575,19 @@ public sealed partial class ProjectilePool : Node3D
         // A BEEPER reaching an aircraft, struck or fused, paints it and deals nothing (FUN_004b9bc0
         // zeroes both figures after the tag): the pair is discarded structurally rather than passed
         // as zero, so an authored pair would still spend none of it. The gate is TryTag's own.
-        if (weapon.BeeperTime is { } tagSeconds && collider is AircraftBody painted)
+        if (weapon.BeeperTime is { } tagSeconds && collider is IAircraftBody painted)
             BeeperTags?.TryTag(team, painted.Rig, tagSeconds);
         // The four no-damage types never reach an aircraft's ledger: each of FUN_004b9bc0's branches
         // zeroes the pair before the damage path, so a struck plane takes nothing here and
         // ApplyDamage's aircraft gather is skipped for them. The choker's own effect is its cloud.
-        if (collider is AircraftBody && AircraftDamageDiscarded(weapon))
+        if (collider is IAircraftBody && AircraftDamageDiscarded(weapon))
             return;
         // A ray-struck aircraft takes damage through its own part model, never the destructible
         // pipeline. A fuse detonation (shapeIdx -1) leaves its plane to the blast's aircraft pass.
-        if (collider is AircraftBody plane && shapeIdx >= 0)
+        if (collider is IAircraftBody plane && shapeIdx >= 0)
             plane.TakeProjectileHit(weapon, point, shapeIdx, shooter);
         else
-            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner, velocity);
+            ApplyDamage(weapon, outcome, point, normal, collider is IAircraftBody ? null : collider, shooter, team, owner, velocity);
     }
 
     // Both walks of the fourth list, bounded by the high-water slot: no live round stands past it.
@@ -2842,7 +2810,7 @@ public sealed partial class ProjectilePool : Node3D
     // the swept step, not first entry. Otherwise most rockets burst where the blast is zero.
     // ⚠ These walks are rosters, not a physics query, so each needs a liveness test.
     private bool ProximityFuseTriggered(WeaponDef weapon, int shooter, int team, Vector3 from,
-        Vector3 to, out Vector3 detonationPoint, out AircraftBody? fused, out Vector3 towardHull)
+        Vector3 to, out Vector3 detonationPoint, out IAircraftBody? fused, out Vector3 towardHull)
     {
         detonationPoint = to;
         fused = null;
@@ -2856,15 +2824,15 @@ public sealed partial class ProjectilePool : Node3D
                 continue;
             // Cheap reject: the segment cannot come within fuse range of any box while it stays
             // outside the plane's bounding sphere by more than that range.
-            if (SegmentPointDistance(from, to, plane.GlobalPosition)
+            if (SegmentPointDistance(from, to, plane.Node.GlobalPosition)
                 > fuseRange + plane.BoundRadius)
                 continue;
             float d = plane.SegmentDistance(from, to, out float t, out var hull);
             if (d > fuseRange || d >= best || t >= StillClosingFraction)
                 continue;
             var candidate = from + (to - from) * t;
-            if (!FuseDotAllows(weapon.DetonationDotProduct, BackwardAxis(plane),
-                    candidate - plane.GlobalPosition))
+            if (!FuseDotAllows(weapon.DetonationDotProduct, BackwardAxis(plane.Node),
+                    candidate - plane.Node.GlobalPosition))
                 continue;
             best = d;
             detonationPoint = candidate;
@@ -2903,27 +2871,27 @@ public sealed partial class ProjectilePool : Node3D
     // aircraft already gets, the beeper's tag and the blast's anchor, not for the row; every other
     // end strikes nothing and the impact sprite falls back to the world-facing quad. The shooter
     // rides along so the blast's aircraft pass attributes its kills.
-    private void EndRound(ref Proj p, Vector3 at, Vector3 velocity, bool detonate, AircraftBody? fused = null)
+    private void EndRound(ref Proj p, Vector3 at, Vector3 velocity, bool detonate, IAircraftBody? fused = null)
     {
         if (detonate)
         {
-            var toHull = fused != null ? fused.GlobalPosition - at : Vector3.Zero;
+            var toHull = fused != null ? fused.Node.GlobalPosition - at : Vector3.Zero;
             var normal = toHull.LengthSquared() > 1e-8f ? toHull.Normalized() : Vector3.Zero;
-            Impact(p.Weapon, at, fused, normal, velocity, shooter: p.Shooter, team: p.Team, owner: p.Owner);
+            Impact(p.Weapon, at, fused?.Node, normal, velocity, shooter: p.Shooter, team: p.Team, owner: p.Owner);
         }
         RetireRound(ref p);
     }
 
     // The registered body of a round's own held target, so the own-target fuse can hand Impact the
     // aircraft it burst on. Null for any other target (a zeppelin part, a building, a boat).
-    private AircraftBody? RegisteredBodyOf(object? target)
+    private IAircraftBody? RegisteredBodyOf(object? target)
     {
-        if (target is AircraftBody body)
+        if (target is IAircraftBody body)
             return body;
-        if (target is not FlightController rig)
+        if (target is not ICombatAircraft rig)
             return null;
         foreach (var b in _aircraft)
-            if (b.Rig == rig)
+            if (ReferenceEquals(b.Rig, rig))
                 return b;
         return null;
     }
@@ -2931,7 +2899,7 @@ public sealed partial class ProjectilePool : Node3D
     // The list is in the order of the bursts, so the spent ones stand first.
     private void ForgetSpentBursts()
     {
-        while (_bursts.Count > 0 && _simClock - _bursts[0].Clock > BurstRunS)
+        while (_bursts.Count > 0 && _simClock - _bursts[0].Clock > TorpedoBurstRunS)
         {
             _bursts.RemoveAt(0);
         }
@@ -3153,10 +3121,10 @@ public sealed partial class ProjectilePool : Node3D
             _blastCandidates.Add(new BlastCandidate
             {
                 Plane = plane,
-                Rid = plane.GetRid(),
+                Rid = plane.Node.GetRid(),
                 ShapeIdx = shapeIdx,
                 NearPoint = nearPoint,
-                Centre = plane.GlobalPosition,
+                Centre = plane.Node.GlobalPosition,
                 DistanceSq = distance * distance,
             });
         }
@@ -3798,7 +3766,7 @@ public sealed partial class ProjectilePool : Node3D
     // world body's struck-shape bounds centre (BlastCentre).
     private struct BlastCandidate
     {
-        public AircraftBody? Plane;
+        public IAircraftBody? Plane;
         public Node? Body;
         public Rid Rid;
         public int ShapeIdx;

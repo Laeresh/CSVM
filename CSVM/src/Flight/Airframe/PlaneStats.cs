@@ -52,18 +52,6 @@ public sealed class DestroyablePart
     public List<(float Frac, string Anim)> InjureAnims = new();
 }
 
-/// <summary>One entry of a vehicle def's <c>turrets</c> block: which <c>ai.zrd</c> gunner row
-/// (<see cref="Title"/>, a <c>MSG_TUR_*</c> key) drives which turret-rig subtree
-/// (<see cref="Node"/>, e.g. <c>kestrel_turret1</c>). The block is keyed by VIEWPOINT,
-/// <c>firstp</c> is the cockpit-view rig (player defs only), <c>thirdp</c> the external one,
-/// which is what the titles' <c>_G1</c>/<c>_G3</c> suffixes select (docs/formats/turrets.md).</summary>
-public sealed class TurretMount
-{
-    public string Title = "";
-    public string Node = "";
-    public bool FirstPerson;
-}
-
 /// <summary>The damaged-engine re-arm timer's shared state: one instance per loaded airframe
 /// DEFINITION, the original's own field, not the instance. <see cref="PlaneStats"/>'s per-spawn
 /// clones carry this SAME reference forward rather than copying it. So every aircraft flying one

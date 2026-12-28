@@ -666,7 +666,7 @@ public sealed partial class ZeppelinRuntime : Node
     }
 
     /// <summary>The gasbag routing gate (<c>ProjectilePool.WorldDamageGate</c>): a weapon below the
-    /// hull's armor grade (<see cref="ZeppelinDamage.MayDamageGasbag"/>) cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
+    /// hull's armor grade (<see cref="GasbagGate.MayDamageGasbag"/>) cannot damage a GASBAG zone. Under <see cref="OwnTeamRefused"/> a round
     /// damages no part of a hull on its own team, and no round damages a surrendered hull. The impact
     /// effect and sound still play, only the damage is refused. A player's round that passes turns a hull <see cref="TurnOnFire"/> names.</summary>
     public bool GateWeaponDamage(Node? struck, WeaponDef weapon, int team)
@@ -687,7 +687,7 @@ public sealed partial class ZeppelinRuntime : Node
         {
             // A neutral round owns no side, so no hull is its own.
             bool friendly = OwnTeamRefused && team != AimAssist.NeutralTeam;
-            if (_runtime == null || (!friendly && _live.TrueForAll(z => ZeppelinDamage.MayDamageGasbag(weapon, z.Def.ArmorGrade)) && !_live.Exists(z => z.Shielded)))
+            if (_runtime == null || (!friendly && _live.TrueForAll(z => GasbagGate.MayDamageGasbag(weapon, z.Def.ArmorGrade)) && !_live.Exists(z => z.Shielded)))
             {
                 return true;
             }
@@ -707,13 +707,13 @@ public sealed partial class ZeppelinRuntime : Node
                     return false;
                 }
 
-                if (!ZeppelinDamage.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
+                if (!GasbagGate.MayDamageGasbag(weapon, zep.Def.ArmorGrade) && zep.GasbagInstances.Contains(inst))
                 {
                     zep.ArmorBlocked++;
                     if (_gateLogged < 8)
                     {
                         _gateLogged++;
-                        Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, tier {ZeppelinDamage.PenetrationTier(weapon)} under armor grade {zep.Def.ArmorGrade}");
+                        Log.Info("flight", $"zep: gasbag hit by {weapon.Id} ({weapon.Name}) blocked, tier {GasbagGate.PenetrationTier(weapon)} under armor grade {zep.Def.ArmorGrade}");
                     }
                     return false;
                 }

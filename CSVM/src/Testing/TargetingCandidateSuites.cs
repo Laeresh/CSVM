@@ -474,7 +474,7 @@ internal static class TargetingCandidateSuites
         Node3D? engineNode2 = null;
         Node3D? hullNode = null;
         Node3D? siteNode = null;
-        bool preferenceWas = AiTargetRanking.AircraftFirst;
+        bool preferenceWas = PickerRules.AircraftFirst;
         try
         {
             var live = new ProjectilePool(textures, null, null);
@@ -553,7 +553,7 @@ internal static class TargetingCandidateSuites
 
             object? Acquire(bool aircraftFirst)
             {
-                AiTargetRanking.AircraftFirst = aircraftFirst;
+                PickerRules.AircraftFirst = aircraftFirst;
                 allyPilot.Gunner.Target = null;
                 allyPilot.Gunner.AutoTarget = true;
                 ally!.SimStep(1f / 60f);
@@ -612,7 +612,7 @@ internal static class TargetingCandidateSuites
 
             object? GunPick(bool aircraftFirst)
             {
-                AiTargetRanking.AircraftFirst = aircraftFirst;
+                PickerRules.AircraftFirst = aircraftFirst;
                 gun.SimStep(1f / 30f);
                 return gun.TargetSource;
             }
@@ -624,7 +624,7 @@ internal static class TargetingCandidateSuites
         }
         finally
         {
-            AiTargetRanking.AircraftFirst = preferenceWas;
+            PickerRules.AircraftFirst = preferenceWas;
             pool?.Free();
             ally?.Free();
             enemy?.Free();
@@ -669,7 +669,7 @@ internal static class TargetingCandidateSuites
         FlightController? enemy = null;
         Node3D? campNode = null;
         Node3D? sceneryNode = null;
-        bool preferenceWas = AiTargetRanking.AircraftFirst;
+        bool preferenceWas = PickerRules.AircraftFirst;
         try
         {
             var live = new ProjectilePool(textures, null, null);
@@ -735,7 +735,7 @@ internal static class TargetingCandidateSuites
 
             object? Acquire(bool aircraftFirst)
             {
-                AiTargetRanking.AircraftFirst = aircraftFirst;
+                PickerRules.AircraftFirst = aircraftFirst;
                 allyPilot.Gunner.Target = null;
                 allyPilot.Gunner.TargetRankFor = null;
                 allyPilot.Gunner.AutoTarget = true;
@@ -797,7 +797,7 @@ internal static class TargetingCandidateSuites
         }
         finally
         {
-            AiTargetRanking.AircraftFirst = preferenceWas;
+            PickerRules.AircraftFirst = preferenceWas;
             pool?.Free();
             ally?.Free();
             enemy?.Free();
@@ -866,7 +866,7 @@ internal static class TargetingCandidateSuites
             carrier.IsHumanPiloted = false;
             carrier.Team = TurretDef.DefaultTeamId;
             carrier.Weapons.Turrets = TurretController.BuildCarried(
-                turretDefs, hostStats, carrier.PlaneModel!, weapons, carrier, live);
+                turretDefs, hostStats.TurretMounts, hostStats.DefName, carrier.PlaneModel!, weapons, carrier, live);
             ctx.Check(carrier.Weapons.Turrets.Length == 1,
                 $"the carrier's crewed mount resolves turrets={carrier.Weapons.Turrets.Length}");
             if (carrier.Weapons.Turrets.Length != 1)

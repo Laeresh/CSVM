@@ -26,7 +26,7 @@ public readonly record struct AircraftHit(
 /// set also answers the proximity-fuse and blast geometry questions (<see cref="NearestShape"/>,
 /// <see cref="SegmentDistance"/>) directly, so those passes measure against the exact same
 /// hull the hit ray strikes.</summary>
-public sealed partial class AircraftBody : AnimatableBody3D
+public sealed partial class AircraftBody : AnimatableBody3D, IAircraftBody
 {
     private readonly string[] _partNames;
     // The same hulls as the CollisionShape3D children, kept as plain geometry (local transform +
@@ -71,6 +71,10 @@ public sealed partial class AircraftBody : AnimatableBody3D
     /// <summary>The controller this body belongs to, how a struck body resolves to its plane.</summary>
     public FlightController Rig { get; }
 
+    ICombatAircraft IAircraftBody.Rig => Rig;
+
+    CollisionObject3D IAircraftBody.Node => this;
+
     /// <summary>The identity of the rounds this plane fires (<see cref="FlightController.PlayerIndex"/>).</summary>
     public int PlayerIndex => Rig.PlayerIndex;
 
@@ -106,7 +110,7 @@ public sealed partial class AircraftBody : AnimatableBody3D
         // round simulated here is judged once, and a claim off the wire never comes through here.
         // A seat flown elsewhere carries no FlightAudio, so its replayed round sounds on no mix.
         if (Rig.InPlay && Rig.Weapons.Projectiles is { } pool
-            && pool.RigOfShooter(shooter) is { Presentation.Audio: { } gunnerAudio } gunner
+            && pool.RigOfShooter(shooter) is FlightController { Presentation.Audio: { } gunnerAudio } gunner
             && HitConfirmCue.Earns(weapon.IsGun, gunner.IsHumanPiloted, gunner.Team, Rig.Team))
         {
             gunnerAudio.OnHitConfirm(pool.SimClock);

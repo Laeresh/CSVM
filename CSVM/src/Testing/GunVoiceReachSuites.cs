@@ -96,7 +96,7 @@ internal static class GunVoiceReachSuites
                     home);
 
                 var ring = AwakenBellyRing(ctx, world, runtime);
-                if (ring?.Voice is not { } voice)
+                if (ring?.Voice is not GunVoice voice)
                 {
                     return;
                 }

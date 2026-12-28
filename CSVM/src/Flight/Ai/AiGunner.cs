@@ -99,7 +99,7 @@ public sealed class AiGunner
     /// path and the <c>"player"</c> role also read.</summary>
     public bool PlayersPreferred = true;
 
-    /// <summary>Whether this gunner opts out of <see cref="AiTargetRanking.AircraftFirst"/>, ranking
+    /// <summary>Whether this gunner opts out of <see cref="PickerRules.AircraftFirst"/>, ranking
     /// turrets and structures beside aircraft as the decoded picker does. Off by default; only a career
     /// ground defence's raider sets it, so it goes for the site while the gang is near (phase 4 B19).</summary>
     public bool StructuresWithAircraft;

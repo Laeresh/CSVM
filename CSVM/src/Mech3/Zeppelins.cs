@@ -332,7 +332,7 @@ public sealed record ZeppelinDef
     /// VALUE decides: 7 author 1, two (C1/M04, C2/M03) author 0 and start active.</summary>
     public bool Deactivated { get; init; }
 
-    /// <summary>Which weapons hurt the gas bags (<c>Flight.Airframe.ZeppelinDamage.MayDamageGasbag</c>). The original's
+    /// <summary>Which weapons hurt the gas bags (<c>Flight.Weapons.GasbagGate.MayDamageGasbag</c>). The original's
     /// data carries no grade, and heavy is its <c>DAMAGES_ZEPPELIN</c> rule, so only a hull of our own sets another.</summary>
     public ArmorGrade ArmorGrade { get; init; } = ArmorGrade.Heavy;
 }

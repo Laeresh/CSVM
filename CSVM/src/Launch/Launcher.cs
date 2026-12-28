@@ -4,8 +4,8 @@ using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
@@ -370,7 +370,7 @@ public partial class Launcher : Node3D
         }
         // Read by both AI pickers, for the same reason the two statics above are statics. It
         // settles once per launch, and no pilot or gunner chooses it for itself.
-        Flight.Ai.AiTargetRanking.AircraftFirst = _spec.Aircraft.AircraftFirstTargeting;
+        PickerRules.AircraftFirst = _spec.Aircraft.AircraftFirstTargeting;
         _captureDirector = new Tooling.CaptureDirector(_spec);
         _gltfExporter = new Tooling.GltfExporter(_spec);
         if (_spec.Host.ControlPort is int controlPort)

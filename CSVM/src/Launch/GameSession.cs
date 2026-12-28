@@ -8,7 +8,6 @@ using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
@@ -211,7 +210,7 @@ public partial class GameSession : Node3D
     private SmokeScreens? _smokeScreens;
     // The beeper tags (B8/B9): the projectile pool tags on a BEEPER hit and asks for a seeker's
     // target; the list itself counts down here, after every aircraft, in both step paths.
-    private BeeperTags<FlightController>? _beeperTags;
+    private BeeperTags<ICombatAircraft>? _beeperTags;
     private Node3D? _plane;
     // The session's simulation clock (see GameClock). Also published as GameClock.Current for
     // authored animation and the few consumers that read session time; dropped by ReturnToMenu.
@@ -720,7 +719,7 @@ public partial class GameSession : Node3D
             }
         });
         // A fresh list per build: a tag never outlives the session that painted it.
-        _beeperTags = new BeeperTags<FlightController>();
+        _beeperTags = new BeeperTags<ICombatAircraft>();
         LoadProgress.Report(LoadStep.Rigs);
 
         // The chapter-dependent paths are recomputed here so a new launchscreen chapter selection

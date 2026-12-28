@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Career;
 using Godot;
@@ -135,7 +136,7 @@ public class CareerGroundDefenceTests
     public void TheOptOut_IsOffForEveryGunnerButTheRaidersTheDirectorSets()
     {
         // An AiGunner needs Godot's generator, so the suite reads the live gunners' flag; the preference stands for the rest.
-        Assert.True(AiTargetRanking.AircraftFirst);
+        Assert.True(PickerRules.AircraftFirst);
 
         // What the opt-out buys: an unbiased structure outranks an aircraft once the preference is off for this gunner.
         var candidates = new List<RankedTargetCandidate>

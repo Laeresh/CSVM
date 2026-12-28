@@ -1254,7 +1254,7 @@ internal static class OrdnanceSuites
         var planesGamez = ctx.Planes;
         var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
         var textures = new TextureArchive(texturesPath);
-        var tags = new BeeperTags<FlightController>();
+        var tags = new BeeperTags<ICombatAircraft>();
         ProjectilePool? pool = null;
         Node3D? mark = null;
         var rigs = new List<FlightController>();

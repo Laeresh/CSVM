@@ -200,12 +200,10 @@ internal sealed class AiFlightAssembler
             // The block's objective marker rides the aeroplane itself, so it wakes, moves and dies
             // with it. Resolved here for the same reason the name above is: the string table and
             // the block meet at the spawn, and the targeting path holds no table.
-            controller.ObjectiveTarget = spawn.ObjectiveMarker;
             if (spawn.ObjectiveMarker)
             {
-                controller.ObjectiveTypeLabel = MarkerLabel(spawn.ObjectiveTypeLabel);
-                controller.ObjectiveCategory = MarkerLabel(spawn.ObjectiveCategory);
-                controller.ObjectiveCategoryId = TargetRef.CategoryOf(spawn.ObjectiveCategory);
+                controller.Objective = new ObjectiveMark(true, MarkerLabel(spawn.ObjectiveTypeLabel),
+                    MarkerLabel(spawn.ObjectiveCategory), TargetRef.CategoryOf(spawn.ObjectiveCategory));
             }
             onCreated(controller);
 
@@ -246,7 +244,7 @@ internal sealed class AiFlightAssembler
             if (_aircraft.TurretDefs is { } turretDefs && stats.TurretMounts.Count > 0)
             {
                 controller.Weapons.Turrets = TurretController.BuildCarried(
-                    turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
+                    turretDefs, stats.TurretMounts, stats.DefName, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                     new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
                 if (controller.Weapons.Turrets.Length > 0)
                 {

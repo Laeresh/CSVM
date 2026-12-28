@@ -22,7 +22,7 @@ namespace CSVM.Flight.Hud;
 /// to every live aircraft with a full identity string (<see cref="DebugTag"/>).
 /// Decode: <see href="../../../../docs/org/targeting.md">org/targeting.md</see>.
 /// </summary>
-public sealed partial class TargetHud : Control
+public sealed partial class TargetHud : Control, ISpyglassSwitch
 {
     /// <summary>Extra metres of authored gun range that keep the brackets on once they are on.
     /// Remake-only rule: the original re-runs its gate every frame with no memory. That strobes
@@ -60,7 +60,7 @@ public sealed partial class TargetHud : Control
     public bool MarkAll;
 
     /// <summary>A race pane's pilot labels. Every other live race pilot in <see cref="HostilePool"/>
-    /// carries the marker's name line (<see cref="TargetPool.AircraftDisplayName"/>) in the friendly
+    /// carries the marker's name line (<see cref="FlightController.DisplayNameFor"/>) in the friendly
     /// colour, on screen or at the edge. None of them is a target, so none takes brackets or the
     /// spyglass. Off everywhere but a race session.</summary>
     public bool RaceMarks;
@@ -828,7 +828,7 @@ public sealed partial class TargetHud : Control
                     continue;
                 var at = TargetPool.TryRenderPosition(pilot, out var render) ? render : pilot.GlobalPosition;
                 into.Add(new WorldMark(WorldMarkStyle.Tagged, at, HudGreen,
-                    TargetPool.AircraftDisplayName(pilot, OwnTeam) ?? pilot.Name, default, false, stagger++));
+                    pilot.DisplayNameFor(OwnTeam) ?? pilot.Name, default, false, stagger++));
             }
         }
 
