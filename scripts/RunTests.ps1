@@ -834,6 +834,7 @@ function Get-GoldenVerdict {
 # How two frames of one shot differ, in the terms a flip is judged by: how many pixels, by how
 # many levels at most, and inside which box. The PNGs are decoded here and the compare is compiled
 # against System alone, since System.Drawing's assemblies differ between PowerShell 5.1 and 7.
+# System.Drawing is Windows-only on .NET 7 and later, so off Windows CsvmGoldenPng reads the frames.
 function Get-GoldenFrameDiff {
     param([string]$A, [string]$B)
     if (-not ("CsvmGoldenDiff" -as [type])) {
@@ -861,9 +862,99 @@ public static class CsvmGoldenDiff
 }
 "@
     }
+    $onWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
+    if (-not $onWindows -and -not ("CsvmGoldenPng" -as [type])) {
+        Add-Type -Language CSharp -TypeDefinition @"
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+
+// A PNG as four bytes a pixel. It reads what Godot writes, eight bits of RGB or RGBA without
+// interlacing, and throws on anything else, a file cut short included.
+public sealed class CsvmGoldenPng
+{
+    public readonly int Width;
+    public readonly int Height;
+    public readonly byte[] Pixels;
+
+    public CsvmGoldenPng(string path)
+    {
+        byte[] file = File.ReadAllBytes(path);
+        if (file.Length < 8 || BitConverter.ToString(file, 0, 8) != "89-50-4E-47-0D-0A-1A-0A")
+            throw new InvalidDataException("not a PNG");
+        int step = 0;
+        MemoryStream packed = new MemoryStream();
+        string kind = "";
+        for (int at = 8; kind != "IEND"; )
+        {
+            // A chunk is its length, its name, that many bytes and a checksum.
+            int size = at + 12 <= file.Length ? Int(file, at) : -1;
+            if (size < 0 || size > file.Length - at - 12) throw new InvalidDataException("the PNG is cut short");
+            kind = Encoding.ASCII.GetString(file, at + 4, 4);
+            if (kind == "IDAT") packed.Write(file, at + 8, size);
+            if (kind == "IHDR")
+            {
+                Width = Int(file, at + 8);
+                Height = Int(file, at + 12);
+                step = file[at + 17] == 2 ? 3 : file[at + 17] == 6 ? 4 : 0;
+                if (file[at + 16] != 8 || step == 0 || file[at + 20] != 0)
+                    throw new InvalidDataException("only an 8-bit RGB or RGBA PNG without interlacing is read");
+            }
+            at += size + 12;
+        }
+        int line = Width * step + 1;
+        byte[] rows = new byte[line * Height];
+        // The two bytes before the deflate stream are zlib's header.
+        packed.Position = 2;
+        using (DeflateStream unpacked = new DeflateStream(packed, CompressionMode.Decompress))
+            for (int have = 0; have < rows.Length; )
+            {
+                int got = unpacked.Read(rows, have, rows.Length - have);
+                if (got == 0) throw new InvalidDataException("the PNG's pixels are cut short");
+                have += got;
+            }
+        Pixels = new byte[Width * Height * 4];
+        for (int y = 0; y < Height; y++)
+            for (int i = 0; i < line - 1; i++)
+            {
+                int p = y * line + 1 + i;
+                int left = i >= step ? rows[p - step] : 0;
+                int up = y > 0 ? rows[p - line] : 0;
+                int corner = i >= step && y > 0 ? rows[p - line - step] : 0;
+                rows[p] = (byte)(rows[p] + Guess(rows[y * line], left, up, corner));
+                Pixels[(y * Width + i / step) * 4 + i % step] = rows[p];
+                if (step == 3) Pixels[(y * Width + i / step) * 4 + 3] = 255;
+            }
+    }
+
+    // What the row's filter took off a byte before the packing.
+    private static int Guess(int filter, int left, int up, int corner)
+    {
+        if (filter == 0) return 0;
+        if (filter == 1) return left;
+        if (filter == 2) return up;
+        if (filter == 3) return (left + up) / 2;
+        if (filter != 4) throw new InvalidDataException("the PNG names an unknown row filter");
+        int byLeft = Math.Abs(up - corner), byUp = Math.Abs(left - corner), byCorner = Math.Abs(left + up - 2 * corner);
+        return byLeft <= byUp && byLeft <= byCorner ? left : byUp <= byCorner ? up : corner;
+    }
+
+    private static int Int(byte[] b, int at)
+    {
+        return b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3];
+    }
+}
+"@
+    }
     try {
-        Add-Type -AssemblyName System.Drawing
+        if ($onWindows) { Add-Type -AssemblyName System.Drawing }
         $frames = @(foreach ($path in $A, $B) {
+            if (-not $onWindows) {
+                $png = New-Object CsvmGoldenPng $path
+                [pscustomobject]@{ Size = "$($png.Width)x$($png.Height)"; W = $png.Width; H = $png.Height; Stride = 4 * $png.Width; Bytes = $png.Pixels }
+                continue
+            }
             $bmp = New-Object System.Drawing.Bitmap $path
             try {
                 $rect = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height
@@ -879,6 +970,18 @@ public static class CsvmGoldenDiff
     } catch {
         return "no diff: $($_.Exception.Message)"
     }
+}
+
+# Whether every frame of $Pngs lies at most one level off the baseline's. A frame that is missing or
+# that gives no diff proves nothing, so it is outside the noise.
+function Test-GoldenInNoise {
+    param([string]$BasePng, [string[]]$Pngs)
+    foreach ($png in $Pngs) {
+        if (-not (Test-Path -LiteralPath $png)) { return $false }
+        $level = (ConvertTo-GoldenDiffFields (Get-GoldenFrameDiff $BasePng $png)).maxLevel
+        if ($null -eq $level -or $level -gt 1) { return $false }
+    }
+    return $true
 }
 
 if ($SelfTest) {
@@ -1036,22 +1139,31 @@ if ($SelfTest) {
         Assert-SelfTest ([System.IO.File]::ReadAllText((Join-Path $tree "CSVM/a.txt")) -eq "v0") "baseline: its tree holds the commit"
         $tree = Set-GoldenBaseTree $repo $cacheRoot $shas[2]
         Assert-SelfTest ([System.IO.File]::ReadAllText((Join-Path $tree "CSVM/a.txt")) -eq "v2") "baseline: its tree moves to the next commit"
-        # System.Drawing is Windows-only on .NET 7 and later, so off Windows the diff reads "no diff".
-        if ([Environment]::OSVersion.Platform -ne 'Win32NT') {
-            Write-Host "  SKIP  goldens: frame diff (System.Drawing is Windows-only)"
-        } else {
-            Add-Type -AssemblyName System.Drawing
-            $frames = @(foreach ($green in 0, 1) {
-                $bmp = New-Object System.Drawing.Bitmap 4, 3
-                $bmp.SetPixel(2, 1, [System.Drawing.Color]::FromArgb(255, 0, $green, 0))
-                $framePath = Join-Path $dir "frame$green.png"
-                $bmp.Save($framePath, [System.Drawing.Imaging.ImageFormat]::Png)
-                $bmp.Dispose()
-                $framePath
-            })
-            $diff = Get-GoldenFrameDiff $frames[0] $frames[1]
-            Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 1 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
-            Assert-SelfTest ((Get-GoldenFrameDiff $frames[0] $frames[0]) -eq "pixel-identical") "goldens: frame diff of a frame against itself"
+        # Three 5x5 frames, the second and third one and two levels up in the green of pixel (2,1).
+        # base is RGB with each of PNG's five row filters, one is RGBA with none, and two mixes the
+        # filters over a split IDAT, so a row read wrongly shows as more than that pixel.
+        $frames = @{}
+        foreach ($frame in @(
+            @("base", "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAIAAAACDbGyAAAAVUlEQVR42mNgYPjvLv+/r+b/VfH/Mh/+M/JGAfnv3WPfu89+737zPRNvFANv1HveqHu8UWd5o/YwS21p0Np7Tyvmmlb12VWzjrKA5OXB8l/PukftAQC/aSPSDkBSiwAAAABJRU5ErkJggg=="),
+            @("one", "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAYAAACNbyblAAAAdElEQVR42gFpAJb/AAAA//9HH///jnz//9UX//8c8P//AA1a//9Uee7/m9fd/+JxzP8pSrv/ABq0//9h093/qDC7/+/Lmf82pHf/ACcO//9uLcz/tYqZ//wlZv9D/jP/ADRo//97h7v/wuR3/wl/M/9QWO//sJNCUs6Ml1sAAAAASUVORK5CYII="),
+            @("two", "iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFCAIAAAACDbGyAAAAKklEQVR42mNhYPjvLs/gHsvgPpvB/SYDM29Ug5bte62451q/7q2adY1RagtQ/p7lZLY3AAAAKklEQVR77D332ffcb95j4Y1i4JV/zxt7jzfqLO/Ns0wgftR73igwP2oPALPpHz2Pit9mAAAAAElFTkSuQmCC"))) {
+            $frames[$frame[0]] = Join-Path $dir "$($frame[0]).png"
+            [System.IO.File]::WriteAllBytes($frames[$frame[0]], [Convert]::FromBase64String($frame[1]))
+        }
+        $frames.cut = Join-Path $dir "cut.png"
+        [System.IO.File]::WriteAllBytes($frames.cut, [System.IO.File]::ReadAllBytes($frames.base)[0..19])
+        $frames.none = Join-Path $dir "none.png"
+        $diff = Get-GoldenFrameDiff $frames.base $frames.one
+        Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 1 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
+        $diff = Get-GoldenFrameDiff $frames.base $frames.two
+        Assert-SelfTest ($diff -eq "1 pixel(s) differ, at most 2 level(s), inside (2,1)-(2,1)") "goldens: frame diff, $diff"
+        Assert-SelfTest ((Get-GoldenFrameDiff $frames.base $frames.base) -eq "pixel-identical") "goldens: frame diff of a frame against itself"
+        $diff = Get-GoldenFrameDiff $frames.base $frames.cut
+        Assert-SelfTest ($diff -like "no diff: *") "goldens: a frame cut short, $diff"
+        Assert-SelfTest (Test-GoldenInNoise $frames.base @($frames.one, $frames.one)) "goldens: both frames one level off are in the noise"
+        foreach ($case in @(@("two", "two levels off"), @("cut", "cut short"), @("none", "missing"))) {
+            Assert-SelfTest (-not (Test-GoldenInNoise $frames.base @($frames.one, $frames[$case[0]]))) "goldens: a re-render $($case[1]) is outside the noise"
+            Assert-SelfTest (-not (Test-GoldenInNoise $frames.base @($frames[$case[0]], $frames.one))) "goldens: a first frame $($case[1]) is outside the noise"
         }
     } finally {
         $env:CSVM_MEM_AVAILABLE_GB = $savedAvail
@@ -2240,10 +2352,7 @@ if ($SkipGoldensNow) {
             -Attempt $state.Attempt -ShotLog $state.Log -Png $state.Png
         $firstPng = Join-Path $failureRoot "$($shot.name).attempt$($state.FirstAttempt).png"
         $basePng = Join-Path $failureRoot "$($shot.name).baseline.png"
-        $levels = @(foreach ($png in $firstPng, $state.Png) {
-            if (Test-Path $png) { (ConvertTo-GoldenDiffFields (Get-GoldenFrameDiff $basePng $png)).maxLevel }
-        }) | Where-Object { $null -ne $_ }
-        $inNoise = @($levels).Count -eq 2 -and ($levels | Measure-Object -Maximum).Maximum -le 1
+        $inNoise = Test-GoldenInNoise $basePng @($firstPng, $state.Png)
         $verdict = Get-GoldenVerdict -Shot $shot -Hash $state.FirstHash -RetryHash $state.Hash -InNoise:$inNoise
         $diff = if (Test-Path $state.Png) { Get-GoldenFrameDiff $firstPng $state.Png } else { "the re-render wrote no PNG" }
         $retryText = if ($state.Hash) { $state.Hash } else { "no hash" }

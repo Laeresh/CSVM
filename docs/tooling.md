@@ -1455,8 +1455,9 @@ What runs and how it differs from Windows:
   (`HeldFile.ps1`), but learns no peaks, so every kind stays at its seed. On a 16 GB Deck that
   floor and those seeds run launches one at a time.
 - **The goldens compare with a baseline rendered on the Linux machine itself**, so the complete
-  battery runs there and its PASS writes the green stamp a push to main needs. `System.Drawing` is
-  Windows-only, so a moved shot has no pixel diff and an Enhanced one no one-level allowance.
+  battery runs there and its PASS writes the green stamp a push to main needs. A moved shot gets the
+  same pixel diff and an Enhanced one the same one-level allowance as on Windows. `System.Drawing` is
+  Windows-only, so `RunTests.ps1` reads the PNGs on Linux with a decoder of its own.
 - **Work done on Linux can also land through a pull request.** Commit on a branch, push it and open
   a PR (`gh pr create`); `checks.yml` runs the format, unit and CI engine checks on it. Land it from
   any machine with the game files: fetch, check the branch out in a worktree
