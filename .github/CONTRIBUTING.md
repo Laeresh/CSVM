@@ -93,6 +93,9 @@ The content gate runs these checks, each also a script of its own:
   sentence length in the comments you changed. The caps are in `PROJECT_CONTEXT.md`'s coding
   conventions. A comment over cap usually explains too much: keep the reason the code is the
   way it is, and move a longer explanation into `docs/`.
+- `CheckSizeCaps.ps1`: a type of 1,000 lines or more and a method of 100 or more under `CSVM/src`
+  stays within its row in `scripts/SizeCaps.txt`. If yours has to grow, run the script with `-Update`
+  and give the reason in the commit message, on the `Size-Cap:` line it prints.
 - `CheckDocEntries.ps1`: the size and coverage of the module entries in `docs/architecture/`.
 - `CheckUidSidecars.ps1`: every `.cs` and `.gdshaderinc` under `CSVM/` has the `.uid` file
   Godot writes beside it; a headless import of the project writes the missing ones.

@@ -561,7 +561,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 22. ☐ C22 Extract the clusters that share one to three fields
 23. ☐ C23 Cut the long build methods into named steps
 24. ☐ C24 Take the presence out of `FlightController`
-25. ☐ C25 Cap type and method sizes at today's values
+25. ☑ C25 Cap type and method sizes at today's values
 
 ### Wave D, organisation
 
@@ -990,7 +990,30 @@ question is then which side owns each shared field, and B14's last stage waits f
 
 **Verify.** The complete gate with the goldens, and the determinism suites.
 
-## C25 ☐ Cap type and method sizes at today's values
+## C25 ☑ Cap type and method sizes at today's values
+
+**Landed.** `scripts/CheckSizeCaps.ps1` is a check of the content gate, and `scripts/SizeCaps.txt` holds 209
+rows: 70 types and 139 methods. A type or method over its row blocks, and so does one that reaches the limit
+without a row. A row that is raised or new needs a `Size-Cap:` line with the reason, in the commit's message or
+in an earlier commit of the branch. `-Update` sets the rows to the sizes the tree has and prints the line to
+complete. A row for something that is gone or under the limit has to go.
+
+The exemptions are two. Lines inside a string that spans several do not count, so shader text is free; this is
+why there are 209 rows and not 71 and 146. A row of `-` marks a data table: `SyntheticZrdr` with `Sounds`,
+`Vehicle` and `Weapons`, `SyntheticEffects.Anims` and `DefaultBindings.BuildFlight`. Rows carry no namespace, so
+a move between namespaces (B14, D31) leaves them alone.
+
+A cap does not fall by itself. C21 to C24 and D32 run `-Update` in the commit that shortens a type, or the type
+may grow back without a reason.
+
+**Verified.** The sizes come from the text, without a build. They equal Roslyn's for all 2,252 types and all
+18,804 methods, with the string lines taken out of both. 24 new rows in the gate's self-test hold the four
+cases below, both exemptions, the form of the line, a branch against its base and a commit end to end; 140 of
+140 pass. On the tree, one line added to `GameSession.StartSession` blocks both the method and the type. The
+check takes 2.5 s of a gate of about 20 s. It compiles as C# 5, which Windows PowerShell needs, but has run under
+PowerShell 7 only. No game code changed, so no unit or engine suite ran.
+
+**Original item (kept for reference).**
 
 **Goal.** No type and no method on the lists above grows, and no new one joins them.
 
@@ -1002,8 +1025,6 @@ Five of the largest types are also among the most often changed files since Octo
 commit may lower a cap freely. One that raises a cap or adds a row needs a `Size-Cap: <type or method>: <why>`
 line in its message. `CheckWaiver.ps1` reads such lines out of a message file, and
 `GoldenBaseCore.ps1` reads `Goldens:` lines out of the commits since the base.
-
-**Model recommendation.** Medium.
 
 **Verify.** The gate's own self-test: a type that grows with and without a `Size-Cap:` line, one that shrinks,
 and a new type over the limit.

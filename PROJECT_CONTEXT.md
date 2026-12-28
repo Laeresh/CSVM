@@ -84,6 +84,11 @@ previews, debug dumps, golden-test captures, etc., always write them into
 - **No XML doc on private members**, and no `<para>`, `<b>`, `<i>`, `<list>` or `<item>` anywhere:
   the build generates no documentation file (`.editorconfig` silences SA0001 for that reason), so
   they render for nobody. `<see cref>` and `<c>` stay; the IDE reads them.
+- **Type and method size is capped, in `CSVM/src` without `Testing/`.** A type of 1,000 lines or more and a
+  method of 100 or more may not outgrow its row in `scripts/SizeCaps.txt`. Where one has to,
+  `.\scripts\CheckSizeCaps.ps1 -Update` raises the row and prints the line the commit message then
+  needs: `Size-Cap: <type or method>: <why>`. A change that shortens one runs `-Update` too, which
+  lowers its row.
 - **Inspection labs are opt-in.** A lab builds no UI and changes no pixel until its key or its
   `--debug-*` flag is used, so an ordinary run and the pinned golden sweep never see it.
 - **Every formatted number uses `CultureInfo.InvariantCulture`.** A German-locale machine
@@ -127,6 +132,7 @@ One line each, **the game files, the launch scripts and the release scripts are 
 - `GoldenLedger.ps1` over `GoldenLedgerCore.ps1`, the goldens ledger: every goldens run and every golden move (an Enhanced `FLAKE`, a move that stayed, a re-render with no hash or one a deferral stopped, a Faithful red) appended by any worktree's goldens stage to the main checkout's git-ignored `goldens-ledger.jsonl`, which outlives the run tree; bare prints it grouped by shot, `-SelfTest` checks it. Details: `docs/tooling.md`.
 - `CleanScratch.ps1`, sweeps `.scratch/` artifacts, finished `.claude/worktrees/` agent worktrees **and the unit suite's `%TEMP%\csvm-tests` scratch** (`-?` lists its switches). Spares backups, dirty worktrees and a temp root a live test run owns; leaves branches alone by default.
 - `CheckCommentCaps.ps1`, the comment-length caps above, over `CSVM/src` and `CSVM.Tests`. Bare for the file:line list, `-Summary` for one line per file worst-first, or with paths for just those files. The line caps cover the whole scope; the 25-word sentence cap and the six-sentence block cap cover only the comment blocks the working tree has changed against HEAD (every block of a file named on the command line), since the tree carries older debt and a block is fixed by whoever next edits it. Scans the worktree the script file itself lives in, not the caller's working directory, so it is correct from any worktree regardless of where it is invoked. A pre-commit hook runs it; run it yourself while editing.
+- `CheckSizeCaps.ps1` over `SizeScan.cs`, the size caps above, held in `SizeCaps.txt`. Bare for what is over its cap, `-Update` to set the caps to today's sizes, which also settles a merge conflict in the file. The content gate runs it, reading the reasons for raised caps out of the commit's message and the branch's commits; its header says what counts as a line.
 - `New-ItemId.ps1`, mints the next `CAP-`/`PT-` item ID (`-Kind PT`, optional `-Count n` to reserve a block). The counter sits in `.git/item-id-counters.json`, shared by all worktrees, incremented under an exclusive lock, so concurrent sessions can't mint the same number. **Never assign an item ID any other way, and run it for EVERY id rather than once per session**, deriving the next id by adding 1 (or reusing one it handed you earlier) leaves the counter behind the file, so the invented number is handed out again on the next call. Use `-Count n` when you need several at once. A pre-commit hook fails the commit if `playtest.md` defines an ID twice.
 - `MakeVegetationModel.ps1 -Species <name>`, regenerates one vegetation model headless in Blender 5.2, with renders beside its card in `.scratch/vegetation/`. Details: `docs/tooling.md`.
 - `ConvertCareerNations.ps1 -Kmz <path>`, rewrites `CSVM/data/career_nations.json`, the career map's nation polygons, from the local fan atlas KMZ (never committed); the same KMZ gives a byte-identical file. Details: `docs/career-mode.md`, "The strategic map".
@@ -277,6 +283,6 @@ The plane painter is in (`--paint-editor`, or Edit on the hangar's paint tab): [
 
 Generated worlds: the desert, island, plains and Appalachia biomes are in (`--stage=generated:<biome>,<seed>`); [`docs/generated-biomes.md`](docs/generated-biomes.md) is how to add a biome, from a chapter or from a look brief. PLAN-appalachia-biome is closed: its at-the-controls checks are #626 and the dam is #618. `--sky=` picks dawn, day, dusk or night; photo mode's lamps are #646.
 
-In progress: [`docs/PLAN-code-structure.md`](docs/PLAN-code-structure.md), god classes, circular dependencies and allocations; next is C25.
+In progress: [`docs/PLAN-code-structure.md`](docs/PLAN-code-structure.md), god classes, circular dependencies and allocations; next is A6.
 
 Career mode phases 1 to 6 are closed (PLAN-career-loop, PLAN-career-wingmen-market, PLAN-career-zeppelin-travel, PLAN-career-full-board, PLAN-career-living-sky and PLAN-career-legends-coop); the at-the-controls checks of phases 1 to 5 are PLAN-career-logbook E54's batch. In progress: [`docs/PLAN-career-logbook.md`](docs/PLAN-career-logbook.md), the career's screens redrawn at 16:9 in the chart-table design. Trains on the generated rails (#496, PLAN-trains) are closed: the train defence and train attack jobs on the railed biomes; the train rescue job is #604. Authored scenarios are in: [`docs/guides/scenario-editor.md`](docs/guides/scenario-editor.md) is how to make one (`--scenario-editor`).

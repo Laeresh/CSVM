@@ -31,6 +31,9 @@ do may wait on them.
 - Comments: caps in `PROJECT_CONTEXT.md` (run `.\scripts\CheckCommentCaps.ps1` from your worktree); no item
   ids, dates or plan references in code comments or live docs; no em dashes anywhere you write;
   the writing-style rules in `CLAUDE.md` bind you.
+- Sizes: a type of 1,000 lines or more, or a method of 100 or more, may not outgrow its row in
+  `scripts\SizeCaps.txt`. Put new code in a type of its own first. Where it has to grow, run
+  `.\scripts\CheckSizeCaps.ps1 -Update` and put the `Size-Cap:` line it prints into `commit.txt` with the reason.
 - Docs: a changed module updates its `docs/architecture/<Namespace>.md` entry (run
   `.\scripts\CheckDocEntries.ps1`); a new verification rule goes in `docs/verification.md` (mint the next
   number from your tree; the orchestrator renumbers collisions); a new CLI flag updates

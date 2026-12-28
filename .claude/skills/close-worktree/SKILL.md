@@ -163,7 +163,9 @@ landing in the queue runs the complete battery for all of them; an exit 1 then l
 
 A golden that moves on the merged tree is judged against main. If this branch moves it on purpose,
 a commit on the branch names it on a `Goldens: <shot>, <shot>` line; add one before rerunning if none
-does.
+does. A type or method that outgrew its size cap is declared the same way, on the `Size-Cap:` line that
+`.\scripts\CheckSizeCaps.ps1 -Update` prints. On a conflict in `scripts/SizeCaps.txt` take either side and run
+`-Update`.
 After a step-3 rebase, the `Verification:` commit `Land.ps1` writes is the only record of what was
 gated, since the rebased commits' own messages describe a tree that no longer exists.
 
