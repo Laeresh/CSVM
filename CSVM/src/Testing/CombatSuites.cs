@@ -870,8 +870,8 @@ internal static class CombatSuites
                         ctx.Check(!g.IsTurret, $"{display}: slot {g.Slot} fireable in the lab (never inert)");
                         foreach (var m in g.Muzzles)
                         {
-                            string name = m.HasMeta(AnimRuntime.NameMeta)
-                                ? m.GetMeta(AnimRuntime.NameMeta).AsString() : m.Name;
+                            string name = m.HasMeta(BuiltNode.NameMeta)
+                                ? m.GetMeta(BuiltNode.NameMeta).AsString() : m.Name;
                             if (!bound.Add(name))
                             {
                                 boundTwice = true;
@@ -1008,7 +1008,7 @@ internal static class CombatSuites
             ctx.Host.AddChild(carrier);
             carrier.GlobalTransform = new Transform3D(attitude, start);
             var muzzle = new Node3D();
-            muzzle.SetMeta(AnimRuntime.NameMeta, "muzzle");
+            muzzle.SetMeta(BuiltNode.NameMeta, "muzzle");
             carrier.AddChild(muzzle);
             muzzle.Position = new Vector3(2.4f, -0.3f, -3.1f);   // a wing gun, off all three axes
 
@@ -1439,10 +1439,10 @@ internal static class CombatSuites
             var siteNode = new Node3D { Name = "test_turret_site" };
             carrier.AddChild(siteNode);
             var pitchNode = new Node3D();
-            pitchNode.SetMeta(AnimRuntime.NameMeta, "pitch");
+            pitchNode.SetMeta(BuiltNode.NameMeta, "pitch");
             siteNode.AddChild(pitchNode);
             var muzzleNode = new Node3D();
-            muzzleNode.SetMeta(AnimRuntime.NameMeta, "muzzle");
+            muzzleNode.SetMeta(BuiltNode.NameMeta, "muzzle");
             siteNode.AddChild(muzzleNode);
 
             var emplacementDef = turretDefs.All.First(d => !d.Carried);
@@ -1999,10 +1999,10 @@ internal static class CombatSuites
                         var planeModel = builder.Build(ctx.PlaneName);
                         controller.AddChild(planeModel);
                         var eye = new Node3D { Name = CutsceneController.CameraNode };
-                        eye.SetMeta(AnimRuntime.NameMeta, CutsceneController.CameraNode);
+                        eye.SetMeta(BuiltNode.NameMeta, CutsceneController.CameraNode);
                         controller.AddChild(eye);
                         var crashRoot = new Node3D { Name = "player" };
-                        crashRoot.SetMeta(AnimRuntime.NameMeta, "player");
+                        crashRoot.SetMeta(BuiltNode.NameMeta, "player");
                         crashRoot.Transform = planeModel.Transform;
                         controller.AddChild(crashRoot);
                         ctx.Host.AddChild(controller);

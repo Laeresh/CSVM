@@ -25,14 +25,14 @@ public sealed class ProbeRunner
 
     /// <summary>--destroy=&lt;name&gt; (F42, docs/cli.md): kill every destructible whose def name, anim
     /// name or anchor <c>cs_name</c> matches (case-insensitive), through the real weapon-hit path
-    /// (<see cref="Mech3.AnimRuntime.DamageAt"/>). Resolves each match to its authoritative instance
+    /// (<see cref="Mech3.Anim.AnimRuntime.DamageAt"/>). Resolves each match to its authoritative instance
     /// and dedupes by anchor, so one physical object bound through several pools dies once. Returns
     /// how many distinct objects were destroyed.</summary>
-    public static int TriggerDestroy(Mech3.AnimRuntime runtime, string name, out Aabb bounds)
+    public static int TriggerDestroy(Mech3.Anim.AnimRuntime runtime, string name, out Aabb bounds)
     {
         bounds = default;
         static string AnchorName(Node3D n) =>
-            n.HasMeta(Mech3.AnimRuntime.NameMeta) ? n.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()
+            n.HasMeta(Mech3.BuiltNode.NameMeta) ? n.GetMeta(Mech3.BuiltNode.NameMeta).AsString()
                                                   : n.Name.ToString();
 
         // Distinct physical objects to kill, keyed by authoritative anchor so a def bound through
@@ -126,7 +126,7 @@ public sealed class ProbeRunner
     /// it: the graph then completes it off its own conditions on the next step, rather than a
     /// mark being faked into the display. Drives <c>--debug-objective=</c> and the objectives
     /// suite alike. Returns whether the mission arms an objective of that number.</summary>
-    public static bool ForceObjective(Mech3.AnimRuntime? runtime, Session.Campaign.CampaignDirector director, int number)
+    public static bool ForceObjective(Mech3.Anim.AnimRuntime? runtime, Session.Campaign.CampaignDirector director, int number)
     {
         if (runtime == null || director.Graph is not { } graph)
         {
@@ -151,7 +151,7 @@ public sealed class ProbeRunner
     /// <summary>Destroys (or, where nothing is destructible, deactivates) every node one
     /// objective's <c>INACTIVE</c> paths name, the same resolve-then-kill shape
     /// <c>CampaignMissionEnd</c>'s driver uses.</summary>
-    public static void DriveInactive(Mech3.AnimRuntime runtime, Session.Objectives.ObjectiveDef def)
+    public static void DriveInactive(Mech3.Anim.AnimRuntime runtime, Session.Objectives.ObjectiveDef def)
     {
         foreach (var path in def.Inactive)
         {
@@ -166,14 +166,14 @@ public sealed class ProbeRunner
             }
             else
             {
-                Mech3.AnimRuntime.SetSubtreeActive(node, false);
+                Mech3.Anim.AnimRuntime.SetSubtreeActive(node, false);
             }
         }
     }
 
     /// <summary>Walks a node path name by name, each step searched under the node the last one
     /// resolved to; null when any step finds nothing.</summary>
-    public static Node3D? ResolvePath(Mech3.AnimRuntime runtime, IReadOnlyList<string> path)
+    public static Node3D? ResolvePath(Mech3.Anim.AnimRuntime runtime, IReadOnlyList<string> path)
     {
         Node3D? node = null;
         foreach (var name in path)
@@ -394,7 +394,7 @@ public sealed class ProbeRunner
     /// <summary>--effects-test (docs/cli.md): the world-effects headless verify, see
     /// <see cref="Probes.Effects"/>. Plays every effect at the camera point so range-gated ones
     /// (gunhit's PLAYER_RANGE) pass. Reports to stdout and <c>./.scratch/effects_test.txt</c>.</summary>
-    public void RunEffectsTest(WorldSpec world, Camera3D camera, Mech3.AnimRuntime effects,
+    public void RunEffectsTest(WorldSpec world, Camera3D camera, Mech3.Anim.AnimRuntime effects,
         IReadOnlyList<string> effectAnimNames, Node3D? stage = null)
     {
         var r = Probes.Effects(effects, effectAnimNames, camera.GlobalPosition, stage, world.Chapter);
@@ -408,7 +408,7 @@ public sealed class ProbeRunner
     /// each check found, see <see cref="Probes.Damage"/>, which the <c>damage-stages</c> /
     /// <c>damage-hd</c> suites assert on. Reports to stdout, <c>./.scratch/damage_test.txt</c> and
     /// <c>./.scratch/world_colliders.txt</c>.</summary>
-    public void RunDamageTest(SessionSpec spec, Mech3.AnimRuntime runtime)
+    public void RunDamageTest(SessionSpec spec, Mech3.Anim.AnimRuntime runtime)
     {
         var r = Probes.Damage(runtime, spec.World.Chapter, spec.Probes.DamageTestFilter, spec.Probes.DamageHd);
         Log.Raw(r.Text);

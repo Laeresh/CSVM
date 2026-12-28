@@ -72,7 +72,7 @@ internal static class RenderThreadSuites
         var root = new Node3D { Name = "copy_root", Position = new Vector3(1f, 2f, 3f) };
         var mesh = new MeshInstance3D { Name = "copy_mesh", Mesh = new BoxMesh(), Position = new Vector3(0f, 5f, 0f) };
         mesh.SetSurfaceOverrideMaterial(0, material);
-        mesh.SetMeta(Mech3.AnimRuntime.NameMeta, "copy_cs_name");
+        mesh.SetMeta(Mech3.BuiltNode.NameMeta, "copy_cs_name");
         root.AddChild(mesh);
         mesh.AddChild(new Node3D { Name = "copy_leaf" });
         ctx.Host.AddChild(root);
@@ -85,7 +85,7 @@ internal static class RenderThreadSuites
                 $"the copy keeps its root's name and transform name={copy.Name} at={copy.Position}");
             ctx.Check(copied != null && copied.Mesh == mesh.Mesh && copied.Position == mesh.Position
                 && copied.GetSurfaceOverrideMaterial(0) == material
-                && copied.GetMeta(Mech3.AnimRuntime.NameMeta).AsString() == "copy_cs_name"
+                && copied.GetMeta(Mech3.BuiltNode.NameMeta).AsString() == "copy_cs_name"
                 && copied.GetNodeOrNull("copy_leaf") != null,
                 $"the copied geometry shares its mesh and surface material and keeps its transform, metadata and child");
         }

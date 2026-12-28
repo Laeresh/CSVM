@@ -9,6 +9,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
@@ -973,7 +974,7 @@ internal static class CoopEpisodeOwnerSuites
         PlayerRig other, StringBuilder report)
     {
         report.AppendLine($"staged flown: " +
-            $"'{(stage?.Flown is { } node ? AnimRuntime.NameOf(node) : "-")}'");
+            $"'{(stage?.Flown is { } node ? BuiltNode.NameOf(node) : "-")}'");
         ctx.Check(stage?.Flown != null && ReferenceEquals(stage.Flown, owner.Controller?.PlaneModel),
             $"the runtime's node table carries the episode owner's own airframe as the flown one");
         ctx.Check(!ReferenceEquals(stage?.Flown, other.Controller?.PlaneModel),

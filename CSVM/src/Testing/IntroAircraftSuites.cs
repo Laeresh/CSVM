@@ -6,6 +6,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using Godot;
@@ -264,7 +265,7 @@ internal static class IntroAircraftSuites
     {
         for (var p = node.GetParent() as Node3D; p != null; p = p.GetParent() as Node3D)
         {
-            if (string.Equals(AnimRuntime.NameOf(p), ancestorName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(BuiltNode.NameOf(p), ancestorName, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

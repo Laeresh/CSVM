@@ -90,7 +90,7 @@ public sealed class EmitterDirector
                 bool hostAlive = GodotObject.IsInstanceValid(key.Node);
                 rows.Add(new EmitterCensusRow(
                     key.Name,
-                    hostAlive ? AnimRuntime.NameOf(key.Node) : "?",
+                    hostAlive ? BuiltNode.NameOf(key.Node) : "?",
                     entry.Def.AnimName ?? entry.Def.Name,
                     Emitting(entry.Emitter),
                     valid ? entry.Emitter.LiveCount : 0,
@@ -141,12 +141,12 @@ public sealed class EmitterDirector
             return;
         }
         // The hitch line names only the site; this names the puffer a pre-warm should have made.
-        Log.Debug("anim", $"anim: puffer '{name}' on '{AnimRuntime.NameOf(host)}' built on the frame in {System.Diagnostics.Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds:0.0} ms [def {def.AnimName ?? def.Name}]");
+        Log.Debug("anim", $"anim: puffer '{name}' on '{BuiltNode.NameOf(host)}' built on the frame in {System.Diagnostics.Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds:0.0} ms [def {def.AnimName ?? def.Name}]");
         if (_debug && _defScopedKeys)
         {
             foreach (var other in _emitters)
                 if (other.Key.Name == name && other.Key.Node == host && other.Value.Def != def)
-                    Log.Info("anim", $"anim: puffer '{name}' on '{AnimRuntime.NameOf(host)}' builds beside '{other.Value.Def.AnimName}''s emitter [def {def.AnimName}]");
+                    Log.Info("anim", $"anim: puffer '{name}' on '{BuiltNode.NameOf(host)}' builds beside '{other.Value.Def.AnimName}''s emitter [def {def.AnimName}]");
         }
         _emitters[key] = new Entry(emitter, def, anchor, Claimed: true);
         _active.Add((emitter, host, _instant));
@@ -197,7 +197,7 @@ public sealed class EmitterDirector
             ? $"PufferState(stop matched by owner, not host: {name})"
             : $"PufferState(stop reached no emitter: {name})");
         if (_debug)
-            Log.Info("anim", $"anim: PUFFER_STATE 0 '{name}' missed its host '{AnimRuntime.NameOf(host)}' [def {def.AnimName}], {(owned.Count > 0 ? $"stopped {owned.Count} emitter(s) this instance owns instead" : "this instance owns no emitter of that name")}");
+            Log.Info("anim", $"anim: PUFFER_STATE 0 '{name}' missed its host '{BuiltNode.NameOf(host)}' [def {def.AnimName}], {(owned.Count > 0 ? $"stopped {owned.Count} emitter(s) this instance owns instead" : "this instance owns no emitter of that name")}");
     }
 
     /// <summary>Ends emission for every emitter on <paramref name="root"/> or its subtree, what
@@ -222,13 +222,13 @@ public sealed class EmitterDirector
             {
                 _count("ObjectActiveState(spared an emitter started this instant)");
                 if (_debug)
-                    Log.Info("anim", $"anim: host '{AnimRuntime.NameOf(node)}' deactivated in the instant its emitter started, left emitting");
+                    Log.Info("anim", $"anim: host '{BuiltNode.NameOf(node)}' deactivated in the instant its emitter started, left emitting");
                 continue;
             }
             emitter.SustainEnd();
             _active.RemoveAt(i);
             if (_debug)
-                Log.Info("anim", $"anim: host '{AnimRuntime.NameOf(node)}' deactivated, emitter stopped ({_active.Count} still emitting)");
+                Log.Info("anim", $"anim: host '{BuiltNode.NameOf(node)}' deactivated, emitter stopped ({_active.Count} still emitting)");
         }
     }
 
@@ -349,7 +349,7 @@ public sealed class EmitterDirector
         offset = visual == xform.Origin ? Vector3.Zero : xform.AffineInverse() * visual;
         _hostOffsets[host] = offset;
         if (_debug && offset != Vector3.Zero)
-            Log.Info("anim", $"anim: puffer host '{AnimRuntime.NameOf(host)}' origin {xform.Origin} is outside its mesh bounds, emitting at {visual}");
+            Log.Info("anim", $"anim: puffer host '{BuiltNode.NameOf(host)}' origin {xform.Origin} is outside its mesh bounds, emitting at {visual}");
         return offset;
     }
 

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
-using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.Campaign;

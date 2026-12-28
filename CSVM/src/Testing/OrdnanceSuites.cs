@@ -892,8 +892,8 @@ internal static class OrdnanceSuites
                 {
                     foreach (var n in body!.FindChildren("*", "Node3D", recursive: true, owned: false))
                     {
-                        if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                            && n3d.GetMeta(AnimRuntime.NameMeta).AsString() == name)
+                        if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                            && n3d.GetMeta(BuiltNode.NameMeta).AsString() == name)
                             return n3d.Visible;
                     }
                     return false;
@@ -1000,12 +1000,12 @@ internal static class OrdnanceSuites
 
         static Node3D? Named(Node3D root, string name)
         {
-            if (root.HasMeta(AnimRuntime.NameMeta) && root.GetMeta(AnimRuntime.NameMeta).AsString() == name)
+            if (root.HasMeta(BuiltNode.NameMeta) && root.GetMeta(BuiltNode.NameMeta).AsString() == name)
                 return root;
             foreach (var n in root.FindChildren("*", "Node3D", recursive: true, owned: false))
             {
-                if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                    && n3d.GetMeta(AnimRuntime.NameMeta).AsString() == name)
+                if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                    && n3d.GetMeta(BuiltNode.NameMeta).AsString() == name)
                     return n3d;
             }
             return null;
@@ -3984,8 +3984,8 @@ internal static class OrdnanceSuites
         var shedNames = sheds.Select(n => n.Name).Distinct().OrderBy(s => s).ToList();
         ctx.Check(sheds.Count > 0, $"{sheds.Count} C1 nodes carry aphagar03 and soil-11 polygons in one class ({string.Join(" ", shedNames)})");
         // Node names repeat across the chapter, so the built node is matched on its gamez index.
-        var onSheds = bodies.Where(b => b.GetParent() is { } p && p.HasMeta(AnimRuntime.IndexMeta)
-            && shedIndices.Contains(p.GetMeta(AnimRuntime.IndexMeta).AsInt32())).ToList();
+        var onSheds = bodies.Where(b => b.GetParent() is { } p && p.HasMeta(BuiltNode.IndexMeta)
+            && shedIndices.Contains(p.GetMeta(BuiltNode.IndexMeta).AsInt32())).ToList();
         var walls = onSheds.Where(b => ProjectilePool.SurfaceIdOf(b) == SurfaceRegistry.Default).ToList();
         var eleven = onSheds.Where(b => ProjectilePool.SurfaceIdOf(b) == SurfaceRegistry.Buildings).ToList();
         var unsplit = onSheds.GroupBy(b => b.GetParent())

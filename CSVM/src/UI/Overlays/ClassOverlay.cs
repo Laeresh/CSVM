@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
 using CSVM.Utils;
@@ -132,19 +133,18 @@ public sealed partial class ClassOverlay : Node
         return string.Join("   ", parts);
     }
 
-    // Which class a built world node's own mesh belongs to. `owner` is
-    // the structural node SceneBuilder built for it (the "mesh" MeshInstance3D's parent), the
-    // same node DestructibleRegistry.Resolve and AnimRuntime.IndexMeta
-    // are keyed on.
+    // Which class a built world node's own mesh belongs to. `owner` is the structural node
+    // SceneBuilder built for it, the "mesh" MeshInstance3D's parent. DestructibleRegistry.Resolve and
+    // BuiltNode.IndexMeta are keyed on the same node.
     private string ClassOf(Node3D owner)
     {
         if (_runtime != null && _runtime.Destructibles.Resolve(owner) != null)
         {
             return "destructible";
         }
-        if (owner.HasMeta(AnimRuntime.IndexMeta))
+        if (owner.HasMeta(BuiltNode.IndexMeta))
         {
-            int index = (int)owner.GetMeta(AnimRuntime.IndexMeta);
+            int index = (int)owner.GetMeta(BuiltNode.IndexMeta);
             if (index >= 0 && index < _gamez!.Nodes.Count)
             {
                 int meshIndex = _gamez.Nodes[index].MeshIndex;

@@ -207,7 +207,7 @@ public sealed class CockpitGauges
             {
                 continue;
             }
-            if (AnimRuntime.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (BuiltNode.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }
@@ -585,7 +585,7 @@ public sealed class CockpitGauges
         private static void Collect(Node3D node, IReadOnlyDictionary<ulong, string> names,
             List<DamageZoneSkin> into)
         {
-            string name = AnimRuntime.NameOf(node);
+            string name = BuiltNode.NameOf(node);
             if (name.EndsWith(ZoneSuffix, StringComparison.OrdinalIgnoreCase)
                 && name.Length > ZoneSuffix.Length
                 && Skin.For(node, names) is { } skin)

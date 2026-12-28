@@ -7,6 +7,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -329,8 +330,8 @@ internal static class CaptureChuteSuites
         var names = new List<string>();
         for (Node? at = node; at != null && names.Count < 6; at = at.GetParent())
         {
-            names.Add(at is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                ? n3d.GetMeta(AnimRuntime.NameMeta).AsString()
+            names.Add(at is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                ? n3d.GetMeta(BuiltNode.NameMeta).AsString()
                 : at.Name);
         }
 

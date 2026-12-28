@@ -219,7 +219,7 @@ direct. Why the wait matters: `docs/verification.md` PERF-43.
 
 ## src/Utils/SceneCopy.cs
 A node subtree's copy for the three places that duplicate one in play: the splitscreen cloud decks
-(`Launch/GameSession.cs`), the staged chute figures (`Mech3/WorldSession.cs`) and the glTF
+(`Launch/GameSession.cs`), the staged chute figures (`Session/World/WorldSession.cs`) and the glTF
 export (`Tooling/GltfExporter.cs`). `Duplicate()` builds each geometry node's property list, which
 under the separate render thread queues a call that writes into the caller's finished stack frame
 and kills the process. The copy reads a geometry node's properties off its class, then its

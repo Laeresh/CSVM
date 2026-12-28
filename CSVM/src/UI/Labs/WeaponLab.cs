@@ -303,8 +303,8 @@ public sealed partial class WeaponLab : Node3D
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                    && MarkerRig.Classify(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), out var kind, out int ord))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                    && MarkerRig.Classify(n3d.GetMeta(BuiltNode.NameMeta).AsString(), out var kind, out int ord))
                 {
                     if (kind == MarkerRig.MarkerKind.Firepoint)
                     {
@@ -395,7 +395,7 @@ public sealed partial class WeaponLab : Node3D
             {
                 sb.Append(',');
             }
-            sb.Append(n.HasMeta(AnimRuntime.NameMeta) ? n.GetMeta(AnimRuntime.NameMeta).AsString() : n.Name);
+            sb.Append(n.HasMeta(BuiltNode.NameMeta) ? n.GetMeta(BuiltNode.NameMeta).AsString() : n.Name);
         }
         return sb.ToString();
     }
@@ -428,7 +428,7 @@ public sealed partial class WeaponLab : Node3D
     {
         for (var n = body; n != null; n = n.GetParent())
         {
-            if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
                 return SelectionService.NameOf(n3d);
             }

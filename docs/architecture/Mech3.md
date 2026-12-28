@@ -1,6 +1,6 @@
 # Mech3
 
-Everything that turns the player's install into a live scene: the game-file readers, the GameZ to Godot builders, and the animation runtime that drives the world (including its `Mech3/Anim/` subfolder).
+Everything that turns the player's install into a live scene: the game-file readers, the GameZ to Godot builders, and the animation runtime that drives the world (in `Mech3/Anim/`, a namespace above the rest).
 
 One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traffic modules.
 
@@ -508,6 +508,25 @@ billboard geometry and anything authoring `intersect_surface: false` from collid
 helpers (`HorizonZonesOf`, `SkyCardsOf`, `CloudDeckAltitudeOf`, `DomeZonesToBuild`, `DetachedWorldAabb`,
 `FogVolumeZoneIdOf`, `MatchNodes`) are pure and test off engine. `HdChapter` is the model pack's chapter key for this world's scene builder, which the weapon flyouts share; the dome builds without it, and the deck, sky, open sea and terrain (`IsTerrainMesh`, or a CAN_MODIFY node) are never replaced. Deck and dome: [../formats/weather.md](../formats/weather.md), [../org/weather.md](../org/weather.md).
 
+## src/Mech3/BuiltNode.cs
+What `SceneBuilder` stamps on a node it builds from a gamez record: `NameMeta` (the original name),
+`IndexMeta` (the flat gamez index a compiled pointer names) and `AppendedMeta` (a node of ours, whose
+index is no compiled pointer). `NameOf` reads the name back for a log line or a match. The scene
+builders, the animation runtime, the tools and the suites share these keys.
+
+## src/Mech3/IDestructibleHost.cs
+The world runtime as `GeneratedModels` uses it: `Destructibles` to register on, `DestructibleDamaged`
+to hear a spend, `DamageAt` for a neighbour's blast, `ExternalEffect` for a named effect, `FindNodes`.
+`Anim/AnimRuntime.cs` implements it, which keeps the models below the runtime.
+
+## src/Mech3/INodeClaims.cs
+Which nodes a name query has handed out, `ClaimedNodes` so far and `NodeClaimed` from then on. `WorldMerge`
+reads it off `Anim/AnimRuntime.cs`; with null only the caller's own claims hold a node out.
+
+## src/Mech3/INodeSwitches.cs
+What a mission's setup script switches per gamez node index, asked before the script runs. `HangarFootprints`
+reads it off `Anim/MissionSetup.cs`, so no vegetation is kept off a hangar the mission does not show.
+
 ## src/Mech3/WorldMerge.cs
 Under Enhanced Graphics in flight, the placed world's static opaque surfaces that share an exact
 node frame, material, `node_bias`, zone layer and shadow setting drawn as one mesh at that frame, from
@@ -785,7 +804,7 @@ floats at elements 2–10 (`FromNetRecord`). `Overlaid` is the engine's per-fiel
 `min_ai_active_dist` floor is `Session/Campaign/CampaignRoster.cs`'s `ApplyVolumes`. The altitude bands are
 read and carried but have no consumer: `Flight/Ai/AiModeMachine.cs` gates on radii alone.
 
-## src/Mech3/RosterMarkers.cs
+## src/Mech3/Anim/RosterMarkers.cs
 Grafts a roster block's authored marker scaffolding onto the rig its spawn built. A chapter's own
 copy of a vehicle is a library root the world never places, so whatever that copy adds under
 `markers` past the shared airframe's is built here, hung under the airframe's mark of the same
@@ -966,7 +985,7 @@ against the beacons in one set. With a parent `Node3D` in enhanced mode, `Commit
 `OmniLight3D` nodes ([Spec.md](Spec.md)), up to `OmniBudget` for the effects level while the texture keeps `MaxActive`. Enhanced alone, `AddBurst` adds an explosion flash in a per-def `BurstShape`, lifted and unattenuated, aged on `Begin`'s dt, swelled without its flicker under `Utils/ReduceFlashingSetting` and
 dying with its effect, which replaces the burst def's own authored light (`AnimRuntime.LightReplacedAnimNames`). `AddFire` is one burning emitter's light, ranked below the rest. `AddLamp` is a street lamp's (`GeneratedModels.SubmitLamps`), in both modes, ranked well under a fire and faded out between 350 and 650 m from the nearest viewer by its own smooth ramp, so the budget's hard cut rarely reaches a lamp. The pool reads the mode on every commit, and `FollowGraphicsMode` drops the live bursts on a switch to the faithful path. `ForAircraft` is a second set over its own globals (`csky_aircraft_light_data`, `csky_aircraft_light_count`) with no omni parent: the Enhanced aircraft arm reads it alone, for the muzzle flashes `ProjectilePool` submits and commits there.
 
-## src/Mech3/MissionSetup.cs
+## src/Mech3/Anim/MissionSetup.cs
 Parses + applies the per-mission `.gw` interp script that decides which world entities a mission
 shows; acts on `NodeSetActive`/`DeleteTree`/`Object3DSetScroll`/`Object3DTranslate`/`Object3DRotate`/
 `WorldPartitionSetActive`, counts + reports every other verb. The area verb takes two calls, not one:
@@ -1042,7 +1061,7 @@ Built from `GameZNode.PartitionCellNodes` (the per-cell membership `PartitionNod
 and the cells' own bounds. Its one reader is `MissionSetup`'s area verb. The rectangle is half-open
 in cell space and the two axes run opposite ways; both are in [../formats/interp.md](../formats/interp.md).
 
-## src/Mech3/AnimRuntime.cs
+## src/Mech3/Anim/AnimRuntime.cs
 The animation engine: bootstrap passes (mission setup, anchored RESET_STATEs, ON_STARTUP, startanims, a safety net), then dispatch-table
 event playback; an unhandled event kind is counted, never fatal. It owns the live definition instances and their condition evaluation, the
 destructible-damage entries and the sinks callers configure (`DamageAt`, `ApplyDamageStages`, `CarryState`, `ResetDestructible`, `ApplyReplicatedHealth`; `DestructibleKilled`, `DestructibleDamaged`, `DestructibleChipped`, `DamageReplicated`; `OperandCall` for a call aimed at a node another owner answers for), which forward to `Anim/DestructibleDamage.cs`, the world-effects runtime (`PlayEffectAt` over a hidden template stage), the emitter prewarm (`PrewarmEmitters` in one call, `PrewarmSlice` resumable for a caller
@@ -1055,14 +1074,14 @@ the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, 
 probe's decode, the death call's site follow. Each dispatch axis is a sibling module; the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
 
 ## src/Mech3/Anim/
-`AnimRuntime`'s private nested types promoted to top-level `internal` types in their own namespace,
-purely for file size: `IAnimMotion` (`ScriptPlayback`/`SpinMotion`/`FromToMotion`/`OpacityFade`/
-`MotionRuntime`), `AnimLight` (built only by `LightChannel`) and the bind-census `AnchorKind` enum.
-Not an independently owned subsystem; `AnimRuntime` drives all of it. `MotionSet`, `EmitterDirector`,
-`SoundChannel`, `LightChannel`, `PoseChannel`, `DestructibleDamage`, `NameResolver`, `DefinitionEnds` and `TemplateStage` share the
-namespace and ARE owned in their own right, each with its entry below. `SpinMotion.ComposeSpin` is
-the one member reached from outside without `AnimRuntime` at all, by `Flight/Airframe/PropAnimator.cs`. The
-motion decode, both contact tiers and the readings they supersede: [../org/objectMotion.md](../org/objectMotion.md).
+The animation runtime (`Anim/AnimRuntime.cs`), its dispatch-axis modules, and what sets up or feeds its node
+table: `MissionSetup`, `AircraftStage`, `RosterMarkers`, `ModelAnimations`. `Mech3` names nothing here.
+The runtime's small value types are `internal`: `IAnimMotion` (`ScriptPlayback`/`SpinMotion`/`FromToMotion`/
+`OpacityFade`/`MotionRuntime`), `AnimLight` (built only by `LightChannel`) and the bind-census `AnchorKind`
+enum. `AnimRuntime` drives all of it. The dispatch-axis modules are owned in their own right, each with its
+entry below. `SpinMotion.ComposeSpin` is the one member of a value type reached from outside, by
+`Flight/Airframe/PropAnimator.cs`. The motion decode, both contact tiers and the readings they supersede:
+[../org/objectMotion.md](../org/objectMotion.md).
 
 ## src/Mech3/Anim/DefinitionEnds.cs
 What a definition does when it ends, for the runtime that sets `AnimRuntime.EndsDefinitions`: the
@@ -1294,16 +1313,6 @@ which is why `Session/Campaign/CampaignProgression.cs` models a single integer p
 numberings one mission carries, and the folder-number-is-not-the-act rule, are on their own members; `ChapterNumber` inverts `ChapterFolder`, which is the environment digit an Instant Action pause dialog is keyed by.
 Decode: docs/formats/campaign-sequence.md.
 
-## src/Mech3/WorldSession.cs
-Builds one chapter world and binds its `AnimProgram`, the world+anim half of a session build:
-`Build` returns Root, Runtime, Program, Builder, Clutter, CloudDeck and Lights, and stops before
-the per-view steps the caller drives. `Options` is the whole seam, and everything above Mech3 comes
-in through it: the three reader scopes, the two compiled anim archives, the shared `DecodeCache`, the
-emitter factory a suite substitutes and the archive factory that builds the real one, the clutter debug switches, the
-sound-group prewarm names, the callback and trigger hosts, and `CutsceneNames` (the session's
-camera, bars and intro names), whose presence gates `camera1`, the letterbox bars, the composition
-frames and the `AircraftStage` where the world has a cutscene, and `ScriptedFilms` builds them though it has none (a career sortie films its launch and crane docking). `LandingTriggers` resolves the chapter's approach rows and `AdmitAnims` hands `AnimProgram.Load` its admitted closure, compiled from `AdmitFrom`'s mission where one is named (decoded only on a cache miss), a cache entry of its own. Before the world build it sets the scene builder's `CityGround` from the chapter's floor folder, and after the clutter it makes the floor's `CityDressing` and a generated world's `GeneratedStones`, which the vegetation stage follows; a generated world's clutter takes `GeneratedWorld.Vegetation` and `DensityMask`. Once a generated world's models are wired it stands `genfx_heap_smoke` (`GeneratedModels.Stand`) on each coal town's smoke point. It stands up the staged props a definition reparents onto placed content (an aeroplane among them in a flown airframe's light) and the library roots one seats in the flown cockpit (`apassengers`, which `ResolveLibraryRoot` then hands every caller), and `ResolveLibraryRoot` is the lazy pool behind a call naming a library root, keyed on anchor and event. Read `WorldBuilder.cs`.
-
 ## src/Mech3/PufferState.cs
 One decoded `PUFFER_STATE` block: emission mode and cadence, velocity, size, lifetime, the texture
 flipbook and the fade bands, read by `Load` from an effects reader or by `FromAnimEvent` from a
@@ -1316,7 +1325,7 @@ node marked `OverlayMeta` so a tool's drawing parked on an object never grows it
 replacement is measured by its gamez model (`SceneBuilder.GameplayAabb`). Shared by `AnimRuntime`'s
 range gates, `NODE_UNDERCOVER` origin and effect siting, and the inspect tools behind `UI/Screens/SelectionService.cs`.
 
-## src/Mech3/AircraftStage.cs
+## src/Mech3/Anim/AircraftStage.cs
 The aircraft-archive subtrees a story-mission intro, a hangar or chuteman drop, or a wing-walk
 capture animates, staged into a chapter world before the animation bind: the `piratefighter` prop,
 the bodiless `player` marker the flown aircraft is posed onto, `chuteman`'s parachutist,
@@ -1325,16 +1334,6 @@ holder it hangs under are on its own member, which decide whether it draws in a 
 names it. All carry a rebased gamez index (`PointerBaseOf`) a compiled cross-archive symbol table
 binds; `StageFlown` puts the one flown airframe in the node table, with the cockpit interior the cockpit pass lifted out of it, and parks its hook, taking the airframe it replaces back out, but no chapter node hung on it unless that airframe is queued for deletion, so a second human's aeroplane cannot answer for the first's name. A skinned subtree gets its own
 builder, so `Paint` gives it its stand-in's livery; `ParkMarker` parks the marker and `IsParkedMarker`, the one parked test, says it holds no aircraft pose. Decode: docs/formats/anim-definitions/cutscenes.md.
-
-## src/Mech3/SessionArchives.cs
-`OpenFor(ArchiveIntent, gamez, textures, soundsZbd, zrdr, mute)` opens the five archives one
-chapter build needs (gamez, textures, sounds, sound defs, sound groups) and returns the
-`WorldSession.Options.TexturesOutliveBuild`/`SoundsOutliveBuild` pair the intent implies, so none of
-`GameSession`, the anim lab and the harness hand-sets them: `Session` and `Lab` set the texture flag,
-only `Lab` the sound flag, `Suite` neither (the harness's `TestWorld` owns its texture archive). The
-sound archive wraps the game data's `SoundZbd`, so closing it frees nothing; the sound flag still
-decides whether `WorldSounds` decodes names the prewarm missed. `StartupProfile` calls are
-unconditional, and `gamez` is read inside the `gamez` phase, so a chapter's first decode is timed.
 
 ## src/Mech3/DecodeCache.cs
 The decoded inputs a world build can reuse: `Gamez(chapter, load)`, keyed by chapter since one store serves one launch's game
@@ -1445,7 +1444,7 @@ The layouts a biome profile names, each over models of the catalogue, none named
 Our generated models (`data/generated_models`, the node contract in `docs/tooling.md` "Farm-town models") standing in a world as destructibles. `GeneratedWorld.AddObjects` hands each `model`-kind object to a `Builder`, which appends a root `pm_<model>_<index>` stood by `GeneratedWorld.Stand`, over `pm_healthy` (near mesh, merged hulls), an inactive `pm_destroyed` (wreck, wreck hulls, debris recentred on their middles) and an empty `pm_site`. Only hull nodes are solid; a derelict placement's wreck takes the `_derelict` material twins and never swaps `char`. `BaseOf` maps a derelict or a numbered variant (`elevator_concrete_2` to `_4`, the concrete elevator's other painted names, `ElevatorNames`) to its intact model, whose footprint, hit points and wreck it shares; a numbered variant's wreck swaps no twins. Meshes read through Godot's glTF loader as `CityModels` does, rewound outward; textures go in as `pm_<stem>` (`AddTextures`). A stem with a `.jpg.bin` is a baked JPEG atlas whose `_n` normal map `AddTextures` hands to `TextureArchive.AddGenerated`, so Enhanced draws them through the world-lit normal arm. `company_house_2` and `_3` (`HouseNames`) are the house's paints, numbered variants as the elevator's are. `Row` stands a kit of `GeneratedKits.Groups` (`mine`, `farmstead`, `lumber_camp`, `hideout`) as a whole for `--debug-models`. `SmokeOf` names where a model's standing smoke rises (the powerhouse stack's mouth). A model with a gun (`Spec.Gun`, `RigOf`) gets a site a chapter AA gunner binds (ai.zrd `MSG_TUR_AAA`'s part names). The career's `flak_battery`, whose `Rig` names no `Site`, hangs its file's `turret` and `gun` meshes on the `Rig`'s pivots under a `healthy` node in `pm_healthy`, with an empty `firepoint` at the muzzle, ai.zrd's default kill switch; both hand over at `LodMetres` with the near mesh. A biome's `flak_pit` (`sortie.py`, #470) gets `aagun` under `pm_healthy` (NODES `aagun**`), holding `turret` at the traverse pivot, drawing the file's `turret0`, which holds `gun` at the trunnions, drawing `gun0`, which holds `firepoint` at the muzzle; a site's name is its rig's (`Rig.Site`, `aagun`, the machine-gun nest `mg_nest`'s `NestSite`, a name of ours that `TurretDefs.AddNest` binds, or a train gun car's `tcargun`). The death swap hides either, so the gunner dies with the model. A rolling-stock file's moving parts (`MovingOf`: `truck0`, and on the locomotive `axle0`, `rods0`, `main0`, `head0`) each stand under `pm_healthy` as a node of their name at their parts' middle, drawing the part about it, which `Train` poses; `Footprint` is the box of `near0` and those parts together. The file's `far` and `wreck_far` meshes stand beside the near ones as `pm_far` and `pm_wreck_far`; `Wire` hands near to far at `LodMetres` (500 m, inside the city models' 400 to 600 m hand-over) by Godot's visibility range. A `Builder` with `Lit` (the flown sky's time is dusk or night) lights a house whose file has a `<model>.panes.json` (`WindowsOf`): `WindowLight` seeds from the placement's position whether it burns at all (`LitHouseShare`), which of C5's yellow and orange window lights (`CityModels.WindowLights`) and which of `WindowSets` window sets (`WindowLit`). The set's panes are one self-lit, shadowless mesh shared by every house of that model, set and light, standing as `pm_lit` under `pm_healthy` up to `LodMetres`, with a glow point per lit window (`pm_lit_far`, the city lights' sprites) from `LodMetres` out, where a pane falls under a pixel. Both hang under the healthy group, so the death swap darkens them, and a day build adds neither. A lit `street_lamp` or `pole_lamp` (`Spec.Lamp`, a `LampGlass`) stands `pm_lamp` there too: a self-lit, shadowless prism over its lantern or bulb and a glow point at its middle for the distance. `Wire` lists each such lamp, and `SubmitLamps`, a `WorldLights` source `GameSession` registers beside the fires, adds one `AddLamp` light per lamp still standing. A topple leaves `pm_lamp` behind with the hidden healthy group, so a dead lamp is dark. The airfield's `control_tower` is `Spec.Manned`, so it lights every window (`EveryWindow`) wherever it stands, and its `LampGlass` has a `Signal` colour, a red obstruction light that `Wire` leaves out of the lights. `Builder.Glow` stands a runway edge light lit: a root `pm_glow` holding the lamps' glow point alone, no glass, no `AddLamp` light and no destructible, since 39 edge lights 64 m apart would take the faithful pool's 16 slots and light the 64 m paving only at its corners. A day build adds none. A file that carries animations keeps them (`AnimationLibraryOf`): Godot's glTF import builds them once per file, each track put on the name of the node it moves, and `AddNamed` stands each part a track moves on the file's rest transform for it, its hinge, every other part as before.
 After the bootstrap `WorldSession` calls `Wire`, which hides the hull meshes and registers one code-built definition per model with `Destructibles.Register` (reset state, smoke/fire stages, the death swap, the burst at `pm_site`; `docs/formats/destructibles.md` "Generated models"). The node steps on the session clock as the runtime does: its `DestructibleDamaged` sink throws the debris, seeded by the world seed and index, and passes delayed blast damage through `DamageAt`. `Specs` holds hit points, blast, each model's footprint (`Footing`, read through `FootingOf`, the one every placer uses) and effect names (`ModelEffects`, read through `EffectsOf`). A set that names a `Landing` effect throws its debris on an `Arc` instead, a closed-form fall under gravity with one bounce that calls the effect where each piece lands; `Builder.Add` then stages `GeneratedEffects`' anchor roots and adds its sprite stems to `Stems`. The models with baked atlases name our own effects by class (`House`, `Works`, `Small`, `Engine`, `Fuel`, `Ammo`, `Timber`, `Mast`), each one `ModelEffects` over the chapter set it replaced; the models of tiling materials keep the chapter sets. A name ending `_borrowed` stands the same model with that chapter set (`ModelEffects.Borrowed`), for `--debug-models`. A definition calls only chapter effects on the death: `OnDamaged` queues an effect of our own for the next step, at the ground under the model's middle, and at two or three places along a model longer than `TwoSites` or `ThreeSites`. `ModelEffects.Pops` adds small blasts about the wreck. `ModelEffects.Sounds` names the original sounds a set's death plays, each class's taken from its closest chapter object; `SoundsOf` adds a crate's sound per pop, and the definition plays them once a model at `pm_site` through the `SOUND` event. `SoundNames` lists them for the session's prewarm (`GameSession`). `ModelEffects.Topple` tips the model over whole (`StartTopple`): the standing meshes turn about the model's foot toward where the wreck lies (`Tip`), the wreck's meshes stay hidden until it is down, and `genfx_collapse_dust` rises where it lands. A definition of a set of ours plays no damage stage on the hit that kills, so no chapter fire puff hangs over our blast. A landing effect is skipped while its pool is full (`Free`), since taking a copy would end another piece's dust. `Stand` and each model's `SmokeOf` point are standing smokes: `StepStanding` calls the effect again every `GeneratedEffects.StandingEvery` seconds for the sources within `StandingRange` of the camera, the nearest first up to half the effect's pool, and a model's stack stops with its death. All of this is presentation; the arcs and the blast damage never read it. A set piece's landmark (the viaduct, tunnel and dam pieces, `Stands`) has none and is never registered; its file's `unlit` node draws self-lit as `pm_unlit` at every distance, and a placement with `Origin` stands by the model's own origin (`SetPieceKit`). Read `GeneratedWorld.cs` next.
 
-## src/Mech3/ModelAnimations.cs
+## src/Mech3/Anim/ModelAnimations.cs
 A generated hull's own animations, which the model file carries (`docs/tooling.md` "Moving parts"), and the seam through which the shared runtimes play a hull animation by name. `Attach` puts one `AnimationPlayer` per animation under the hull's `pm_animations`, each track retargeted from its file node name to the hull's node of that gamez name; one player per animation lets two play at once. `CargoHull.Build` attaches them before the rigging, with its cranes stowed, so every class hull and a co-op guest's carry them and the stand-ins range from the stowed hull. Each player runs on the manual callback and only `Step` advances it, called from the sim step in `GeneratedModels`' pattern (`_Process` on a fixed or held clock, `_PhysicsProcess` on a realtime one), so a halted clock holds the pose and every run lands alike. `Play(runtime, scope, name, backward)` is the seam: where `scope` is or stands under a generated hull it plays that hull's animation, backward when asked, and anywhere else it is `AnimRuntime.PlayWithin` as before; `Stop` does the same for `StopWithin`. The broadside's deploy and retract (`ZeppelinRuntime.Cannons`) and a generator's door (`AiGeneratorRuntime.PlayDoor` through `OppositionStage`) call it, and a retract or a close that names its deploy's or opening's animation plays it backward. `LengthOf` is the broadside's deploy time on a generated hull, and `Finished` says the animation stands still. `Finish` poses an animation's parts at its end or start at once, without the player, as a hull stands its cranes stowed when built. One animation may move several parts, the tracks of every object an action shares. `Names` lists a hull's animations in ordinal order of their names, so an index (`IndexOf`, `NameAt`, `IndexIn`) names the same animation on every machine that built the hull from one file, which co-op world event 16 relies on; `Off` says how far its parts stand from an animation's end or start pose; the `zeppelin-class-live-<class>` suites read both. The suite `model-animations` drives the `hinge_box` fixture.
 
 ## src/Mech3/GeneratedEffects.cs

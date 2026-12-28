@@ -8,6 +8,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.Spec;

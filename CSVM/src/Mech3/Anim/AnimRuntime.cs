@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>
 /// The animation engine: binds an <see cref="AnimProgram"/> to a built world and executes it.
@@ -19,26 +18,8 @@ namespace CSVM.Mech3;
 /// ⚠ Resolve a definition to a node by its original gamez name (the <c>cs_name</c> meta), never by
 /// <c>Node.Name</c>; Godot mangles duplicate sibling names.
 /// </summary>
-public sealed partial class AnimRuntime : Node, ISequenceHost
+public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost, INodeClaims
 {
-    /// <summary>The reader's <c>ANIMATION_LOD HIGH</c>, see <see cref="QualityLod"/>.</summary>
-    public const int HighLod = 2;
-
-    /// <summary>Original-name metadata key SceneBuilder stamps on every built Node3D.
-    /// ⚠ Every meta key is a <see cref="StringName"/>, never a <c>const string</c>. A string handed
-    /// to HasMeta/GetMeta converts to a fresh finalizable StringName per call, and these keys are
-    /// read on the frame path (docs/verification.md PERF-20).</summary>
-    public static readonly StringName NameMeta = "cs_name";
-
-    /// <summary>Flat gamez node-index metadata key SceneBuilder stamps on every built
-    /// Node3D, the exact binding compiled definitions reference (see
-    /// <see cref="AnimDefinition.NodeRefs"/>).</summary>
-    public static readonly StringName IndexMeta = "cs_index";
-
-    /// <summary>Metadata key SceneBuilder stamps on a node the remake appended (<see cref="GameZNode.Appended"/>). Its
-    /// <see cref="IndexMeta"/> is no compiled pointer, so the runtime indexes it by name alone.</summary>
-    public static readonly StringName AppendedMeta = "cs_appended";
-
     /// <summary>Pool-slot metadata key the effect-template pool stamps on each slot container
     /// (<c>WorldEffectsFactory.BuildWorldEffectsRuntime</c>): every staged template copy lives
     /// under exactly one of them, and the slot is what keeps one call's copy of a template apart
@@ -336,7 +317,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// rather than a fact about the world. Every LOD-gated branch in this install asks for
     /// <c>HIGH</c>, which compiles to 2, so the default passes them all. <c>--anim-lod=N</c> lowers
     /// it for A/B comparison.</summary>
-    internal int QualityLod = HighLod;
+    internal int QualityLod = AnimDefs.HighLod;
 
     /// <summary>Whether a cutscene has the pilots out of flight and is posing their aeroplanes
     /// itself, in which case a range gate reads the last pose they flew rather than the one the
@@ -830,7 +811,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
             () => _instances.Select(i => (i.Def, i.Anchor)),
             LevelsTemplate,
             TemplateStillAnimated,
-            NameOf,
+            BuiltNode.NameOf,
             s => IndexWorld(s, indexByPointer: false),
             ApplyResetStatesWithin);
         _damage = new DestructibleDamage(this, _destructibles, Targets, ResetInstance, DamageNodeOf);
@@ -839,6 +820,12 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// <summary>Raised the first time a name query hands a node out, this runtime's own or a caller's
     /// through <see cref="FindNodes"/>. That is before any write the query was made for.</summary>
     public event Action<Node3D>? NodeClaimed;
+
+    event Action<DestructibleRegistry.Instance>? IDestructibleHost.DestructibleDamaged
+    {
+        add => DestructibleDamaged += value;
+        remove => DestructibleDamaged -= value;
+    }
 
     /// <summary>Running count of ballistic <see cref="MotionRuntime"/> bodies launched, the debris
     /// pieces a death or crash flings (translation/translation_range/scale/forward_rotation over a
@@ -850,6 +837,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     /// Built during the bootstrap; the source of the value <c>ANIM_HEALTH</c> conditions read.
     /// Weapon damage and the death sequence act through it.</summary>
     public DestructibleRegistry Destructibles => _destructibles;
+
+    Func<string, Vector3, Node3D?, bool, bool>? IDestructibleHost.ExternalEffect => ExternalEffect;
 
     /// <summary>Every definition of the bound program, read-only, for a consumer that selects
     /// defs by a rule <see cref="Play"/>'s name lookup cannot express (the zeppelin damage
@@ -2001,11 +1990,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         Mathf.Abs(s.Y) < MinPoseScale ? (s.Y < 0f ? -MinPoseScale : MinPoseScale) : s.Y,
         Mathf.Abs(s.Z) < MinPoseScale ? (s.Z < 0f ? -MinPoseScale : MinPoseScale) : s.Z);
 
-    // `internal` (not `private`) so EmitterDirector's debug lines name their nodes the same way
-    // every other anim log line does, same-assembly only, no wider exposure intended.
-    internal static string NameOf(Node3D n) =>
-        n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
-
     /// <summary>Where a world node visually IS, for effect siting and puffer emission. ⚠ Do not
     /// use <c>GlobalPosition</c> for this: an absolute-modelled gamez subtree holds its vertices in
     /// world space under an identity transform, so its origin is the map corner. When the origin
@@ -2816,9 +2800,9 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                 _rebased.Add(n.GetInstanceId());
             }
 
-            var srcName = n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
+            var srcName = n.HasMeta(BuiltNode.NameMeta) ? n.GetMeta(BuiltNode.NameMeta).AsString() : n.Name.ToString();
             // No index at all for an appended node: SoleStagedCopy reads a row's index even off the pointer map.
-            int? gamezIndex = n.HasMeta(IndexMeta) && !n.HasMeta(AppendedMeta) ? (int)n.GetMeta(IndexMeta) + indexOffset : null;
+            int? gamezIndex = n.HasMeta(BuiltNode.IndexMeta) && !n.HasMeta(BuiltNode.AppendedMeta) ? (int)n.GetMeta(BuiltNode.IndexMeta) + indexOffset : null;
             _resolver.Add(n, srcName, parent, gamezIndex, indexByPointer);
             for (int i = 0, count = n.GetChildCount(); i < count; i++)
                 if (n.GetChild(i) is Node3D c)
@@ -2839,7 +2823,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         var names = new HashSet<string>(StringComparer.Ordinal);
         void Collect(Node3D n)
         {
-            names.Add(NameOf(n));
+            names.Add(BuiltNode.NameOf(n));
             for (int i = 0, count = n.GetChildCount(); i < count; i++)
                 if (n.GetChild(i) is Node3D c)
                     Collect(c);
@@ -3262,7 +3246,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
     {
         foreach (var a in Anchors(def))
         {
-            if (a != null && planeModel.IsAncestorOf(a) && PlaneBuilder.IsDockingHook(NameOf(a)))
+            if (a != null && planeModel.IsAncestorOf(a) && PlaneBuilder.IsDockingHook(BuiltNode.NameOf(a)))
                 yield return a;
         }
     }
@@ -3503,7 +3487,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
                                 // ⚠ A call whose AT_NODE site IS the callee's own root node names
                                 // the node to run on; a pooled copy beside it would drive one node
                                 // while the shot composed in the other hangs off it.
-                                if (!string.Equals(NameOf(callAnchor), rootName,
+                                if (!string.Equals(BuiltNode.NameOf(callAnchor), rootName,
                                         StringComparison.OrdinalIgnoreCase))
                                 {
                                     // ⚠ The site the call NAMES, never the caller's own anchor: a
@@ -4081,7 +4065,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // Once per distinct (callee, target, caller) triple: the poll idiom re-issues its calls
         // every frame, so an unconditional line here would bury the log.
         if (DebugMotions && _retargetsLogged.Add($"{ev.Data.Str("name")}|{targetName}|{def.AnimName}"))
-            Log.Debug("anim", $"anim: retarget '{ev.Data.Str("name")}' onto '{targetName}' ({(resolved != null ? resolved.GetMeta(NameMeta).AsString() : "UNRESOLVED")}) [caller {def.AnimName}]");
+            Log.Debug("anim", $"anim: retarget '{ev.Data.Str("name")}' onto '{targetName}' ({(resolved != null ? resolved.GetMeta(BuiltNode.NameMeta).AsString() : "UNRESOLVED")}) [caller {def.AnimName}]");
         return (resolved, offset);
     }
 
@@ -4234,7 +4218,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (DebugMotions && Flipped(kind, anchor, result))
         {
             var at = anchor == null ? "<global>"
-                : $"{NameOf(anchor)} {WorldPos(anchor).Snapped(Vector3.One)}";
+                : $"{BuiltNode.NameOf(anchor)} {WorldPos(anchor).Snapped(Vector3.One)}";
             Log.Debug("anim", $"anim/debug: cond {kind}({Describe(value)}) on {at} [player {PlayerPos().Snapped(Vector3.One)}] → {(result ? "TRUE" : "false")}");
         }
         return result;
@@ -4290,7 +4274,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         {
             for (Node? n = node; n is Node3D n3; n = n.GetParent())
             {
-                if (string.Equals(NameOf(n3), root, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(BuiltNode.NameOf(n3), root, StringComparison.OrdinalIgnoreCase))
                     return n3;
             }
         }
@@ -4607,7 +4591,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         foreach (var m in Motions.Live.Take(12))
         {
             var t = m.Target;
-            var name = t.HasMeta(NameMeta) ? t.GetMeta(NameMeta).AsString() : t.Name.ToString();
+            var name = t.HasMeta(BuiltNode.NameMeta) ? t.GetMeta(BuiltNode.NameMeta).AsString() : t.Name.ToString();
             var p = t.GlobalPosition;
             // Rotation as well as position: a spin turns a prop in place, so a position-only line
             // reads the same every second whether or not it is running.
@@ -4773,7 +4757,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         if (CopyRootOf(scope) is { } scopeRoot && scopeRoot.GetInstanceId() == root.GetInstanceId()
             && !HasOwnCopyBeside(def, root))
             return true;
-        var name = NameOf(root);
+        var name = BuiltNode.NameOf(root);
         // A reader-sourced def has no symbol table to ask, so it keeps the old, wider view.
         return string.IsNullOrEmpty(name) || def.NodeRefs.Count == 0 || def.NodeRefs.ContainsKey(name);
     }
@@ -4808,16 +4792,16 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         return false;
     }
 
-    // Every named node under a subtree, first spelling wins, the same NameMeta stamp the world
-    // build puts on each node, since Godot's own Name is sanitized and de-duplicated.
+    // Every named node under a subtree, first spelling wins. It reads the BuiltNode.NameMeta stamp the
+    // world build puts on each node, since Godot's own Name is sanitized and de-duplicated.
     private void CollectNamed(Node node, Dictionary<string, Node3D> into)
     {
         for (int i = 0, count = node.GetChildCount(); i < count; i++)
         {
             var child = node.GetChild(i);
-            if (child is Node3D n3d && n3d.HasMeta(NameMeta))
+            if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
-                into.TryAdd(n3d.GetMeta(NameMeta).AsString(), n3d);
+                into.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
             }
 
             CollectNamed(child, into);
@@ -4834,7 +4818,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         {
             for (var p = part.GetParent() as Node3D; p != null && p != rig; p = p.GetParent() as Node3D)
             {
-                if (!p.HasMeta(NameMeta) && seen.Add(p.GetInstanceId()))
+                if (!p.HasMeta(BuiltNode.NameMeta) && seen.Add(p.GetInstanceId()))
                 {
                     shell.Add(p);
                 }
@@ -4912,7 +4896,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost
         // The original's own no-op, logged: a shared definition's name that its instance does
         // not carry must not be searched for in the world (docs/org/sequences.md).
         if (m.Why == OutsideOwnInstance && _instanceMissesLogged++ < 12)
-            Log.Info("anim", $"anim: '{def.AnimName ?? def.Name}' names '{m.Named}', which its own instance under '{NameOf(anchor!)}' does not carry; the write is a no-op");
+            Log.Info("anim", $"anim: '{def.AnimName ?? def.Name}' names '{m.Named}', which its own instance under '{BuiltNode.NameOf(anchor!)}' does not carry; the write is a no-op");
         return targets;
     }
 

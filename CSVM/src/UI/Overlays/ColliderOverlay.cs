@@ -384,7 +384,7 @@ public sealed partial class ColliderOverlay : Node
     {
         for (Node? n = shape; n != null; n = n.GetParent())
         {
-            if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
                 return SelectionService.NameOf(n3d);
             }

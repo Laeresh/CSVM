@@ -915,8 +915,8 @@ public sealed class ClutterBuilder
         var built = new Dictionary<int, Node3D>();
         void Collect(Node node)
         {
-            if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.IndexMeta))
-                built.TryAdd(n3d.GetMeta(AnimRuntime.IndexMeta).AsInt32(), n3d);
+            if (node is Node3D n3d && n3d.HasMeta(BuiltNode.IndexMeta))
+                built.TryAdd(n3d.GetMeta(BuiltNode.IndexMeta).AsInt32(), n3d);
             for (int i = 0, count = node.GetChildCount(); i < count; i++)
                 Collect(node.GetChild(i));
         }

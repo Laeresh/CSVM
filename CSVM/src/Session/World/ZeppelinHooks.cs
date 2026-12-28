@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Session.World;
@@ -11,7 +12,7 @@ namespace CSVM.Session.World;
 public sealed record HullHook(string Kind, Node3D Point, HookApproach Approach, Node3D? Crane)
 {
     /// <summary>The hull animation that stows the crane forward and deploys it backward; null with no crane.</summary>
-    public string? Animation => Crane is { } crane ? AnimRuntime.NameOf(crane) : null;
+    public string? Animation => Crane is { } crane ? BuiltNode.NameOf(crane) : null;
 }
 
 /// <summary>

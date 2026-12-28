@@ -5,6 +5,7 @@ using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Boards;

@@ -5,6 +5,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -1367,7 +1368,7 @@ public sealed partial class ZeppelinRuntime : Node
             {
                 foreach (string mount in new[] { "_case", "_door" })
                 {
-                    if (zep.Host.FindChild(AnimRuntime.NameOf(part.DamageNode) + mount, recursive: true, owned: false) is Node3D node)
+                    if (zep.Host.FindChild(BuiltNode.NameOf(part.DamageNode) + mount, recursive: true, owned: false) is Node3D node)
                         AnimRuntime.SetSubtreeActive(node, false);
                 }
             }

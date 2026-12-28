@@ -9,6 +9,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
@@ -677,11 +678,11 @@ internal static class GraphicsSwitchSuites
                 var islands = new List<Node3D>();
                 Walk(live.Session, node =>
                 {
-                    if (node is not Node3D { Visible: false } n || !n.HasMeta(AnimRuntime.IndexMeta))
+                    if (node is not Node3D { Visible: false } n || !n.HasMeta(BuiltNode.IndexMeta))
                         return;
-                    off.Add(n.GetMeta(AnimRuntime.IndexMeta).AsInt32());
+                    off.Add(n.GetMeta(BuiltNode.IndexMeta).AsInt32());
                     bool holds = false;
-                    Walk(n, d => holds |= d.HasMeta(AnimRuntime.IndexMeta) && holders.Contains(d.GetMeta(AnimRuntime.IndexMeta).AsInt32()));
+                    Walk(n, d => holds |= d.HasMeta(BuiltNode.IndexMeta) && holders.Contains(d.GetMeta(BuiltNode.IndexMeta).AsInt32()));
                     if (holds && n.GetParent() is Node3D parent && parent.IsVisibleInTree())
                         islands.Add(n);
                 });
@@ -753,7 +754,7 @@ internal static class GraphicsSwitchSuites
         string launched = VegetationQualitySetting.Word, launchedCover = GroundCoverSetting.Word;
         string launchedModels = VegetationModelsSetting.Word;
         var c3 = ctx.ChapterGamez("C3")!;
-        var ia = Mech3.MissionSetup.Load(ctx.RequireInterp(), "C3", "IA1")!;
+        var ia = Mech3.Anim.MissionSetup.Load(ctx.RequireInterp(), "C3", "IA1")!;
         ia.BindPartitions(c3);
         ctx.Check(Mech3.HangarFootprints.Of(c3, ia).Outlines.Count == 0, $"C3's Instant Action script switches every hangar off, so it keeps no footprint");
         try
@@ -1168,7 +1169,7 @@ internal static class GraphicsSwitchSuites
             owner.Visible = true;
             var claimed = merge.MemberMeshes.First();
             var claimedOwner = (Node3D)claimed.GetParent();
-            int found = merge.Runtime?.FindNodes(claimedOwner.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()).Count ?? 0;
+            int found = (merge.Claims as AnimRuntime)?.FindNodes(claimedOwner.GetMeta(Mech3.BuiltNode.NameMeta).AsString()).Count ?? 0;
             var direct = merge.MemberMeshes.First();
             Mech3.WorldMerge.Release((Node3D)direct.GetParent());
             var released = PlacedVertices(rig);
@@ -1486,7 +1487,7 @@ internal static class GraphicsSwitchSuites
         {
             if (node is not MeshInstance3D { Mesh: ArrayMesh mesh } mi || !mi.IsVisibleInTree())
                 return;
-            bool placed = mi.Name == "mesh" && mi.GetParent() is Node3D owner && owner.HasMeta(Mech3.AnimRuntime.IndexMeta);
+            bool placed = mi.Name == "mesh" && mi.GetParent() is Node3D owner && owner.HasMeta(Mech3.BuiltNode.IndexMeta);
             if (!placed && mi.GetParent() is not Mech3.WorldMerge)
                 return;
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)

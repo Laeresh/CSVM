@@ -1,5 +1,6 @@
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -48,7 +49,7 @@ internal static class FlakBattery
 
         string name = RootName(number);
         copy.Name = name;
-        copy.SetMeta(AnimRuntime.NameMeta, name);
+        copy.SetMeta(BuiltNode.NameMeta, name);
         copy.Transform = GeneratedModels.StandAt(Model, Vector3.Zero, 0f);
         holder.AddChild(copy);
         int stray = world.IndexSpawnedCopy(holder).Count;

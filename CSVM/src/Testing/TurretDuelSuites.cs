@@ -61,7 +61,7 @@ internal static class TurretDuelSuites
 
             post.AddChild(nest);
             var site = nest.FindChildren("*", nameof(Node3D), true, false).OfType<Node3D>()
-                .Single(n => n.HasMeta(AnimRuntime.NameMeta) && n.GetMeta(AnimRuntime.NameMeta).AsString() == GeneratedModels.NestSite);
+                .Single(n => n.HasMeta(BuiltNode.NameMeta) && n.GetMeta(BuiltNode.NameMeta).AsString() == GeneratedModels.NestSite);
             var model = new PlaneBuilder(ctx.Planes, textures).Build(PlaneNode);
             float damage = 0f;
             plane = new FlightController

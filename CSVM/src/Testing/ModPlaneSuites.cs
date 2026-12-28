@@ -242,7 +242,7 @@ internal static class ModPlaneSuites
             brigandBuilder.CockpitInterior!.Free();
             var interior = furyBuilder.CockpitInterior!;
             interior.GetParent().RemoveChild(interior);
-            interior.RemoveMeta(AnimRuntime.NameMeta);
+            interior.RemoveMeta(BuiltNode.NameMeta);
             interior.Transform = Transform3D.Identity;
             interior.Visible = true;
             interior.Name = "fury_reference";
@@ -979,7 +979,7 @@ internal static class ModPlaneSuites
                 $"{id}: an interior is mounted at the mod's cockpit_camera {builder.CockpitCameraOffset}");
             var drawn = interior == null ? new List<MeshInstance3D>() : Meshes(interior, null).ToList();
             int own = drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta));
-            string other = string.Join(",", drawn.Where(m => m.HasMeta(SceneBuilder.GamezMeshMeta) != fromFile).Take(12).Select(m => AnimRuntime.NameOf(m.GetParent<Node3D>())));
+            string other = string.Join(",", drawn.Where(m => m.HasMeta(SceneBuilder.GamezMeshMeta) != fromFile).Take(12).Select(m => BuiltNode.NameOf(m.GetParent<Node3D>())));
             ctx.Check(drawn.Count > 0 && own == (fromFile ? drawn.Count : 0),
                 $"{id}: {(fromFile ? "every" : "no")} interior mesh is drawn from the mod's file from_file={own} drawn={drawn.Count} other:{other}");
             int triangles = Triangles(interior);

@@ -353,8 +353,8 @@ public sealed class DamageVisuals
     {
         if (root is Node3D n3
             && (root.Name.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)
-                || (root.HasMeta(Mech3.AnimRuntime.NameMeta)
-                    && root.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()
+                || (root.HasMeta(Mech3.BuiltNode.NameMeta)
+                    && root.GetMeta(Mech3.BuiltNode.NameMeta).AsString()
                         .Equals(name, StringComparison.OrdinalIgnoreCase))))
         {
             return n3;

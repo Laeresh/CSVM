@@ -8,6 +8,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.Tooling;
@@ -250,7 +251,7 @@ internal static class DamageSuites
     internal static Node3D PoolAnchorNode(string name, Vector3 at)
     {
         var node = new Node3D { Name = name, Position = at };
-        node.SetMeta(AnimRuntime.NameMeta, name);
+        node.SetMeta(BuiltNode.NameMeta, name);
         return node;
     }
 
@@ -402,7 +403,7 @@ internal static class DamageSuites
             var visuals = new DamageVisuals(builder.DamagePanels, model, stats,
                 cockpitPanels: builder.CockpitDamagePanels);
             var torn = builder.DamagePanels
-                .Where(p => AnimRuntime.NameOf(p).Equals("pdp" + panelAnim["pdpanel".Length..],
+                .Where(p => BuiltNode.NameOf(p).Equals("pdp" + panelAnim["pdpanel".Length..],
                     System.StringComparison.OrdinalIgnoreCase))
                 .ToList();
             ctx.Check(torn.Count > 0, $"the exterior twin pdp{panelAnim["pdpanel".Length..]} was built");

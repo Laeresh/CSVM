@@ -118,7 +118,7 @@ internal static class AnimationAndEffectsSuites
             foreach (var model in new[] { "player_bhawk", "player_pfighter" })
             {
                 var rigScope = new Node3D { Name = "player" };
-                rigScope.SetMeta(AnimRuntime.NameMeta, "player");
+                rigScope.SetMeta(BuiltNode.NameMeta, "player");
                 try
                 {
                     var builder = new PlaneBuilder(planesGamez, textures);

@@ -121,11 +121,11 @@ public sealed class CrashRigFactory
     public static Node3D BuildCrashAnchorSet()
     {
         var set = new Node3D { Name = "player" };
-        set.SetMeta(AnimRuntime.NameMeta, "player");
+        set.SetMeta(BuiltNode.NameMeta, "player");
         foreach (var name in CrashAnchorNodes)
         {
             var node = new Node3D { Name = name };
-            node.SetMeta(AnimRuntime.NameMeta, name);
+            node.SetMeta(BuiltNode.NameMeta, name);
             set.AddChild(node);
         }
         return set;

@@ -213,10 +213,10 @@ public sealed partial class ProjectilePool : ISequenceHost
 
     private static void IndexRigNodes(FlyoutRig rig, Node3D node)
     {
-        if (node.HasMeta(AnimRuntime.IndexMeta))
-            rig.ByIndex.TryAdd(node.GetMeta(AnimRuntime.IndexMeta).AsInt32(), node);
-        if (node.HasMeta(AnimRuntime.NameMeta))
-            rig.ByName.TryAdd(node.GetMeta(AnimRuntime.NameMeta).AsString(), node);
+        if (node.HasMeta(BuiltNode.IndexMeta))
+            rig.ByIndex.TryAdd(node.GetMeta(BuiltNode.IndexMeta).AsInt32(), node);
+        if (node.HasMeta(BuiltNode.NameMeta))
+            rig.ByName.TryAdd(node.GetMeta(BuiltNode.NameMeta).AsString(), node);
         for (int i = 0, count = node.GetChildCount(); i < count; i++)
         {
             if (node.GetChild(i) is Node3D child3d)

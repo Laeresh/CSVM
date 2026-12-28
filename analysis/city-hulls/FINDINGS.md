@@ -11,7 +11,7 @@ geometry is every mesh in its node chain, in the decoration's frame, nearest LOD
 `Clutter.ExtraMeshes` collects it. Two models match in shape when every vertex agrees to 5 cm.
 Colour is each texture's mean RGB weighted by the surface area that texture covers on the model;
 L is Rec. 601 luma (0 to 255). With `--log`, the per-kind placed counts come from the engine's
-`[world] clutter:` line (`CSVM/src/Mech3/WorldSession.cs:208-211`). `render.py` draws contact
+`[world] clutter:` line (`CSVM/src/Session/World/WorldSession.cs:208-211`). `render.py` draws contact
 sheets of every model and texture with a numpy rasteriser; its output holds original pixels and
 stays out of the repo.
 
@@ -305,7 +305,7 @@ often the house is placed, per `resblock` template. Asked by PLAN-c2-suburbs ite
 
 **Instrument.** The C5 scripts with a chapter argument: `census.py --chapter C2` and
 `tiers.py --chapter=C2` (C5 stays the default, and their C5 output is unchanged). The placed counts
-are one C2 load's engine `[world] clutter:` line (`CSVM/src/Mech3/WorldSession.cs`); its totals,
+are one C2 load's engine `[world] clutter:` line (`CSVM/src/Session/World/WorldSession.cs`); its totals,
 36,406 sprites and 10,346 3D decorations, are `docs/formats/clutter.md`'s C2 row exactly.
 
     set CSVM_DATA_ROOT=Z:\CSVM

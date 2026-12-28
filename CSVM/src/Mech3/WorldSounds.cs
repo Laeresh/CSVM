@@ -6,14 +6,13 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The animated world's ambient 3D sound emitters (<c>SOUND_NODE</c>), the waterfall roar, the
-/// train, the firetruck and police sirens, the zeppelin nacelle engines, the fire crackle and the
-/// warning beeper. One pooled <see cref="AudioStreamPlayer3D"/> per live emitter, positioned each
-/// frame from the world node the animation attached it to. <c>SOUND_NODE</c> vs one-shot
-/// <c>SOUND</c>: docs/formats/anim-definitions.md.
-/// ⚠ Emitters are pooled here, never parented into the world subtree they follow:
-/// <see cref="AnimRuntime"/>'s <c>FindAll</c> memoization is sound only while nothing reparents
-/// world nodes at runtime.
+/// The animated world's ambient 3D sound emitters (<c>SOUND_NODE</c>). They are the waterfall roar,
+/// the train, the sirens, the nacelle engines, the fire crackle and the warning beeper. One pooled
+/// <see cref="AudioStreamPlayer3D"/> per live emitter, positioned each frame from the world node the
+/// animation attached it to. <c>SOUND_NODE</c> vs one-shot <c>SOUND</c>:
+/// docs/formats/anim-definitions.md.
+/// ⚠ Emitters are pooled here, never parented into the world subtree they follow. The <c>FindAll</c>
+/// memoization of <c>AnimRuntime</c> is sound only while nothing reparents world nodes at runtime.
 /// </summary>
 public sealed partial class WorldSounds : Node3D
 {
@@ -116,10 +115,10 @@ public sealed partial class WorldSounds : Node3D
         }
     }
 
-    /// <summary>Decodes every named sound into the stream cache while <see cref="Loader"/> is
-    /// still valid, so an emitter created after the build scope closes finds its stream instead of
+    /// <summary>Decodes every named sound into the stream cache while <see cref="Loader"/> is still
+    /// valid. An emitter created after the build scope closes then finds its stream instead of
     /// failing. Call once, immediately before nulling <see cref="Loader"/>. Names unknown to
-    /// sounds.json are skipped silently; that census is <see cref="AnimRuntime"/>'s job. Returns
+    /// sounds.json are skipped silently; that census is <c>AnimRuntime</c>'s job. Returns
     /// the number of streams newly decoded, for the build log.</summary>
     public int Prewarm(IEnumerable<string> names)
     {

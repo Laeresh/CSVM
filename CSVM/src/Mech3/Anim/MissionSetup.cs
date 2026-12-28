@@ -2,10 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using CSVM.Mech3.Anim;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>
 /// The engine's per-mission world setup script: <c>support\&lt;chapter&gt;\&lt;mission&gt;.gw</c>
@@ -17,7 +16,7 @@ namespace CSVM.Mech3;
 /// Runs as bootstrap pass 0, before the animation passes, so an animation state can override a
 /// script state.
 /// </summary>
-public sealed class MissionSetup
+public sealed class MissionSetup : INodeSwitches
 {
     private readonly List<Op> _ops = new();
     private readonly Dictionary<string, int> _unapplied = new(StringComparer.Ordinal);

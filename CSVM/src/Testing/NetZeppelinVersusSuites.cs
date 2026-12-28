@@ -668,7 +668,7 @@ internal static class NetZeppelinVersusSuites
     private static DestructibleRegistry.Instance? Pool(GameSession peer, string hull, string part) =>
         peer.Wire.World?.World?.Destructibles.All.FirstOrDefault(inst =>
             string.Equals(inst.Owner, hull, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(AnimRuntime.NameOf(inst.Anchor), part, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(BuiltNode.NameOf(inst.Anchor), part, StringComparison.OrdinalIgnoreCase));
 
     private static void Lockstep(int steps, params GameSession[] sessions)
     {

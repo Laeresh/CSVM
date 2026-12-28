@@ -127,7 +127,7 @@ internal static class TurretOwnHullSuites
                 int shots = 0;
                 foreach (var ring in rings)
                 {
-                    string who = ring.Site!.HasMeta("part") ? ring.Site.GetMeta("part").AsString() : AnimRuntime.NameOf(ring.Site);
+                    string who = ring.Site!.HasMeta("part") ? ring.Site.GetMeta("part").AsString() : BuiltNode.NameOf(ring.Site);
                     if (bench.Arc(ring).Where(l => l.Open).Take(1).ToList() is not [var line])
                     {
                         quiet.Add($"{who}:no open air");

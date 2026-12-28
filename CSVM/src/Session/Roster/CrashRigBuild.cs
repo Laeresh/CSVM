@@ -268,8 +268,8 @@ public sealed class CrashRigBuild
         {
             foreach (var child in queue.Dequeue().GetChildren())
             {
-                string name = child.HasMeta(AnimRuntime.NameMeta)
-                    ? child.GetMeta(AnimRuntime.NameMeta).AsString()
+                string name = child.HasMeta(BuiltNode.NameMeta)
+                    ? child.GetMeta(BuiltNode.NameMeta).AsString()
                     : child.Name.ToString();
                 if (child is Node3D n3d && names.Contains(name))
                     found.Add(n3d);
@@ -286,7 +286,7 @@ public sealed class CrashRigBuild
         // built relative to the plane root, so it lands at the plane. Effect templates position by AT_NODE
         // global, so this transform doesn't affect them.
         var crashRoot = new Node3D { Name = "player" };
-        crashRoot.SetMeta(AnimRuntime.NameMeta, "player");
+        crashRoot.SetMeta(BuiltNode.NameMeta, "player");
         if (_controller.PlaneModel != null)
             crashRoot.Transform = _controller.PlaneModel.Transform;
         _crashRoot = crashRoot;

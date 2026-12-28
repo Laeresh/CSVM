@@ -136,10 +136,10 @@ internal sealed class SurfaceCopies
             for (Node? at = instance; at is Node3D n; at = at.GetParent())
             {
                 visible &= n.Visible;
-                if (n.HasMeta(AnimRuntime.IndexMeta) && (int)n.GetMeta(AnimRuntime.IndexMeta) == _root.Index)
+                if (n.HasMeta(BuiltNode.IndexMeta) && (int)n.GetMeta(BuiltNode.IndexMeta) == _root.Index)
                     break;
                 pose = n.Transform * pose;
-                passes |= PropParts.Classify(AnimRuntime.NameOf(n)) != PropParts.Kind.None;
+                passes |= PropParts.Classify(BuiltNode.NameOf(n)) != PropParts.Kind.None;
             }
 
             if (!visible)
@@ -215,7 +215,7 @@ internal sealed class SurfaceCopies
     }
 
     private static int NodeOf(MeshInstance3D mesh) =>
-        mesh.GetParent() is { } node && node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+        mesh.GetParent() is { } node && node.HasMeta(BuiltNode.IndexMeta) ? (int)node.GetMeta(BuiltNode.IndexMeta) : -1;
 
     // One part of a surface's triangles, with the vertices it uses in an order of its own.
     private static Godot.Collections.Array Part(Godot.Collections.Array arrays, List<int> corners)

@@ -101,7 +101,7 @@ internal static class TorpedoInterceptSuites
         foreach (var name in new[] { "pitch", "muzzle" })
         {
             var node = new Node3D();
-            node.SetMeta(AnimRuntime.NameMeta, name);
+            node.SetMeta(BuiltNode.NameMeta, name);
             site.AddChild(node);
         }
 

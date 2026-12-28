@@ -310,7 +310,7 @@ public sealed partial class GeneratedModels : Node
         ["control_tower"] = new(60f, 0f, 0f, House, Lamp: new(new Vector3(0f, 20.2f, -0.9f), 0.17f, 0.16f, ObstructionRed), Manned: true),
     };
 
-    private readonly AnimRuntime _runtime;
+    private readonly IDestructibleHost _runtime;
     private readonly int _seed;
     private readonly List<Live> _live = new();
     private readonly Dictionary<DestructibleRegistry.Instance, Live> _byPool = new();
@@ -325,7 +325,7 @@ public sealed partial class GeneratedModels : Node
     private float _clock;
     private float _standingDue;
 
-    private GeneratedModels(AnimRuntime runtime, int seed)
+    private GeneratedModels(IDestructibleHost runtime, int seed)
     {
         Name = "generated_models";
         _runtime = runtime;
@@ -448,7 +448,7 @@ public sealed partial class GeneratedModels : Node
     /// <summary>Registers a destructible on each placed root under <paramref name="root"/> and hides its hull meshes.
     /// Adds the node that steps them, or returns null when none is placed. Debris throws are drawn from
     /// <paramref name="seed"/> and each model's index, never the clock.</summary>
-    public static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<Placed> placed, int seed)
+    public static GeneratedModels? Wire(IDestructibleHost runtime, Node3D root, IReadOnlyList<Placed> placed, int seed)
     {
         // The name query also claims the root, which keeps the whole model out of the world merge.
         var anchored = placed.Select(p => (p, runtime.FindNodes(p.Root, root).FirstOrDefault())).ToList();
@@ -458,9 +458,9 @@ public sealed partial class GeneratedModels : Node
     }
 
     /// <summary>Registers a destructible on each given root, built and indexed under <paramref name="root"/> after the
-    /// bootstrap, as <see cref="Wire(AnimRuntime, Node3D, IReadOnlyList{Placed}, int)"/> does. One call's models pass
+    /// bootstrap, as <see cref="Wire(IDestructibleHost, Node3D, IReadOnlyList{Placed}, int)"/> does. One call's models pass
     /// their blasts among themselves only.</summary>
-    public static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> placed, int seed) =>
+    public static GeneratedModels? Wire(IDestructibleHost runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> placed, int seed) =>
         Wire(runtime, root, placed, seed, placed.Count);
 
     /// <summary>The template a placed model is copied from: the first root of <paramref name="model"/> a generated
@@ -824,7 +824,7 @@ public sealed partial class GeneratedModels : Node
         return box;
     }
 
-    private static GeneratedModels? Wire(AnimRuntime runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
+    private static GeneratedModels? Wire(IDestructibleHost runtime, Node3D root, IReadOnlyList<(Placed Placed, Node3D Anchor)> anchored, int seed, int asked)
     {
         if (anchored.Count == 0)
             return null;

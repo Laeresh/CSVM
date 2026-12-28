@@ -5,6 +5,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -143,7 +144,7 @@ internal sealed partial class ZeppelinDuel : Node
                 string? site = null;
                 for (; node.GetParent() is Node3D parent && parent != _hosts[i]; node = parent)
                     site ??= node.HasMeta("part") ? node.GetMeta("part").AsString() : null;
-                string name = site ?? (node.HasMeta("part") ? node.GetMeta("part").AsString() : AnimRuntime.NameOf(node));
+                string name = site ?? (node.HasMeta("part") ? node.GetMeta("part").AsString() : BuiltNode.NameOf(node));
                 _lost[i].Add((_time, name));
                 Log.Info("world", $"duel: {_nodes[i]} lost {name} at {_time:0.0} s");
             }

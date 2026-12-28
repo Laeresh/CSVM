@@ -210,8 +210,8 @@ public sealed class GroundShadowSilhouette
     {
         if (root is Node3D found
             && (root.Name.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)
-                || (root.HasMeta(Mech3.AnimRuntime.NameMeta)
-                    && root.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()
+                || (root.HasMeta(Mech3.BuiltNode.NameMeta)
+                    && root.GetMeta(Mech3.BuiltNode.NameMeta).AsString()
                         .Equals(name, StringComparison.OrdinalIgnoreCase))))
         {
             return found;
@@ -230,7 +230,7 @@ public sealed class GroundShadowSilhouette
     // or chapter shadow file is a world prop's, and a bare one would otherwise shadow every aircraft.
     private static Mesh? PackShadow(Node3D model)
     {
-        string airframe = Mech3.AnimRuntime.NameOf(model);
+        string airframe = Mech3.BuiltNode.NameOf(model);
         string key = $"planes/{airframe.ToLowerInvariant()}/{PackShadowNode}";
         if (Extraction.HdModels.Current.KeyFor(PackShadowNode, null, airframe) != key
             || Mech3.HdModelMeshes.Current.For(PackShadowNode, airframe: airframe) is not { } mesh)

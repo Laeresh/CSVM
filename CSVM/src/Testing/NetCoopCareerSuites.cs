@@ -8,6 +8,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;

@@ -91,7 +91,7 @@ public sealed class SceneBuilder
     public const int CoastRampRenderPriority = GroundLayerRenderPriority - 1;
 
     /// <summary>Meta key a collider carries when its surface class is water or buildings.
-    /// StringName, not <c>const string</c>, as every meta key here (see <c>AnimRuntime.NameMeta</c>).</summary>
+    /// StringName, not <c>const string</c>, as every meta key here (see <c>BuiltNode.NameMeta</c>).</summary>
     public static readonly StringName SurfaceMeta = "csky_surface";
 
     /// <summary>Meta key a replaced mesh instance holds its gamez model under, read through
@@ -278,10 +278,10 @@ public sealed class SceneBuilder
         """;
 
     /// <summary>The animation runtime's <c>OBJECT_OPACITY_STATE</c> translucency, a per-instance
-    /// multiplier on ALPHA, because materials are cached and this changes at runtime. Declared in
-    /// the shared ordered preamble, but emitted ONLY into variants that already write ALPHA: an
-    /// opaque variant has no alpha path, and adding one would move it into the transparent pass.
-    /// ⚠ <see cref="AnimRuntime"/> must test for this term, not the uniform name; the declaration
+    /// multiplier on ALPHA, because materials are cached and this changes at runtime. Declared in the
+    /// shared ordered preamble, but emitted ONLY into variants that already write ALPHA. An opaque
+    /// variant has no alpha path, and adding one would move it into the transparent pass.
+    /// ⚠ <c>AnimRuntime</c> must test for this term, not the uniform name; the declaration
     /// is everywhere, so only the term marks a shader that reads opacity.</summary>
     internal const string OpacityTerm = " * csky_opacity";
 
@@ -1748,14 +1748,14 @@ void light() {{
     {
         // The ORIGINAL gamez name, for name-based resolution (AnimRuntime): Godot both
         // sanitizes ('.'→'_') and auto-renames duplicate siblings, so Name is unreliable.
-        n3d.SetMeta(AnimRuntime.NameMeta, node.Name);
+        n3d.SetMeta(BuiltNode.NameMeta, node.Name);
         // Compiled animation definitions reference their objects by exactly this flat index, which
         // binds them unambiguously where names do not: names are duplicated and carry a '.flt'
         // suffix inconsistently. See AnimRuntime.
-        n3d.SetMeta(AnimRuntime.IndexMeta, node.Index);
+        n3d.SetMeta(BuiltNode.IndexMeta, node.Index);
         if (node.Appended)
         {
-            n3d.SetMeta(AnimRuntime.AppendedMeta, true);
+            n3d.SetMeta(BuiltNode.AppendedMeta, true);
         }
         // The mission-structure flag and team travel with the built node because the destructible
         // registry meets a pool as a Node3D and has no gamez node to ask. Resolved here because

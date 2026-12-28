@@ -9,6 +9,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -479,7 +480,7 @@ internal static class WingWalkCameraSuites
     {
         for (var p = node.GetParent() as Node3D; p != null; p = p.GetParent() as Node3D)
         {
-            if (string.Equals(AnimRuntime.NameOf(p), ancestorName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(BuiltNode.NameOf(p), ancestorName, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -525,9 +526,9 @@ internal static class WingWalkCameraSuites
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
                 {
-                    map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), n3d);
+                    map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
                 }
 
                 Walk(child);

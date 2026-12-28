@@ -1,5 +1,6 @@
 using System;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 
 namespace CSVM.Session.Objectives;

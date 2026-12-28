@@ -103,6 +103,10 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/ControlSurfaces.cs`, classifies left/right aileron, elevator and rudder mesh nodes and their hinge axes (X ailerons/elevators, Y rudders).
 - `src/Mech3/WingLights.cs`, the one source for wingtip nav lights: flare node names, glow texture, warm-amber colour, blink period.
 - `src/Mech3/WorldBuilder.cs`, builds a chapter world: placed + partition subtrees, cloud deck, camera-anchored skydome, edge extender.
+- `src/Mech3/BuiltNode.cs`, the metadata keys every node built from a gamez record carries, and the original name read back from them.
+- `src/Mech3/IDestructibleHost.cs`, the world runtime as the generated models use it: hit points, damage, named effects and node lookup.
+- `src/Mech3/INodeClaims.cs`, the nodes a name query has handed out, which the world merge leaves alone.
+- `src/Mech3/INodeSwitches.cs`, a mission script's node switches by gamez index, asked before the script runs.
 - `src/Mech3/WorldMerge.cs`, under Enhanced the static world's opaque surfaces sharing a node frame and material drawn as one mesh.
 - `src/Mech3/MapEdgeExtender.cs`, rolling window of repeated border tiles and clutter continuing the world past the map edge, one per session.
 - `src/Mech3/Clutter.cs`, stamps the boot-script clutter templates onto matching-textured terrain at the polygon's own UV lattice.
@@ -149,7 +153,6 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
 - `src/Mech3/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
-- `src/Mech3/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
 - `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
@@ -162,7 +165,6 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/MissionCutscenes.cs`, the animation names a mission's own `cutscenes\` reader files define: the authored mark of mid-mission choreography.
 - `src/Mech3/AiNets.cs`, the chapter AI patrol nets: `ne0NNNNN` waypoint graphs, the `neindex` id to name table, tags and volumes.
 - `src/Mech3/AiVolumes.cs`, `AiVolume`/`AiVolumeSet`: the activation, attack and return volumes both authors write, plus the overlay.
-- `src/Mech3/RosterMarkers.cs`, grafts a roster block's authored marker scaffolding onto the rig its spawn built, and indexes it.
 - `src/Mech3/VehicleDefs.cs`, the `vehicle.json` def index a roster spawn resolves a block against, and its airframe-node inverse.
 - `src/Mech3/Maneuvers.cs`, the shared maneuver library (`zrdr/maneuvers.zrd`): timed attitude-step programs and their gates.
 - `src/Mech3/CampaignSequence.cs`, the shared `cm_sequence.zrd` reader: the campaign's 24 flat mission entries and each one's storage address.
@@ -189,7 +191,6 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/TextureCycler.cs`, runs the gamez material `cycle` flipbooks (water, surf, wakes) by swapping `albedo_tex`.
 - `src/Mech3/WorldSounds.cs`, `SOUND_NODE` ambient 3D emitters (one pooled player per host node) + `PlayOneShot` for destruction/impact audio.
 - `src/Mech3/WorldLights.cs`, packs the world's `LIGHT_STATE` point lights into the `csky_light_data` texture the fullbright world shader reads.
-- `src/Mech3/MissionSetup.cs`, parses + applies the per-mission `.gw` interp script deciding which world entities a mission shows.
 - `src/Mech3/InterpScripts.cs`, the engine boot scripts read from `interp.zbd` in the game files, looked up by script name.
 - `src/Mech3/TextureZbd.cs`, the engine-free reader for `texture`/`rtextureN`/`rimage.zbd`: each texture's name, alpha class, flags and pixels, and `TextureSet`, one archive's records by name.
 - `src/Mech3/GameZZbd.cs`, the engine-free reader for `gamez.zbd`/`planes.zbd` into the `GameZ` model.
@@ -197,8 +198,12 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/ZrdrSet.cs`, one reader scope (root, chapter or mission) as the lookup every consumer reads, each read a fresh copy.
 - `src/Mech3/AnimZbd.cs`, the engine-free reader for `cam_anim.zbd`/`mis_anim.zbd` into the `AnimArchive` model.
 - `src/Mech3/AnimZbdEvents.cs`, the compiled anim archive's sequence-event payloads, for `AnimZbd`.
-- `src/Mech3/AnimRuntime.cs`, the animation engine: bootstrap, live def instances, event dispatch, motions, conditions, lights, puffers, world effects.
-- `src/Mech3/Anim/`, `AnimRuntime`'s motion value types and bind-census enums, split into their own namespace for size; the dispatch-axis modules share it.
+- `src/Mech3/Anim/`, the animation runtime, its dispatch-axis modules and its motion value types, and what fills its node table; `Mech3` below it names none of them.
+- `src/Mech3/Anim/AnimRuntime.cs`, the animation engine: bootstrap, live def instances, event dispatch, motions, conditions, lights, puffers, world effects.
+- `src/Mech3/Anim/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
+- `src/Mech3/Anim/AircraftStage.cs`, stages the aircraft-archive subtrees a cutscene animates into a chapter world's node table, at that chapter's pointer base.
+- `src/Mech3/Anim/MissionSetup.cs`, parses + applies the per-mission `.gw` interp script deciding which world entities a mission shows.
+- `src/Mech3/Anim/RosterMarkers.cs`, grafts a roster block's authored marker scaffolding onto the rig its spawn built, and indexes it.
 - `src/Mech3/Anim/MotionSet.cs`, the live motion collection: registration and eviction, the per-frame sweep, and the predicates the runtime asks it.
 - `src/Mech3/Anim/EmitterDirector.cs`, every `PUFFER_STATE` emitter's life on one runtime: start, the four stops, prewarm, respawn, follow and census.
 - `src/Mech3/Anim/SoundChannel.cs`, one runtime's `SOUND_NODE`/`SOUND` events: the pooled ambient emitters, the one-shot player, and the late-failure census.
@@ -213,11 +218,8 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/DestructibleRegistry.cs`, live per-instance HP for `HEALTH>0` anim defs, one pool per `(def, anchor)`; `Resolve` maps a struck collider back.
 - `src/Mech3/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
 - `src/Mech3/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
-- `src/Mech3/WorldSession.cs`, builds a chapter world and binds its `AnimProgram`, from load through the sound prewarm; `Options` is the whole caller seam.
 - `src/Mech3/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
 - `src/Mech3/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
-- `src/Mech3/AircraftStage.cs`, stages the aircraft-archive subtrees a cutscene animates into a chapter world's node table, at that chapter's pointer base.
-- `src/Mech3/SessionArchives.cs`, opens the five archives a chapter build needs and the matching `WorldSession.Options` lifetime flags, per `ArchiveIntent`.
 - `src/Mech3/DecodeCache.cs`, the opt-in store of decoded, read-only world inputs keyed by chapter or by chapter and mission, so one chapter built many times is decoded once.
 - `src/Mech3/EmptyStage.cs`, the `--stage=empty` test stage: a collidable ground plane under a code-generated grid, standing in for a chapter world.
 - `src/Mech3/WavFile.cs`, pure-C# WAV parser + MS ADPCM→PCM16 decoder (the game's format; Godot can't load it).
@@ -1151,6 +1153,8 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/FogViewTable.cs`, the per-view fog and vertex-light table the atmosphere shaders search, so each pane wears its own zone's.
 - `src/Session/World/LensFlareRig.cs`, the sun's lens flare: screen-space sprites along the sun-to-centre line plus the wash, one instance per pane.
 - `src/Session/World/WorldFlareRig.cs`, the same flare as world quads at sky depth, depth-tested core, Enhanced ring gain; every stereo session and flat Enhanced (`--screen-flare` for the A/B).
+- `src/Session/World/WorldSession.cs`, builds a chapter world and binds its `AnimProgram`, from load through the sound prewarm; `Options` is the whole caller seam.
+- `src/Session/World/SessionArchives.cs`, opens the five archives a chapter build needs and the matching `WorldSession.Options` lifetime flags, per `ArchiveIntent`.
 - `src/Session/World/WorldEffectsFactory.cs`, builds the session's world-effects runtime for impacts and destruction, with the burst light and the heat shimmer an effect takes under Enhanced.
 - `src/Session/World/CutsceneController.cs`, the host a cutscene definition raises its `CALLBACK` codes to, and the session state those codes describe.
 - `src/Session/World/ScriptedPathVehicles.cs`, one mission's scripted-path vehicles: the snap onto waypoint 0, the freeze, `START_TAXI`'s release, the handoff back.

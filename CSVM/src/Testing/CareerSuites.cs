@@ -12,6 +12,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
@@ -3379,7 +3380,7 @@ internal static class CareerSuites
     private static void CopyAndKill(TestContext ctx, TestWorld world, string name, TurretEmplacementRuntime emplacements, bool gun)
     {
         var model = world.Gamez.FindByName(name);
-        var original = world.Runtime.Destructibles.All.FirstOrDefault(i => AnimRuntime.NameOf(i.Anchor) == name);
+        var original = world.Runtime.Destructibles.All.FirstOrDefault(i => BuiltNode.NameOf(i.Anchor) == name);
         ctx.Check(model != null && world.Gamez.IsPlaced(model) && original != null,
             $"{world.Chapter}'s {name} is placed world content with a damage pool of its own");
         if (model == null || original == null || world.Session.Builder.Scene.BuildSubtree(model) is not { } copy)
@@ -6972,7 +6973,7 @@ internal static class CareerSuites
         var shown = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         void Walk(Node3D n)
         {
-            string name = AnimRuntime.NameOf(n);
+            string name = BuiltNode.NameOf(n);
             shown[name] = shown.GetValueOrDefault(name) || n.IsVisibleInTree();
             foreach (var child in n.GetChildren().OfType<Node3D>())
             {
@@ -7018,7 +7019,7 @@ internal static class CareerSuites
         ctx.Check(missing.Count == 0, $"every engine and gas bag the record names is a node of the hull (missing: {string.Join(", ", missing)})");
         ctx.Check(session.ZeppelinHulls?.PooledEngines(def.Node) == def.Engines.Count, $"each of its {def.Engines.Count} engines carries a pool");
         // A part that took a compiled index would answer for the chapter's own node, as a volcano's world1 did.
-        var claimed = Enumerable.Range(0, 200).Select(i => session.WorldRuntime!.ClaimedByIndex(i)).OfType<Node3D>().Where(n => host.IsAncestorOf(n)).Select(AnimRuntime.NameOf).ToList();
+        var claimed = Enumerable.Range(0, 200).Select(i => session.WorldRuntime!.ClaimedByIndex(i)).OfType<Node3D>().Where(n => host.IsAncestorOf(n)).Select(BuiltNode.NameOf).ToList();
         ctx.Check(claimed.Count == 0, $"no part of the hull answers a chapter's compiled node index [{string.Join(", ", claimed.Take(6))}]");
         PhotographClient(ctx, session, career, host.GlobalPosition, "career-cargo-raid/cargo-hull");
 
@@ -7126,7 +7127,7 @@ internal static class CareerSuites
         ctx.Check(routed.Any(r => r.StartsWith(GeneratedEffects.GasBlast, StringComparison.Ordinal)), $"envelope2 burns under fireballs [{string.Join(",", routed)}]");
         // The dead bag's section: every engine and turret nearest it along the hull dies with it, and the others run on.
         var onHull = session.WorldRuntime.Destructibles.All.Where(i => host.IsAncestorOf(i.Anchor)).ToList();
-        var sections = onHull.Where(i => AnimRuntime.NameOf(i.Anchor).StartsWith("envelope", StringComparison.Ordinal)).ToList();
+        var sections = onHull.Where(i => BuiltNode.NameOf(i.Anchor).StartsWith("envelope", StringComparison.Ordinal)).ToList();
         float Along(DestructibleRegistry.Instance i) => (host.GlobalTransform.AffineInverse() * i.Centre).Z;
         var mounted = onHull.Except(sections).ToLookup(i => sections.MinBy(b => Mathf.Abs(Along(b) - Along(i)))!.Anchor == bag);
         bool Dead(DestructibleRegistry.Instance i) => i.Status == DestructibleRegistry.State.Destroyed;
@@ -7137,7 +7138,7 @@ internal static class CareerSuites
         bool canvas = bag.FindChild("body", recursive: false, owned: false) is Node3D skin && skin.Visible;
         ctx.Check(!canvas && Drawn("frame2") && !session.ZeppelinHulls!.IsDead(def.Node),
             $"envelope2 dead: its canvas is gone ({!canvas}), its frame shows ({Drawn("frame2")}) and the hull lives on four bags ({!session.ZeppelinHulls.IsDead(def.Node)})");
-        var slung = onHull.Except(sections).Where(i => !AnimRuntime.NameOf(i.Anchor).Contains("eng", StringComparison.Ordinal)
+        var slung = onHull.Except(sections).Where(i => !BuiltNode.NameOf(i.Anchor).Contains("eng", StringComparison.Ordinal)
             && (host.GlobalTransform.AffineInverse() * i.Centre).Y < 0f).ToList();
         ctx.Check(slung.Count == 2 && !slung.Any(Dead), $"the {slung.Count} turrets under the gallery outlive the bag burnt above them ({slung.Count(Dead)} dead)");
         Shot(Wide(), "bag-burnt");
@@ -7149,7 +7150,7 @@ internal static class CareerSuites
         ctx.Check(session.ZeppelinHulls.IsDead(def.Node) && host.GlobalPosition.Y < height - 20f,
             $"three bags down kill the hull ({session.ZeppelinHulls.IsDead(def.Node)}), and it falls ({height:0} to {host.GlobalPosition.Y:0} m in 8 s)");
         ctx.Check(sections.All(Dead) && slung.All(Dead), $"the fire takes the other bags too ({sections.Count(Dead)} of {sections.Count} dead), and the turrets under the gallery ({slung.Count(Dead)} dead)");
-        var shed = host.GetParent().GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("debris", StringComparison.Ordinal)).ToList();
+        var shed = host.GetParent().GetChildren().OfType<Node3D>().Where(n => BuiltNode.NameOf(n).StartsWith("debris", StringComparison.Ordinal)).ToList();
         ctx.Check(shed.Count >= 5 && shed.All(n => n.IsVisibleInTree()) && shed.Any(n => n.GlobalPosition.Y < host.GlobalPosition.Y - 30f),
             $"the falling hull sheds its loose pieces, {shed.Count} in 9 s, which fall away below it");
         Shot(Wide(), "hull-falling");
@@ -9015,11 +9016,11 @@ internal static class CareerSuites
     }
 
     // How many of the shown nodes carry the gamez name part.
-    private static int Shown(HashSet<Node3D> shown, string part) => shown.Count(n => AnimRuntime.NameOf(n) == part);
+    private static int Shown(HashSet<Node3D> shown, string part) => shown.Count(n => BuiltNode.NameOf(n) == part);
 
     // Whether root has a destroyed part at all, shown or not: the models that swap healthy for it.
     private static bool NamesPose(Node3D root) =>
-        root.FindChildren("*", owned: false).Prepend(root).OfType<Node3D>().Any(n => AnimRuntime.NameOf(n) == "destroyed");
+        root.FindChildren("*", owned: false).Prepend(root).OfType<Node3D>().Any(n => BuiltNode.NameOf(n) == "destroyed");
 
     // The first traffic hull turns on a player's round, the second stays neutral, and both are photographed.
     private static void TrafficTurns(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)

@@ -1,5 +1,6 @@
 using System;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -94,7 +95,7 @@ public sealed class PropellerSlot
     // aeroplane comes out of a choke with its propellers turning invisibly.
     private static void RestoreDiscOpacity(AnimRuntime rig, Node node)
     {
-        if (node is Node3D n3d && PropParts.Spin(PropParts.Classify(AnimRuntime.NameOf(n3d)), out _, out _))
+        if (node is Node3D n3d && PropParts.Spin(PropParts.Classify(BuiltNode.NameOf(n3d)), out _, out _))
             rig.SetSubtreeOpacity(n3d, 1f);
         for (int i = 0, count = node.GetChildCount(); i < count; i++)
             RestoreDiscOpacity(rig, node.GetChild(i));

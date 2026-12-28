@@ -4,14 +4,14 @@ using System.Linq;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>
 /// A built generated model's own animations, read from its file by <see cref="GeneratedModels"/>, and the seam through
 /// which the shared runtimes play a hull's named animation. Each animation has a manual-callback
 /// <see cref="AnimationPlayer"/> of its own, so two play at once. Only the sim step advances them, as it does
 /// <see cref="GeneratedModels.Step"/>, so an animation holds while the game is paused and lands alike on every run.
-/// Module entry: docs/architecture/Mech3.md on src/Mech3/ModelAnimations.cs.
+/// Module entry: docs/architecture/Mech3.md on src/Mech3/Anim/ModelAnimations.cs.
 /// </summary>
 public sealed partial class ModelAnimations : Node
 {
@@ -193,7 +193,7 @@ public sealed partial class ModelAnimations : Node
     {
         foreach (var child in node.GetChildren())
         {
-            if (child is Node3D part && (part.HasMeta(AnimRuntime.NameMeta) ? part.GetMeta(AnimRuntime.NameMeta).AsString() : part.Name.ToString()) == name)
+            if (child is Node3D part && (part.HasMeta(BuiltNode.NameMeta) ? part.GetMeta(BuiltNode.NameMeta).AsString() : part.Name.ToString()) == name)
                 return part;
             if (Named(child, name) is { } found)
                 return found;

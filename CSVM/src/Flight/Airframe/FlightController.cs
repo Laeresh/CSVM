@@ -11,6 +11,7 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Sticks;
 using CSVM.Utils;
 using Godot;
@@ -1277,7 +1278,7 @@ public partial class FlightController : Node3D
         if (_viewCameraProxy != null || !IsHumanPiloted)
             return _viewCameraProxy;
         var proxy = new Node3D { Name = CanopyHoleCue.ViewCameraNode };
-        proxy.SetMeta(AnimRuntime.NameMeta, CanopyHoleCue.ViewCameraNode);
+        proxy.SetMeta(BuiltNode.NameMeta, CanopyHoleCue.ViewCameraNode);
         AddChild(proxy);
         _viewCameraProxy = proxy;
         return proxy;
@@ -3022,7 +3023,7 @@ public partial class FlightController : Node3D
             if (!_gunLoggedFirst[gi])
             {
                 _gunLoggedFirst[gi] = true;   // verification breadcrumb: which groups actually fire
-                string muzzles = string.Join(", ", g.Muzzles.Select(m => $"{AnimRuntime.NameOf(m)} {PlaneFramed(m.GlobalPosition)}"));
+                string muzzles = string.Join(", ", g.Muzzles.Select(m => $"{BuiltNode.NameOf(m)} {PlaneFramed(m.GlobalPosition)}"));
                 Log.Info("weapons", $"gun group {gi + 1} ({g.Mount}, {g.Weapon.Caliber ?? 0}-cal {g.Weapon.Id}) firing on {Name} from {muzzles}");
             }
         }

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>The marker scaffolding a chapter authors on a vehicle it never places. A mission's
 /// roster spawns its aircraft from the shared airframe record, so the chapter's own copy of that
@@ -83,7 +83,7 @@ public static class RosterMarkers
     }
 
     // The rig's own marks by their gamez name. The plane model is built by the same SceneBuilder
-    // code the world is, so every node carries AnimRuntime.NameMeta; Godot's own Name is sanitized
+    // code the world is, so every node carries BuiltNode.NameMeta. Godot's own Name is sanitized
     // and de-duplicated and cannot be matched against the chapter's names.
     private static Dictionary<string, Node3D> MarksOf(Node3D rig)
     {
@@ -92,9 +92,9 @@ public static class RosterMarkers
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
                 {
-                    map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), n3d);
+                    map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
                 }
 
                 Walk(child);
@@ -110,9 +110,9 @@ public static class RosterMarkers
     // volume that shipped inactive must not read as armed on the first frame.
     private static void ApplyAuthoredActive(GameZ gamez, Node3D built)
     {
-        if (built.HasMeta(AnimRuntime.IndexMeta))
+        if (built.HasMeta(BuiltNode.IndexMeta))
         {
-            int index = (int)built.GetMeta(AnimRuntime.IndexMeta);
+            int index = (int)built.GetMeta(BuiltNode.IndexMeta);
             if (index >= 0 && index < gamez.Nodes.Count)
             {
                 built.Visible = gamez.Nodes[index].Active;

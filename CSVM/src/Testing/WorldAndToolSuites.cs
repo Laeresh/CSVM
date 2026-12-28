@@ -623,8 +623,8 @@ internal static class WorldAndToolSuites
 
             // The exterior panels stay DamageVisuals' alone: the interior pair must not join them.
             foreach (var node in builder.DamagePanels)
-                ctx.Check(!AnimRuntime.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase),
-                    $"DamagePanels holds no cockpit panel name={AnimRuntime.NameOf(node)}");
+                ctx.Check(!BuiltNode.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase),
+                    $"DamagePanels holds no cockpit panel name={BuiltNode.NameOf(node)}");
 
             // Seated as a human rig is: P1's airframe through P1's pane, with P2's pane beside it.
             SplitScreen.SeatAirframe(withInterior, null, 0);
@@ -712,10 +712,10 @@ internal static class WorldAndToolSuites
         var drawnMeshes = new List<Node3D>();
         void Walk(Node3D node)
         {
-            if (PlaneBuilder.IsInteriorDrivenState(AnimRuntime.NameOf(node)))
+            if (PlaneBuilder.IsInteriorDrivenState(BuiltNode.NameOf(node)))
                 parked.Add(node);
             else if (node is MeshInstance3D && node.Visible
-                     && !AnimRuntime.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase))
+                     && !BuiltNode.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase))
                 drawnMeshes.Add(node);
             foreach (var child in node.GetChildren())
             {
@@ -727,7 +727,7 @@ internal static class WorldAndToolSuites
         ctx.Check(parked.Count > 0, $"the interior names {parked.Count} driven-state node(s) for the parking pass");
         foreach (var node in parked)
         {
-            string name = AnimRuntime.NameOf(node);
+            string name = BuiltNode.NameOf(node);
             ctx.Check(!node.Visible, $"{name} is parked hidden on a pristine plane");
             if (!name.EndsWith("_on", System.StringComparison.OrdinalIgnoreCase))
             {
@@ -1294,7 +1294,7 @@ internal static class WorldAndToolSuites
     // Godot renames duplicate siblings, so Node.Name is not the name the data uses).
     internal static Node3D? FindNamed(Node3D root, string name)
     {
-        if (AnimRuntime.NameOf(root).Equals(name, System.StringComparison.OrdinalIgnoreCase))
+        if (BuiltNode.NameOf(root).Equals(name, System.StringComparison.OrdinalIgnoreCase))
         {
             return root;
         }
@@ -1549,11 +1549,11 @@ internal static class WorldAndToolSuites
         // switches `dbase` ON beside `healthy` ACTIVE, so they are where a base read as
         // half a death boots destroyed and swallows every shot.
         foreach (var gun in registry.All.Where(i =>
-            AnimRuntime.NameOf(i.Anchor).StartsWith("8igun", System.StringComparison.OrdinalIgnoreCase)))
+            BuiltNode.NameOf(i.Anchor).StartsWith("8igun", System.StringComparison.OrdinalIgnoreCase)))
         {
             ctx.Check(gun.Status == DestructibleRegistry.State.Healthy
                       && gun.Health == gun.MaxHealth,
-                $"{chapter} {AnimRuntime.NameOf(gun.Anchor)} boots standing hp={gun.Health}/{gun.MaxHealth} state={gun.Status}");
+                $"{chapter} {BuiltNode.NameOf(gun.Anchor)} boots standing hp={gun.Health}/{gun.MaxHealth} state={gun.Status}");
         }
     }
 
@@ -2098,7 +2098,7 @@ internal static class WorldAndToolSuites
             }
         }
         // Each flare's lamp takes the authored falloff pair the way every world lamp does.
-        CSVM.Flight.Airframe.WingLightBlinker.Build(builder.WingFlares, AnimRuntime.HighLod);
+        CSVM.Flight.Airframe.WingLightBlinker.Build(builder.WingFlares, AnimDefs.HighLod);
         var lamps = builder.WingFlares.SelectMany(f => f.GetChildren().OfType<OmniLight3D>()).ToList();
         float lampRange = WorldLights.OmniRange(WingLights.FlareRangeMin, WingLights.FlareRangeMax);
         ctx.Check(lamps.Count == 2 && lamps.All(l => l.OmniAttenuation == WorldLights.OmniAttenuation
@@ -3361,8 +3361,8 @@ internal static class WorldAndToolSuites
     // node itself rather than a count.
     internal static Node3D? FindVariant(Node3D node, string tag)
     {
-        string cs = node.HasMeta(AnimRuntime.NameMeta) ? node.GetMeta(AnimRuntime.NameMeta).AsString() : node.Name.ToString();
-        if (node.HasMeta(AnimRuntime.NameMeta) && cs.Contains(tag, System.StringComparison.OrdinalIgnoreCase))
+        string cs = node.HasMeta(BuiltNode.NameMeta) ? node.GetMeta(BuiltNode.NameMeta).AsString() : node.Name.ToString();
+        if (node.HasMeta(BuiltNode.NameMeta) && cs.Contains(tag, System.StringComparison.OrdinalIgnoreCase))
         {
             return node;
         }
@@ -4446,7 +4446,7 @@ internal static class WorldAndToolSuites
     private static Node3D NamedProbeNode(string original, Mesh? mesh)
     {
         var node = new Node3D { Name = original.Replace('.', '_').Replace(':', '_').Replace('@', '_') };
-        node.SetMeta(AnimRuntime.NameMeta, original);
+        node.SetMeta(BuiltNode.NameMeta, original);
         if (mesh != null)
         {
             node.AddChild(new MeshInstance3D { Name = "mesh", Mesh = mesh });

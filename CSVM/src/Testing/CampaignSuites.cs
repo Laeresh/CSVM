@@ -6,6 +6,7 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -2172,7 +2173,7 @@ internal static class CampaignSuites
             i.Def.Name.Equals(def, System.StringComparison.OrdinalIgnoreCase));
 
     private static int NodeIndex(Node3D node) =>
-        node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+        node.HasMeta(BuiltNode.IndexMeta) ? (int)node.GetMeta(BuiltNode.IndexMeta) : -1;
 
     // The graph's world seam with no world behind it: node activity and anim state answer what the
     // suite sets, and every world-touching action is recorded rather than performed. The two

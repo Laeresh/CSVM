@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -156,7 +157,7 @@ internal sealed partial class Train : Node
                 return null;
             }
             copy.Name = $"pm_{consist[k]}_train{number}_{k}";
-            copy.SetMeta(AnimRuntime.NameMeta, copy.Name);
+            copy.SetMeta(BuiltNode.NameMeta, copy.Name);
             holder.AddChild(copy);
             roots.Add(copy);
             placed.Add(new GeneratedModels.Placed(consist[k], copy.Name, IndexBase + (number * IndexBlock) + k));

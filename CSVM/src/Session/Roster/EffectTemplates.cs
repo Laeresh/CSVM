@@ -87,7 +87,7 @@ public static class EffectTemplates
     }
 
     // Every name a bind's own scope answers, the Godot node name and the gamez
-    // AnimRuntime.NameMeta both, since name resolution reads the meta.
+    // BuiltNode.NameMeta both, since name resolution reads the meta.
     private static HashSet<string> NamesUnder(Node root)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -97,8 +97,8 @@ public static class EffectTemplates
         {
             var node = queue.Dequeue();
             names.Add(node.Name.ToString());
-            if (node.HasMeta(AnimRuntime.NameMeta))
-                names.Add(node.GetMeta(AnimRuntime.NameMeta).AsString());
+            if (node.HasMeta(BuiltNode.NameMeta))
+                names.Add(node.GetMeta(BuiltNode.NameMeta).AsString());
             foreach (var child in node.GetChildren())
                 queue.Enqueue(child);
         }

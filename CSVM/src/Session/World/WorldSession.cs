@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Session.World;
 
 /// <summary>Builds one chapter world and binds its animation program to it: the world+anim half of
 /// <c>GameSession</c>'s session build, extracted so <c>--anim-lab</c>
@@ -666,8 +668,8 @@ public sealed class WorldSession
         // AnimRuntime.Targets drop the event rather than name-match around it.
         if (gamez.FindByName(names.CameraNode) is { } cameraNode)
         {
-            camera.SetMeta(AnimRuntime.NameMeta, cameraNode.Name);
-            camera.SetMeta(AnimRuntime.IndexMeta, cameraNode.Index);
+            camera.SetMeta(BuiltNode.NameMeta, cameraNode.Name);
+            camera.SetMeta(BuiltNode.IndexMeta, cameraNode.Index);
         }
 
         root.AddChild(camera);
@@ -716,8 +718,8 @@ public sealed class WorldSession
                     // definition binds this node through its symbol table, and a claimed index
                     // with no node behind it is dropped rather than name-matched.
                     var frame = new Node3D { Name = node.Name };
-                    frame.SetMeta(AnimRuntime.NameMeta, node.Name);
-                    frame.SetMeta(AnimRuntime.IndexMeta, node.Index);
+                    frame.SetMeta(BuiltNode.NameMeta, node.Name);
+                    frame.SetMeta(BuiltNode.IndexMeta, node.Index);
                     root.AddChild(frame);
                     frame.Transform = node.Local ?? Transform3D.Identity;
                     // ⚠ Bank the authored rest before TopLevel: an adoption reads it after clearing
@@ -984,7 +986,7 @@ public sealed class WorldSession
         public bool Collision { get; init; }
 
         public bool DebugAnim { get; init; }
-        public int AnimLod { get; init; } = AnimRuntime.HighLod;
+        public int AnimLod { get; init; } = AnimDefs.HighLod;
         public bool DebugDzPaths { get; init; }
 
         /// <summary><c>--no-clutter</c>: skip the ground-clutter build (the tree/bush cards and the
@@ -1022,13 +1024,13 @@ public sealed class WorldSession
         /// caller-supplied one, such as <c>CountingEmitterFactory</c>, holds no archive and is
         /// never auto-retired. ⚠ Read once, here, a post-<see cref="Build"/> swap would miss the
         /// bootstrap, where most <c>PUFFER_STATE</c>s fire.</summary>
-        public Anim.IEmitterFactory? EmitterFactory { get; init; }
+        public IEmitterFactory? EmitterFactory { get; init; }
 
         /// <summary>Builds the real <c>PUFFER_STATE</c> emitter factory over this build's texture
         /// archive and <see cref="EffectsParent"/>. The caller closes over the wind and pane camera
         /// poses its emitters read, which must be the instance the weather rig publishes to.
         /// Unread when <see cref="EmitterFactory"/> brings its own.</summary>
-        public required Func<TextureArchive, Node3D, Anim.IEmitterFactory> ArchiveEmitterFactory { get; init; }
+        public required Func<TextureArchive, Node3D, IEmitterFactory> ArchiveEmitterFactory { get; init; }
 
         /// <summary>The mission's combat-voice clip defs (<see cref="CombatVoice.SessionPrewarmNames"/>),
         /// prewarmed with the animation program's own sound names so a pilot's line still decodes
@@ -1057,8 +1059,8 @@ public sealed class WorldSession
         public bool AutoStart { get; init; } = true;
 
         /// <summary>Whether a CALL_ANIMATION relocates its callee's effect-template root onto the
-        /// call site (<see cref="Anim.TemplateStage{TNode}.Places"/>). False (default) in every
-        /// game/viewer/flight session, where the ambient boot must stay byte-identical; the
+        /// call site (<see cref="TemplateStage{TNode}.Places"/>). False (default) in every
+        /// game/viewer/flight session, where the ambient boot must stay byte-identical. The
         /// animation lab sets true so staged templates play at the call site. ⚠ Read once, at
         /// construction, sealed onto the runtime's template stage, not writable
         /// afterwards.</summary>

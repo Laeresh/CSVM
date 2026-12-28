@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using Godot;
 using Xunit;

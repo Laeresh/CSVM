@@ -361,8 +361,8 @@ internal sealed class FlagRuntime
     {
         foreach (var child in root.GetChildren())
         {
-            if (child is Node3D node && node.HasMeta(AnimRuntime.NameMeta)
-                && node.GetMeta(AnimRuntime.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D node && node.HasMeta(BuiltNode.NameMeta)
+                && node.GetMeta(BuiltNode.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return node;
             }

@@ -891,9 +891,9 @@ public sealed class TurretController
         var map = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
         void Walk(Node node)
         {
-            if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (node is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
-                map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString().Trim(), n3d);
+                map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString().Trim(), n3d);
             }
             foreach (var child in node.GetChildren())
             {

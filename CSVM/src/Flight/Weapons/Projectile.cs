@@ -1873,8 +1873,8 @@ public sealed partial class ProjectilePool : Node3D
     // siblings), resolve the splash children by that, never by Godot node name.
     private static Node3D? FindChildByMetaSuffix(Node node, string suffix)
     {
-        if (node is Node3D n3d && node.HasMeta(AnimRuntime.NameMeta)
-            && node.GetMeta(AnimRuntime.NameMeta).AsString().EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase))
+        if (node is Node3D n3d && node.HasMeta(BuiltNode.NameMeta)
+            && node.GetMeta(BuiltNode.NameMeta).AsString().EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase))
             return n3d;
         for (int i = 0, count = node.GetChildCount(); i < count; i++)
         {

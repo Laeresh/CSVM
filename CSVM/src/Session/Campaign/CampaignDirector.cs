@@ -6,6 +6,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -1786,7 +1787,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         public Func<RosterSpawnPlan, Vector3, Vector3, SurfaceVehicle?>? SpawnSurface;
 
         /// <summary>Grafts the block's authored marker scaffolding onto the rig it just spawned
-        /// (<c>Mech3/RosterMarkers.cs</c>). Null in a build with no world runtime, which leaves a
+        /// (<c>Mech3/Anim/RosterMarkers.cs</c>). Null in a build with no world runtime, which leaves a
         /// chapter's additions to a vehicle unreachable exactly as they were before.</summary>
         public Action<string, Node3D>? AttachMarkers;
 

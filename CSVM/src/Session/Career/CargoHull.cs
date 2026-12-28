@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
@@ -167,7 +168,7 @@ internal static class CargoHull
         hull.SetMeta(PaintMeta, job?.Mask ?? string.Empty);
         // The world indexes a node by its source name, so a hull under another node carries that name too.
         if (node != null)
-            hull.SetMeta(AnimRuntime.NameMeta, node);
+            hull.SetMeta(BuiltNode.NameMeta, node);
         GeneratedModels.HideHullsOf(hull);
 
         // A logo panel with no picture would draw its missing texture.

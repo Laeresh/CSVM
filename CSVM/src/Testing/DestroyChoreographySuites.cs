@@ -8,6 +8,7 @@ using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Spec;
@@ -688,10 +689,10 @@ internal static class DestroyChoreographySuites
             ? new List<DestructibleRegistry.Instance>()
             : runtime.Destructibles.All
                 .Where(p => zep.IsAncestorOf(p.Anchor)
-                            && AnimRuntime.NameOf(p.Anchor).Contains("eng", System.StringComparison.OrdinalIgnoreCase))
+                            && BuiltNode.NameOf(p.Anchor).Contains("eng", System.StringComparison.OrdinalIgnoreCase))
                 .GroupBy(p => p.Anchor).Select(g => g.First()).ToList();
         ctx.Check(engines.Count >= 2,
-            $"{zepName} carries at least two engine pods [{string.Join(",", engines.Select(e => AnimRuntime.NameOf(e.Anchor)))}]");
+            $"{zepName} carries at least two engine pods [{string.Join(",", engines.Select(e => BuiltNode.NameOf(e.Anchor)))}]");
 
         // The replica of WorldEffectsFactory.BuildWorldEffectsRuntime: every stage root in as many
         // copies as effect_pools.json gives it, bound to the same derived name set.
@@ -904,7 +905,7 @@ internal static class DestroyChoreographySuites
                 // Both roles required, not assumed: the healthy pick depends on what earlier suites
                 // in the shard already destroyed, and a shipped PERSIST_LOG destructible with no
                 // healthy/destroyed pair cannot answer the pose half of this at all.
-                if (!cand.Def.PersistLog || !cand.Anchor.HasMeta(AnimRuntime.IndexMeta)
+                if (!cand.Def.PersistLog || !cand.Anchor.HasMeta(BuiltNode.IndexMeta)
                     || runtime.Destructibles.Resolve(cand.Anchor) is not { } live
                     || live.Status != DestructibleRegistry.State.Healthy || live.MaxHealth <= 0f
                     || runtime.FindNodes("healthy", cand.Anchor).Count == 0
@@ -936,8 +937,8 @@ internal static class DestroyChoreographySuites
             const int earlierSeq = 3;   // an earlier mission of the same chapter recorded both
             log.Merge(chapter, earlierSeq, new[]
             {
-                new PersistedObject((int)dead.Anchor.GetMeta(AnimRuntime.IndexMeta), dead.Def.Name, dead.Anchor.Name, true, 0f),
-                new PersistedObject((int)worn.Anchor.GetMeta(AnimRuntime.IndexMeta), worn.Def.Name, worn.Anchor.Name, false, wornHp),
+                new PersistedObject((int)dead.Anchor.GetMeta(BuiltNode.IndexMeta), dead.Def.Name, dead.Anchor.Name, true, 0f),
+                new PersistedObject((int)worn.Anchor.GetMeta(BuiltNode.IndexMeta), worn.Def.Name, worn.Anchor.Name, false, wornHp),
             });
 
             // A death's first start is synchronous inside the call, so the watch brackets the calls
@@ -1166,7 +1167,7 @@ internal static class DestroyChoreographySuites
                         var planeModel = builder.Build(model);
                         controller.AddChild(planeModel);
                         var crashRoot = new Node3D { Name = "player" };
-                        crashRoot.SetMeta(AnimRuntime.NameMeta, "player");
+                        crashRoot.SetMeta(BuiltNode.NameMeta, "player");
                         crashRoot.Transform = planeModel.Transform;
                         controller.AddChild(crashRoot);
                         var rootNames = Session.Roster.CrashRigFactory.CrashStageRootNames(
@@ -1184,8 +1185,8 @@ internal static class DestroyChoreographySuites
                                 {
                                     if (staged is Node3D copy)
                                     {
-                                        string root = copy.HasMeta(AnimRuntime.NameMeta)
-                                            ? (string)copy.GetMeta(AnimRuntime.NameMeta)
+                                        string root = copy.HasMeta(BuiltNode.NameMeta)
+                                            ? (string)copy.GetMeta(BuiltNode.NameMeta)
                                             : copy.Name;
                                         copies.Add((root, slot, copy));
                                     }
@@ -1472,7 +1473,7 @@ internal static class DestroyChoreographySuites
                 // answering that name instead would put the whole sequence on a neighbour.
                 var anchors = rig.AnchorsOf(world.Session.Program.ByAnimName("nitro_boost")[0]);
                 string anchorNames = anchors.Count == 0 ? "-"
-                    : string.Join(",", anchors.Select(a => a == null ? "null" : AnimRuntime.NameOf(a)));
+                    : string.Join(",", anchors.Select(a => a == null ? "null" : BuiltNode.NameOf(a)));
                 ctx.Check(anchors.Count == 0,
                     $"{model}: nitro_boost's NAME resolves nothing in the session rig, so the call site's plane model is its anchor [{anchorNames}]");
 
@@ -2139,7 +2140,7 @@ internal static class DestroyChoreographySuites
                 var planeModel = builder.Build(model);
                 controller.AddChild(planeModel);
                 var crashRoot = new Node3D { Name = "player" };
-                crashRoot.SetMeta(AnimRuntime.NameMeta, "player");
+                crashRoot.SetMeta(BuiltNode.NameMeta, "player");
                 crashRoot.Transform = planeModel.Transform;
                 controller.AddChild(crashRoot);
                 var program = world.Session.Program;
@@ -3455,7 +3456,7 @@ internal static class DestroyChoreographySuites
     // turns it down to rest (slow_rotorN), and the spawn's spinprops never writes that angle back.
     // Its parent, visibility and position still are, which is what catches a flung rotor.
     private static bool StillBladeAtRest(NodeState s) =>
-        PropParts.Classify(AnimRuntime.NameOf(s.Node)) == PropParts.Kind.Static
+        PropParts.Classify(BuiltNode.NameOf(s.Node)) == PropParts.Kind.Static
         && !s.Node.Visible && !s.Visible && s.Node.GetParent() == s.Parent
         && s.Node.Transform.Origin.IsEqualApprox(s.Transform.Origin);
 
@@ -3502,8 +3503,8 @@ internal static class DestroyChoreographySuites
         {
             if (child is Node3D n3d)
             {
-                string authored = n3d.HasMeta(AnimRuntime.NameMeta)
-                    ? (string)n3d.GetMeta(AnimRuntime.NameMeta)
+                string authored = n3d.HasMeta(BuiltNode.NameMeta)
+                    ? (string)n3d.GetMeta(BuiltNode.NameMeta)
                     : n3d.Name.ToString();
                 if (authored.Equals(name, System.StringComparison.OrdinalIgnoreCase))
                 {

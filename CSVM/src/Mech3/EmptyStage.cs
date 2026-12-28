@@ -153,7 +153,7 @@ public sealed class EmptyStage
         var ground = new Node3D { Name = "ground" };
         // The same meta every built gamez node carries, so the node labels, the impact log and
         // anything else that reads a source name off a struck node reads "ground" here too.
-        ground.SetMeta(AnimRuntime.NameMeta, "ground");
+        ground.SetMeta(BuiltNode.NameMeta, "ground");
         root.AddChild(ground);
 
         var mesh = new PlaneMesh
@@ -216,8 +216,8 @@ public sealed class EmptyStage
 
         foreach (var child in arena.GetChildren())
         {
-            if (child is Node3D node && node.HasMeta(AnimRuntime.NameMeta)
-                && node.GetMeta(AnimRuntime.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D node && node.HasMeta(BuiltNode.NameMeta)
+                && node.GetMeta(BuiltNode.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return node;
             }
@@ -298,7 +298,7 @@ public sealed class EmptyStage
         foreach (var (name, position) in ArenaNodes)
         {
             var node = new Node3D { Name = name, Position = position };
-            node.SetMeta(AnimRuntime.NameMeta, name);
+            node.SetMeta(BuiltNode.NameMeta, name);
             node.Visible = !name.StartsWith("cs_flg_light", StringComparison.Ordinal);
             arena.AddChild(node);
         }

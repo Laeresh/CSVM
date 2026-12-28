@@ -1208,8 +1208,8 @@ internal static class AiSuites
                 live.DamageSink = (node, dmg) =>
                 {
                     var inst = world.Runtime.Destructibles.Resolve(node);
-                    if (inst != null && AnimRuntime.NameOf(inst.Anchor).StartsWith("aagun"))
-                        hits.Add((AnimRuntime.NameOf(inst.Anchor), dmg, node));
+                    if (inst != null && BuiltNode.NameOf(inst.Anchor).StartsWith("aagun"))
+                        hits.Add((BuiltNode.NameOf(inst.Anchor), dmg, node));
                     return world.Runtime.DamageAt(node, dmg);
                 };
                 ctx.Host.AddChild(live);
@@ -1262,7 +1262,7 @@ internal static class AiSuites
                     var probe = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
                         muzzle, muzzle + gun.BarrelWorldDir * 30f, CollisionLayers.World));
                     int bodies = gun.Site!.FindChildren("*", "CollisionObject3D", true, false).Count;
-                    ctx.Note($"{own}: site visible={gun.Site.Visible} colliders={bodies} destructible={(world.Runtime.Destructibles.Resolve(gun.Site) is { } gi ? AnimRuntime.NameOf(gi.Anchor) : "-")}; muzzle probe 30 m along the barrel hits {(probe.Count > 0 ? (probe["collider"].Obj as Node)?.GetParent()?.Name : "nothing")}");
+                    ctx.Note($"{own}: site visible={gun.Site.Visible} colliders={bodies} destructible={(world.Runtime.Destructibles.Resolve(gun.Site) is { } gi ? BuiltNode.NameOf(gi.Anchor) : "-")}; muzzle probe 30 m along the barrel hits {(probe.Count > 0 ? (probe["collider"].Obj as Node)?.GetParent()?.Name : "nothing")}");
 
                     gun.SetActivated(true);
                     // Bearings 0-7: 300 m out and low. Bearing 8: the strafing pass, the plane
@@ -1391,8 +1391,8 @@ internal static class AiSuites
                 live.DamageSink = (node, dmg) =>
                 {
                     var inst = world.Runtime.Destructibles.Resolve(node);
-                    if (inst != null && AnimRuntime.NameOf(inst.Anchor).StartsWith("aagun"))
-                        hits.Add((AnimRuntime.NameOf(inst.Anchor), dmg));
+                    if (inst != null && BuiltNode.NameOf(inst.Anchor).StartsWith("aagun"))
+                        hits.Add((BuiltNode.NameOf(inst.Anchor), dmg));
                     return world.Runtime.DamageAt(node, dmg);
                 };
                 ctx.Host.AddChild(live);
@@ -1414,9 +1414,9 @@ internal static class AiSuites
                 foreach (var g in guns)
                 {
                     if (world.Runtime.Destructibles.Resolve(g.Site!) is { } inst
-                        && inst.Anchor.HasMeta(AnimRuntime.IndexMeta))
+                        && inst.Anchor.HasMeta(BuiltNode.IndexMeta))
                     {
-                        wrecked.Add(new Session.Campaign.PersistedObject((int)inst.Anchor.GetMeta(AnimRuntime.IndexMeta),
+                        wrecked.Add(new Session.Campaign.PersistedObject((int)inst.Anchor.GetMeta(BuiltNode.IndexMeta),
                             inst.Def.Name, inst.Anchor.Name, true, 0f));
                     }
                 }

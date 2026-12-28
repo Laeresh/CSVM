@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Testing;
@@ -126,7 +127,7 @@ internal static class DropoffChutemanSuites
     {
         for (var p = node.GetParent() as Node3D; p != null; p = p.GetParent() as Node3D)
         {
-            if (string.Equals(AnimRuntime.NameOf(p), ancestorName, System.StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(BuiltNode.NameOf(p), ancestorName, System.StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

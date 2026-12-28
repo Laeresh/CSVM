@@ -149,7 +149,7 @@ internal static class CloudBandObjectGateSuites
             Node3D? prop = null;
             foreach (var root in staged)
             {
-                if (AnimRuntime.NameOf(root) == parked)
+                if (BuiltNode.NameOf(root) == parked)
                     prop = root;
             }
             ctx.Check(prop != null, $"'{parked}' is among the world's {staged.Count} staged props the gate is offered");

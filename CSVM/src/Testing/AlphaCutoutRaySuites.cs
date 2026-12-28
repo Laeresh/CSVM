@@ -307,8 +307,8 @@ internal static class AlphaCutoutRaySuites
     {
         for (var n = collider; n != null; n = n.GetParent())
         {
-            if (n.HasMeta(AnimRuntime.NameMeta))
-                return n.GetMeta(AnimRuntime.NameMeta).AsString();
+            if (n.HasMeta(BuiltNode.NameMeta))
+                return n.GetMeta(BuiltNode.NameMeta).AsString();
         }
 
         return collider?.Name.ToString() ?? "(none)";

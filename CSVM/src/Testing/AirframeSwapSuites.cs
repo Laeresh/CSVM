@@ -11,6 +11,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -270,7 +271,7 @@ internal static class AirframeSwapSuites
 
             var passes = rig.HudParent.FindChildren("*", string.Empty, recursive: true, owned: false)
                 .OfType<Flight.Hud.CockpitOverlay>().Where(p => GodotObject.IsInstanceValid(p) && !p.IsQueuedForDeletion()).ToList();
-            string drawn = string.Join(", ", passes.Select(p => $"{AnimRuntime.NameOf(p.Interior)} visible={p.Visible} old={ReferenceEquals(p.Interior, oldInterior)}"));
+            string drawn = string.Join(", ", passes.Select(p => $"{BuiltNode.NameOf(p.Interior)} visible={p.Visible} old={ReferenceEquals(p.Interior, oldInterior)}"));
             ctx.Note($"after the swap: {passes.Count} pass(es) [{drawn}]");
             ctx.Same(1, passes.Count, $"the pane holds exactly one live interior pass after the swap ([{drawn}])");
             ctx.Check(after.Dressing.Pass is { } pass && passes.Contains(pass) && ReferenceEquals(pass.Interior, after.Dressing.Interior),
@@ -751,7 +752,7 @@ internal static class AirframeSwapSuites
                 }
             }
 
-            string parent = marker?.GetParent() is Node3D under ? AnimRuntime.NameOf(under) : "-";
+            string parent = marker?.GetParent() is Node3D under ? BuiltNode.NameOf(under) : "-";
             report.AppendLine($"earlier cutscene '{row.Anim}' handed off={!cutscene.Playing}; " +
                 $"'{AircraftStage.PlayerNode}' is under '{parent}' at " +
                 $"{(marker != null ? AnimRuntime.WorldTransform(marker, out _).Origin.ToString() : "-")}");

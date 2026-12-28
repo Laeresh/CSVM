@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -78,7 +79,7 @@ internal static class DanteEngineFireSuites
                     runtime.ExternalEffect = (name, pt, node, follow) =>
                     {
                         if (name == "large_30sec_fire")
-                            routed.Add((node != null ? AnimRuntime.NameOf(node) : "-", pt));
+                            routed.Add((node != null ? BuiltNode.NameOf(node) : "-", pt));
                         return effects.Handles(name) && effects.PlayEffectAt(name, pt, node, follow: follow);
                     };
                     try

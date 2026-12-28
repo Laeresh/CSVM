@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -239,7 +240,7 @@ public static class ZeppelinRigger
     /// <summary>Every hook of a built hull, shown or not, in order: its kind, its hook point, its kind's
     /// approach (<see cref="ZeppelinRules.Hooks"/>) and its crane. The crane's animation, of its name, swings it.</summary>
     public static IReadOnlyList<HullHook> Hooks(Node3D hull) => hull.GetChildren().OfType<Node3D>()
-        .Select(crane => (Crane: crane, Name: AnimRuntime.NameOf(crane), Match: HookPart.Match(AnimRuntime.NameOf(crane))))
+        .Select(crane => (Crane: crane, Name: BuiltNode.NameOf(crane), Match: HookPart.Match(BuiltNode.NameOf(crane))))
         .Where(c => c.Match.Success)
         .Select(c => c.Crane.FindChild($"hookpoint_{c.Match.Groups[1].Value}{c.Match.Groups[2].Value}", recursive: true, owned: false) is Node3D point
             ? new HullHook(c.Match.Groups[1].Value, point, ZeppelinCatalogue.Shipped.Rules.Hooks[c.Match.Groups[1].Value], c.Crane)
@@ -376,7 +377,7 @@ public static class ZeppelinRigger
         if (nacelle.FindChild(nacelle.Name + "_hub", recursive: false, owned: false) is not Node3D mark)
             return new();
         var hub = Within(mark, hull).Origin;
-        return nacelle.GetChildren().OfType<Node3D>().Where(n => LoosePart.IsMatch(AnimRuntime.NameOf(n))).Select(piece =>
+        return nacelle.GetChildren().OfType<Node3D>().Where(n => LoosePart.IsMatch(BuiltNode.NameOf(n))).Select(piece =>
         {
             var box = Box(piece, hull);
             var at = box.GetCenter();
@@ -436,7 +437,7 @@ public static class ZeppelinRigger
     private static void AddOrigin(Node3D part)
     {
         var origin = new Node3D { Name = Origin };
-        origin.SetMeta(AnimRuntime.NameMeta, Origin);
+        origin.SetMeta(BuiltNode.NameMeta, Origin);
         part.AddChild(origin);
     }
 
@@ -512,7 +513,7 @@ public static class ZeppelinRigger
         Node3D Under(Node3D parent, string name, Vector3 at)
         {
             var node = new Node3D { Name = name, Position = facing.Inverse() * at };
-            node.SetMeta(AnimRuntime.NameMeta, name);
+            node.SetMeta(BuiltNode.NameMeta, name);
             parent.AddChild(node);
             return node;
         }
@@ -527,7 +528,7 @@ public static class ZeppelinRigger
 
         var site = new Node3D { Name = "aagun", Transform = new Transform3D(facing, yaw.Position) };
         site.SetMeta("part", $"{prefix}turret{i}");
-        site.SetMeta(AnimRuntime.NameMeta, "aagun");
+        site.SetMeta(BuiltNode.NameMeta, "aagun");
         hull.AddChild(site, forceReadableName: true);
         var turret = Under(Under(site, "healthy", Vector3.Zero), "turret", Vector3.Zero);
         var gun = Under(turret, "gun", pitch.Position - yaw.Position);
@@ -612,7 +613,7 @@ public static class ZeppelinRigger
         {
             var part = Part(hull, bay)!;
             var healthy = new Node3D { Name = bay + "_healthy" };
-            healthy.SetMeta(AnimRuntime.NameMeta, bay + "_healthy");
+            healthy.SetMeta(BuiltNode.NameMeta, bay + "_healthy");
             foreach (var child in part.GetChildren())
             {
                 part.RemoveChild(child);

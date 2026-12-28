@@ -6,6 +6,7 @@ using CSVM.Effects;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -66,7 +67,7 @@ public sealed class WorldEffectsFactory
     /// <summary>The session's <see cref="UI.Boards.ScreenFlash"/> sink, handed to every runtime this
     /// factory builds, the three defs carrying an <c>FBFX_COLOR_FROM_TO</c> wash play here. Set
     /// once, before the first build; null leaves the event undrawn. Signature matches
-    /// <see cref="Mech3.AnimRuntime.ScreenFlash"/>: the ramp, the burst's world point, and the
+    /// <see cref="Mech3.Anim.AnimRuntime.ScreenFlash"/>: the ramp, the burst's world point, and the
     /// def's own gate-radius squared.</summary>
     public Action<Color, Color, float, Vector3, float>? ScreenFlash { get; set; }
 

@@ -191,7 +191,7 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 
 | Family | Order | Exceptions |
 |---|---|---|
-| `Mech3` | `Mech3` < `Mech3.Anim`, until D31 replaces it | 22 |
+| `Mech3` | `Mech3` < `Mech3.Anim`, until D31 adds the other parts | 0 |
 | `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 103 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
@@ -202,15 +202,12 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 of those below, and
 the five constants of B11, which crossed between families. B13's test counted 165, because it also sees a type
 that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. B14's
-first two stages took 40 of them away, so 125 are left, and the counts here and in the table are those.
-`Session` and `UI` have none. Without the 125 the namespaces of `Flight` are layered too, and so are `Mech3` and
-`Mech3.Anim`. `FlightController` starts 41 of the 125, `AnimRuntime` 18, `TurretController` 12,
-`ProjectilePool` 11.
+first three stages took 62 of them away, so 103 are left, and the counts here and in the table are those. All of
+them are in `Flight`. `FlightController` starts 41, `TurretController` 12 and `ProjectilePool` 11.
 
 | From, to | Count | Types |
 |---|---|---|
 | `Flight.Weapons` to `Flight.Airframe` | 23 | BombRing: AircraftWeapons, FlightController; IncomingFire: AircraftWeapons, FlightController; ProjectilePool: AircraftBody, AircraftWeapons, BeeperTags<TAircraft>, CraterAsk, CraterGate, DisablingIntensity, EffectCatalogue, FlightController; SeatTargeting: FlightController; TargetPool: FlightController, PlaneDamage, PlaneRoster, PlaneStats; TurretController: AircraftBody, FlightController, GodotWorldQuery, PlaneStats, TurretMount, ZeppelinDamage |
-| `Mech3` to `Mech3.Anim` | 22 | AnimRuntime: CutsceneFastForward, DefinitionEnds, DestructibleDamage, EmitterCensusRow, EmitterDirector, EmitterPrewarm, IAnimMotion, IEmitterFactory, Landing, LightChannel, MotionSet, NameResolver<TNode>, PoseChannel, RangeGateAuthority, SoundChannel, SpentEmitterFactory, SpinMotion, TemplateStage<TNode>; MissionSetup: NameResolver<TNode>; WorldSession: EmitterDirector, IEmitterFactory, MotionSet |
 | `Flight.Airframe` to `Flight.Camera` | 19 | AircraftPresentation: PlaneShake; AssistedFlight: LevelChase; DamageLab: MouseCapture; FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, MouseCapture, PilotView, PilotViewMode, PlaneShake, SeatLook, SeatMouse, XrChase; FlightControllerBuild: PlaneShake; GroundShadowPass: PlayerRig; SeatControls: MouseCapture; SeatWiring: PilotViewMode |
 | `Flight.Airframe` to `Flight.Ai` | 17 | AircraftPresentation: AiEngineAudio, AiWeaponAudio; FlightController: AcquiringShooter, AiEngineAudio, AiGunner, AiModeMachine, AiNetFollower, AiPilot, AiRocketeer, AiWeaponAudio, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor; FlightControllerBuild: AiPilot; ZeppelinMotion: AiNetFollower |
 | `Flight.Airframe` to `Flight.Hud` | 15 | AircraftContactSweep: HudMessages; AircraftPresentation: SpeedCue; DamageLab: GaugeCluster; FlightController: CanopyHoleCue, CompassTape, FirstPersonDressing, FlightHud, FlightHudState, HudLayoutEditor, HudMessages, OrderPad, OrderPadHud, SpeedCue, TargetHud, WarningShotCue |
@@ -228,7 +225,8 @@ first two stages took 40 of them away, so 125 are left, and the counts here and 
 At `aedb2ad` there were 46 cycles. The eight largest had 125, 90, 87, 45, 42, 39, 16 and 13 types; without the
 168 references above they have 115, 87, 60, 45, 39, 16, 13 and 10. B11 has since split the 90 into 65 and 10,
 and B14's second stage took the 65 to 60, without `CampaignDirector`, `CampaignRosterPlan`, `ObjectiveSites`,
-`NetWorldLink` and `CutsceneController`. What the largest ones hang on:
+`NetWorldLink` and `CutsceneController`. Its third stage split the 125 into 73 (the generated world), 33 (the
+painting), 10 (`AnimRuntime` and its modules) and 2. What the largest ones hung on at `aedb2ad`:
 
 | Types | Where | Verdict | The types most referenced inside it |
 |---|---|---|---|
@@ -341,7 +339,7 @@ takes 22 parameters, `TurretController`'s 15.
 | Type | Lines | Methods | Fields | Fan-out / fan-in | Longest method, lines |
 |---|---|---|---|---|---|
 | `Mech3.GeneratedWorld` | 5567 | 85 | 0 | 47 / 51 | BuildChunk 477 |
-| `Mech3.AnimRuntime` | 5054 | 209 | 138 | 44 / 109 | Dispatch 423 |
+| `Mech3.Anim.AnimRuntime` | 5039 | 209 | 138 | 48 / 77 | Dispatch 423 |
 | `Flight.Weapons.ProjectilePool` | 4681 | 168 | 104 | 80 / 45 | SimStep 174 |
 | `Launch.GameSession` | 4286 | 90 | 107 | 293 / 5 | BuildFlightRigs 770 |
 | `Flight.Airframe.FlightController` | 4266 | 154 | 146 | 171 / 92 | SimStep 383 |
@@ -395,7 +393,7 @@ takes 22 parameters, `TurretController`'s 15.
 | `Mech3.TextureArchive` | 1149 | 50 | 25 | 15 / 61 | Build 90 |
 | `Flight.Hud.FlightHud` | 1147 | 49 | 42 | 53 / 16 | Draw 51 |
 | `Flight.Weapons.TurretController` | 1127 | 42 | 48 | 31 / 23 | SimStep 113 |
-| `Mech3.WorldSession` | 1108 | 11 | 19 | 67 / 3 | Build 489 |
+| `Session.World.WorldSession` | 1108 | 11 | 19 | 69 / 3 | Build 489 |
 | `Net.NetLobby` | 1103 | 40 | 57 | 45 / 9 | Keep 240 |
 | `Session.Objectives.ObjectiveGraph` | 1097 | 52 | 19 | 17 / 11 | ApplyTransition 60 |
 | `Effects.Puffer` | 1087 | 41 | 40 | 18 / 13 | Advance 146 |
@@ -425,12 +423,12 @@ tables in the list are text and need no split.
 | `Effects.OceanShader.ShaderCode` | 548 | 8 | `Effects/OceanShader.cs:686` |
 | `Flight.Airframe.PlaneStats.LoadCore` | 520 | 122 | `Flight/Airframe/PlaneStats.cs:560` |
 | `Session.Roster.HumanFlightAdapter.Assemble` | 495 | 139 | `Session/Roster/HumanFlightAdapter.cs:169` |
-| `Mech3.WorldSession.Build` | 489 | 116 | `Mech3/WorldSession.cs:115` |
+| `Session.World.WorldSession.Build` | 489 | 116 | `Session/World/WorldSession.cs:117` |
 | `Mech3.GeneratedWorld.BuildChunk` | 477 | 193 | `Mech3/GeneratedWorld.cs:1190` |
 | `Mech3.SceneBuilder.BiasShaderCode` | 470 | 196 | `Mech3/SceneBuilder.cs:3053` |
 | `UI.Menu.Original.OriginalPresentation.Activate` | 456 | 129 | `UI/Menu/Original/OriginalPresentation.cs:540` |
 | `Launch.GameSession.StartSession` | 448 | 90 | `Launch/GameSession.cs:592` |
-| `Mech3.AnimRuntime.Dispatch` | 423 | 128 | `Mech3/AnimRuntime.cs:3335` |
+| `Mech3.Anim.AnimRuntime.Dispatch` | 423 | 128 | `Mech3/Anim/AnimRuntime.cs:3319` |
 | `Tooling.SyntheticZrdr.Weapons` | 388 | 1 | `Tooling/SyntheticZrdr.cs:805` |
 | `Session.Career.CareerStore.Serialize` | 385 | 58 | `Session/Career/CareerStore.cs:63` |
 | `Flight.Airframe.FlightController.SimStep` | 383 | 79 | `Flight/Airframe/FlightController.cs:1868` |
@@ -543,7 +541,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ B11 Remove the five upward reads through a `const`
 12. ☑ B12 Let the order test see a `const`
 13. ☑ B13 Hold the order inside the families, with exceptions that only shrink
-14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 2 of 6)
+14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 3 of 6)
 
 ### Wave C, god classes
 
@@ -576,11 +574,11 @@ The guards come first, so that the later items cannot make worse what they are a
     `FlightController`'s own references last.
 
 Fixed in this sequence: B11 before B12, or B12 lands red. B12 before B13, which reuses its scan. B13 before
-B14, which works off its list. C25 before C21. C21 to C23 before D31, since `GeneratedWorld`, `SceneBuilder`
-and `AnimRuntime` hold the 125-type cycle together. The decision after C24 before B14's last stage.
+B14, which works off its list. C25 before C21. C21 to C23 before D31, since `GeneratedWorld` and
+`SceneBuilder` hold the largest cycle of `Mech3` together. The decision after C24 before B14's last stage.
 
 File contention: C21, C22 and A3 all edit `Flight/Weapons/Projectile.cs`. C21, C22 and D31 edit
-`Mech3/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23 and C24 edit
+`Mech3/Anim/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23 and C24 edit
 `Flight/Airframe/FlightController.cs` or its builders. D31 touches every file that reads `Mech3`, 966 of them.
 None of these runs beside another. A4, A5, B11 and D32 touch files no other item needs.
 
@@ -929,17 +927,41 @@ upward` counts 124 of 9,216, the 125 without `PlaneStats` in `TargetPool`. There
 `CrashRigBuild` is no longer nested in the factory that makes it. Units outside `Tier=Release`, `tier:ci` and
 `tier:quick` pass. The goldens and the suites that need the game data have not run on it.
 
+**Landed, stage 3.** 22 pairs are gone and none came in, so 103 are left, all of them in `Flight`. Behaviour is
+unchanged. The animation runtime stands above the rest of `Mech3` now, and nothing below names it:
+
+| What | From | To |
+|---|---|---|
+| `AnimRuntime`, `MissionSetup`, `AircraftStage`, `RosterMarkers`, `ModelAnimations` | `Mech3` | `Mech3.Anim` |
+| `WorldSession` and the `SessionArchives` that set its options | `Mech3` | `Session.World`, whose one caller is `Launch` |
+| `NameMeta`, `IndexMeta`, `AppendedMeta`, `NameOf` | `AnimRuntime` | `BuiltNode` in `Mech3`, for the 12 types there that read them |
+| `HighLod` | `AnimRuntime` | `AnimDefs`, which reads the token |
+
+Three interfaces in `Mech3` turn the references around that were left. `GeneratedModels` takes an
+`IDestructibleHost`, `WorldMerge` takes `INodeClaims`, and `HangarFootprints` asks `INodeSwitches`. The first two
+are `AnimRuntime`, the third is `MissionSetup`.
+
+`AnimRuntime` moved whole, so this went ahead of C21, C22 and the painting and file parts of D31. It is still
+the one entry point ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md)), and C21 and C22 cut the
+same members as before.
+
+**Verified, stage 3.** `FamilyOrderTests` named no new pair with the 22 out of its list. `analyse.py upward`
+counts 102 of 9,318, the 103 without `PlaneStats` in `TargetPool`. The largest cycle of `Mech3` falls from 125
+types to 73. 69 types use members of `AnimRuntime` instead of 104: 32 read nothing but the node keys. Units
+outside `Tier=Release`, `tier:ci` and `tier:quick` pass. The goldens and the suites that need the game data
+have not run on it.
+
 **Goal.** B13's list is empty.
 
 **Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Each stage merges on its own. Stages 3 to 6 add up to the 125 that are left.
+**Approach.** Each stage merges on its own. Stages 4 to 6 add up to the 103 that are left.
 
 | Stage | Pairs | What it takes |
 |---|---|---|
 | 1. Small moves, landed | 17 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` with its `RayReport` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
 | 2. `UI` and `Session`, landed | 23 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
-| 3. `Mech3` | 22 | `AnimRuntime` makes 18, so C21, C22 and the animation's part of D31 decide how many are left |
+| 3. `Mech3`, landed | 22 | `AnimRuntime` makes 18, `WorldSession` 3 and `MissionSetup` 1. They stand above the other types of `Mech3` |
 | 4. `Flight.Weapons` | 41 | an interface at the lower side, or a callback |
 | 5. The rest of `Flight` | 21 | 17 of them start in `Flight.Airframe`, 3 in `Flight.Modes` and 1 in `Flight.Audio` |
 | 6. `FlightController` | 41 | last, after the fresh decision of C24 |
@@ -965,11 +987,11 @@ fields is used by the rest of the class.
 
 **Approach.** One commit per cluster: move the fields and the methods into a type beside the class, pass
 in what the methods read from it. `AnimRuntime` stays the only entry point for its callers, and the two types
-out of it are internal to `Mech3`. They come with an ADR that supersedes
+out of it are internal to `Mech3.Anim`. They come with an ADR that supersedes
 [ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md), which declined a split on the mode axis and asks
-for a fresh caller census before it is reopened. The census: 104 types use 154 members of `AnimRuntime`;
-112 name it, 86 of them outside `Mech3`. `WorldSession` uses 37 members, `WorldEffectsFactory` 26, `Probes` 18,
-`CrashRigBuild` 16, `CutsceneController` and `DestructibleDamage` 13 each. 85 members have one user.
+for a fresh caller census before it is reopened. The census: 69 types use 147 members of `AnimRuntime`;
+77 name it, 66 of them outside `Mech3`. `WorldSession` uses 34 members, `WorldEffectsFactory` 26, `Probes` 16,
+`CrashRigBuild` 15, `CutsceneController` 13 and `DestructibleDamage` 12. 82 members have one user.
 `analyse.py users AnimRuntime` prints the list.
 
 **Model recommendation.** Medium.
@@ -1076,42 +1098,42 @@ and a new type over the limit.
 **Goal.** The file readers, the animation, the painting, the generated world and the scene are namespaces of
 their own.
 
-**Evidence (confidence: direction-sound).** `Mech3` holds about 99,000 lines and a cycle of 125 types. Sorted by
-their names (`analyse.py parts`), its types fall into five parts, lowest first:
+**Evidence (confidence: direction-sound).** `Mech3` holds about 94,000 lines and cycles of 73 and
+33 types. `Mech3.Anim` is a namespace of its own since B14's third stage. Sorted by their names
+(`analyse.py parts`), the types fall into five parts, lowest first:
 
 | Part | Types | Lines | Types outside that use it |
 |---|---|---|---|
-| Files | 109 | 14,553 | 362 |
-| Anim | 45 | 12,016 | 125 |
+| Files | 105 | 13,964 | 370 |
 | Paint | 70 | 10,697 | 92 |
 | Generated | 65 | 36,488 | 93 |
-| Scene | 65 | 21,266 | 167 |
+| Scene | 67 | 19,812 | 188 |
+| Anim | 48 | 12,920 | 99 |
 
-104 of the 486 references between the parts point upward. 35 small types sit in the wrong part, and moving them
-leaves 52:
+101 of the 442 references between the parts point upward. 39 small types sit in the wrong part, and moving them
+leaves 38:
 
 | To | Types |
 |---|---|
-| Files | `CoastProfile`, `CraterShape`, `FogClutter`, `FogClutterNode`, `FogVolumeBox`, `FogVolumeFace`, `HdArt`, `HookApproach`, `MapSpanningSlab`, `MissionCutscenes`, `ModeShader`, `SurfaceRegistry` |
-| Anim | `MissionRadio`, `MissionSetup` |
+| Files | `CoastProfile`, `CraterShape`, `DestructibleRegistry`, `FogClutter`, `FogClutterNode`, `FogVolumeBox`, `FogVolumeFace`, `HdArt`, `HookApproach`, `IDestructibleHost`, `INodeSwitches`, `LateStart`, `MapSpanningSlab`, `MissionCutscenes`, `ModeShader`, `NodeFrame`, `ShaderTwins`, `SurfaceRegistry`, `WorldLights` |
 | Paint | `DrawnTriangle`, `FaceTree`, `PatternLibrary` |
 | Generated | `SavedGrid`, `SurfaceTriangle`, `TexturePack` |
-| Scene | `AirframeLivery`, `ClutterTemplateSpec`, `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `InstantAction`, `InstantActionDef`, `MilitiaFits`, `ModAirframes`, `ModelAnimations`, `OpacityWriter`, `PoseChannel`, `RosterMarkers`, `SurfaceCopies` |
+| Scene | `AirframeLivery`, `ClutterTemplateSpec`, `FogVolumeSpec`, `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `InstantAction`, `InstantActionDef`, `MilitiaFits`, `ModAirframes`, `SurfaceCopies`, `TerrainCarve`, `WorldMerge` |
 
-The 52 that are left:
+The 38 that are left:
 
 | From, to | Count | Mostly |
 |---|---|---|
-| Generated to Scene | 33 | the generated world reads `SceneBuilder`, `ClutterBuilder`, `ShaderTwins` and `WorldBuilder` |
-| Anim to Scene | 8 | `AnimRuntime` to `PlaneBuilder`, `PoseChannel`, `SubtreeBounds`, `WorldLights`, `WorldSounds`; `DestructibleRegistry` to `SceneBuilder` |
+| Generated to Scene | 28 | the generated world reads `SceneBuilder`, `ClutterBuilder` and `WorldBuilder` |
 | Paint to Scene | 6 | `PaintModel`, `PlanePainter` and `PlaneSurfaces` to `AirframeLivery`, `ModAirframes`, `PlaneBuilder` |
-| Files to Scene | 3 | `FogVolumeSpec` to `WorldBuilder`, `ModeShader` to `ShaderTwins`, `TextureArchive` to `SceneBuilder` |
+| Files to Scene | 3 | `DestructibleRegistry`, `ShaderTwins` and `TextureArchive` to `SceneBuilder` |
 | Files to Generated | 1 | `GameZ` to `GeneratedWorld` |
-| Files to Anim | 1 | `AnimDefs` to `AnimRuntime` |
 
-**Approach.** Painting first, then the file readers, then the animation. The generated world and the scene come
-last, once the 33 references between them are cut. Each part is a merge of its own: cut its upward references,
-move the files and the namespace, add the namespace to B13's order.
+**Approach.** Painting first, then the file readers. The generated world and the scene come last, once the 28
+references between them are cut. The animation's part is done but for the interpreter (`SequenceRunner`,
+`AnimInstance`, `ISequenceHost`, `EventDispatch`), the landing approaches, `EffectCycles` and `ScriptedPath`.
+Nothing else in `Mech3` names those, so they can follow into `Mech3.Anim` without a cut. Each part is a merge
+of its own: cut its upward references, move the files and the namespace, add the namespace to B13's order.
 
 **Model recommendation.** High for the cuts, medium for the moves.
 

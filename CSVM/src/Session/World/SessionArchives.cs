@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Session.World;
 
 /// <summary>Why the archives are being opened, fixes the <see cref="WorldSession.Options"/>
 /// lifetime flags that come back with them, so a caller cannot forget one (forgetting

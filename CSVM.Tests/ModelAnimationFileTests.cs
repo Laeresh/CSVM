@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Xunit;
 
 namespace CSVM.Tests;

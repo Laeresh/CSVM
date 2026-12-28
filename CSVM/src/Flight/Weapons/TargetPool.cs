@@ -316,7 +316,7 @@ public sealed class TargetPool
         var names = new List<string>();
         for (var n = parent; n is Node3D up; n = n.GetParent())
         {
-            names.Add(AnimRuntime.NameOf(up));
+            names.Add(BuiltNode.NameOf(up));
         }
 
         inst.CachedOwnerTree = names;

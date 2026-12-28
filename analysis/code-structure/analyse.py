@@ -28,7 +28,7 @@ HELD = {
 }
 
 # Mech3's five parts, lowest first, by the first pattern a type's name matches. Unmatched is Scene.
-PARTS = ["Files", "Anim", "Paint", "Generated", "Scene"]
+PARTS = ["Files", "Paint", "Generated", "Scene", "Anim"]
 PART_NAMES = [
     ("Anim", r"AnimRuntime|AnimInstance|SequenceRunner|ISequenceHost|EventDispatch|LateStart|ModelAnimations|DestructibleRegistry"
              r"|EffectCycles|HookApproach|LandingApproach|ApproachShape|ScriptedPath|NodeFrame|MissionCutscenes"),

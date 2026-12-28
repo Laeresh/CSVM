@@ -712,11 +712,11 @@ public sealed class Loadout
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                    && MarkerRig.Classify(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), out _, out _))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                    && MarkerRig.Classify(n3d.GetMeta(BuiltNode.NameMeta).AsString(), out _, out _))
                 {
                     // First-wins: marker names are unique per plane.
-                    map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), n3d);
+                    map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
                 }
                 Walk(child);
             }

@@ -408,7 +408,7 @@ internal static class NetTorpedoSuites
             return parts.Where(p => p.Kind == HullPartKind.Gasbag).Select(p => ((DestructibleRegistry.Instance)p.Source, p.Position)).ToList();
         }
 
-        private static Vector3 BagAt(GameSession peer, string name) => Bags(peer).First(b => AnimRuntime.NameOf(b.Pool.Anchor) == name).At;
+        private static Vector3 BagAt(GameSession peer, string name) => Bags(peer).First(b => BuiltNode.NameOf(b.Pool.Anchor) == name).At;
 
         // Every bag of the hull together: a torpedo that bursts between two hurts both.
         private static float GasHealth(GameSession peer) => Bags(peer).Sum(b => b.Pool.Health);
@@ -483,7 +483,7 @@ internal static class NetTorpedoSuites
             var rig = ai ? Host.Wire.World!.AiAt(0)! : _peers[ShooterSeat].SeatRigs[ShooterSeat].Controller!;
             const int measured = 10;
             // The soundest bag: one that bursts leaves a hole that a later machine's copy flies through.
-            string aimed = AnimRuntime.NameOf(Bags(Host).MaxBy(b => b.Pool.Health).Pool.Anchor);
+            string aimed = BuiltNode.NameOf(Bags(Host).MaxBy(b => b.Pool.Health).Pool.Anchor);
             var was = BagAt(_peers[machine], aimed);
             Step(measured);
             var bag = BagAt(_peers[machine], aimed);

@@ -586,10 +586,10 @@ internal static class TargetingCandidateSuites
             siteNode = new Node3D { Name = "test_ally_gun", Position = new Vector3(0f, 500f, 300f) };
             ctx.Host.AddChild(siteNode);
             var pitchNode = new Node3D();
-            pitchNode.SetMeta(AnimRuntime.NameMeta, "pitch");
+            pitchNode.SetMeta(BuiltNode.NameMeta, "pitch");
             siteNode.AddChild(pitchNode);
             var muzzleNode = new Node3D();
-            muzzleNode.SetMeta(AnimRuntime.NameMeta, "muzzle");
+            muzzleNode.SetMeta(BuiltNode.NameMeta, "muzzle");
             siteNode.AddChild(muzzleNode);
             var gunDef = turretDefs.All.First(d => !d.Carried);
             gunDef.YawNode = null;
@@ -879,10 +879,10 @@ internal static class TargetingCandidateSuites
             siteNode = new Node3D { Name = "test_emplacement", Position = new Vector3(400f, 500f, 0f) };
             ctx.Host.AddChild(siteNode);
             var pitchNode = new Node3D();
-            pitchNode.SetMeta(AnimRuntime.NameMeta, "pitch");
+            pitchNode.SetMeta(BuiltNode.NameMeta, "pitch");
             siteNode.AddChild(pitchNode);
             var muzzleNode = new Node3D();
-            muzzleNode.SetMeta(AnimRuntime.NameMeta, "muzzle");
+            muzzleNode.SetMeta(BuiltNode.NameMeta, "muzzle");
             siteNode.AddChild(muzzleNode);
             var emplacementDef = turretDefs.All.First(d => !d.Carried);
             emplacementDef.YawNode = null;

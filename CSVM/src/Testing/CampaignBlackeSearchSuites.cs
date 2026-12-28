@@ -8,6 +8,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Campaign;
@@ -351,7 +352,7 @@ internal static class CampaignBlackeSearchSuites
                     if (t - sampledAt >= 1f)
                     {
                         sampledAt = t;
-                        string parent = marker.GetParent() is Node3D p ? AnimRuntime.NameOf(p) ?? "?" : "-";
+                        string parent = marker.GetParent() is Node3D p ? BuiltNode.NameOf(p) ?? "?" : "-";
                         report.AppendLine($"  t={t:0.00} parent={parent} local={marker.Position} "
                             + $"world={lastMarkerPose.Origin}");
                     }

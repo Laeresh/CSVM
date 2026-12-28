@@ -16,6 +16,7 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
@@ -3239,9 +3240,9 @@ public partial class GameSession : Node3D
         }
     }
 
-    // Dresses each staged cutscene prop in the livery of the aeroplane it stands in for: the
-    // scheme its own roster block's rig resolved, else the one its vehicle def authors
-    // (Mech3/AircraftStage.cs, StandIns). ⚠ Nothing here draws a default pattern of its own, and
+    // Dresses each staged cutscene prop in the livery of the aeroplane it stands in for
+    // (Mech3/Anim/AircraftStage.cs, StandIns). That is the scheme its own roster block's rig resolved,
+    // else the one its vehicle def authors. ⚠ Nothing here draws a default pattern of its own, and
     // nothing touches the paint RNG, which --det pins for every rig in the session.
     private void PaintStagedAircraft(BuildState state)
     {

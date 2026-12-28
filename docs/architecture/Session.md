@@ -708,6 +708,26 @@ It reads only the roster's copied policy plus the grouped aircraft, world and hu
 that assembly, the one path a bought plane takes. A racer, in Instant Action too, joins the `Race` with its run followed, its solo score key and its network seat's callsign; a seat with no pane here runs no course and joins no local race, and every stunt seat outside `--det` carries the rerun count and opens on its first count; `BuildDamageVisuals` opens AI damage too. Under the race flag a seat is built with no loadout, ordnance or carried turret, a ghost-keyed airframe stamped by `RaceGhost` with its own first-person layer (a pane-less seat with `CullLayers.EveryCameraLayer`), and `TargetHud.RaceMarks` on. `--debug-race-ghost` (`FlightRosterPolicy.DebugRaceGhost`) builds every local seat ghost-keyed and stamps it with `EveryCameraLayer`, so its own cameras draw it as a ghost, race or no race. A plane built before its received paint job is there wears the stand-in over divided meshes, and `WearArrivedPaint` repaints it behind the load screen (`Launch/SessionNet.cs`). Read `FlightRoster.cs` next.
 
 
+## src/Session/World/WorldSession.cs
+Builds one chapter world and binds its `AnimProgram`, the world+anim half of a session build:
+`Build` returns Root, Runtime, Program, Builder, Clutter, CloudDeck and Lights, and stops before
+the per-view steps the caller drives. `Options` is the whole seam, and everything its caller decides
+comes in through it: the three reader scopes, the two compiled anim archives, the shared `DecodeCache`, the
+emitter factory a suite substitutes and the archive factory that builds the real one, the clutter debug switches, the
+sound-group prewarm names, the callback and trigger hosts, and `CutsceneNames` (the session's
+camera, bars and intro names), whose presence gates `camera1`, the letterbox bars, the composition
+frames and the `AircraftStage` where the world has a cutscene, and `ScriptedFilms` builds them though it has none (a career sortie films its launch and crane docking). `LandingTriggers` resolves the chapter's approach rows and `AdmitAnims` hands `AnimProgram.Load` its admitted closure, compiled from `AdmitFrom`'s mission where one is named (decoded only on a cache miss), a cache entry of its own. Before the world build it sets the scene builder's `CityGround` from the chapter's floor folder, and after the clutter it makes the floor's `CityDressing` and a generated world's `GeneratedStones`, which the vegetation stage follows; a generated world's clutter takes `GeneratedWorld.Vegetation` and `DensityMask`. Once a generated world's models are wired it stands `genfx_heap_smoke` (`GeneratedModels.Stand`) on each coal town's smoke point. It stands up the staged props a definition reparents onto placed content (an aeroplane among them in a flown airframe's light) and the library roots one seats in the flown cockpit (`apassengers`, which `ResolveLibraryRoot` then hands every caller), and `ResolveLibraryRoot` is the lazy pool behind a call naming a library root, keyed on anchor and event. Read `WorldBuilder.cs`.
+
+## src/Session/World/SessionArchives.cs
+`OpenFor(ArchiveIntent, gamez, textures, soundsZbd, zrdr, mute)` opens the five archives one
+chapter build needs (gamez, textures, sounds, sound defs, sound groups) and returns the
+`WorldSession.Options.TexturesOutliveBuild`/`SoundsOutliveBuild` pair the intent implies, so none of
+`GameSession`, the anim lab and the harness hand-sets them: `Session` and `Lab` set the texture flag,
+only `Lab` the sound flag, `Suite` neither (the harness's `TestWorld` owns its texture archive). The
+sound archive wraps the game data's `SoundZbd`, so closing it frees nothing; the sound flag still
+decides whether `WorldSounds` decodes names the prewarm missed. `StartupProfile` calls are
+unconditional, and `gamez` is read inside the `gamez` phase, so a chapter's first decode is timed.
+
 ## src/Session/World/WorldEffectsFactory.cs
 Builds the session's one world-effects runtime for impacts and destruction, on the first call of
 `EnsureWorldEffects`, and wires it to the world runtime and the projectile pool. Its template stage

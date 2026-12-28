@@ -489,7 +489,7 @@ internal static class TurretMountSightlineSuites
     private static Node3D Named(string name)
     {
         var node = new Node3D { Name = name };
-        node.SetMeta(AnimRuntime.NameMeta, name);
+        node.SetMeta(BuiltNode.NameMeta, name);
         return node;
     }
 

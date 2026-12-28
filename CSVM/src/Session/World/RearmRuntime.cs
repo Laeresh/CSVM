@@ -8,6 +8,7 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -162,8 +163,8 @@ internal sealed class RearmRuntime
 
         foreach (var child in inputs.Arena?.GetChildren() ?? new Godot.Collections.Array<Node>())
         {
-            if (child is Node3D node && node.IsInsideTree() && node.HasMeta(AnimRuntime.NameMeta)
-                && node.GetMeta(AnimRuntime.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D node && node.IsInsideTree() && node.HasMeta(BuiltNode.NameMeta)
+                && node.GetMeta(BuiltNode.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return node;
             }

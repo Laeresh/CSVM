@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>
 /// The aircraft-archive subtrees a story-mission intro or a mid-mission cutscene animates, staged
@@ -159,8 +159,8 @@ public sealed class AircraftStage
         if (planesGamez.FindByName(PlayerNode) is { } player)
         {
             var marker = new Node3D { Name = PlayerNode };
-            marker.SetMeta(AnimRuntime.NameMeta, player.Name);
-            marker.SetMeta(AnimRuntime.IndexMeta, player.Index + pointerBase);
+            marker.SetMeta(BuiltNode.NameMeta, player.Name);
+            marker.SetMeta(BuiltNode.IndexMeta, player.Index + pointerBase);
             worldRoot.AddChild(marker);
             stage.PlayerMarker = marker;
             stage._markerHome = worldRoot;
@@ -373,7 +373,7 @@ public sealed class AircraftStage
         // The archive parks the hook GROUP off, not its arms; what parks those is the airframe's
         // own retract RESET_STATE, which the rebased index deliberately does not run.
         int parked = runtime.ParkDockingHook(planeModel);
-        Log.Info("world", $"aircraft stage: flown '{AnimRuntime.NameOf(planeModel)}' indexed at base {PointerBase}, {retired} row(s) of the airframe it replaces retired, hook parked by {parked} definition(s)");
+        Log.Info("world", $"aircraft stage: flown '{BuiltNode.NameOf(planeModel)}' indexed at base {PointerBase}, {retired} row(s) of the airframe it replaces retired, hook parked by {parked} definition(s)");
     }
 
     // Whether the interior still hangs under the model, so that model's own walk covers it.
@@ -384,9 +384,9 @@ public sealed class AircraftStage
     // two spaces cannot overlap, since the base always clears the chapter's own table.
     private static void Rebase(Node3D node, int pointerBase)
     {
-        if (node.HasMeta(AnimRuntime.IndexMeta))
+        if (node.HasMeta(BuiltNode.IndexMeta))
         {
-            node.SetMeta(AnimRuntime.IndexMeta, (int)node.GetMeta(AnimRuntime.IndexMeta) + pointerBase);
+            node.SetMeta(BuiltNode.IndexMeta, (int)node.GetMeta(BuiltNode.IndexMeta) + pointerBase);
         }
 
         foreach (var child in node.GetChildren())

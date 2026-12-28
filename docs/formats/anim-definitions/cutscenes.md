@@ -188,7 +188,7 @@ node is standing in the world and has been posed onto the captured aeroplane.
 CSVM stands such a frame up beside `camera1` and the `letterbox` bars
 (`WorldSession.BuildCompositionFrames`), found off the bound program rather than by name, and the
 mission's roster rig answers for the vehicle's own library-root name so the `AT_NODE` pose has a
-host (`Mech3/RosterMarkers.cs`). ⚠ The frame is placed rather than authored, so its motion must
+host (`Mech3/Anim/RosterMarkers.cs`). ⚠ The frame is placed rather than authored, so its motion must
 launch from where the definition put it: see `docs/org/objectMotion.md`'s re-home rule.
 
 ### A composition frame turns with its host
@@ -375,7 +375,7 @@ Two aircraft, both from the aircraft archive rather than the chapter's gamez.
   reaches past the slot to the Devastator's model directly.
 
 CSVM stages both, from the aircraft archive, only for a mission that bootstraps an intro
-(`Mech3/AircraftStage.cs`). `piratefighter` is built as a prop with no pilot and no flight model,
+(`Mech3/Anim/AircraftStage.cs`). `piratefighter` is built as a prop with no pilot and no flight model,
 drawn in the archive's own shipped state: the node is ACTIVE in `planes.zbd`, the shared
 `piratefighter` reader def's `RESET_STATE` asserts its children's states and never its own, and
 `gi_pfighter1`'s `OBJECT_ACTIVE_STATE [piratefighter, true]` re-asserts what already holds. That

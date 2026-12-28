@@ -101,7 +101,7 @@ public sealed class WorldBuilder
     /// <param name="collision">Attach static colliders to solid geometry, so the flight loop can
     /// raycast terrain and buildings. Off for static viewing.</param>
     /// <param name="scrollOverrides">Per-model UV scroll rates from the mission's interp boot script
-    /// (<see cref="MissionSetup.ScrollByModel"/>); null leaves each model on its gamez field.</param>
+    /// (<c>MissionSetup.ScrollByModel</c>); null leaves each model on its gamez field.</param>
     /// <param name="debugClutterFlag"><see cref="SceneBuilder.DebugClutterFlag"/>.</param>
     /// <param name="hiddenAlpha"><see cref="SceneBuilder.HiddenAlpha"/>.</param>
     public WorldBuilder(GameZ gamez, TextureArchive textures, bool collision = false,
@@ -232,7 +232,7 @@ public sealed class WorldBuilder
     /// <summary>
     /// Every gamez node the <c>--node=</c> request names, in flat-list order. Duplicate names are
     /// normal in this data, which is why this returns a list.
-    /// ⚠ Match on the source name (<see cref="AnimRuntime.NameMeta"/>), case-insensitively and
+    /// ⚠ Match on the source name (<see cref="BuiltNode.NameMeta"/>), case-insensitively and
     /// with the <c>.flt</c> suffix optional. Godot node names are sanitized and auto-renamed.
     /// </summary>
     public static List<GameZNode> MatchNodes(GameZ gamez, string request)
@@ -1201,12 +1201,12 @@ public sealed class WorldBuilder
 
     // Walks the built world for cloudparent subtrees. Stops descending at each hit: the whole
     // subtree is the cluster, and cloud clusters do not nest. Matched on the name the DATA
-    // carries (AnimRuntime.NameMeta), never on Node.Name, which
+    // carries (BuiltNode.NameMeta), never on Node.Name, which
     // Godot may rename since the siblings share it.
     private void CollectCloudClusters(Node node)
     {
-        if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-            && IsCloudClusterName(n3d.GetMeta(AnimRuntime.NameMeta).AsString()))
+        if (node is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+            && IsCloudClusterName(n3d.GetMeta(BuiltNode.NameMeta).AsString()))
         {
             _cloudClusters.Add(n3d);
             return;

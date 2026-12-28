@@ -95,7 +95,7 @@ public sealed class HangarFootprints
     /// are on, by the script's last switch, else by its built node in <paramref name="world"/>. That is the built
     /// switch, never the record's ACTIVE bit, which a script overrides. One <paramref name="world"/> never built does
     /// not stand. Every one stands with neither.</summary>
-    public static HangarFootprints Of(GameZ gamez, MissionSetup? setup = null, Node? world = null, string worldName = "world1",
+    public static HangarFootprints Of(GameZ gamez, INodeSwitches? setup = null, Node? world = null, string worldName = "world1",
         Func<string, bool>? isBuilding = null, float clearance = 0f) =>
         Of(gamez, setup, world == null ? null : ClutterBuilder.BuiltByIndex(world).ToDictionary(b => b.Key, b => b.Value.Visible), worldName, isBuilding, clearance);
 
@@ -177,9 +177,9 @@ public sealed class HangarFootprints
     /// <inheritdoc cref="Covers(float, float, float)"/>
     public bool Covers(Vector3 at, float margin = 0f) => Covers(at.X, at.Z, margin);
 
-    /// <summary>As <see cref="Of(GameZ, MissionSetup?, Node?, string, Func{string, bool}?, float)"/>, the built world read as each built node's
-    /// switch by gamez index. An ancestor never built takes no switch, as <see cref="MissionSetup.Apply"/> reaches none.</summary>
-    internal static HangarFootprints Of(GameZ gamez, MissionSetup? setup, IReadOnlyDictionary<int, bool>? built, string worldName = "world1",
+    /// <summary>As <see cref="Of(GameZ, INodeSwitches?, Node?, string, Func{string, bool}?, float)"/>, the built world read as each built node's
+    /// switch by gamez index. An ancestor never built takes no switch, as <c>MissionSetup.Apply</c> reaches none.</summary>
+    internal static HangarFootprints Of(GameZ gamez, INodeSwitches? setup, IReadOnlyDictionary<int, bool>? built, string worldName = "world1",
         Func<string, bool>? isBuilding = null, float clearance = 0f)
     {
         var switched = setup?.Switches(gamez, built == null ? null : built.ContainsKey) ?? new Dictionary<int, bool>();

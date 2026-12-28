@@ -10,6 +10,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -1054,7 +1055,7 @@ internal static class LandingApproachSuites
         var hook = branch.HookAnim is { } hookAnim ? NamedIn(world, hookAnim, model) : null;
         var fold = FoldOf(world, auto.Anim, planeNode);
         report.AppendLine($"authored mount offset {branch.Offset}, hook '{branch.HookAnim}' " +
-            $"group {(hook != null ? $"'{AnimRuntime.NameOf(hook)}' built" : "absent")}, " +
+            $"group {(hook != null ? $"'{BuiltNode.NameOf(hook)}' built" : "absent")}, " +
             $"fold '{fold?.Anim ?? "(none)"}'");
         bool reachable = false;
         foreach (var found in world.Runtime.FindNodes(planeNode))
@@ -2204,7 +2205,7 @@ internal static class LandingApproachSuites
 
     private static Node3D? NamedNode(Node3D root, string name)
     {
-        if (string.Equals(AnimRuntime.NameOf(root), name, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(BuiltNode.NameOf(root), name, StringComparison.OrdinalIgnoreCase))
         {
             return root;
         }
@@ -2628,9 +2629,9 @@ internal static class LandingApproachSuites
             {
                 // Drawn up to the group: the interior itself is hidden outside first person.
                 if (node is Node3D n3d && ShownUpTo(n3d, group)
-                    && AnimRuntime.NameOf(n3d).StartsWith("p_", StringComparison.OrdinalIgnoreCase))
+                    && BuiltNode.NameOf(n3d).StartsWith("p_", StringComparison.OrdinalIgnoreCase))
                 {
-                    drawn.Add(AnimRuntime.NameOf(n3d));
+                    drawn.Add(BuiltNode.NameOf(n3d));
                 }
             }
         }
@@ -2677,7 +2678,7 @@ internal static class LandingApproachSuites
     {
         foreach (var node in root.FindChildren("*", owned: false))
         {
-            if (node is Node3D n3d && string.Equals(AnimRuntime.NameOf(n3d), name, StringComparison.OrdinalIgnoreCase))
+            if (node is Node3D n3d && string.Equals(BuiltNode.NameOf(n3d), name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }
@@ -2992,7 +2993,7 @@ internal static class LandingApproachSuites
     {
         foreach (var def in world.Session.Program.ByAnimName("waveloop"))
         {
-            if (!def.NodeRefs.ContainsKey(AnimRuntime.NameOf(agent)))
+            if (!def.NodeRefs.ContainsKey(BuiltNode.NameOf(agent)))
             {
                 continue;
             }
@@ -4407,8 +4408,8 @@ internal static class LandingApproachSuites
         int built = 0;
         foreach (var node in world.Runtime.FindNodes(LandingApproaches.ArmNode))
         {
-            built += node.HasMeta(AnimRuntime.IndexMeta)
-                && (int)node.GetMeta(AnimRuntime.IndexMeta) == gamezIndex ? 1 : 0;
+            built += node.HasMeta(BuiltNode.IndexMeta)
+                && (int)node.GetMeta(BuiltNode.IndexMeta) == gamezIndex ? 1 : 0;
         }
 
         return built;

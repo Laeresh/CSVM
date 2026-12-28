@@ -166,7 +166,7 @@ internal static class SpawnPropsSuites
     {
         foreach (var child in root.GetChildren())
         {
-            if (child is Node3D n3d && AnimRuntime.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D n3d && BuiltNode.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }
