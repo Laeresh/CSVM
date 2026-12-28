@@ -13,11 +13,15 @@ Godot compiles those only at engine start. project.godot turns them on under the
 tag, and the editor binary reads custom tags from GODOT_EDITOR_CUSTOM_FEATURES. A process inherits
 the variable at creation, so it is set around the start alone: concurrent launches without the flag
 (the other golden workers) and every later launch from the same shell never see it.
+
+A ProcessStartInfo copies the environment when its EnvironmentVariables are first read, which
+Use-HeadlessCompositor does before the start. Pass it as -StartInfo, and the tag goes into that copy.
 #>
 function Invoke-WithXrSimFeature {
     param(
         [Parameter(Mandatory=$true)][string[]]$Arguments,
-        [Parameter(Mandatory=$true)][scriptblock]$Launch
+        [Parameter(Mandatory=$true)][scriptblock]$Launch,
+        [System.Diagnostics.ProcessStartInfo]$StartInfo
     )
     $xrSimSep = [Array]::IndexOf($Arguments, "--")
     $xrSimUserArgs = if ($xrSimSep -ge 0) { @($Arguments | Select-Object -Skip ($xrSimSep + 1)) } else { @() }
@@ -28,6 +32,7 @@ function Invoke-WithXrSimFeature {
     $xrSimVar = "GODOT_EDITOR_CUSTOM_FEATURES"
     $xrSimBefore = [Environment]::GetEnvironmentVariable($xrSimVar, "Process")
     $xrSimTags = if ($xrSimBefore) { "$xrSimBefore,csvm_xr_sim" } else { "csvm_xr_sim" }
+    if ($StartInfo) { $StartInfo.EnvironmentVariables[$xrSimVar] = $xrSimTags }
     [Environment]::SetEnvironmentVariable($xrSimVar, $xrSimTags, "Process")
     try {
         return & $Launch

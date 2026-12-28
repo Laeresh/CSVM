@@ -766,7 +766,7 @@ function Start-Godot {
     $psi.RedirectStandardError  = $true
     # Off Windows a windowed launch goes into a headless gamescope instead (HiddenDesktop.ps1).
     $exitFile = Use-HeadlessCompositor -Psi $psi
-    $p = Invoke-WithXrSimFeature -Arguments $Arguments -Launch { [System.Diagnostics.Process]::Start($psi) }
+    $p = Invoke-WithXrSimFeature -Arguments $Arguments -StartInfo $psi -Launch { [System.Diagnostics.Process]::Start($psi) }
     # Joined after it starts, which is safe because Godot starts no child process of its own.
     Add-ToRunJob -Process $p
     return [pscustomobject]@{
@@ -968,6 +968,15 @@ if ($SelfTest) {
         Assert-SelfTest ($order -eq "w1,syn,h1,h2,w2") "launch order, a full run: $order"
         $order = (Get-EngineLaunchOrder -Runs @($runs | Where-Object { $_.Label -ne "w2" }) -Selector "hud" | ForEach-Object { $_.Label }) -join ","
         Assert-SelfTest ($order -eq "w1,syn,h1,h2") "launch order, a selection: $order"
+
+        # Reading EnvironmentVariables fixes a start info's environment, as Use-HeadlessCompositor does.
+        foreach ($case in @(@("--xr-sim=yaw=1", $true), @("--mute", $false))) {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $null = $psi.EnvironmentVariables.Count
+            Invoke-WithXrSimFeature -Arguments @("--path", "CSVM", "--", $case[0]) -StartInfo $psi -Launch { }
+            $tagged = $psi.EnvironmentVariables["GODOT_EDITOR_CUSTOM_FEATURES"] -like "*csvm_xr_sim"
+            Assert-SelfTest ($tagged -eq $case[1]) "xr-sim: a launch with $($case[0]) $(if ($case[1]) { "carries" } else { "lacks" }) the feature tag behind the compositor"
+        }
 
         # The goldens' moved-shot verdict over fabricated shots, and the frame diff over two
         # frames one pixel and one level apart.

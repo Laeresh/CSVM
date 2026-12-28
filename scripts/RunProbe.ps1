@@ -160,7 +160,7 @@ if ($HiddenDesktop) {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError  = $true
     $exitFile = Use-HeadlessCompositor -Psi $psi -Resolution $Resolution
-    $p = Invoke-WithXrSimFeature -Arguments $Launch -Launch { [System.Diagnostics.Process]::Start($psi) }
+    $p = Invoke-WithXrSimFeature -Arguments $Launch -StartInfo $psi -Launch { [System.Diagnostics.Process]::Start($psi) }
     # Joined after it starts, which is safe because Godot starts no child process of its own.
     Add-ToRunJob -Process $p
     Set-MemReservationPid -Reservation $Reservation -ProcessId $p.Id
