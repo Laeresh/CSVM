@@ -296,7 +296,7 @@ public sealed class CameraController
     public int Shot { get; private set; }
 
     /// <summary>The <see cref="Shot"/> the level chase's last hand-over past vertical flight made,
-    /// which the comfort fade holds longer (<c>XrRig.HandOverCut</c>).</summary>
+    /// which the comfort fade holds longer (<c>XrFade.HandOverCut</c>).</summary>
     public int HandOverShot { get; private set; } = -1;
 
     /// <summary>The zoom axis's target, 0 at the near end to 1, for a suite to read the axis by.</summary>

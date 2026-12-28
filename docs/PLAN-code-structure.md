@@ -199,8 +199,8 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 `Flight.Airframe` below `Flight.Weapons` would cost 135 exceptions in `Flight`. `UI.Menu` stands below
 `UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse costs the same 15.
 
-168 of 9,138 references between namespaces point upward: the 163 below, and the five constants of B11, which
-cross between families. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
+At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward: the 163 below, and the five constants
+of B11, which crossed between families. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
 nearly all of `UI.*`, `Spec`, `Tooling`) are layered, and so are `Extraction`, `Mech3` and `Mech3.Anim`, which
 form a second one. `FlightController` starts 41 of the 163, `AnimRuntime` 18, `ProjectilePool` and
 `TurretController` 14 each, `PausePreferences` 9.
@@ -234,8 +234,9 @@ form a second one. `FlightController` starts 41 of the 163, `AnimRuntime` 18, `P
 
 ### Cycles between types
 
-46 cycles. The eight largest have 125, 90, 87, 45, 42, 39, 16 and 13 types; without the 168 references above they
-have 115, 87, 60, 45, 39, 16, 13 and 10. What the largest ones hang on:
+At `aedb2ad` there were 46 cycles. The eight largest had 125, 90, 87, 45, 42, 39, 16 and 13 types; without the
+168 references above they have 115, 87, 60, 45, 39, 16, 13 and 10. B11 has since split the 90. What the largest
+ones hang on:
 
 | Types | Where | Verdict | The types most referenced inside it |
 |---|---|---|---|
@@ -548,7 +549,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave B, dependencies
 
-11. ☐ B11 Remove the five upward reads through a `const`
+11. ☑ B11 Remove the five upward reads through a `const`
 12. ☐ B12 Let the order test see a `const`
 13. ☐ B13 Hold the order inside the families, with exceptions that only shrink
 14. ☐ B14 Bring the list of exceptions to zero, in stages
@@ -774,7 +775,28 @@ screen, and one per kind of input that sees exactly the rows of its frame.
 
 # Wave B, dependencies
 
-## B11 ☐ Remove the five upward reads through a `const`
+## B11 ☑ Remove the five upward reads through a `const`
+
+**Landed.** Each constant stands in the lowest family that reads it. Four upper names stay as
+aliases, because many callers use them.
+
+| Constant | Home | The upper name |
+|---|---|---|
+| The shipped game port | `Net.NetPorts.ShippedGame`, as before; `MatchSpec` reads it directly | `NetPlayFeature.DefaultPort` stays its alias |
+| The stand-in aircraft | `Spec.AircraftSpec.SyntheticPlaneName` | `SyntheticPlane.Plane` |
+| The hand-over cut | `Display.XrFade.HandOverCut` | none, `XrRig` reads it there |
+| The boards' 720p reference | `UI.Boards.BoardMenuView.ReferenceHeight` | `ResultsBoard.ReferenceHeight` |
+| `strings.dll` | `Extraction.GameFileSource.StringsFile` | `Messages.GameFile` |
+
+**Verified.** `analysis/code-structure/` finds no reference between families that points upward, where it found
+five, and the same 163 inside them. Units `Tier!=Release` 10,492 passed and 417 skipped for want of game data,
+`FamilyOrderTests` among the passed; engine `tier:ci` 190 of 190; `tier:quick` 7 passed and 6 skipped. No value
+changed. The goldens and the complete gate did not run.
+
+**Side effect.** The cycle of 90 types fell apart into 65 (the career), 10 (`SessionSpec` and its parts) and 8
+(the network doors of the menu). `MatchSpec`'s read of the menu's port was what tied them together.
+
+**Original item (kept for reference).**
 
 **Goal.** No type reads a constant out of a family or namespace above its own.
 
@@ -791,8 +813,6 @@ screen, and one per kind of input that sees exactly the rows of its frame.
 **Approach.** `NetPlayFeature.DefaultPort` is itself `NetPorts.ShippedGame`, so `MatchSpec` reads that.
 The other four constants move down to the lowest family that reads them, and the upper type reads them
 there.
-
-**Model recommendation.** Medium, low effort.
 
 **Verify.** `dotnet build`, `FamilyOrderTests`, and B12's reader once it exists.
 
@@ -812,7 +832,7 @@ A trial of the scan took 1.5 s and found the same eight lines as Roslyn, which t
 
 **Model recommendation.** Medium.
 
-**Verify.** The test fails when one of B11's reads is put back, fails on an upward `using static`, and passes
+**Verify.** The test fails when one of the reads that B11 removed is put back, fails on an upward `using static`, and passes
 without either.
 
 **⚠ Traps.** The pattern must match overlapping names, with a lookahead. A plain one reads
@@ -1046,8 +1066,8 @@ check and a new start check on the players' export. `PublishRelease.ps1` uploads
 
 **Goal.** A reader of one group of settings does not depend on all of them.
 
-**Evidence (confidence: direction-sound).** `SessionSpec` is the type most referenced inside the cycle of 90;
-without it the cycle has 77 types. 13 of its readers use one or two of its parts:
+**Evidence (confidence: direction-sound).** Since B11, `SessionSpec` stands in a cycle with its own nine parts and
+in none with its readers, so narrowing them shortens no cycle. 13 of its readers use one or two of its parts:
 
 | Reader | Parts |
 |---|---|
@@ -1090,4 +1110,4 @@ of `For` with each option, and reads the same after each group. Then the career 
 - `CareerTunes.For` scales the costs it holds and folds the Killed odds into BadlyHurt, so it has to reach into
   the groups. A value it misses stays unscaled without an error.
 - About 105 places build a tunes object with `with` or `new`, and 92 files in `CSVM.Tests` name the type.
-- `CareerTunes` is in no cycle, so this half brings readability and no shorter cycle.
+- Neither half shortens a cycle. The gain is that a reader shows which settings it depends on.

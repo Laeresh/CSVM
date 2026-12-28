@@ -112,7 +112,7 @@ public sealed partial class ComfortQuads : Node3D
     /// <c>XrRig.Cut</c> by the composition.</summary>
     public void OnCut(string why)
     {
-        if (why == Flight.Camera.XrRig.HandOverCut)
+        if (why == XrFade.HandOverCut)
         {
             _fade.Cut(HandOverHoldS, HandOverInS);
         }

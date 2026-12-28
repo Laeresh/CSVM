@@ -222,8 +222,8 @@ bare `--net-host` or `--net-join` takes; `Lan` is where a LAN responder listens 
 Both stand at the shipped pair (`ShippedGame`, one above it for LAN) until the launcher calls `Use`
 with `--net-port-base`, which `RunTests.ps1` passes each engine shard. `Block` is the span a base
 reserves, which `Testing/SuitePorts.cs` divides among the suites that open sockets. The shipped
-constants stay where a port every build fills in is named: `NetPlayFeature.DefaultPort` for a bare
-address and `LanDiscovery.Port`.
+constants stay where a port every build fills in is named: `MatchSpec` and `NetPlayFeature.DefaultPort`
+for a bare address, and `LanDiscovery.Port`.
 
 ## src/Net/UpnpPortMap.cs
 A best-effort port mapping through Godot's UPnP client, so a host behind a router is reachable

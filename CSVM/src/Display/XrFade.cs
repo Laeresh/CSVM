@@ -19,6 +19,10 @@ public sealed class XrFade
     /// <summary>Seconds from black back to clear after a cut. TUNE at the headset.</summary>
     public const float DefaultInS = 0.3f;
 
+    /// <summary>The <c>XrRig.Cut</c> cause of the level chase's hand-over past vertical flight, whose
+    /// black holds longer.</summary>
+    public const string HandOverCut = "the level chase's hand-over";
+
     // Set by a caller holding the black this frame: a cut that landed, or a cover still asked for.
     // Step clears it, so a black nobody holds fades in on the next frame.
     private bool _held;

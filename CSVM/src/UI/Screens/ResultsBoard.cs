@@ -21,9 +21,8 @@ public abstract partial class ResultsBoard : Control
     // The share of the window an over-tall panel is shrunk into. TUNE.
     internal const float PanelRoom = 0.96f;
 
-    // The window height every board metric is stated at, the reference a chrome type scale rung
-    // converts into for a board (ChromeType.InReference).
-    internal const float ReferenceHeight = 720f;
+    // The boards' reference height, under the name their metrics read it by.
+    internal const float ReferenceHeight = BoardMenuView.ReferenceHeight;
 
     // The shared board style: one palette so every board reads as the same screen. All TUNE.
     internal static readonly Color TitleColor = new(0.93f, 0.96f, 1f);

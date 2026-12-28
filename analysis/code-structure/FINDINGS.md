@@ -3,9 +3,9 @@
 **Question.** Which types and namespaces of `CSVM/src` depend on each other in a circle, which references
 point against the family order, and which parts of the largest classes share no state with the rest?
 
-**Verdict.** 46 type cycles, the largest of 125 types in `Mech3`. 168 of 9,138 references between namespaces
-point upward: 163 inside the families, and 5 between them that read an inlined `const`. The clusters, the
-tables and what follows from them are in [`docs/PLAN-code-structure.md`](../../docs/PLAN-code-structure.md).
+**Verdict.** 49 type cycles, the largest of 125 types in `Mech3`. 163 of 9,134 references between namespaces
+point upward, all of them inside a family. The clusters, the tables and what follows from them are in
+[`docs/PLAN-code-structure.md`](../../docs/PLAN-code-structure.md).
 
 ## Running it
 

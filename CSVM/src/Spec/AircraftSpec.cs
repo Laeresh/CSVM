@@ -21,6 +21,10 @@ namespace CSVM.Spec;
 /// </summary>
 public sealed record AircraftSpec
 {
+    /// <summary>The synthetic stand-in's model root and the <c>nodename</c> its player def names
+    /// (<c>Tooling/SyntheticPlane.cs</c>).</summary>
+    public const string SyntheticPlaneName = "probe_plane";
+
     internal AircraftSpec()
     {
     }
@@ -484,7 +488,7 @@ public sealed record AircraftSpec
     {
         if (syntheticData && PlaneNames.Count == 0)
         {
-            PlaneName = Tooling.SyntheticPlane.Plane;
+            PlaneName = SyntheticPlaneName;
         }
     }
 

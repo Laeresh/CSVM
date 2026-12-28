@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Bindings;
 using CSVM.Display;
-using CSVM.UI.Screens;
 using CSVM.Utils;
 using Godot;
 
@@ -17,12 +16,16 @@ namespace CSVM.UI.Boards;
 /// </summary>
 public sealed partial class BoardMenuView : VBoxContainer
 {
+    // The window height every board metric is stated at, the reference a chrome type scale rung
+    // converts into for a board (ChromeType.InReference).
+    internal const float ReferenceHeight = 720f;
+
     // The legend's gap between hints at the boards' 720p reference. TUNE.
     private const float LegendGap = 28f;
 
     // The rows' and the legend's sizes, chrome type scale rungs at the same reference.
-    private static readonly float RowFont = ChromeType.InReference(ChromeSize.Body, ResultsBoard.ReferenceHeight);
-    private static readonly float LegendFont = ChromeType.InReference(ChromeSize.Caption, ResultsBoard.ReferenceHeight);
+    private static readonly float RowFont = ChromeType.InReference(ChromeSize.Body, ReferenceHeight);
+    private static readonly float LegendFont = ChromeType.InReference(ChromeSize.Caption, ReferenceHeight);
 
     private static readonly Color RowColor = new(0.55f, 0.62f, 0.72f);
     private static readonly Color RowFocusColor = new(1f, 0.86f, 0.38f);

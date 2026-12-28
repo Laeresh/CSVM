@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Mech3;
+using CSVM.Spec;
 using Godot;
 
 namespace CSVM.Tooling;
@@ -17,7 +18,7 @@ namespace CSVM.Tooling;
 public static class SyntheticPlane
 {
     /// <summary>The stand-in's model root, and the <c>nodename</c> its player def names.</summary>
-    public const string Plane = "probe_plane";
+    public const string Plane = AircraftSpec.SyntheticPlaneName;
 
     /// <summary>The second stand-in's model root. ⚠ The name is the code's, not invented: the lobby
     /// door seats this starter airframe from <c>PlanePickerRoster.StockAirframes</c>. A suite that
