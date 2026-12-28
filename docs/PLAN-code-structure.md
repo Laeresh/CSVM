@@ -550,7 +550,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave B, dependencies
 
 11. ☑ B11 Remove the five upward reads through a `const`
-12. ☐ B12 Let the order test see a `const`
+12. ☑ B12 Let the order test see a `const`
 13. ☐ B13 Hold the order inside the families, with exceptions that only shrink
 14. ☐ B14 Bring the list of exceptions to zero, in stages
 
@@ -816,7 +816,24 @@ there.
 
 **Verify.** `dotnet build`, `FamilyOrderTests`, and B12's reader once it exists.
 
-## B12 ☐ Let the order test see a `const`
+## B12 ☑ Let the order test see a `const`
+
+**Landed.** `CSVM.Tests/SourceReferenceScan.cs` reads the source as text and lists every type that stands in
+front of a dot. It resolves a name as the compiler does: the enclosing types, the file's namespace outward, then
+the using directives. `FamilyOrderTests` joins its pairs with those of the metadata, and a test of its own
+rejects a `using static` of a type in a higher family. The scan resolves types and not declared constants, as
+the approach below has it. That needs no table of constants and also covers enum members, which the compiler
+inlines the same way.
+
+**Verified.** Against the Roslyn list of `analysis/code-structure/`: of the 1,598 pairs that read a constant the
+scan finds 1,587. Seven of the rest come through a `using static` and four through a base class, which the
+metadata names. 9 of its 7,413 pairs exist only in the scan, all in the same namespace or downward: a member
+that shares its name with a type, or a name in a log string. The scan takes about a second. With B11's five
+files put back the test names exactly the five pairs, and it names a `using static` of `NetPlayFeature` in
+`MatchSpec` with its line. Units `Tier!=Release` 10,509 passed and 417
+skipped for want of game data. No game code changed, so no engine suite ran.
+
+**Original item (kept for reference).**
 
 **Goal.** A new upward read of a constant fails a test.
 
@@ -830,10 +847,8 @@ constants the scan cannot place. The source holds 57 `using static CSVM...` line
 
 A trial of the scan took 1.5 s and found the same eight lines as Roslyn, which took 16 s.
 
-**Model recommendation.** Medium.
-
-**Verify.** The test fails when one of the reads that B11 removed is put back, fails on an upward `using static`, and passes
-without either.
+**Verify.** The test fails when one of the reads that B11 removed is put back, fails on an upward
+`using static`, and passes without either.
 
 **⚠ Traps.** The pattern must match overlapping names, with a lookahead. A plain one reads
 `Tooling.SyntheticPlane.Plane` as `Tooling.SyntheticPlane` and misses the constant.

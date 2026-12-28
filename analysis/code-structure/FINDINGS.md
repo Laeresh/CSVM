@@ -44,5 +44,6 @@ and `parts`. It reads the family ranks out of `CSVM.Tests/FamilyOrderTests.cs`. 
 
 - A local, a parameter and a local function carry the containing type in Roslyn, so a filter on that alone
   counts them as members. The blast damage cluster then reads 84 fields instead of 13.
-- `FamilyOrderTests` reads compiled metadata, where a `const` is inlined. Only the source shows those reads.
+- Compiled metadata holds no read of a `const` or an enum member, because the compiler inlines both. Only the
+  source shows them, which is why `FamilyOrderTests` reads it as well.
 - Godot's source generators do not run here, so names they generate do not bind and are missing.
