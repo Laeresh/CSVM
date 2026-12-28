@@ -970,6 +970,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/VrQuality.cs`, the VR quality profile: the anti-aliasing, MSAA, shadow level, global illumination and foveation a headset session flies at in place of the flat words, each beaten by its own flag.
 - `src/Utils/ResolutionSetting.cs`, the window size: the sizes a screen can hold, the saved one against the screen's own size, and the one place the window size is set.
 - `src/Utils/ShaderCensus.cs`, every shader text a suite hands to Godot, as hashes in its report row, so a headless shard's shaders can be shown compiled by a windowed one.
+- `src/Utils/ShaderOrder.cs`, the check that no shader text takes a derivative or a mip-mapped read after it discards.
 - `src/Utils/Rng.cs`, the session's one master seed and the named subsystem generators every random draw derives from.
 - `src/Utils/SceneCopy.cs`, a node subtree's copy in place of `Duplicate()`, which under the separate render thread corrupts memory on any geometry node.
 - `src/Utils/WindowResizeGuard.cs`, the render thread finishes its frame before the window takes a new size, so dragging the window's edge does not lose the graphics device (Windows).

@@ -711,6 +711,7 @@
     "selected-target-fuse": 2.6,
     "self-ref-launch": 2.994,
     "session-start-cover": 0.01,
+    "shader-discard-order": 2.717,
     "shootable-flyout": 0.125,
     "sky-sprite-backdrop-key": 0.124,
     "smoke-screen": 0.102,

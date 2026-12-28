@@ -16,6 +16,9 @@ public static class ShaderCensus
 {
     private static HashSet<string>? _texts;
 
+    /// <summary>The texts noted since <see cref="Begin"/>, in no order.</summary>
+    public static IReadOnlyCollection<string> Texts => _texts ?? (IReadOnlyCollection<string>)Array.Empty<string>();
+
     /// <summary>Starts a suite's collection.</summary>
     public static void Begin() => _texts = new HashSet<string>(StringComparer.Ordinal);
 

@@ -523,8 +523,8 @@ void fragment() {
     float surf = textureLod(surf_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r;
     float surf_keep = (1.0 - smoothstep(0.0, " + Literal(FogSheetAt) + @", fog_amt)) * dot(tint, vec3(" + Literal(1f / 3f) + @"));
     // The lace's cell follows the pixel's mean side, so a grazing view keeps it fine; the long side
-    // widens the holes' edges. Taken here, where every fragment of the quad runs.
-    float surf_fp = sqrt(length(dFdx(flat_p)) * length(dFdy(flat_p)));
+    // widens the holes' edges.
+    float surf_fp = sqrt(flat_x * flat_y);
     if (surf > 0.0 && surf_keep > 0.0) {
         // The lines' phase in cycles where they reach the land, shared with the coasts' swash. It rises
         // with time, so along the shore distance each line runs toward the land.
@@ -1099,6 +1099,13 @@ void fragment() {
     vec2 p = v_param;
     vec2 m = ocean_mask(p);
     vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    // The pixel's footprint on the flat sea, read off its view ray alone. A derivative of p steps at
+    // every displaced grid triangle's edge, and each fade reading it would print that triangle.
+    // Taken before the discards, which leave a later derivative undefined (Utils.ShaderOrder).
+    float calm_y = textureLod(lift_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r * " + Literal(OceanMask.RampTop) + @";
+    vec2 flat_p = flat_sea_point(world, CAMERA_POSITION_WORLD, calm_y);
+    float flat_x = length(dFdx(flat_p));
+    float flat_y = length(dFdy(flat_p));
     // One-sided like the sheet it replaces: an eye below the surface sees through it.
     if (m.r < " + Literal(OceanMask.SeaThreshold) + @" || CAMERA_POSITION_WORLD.y < world.y) {
         discard;
@@ -1112,11 +1119,7 @@ void fragment() {
     // ramp below calms them. A calm patch would read as an artefact.
     float look = shore_look(m.g);
     float amp = wave_scale;
-    // The pixel's footprint on the flat sea, read off its view ray alone. A derivative of p steps at
-    // every displaced grid triangle's edge, and each fade reading it would print that triangle.
-    float calm_y = textureLod(lift_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r * " + Literal(OceanMask.RampTop) + @";
-    vec2 flat_p = flat_sea_point(world, CAMERA_POSITION_WORLD, calm_y);
-    float footprint = max(max(length(dFdx(flat_p)), length(dFdy(flat_p))), 0.001);
+    float footprint = max(max(flat_x, flat_y), 0.001);
     // A hull's V calms the ripples inside it, so the wake is read before the sea's own waves.
     float glass;
     vec4 wake = ship_wake(p, vec2(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @") * footprint, footprint, glass);

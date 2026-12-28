@@ -1285,14 +1285,15 @@ public sealed class ClutterBuilder
         }
 
         void fragment() {
-            if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
-                discard;
-            }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
             ALBEDO = col.rgb{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
         {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{SceneBuilder.TintLine}}
             ALPHA = col.a;
-        {{(blend ? "" : ScissorLine)}}{{(blend || !GraphicsMode.Enhanced ? "" : SceneBuilder.CoverageLines + "\n")}}}
+        {{(blend ? "" : ScissorLine)}}{{(blend || !GraphicsMode.Enhanced ? "" : SceneBuilder.CoverageLines + "\n")}}    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
+            if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
+                discard;
+            }
+        }
         """;
     }
 

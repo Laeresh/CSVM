@@ -469,9 +469,6 @@ void fragment() {{
     // A ragged shoal: the edge wanders a few metres more, fixed in the world.
     float depth = UV2.x + (texture(foam_tex, v_world.xz / 53.0).g - 0.5) * 0.9 * (1.0 - smoothstep(0.4, 1.6, UV2.x));
     float edge = mix(UV2.y, 4.0 * UV2.x, lake);
-    if (depth < -0.3) {{
-        discard;
-    }}
     // A lake's shore keeps a narrow pale rim of drawdown above its level.
     float rim = lake * (1.0 - smoothstep(-0.08, 0.04, depth));
     float drift = csky_time;
@@ -566,6 +563,10 @@ void fragment() {{
     AO = csky_cloud_ao(v_world);
     EMISSION += ALBEDO * csky_gi_ambient_fill * csky_cloud_ao(v_world);" : @"
     EMISSION += ALBEDO * csky_gi_ambient_fill;") + @"
+    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
+    if (depth < -0.3) {
+        discard;
+    }
 }
 " + (shadows ? SceneBuilder.TerrainShadowLight("csky_terrain_sun(v_world)", SceneBuilder.WaterSpecular, "v_world") : "");
     }

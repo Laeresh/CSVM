@@ -183,6 +183,7 @@ public static class SuiteCatalog
         "scene-build-throw-frees",
         "scorch-decals",
         "session-start-cover",
+        "shader-discard-order",
         "shootable-flyout",
         "smoke-screen",
         "sound-pack",

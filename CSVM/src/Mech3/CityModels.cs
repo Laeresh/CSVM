@@ -394,9 +394,6 @@ public static class CityModels
             }
 
             void fragment() {
-                if ({{discard}}) {
-                    discard;
-                }
                 vec3 glow;
                 ALBEDO = csky_city_look(v_seed, UV, UV2, grade, glow);{{(cut ? " " + CutCode() : "")}}
                 ROUGHNESS = 1.0;
@@ -410,6 +407,10 @@ public static class CityModels
                 }
                 FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);
                 {{(shadow ? "AO = csky_cloud_ao(v_terrain_pos);" : "")}}
+                // Last: a discard leaves the look's reads without a mip level (Utils.ShaderOrder).
+                if ({{discard}}) {
+                    discard;
+                }
             }
             {{(shadow ? SceneBuilder.TerrainShadowLight("csky_terrain_sun(v_terrain_pos)", 0f, "v_terrain_pos") : "")}}
             """;

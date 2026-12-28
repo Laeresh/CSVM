@@ -3336,13 +3336,6 @@ void vertex() {{
 
 void fragment() {{");
         }
-        // A spyglass disc draws no ocean (FlatSeaEye), so the sheet, the ring and the painted coasts stay whole there.
-        if (oceanHide)
-            sb.AppendLine($"    if (!{FlatSeaEye} && csky_ocean_hides_sea(v_ocean_pos)) {{ discard; }}");
-        if (clutterFade)
-            sb.AppendLine("    if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_clutter_alpha)) { discard; }");
-        if (raceGhost)
-            sb.AppendLine(stereoGhost ? RaceGhost.StereoFragmentLine : RaceGhost.FragmentLine);
         // Shaded (planes) keeps raw COLOR for the real-lighting path; fullbright (world) applies
         // the gamma-space vertex modulate (see SrgbToLinearFn above).
         string vcol = sunLit ? "vec4(csky_srgb_to_linear(v_sun_lit), COLOR.a)"
@@ -3513,6 +3506,13 @@ void fragment() {{");
         // A cloud shadow's share of the ambient light; AO reaches the ambient term alone.
         if (terrainShadow)
             sb.AppendLine("    AO = csky_cloud_ao(v_terrain_pos);");
+        // ⚠ Discard last (Utils.ShaderOrder). A spyglass disc draws no ocean (FlatSeaEye): the sheet, ring and coasts stay whole there.
+        if (oceanHide)
+            sb.AppendLine($"    if (!{FlatSeaEye} && csky_ocean_hides_sea(v_ocean_pos)) {{ discard; }}");
+        if (clutterFade)
+            sb.AppendLine("    if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_clutter_alpha)) { discard; }");
+        if (raceGhost)
+            sb.AppendLine(stereoGhost ? RaceGhost.StereoFragmentLine : RaceGhost.FragmentLine);
         sb.AppendLine("}");
         if (terrainShadow)
             sb.AppendLine(TerrainShadowLight("csky_terrain_sun(v_terrain_pos)", waterLit ? WaterSpecular : 0f, "v_terrain_pos"));

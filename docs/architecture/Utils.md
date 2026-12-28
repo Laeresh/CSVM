@@ -341,6 +341,14 @@ makes its own `Shader` (ocean, wind streaks, heat shimmer, precipitation, fog-vo
 `new Shader { Code = ... }` site notes its text too, or a headless suite could make a shader no
 windowed process ever compiles. Collects only between the harness's `Begin` and `Take`.
 
+## src/Utils/ShaderOrder.cs
+Finds a shader text that takes a derivative after a `discard`: `dFdx`, `dFdy`, `fwidth`, or a
+`texture()` whose sampler has mip levels. The result is undefined there. NVIDIA and lavapipe keep a
+discarded pixel running and show nothing. On AMD the mip level then changes from render to render,
+so a dithered surface shimmers and no golden of it repeats. The checker follows `fragment()` and
+`light()` through the functions they call and through `res://` includes. The suite
+`shader-discard-order` holds every generator to it, and `TestHarness` every text a suite hands to Godot.
+
 ## src/Utils/Rng.cs
 The session's randomness policy: one master seed and a named generator per subsystem derived from
 it, independent across subsystems so a draw added to one cannot shift another's. The stream names

@@ -532,14 +532,10 @@ public static class GroundCover
         }
 
         void fragment() {
-            if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
-                discard;
-            }
+            bool keep = csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha);
             if (edge_fade > 0.0) {
                 vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-                if (!csky_clutter_dither_keep(FRAGCOORD.yx, smoothstep(0.5 * edge_fade, edge_fade, abs(dot(face, normalize(VERTEX)))))) {
-                    discard;
-                }
+                keep = keep && csky_clutter_dither_keep(FRAGCOORD.yx, smoothstep(0.5 * edge_fade, edge_fade, abs(dot(face, normalize(VERTEX)))));
             }
             vec2 uv = art_span > 0.0 ? vec2(UV.x * v_length / art_span, UV.y) : UV;
             vec4 card = texture(card_tex, uv);
@@ -559,6 +555,10 @@ public static class GroundCover
             ALPHA_ANTIALIASING_EDGE = 0.0;
             ALPHA_TEXTURE_COORDINATE = uv * vec2(textureSize(card_tex, 0));
             {{(Utils.ShadowQualitySetting.TerrainShadows ? "AO = csky_cloud_ao(v_origin);" : "")}}
+            // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
+            if (!keep) {
+                discard;
+            }
         }
         {{(Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowLight("v_terrain_sun", 0f, "v_origin") : "")}}
         """;

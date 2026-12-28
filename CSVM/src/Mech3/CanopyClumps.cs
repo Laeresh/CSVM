@@ -728,9 +728,6 @@ public static class CanopyClumps
         }
 
         void fragment() {
-            if ({{VegetationModels.BandParam}}.y > 0.0 && !csky_clutter_dither_keep(FRAGCOORD.xy, v_model)) {
-                discard;
-            }
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade * csky_vegetation_light;
             vec2 halves = v_mirror < 0.0 ? texture(side_tex, UV).gr : texture(side_tex, UV).rg;
@@ -738,6 +735,10 @@ public static class CanopyClumps
             ALBEDO = {{Saturated("ALBEDO", "saturation")}};
         {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{VegetationBeams.Lines(Saturated("col.rgb * grade", "saturation"))}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
             ALPHA = col.a * v_alpha;
+            // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
+            if ({{VegetationModels.BandParam}}.y > 0.0 && !csky_clutter_dither_keep(FRAGCOORD.xy, v_model)) {
+                discard;
+            }
         }
         """;
 
