@@ -117,7 +117,7 @@ public sealed class TurretController
     private static Godot.Collections.Array<Rid>? _hidden;    // BodiesHiddenFor's list, refilled for each cast
 
     private readonly FlightController? _host;
-    private readonly IWorldQuery? _worldQuery; // the carried case's line-of-sight seam; null on an emplacement
+    private readonly IRayQuery? _worldQuery; // the carried case's line-of-sight seam; null on an emplacement
     private readonly ProjectilePool _pool;
     private readonly RandomNumberGenerator _rng;
     private readonly AimCandidateSet _scan = new(); // reused per tick; the whole VehicleList
@@ -149,7 +149,7 @@ public sealed class TurretController
     private GodotWorldQuery? _cannonQuery; // an emplacement's; a carried gunner casts through _worldQuery
 
     private TurretController(TurretDef def, WeaponDef weapon, FlightController? host,
-        IWorldQuery? worldQuery, ProjectilePool pool, Node3D? yawNode, Node3D pitchNode,
+        IRayQuery? worldQuery, ProjectilePool pool, Node3D? yawNode, Node3D pitchNode,
         Node3D[] firepoints, RandomNumberGenerator rng, int team, bool activated,
         Node3D? healthyNode, Node3D? site, string label,
         GunVoiceHome? voices = null)
@@ -371,8 +371,8 @@ public sealed class TurretController
                 continue;
             }
             var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
-            // The same seam the host itself reads physics through: a carried gunner's line of
-            // sight goes through IWorldQuery, not through a cast back to the host's own type.
+            // The same seam the host itself reads physics through. A carried gunner's line of
+            // sight goes through IRayQuery, not through a cast back to the host's own type.
             built.Add(new TurretController(def, weapon, host, new GodotWorldQuery(host), pool, yaw,
                 pitch, fps.ToArray(), rng, host.Team, activated: true, healthyNode: null, site: null,
                 label: mount.Title, voices));
@@ -488,7 +488,7 @@ public sealed class TurretController
                     }
 
                     var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
-                    // No host, so no IWorldQuery either: an emplacement's line of sight goes
+                    // No host, so no IRayQuery either: an emplacement's line of sight goes
                     // through WorldRayBlocked, which skips the gun's own rig.
                     var arc = site.HasMeta(ArcMeta) ? site.GetMeta(ArcMeta).AsVector4() : default;
                     var gunner = new TurretController(site.HasMeta(ArcMeta) ? def.WithArc(arc.X, arc.Y, arc.Z, arc.W) : def, own, host: null, worldQuery: null, pool,
@@ -552,11 +552,11 @@ public sealed class TurretController
     }
 
     /// <summary>Mirrors <c>FlightController.WorldBlocksLine</c>'s exact call shape (world-layer
-    /// mask, no exclusion) against whatever <see cref="IWorldQuery"/> a carried gunner was built
-    /// with, so behaviour stays bit-identical to reading the host directly. Static, like the
+    /// mask, no exclusion) against the <see cref="IRayQuery"/> a carried gunner was built with.
+    /// Behaviour stays bit-identical to reading the host directly. Static, like the
     /// other decoded rules on this class, so <c>CSVM.Tests</c> can assert it against a synthetic
-    /// <see cref="IWorldQuery"/> with no live node in the process.</summary>
-    public static bool WorldBlocksLine(IWorldQuery world, Vector3 from, Vector3 to) =>
+    /// <see cref="IRayQuery"/> with no live node in the process.</summary>
+    public static bool WorldBlocksLine(IRayQuery world, Vector3 from, Vector3 to) =>
         world.Ray(from, to, CollisionLayers.World, null, out _);
 
     /// <summary>An emplacement's line-of-sight rule, as a query a suite can sweep bearing by
@@ -1091,7 +1091,7 @@ public sealed class TurretController
             .Ray(muzzle, leadPoint, CollisionLayers.World, BodiesHiddenFor(TargetSource, SiteColliderRids()), out _);
     }
 
-    // The cast itself, either family's rule: a carried gunner reads the host's IWorldQuery seam,
+    // The cast itself, either family's rule: a carried gunner reads the host's IRayQuery seam,
     // an emplacement its own space with its rig excluded.
     private bool SightLineBlocked(Vector3 targetPos) => _worldQuery != null
         ? WorldBlocksLine(_worldQuery, WorldPosition, targetPos + Vector3.Up * 0.2f)

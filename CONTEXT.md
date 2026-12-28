@@ -96,8 +96,8 @@ _Avoid_: AI roster (it excludes the human field)
 
 **World query**:
 The one seam onto the live physics world, `IWorldQuery`: `Sweep`, a shape cast along a motion,
-`Ray`, a single ray, and `Overlaps`, a standing-pose touch test. The only Godot adapter over
-`DirectSpaceState`.
+`Ray`, a single ray, and `Overlaps`, a standing-pose touch test. `IRayQuery` is its ray alone.
+`GodotWorldQuery` is the only Godot adapter over `DirectSpaceState`.
 _Avoid_: probe (taken by `Tooling/Probes.cs`, `ProbeGroundBlow` and `ProbeBlocked` already)
 
 ## Contact

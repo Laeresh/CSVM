@@ -1,6 +1,6 @@
 using System;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Modes;
 
 /// <summary>
 /// Why the sim clock is stopped. The clock advances only when no reason is set, so two systems can

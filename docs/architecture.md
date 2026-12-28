@@ -254,8 +254,6 @@ holds both rules).
 - `src/Flight/Airframe/DisablingIntensity.cs`, the decoded `SONIC`/`FLASH` intensity plateau and `FLASH`'s facing test, on squared distances; feeds wash and stun.
 - `src/Flight/Airframe/SmokeScreens.cs`, the smoke screen's stun trap: the world's active screens walked over the roster each sim step, the cone rule, the wash cadence.
 - `src/Flight/Airframe/BeeperTags.cs`, the beeper's paint and the seeker's pick: the world tag list with its countdown and tail, the tagging gate, the selection rule.
-- `src/Flight/Airframe/HaltReason.cs`, why the clock is stopped; the clock advances only when no reason is set.
-- `src/Flight/Airframe/PhysicsConstants.cs`, `NomGravity`, the single `nom_gravity` value the flight model and its tests share.
 - `src/Flight/Airframe/FlightModel.cs`, the arcade velocity-vector flight physics: thrust/drag/gravity/lift, stall, calibrated control rates.
 - `src/Flight/Airframe/StickRamp.cs`, the keyboard stick as an accumulator: a held key ramps the axis at 2.5/s, release or reversal drops it to centre in one frame.
 - `src/Flight/Airframe/MouseFlight.cs`, the mouse as a stick: a cursor offset over the pane per axis, each deadzoned and rescaled, plus the autogyro exchange; engine-free.
@@ -272,7 +270,6 @@ holds both rules).
 - `src/Flight/Airframe/PlaneCollider.cs`, derives up to 8 plane-frame convex collision hulls from the built model's triangles, with no per-plane data.
 - `src/Flight/Airframe/AutoWreck.cs`, a plane mod's wreck pieces and fire anchors cut from its own mesh by damage zone, when its model ships none.
 - `src/Flight/Airframe/ConvexHull.cs`, an engine-free convex hull over a point cloud: vertices, faces, thickness padding and the point-distance query.
-- `src/Flight/Airframe/CollisionLayers.cs`, the named physics layers (world / aircraft / moving hull): the one place a layer bit is assigned a meaning.
 - `src/Flight/Airframe/CollisionDamage.cs`, the original's collision arithmetic: the severity cosine, the damage pair's terms, the camera kick, and the grace windows.
 - `src/Flight/Airframe/AircraftBody.cs`, the flying plane's physics body: the shared `PlaneCollider` hulls on the aircraft layer; struck shape → part name.
 - `src/Flight/Airframe/IWorldQuery.cs`, the one seam onto the live physics world: a shape swept along a motion, a ray, and a standing overlap test.
@@ -320,10 +317,12 @@ holds both rules).
 - `src/Flight/Weapons/ISurfaceVehicles.cs`, the flight side's read of a mission's built surface hulls: the aim and target-scan candidates, and the list a proximity fuse measures.
 - `src/Flight/Weapons/SurfaceGunMount.cs`, a `mode ship` hull's gun mount: the elevation guards, the 4.0/s slew, and the residual measured against the raw lead.
 - `src/Flight/Weapons/Ballistics.cs`, the VELOCITY/ACCELERATION/GRAVITY integration step, shared by `ProjectilePool` and the reticle's projected impact point.
+- `src/Flight/Weapons/PhysicsConstants.cs`, `NomGravity`, the single `nom_gravity` value the flight model and its tests share.
 - `src/Flight/Weapons/TanglerChoke.cs`, the choker's engine-dead duration and the `ENGINE_DEAD` globals it reads; the squared-over-raw radius mismatch, reproduced.
 - `src/Flight/Weapons/ImpactOutcome.cs`, what a weapon×surface hit should do (effect, sound, stand-in, damage) as a value; `Resolve` is pure and engine-free.
 - `src/Flight/Weapons/Projectile.cs`, `ProjectilePool`, the weapon-fire subsystem: ballistics, guidance, fuses, the hit ray, tracers, impact and splash damage.
 - `src/Flight/Weapons/ProjectileFlyoutAnim.cs`, `ProjectilePool`'s `FLYOUT MODEL_ANIMATION` half: every ordnance round runs its own def on the sequence interpreter.
+- `src/Flight/Weapons/ScreenSize.cs`, screen-space sizing for world sprites: the pixel-floor inversion, and the nearest-viewer floor one shared mesh takes.
 - `src/Flight/Weapons/IncomingFire.cs`, `--incoming`: the incoming-fire test rig, a phantom shooter on each player's six, so the cues are reachable without an AI gunner.
 - `src/Flight/Weapons/MissionTargets.cs`, mission `targets.json`: target key to its objective display keys, plus the marker flags a mission starts with.
 - `src/Flight/Weapons/ObjectiveTarget.cs`, one target-directive argument: a bare node name or an authored parent/child path, keyed by the joined path.
@@ -407,12 +406,10 @@ holds both rules).
 - `src/Flight/Hud/CockpitGauges.cs`, the 3D instrument panel inside `cockpit1`: needles, horizon ball, belts and lamps, driven off `GaugeCluster`'s state.
 - `src/Flight/Hud/WarningShotCue.cs`, the decoded incoming-fire shield (player.json `warning_shot_*`): which gun rounds on the player are discarded, and which tell.
 - `src/Flight/Hud/CanopyHoleCue.cs`, the decoded canopy-glass cadence: which interval of gun hits opens one of the five `bullethole_anims` holes, and so sounds `window_hit_sg`.
-- `src/Flight/Hud/HudMetrics.cs`, the one rule for HUD sizing: window height / 1440, damped by `sqrt(paneH/windowH)` for splitscreen.
 - `src/Flight/Hud/HudFont.cs`, the game's own 5px HUD bitmap font, auto-segmented from the `rimage` records `5pointhud*`; `--hud-font-test` proves it.
 - `src/Flight/Hud/HudFontTest.cs`, the `--hud-font-test` overlay: a known string in both variants, with a rule marking the width `Measure` reports.
 - `src/Flight/Hud/ImpactReticle.cs`, the gun aiming pipper: 0.5 s of the selected group's flight along the nose (the original's own rule), projected each frame.
 - `src/Flight/Hud/EdgeMarker.cs`, the off-screen marker's placement rules, engine-free: on-screen test, behind-mirror, edge clamp, and the o'clock bearing.
-- `src/Flight/Hud/MarkerDraw.cs`, the world marker's drawing primitives: reticle, edge arrow, centred text block and its clamped variant, marker blue and shadow; text drawn through the canvas item, so a suite can draw a HUD frame.
 - `src/Flight/Hud/HudMessages.cs`, the centred HUD message stack a kill, a crash and the mission clock post into: four slots, one colour and five seconds each.
 - `src/Flight/Hud/OrderPad.cs`, what the career captain's order d-pad shows: up or not, the standing order's glow, a given order's flash, the direction pressed.
 - `src/Flight/Hud/OrderPadHud.cs`, the order d-pad drawn in the lower left beside the left dial column, its labels at the arms the pad binds.
@@ -421,7 +418,6 @@ holds both rules).
 - `src/Flight/Hud/FlightChat.cs`, one machine's in-flight chat, engine-free: the panel's five lines and ten seconds, and the entry a pilot types into.
 - `src/Flight/Hud/ChatPanel.cs`, one pane's drawing of the in-flight chat at the top left in the original's green, the entry in the typing pane.
 - `src/Flight/Hud/SpeedCue.cs`, chapter-authored pale smoke wisps emitted 60 m ahead of each player, density selected by camera altitude.
-- `src/Flight/Hud/ScreenSize.cs`, screen-space sizing for world sprites: the pixel-floor inversion, and the nearest-viewer floor one shared mesh takes.
 - `src/Flight/Hud/CompassTape.cs`, the top-centre heading tape from the game's own HUD textures, drawn as a cylindrical drum seen edge-on.
 - `src/Flight/Hud/GaugeCluster.cs`, the cockpit dials as HUD (altimeter/speedo/damage + gun/missile), geometry from the plane's `gauges` subtree.
 - `src/Flight/Hud/HeadingTape.cs`, CSVM's own heading tape in the original's place: a framed card, East right of North, the exact heading and the selected target's bearing.
@@ -463,6 +459,7 @@ holds both rules).
 - `src/Flight/Modes/RearmBases.cs`, the multiplayer rearm's rules, engine-free: which bases serve a pilot, the radius, and each seat's once-per-entry latch.
 - `src/Flight/Modes/VersusSpawnRotation.cs`, Dogfight respawn placement: the per-seat spawn-list ledger and the roomy point a downed seat rotates onto.
 - `src/Flight/Modes/VersusStatusLine.cs`, per-pane versus match status line: remaining time, this player's kills and deaths, the leader.
+- `src/Flight/Modes/HaltReason.cs`, why the clock is stopped; the clock advances only when no reason is set.
 - `src/Flight/Modes/PauseState.cs`, who is holding the sim clock and why: the pause owner and the results-board halt, engine-free.
 - `src/Flight/Modes/SeatModes.cs`, one seat's links to the session's modes: the stunt run and its camera, the race or Dogfight, their boards, the rerun and restart.
 - `src/Flight/Modes/SeatPause.cs`, one seat's pause key and the halt it mirrors, the photo-mode and options-leaf silences, and the network sheet over a running flight.
@@ -564,13 +561,14 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Boards/TypedText.cs`, the typed-character feed every menu seat reads: each key event's own character under the pilot's layout, and the paste chords.
 - `src/UI/Boards/MovieSurface.cs`, a movie as a texture the composition can draw: one `ImageTexture` the playback's pixels are uploaded into, and no node at all.
 
-**`UI.Campaign`**, the campaign pages, the out-of-mission flow, the campaign board chrome the presentation composes and the scrapbook.
+**`UI.Campaign`**, the campaign pages, the out-of-mission flow, the campaign board chrome the presentation composes, the scrapbook and the mission chart.
 
 - `src/UI/Campaign/CampaignFlow.cs`, the campaign's out-of-mission flow, engine-free: a stack of screens over one profile, the `ICampaignPage` mount point.
 - `src/UI/Campaign/CampaignRosterPage.cs`, the player profile screen: the name field over the roster, continue, a confirmed delete, and the name refusals.
 - `src/UI/Campaign/CampaignCabinPage.cs`, the cabin hub: next mission, previous missions, plane construction and the way back to the main menu, over the cabin art.
 - `src/UI/Campaign/CampaignMementoPage.cs`, the memento chooser: the awarded picture under its glass, the two arrows through the awards, and ACCEPT writing the profile's memento slot.
 - `src/UI/Campaign/CampaignBriefingPage.cs`, the mission briefing: the revealed map, the parchment objectives note, the narration a shell plays, and the three buttons.
+- `src/UI/Campaign/MissionMap.cs`, the one chart drawer every screen showing a mission's map shares: the sheet at its crop, the reveal's pins, and an icon placed by world position.
 - `src/UI/Campaign/CampaignFlightCheckPage.cs`, the FLIGHT CHECK screen: each crew slot's plane, guns and rockets, the ammo and plane doors, and FLY MISSION.
 - `src/UI/Campaign/CampaignAmmoPage.cs`, the AMMO SELECTION screen, the campaign's and Instant Action's: four gun-group and eight pylon drop-downs over an `IAmmoSource`.
 - `src/UI/Campaign/AmmoSource.cs`, `IAmmoSource`: what the ammo page fits, what each list offers, and where a pick, ACCEPT and CANCEL go.
@@ -676,9 +674,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.
 - `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.
 
-**`UI.Overlays`**, the debug overlays and keys, the HUD readouts drawn over a pane, and the mission chart.
+**`UI.Overlays`**, the debug overlays and keys, and the HUD readouts drawn over a pane.
 
-- `src/UI/Overlays/MissionMap.cs`, the one chart drawer every screen showing a mission's map shares: the sheet at its crop, the reveal's pins, and an icon placed by world position.
 - `src/UI/Overlays/ObjectivesHud.cs`, the campaign mission's objectives readout, drawn on the pause screen alone, one instance per rig.
 - `src/UI/Overlays/ColliderOverlay.cs`, the collider wireframes (F20): every built collision shape drawn, coloured by the surface id it resolves to.
 - `src/UI/Overlays/ClassOverlay.cs`, the colour-by-class overlay (F21): every drawn mesh tinted destructible, facade, clutter or scenery, a findable-targets view.
@@ -876,6 +873,9 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/Display/BoardFit.cs`, how the original's fixed 800x600 dialog space lands on any window: one uniform scale, the board centred, the rest letterboxed.
 - `src/Display/ChromeType.cs`, the type scale for chrome the original never painted: one face, one size ladder in frame units, and metres for a printed distance.
 - `src/Display/ChromeSize.cs`, the rungs of that ladder, largest first, from a board's page heading down to an in-flight marker label.
+- `src/Display/HudMetrics.cs`, the one rule for HUD sizing: window height / 1440, damped by `sqrt(paneH/windowH)` for splitscreen.
+- `src/Display/HudPanelSurface.cs`, the SubViewport the cockpit-locked HUD panel draws on, a type of its own so `HudMetrics` takes it for the window.
+- `src/Display/MarkerDraw.cs`, the world marker's drawing primitives: reticle, edge arrow, centred text block and its clamped variant, marker blue and shadow; text drawn through the canvas item, so a suite can draw a HUD frame.
 - `src/Display/HeadLockedQuads.cs`, a stereo session's whiteout, flash, sun wash and mission-end fade as head-locked quads copying the flat layers' colours.
 - `src/Display/TheaterScreen.cs`, a stereo session's menus, boards, cinemas and cutscenes on a quad ahead of the seated eye, in a dark surround (drawing no world behind a cutscene) or over a dimmed flight.
 - `src/Display/CanvasRehost.cs`, the root's canvas layers of chosen numbers drawn into a SubViewport, their controls left in the root's tree.
@@ -891,6 +891,8 @@ The things every subsystem depends on: the clock, the log, the seed. Changing on
 determinism repo-wide; read `docs/verification.md` first.
 
 - `src/Utils/CullLayers.cs`, the visual-layer bits cameras and geometry agree on (sun, spyglass sun, flat sea, headset, head overlay, world flare band), below every layer that reads them.
+- `src/Utils/CollisionLayers.cs`, the named physics layers (world / aircraft / moving hull): the one place a layer bit is assigned a meaning.
+- `src/Utils/IRayQuery.cs`, the ray half of the seam onto the live physics world, and the `RayReport` a cast answers with; `IWorldQuery` extends it.
 - `src/Utils/AiStepCost.cs`, the wall cost of one AI walk over the flight roster and the aircraft it walked, the `--perf` term that attributes frame cost to the AI rather than to the whole frame.
 - `src/Utils/AtomicFile.cs`, whole-file replacement through a sibling temp file and one rename, the write path every store of player data uses so a kill or a full disk never leaves a truncated save.
 - `src/Utils/AudioBuses.cs`, the four bus names `CSVM/default_bus_layout.tres` ships, so every site that builds an audio player names its category instead of a string.

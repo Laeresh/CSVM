@@ -192,23 +192,24 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 | Family | Order | Exceptions |
 |---|---|---|
 | `Mech3` | `Mech3` < `Mech3.Anim`, until D31 replaces it | 22 |
-| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 115 |
+| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 103 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 13 |
-| `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 15 |
+| `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 10 |
 
 `Flight.Airframe` below `Flight.Weapons` would cost 135 exceptions in `Flight`. `UI.Menu` stands below
-`UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse costs the same 15.
+`UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse cost the same 15 at `aedb2ad`.
 
 At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 of those below, and
-the five constants of B11, which crossed between families. B13's test counts 165, because it also sees a type
-that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
+the five constants of B11, which crossed between families. B13's test counted 165, because it also sees a type
+that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. B14's
+first stage took 17 of them away, so 148 are left, and the counts here and in the table are those. Without them the 23 namespaces that now form one cycle (`Flight.*`, `Session.*`,
 nearly all of `UI.*`, `Spec`, `Tooling`) are layered, and so are `Extraction`, `Mech3` and `Mech3.Anim`, which
-form a second one. `FlightController` starts 41 of the 165, `AnimRuntime` 18,
-`TurretController` 15, `ProjectilePool` 14, `PausePreferences` 9.
+form a second one. `FlightController` starts 41 of the 148, `AnimRuntime` 18,
+`TurretController` 12, `ProjectilePool` 11, `PausePreferences` 9.
 
 | From, to | Count | Types |
 |---|---|---|
-| `Flight.Weapons` to `Flight.Airframe` | 29 | BombRing: AircraftWeapons, CollisionLayers, FlightController; IncomingFire: AircraftWeapons, FlightController; ProjectilePool: AircraftBody, AircraftWeapons, BeeperTags<TAircraft>, CollisionLayers, CraterAsk, CraterGate, DisablingIntensity, EffectCatalogue, FlightController, PhysicsConstants; SeatTargeting: FlightController; TargetPool: FlightController, PlaneDamage, PlaneRoster, PlaneStats; TurretController: AircraftBody, CollisionLayers, FlightController, GodotWorldQuery, IWorldQuery, PlaneStats, RayReport, TurretMount, ZeppelinDamage |
+| `Flight.Weapons` to `Flight.Airframe` | 23 | BombRing: AircraftWeapons, FlightController; IncomingFire: AircraftWeapons, FlightController; ProjectilePool: AircraftBody, AircraftWeapons, BeeperTags<TAircraft>, CraterAsk, CraterGate, DisablingIntensity, EffectCatalogue, FlightController; SeatTargeting: FlightController; TargetPool: FlightController, PlaneDamage, PlaneRoster, PlaneStats; TurretController: AircraftBody, FlightController, GodotWorldQuery, PlaneStats, TurretMount, ZeppelinDamage |
 | `Mech3` to `Mech3.Anim` | 22 | AnimRuntime: CutsceneFastForward, DefinitionEnds, DestructibleDamage, EmitterCensusRow, EmitterDirector, EmitterPrewarm, IAnimMotion, IEmitterFactory, Landing, LightChannel, MotionSet, NameResolver<TNode>, PoseChannel, RangeGateAuthority, SoundChannel, SpentEmitterFactory, SpinMotion, TemplateStage<TNode>; MissionSetup: NameResolver<TNode>; WorldSession: EmitterDirector, IEmitterFactory, MotionSet |
 | `Flight.Airframe` to `Flight.Camera` | 19 | AircraftPresentation: PlaneShake; AssistedFlight: LevelChase; DamageLab: MouseCapture; FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, MouseCapture, PilotView, PilotViewMode, PlaneShake, SeatLook, SeatMouse, XrChase; FlightControllerBuild: PlaneShake; GroundShadowPass: PlayerRig; SeatControls: MouseCapture; SeatWiring: PilotViewMode |
 | `Flight.Airframe` to `Flight.Ai` | 17 | AircraftPresentation: AiEngineAudio, AiWeaponAudio; FlightController: AcquiringShooter, AiEngineAudio, AiGunner, AiModeMachine, AiNetFollower, AiPilot, AiRocketeer, AiWeaponAudio, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor; FlightControllerBuild: AiPilot; ZeppelinMotion: AiNetFollower |
@@ -216,18 +217,15 @@ form a second one. `FlightController` starts 41 of the 165, `AnimRuntime` 18,
 | `UI.Screens` to `UI.Menu.Original` | 10 | LoadBoard: OriginalWidgets; PausePreferences: OriginalArtSizes, OriginalAudioPage, OriginalGameOptionsPage, OriginalOptionsScreen, OriginalPresentation, OriginalScreen, OriginalShell, OriginalStep, PointerSeat |
 | `Flight.Weapons` to `Flight.Ai` | 9 | ISurfaceVehicles: SurfaceVehicle; ProjectilePool: AiNetFollower, AiPilot, SurfaceVehicle; TargetPool: SurfaceVehicle; TurretController: AiPilot, AiTargetRanking, SurfaceVehicle, WeatherSight |
 | `Flight.Airframe` to `Flight.Audio` | 7 | AircraftBody: FlightAudio, HitConfirmCue; AircraftPresentation: FlightAudio; FlightController: EngineAudioCurves, EngineDrive, FlightAudio, GunVoice |
-| `Flight.Weapons` to `Flight.Hud` | 6 | FireControl: WeaponCursor; ProjectilePool: ScreenSize; PylonOrdnance: CockpitVisibility, XrCockpit; SeatTargeting: TargetHud; TargetingFrame: TargetHud |
+| `Flight.Weapons` to `Flight.Hud` | 5 | FireControl: WeaponCursor; PylonOrdnance: CockpitVisibility, XrCockpit; SeatTargeting: TargetHud; TargetingFrame: TargetHud |
 | `Session.Roster` to `Session.World` | 5 | AiFlightAssembler: WorldEffectsFactory; CrashRigQueue: WorldEffectsFactory; FlightRoster: WorldEffectsFactory; FlightWorldBindings: SurfaceVehicleRuntime; HumanFlightAdapter: WorldEffectsFactory |
-| `Flight.Modes` to `Flight.Airframe` | 3 | CourseVisuals: FlightController; PauseState: HaltReason; StartCount: PhysicsConstants |
-| `Flight.Modes` to `Flight.Hud` | 3 | StuntRunHud: HudMetrics, MarkerDraw; VersusStatusLine: HudMetrics |
-| `UI.Screens` to `UI.Overlays` | 3 | LoadScreens: MissionMap; PauseReadout: MissionMap; PauseScreens: MissionMap |
 | `Flight.Modes` to `Flight.Camera` | 2 | CourseVisuals: PlayerRig; DangerZonePhotograph: CameraController |
 | `Flight.Weapons` to `Flight.Audio` | 2 | TurretController: GunVoice, GunVoiceHome |
 | `Flight.Weapons` to `Flight.Modes` | 2 | TargetPool: SeatModes, StuntZone |
 | `Session.Campaign` to `Session.Career` | 2 | CampaignDirector: CareerSorties, CareerTunes |
 | `Session.World` to `Session.Campaign` | 2 | NetWorldLink: CampaignDirector; SurfaceVehicleRuntime: RosterSpawnPlan |
-| `UI.Campaign` to `UI.Overlays` | 2 | CampaignBriefingPage: MissionMap; LegendsBriefing: MissionMap |
 | `Flight.Audio` to `Flight.Hud` | 1 | FlightAudio: CanopyHoleCue |
+| `Flight.Modes` to `Flight.Airframe` | 1 | CourseVisuals: FlightController |
 | `Session.Objectives` to `Session.Campaign` | 1 | ObjectiveSites: CampaignDirector |
 | `Session.Roster` to `Session.Campaign` | 1 | FlightRoster: CampaignProgression |
 | `Session.Roster` to `Session.Career` | 1 | FlightRosterPolicy: CareerDirector |
@@ -513,7 +511,7 @@ None of these ran in the measured scenarios, so their cost is unknown. "Conversi
 | `Session/World/ZeppelinRigger.cs:310` (`Sag`) | `FindChildren`, LINQ and 3 conversions, only when a gas bag's stage changes | `ZeppelinRuntime.SimStep` |
 | `Mech3/ZoneGate.cs:76` (`HeldDomeZone`) | LINQ | `WeatherRig.Tick` |
 | `Flight/Hud/XrHudPanel.cs:100` (`Draws`) | `GetChildren` arrays | `XrHudPanel._Process` |
-| `Flight/Weapons/BombRing.cs:53`, `Flight/Hud/HudMetrics.cs:133`, `Mech3/GeneratedTumbleweeds.cs:71` | `GetViewport` and `GetCamera3D` return engine objects; whether a call allocates is not checked | their `_Process` |
+| `Flight/Weapons/BombRing.cs:53`, `Display/HudMetrics.cs:133`, `Mech3/GeneratedTumbleweeds.cs:71` | `GetViewport` and `GetCamera3D` return engine objects; whether a call allocates is not checked | their `_Process` |
 
 ## Ground rules
 
@@ -553,7 +551,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ B11 Remove the five upward reads through a `const`
 12. ☑ B12 Let the order test see a `const`
 13. ☑ B13 Hold the order inside the families, with exceptions that only shrink
-14. ☐ B14 Bring the list of exceptions to zero, in stages
+14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 1 of 6)
 
 ### Wave C, god classes
 
@@ -857,7 +855,7 @@ A trial of the scan took 1.5 s and found the same eight lines as Roslyn, which t
 ## B13 ☑ Hold the order inside the families, with exceptions that only shrink
 
 **Landed.** `FamilyOrderTests` holds the order of the namespaces beside the family ranks, and
-`CSVM.Tests/FamilyOrderExceptions.cs` lists the 165 type pairs that break it. An unlisted pair fails, and so
+`CSVM.Tests/FamilyOrderExceptions.cs` lists the type pairs that break it, 165 of them before B14. An unlisted pair fails, and so
 does a listed pair the code no longer has. A `using static` may not point upward inside a family either. The
 list between families was empty and is gone, so nothing can be excepted there. A namespace new to a family needs
 a place in the order. `Flight.Camera` keeps its narrower rule as a test of its own. `analyse.py` reads the order
@@ -888,22 +886,42 @@ test produces has the 163 pairs of the table, or the difference is explained.
 **⚠ Traps.** The 163 were counted in the source. The test reads the metadata and B12's scan, so a pair that
 exists only through `nameof` is missing from its list.
 
-## B14 ☐ Bring the list of exceptions to zero, in stages
+## B14 ◐ Bring the list of exceptions to zero, in stages
+
+**Landed, stage 1.** 17 pairs are gone and none came in, so 148 are left. Each type went to the lowest place
+its readers and its own references allow:
+
+| Type | From | To | Why there |
+|---|---|---|---|
+| `CollisionLayers` | `Flight.Airframe` | `Utils`, beside `CullLayers` | `Flight.Camera` reads it, and may name only `Flight.Airframe` inside `Flight` |
+| `IRayQuery`, `RayReport` | `IWorldQuery` in `Flight.Airframe` | `Utils` | `IWorldQuery` itself names `PlaneCollider.Part`, so only its ray came down. `IWorldQuery` extends it |
+| `PhysicsConstants`, `ScreenSize` | `Flight.Airframe`, `Flight.Hud` | `Flight.Weapons` | the lowest namespace that reads them |
+| `HaltReason` | `Flight.Airframe` | `Flight.Modes` | beside `PauseState`, the one writer |
+| `HudMetrics`, `MarkerDraw` | `Flight.Hud` | `Display` | `Flight.Modes`, `Flight.Hud` and `UI` draw by them |
+| `MissionMap` | `UI.Overlays` | `UI.Campaign` | the lowest namespace that reads it |
+
+`HudMetrics` named the stereo panel's nested `PanelSurface`. That type is `Display.HudPanelSurface` now, which
+ends the circle between `HudMetrics` and `XrHudPanel`. The size caps carry no namespace, so none changed.
+
+**Verified, stage 1.** `FamilyOrderTests` named exactly these 17 pairs as gone and no new one, and the table under
+"The order inside the families" agrees with the list pair for pair. `analyse.py upward` counts 147, the 148
+without `PlaneStats` in `TargetPool`, and 48 type cycles instead of 49. Units `Tier!=Release` 10,510 passed and
+417 skipped for want of game data, `tier:ci` 190 of 190, `tier:quick` 7 passed and 6 skipped. The goldens have
+not run on it.
 
 **Goal.** B13's list is empty.
 
 **Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Each stage merges on its own. Stages 2 to 6 add up to the 165, and stage 1 takes its 17 out of
-their counts.
+**Approach.** Each stage merges on its own. Stages 2 to 6 add up to the 148 that stage 1 left.
 
 | Stage | Pairs | What it takes |
 |---|---|---|
-| 1. Small moves, as soon as B13 is in | 17 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` with its `RayReport` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
-| 2. `UI` and `Session` | 28 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
+| 1. Small moves, landed | 17 | `CollisionLayers`, `PhysicsConstants`, `IWorldQuery` with its `RayReport` and `HaltReason` go below `Flight.Airframe`; `HudMetrics`, `ScreenSize` and `MarkerDraw` below `Flight.Hud`; `MissionMap` below `UI.Overlays` |
+| 2. `UI` and `Session` | 23 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
 | 3. `Mech3` | 22 | `AnimRuntime` makes 18, so C21, C22 and the animation's part of D31 decide how many are left |
-| 4. `Flight.Weapons` | 48 | an interface at the lower side, or a callback |
-| 5. The rest of `Flight` | 26 | 17 of them start in `Flight.Airframe`, 8 in `Flight.Modes` and 1 in `Flight.Audio` |
+| 4. `Flight.Weapons` | 41 | an interface at the lower side, or a callback |
+| 5. The rest of `Flight` | 21 | 17 of them start in `Flight.Airframe`, 3 in `Flight.Modes` and 1 in `Flight.Audio` |
 | 6. `FlightController` | 41 | last, after the fresh decision of C24 |
 
 **Model recommendation.** Medium for the moves, high for the stages 4 to 6.

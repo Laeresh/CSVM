@@ -392,8 +392,8 @@ camera leaves out, at `HeadLockedQuads.SpyglassPriority`. `XrMarkers.cs` builds 
 
 ## src/Flight/Hud/XrHudPanel.cs
 The cockpit-locked HUD panel of a stereo session: the flown pane's chrome (HUD, message stack, held
-scores, chat) is parented into its `PanelSurface` through `Camera/PlayerRig.cs`'s `ChromeParent`,
-and `HudMetrics.cs` takes that surface as the HUD's window, so the HUD lays out as on a 1440p
+scores, chat) is parented into its `HudPanelSurface` through `Camera/PlayerRig.cs`'s `ChromeParent`,
+and `Display/HudMetrics.cs` takes that surface as the HUD's window, so the HUD lays out as on a 1440p
 screen. A quad in the XR origin's frame shows it, placed from `Launch/XrEyeFeed.cs` as the stereo
 cockpit is, so it rides the seat in Cockpit and Nose and the chase pose in Chase, never the head; it
 hides while no chrome layer draws. It draws at `Display/HeadLockedQuads.cs`' `HudPanelPriority`,
@@ -800,7 +800,7 @@ target's own nose, so the round overtakes on a parallel track and lands with no 
 metres argument offsets that track sideways, alternating sides, and a wide one is the rig's own
 able-to-fail control. Read `WarningShotCue.cs` for what the rounds meet.
 
-## src/Flight/Airframe/PhysicsConstants.cs
+## src/Flight/Weapons/PhysicsConstants.cs
 `PhysicsConstants.NomGravity`, the single player.json `nom_gravity` value shared by
 `PlaneStats.Gravity`'s default and `ProjectilePool.WorldGravity` so the two cannot drift apart.
 
@@ -856,16 +856,6 @@ the set. A team mode's `SiteSide` labels it by side instead, and `CategoryFor`/`
 per reading pane through `AimAssist.Friendly`. The marker colour reads the `CategoryId`, never the
 translated line. Decode: [../org/targeting.md](../org/targeting.md).
 
-## src/Flight/Hud/MarkerDraw.cs
-The world marker's drawing primitives, shared by `TargetHud` and `StuntRunHud`: the shadowed
-reticle, the edge arrow with its tail stroke, and the centred text block with the pane-clamped
-variant an off-screen marker needs. Owns the marker blue and the drop shadow, while colour and
-scaled sizes stay with the caller, since each HUD scales through its own `HudMetrics.Scale`.
-Where a marker goes is `EdgeMarker`'s, which is the module to read next; this is only what it
-looks like. `Text`, and `TargetHud`'s box, tag and arrow, draw through the canvas item's own
-`RenderingServer` calls rather than `CanvasItem.Draw*`, which refuse outside `_Draw`: the drawn
-result is the same, and a suite (`course-hud`) can draw a HUD frame its single frame never redraws.
-
 ## src/Flight/Modes/StuntMission.cs
 Stunt Flying's per-pilot run state: `Load` builds the ordered danger-zone list from a mission's
 ia.json `dzones` (marker positions, gate polygons, strings through `MissionTargets` and `Messages`,
@@ -912,16 +902,6 @@ zone in the order flown, then the total (`TotalLine`, opening with `TotalLabel` 
 run, ending with its penalty count) and the best comparison, so the
 Instant Action wrap-up can carry it past the session. The boards draw the same table through
 `UI/Screens/StuntSplits.cs`.
-
-## src/Flight/Hud/HudMetrics.cs
-The one place the flight HUD decides how big it draws: `Scale(control, reference = 1440)` is
-window height over the reference, damped by `PaneFactor`, the square root of pane height over
-window height, inside a splitscreen pane. `hud.statusTextScale` and `hud.markerTextScale` multiply
-only their matching flight-HUD text within a clamp, leaving arrows and layout at the base scale; `SpyglassScale`, the player's Spyglass Size (`Utils/SpyglassScaleSetting.cs`), clamped to 1..2, multiplies the spyglass disc alone, and `BracketScale`, the player's Bracket Size (`Utils/BracketScaleSetting.cs`), clamped the same, the on-screen bracket box alone.
-`ReadingBox`: a full-screen view's box is the reference 16:9 at full height, centred; a splitscreen
-pane (`IsSplitPane`) is its own box. `ColumnOutdent` gives a narrower pane's columns all but a minimal border back.
-`WindowSize` is the window these measure against: the stereo HUD panel's surface
-(`XrHudPanel.cs`) for a HUD drawn on it, else the root window.
 
 ## src/Flight/Hud/HudFont.cs
 The game's own HUD bitmap font, rebuilt from the `rimage` records `5pointhud` and the brighter
@@ -1241,7 +1221,7 @@ gate and the debug identity string. Off screen it owns the arrow, `ArrowHead`, `
 and draws the picture at `DiscRadius`/`DiscSide`, the decoded window times `HudMetrics.SpyglassScale`: the eye on the drawn `RenderPose`, the aim on the target's drawn pose,
 read after the flight rigs (`AfterFlightRigs`). `Textless`, the None HUD mode outside the cockpit, draws the selection's box and edge arrow and the lead marker, with no label or other marker, and holds no spyglass. `Blinded`, while the pane's sonic or flash wash shows (`WashWeight` at `BlindingFloor` or more), draws no selection marker or lead marker and holds no spyglass, the selection and the other marks kept. In a race `RaceMarks` labels every other race pilot, none of them a target. `WorldMarks` lists what it draws, which `XrMarkers.cs` places in a stereo session (`MarksInWorld`), where `XrMarkers.AnswerSpyglass` answers the spyglass gates off the head. Decode: [targeting](../org/targeting.md), [spyglass](../org/spyglass.md).
 
-## src/Flight/Airframe/HaltReason.cs
+## src/Flight/Modes/HaltReason.cs
 Why the sim clock is stopped, as a flags set: `Paused`, which a player asked for and which carries
 an owner, and `Ended`, which a results board raises. The clock advances only when the set is empty,
 which is what lets two systems halt it at once without either resuming it out from under the
@@ -1608,7 +1588,7 @@ near-coplanar mesh cannot fold it. A cloud thinner than the thickness floor alon
 to it first, the per-dimension floor the box shapes applied; a cloud too degenerate to hull falls
 back to its padded bounding box.
 
-## src/Flight/Hud/ScreenSize.cs
+## src/Flight/Weapons/ScreenSize.cs
 Screen-space sizing for world-space sprites, split out of `ProjectilePool` so the splitscreen rule
 it feeds is testable without a live camera. `MinWorldSizeForPixels` inverts Godot's default vertical
 projection to the smallest world size that still covers a pixel target at a distance, reading the
@@ -1945,10 +1925,6 @@ its own line of sight and an offset from the seated eye, each eye's world transf
 symmetric projection at a horizontal field of view. `Launch/XrSimInterface.cs` answers the
 renderer through it, and `Spec/XrSimSpec.cs` holds the values it is built from.
 
-## src/Flight/Airframe/CollisionLayers.cs
-The named physics collision layers, world, aircraft and moving hull, plus the combined mask. The first and only
-place a layer bit is given a meaning; a new layer goes here rather than inline at a collider.
-
 ## src/Flight/Airframe/CollisionDamage.cs
 The original's collision damage arithmetic as pure statics: the impact severity cosine, the two
 terms of the damage pair a contact costs, the camera kick, the entity-versus-entity cut, and the
@@ -1973,7 +1949,7 @@ The one seam onto the live physics world: a shape swept along a motion for the e
 across a named part list, a single ray, and the standing overlap test the un-embed loop asks.
 `FlightController` reads the world only through this and nothing else may reach
 `DirectSpaceState`. The reports carry the struck collider as a plain node so a caller builds its
-own name. A carried turret reads the same seam for its line of sight, and a synthetic
+own name. The ray is `Utils/IRayQuery.cs`, all a carried turret takes for its line of sight, and a synthetic
 implementation proves the mask and the blocked and clear cases off-engine with no live node.
 `GodotWorldQuery` is the only real adapter.
 

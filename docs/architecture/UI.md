@@ -386,6 +386,16 @@ book's sepia. Each names its own `LAYOUT.CSV` script and reads geometry through 
 a page holds rows, detail text and its own refusals and nothing about pixels. The chrome:
 [../org/campaign-board.md](../org/campaign-board.md) and [../org/debrief.md](../org/debrief.md); the scripts: [../formats/campaign-screens.md](../formats/campaign-screens.md).
 
+## src/UI/Campaign/MissionMap.cs
+The one chart drawer every screen showing a mission's map shares, engine-free: the sheet as a
+cropped picture, a reveal's visible elements as pictures in placement order over two layers, its
+cycling element (`Cycle`), its connector lines as strokes, and one icon placed by world position through the map's own window,
+turned so its drawn nose reads against the compass: the heading, less however far that bitmap's own
+art is drawn off the top of the sheet. It exists as one module because the original reaches all of
+it through one control class from two dialog constructors, so the briefing, the pause screen and
+the campaign load screen cannot drift apart here.
+Decode: [../org/pause-screen.md](../org/pause-screen.md).
+
 ## src/UI/Campaign/AmmoSource.cs
 `IAmmoSource`, the seam between `CampaignAmmoPage` and what it fits. `Fit` is the aeroplane as an
 `AmmoFit`: the plane line, the node and airframe its diagrams show, and one `AmmoField` per gun group
@@ -680,16 +690,6 @@ the halt is never touched. Its other features are throwaways and its `ControlsFe
 own, whose `Accepted` it hands to the flying seats `Open` was given (`ApplyProfile`), so a rebind
 or mouse scheme takes hold before the resume, as do the head turn and targeting switch it carries. The Game Options
 page's Edit Custom applies its staged edits (`Staged`) and closes it for `EditHudLayout`, the session's HUD layout editor. `Build` answers null with no decoded layout. Decode: [../org/pause-screen.md](../org/pause-screen.md).
-
-## src/UI/Overlays/MissionMap.cs
-The one chart drawer every screen showing a mission's map shares, engine-free: the sheet as a
-cropped picture, a reveal's visible elements as pictures in placement order over two layers, its
-cycling element (`Cycle`), its connector lines as strokes, and one icon placed by world position through the map's own window,
-turned so its drawn nose reads against the compass: the heading, less however far that bitmap's own
-art is drawn off the top of the sheet. It exists as one module because the original reaches all of
-it through one control class from two dialog constructors, so the briefing, the pause screen and
-the campaign load screen cannot drift apart here.
-Decode: [../org/pause-screen.md](../org/pause-screen.md).
 
 ## src/UI/Boards/BoardMenuItem.cs
 The rows a board menu can offer: Resume, Photo, Restart, Preferences, Exit and Scroll. The board owning the

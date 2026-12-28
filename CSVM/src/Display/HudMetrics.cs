@@ -1,7 +1,7 @@
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Display;
 
 /// <summary>The one place the flight HUD decides how big it draws (docs/architecture.md). The
 /// window height against a 1440p reference sets the base scale. A splitscreen pane's share of
@@ -58,7 +58,7 @@ public static class HudMetrics
 
     /// <summary>The player's spyglass disc multiplier (<see cref="SpyglassScaleSetting"/>), read every
     /// frame so an options apply resizes the disc in every flat pane at once. The headset's ring keeps
-    /// its own factor (<see cref="XrMarkerLaw.SpyglassScale"/>).</summary>
+    /// its own factor (<c>Flight.Hud.XrMarkerLaw.SpyglassScale</c>).</summary>
     public static float SpyglassScale => ClampSpyglassScale(SpyglassScaleSetting.Current);
 
     /// <summary>The player's target bracket multiplier (<see cref="BracketScaleSetting"/>), read every
@@ -126,11 +126,11 @@ public static class HudMetrics
         ReadingBox(control.GetViewportRect().Size, control.IsInsideTree() ? WindowSize(control) : Vector2.Zero);
 
     /// <summary>The window a HUD control measures itself against: the cockpit-locked panel's surface
-    /// for a HUD drawn on it (<see cref="XrHudPanel"/>), else the root window. ⚠ Not the root's
+    /// for a HUD drawn on it (<see cref="HudPanelSurface"/>), else the root window. ⚠ Not the root's
     /// <c>Size</c>, which <see cref="ResolutionSetting"/> leaves at the screen's while the game draws
     /// smaller. A full view would then read as a split pane.</summary>
     public static Vector2 WindowSize(Control control) =>
-        control.GetViewport() is XrHudPanel.PanelSurface panel ? panel.Size : control.GetTree()?.Root?.GetVisibleRect().Size ?? Vector2.Zero;
+        control.GetViewport() is HudPanelSurface panel ? panel.Size : control.GetTree()?.Root?.GetVisibleRect().Size ?? Vector2.Zero;
 
     /// <summary>How far outward, in reference pixels, an edge-anchored column slides on a box this
     /// wide. <paramref name="referenceMargin"/> is the column's outer edge measured from the

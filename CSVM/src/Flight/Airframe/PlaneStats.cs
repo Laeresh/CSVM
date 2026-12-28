@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
 

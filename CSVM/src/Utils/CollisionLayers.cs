@@ -1,9 +1,9 @@
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Utils;
 
 /// <summary>The named physics collision layers, the one place a layer bit is assigned a
 /// meaning. World colliders stay on Godot's default layer 1 (<see cref="World"/>) and assign none,
 /// but a zeppelin's hull adds <see cref="MovingHull"/>. Flying aircraft bodies
-/// (<see cref="AircraftBody"/>) carry <see cref="Aircraft"/>, so each query chooses whether
+/// (<c>Flight.Airframe.AircraftBody</c>) carry <see cref="Aircraft"/>, so each query chooses whether
 /// planes are solid to it. The airframe sweep and the projectile hit test read
 /// <see cref="WorldAndAircraft"/>. World-only probes (placement picks, blast spheres,
 /// proximity fuses) read <see cref="World"/> and stay blind to planes on purpose.
@@ -19,7 +19,7 @@ public static class CollisionLayers
     public const uint Aircraft = 1 << 1;
 
     /// <summary>Layer 3, a zeppelin hull's bodies beside <see cref="World"/>, for the one ray that asks
-    /// about a moving hull alone (<see cref="Airframe.MovingHull"/>).</summary>
+    /// about a moving hull alone (<c>Flight.Airframe.MovingHull</c>).</summary>
     public const uint MovingHull = 1 << 2;
 
     /// <summary>The mask for a query that treats planes as solid alongside the world.</summary>

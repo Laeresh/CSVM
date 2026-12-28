@@ -13,6 +13,16 @@ flare band. They live here so `Mech3` and `Effects` can name them without depend
 `Display.SplitScreen`, which keeps the private per-player, own-airframe and first-person bands and
 builds the masks.
 
+## src/Utils/CollisionLayers.cs
+The named physics collision layers, world, aircraft and moving hull, plus the combined mask. The first and only
+place a layer bit is given a meaning; a new layer goes here rather than inline at a collider.
+
+## src/Utils/IRayQuery.cs
+The ray half of the seam onto the live physics world, with the `RayReport` a cast answers with. A
+caller that asks for a line of sight and nothing else takes this one, as a carried turret does.
+`Flight/Airframe/IWorldQuery.cs` extends it by the sweep and the overlap test, which name an
+airframe's collision parts, and `GodotWorldQuery` answers both.
+
 ## src/Utils/HoldToRepeat.cs
 Tap-versus-hold timing for a single button: `Press` arms the timer, `Tick(dt)` returns true once
 the initial delay has elapsed and then once per repeat interval until `Release`. A zero repeat
@@ -654,14 +664,14 @@ apply; `UI/Boards/ComfortQuads.cs` reads it each frame and `UI/Boards/XrVignette
 ## src/Utils/SpyglassScaleSetting.cs
 The player's Spyglass Size as a word, `100`, `125`, `150` or `200`, and the factor it spells, a registered
 word setting with no flag: the saved `spyglassScale` word, the `hud.spyglassScale` key, then 100, the decoded
-size. Its `Take` stores the factor as `Current` at launch and on every options apply; `Flight/Hud/HudMetrics.cs`
+size. Its `Take` stores the factor as `Current` at launch and on every options apply; `Display/HudMetrics.cs`
 reads it each frame for `Flight/Hud/TargetHud.cs`'s flat disc. The headset ring keeps its own factor. The GAME
 OPTIONS page shows it as the Spyglass Size dropdown under HUD Layout.
 
 ## src/Utils/BracketScaleSetting.cs
 The player's Bracket Size as a word, `100`, `125`, `150` or `200`, and the factor it spells. It resolves as
 `SpyglassScaleSetting` does: the saved `bracketScale` word, the `hud.bracketScale` key, then 100, the decoded box.
-Its `Take` stores the factor as `Current`; `Flight/Hud/HudMetrics.cs` reads it each frame for
+Its `Take` stores the factor as `Current`; `Display/HudMetrics.cs` reads it each frame for
 `Flight/Hud/TargetHud.cs`'s flat bracket box. The headset's cards keep the decoded box. The GAME OPTIONS page shows
 it as the Bracket Size dropdown under Spyglass Size.
 

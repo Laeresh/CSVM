@@ -12,6 +12,7 @@ using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Tooling;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 
 using static CSVM.Testing.SuiteConstants;

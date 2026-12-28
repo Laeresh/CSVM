@@ -1,10 +1,10 @@
-namespace CSVM.Flight.Hud;
+namespace CSVM.Flight.Weapons;
 
 using System.Collections.Generic;
 using Godot;
 
 /// <summary>Screen-space sizing math for world-space sprites, split out from
-/// <see cref="Weapons.ProjectilePool"/> so the splitscreen rule it feeds can be unit-tested without a live
+/// <see cref="ProjectilePool"/> so the splitscreen rule it feeds can be unit-tested without a live
 /// Godot camera.</summary>
 public static class ScreenSize
 {

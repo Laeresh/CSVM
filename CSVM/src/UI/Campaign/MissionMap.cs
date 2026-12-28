@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 
-namespace CSVM.UI.Overlays;
+namespace CSVM.UI.Campaign;
 
 /// <summary>
 /// The one chart-sheet drawer, shared by every screen that shows a mission's map: the briefing, the

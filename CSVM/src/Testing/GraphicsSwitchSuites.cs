@@ -2208,7 +2208,7 @@ internal static class GraphicsSwitchSuites
         {
             for (float z = -1276f; z < -1152f; z += 8f)
             {
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(x, 400f, z), new Vector3(x, 0f, z), Flight.Airframe.CollisionLayers.World));
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(x, 400f, z), new Vector3(x, 0f, z), Utils.CollisionLayers.World));
                 if (hit.Count == 0 || !slots.TryGetValue((hit["rid"].AsRid(), hit["shape"].AsInt32()), out bool lot))
                     continue;
                 squeezed += lot ? 0 : 1;

@@ -998,8 +998,8 @@ internal static class CareerSuites
         List<Vector2> At(string art) => planes.Where(p => p.Art.Name == art).Select(p => new Vector2(p.X, p.Y)).ToList();
         bool Stands(List<Vector2> shown, FlightController plane) =>
             shown.Any(at => at.DistanceTo(new Vector2(plane.GlobalPosition.X, plane.GlobalPosition.Z)) < 0.5f);
-        var mine = At(CSVM.UI.Overlays.MissionMap.OwnShipArt);
-        var others = At(CSVM.UI.Overlays.MissionMap.WingmanArt);
+        var mine = At(CSVM.UI.Campaign.MissionMap.OwnShipArt);
+        var others = At(CSVM.UI.Campaign.MissionMap.WingmanArt);
         ctx.Check(mine.Count == 1 && Stands(mine, own) && others.Count == wingmen.Length && wingmen.All(w => Stands(others, w)),
             $"{who} charts its own plane at [{string.Join(" ", mine)}] and {wingmen.Length} wingman(s) at [{string.Join(" ", others)}]");
     }

@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Godot;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Display;
 
 /// <summary>The world-marker's drawing primitives: the target reticle, the off-screen arrow, and
-/// the centred text block with its drop shadow. The placement is <see cref="EdgeMarker"/>'s; this
+/// the centred text block with its drop shadow. The placement is <c>Flight.Hud.EdgeMarker</c>'s; this
 /// decides what a marker looks like once placed. Every HUD that draws one reproduces the look
 /// through it instead of copying it. The caller owns the colour and the scaled sizes, which is why
 /// none of them are baked in here.</summary>

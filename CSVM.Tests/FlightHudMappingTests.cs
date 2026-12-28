@@ -6,6 +6,7 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
+using CSVM.Utils;
 using Godot;
 using Xunit;
 

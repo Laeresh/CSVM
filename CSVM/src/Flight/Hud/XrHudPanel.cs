@@ -27,7 +27,7 @@ public sealed partial class XrHudPanel : Node3D
 
     /// <summary>The 2D the panel shows: the chrome layers parented here, drawn at
     /// <see cref="XrHudPanelLayout.SurfaceSize"/>.</summary>
-    public PanelSurface Surface { get; private set; } = null!;
+    public HudPanelSurface Surface { get; private set; } = null!;
 
     /// <summary>Where the panel stands and how large it is.</summary>
     public XrHudPanelLayout Layout { get; } = XrHudPanelLayout.Default;
@@ -51,7 +51,7 @@ public sealed partial class XrHudPanel : Node3D
             _origin = origin,
             _eyeFeed = eyeFeed,
         };
-        panel.Surface = new PanelSurface
+        panel.Surface = new HudPanelSurface
         {
             Name = "xr_hud_surface",
             Size = XrHudPanelLayout.SurfaceSize,
@@ -163,10 +163,4 @@ public sealed partial class XrHudPanel : Node3D
         {{Effects.MultiMeshEmitterRenderer.GammaMixComposite}}
         }
         """;
-
-    /// <summary>The panel's SubViewport. A distinct type, so <see cref="HudMetrics"/> can tell a HUD
-    /// drawn on the panel from one drawn on a screen.</summary>
-    public sealed partial class PanelSurface : SubViewport
-    {
-    }
 }

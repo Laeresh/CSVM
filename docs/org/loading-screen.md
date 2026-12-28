@@ -299,7 +299,7 @@ alone.
 
 **The campaign sheet is the mission's own dialog and nothing of ours.** `UI/Menu/EscapeDialog.cs`
 reads `Loading.zrd` the way it reads `escape.zrd`, `LoadSheet` resolves the launch's dialog key,
-its mission's objectives and the profile's memento, and `UI/Overlays/MissionMap.cs` draws the chart at its
+its mission's objectives and the profile's memento, and `UI/Campaign/MissionMap.cs` draws the chart at its
 source crop with what the script placed on it. A launch takes the dialog its `cm_sequence` position
 names, so the chart, the flags, the icons and the parchment rows are the mission being built.
 The script is run out rather than played, the way the pause sheet's is, which is what releases the
