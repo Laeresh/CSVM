@@ -65,6 +65,14 @@ public sealed class VehicleDefs
         return defs;
     }
 
+    /// <summary>Whether a vehicle of <paramref name="mode"/> counts as an aeroplane. The original
+    /// tests its dispatch class <c>+0x67c</c> for 0 (<c>jet</c>) or 4 (<c>wingman</c>) at
+    /// <c>0x004b850b</c>. A def authoring no <c>mode</c> inherits <c>jet</c>, so null is an aeroplane.</summary>
+    public static bool IsAeroplane(string? mode) =>
+        mode == null
+        || mode.Equals(JetMode, StringComparison.OrdinalIgnoreCase)
+        || mode.Equals(WingmanMode, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The def a roster block spawns from: the block name with its trailing
     /// <c>_N</c> ordinals stripped until a def matches (<c>blakepeace_2_1</c> is the
     /// <c>blakepeace_2</c> def, <c>patrolboat_eg0</c> is <c>patrolboat</c>). Null when no

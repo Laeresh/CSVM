@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;

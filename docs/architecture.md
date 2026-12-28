@@ -251,6 +251,7 @@ holds both rules).
 - `src/Flight/Airframe/ZeppelinBroadside.cs`, the pure broadside law: the decoded side arc, the per-cannon deploy machine and re-fire timer, the lead and gasbag picks.
 - `src/Flight/Airframe/ZeppelinDamage.cs`, the pure zeppelin kill arithmetic: the survivor count over the `healthy` list, the engine recount, stages.
 - `src/Flight/Airframe/ZeppelinMotion.cs`, the kinematic zeppelin motion law: forward-only net flight under the record's limits, the eased steer law, the stop approach.
+- `src/Flight/Airframe/AiNetFollower.cs`, walks an `AiNet` patrol graph as waypoints, nose-picked edges and along-leg arrival; shared by `AiPilot` and `ZeppelinMotion`.
 - `src/Flight/Airframe/ZeppelinReplica.cs`, a network guest's zeppelin: the original's chase onto the host's dead-reckoned samples.
 - `src/Flight/Airframe/FlightReentryLatch.cs`, flight's consumed-input latch: a control still held when flight regains input reads as released on every command it is bound to.
 - `src/Flight/Airframe/FlightModel.cs`, the arcade velocity-vector flight physics: thrust/drag/gravity/lift, stall, calibrated control rates.
@@ -276,6 +277,7 @@ holds both rules).
 - `src/Flight/Airframe/GroundShadowLaw.cs`, the aircraft ground shadow as a pure rule: direction, both fades, footprint scale, derived colour, spread and ramp.
 - `src/Flight/Airframe/GroundShadowSilhouette.cs`, one caster's shape: the aircraft's own triangles rasterised top-down into its 64x64 coverage texture every frame.
 - `src/Flight/Airframe/GroundShadowPass.cs`, the per-frame pass that draws it: a modulating quad per aircraft per audience over the ground a downward ray finds, the player's shape going to the pane whose pilot flies it, original graphics mode only.
+- `src/Flight/Airframe/IFlightPane.cs`, one player's pane as a pass over the aircraft reads it: its own visual layer and the aircraft its pilot flies.
 - `src/Flight/Airframe/ContactReport.cs`, one detected contact as a value: impact, normal, struck part, collider name, stop fraction, and whether it was an aeroplane.
 - `src/Flight/Airframe/ContactOutcome.cs`, what a contact costs the striker: fate, the damage pair, the charged zone, the push-out, and the struck-aircraft instruction.
 - `src/Flight/Airframe/AircraftContactResolver.cs`, the decoded contact rules for one aircraft: the damage pair, the fate and the un-embed loop, holding no node.
@@ -286,10 +288,18 @@ holds both rules).
 - `src/Flight/Airframe/PlaneDamage.cs`, the decoded damage ledger: per-part pools plus the whole-vehicle pair, the armour-first take-hit flow, and the kill rule.
 - `src/Flight/Airframe/DamageVisuals.cs`, flips the torn-skin `pdpN` panels (paired by mesh position) at the data's injure thresholds, plus fire trails.
 - `src/Flight/Airframe/AircraftPresentation.cs`, what one aircraft shows and sounds like beyond its model: audio, wobble, animated parts, smoke and speed cues, livery, damage visuals.
+- `src/Flight/Airframe/IOwnShipAudio.cs`, what the pilot at this machine hears of their own aircraft, as the aircraft drives it.
+- `src/Flight/Airframe/IEngineVoice.cs`, an aircraft's engine and nitro loops as others hear them.
+- `src/Flight/Airframe/IWeaponVoice.cs`, an aircraft's gun loop, its lease and the dry cue as others hear them.
+- `src/Flight/Airframe/EngineDrive.cs`, what the engine slot's curves read of the airframe in one frame, in the original's terms.
+- `src/Flight/Airframe/ShakeDefs.cs`, typed reader over shakes.json: the six shake-oscillator sources (law + per-source magnitude term).
+- `src/Flight/Airframe/PlaneShake.cs`, the plane wobble: the seven component blocks (gunfire buzz, hit rocks, overspeed rattle, contact, nitro engage) summed and rendered as a rotation of `ShakePivot`.
+- `src/Flight/Airframe/WarningShotCue.cs`, the decoded incoming-fire shield (player.json `warning_shot_*`): which gun rounds on the player are discarded, and which tell.
+- `src/Flight/Airframe/CanopyHoleCue.cs`, the decoded canopy-glass cadence: which interval of gun hits opens one of the five `bullethole_anims` holes, and so sounds `window_hit_sg`.
+- `src/Flight/Airframe/HitConfirmCue.cs`, which strike earns the gunner a hit confirm, and its rate limit.
 - `src/Flight/Airframe/CrashRig.cs`, one aircraft's crash rig: the runtime its crash and destroy defs play on, its deferred build, and a respawn's undo.
 - `src/Flight/Airframe/EffectCatalogue.cs`, the name tables saying which authored anims are playable effects, and the anchor roots both effect binds stage from.
 - `src/Flight/Airframe/SurfaceDefTable.cs`, one of the original's per-surface anim-def vectors and the cascade that indexes it with a struck material's surface id.
-- `src/Flight/Airframe/DamageLab.cs`, the `--damage` and F19 slider panel: one slider per part, driving a parked plane's visuals or the flown plane's real ledger.
 - `src/Flight/Airframe/FlightController.cs`, the flying-aircraft node: input → FlightModel → transform, weapons, collision, crash and respawn.
 - `src/Flight/Airframe/FlightControllerBuild.cs`, FlightRoster's internal, write-once construction handoff for a controller before tree attachment.
 - `src/Flight/Airframe/FlightControllerCombat.cs`, `FlightController` as `ICombatAircraft`: the members it does not carry under the contract's own names.
@@ -297,6 +307,9 @@ holds both rules).
 - `src/Flight/Airframe/IFlightInputSource.cs`, the seam a sim step reads this frame's pilot intent through; `Bind` resolves one of its three adapters once per aircraft.
 - `src/Flight/Airframe/SeatWiring.cs`, what a session wires into a seat: its devices, HUD parent, pause, starting view and four process-wide controls.
 - `src/Flight/Airframe/SeatControls.cs`, one seat's keymap and device readers: the latched commands, selectors, attitude axes, commanded lever and lab orbit.
+- `src/Flight/Airframe/MouseCapture.cs`, the mouse a flying seat captures: relative motion into a virtual cursor confined to the pane, the capture guard and what a board restores.
+- `src/Flight/Airframe/SeatMouse.cs`, the desktop mouse one flight seat holds: the mode write and release, the stick's cursor offset and head-look's pan travel.
+- `src/Flight/Airframe/PilotViewMode.cs`, the three selectable views (Chase/Cockpit/Nose = camera modes 0/6/7) and `PilotView`, the pure rules over them.
 
 **`Flight.Weapons`**, fire control, the projectile pool, targeting and turrets.
 
@@ -369,7 +382,6 @@ holds both rules).
 - `src/Flight/Ai/StuntBotFlyer.cs`, a stunt race bot's hands between gates (#322 prototype): a proportional law flying the bridge to the next gate's line.
 - `src/Flight/Ai/ZvzBotObjective.cs`, a Zeppelin vs Zeppelin bot's target each step: its hull's attacker, its pursuer, then the other hull's parts by loadout.
 - `src/Flight/Ai/PursuitQuarry.cs`, the flight law's one-step snapshot of the standing target of any class: an aircraft, a turret or a zeppelin part.
-- `src/Flight/Ai/AiNetFollower.cs`, walks an `AiNet` patrol graph as waypoints, nose-picked edges and along-leg arrival; shared by `AiPilot` and `ZeppelinMotion`.
 - `src/Flight/Ai/ManeuverExecutor.cs`, plays one library maneuver's attitude-step program as `FlightInput` per sim step, for the `evasive maneuver` mode.
 - `src/Flight/Ai/AiEngineAudio.cs`, an AI aircraft's positional engine loops and the 2000-unit cull.
 - `src/Flight/Ai/AiWeaponAudio.cs`, an AI aircraft's positional gun loop and dry cue, culled at the margin the sound manager leaves over each cue's authored audible distance.
@@ -377,22 +389,17 @@ holds both rules).
 
 **`Flight.Camera`**, the views, the pane rig and the observation cameras.
 
-- `src/Flight/Camera/ShakeDefs.cs`, typed reader over shakes.json: the six shake-oscillator sources (law + per-source magnitude term).
 - `src/Flight/Camera/CamParams.cs`, one aircraft's camera tuning from `camparam.json`: `default` plus its own block, keyed by DISPLAY name. Only `Dist` is applied.
-- `src/Flight/Camera/PilotViewMode.cs`, the three selectable views (Chase/Cockpit/Nose = camera modes 0/6/7) and `PilotView`, the pure rules over them.
 - `src/Flight/Camera/CameraController.cs`, the flown plane's camera: chase, numpad fixed views, look-behind, the selected view mode and the lab's held-airframe orbit.
 - `src/Flight/Camera/StaticCameras.cs`, the crash, death and flyby cameras: one placement law, one terrain clearance, and the flyby's watch-and-switch re-site.
 - `src/Flight/Camera/HeadLook.cs`, the pilot's head in a first-person view: snap directions, free-look, the centre key and the smoothing to the shown angles.
 - `src/Flight/Camera/SeatLook.cs`, one seat's look controls read into the head, their scripted twins, the chase view's stick swing and the Auto Head Turn option.
 - `src/Flight/Camera/OpentrackReceiver.cs`, opentrack's UDP head-tracker output on a loopback port: the 48-byte datagram parser and the shared receiver the cockpit head aims by.
-- `src/Flight/Camera/MouseCapture.cs`, the mouse a flying seat captures: relative motion into a virtual cursor confined to the pane, the capture guard and what a board restores.
-- `src/Flight/Camera/SeatMouse.cs`, the desktop mouse one flight seat holds: the mode write and release, the stick's cursor offset and head-look's pan travel.
 - `src/Flight/Camera/Spyglass.cs`, the spyglass's decoded rules, engine-free: the fog-derived range gate with its engage/release pair, the framing field of view, and the camera pose.
 - `src/Flight/Camera/SpyglassView.cs`, the spyglass picture: a square `SubViewport` on the shared world with a camera of its own, one per pane, rendering only while it is aimed.
 - `src/Flight/Camera/SpyglassSun.cs`, the spyglass discs' shadowless copy of the sun under Enhanced, on a layer only the disc cameras draw.
 - `src/Flight/Camera/SpectatorCamera.cs`, the `--freecam`/`--anim-lab` observation camera: RMB-look plus WASD/QE, no roll; `Frame`/`FollowNode` track an object, `LookFrom` aims it from a point.
 - `src/Flight/Camera/OrbitLock.cs`, the re-lock rule behind that key: nearest first, then outward, engine-free.
-- `src/Flight/Camera/PlaneShake.cs`, the plane wobble: the seven component blocks (gunfire buzz, hit rocks, overspeed rattle, contact, nitro engage) summed and rendered as a rotation of `ShakePivot`.
 - `src/Flight/Camera/PlayerRig.cs`, one rendered view's state: camera, SubViewport, HUD parent, visual layer, controller, own sky/deck/puffs.
 - `src/Flight/Camera/XrMount.cs`, where a headset's tracking origin sits per view: the seat in first person, the rigid chase, a static camera's held heading, heading only for any other camera.
 - `src/Flight/Camera/LevelChase.cs`, the flat Assisted views' level frame (chase and cockpit): the aircraft's forward without bank, over the top of a loop, rolling to the other level past knife-edge at a capped rate.
@@ -418,20 +425,18 @@ holds both rules).
 - `src/Flight/Hud/XrHudPanelLayout.cs`, the HUD panel's geometry, engine-free: its surface, pose on the first-person axis, size and placement.
 - `src/Flight/Hud/WorldMark.cs`, one marker a flat HUD draws at a world point, as data: what the flat pane projects and a stereo session places.
 - `src/Flight/Hud/CockpitGauges.cs`, the 3D instrument panel inside `cockpit1`: needles, horizon ball, belts and lamps, driven off `GaugeCluster`'s state.
-- `src/Flight/Hud/WarningShotCue.cs`, the decoded incoming-fire shield (player.json `warning_shot_*`): which gun rounds on the player are discarded, and which tell.
-- `src/Flight/Hud/CanopyHoleCue.cs`, the decoded canopy-glass cadence: which interval of gun hits opens one of the five `bullethole_anims` holes, and so sounds `window_hit_sg`.
 - `src/Flight/Hud/HudFont.cs`, the game's own 5px HUD bitmap font, auto-segmented from the `rimage` records `5pointhud*`; `--hud-font-test` proves it.
 - `src/Flight/Hud/HudFontTest.cs`, the `--hud-font-test` overlay: a known string in both variants, with a rule marking the width `Measure` reports.
 - `src/Flight/Hud/ImpactReticle.cs`, the gun aiming pipper: 0.5 s of the selected group's flight along the nose (the original's own rule), projected each frame.
 - `src/Flight/Hud/EdgeMarker.cs`, the off-screen marker's placement rules, engine-free: on-screen test, behind-mirror, edge clamp, and the o'clock bearing.
 - `src/Flight/Hud/HudMessages.cs`, the centred HUD message stack a kill, a crash and the mission clock post into: four slots, one colour and five seconds each.
+- `src/Flight/Hud/CourseSeats.cs`, hands a course's visuals the runs of the session's seats and one cue set per pane.
 - `src/Flight/Hud/OrderPad.cs`, what the career captain's order d-pad shows: up or not, the standing order's glow, a given order's flash, the direction pressed.
 - `src/Flight/Hud/OrderPadHud.cs`, the order d-pad drawn in the lower left beside the left dial column, its labels at the arms the pad binds.
 - `src/Flight/Hud/RelaunchHud.cs`, a downed career captain's relaunch offer and spare plane list, on the message layer the crash camera leaves up.
 - `src/Flight/Hud/PromptLine.cs`, a control prompt's own centred line, three tenths of the way down the pane in the landings rig's pale yellow: the auto-dock offer and the respawn prompt.
 - `src/Flight/Hud/FlightChat.cs`, one machine's in-flight chat, engine-free: the panel's five lines and ten seconds, and the entry a pilot types into.
 - `src/Flight/Hud/ChatPanel.cs`, one pane's drawing of the in-flight chat at the top left in the original's green, the entry in the typing pane.
-- `src/Flight/Hud/SpeedCue.cs`, chapter-authored pale smoke wisps emitted 60 m ahead of each player, density selected by camera altitude.
 - `src/Flight/Hud/CompassTape.cs`, the top-centre heading tape from the game's own HUD textures, drawn as a cylindrical drum seen edge-on.
 - `src/Flight/Hud/GaugeCluster.cs`, the cockpit dials as HUD (altimeter/speedo/damage + gun/missile), geometry from the plane's `gauges` subtree.
 - `src/Flight/Hud/HeadingTape.cs`, CSVM's own heading tape in the original's place: a framed card, East right of North, the exact heading and the selected target's bearing.
@@ -502,7 +507,6 @@ holds both rules).
 - `src/Flight/Audio/EngineAudioCurves.cs`, the engine-slot definition choice and curve maths both audio paths share.
 - `src/Flight/Audio/EngineVoiceDuck.cs`, the one session-wide gain that lowers every engine slot while a radio line is on air.
 - `src/Flight/Audio/EnhancedSoundTuning.cs`, Enhanced Sound's amounts, read and re-read from `data/enhanced_sound.json`: the engine curves, the hit gains and the hit confirm.
-- `src/Flight/Audio/HitConfirmCue.cs`, which strike earns the gunner a hit confirm, and its rate limit.
 
 ### `src/Effects/`, particle systems
 
@@ -532,6 +536,7 @@ holds both rules).
 - `src/Effects/WeatherSound.cs`, a weather kind's rain and wind loop levels by height and each lightning flash's thunder clap time and level.
 - `src/Effects/LightningBolt.cs`, the drawn bolt of one lightning flash: view-facing additive ribbons with a hot core, a glow and a halo.
 - `src/Effects/Precipitation.cs`, weather.json rain/snow: one camera-following MultiMesh of flakes or streaks, self-animating on the GPU.
+- `src/Effects/SpeedCue.cs`, chapter-authored pale smoke wisps emitted 60 m ahead of each player, density selected by camera altitude.
 - `src/Effects/ScorchField.cs`, the enhanced presentation's scorch marks: a capped pool of decals with one procedural burn texture, laid over the crater carve.
 - `src/Effects/HullMarks.cs`, the tears and holes rounds leave on a zeppelin: one capped draw list under each struck part, laid on the drawn surface by the depth buffer.
 - `src/Effects/HullHitSounds.cs`, the rip, the clank and the dull knock over the thud of a round on a zeppelin, on a few voices that take turns.
@@ -727,6 +732,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Labs/CourseDraft.cs`, the course lab's edited course, selected gate and selected entry: ids, placement facing the camera after the selected entry, a ring's height above ground, reorder, add again with a direction, flip, remove, delete, and the save target.
 - `src/UI/Labs/CourseSequenceOverlay.cs`, the course lab's world drawing of the sequence: entry numbers over each gate and a line through the gates in order, with direction arrows.
 - `src/UI/Labs/CourseGizmo.cs`, the course lab's runtime gizmo on the selected gate: world X, Y and Z move arrows and a heading ring, picked in screen space and drawn at one screen size through the ground.
+- `src/UI/Labs/DamageLab.cs`, the `--damage` and F19 slider panel: one slider per part, driving a parked plane's visuals or the flown plane's real ledger.
 - `src/UI/Labs/WorldDamageLab.cs`, the world damage lab (F19): an HP slider with kill and reset on the selection's own destructible pool.
 - `src/UI/Labs/AnimLab.cs`, the `--anim-lab` debugger: a quiet stage, a fixed-dt clock, a transport panel, a def picker, the timeline and a freecam.
 - `src/UI/Labs/AnimTimeline.cs`, the anim lab's per-sequence timeline: authored event blocks against runtime-fired ticks, the scheduler-divergence instrument.
@@ -1022,7 +1028,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Testing/RecordingEmitterRenderer.cs`, the no-GPU `IEmitterRenderer` fake: keeps a `Puffer`'s particles instead of drawing, so its modes are testable.
 - `src/Testing/SuiteCatalog.cs`, the registry of the in-engine suites, discovered from the `[Suite]` attribute on each body and ordered by name, and the checked-in `quick` and `ci` tiers.
 - `src/Testing/*Suites.cs`, the domain scenario modules holding the marked suite bodies: puffer, combat, ordnance, Instant Action, AI, campaign, zeppelins.
-- `src/Testing/SuiteConstants.cs` / `BurstTimeline.cs` / `SuiteViewers.cs` / `EffectStageSuiteHelper.cs` / `BotSuiteHelper.cs` / `CourseFlight.cs`, shared golden inputs, timeline values and fixtures.
+- `src/Testing/SuiteConstants.cs` / `BurstTimeline.cs` / `SuiteViewers.cs` / `EffectStageSuiteHelper.cs` / `BotSuiteHelper.cs` / `VoiceSuiteHelper.cs` / `CourseFlight.cs`, shared golden inputs, timeline values and fixtures.
 - `src/Testing/MenuSuiteHost.cs`, what a menu suite's host is built from: the launcher's features, silent audio and the suite's scratch stores.
 
 ### `src/Tooling/`, runtime tooling the game and the harness share

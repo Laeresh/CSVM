@@ -1919,7 +1919,7 @@ internal static class DestroyChoreographySuites
                         if (healthy != null)
                             maxShakeDeg = Mathf.Max(maxShakeDeg, RotationMagnitudeDeg(healthy));
                     }
-                    if (ai.Presentation.EngineAudio is { NitroSounding: true })
+                    if (ai.EngineVoice() is { NitroSounding: true })
                     {
                         loopFrames++;
                         lastLoopFrame = i;

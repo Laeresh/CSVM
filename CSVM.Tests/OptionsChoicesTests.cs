@@ -1,4 +1,4 @@
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.UI.Menu;
 using CSVM.Utils;

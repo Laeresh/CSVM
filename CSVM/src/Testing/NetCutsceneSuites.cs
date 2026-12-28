@@ -257,7 +257,7 @@ internal static class NetCutsceneSuites
             var seen = new HashSet<ulong>();
             int onLaw = 0;
             float loudestDb = SoundFalloff.FloorDb;
-            var voice = copy.Presentation.EngineAudio!;
+            var voice = copy.EngineVoice()!;
             var engine = SoundDefs.Load(ctx.Zrdr)[PlaneStats.Load(ctx.Zrdr, Airframes[1]).EngineSound];
             // The engine is the first slot the voice builds.
             var loop = voice.GetChildren().OfType<AudioStreamPlayer3D>().First();

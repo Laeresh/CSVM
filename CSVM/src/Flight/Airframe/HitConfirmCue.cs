@@ -1,12 +1,12 @@
 using CSVM.Flight.Weapons;
 
-namespace CSVM.Flight.Audio;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>
 /// The hit confirm's two rules: which strike earns one, and how often one may sound. A remake-only
 /// cue. In the original a hit on a plane sounds the row's ground hit at the target, like a miss
 /// into terrain (docs/org/weaponImpact.md). The cue itself is
-/// <see cref="FlightAudio.OnHitConfirm"/>, on the gunner's own flat mix.
+/// <see cref="IOwnShipAudio.OnHitConfirm"/>, on the gunner's own flat mix.
 /// </summary>
 public sealed class HitConfirmCue
 {
@@ -15,7 +15,7 @@ public sealed class HitConfirmCue
 
     /// <summary>Whether a strike on an aircraft earns its gunner a confirm: a human pilot's gun round
     /// on an aircraft hostile to that pilot (<see cref="AimAssist.Hostile"/>). A bot seat, a friendly
-    /// or a neutral earns none. Only a seat flown on this machine carries a <see cref="FlightAudio"/>
+    /// or a neutral earns none. Only a seat flown on this machine carries an <see cref="IOwnShipAudio"/>
     /// to hear it on, and the caller plays it there.</summary>
     public static bool Earns(bool gunRound, bool gunnerHuman, int gunnerTeam, int struckTeam) =>
         gunRound && gunnerHuman && AimAssist.Hostile(gunnerTeam, struckTeam);

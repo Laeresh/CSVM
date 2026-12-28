@@ -1,5 +1,4 @@
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using Godot;
 using Xunit;
 

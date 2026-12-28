@@ -535,7 +535,7 @@ the decoded curve.
 
 The hit confirm is its own option (Hit Confirm) in either mode: never set, it is on under Enhanced
 Sound and off under Original Sound. It sounds on the gunner's own flat mix when a human pilot's
-gun round strikes an aircraft hostile to that pilot (`Flight/Audio/HitConfirmCue.cs`), never on a
+gun round strikes an aircraft hostile to that pilot (`Flight/Airframe/HitConfirmCue.cs`), never on a
 miss, a ground target, a friendly aircraft or a bot seat's round. Only a seat flown on the machine
 that resolves the strike carries a mix to play it on. A network guest's strike on an AI aircraft is
 resolved on the host (`Session/World/NetWorldLink.cs` routes it there), where the guest's seat has

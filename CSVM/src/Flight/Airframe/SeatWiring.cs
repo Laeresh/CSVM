@@ -1,6 +1,5 @@
 using System;
 using CSVM.Bindings;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using Godot;
 

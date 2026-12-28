@@ -19,7 +19,7 @@ public readonly record struct HorizonDome(Node3D Node, int ZoneId);
 /// anchoring loops over rigs. Everything else in the world is shared and rendered in every pane: terrain, clutter,
 /// the ambient cloud field, map-edge extension, precipitation and all aircraft.</para>
 /// </summary>
-public sealed class PlayerRig
+public sealed class PlayerRig : IFlightPane
 {
     /// <summary>0-based player index (player 1 = 0).</summary>
     public int Index;
@@ -100,4 +100,8 @@ public sealed class PlayerRig
     public Vector3 SkyAnchor => Xr is { } xr && GodotObject.IsInstanceValid(xr.Head)
         ? xr.Head.GlobalPosition
         : Camera.Position;
+
+    uint IFlightPane.VisualLayer => VisualLayer;
+
+    FlightController? IFlightPane.Controller => Controller;
 }

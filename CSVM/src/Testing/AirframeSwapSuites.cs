@@ -455,8 +455,8 @@ internal static class AirframeSwapSuites
 
         string? loop = captured.Weapons.Loadout?.Guns.Select(g => g.Weapon.LoopedSoundName)
             .FirstOrDefault(n => !string.IsNullOrEmpty(n));
-        captured.Presentation.WeaponAudio?.StartGunLoop(loop);
-        bool loopHeld = captured.Presentation.WeaponAudio is { LoopSounding: true };
+        captured.WeaponVoice()?.StartGunLoop(loop);
+        bool loopHeld = captured.WeaponVoice() is { LoopSounding: true };
         report.AppendLine($"own gun loop '{loop ?? "-"}' held at the swap: {loopHeld}");
 
         cutscene.BindWorld(world.Runtime);
@@ -472,12 +472,12 @@ internal static class AirframeSwapSuites
         captured.SimStep(StepDt);
         var still = gunners.Where(t => t.Voice!.Sounding).Select(t => t.Label).ToList();
         report.AppendLine($"one step after the swap: turret voices sounding [{string.Join(", ", still)}], " +
-            $"gun loop={captured.Presentation.WeaponAudio?.LoopSounding}, engine={captured.Presentation.EngineAudio?.EngineSounding}");
+            $"gun loop={captured.WeaponVoice()?.LoopSounding}, engine={captured.EngineVoice()?.EngineSounding}");
         ctx.Check(still.Count == 0,
             $"no turret voice of the captured aircraft is sounding a frame after the swap (still sounding: {string.Join(", ", still)})");
-        ctx.Check(captured.Presentation.WeaponAudio is not { LoopSounding: true },
+        ctx.Check(captured.WeaponVoice() is not { LoopSounding: true },
             $"nor is its own gun loop, held at the moment of capture");
-        ctx.Check(captured.Presentation.EngineAudio is not { EngineSounding: true },
+        ctx.Check(captured.EngineVoice() is not { EngineSounding: true },
             $"nor its engine loop, since the player now flies that airframe on their own engine");
     }
 

@@ -2,7 +2,7 @@
 # Written by CheckSizeCaps.ps1 -Update; its header says what counts and how a cap may grow.
 # "-" marks a data table, which may grow; set it by hand.
 AiControlLaw.Steer 129
-AiFlightAssembler.Assemble 211
+AiFlightAssembler.Assemble 210
 AiGeneratorRuntime.Spawn 113
 AiModeMachine 1009
 AiModeMachine.Update 103
@@ -88,8 +88,8 @@ GeneratedWorld.Bare 100
 GeneratedWorld.BuildChunk 477
 GeneratedWorld.Grid 358
 HangarFeature 1365
-HumanFlightAdapter 1019
-HumanFlightAdapter.Assemble 495
+HumanFlightAdapter 1018
+HumanFlightAdapter.Assemble 494
 HumanFlightAdapter.FitWeapons 124
 InstantActionDirector.BuildActors 239
 InstantActionDirector.WireEndConditions 183

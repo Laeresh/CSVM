@@ -3,7 +3,6 @@ using System.IO;
 using System.Text;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using Godot;
 
 namespace CSVM.Testing;

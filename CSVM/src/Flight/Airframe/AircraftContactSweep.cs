@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
@@ -138,7 +139,7 @@ internal sealed class AircraftContactSweep
     }
 
     private static bool IsAeroplane(Node? collider) =>
-        (collider as AircraftBody)?.Rig is { } rig && Hud.HudMessages.IsAeroplane(rig.Stats);
+        (collider as AircraftBody)?.Rig is { } rig && VehicleDefs.IsAeroplane(rig.Stats?.VehicleMode);
 
     // Sweeps each airframe box along this frame's motion against every solid collider, world plus
     // other aircraft's bodies, own body excluded by RID. A mid-air resolves through the contact rules

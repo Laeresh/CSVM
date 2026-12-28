@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Utils;
 
-namespace CSVM.Flight.Camera;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>The view a pilot has SELECTED, as opposed to the look-behind held for as long as a
 /// key is down. The original's selector accepts exactly these three and nothing else
@@ -24,9 +24,8 @@ public enum PilotViewMode
     Nose = 7,
 }
 
-/// <summary>The rules a selected view obeys, as pure functions: which mode a cycle key press
-/// lands on, whether a mode is one of the two first-person views, and what a held numpad key does
-/// to the selection. Separate from <see cref="CameraController"/> (which owns a
+/// <summary>The rules a selected view obeys, as pure functions. They say which mode a cycle key press
+/// lands on, whether a mode is a first-person view, and what a held numpad key selects. Separate from <see cref="Camera.CameraController"/> (which owns a
 /// <c>Camera3D</c> and cannot be built without an engine) so the decisions are testable headlessly
 ///, <c>PilotViewTests</c> is that test.</summary>
 public static class PilotView

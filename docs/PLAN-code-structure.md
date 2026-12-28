@@ -192,7 +192,7 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 | Family | Order | Exceptions |
 |---|---|---|
 | `Mech3` | `Mech3` < `Mech3.Anim`, until D31 adds the other parts | 0 |
-| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 61 |
+| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 26 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
 
@@ -202,18 +202,14 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 of those below, and
 the five constants of B11, which crossed between families. B13's test counted 165, because it also sees a type
 that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. B14's
-first four stages took 104 of them away, so 61 are left, and the counts here and in the table are those. All of
-them are in `Flight`. `FlightController` starts 40 and `AircraftPresentation` 5.
+first five stages took 139 of them away, so 26 are left, and the counts here and in the table are those. All of
+them start in `FlightController`.
 
 | From, to | Count | Types |
 |---|---|---|
-| `Flight.Airframe` to `Flight.Camera` | 19 | AircraftPresentation: PlaneShake; AssistedFlight: LevelChase; DamageLab: MouseCapture; FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, MouseCapture, PilotView, PilotViewMode, PlaneShake, SeatLook, SeatMouse, XrChase; FlightControllerBuild: PlaneShake; GroundShadowPass: PlayerRig; SeatControls: MouseCapture; SeatWiring: PilotViewMode |
-| `Flight.Airframe` to `Flight.Ai` | 17 | AircraftPresentation: AiEngineAudio, AiWeaponAudio; FlightController: AcquiringShooter, AiEngineAudio, AiGunner, AiModeMachine, AiNetFollower, AiPilot, AiRocketeer, AiWeaponAudio, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor; FlightControllerBuild: AiPilot; ZeppelinMotion: AiNetFollower |
-| `Flight.Airframe` to `Flight.Hud` | 15 | AircraftContactSweep: HudMessages; AircraftPresentation: SpeedCue; DamageLab: GaugeCluster; FlightController: CanopyHoleCue, CompassTape, FirstPersonDressing, FlightHud, FlightHudState, HudLayoutEditor, HudMessages, OrderPad, OrderPadHud, SpeedCue, TargetHud, WarningShotCue |
-| `Flight.Airframe` to `Flight.Audio` | 6 | AircraftBody: FlightAudio, HitConfirmCue; AircraftPresentation: FlightAudio; FlightController: EngineAudioCurves, EngineDrive, FlightAudio |
-| `Flight.Modes` to `Flight.Camera` | 2 | CourseVisuals: PlayerRig; DangerZonePhotograph: CameraController |
-| `Flight.Audio` to `Flight.Hud` | 1 | FlightAudio: CanopyHoleCue |
-| `Flight.Modes` to `Flight.Airframe` | 1 | CourseVisuals: FlightController |
+| `Flight.Airframe` to `Flight.Ai` | 10 | FlightController: AcquiringShooter, AiGunner, AiModeMachine, AiPilot, AiRocketeer, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor |
+| `Flight.Airframe` to `Flight.Hud` | 9 | FlightController: CompassTape, FirstPersonDressing, FlightHud, FlightHudState, HudLayoutEditor, HudMessages, OrderPad, OrderPadHud, TargetHud |
+| `Flight.Airframe` to `Flight.Camera` | 7 | FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, SeatLook, XrChase |
 
 ### Cycles between types
 
@@ -222,7 +218,9 @@ At `aedb2ad` there were 46 cycles. The eight largest had 125, 90, 87, 45, 42, 39
 and B14's second stage took the 65 to 60, without `CampaignDirector`, `CampaignRosterPlan`, `ObjectiveSites`,
 `NetWorldLink` and `CutsceneController`. Its third stage split the 125 into 73 (the generated world), 33 (the
 painting), 10 (`AnimRuntime` and its modules) and 2. Its fourth stage split the 42 of `Flight` into 31, which
-`FlightController` holds, and 9 inside `Flight.Weapons`. What the largest ones hung on at `aedb2ad`:
+`FlightController` holds, and 9 inside `Flight.Weapons`. The fifth took the 31 to 27, without
+`AircraftPresentation`, `FlightControllerBuild`, `AiEngineAudio` and `AiWeaponAudio`. What the largest ones hung on at
+`aedb2ad`:
 
 | Types | Where | Verdict | The types most referenced inside it |
 |---|---|---|---|
@@ -329,7 +327,7 @@ changed since October: `GameSession` 39 commits, `CareerDirector` 31, `Launcher`
 `FlightController` 29, `Site` 29, `GeneratedModels` 27, `AiFlightAssembler` 26, `WeatherRig` 25,
 `ZeppelinRuntime` 24, `HumanFlightAdapter` 24.
 
-`FlightController` is the critical one: it uses 176 types and 86 use it. `OriginalShell`'s constructor
+`FlightController` is the critical one: it uses 175 types and 87 use it. `OriginalShell`'s constructor
 takes 22 parameters, `TurretController`'s 15.
 
 | Type | Lines | Methods | Fields | Fan-out / fan-in | Longest method, lines |
@@ -337,8 +335,8 @@ takes 22 parameters, `TurretController`'s 15.
 | `Mech3.GeneratedWorld` | 5567 | 85 | 0 | 47 / 51 | BuildChunk 477 |
 | `Mech3.Anim.AnimRuntime` | 5039 | 209 | 138 | 48 / 77 | Dispatch 423 |
 | `Flight.Weapons.ProjectilePool` | 4651 | 168 | 104 | 78 / 48 | SimStep 174 |
-| `Launch.GameSession` | 4286 | 90 | 107 | 293 / 5 | BuildFlightRigs 770 |
-| `Flight.Airframe.FlightController` | 4265 | 154 | 146 | 176 / 86 | SimStep 383 |
+| `Launch.GameSession` | 4286 | 90 | 107 | 297 / 5 | BuildFlightRigs 770 |
+| `Flight.Airframe.FlightController` | 4265 | 154 | 146 | 175 / 87 | SimStep 383 |
 | `Mech3.SceneBuilder` | 3779 | 105 | 91 | 34 / 91 | BiasShaderCode 470 |
 | `Tooling.Probes` | 3062 | 48 | 0 | 47 / 2 | FlightEnvelope 312 |
 | `UI.Menu.Original.OriginalShell` | 3002 | 116 | 57 | 129 / 14 | ApplyFrame 234 |
@@ -399,7 +397,7 @@ takes 22 parameters, `TurretController`'s 15.
 | `Mech3.ForestCover` | 1060 | 59 | 24 | 13 / 6 | Clear 125 |
 | `Mech3.Anim.NameResolver<TNode>` | 1056 | 39 | 32 | 2 / 2 | DropNodes 66 |
 | `UI.Menu.Original.CareerRefitPage` | 1034 | 51 | 14 | 55 / 2 | BuildRows 89 |
-| `Session.Roster.HumanFlightAdapter` | 1019 | 19 | 16 | 112 / 2 | Assemble 495 |
+| `Session.Roster.HumanFlightAdapter` | 1018 | 19 | 16 | 114 / 2 | Assemble 495 |
 | `Session.Career.Opposition` | 1010 | 44 | 24 | 82 / 4 | SpawnEnemy 143 |
 | `Flight.Modes.StuntMission` | 1009 | 32 | 32 | 28 / 29 | FitLine 114 |
 | `Flight.Ai.AiModeMachine` | 1009 | 33 | 49 | 7 / 16 | Update 103 |
@@ -412,13 +410,13 @@ tables in the list are text and need no split.
 
 | Method | Lines | Complexity | At |
 |---|---|---|---|
-| `Launch.Launcher._Ready` | 787 | 155 | `Launch/Launcher.cs:262` |
+| `Launch.Launcher._Ready` | 787 | 155 | `Launch/Launcher.cs:263` |
 | `Launch.GameSession.BuildFlightRigs` | 770 | 127 | `Launch/GameSession.cs:2317` |
 | `Tooling.SyntheticZrdr.Vehicle` | 646 | 1 | `Tooling/SyntheticZrdr.cs:75` |
 | `Session.World.VolumetricClouds.MarchCode` | 561 | 1 | `Session/World/VolumetricClouds.cs:921` |
 | `Effects.OceanShader.ShaderCode` | 548 | 8 | `Effects/OceanShader.cs:686` |
-| `Flight.Airframe.PlaneStats.LoadCore` | 520 | 122 | `Flight/Airframe/PlaneStats.cs:560` |
-| `Session.Roster.HumanFlightAdapter.Assemble` | 495 | 139 | `Session/Roster/HumanFlightAdapter.cs:169` |
+| `Flight.Airframe.PlaneStats.LoadCore` | 520 | 122 | `Flight/Airframe/PlaneStats.cs:549` |
+| `Session.Roster.HumanFlightAdapter.Assemble` | 494 | 139 | `Session/Roster/HumanFlightAdapter.cs:168` |
 | `Session.World.WorldSession.Build` | 489 | 116 | `Session/World/WorldSession.cs:117` |
 | `Mech3.GeneratedWorld.BuildChunk` | 477 | 193 | `Mech3/GeneratedWorld.cs:1190` |
 | `Mech3.SceneBuilder.BiasShaderCode` | 470 | 196 | `Mech3/SceneBuilder.cs:3053` |
@@ -427,7 +425,7 @@ tables in the list are text and need no split.
 | `Mech3.Anim.AnimRuntime.Dispatch` | 423 | 128 | `Mech3/Anim/AnimRuntime.cs:3319` |
 | `Tooling.SyntheticZrdr.Weapons` | 388 | 1 | `Tooling/SyntheticZrdr.cs:805` |
 | `Session.Career.CareerStore.Serialize` | 385 | 58 | `Session/Career/CareerStore.cs:63` |
-| `Flight.Airframe.FlightController.SimStep` | 383 | 79 | `Flight/Airframe/FlightController.cs:1868` |
+| `Flight.Airframe.FlightController.SimStep` | 383 | 79 | `Flight/Airframe/FlightController.cs:1852` |
 | `UI.Menu.Original.CareerPoseAid.Pose` | 373 | 101 | `UI/Menu/Original/CareerPoseAid.cs:76` |
 | `Mech3.GeneratedWorld.Grid` | 358 | 92 | `Mech3/GeneratedWorld.cs:2946` |
 | `UI.Menu.Original.OriginalLogbookScreen.Pose` | 323 | 101 | `UI/Menu/Original/OriginalLogbookScreen.cs:270` |
@@ -445,11 +443,11 @@ tables in the list are text and need no split.
 | `Session.InstantAction.InstantActionDirector.BuildActors` | 239 | 31 | `Session/InstantAction/InstantActionDirector.cs:181` |
 | `UI.Menu.Original.OriginalShell.ApplyFrame` | 234 | 96 | `UI/Menu/Original/OriginalShell.cs:1071` |
 | `Mech3.GeneratedRail.Plan` | 228 | 46 | `Mech3/GeneratedRail.cs:617` |
-| `UI.Menu.Original.OriginalPresentation.Tick` | 224 | 44 | `UI/Menu/Original/OriginalPresentation.cs:997` |
+| `UI.Menu.Original.OriginalPresentation.Tick` | 233 | 44 | `UI/Menu/Original/OriginalPresentation.cs:997` |
 | `Session.World.VolumetricClouds.SlabShader` | 218 | 2 | `Session/World/VolumetricClouds.cs:542` |
-| `Session.Roster.AiFlightAssembler.Assemble` | 213 | 34 | `Session/Roster/AiFlightAssembler.cs:107` |
+| `Session.Roster.AiFlightAssembler.Assemble` | 210 | 34 | `Session/Roster/AiFlightAssembler.cs:106` |
 | `Mech3.GeneratedFarms.LayBlock` | 212 | 83 | `Mech3/GeneratedFarms.cs:305` |
-| `Flight.Airframe.FlightController._Process` | 211 | 59 | `Flight/Airframe/FlightController.cs:2266` |
+| `Flight.Airframe.FlightController._Process` | 211 | 59 | `Flight/Airframe/FlightController.cs:2250` |
 | `Mech3.PaintProjection.Cover` | 205 | 60 | `Mech3/PaintProjection.cs:159` |
 | `Mech3.GeneratedWater.AddRibbon` | 202 | 65 | `Mech3/GeneratedWater.cs:153` |
 | `Session.Career.CareerDirector.TryCreate` | 191 | 80 | `Session/Career/CareerDirector.cs:422` |
@@ -461,7 +459,7 @@ tables in the list are text and need no split.
 | `Mech3.ClutterBuilder.Build` | 173 | 44 | `Mech3/Clutter.cs:588` |
 | `Flight.Weapons.ProjectilePool.Spawn` | 173 | 41 | `Flight/Weapons/Projectile.cs:1282` |
 | `Session.World.WeatherRig.Tick` | 172 | 51 | `Session/World/WeatherRig.cs:1095` |
-| `UI.Menu.Original.OriginalPresentation.OpenLobbyAid` | 163 | 39 | `UI/Menu/Original/OriginalPresentation.cs:1508` |
+| `UI.Menu.Original.OriginalPresentation.OpenLobbyAid` | 163 | 39 | `UI/Menu/Original/OriginalPresentation.cs:1517` |
 | `Mech3.ClutterBuilder.PlaceAdded` | 163 | 14 | `Mech3/Clutter.cs:1583` |
 | `Session.Campaign.CampaignRosterPlan.Build` | 160 | 34 | `Session/Campaign/CampaignRoster.cs:231` |
 | `Tooling.Probes.Ai` | 160 | 25 | `Tooling/Probes.cs:426` |
@@ -537,7 +535,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ B11 Remove the five upward reads through a `const`
 12. ☑ B12 Let the order test see a `const`
 13. ☑ B13 Hold the order inside the families, with exceptions that only shrink
-14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 4 of 6)
+14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 5 of 6)
 
 ### Wave C, god classes
 
@@ -983,11 +981,47 @@ aside. They are 12 armed AI aircraft each on its own side with a firing player, 
 `smoke-screen` among them. The goldens and the suites that need the game data have not run on it. No run covers the
 stereo cockpit's stores, whose callback is checked by reading alone.
 
+**Landed, stage 5.** 35 pairs are gone and none came in, so 26 are left: the 21 of the stage, and 14 that
+`FlightController` started to the same types. Every pair left starts in `FlightController`. Behaviour is unchanged.
+These types went to where their readers stand:
+
+| What | From | To |
+|---|---|---|
+| `PlaneShake`, `ShakeDefs`, `PilotViewMode` with `PilotView`, `MouseCapture`, `SeatMouse` | `Flight.Camera` | `Flight.Airframe` |
+| `WarningShotCue`, `CanopyHoleCue` | `Flight.Hud` | `Flight.Airframe` |
+| `HitConfirmCue`, and `EngineDrive` out of `EngineAudioCurves` | `Flight.Audio` | `Flight.Airframe` |
+| `AiNetFollower` | `Flight.Ai` | `Flight.Airframe` |
+| `SpeedCue` | `Flight.Hud` | `Effects`, beside `WindStreaks` |
+| `DamageLab` with its two targets | `Flight.Airframe` | `UI.Labs`, beside the other labs |
+| `FlipPastRad` | `LevelChase` | `AssistedFlight`, which `LevelChase` reads |
+| `IsAeroplane` | `HudMessages` | `Mech3.VehicleDefs`, on the def's `mode` |
+
+The other references go through interfaces or arguments:
+
+| Contract | Implemented by | Read by |
+|---|---|---|
+| `Flight.Airframe.IOwnShipAudio` | `FlightAudio` | `AircraftPresentation`, `AircraftBody`, `FlightController` |
+| `Flight.Airframe.IEngineVoice`, `IWeaponVoice` | `AiEngineAudio`, `AiWeaponAudio` | `AircraftPresentation`, `FlightController` |
+| `Flight.Airframe.IFlightPane` | `PlayerRig` | `GroundShadowPass` |
+
+`CourseVisuals` takes the runs themselves, and `Flight.Hud.CourseSeats` reads them off the seats and panes. A second
+interface on `PlayerRig` would have named `Flight.Modes`, which the camera may not. `DangerZonePhotograph.Build` takes
+the field of view, and `FlightController.Bind` takes the AI pilot beside the build instead of in it. A suite that reads
+what a voice plays gets the class through `Testing/VoiceSuiteHelper.cs`.
+
+**Verified, stage 5.** `FamilyOrderTests` named no new pair with the 35 out of its list, and `analyse.py upward` counts
+the same 26 of 9,297. The `Flight` cycle of 31 types falls to 27. There are still 55 type cycles. Two deterministic
+flights of 3,600 frames on the synthetic data write the same debug log before and after, timings aside. They are 12 armed
+AI aircraft each on its own side with a firing player, and 6 against 6 on a patrol net with `--incoming`. Units outside
+`Tier=Release`, `tier:ci` and `tier:quick` pass, `engine-note`, `ai-weapon-emitters`, `hud-kill-line`, `course-shared-cuts`
+and `danger-zone-photograph-fill` among them. The goldens and the suites that need the game data have not run on it:
+`net-seats`, the airframe swaps, the wingmen and `course-visuals` are the ones nearest to the change.
+
 **Goal.** B13's list is empty.
 
 **Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Each stage merges on its own. Stages 5 and 6 add up to the 61 that are left.
+**Approach.** Each stage merges on its own. Stage 6 holds the 26 that are left.
 
 | Stage | Pairs | What it takes |
 |---|---|---|
@@ -995,10 +1029,10 @@ stereo cockpit's stores, whose callback is checked by reading alone.
 | 2. `UI` and `Session`, landed | 23 | `PausePreferences` alone makes 9 of the 10 from `UI.Screens` to `UI.Menu.Original`, and `WorldEffectsFactory` 4 of the 5 from `Session.Roster` to `Session.World` |
 | 3. `Mech3`, landed | 22 | `AnimRuntime` makes 18, `WorldSession` 3 and `MissionSetup` 1. They stand above the other types of `Mech3` |
 | 4. `Flight.Weapons`, landed | 42 | moves down, seven interfaces at the lower side and one callback. One of the 42 started in `FlightController` |
-| 5. The rest of `Flight` | 21 | 17 of them start in `Flight.Airframe`, 3 in `Flight.Modes` and 1 in `Flight.Audio` |
-| 6. `FlightController` | 40 | last, after the fresh decision of C24 |
+| 5. The rest of `Flight`, landed | 35 | moves down, four interfaces at the lower side and three arguments. 14 of the 35 started in `FlightController` |
+| 6. `FlightController` | 26 | last, after the fresh decision of C24 |
 
-**Model recommendation.** Medium for the moves, high for the stages 5 and 6.
+**Model recommendation.** Medium for the moves, high for stage 6.
 
 **Verify.** `CSVM.Tests/FamilyOrderExceptions.cs` is shorter by the pairs named in the commit, and `tier:ci`
 passes.

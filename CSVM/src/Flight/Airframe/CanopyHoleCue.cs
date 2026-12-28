@@ -1,6 +1,6 @@
 using System;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>
 /// The decoded canopy-glass cadence (<c>FUN_004b1210</c>): an interval that closed with at least

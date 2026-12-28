@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using CSVM.Mech3;
 using Godot;
 
-namespace CSVM.Flight.Ai;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>Walks an <see cref="AiNet"/> patrol graph as a stream of waypoints: positions in, the
 /// current target node out. Aircraft-agnostic on purpose, for <c>ZeppelinMotion</c> and
-/// <see cref="AiPilot.Patrol"/>. Either turns about at a dead end (<see cref="PickOnward"/>).
+/// <see cref="Ai.AiPilot.Patrol"/>. Either turns about at a dead end (<see cref="PickOnward"/>).
 /// Traversal and the along-leg arrival test (<see cref="ArrivalRadius"/>) are decoded in this module's
 /// docs/architecture.md entry, the anchored-trailer ride in docs/formats/ai-nets.md. A node's stop point
 /// (<see cref="AiNetNode.StopPointId"/>) is live state here, armed and disarmed by
@@ -109,8 +109,8 @@ public sealed class AiNetFollower
 
     /// <summary>The node the last <see cref="Update"/> arrived at and stepped past, or null when
     /// that call advanced nothing. The aircraft follower's danger-zone report: the original reads
-    /// the reached node's <c>+0x11</c>/<c>+0x14</c> right after the step (<c>FUN_0041d1f0</c>),
-    /// so <see cref="AiPilot"/> starts a run off this and never off the node it flies toward.</summary>
+    /// the reached node's <c>+0x11</c>/<c>+0x14</c> right after the step (<c>FUN_0041d1f0</c>).
+    /// So <see cref="Ai.AiPilot"/> starts a run off this and never off the node it flies toward.</summary>
     public AiNetNode? ArrivedNode { get; private set; }
 
     /// <summary>Whether an armed stop point halts this walk at all (the constructor's
@@ -140,7 +140,7 @@ public sealed class AiNetFollower
     /// <summary>Where the leg being flown STARTS, trailer offset included: the node just left, or
     /// the seat node when <see cref="Update"/> was given a heading. A caller with no heading is
     /// seated on the nearest node itself, and its first leg starts where the vehicle was.
-    /// Null only before the first <see cref="Update"/>. <see cref="AiPilot.PatrolAim"/> and the
+    /// Null only before the first <see cref="Update"/>. <see cref="Ai.AiPilot.PatrolAim"/> and the
     /// arrival test are the consumers.</summary>
     public Vector3? LegStart =>
         _previousIndex >= 0 ? NodePosition(_previousIndex)

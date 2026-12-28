@@ -729,7 +729,7 @@ tags, the trailer attach target, and the net's own three volumes (`Volumes`, rec
 as an `AiVolumeSet`). Plus the lookups both ways the data references nets:
 `ById` (aiv field 0), `ByName` (egen/zeppelins/objectives, case-insensitive), `Resolve` (either
 spelling), and `ChapterFirst` (the net an Instant Action actor is given). Consumers:
-`UI/Overlays/AiNetsOverlay.cs` and `Flight/Ai/AiNetFollower.cs`. Golden counts asserted in
+`UI/Overlays/AiNetsOverlay.cs` and `Flight/Airframe/AiNetFollower.cs`. Golden counts asserted in
 `CSVM.Tests/AiNetsTests.cs`.
 
 ## src/Mech3/Maneuvers.cs

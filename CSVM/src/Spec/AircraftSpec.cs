@@ -409,7 +409,7 @@ public sealed record AircraftSpec
         else if (arg.StartsWith("--canopy-holes="))
         {
             CanopyHoles = Math.Clamp(int.Parse(arg["--canopy-holes=".Length..]),
-                1, Flight.Hud.CanopyHoleCue.HoleCount);
+                1, Flight.Airframe.CanopyHoleCue.HoleCount);
         }
         // An unknown word keeps the default rather than picking a policy, the same rule
         // --difficulty= follows. A misspelling must not quietly change what the AI fights.

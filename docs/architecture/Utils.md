@@ -471,7 +471,7 @@ key, then `on`, or `off` on an integrated GPU (`FallbackFor`, as `GlobalIllumina
 Volumetric Clouds.
 
 ## src/Utils/SpeedWispsSetting.cs
-Whether Enhanced draws the authored speed cue wisps (`Flight/Hud/SpeedCue.cs`): `off` or `on`. It resolves as
+Whether Enhanced draws the authored speed cue wisps (`Effects/SpeedCue.cs`): `off` or `on`. It resolves as
 `CloudShadowSetting` does: `--speed-wisps=`, the saved `speedWisps` word, the `graphics.speedWisps` key, then `off`.
 It has no live-apply hook: the cue reads `Drawn` every step, which is always true under Original graphics, and clears
 its live wisps on the step the word turns them off. The VIDEO page shows it as the Speed Wisps dropdown under Global

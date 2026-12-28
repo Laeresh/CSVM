@@ -20,6 +20,7 @@ using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
 using CSVM.UI.Campaign;
+using CSVM.UI.Labs;
 using CSVM.UI.Menu;
 using CSVM.Utils;
 using Godot;
@@ -6303,7 +6304,7 @@ internal static class CareerSuites
                 StockLoadouts = StockLoadouts.Load(),
                 WeaponDefs = WeaponDefs.Load(ctx.Zrdr, null),
                 Textures = textures,
-                Shakes = Flight.Camera.ShakeDefs.Load(ctx.Zrdr),
+                Shakes = Flight.Airframe.ShakeDefs.Load(ctx.Zrdr),
             };
             var roster = new Session.Roster.FlightRoster(Session.Roster.FlightRosterPolicy.From(spec, sight: CareerDirector.SightOf(spec)), new Session.Roster.LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 null!, ctx.Host, inputs, new Session.Roster.FlightWorldBindings { Projectiles = live, Gamez = ctx.Planes }, new Session.Roster.HumanRosterBindings());

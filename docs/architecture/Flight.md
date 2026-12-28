@@ -1,6 +1,6 @@
 # Flight
 
-The plane as a flying, shooting, damageable thing, plus its HUD and stunt mode. Reads plane stats from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Eight sub-namespaces, one folder each, and one page for all of them: `Flight.Airframe` (the flying node, its physics, collision and damage), `Flight.Weapons` (fire control, the projectile pool, targeting, turrets), `Flight.Ai` (the AI pilot and the surface hulls), `Flight.Camera`, `Flight.Hud`, `Flight.Modes` (stunt, Dogfight and the pause state), `Flight.Hangar` (the custom plane and its economy) and `Flight.Audio`. `Weapons` names no other part of `Flight` and reads an aircraft through its `ICombatAircraft`; `Airframe` and `Ai` name each other, since the controller owns the pilot that drives it back; `Camera` names only `Airframe`, and nothing else in `Flight` names `Hangar`; `CSVM.Tests/FamilyOrderTests.cs` holds both rules. The module index in `docs/architecture.md` groups the entries by sub-namespace.
+The plane as a flying, shooting, damageable thing, plus its HUD and stunt mode. Reads plane stats from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Eight sub-namespaces, one folder each, and one page for all of them: `Flight.Airframe` (the flying node, its physics, collision and damage), `Flight.Weapons` (fire control, the projectile pool, targeting, turrets), `Flight.Ai` (the AI pilot and the surface hulls), `Flight.Camera`, `Flight.Hud`, `Flight.Modes` (stunt, Dogfight and the pause state), `Flight.Hangar` (the custom plane and its economy) and `Flight.Audio`. `Weapons` names no other part of `Flight` and reads an aircraft through its `ICombatAircraft`; `Airframe` names no part above it but in `FlightController`, which owns the pilot, the camera and the HUD of its seat; `Camera` names only `Airframe`, and nothing else in `Flight` names `Hangar`; `CSVM.Tests/FamilyOrderTests.cs` holds both rules. The module index in `docs/architecture.md` groups the entries by sub-namespace.
 
 One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traffic modules.
 
@@ -291,7 +291,7 @@ resolution) and like it is loaded once per distinct plane and cached by `GameSes
 says whether the values came out of the file, so a partial extraction still flies and the log
 distinguishes a value the data states from the built-in fallback. Read `CameraController.cs` next.
 
-## src/Flight/Camera/PilotViewMode.cs
+## src/Flight/Airframe/PilotViewMode.cs
 The three views a pilot can SELECT, valued as the engine's own camera modes (Chase 0, Cockpit 6,
 Nose 7), and `PilotView`, the pure rules over them: the cycle key's three-stop order, the
 first-person test the anim data's `PLAYER_1ST_PERSON` condition is answered with, the view in force
@@ -497,12 +497,25 @@ Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md
 
 ## src/Flight/Airframe/AircraftPresentation.cs
 What one aircraft shows and sounds like beyond its model, owned by `FlightController` as
-`Presentation`: the own-ship `Audio` or the positional `EngineAudio`/`WeaponAudio` pair, the
+`Presentation`: the own-ship `Audio` (`IOwnShipAudio`) or the positional `EngineAudio`/`WeaponAudio` pair (`IEngineVoice`, `IWeaponVoice`), the
 `Shake` and its `ShakePivot`, the animated `Props`, `WingLights` and `Surfaces`, the
 `ExhaustSmoke`, the per-pane `SpeedCue` and `WindStreaks`, the damage `Visuals`, and the livery
 (`Scheme`, `ShippedSkins`, `Painter`), which an airframe swap carries to the rig it rebuilds.
 An assembler sets each part once at the build; the aircraft advances and resets them, and none
 of them decides flight. Read `DamageVisuals.cs` next.
+
+## src/Flight/Airframe/IOwnShipAudio.cs
+What the pilot at this machine hears of their own aircraft, as the aircraft drives it: the flight loops, the gun and nitro
+sustains, the incoming-fire cues, the crash and the film engine. `Flight/Audio/FlightAudio.cs` implements it and keeps its
+build surface to itself, so an assembler that binds the start count works on the class.
+
+## src/Flight/Airframe/IEngineVoice.cs
+An aircraft's engine slots and nitro loop as others hear them, from its position. `Flight/Ai/AiEngineAudio.cs` implements
+it; `FlightController` steps it for an AI pilot, a seat with no pane here and a remote copy alike.
+
+## src/Flight/Airframe/IWeaponVoice.cs
+An aircraft's sustained-fire loop, its lease and the dry cue as others hear them. `Flight/Ai/AiWeaponAudio.cs`
+implements it. A copy flown elsewhere renews the loop by events, one per round, through `RenewGunLoop`.
 
 ## src/Flight/Weapons/AircraftWeapons.cs
 One aircraft's weapons, owned by `FlightController` as `Weapons`: the `Loadout` and the shared
@@ -557,7 +570,7 @@ visibility and scale, from-to tweens, opacity fades through `OpacityWriter`, spi
 and logs anything else once. The trail puffers, the sonic's body roll and the torpedo's launch look
 all come off this instance; `PoseAtResetState` gives every `BuildFlyoutBody` and `BuildPylonBody` body the reset pose. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
-## src/Flight/Hud/WarningShotCue.cs
+## src/Flight/Airframe/WarningShotCue.cs
 The incoming-fire shield's shipped accumulator (player.json `warning_shot_max` / `_dissipation` /
 `_interval`), lifted out of `FlightController` so it unit-tests without a live node. `Absorbs` is the
 decoded flag a fresh airframe starts SET: while it stands, a gun round on the pilot's own aeroplane
@@ -567,7 +580,7 @@ by the interval's own elapsed length and dropping the shield at the max, or drai
 on a quiet one. That answer also drives `CanopyHoleCue`, since the original runs both off this tick.
 Decode: [../org/weaponFire.md](../org/weaponFire.md). Read `FlightController.cs` for the hit path.
 
-## src/Flight/Hud/CanopyHoleCue.cs
+## src/Flight/Airframe/CanopyHoleCue.cs
 The decoded cadence behind the canopy-glass cue, engine-free like `WarningShotCue`, whose tick hands
 it the intervals. An interval that closed with at least one gun hit on the pilot's own aeroplane
 opens one of the five `bullethole_anims` holes when the airframe's health fraction is under the
@@ -577,7 +590,7 @@ hole's def sounds, and `ForceOpen` is `--canopy-holes=`'s way into the same ledg
 the draw. `FlightController.OpenCanopyHole` runs the def an opened number names.
 Decode: [../org/weaponFire.md](../org/weaponFire.md). Read `FlightAudio.cs` for what it plays.
 
-## src/Flight/Ai/AiNetFollower.cs
+## src/Flight/Airframe/AiNetFollower.cs
 Walks an `AiNet` patrol graph as a waypoint stream, aircraft-agnostic on purpose: positions in and a
 target node out, with `AiPilot.Patrol` and `ZeppelinMotion` its two consumers. Given the vehicle's
 nose it is the decoded walk, seating on the nearest node and flying the far end of the edge whose leg
@@ -1145,8 +1158,13 @@ chequered towers (`TowerMesh`). Towers and zeppelin are world-layer `StaticBody3
 `Build` makes one node per pool gate, in pool order, plus an optional start cone; `Pose(seconds)` stands each at `CourseMotion.Pose`, which `_Process` does on the session clock. One
 shader text, lit and fogged as the faithful aircraft, with the course pylon ripple on `csky_time`. Under a generated world's dusk or night sky (`LitFloor` of `WorldSpec.SkyTime`) `Build` holds every gate and cue's sun term at a floor, so the gates read floodlit; by day and on an original chapter no material is touched.
 A course pylon's own two materials draw its cut: its instance is the stump, clipped on `v_local` and sagged in `ripple()`, and a hidden child on the same mesh the falling top. `Follow(run)` cuts on the run's
-`ElementTouched` (course pylons only) and restores on `RunReset`; `FollowSeats` follows every local seat's run once the roster is built and sets `RegrowSeconds` from the racer count, and a remote seat's touch reaches `Cut` through `NetRaceLink`. Read `CoursePylonCut`.
-`ShowCues` adds one pane's run cues (`RunCues`), the wrong-side `Cross` and the next-after `Highlight`, on the course shader; `WrongSide` is the cross's banded test. `ShowPaneCues` adds one set per `PlayerRig` pane, on its `VisualLayer`, following that pane's pilot's run.
+`ElementTouched` (course pylons only) and restores on `RunReset`; `FollowRuns` follows every local seat's run once the roster is built and sets `RegrowSeconds` from the racer count, and a remote seat's touch reaches `Cut` through `NetRaceLink`. Read `CoursePylonCut`.
+`ShowCues` adds one pane's run cues (`RunCues`), the wrong-side `Cross` and the next-after `Highlight`, on the course shader; `WrongSide` is the cross's banded test.
+It knows runs and layers alone; `Flight/Hud/CourseSeats.cs` reads both off the seats and panes.
+
+## src/Flight/Hud/CourseSeats.cs
+The session's seats and panes handed to a `CourseVisuals`: `FollowSeats` passes on each seat's run, and `ShowPaneCues` adds one
+cue set per `PlayerRig` pane, on its `VisualLayer`, following that pane's pilot's run and hidden while the pane spectates.
 
 ## src/Flight/Modes/CoursePylonCut.cs
 A cut course pylon's look as a pure function of its height, the cut, the falling top's reach and
@@ -1321,12 +1339,17 @@ comes from `EngineAudioCurves`, under Enhanced Sound with `EnhancedSoundTuning`;
 for splitscreen and `EngineVoiceDuck` lowers both slots. A code-11 film releases the flat loops
 (`SetOutOfFlight`); `StepFilmEngine` plays the slot at the posed aircraft, heard from the pane.
 
+## src/Flight/Airframe/EngineDrive.cs
+What the engine slot's curves read of the airframe in one frame: the lever, the turn rate about every axis but the nose, the
+climb attitude and the boost flag. `From` takes them off a `FlightModel` in the original's terms, once for both audio paths,
+since the climb term needs no sign flip here and looks as if it did.
+
 ## src/Flight/Audio/EngineAudioCurves.cs
 The engine-audio slot maths both audio paths read, because the original runs one per-frame routine
 for the player and every AI vehicle: whether an airframe counts as damaged, the slot's damage phase
 (`StepEnginePhase`: Healthy, Out while the re-arm timer runs, Damaged), which definition it holds
-(`SelectsCockpitLoop`: Cockpit and Nose both take the cockpit loop) and the swap's one-off pitch draw, each slot's pitch and gain off the `PlaneStats` curves, the
-rattle gate, the drive parameter and the cull distance. The drive adds a turn rate and a climb
+(Cockpit and Nose, `PilotView.IsFirstPerson` of the selected view, both take the cockpit loop) and the swap's one-off pitch draw, each slot's pitch and gain off the `PlaneStats` curves, the
+rattle gate, the drive parameter over an `EngineDrive` and the cull distance. The drive adds a turn rate and a climb
 attitude to each curve's parameter under a clamp with headroom above 1, which is why `SoundCurve`
 exposes its steps separately. A pitch reaches the voice only where the definition accepts a
 frequency write (`SlotIsPitched`), leaving the damaged loop at its own rate, and the cockpit loop unless the remake-only `cockpitEnginePitch` option lets the exterior curve reach it (`HealthySlotIsPitched`, read through `FlightAudio.CockpitLoopPitched`). Decode: [../formats/vehicle.md](../formats/vehicle.md), [../formats/sounds.md](../formats/sounds.md), [../org/shakes.md](../org/shakes.md).
@@ -1341,11 +1364,11 @@ override file over another tuning. The launch `Reload`s `Current` with a sound p
 `Fields` lists the numeric amounts for the parse and `UI/Labs/SoundLab.cs`, which sets `Current` live and `Save`s.
 Fields: [../formats/sounds.md](../formats/sounds.md#enhanced-sound).
 
-## src/Flight/Audio/HitConfirmCue.cs
+## src/Flight/Airframe/HitConfirmCue.cs
 The hit confirm's rules: `Earns` (a human pilot's gun round striking an aircraft `AimAssist.Hostile`
 to it) and `TryFire`, the per-mix rate limit on the projectile pool's sim clock.
 `AircraftBody.TakeProjectileHit` asks it for the struck aircraft's gunner, ahead of the hit router,
-and plays the cue on that gunner's `FlightAudio`, which only a seat flown on this machine carries.
+and plays the cue on that gunner's `IOwnShipAudio`, which only a seat flown on this machine carries.
 
 ## src/Flight/Audio/EngineVoiceDuck.cs
 The engine duck under a radio line: one gain the session builds once and hands to every engine
@@ -1473,12 +1496,12 @@ Throttle (lever) as the furthest of its bindings still connected, a stick bindin
 while `Connected` lists its model and read from the stick half binding by binding, and `StepLever`
 releases the takeover when none is, so an unplugged stick does not read as half throttle. Engine-free.
 
-## src/Flight/Camera/MouseCapture.cs
+## src/Flight/Airframe/MouseCapture.cs
 The mouse a flight seat takes while it flies, under either mouse scheme. A captured pointer reports one frozen position, so this scales relative motion into a virtual cursor confined to the pane (`DeflectionCounts`, `FullDeflectionCounts` over the seat's sensitivity, reach its edge) for `MouseFlight.Offset`, and banks the raw travel for head-look. `Centred` widens the stick's centre band to `CentreBand` on this path only, ahead of the decoded 0.1.
 `Allowed` is the guard: a real display with somebody at the controls, so the test desktop and `--det` keep their mouse mode. `Restorable` is what a board with its own pointer puts back, never a capture, and `DrawnPointerMode` the mode it hides the OS pointer under: confined to the window where `Allowed` says yes, so the pointer cannot leave a windowed menu or pause sheet, plain hidden on the test desktop. `HoldForTheater` is the theater screen's hold under a headset, taken only while no seat holds the mouse (`SeatMouse.Holder`).
 `SeatMouse` owns the mode write and release, and `Session/Roster/FlightRosterInputs.cs` resolves the guard once per session. Read `MouseFlight.cs` next.
 
-## src/Flight/Camera/SeatMouse.cs
+## src/Flight/Airframe/SeatMouse.cs
 The desktop mouse one flight seat holds while it flies: `MouseCapture`'s arithmetic plus the engine
 half it leaves out. `Step` takes the mouse on a wanted frame, hides the pointer unheld on a frame a
 cutscene or a spectator has the pane, and gives it back on any other, writing `Input.MouseMode` (`ModeForTest` a
@@ -1551,16 +1574,6 @@ the original's ordering. `Capacity` comes from `PlaneStats.FuelCapacity` and `Fi
 spawn-time top-up; a non-positive capacity frees the lever, so a fixture without the authored key
 still flies. Only `FlightController.ReadKeyboard` burns, the original's player-only gate, and nitro
 costs no fuel, the burn reading the lever. Decode: [../org/flightModel.md](../org/flightModel.md).
-
-## src/Flight/Hud/SpeedCue.cs
-Loads `cuepuffer1..3` from the chapter's `speed_cue.zrd` and drives exactly one of them through
-`Puffer.Emit` at the aircraft pose. Camera altitude selects the authored 30/15/8/15 m density bands;
-within 50 m AGL none emits, while the script's empty branch above 1500 m keeps the current
-selection. `LateralSpreadFor` is the one aspect-dependent term in the effect, a remake rule widening
-the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. At a biome's night, over a day chapter's data, each wisp takes `NightAlpha` of its authored opacity, C1B's share of C3's. `Puffer.SpeedCueSizeScale` draws every cue at 0.7 of its authored size. One
-instance is built per player, its renderers stamped onto that rig's visual layer, and it shares the
-session `EffectAmbience`, so the fade and the wind apply. `Reset` hard-clears all three on crash or
-respawn, and `Dispose` removes every puffer node when roster assembly is rolled back.
 
 ## src/Flight/Airframe/ControlSurfaceMix.cs
 The decoded angle solver behind the control surfaces, engine-free so the arithmetic is testable
@@ -1653,7 +1666,7 @@ camera's OWN viewport height, which a splitscreen pane makes shorter than the wi
 shared mesh from inflating in every nearer pane. Degenerate inputs read as no floor. Decode:
 [../org/tracers.md](../org/tracers.md).
 
-## src/Flight/Camera/ShakeDefs.cs
+## src/Flight/Airframe/ShakeDefs.cs
 Typed reader over the shared `shakes.zrd.json`, the six shake-oscillator sources, modelled on
 `WeaponDefs`: loaded once into `AircraftAssemblyResources.Shakes`, with named accessors per source
 and an unhandled-key tripwire. Each source is one law (frequency, damp, sawtooth) plus exactly one
@@ -1662,7 +1675,7 @@ magnitude-term variant (`magnitude_factor` with an optional `he_factor`, `min_sp
 source or term reads as null and `PlaneShake` no-ops it. Schema: [../formats/shakes.md](../formats/shakes.md); decode:
 [../org/shakes.md](../org/shakes.md).
 
-## src/Flight/Camera/PlaneShake.cs
+## src/Flight/Airframe/PlaneShake.cs
 A human pilot's plane wobble: the original's seven component blocks (gunfire buzz, the three
 being-hit sources, overspeed rattle, contact, nitro engage), each a random velocity kick into a
 two-branch integrator. Their summed position renders as `Rotation`, a rotation vector at twice its
@@ -1674,8 +1687,8 @@ the only knobs. `CockpitOverlay.WobbledMount` carries the rotation into the cock
 
 ## src/Flight/Airframe/FlightControllerBuild.cs
 The internal construction handoff from `FlightRoster` to `FlightController`: one resolved
-controller's pre-tree state from either flight adapter, which `Bind` consumes exactly once. `IsBotSeat` rides it beside `IsHumanPiloted`, set only by the seat path. `HoldSegments` (the scripted hold), `LeverSteps` (the `--lever=` presses) and `RemotePoses` ride it
-as `Pilot` does, so `FlightController` exposes a public field for none; `Bind` copies them before
+controller's pre-tree state from either flight adapter, which `Bind` consumes exactly once, beside the `AiPilot` of a seat no person flies. `IsBotSeat` rides it beside `IsHumanPiloted`, set only by the seat path. `HoldSegments` (the scripted hold), `LeverSteps` (the `--lever=` presses) and `RemotePoses` ride it,
+so `FlightController` exposes a public field for none; `Bind` copies them before
 resolving the `IFlightInputSource`, beside the `IWorldQuery` seam. A seat whose pose arrives over the
 wire takes no stick arm at all: the buffer's presence IS the ownership, so no seat is half remote.
 The same partial holds `ApplyProfile`, the one method a seat takes a keymap, mouse scheme,
@@ -1778,15 +1791,6 @@ and `DefForSurfaceId` is what an impact asks. Engine-free and pure; the fallback
 empty-slot arm carry their prohibition at the type itself. The AI family runs the same cascade
 over the same fields with the vehicle's own name as its last resort. Full decode, including the
 touchdown family and the weapon `IMPACT` table: `analysis/surface-classification/FINDINGS.md`.
-
-## src/Flight/Airframe/DamageLab.cs
-The damage lab that F19 toggles: one armour slider for the parts the data gives an armour pool, one
-health slider per destroyable part, and a `PartFrac` reading of health, armour or the combined
-scale the mirrored gauge dial is on. `ReadSliders` floors a part's armour once its health reads
-short of full, mirroring the real armour-first path, and a `--damage=` preset takes the same route.
-One panel with two hosts chosen by the injected `IDamageLabTarget`: one drives `DamageVisuals` on
-a parked plane, the other writes the flown plane's real `PlaneDamage` through single-pool `Apply`
-calls. Neither host reimplements the visuals. The flag's own behaviour is in [../cli.md](../cli.md).
 
 ## src/Flight/Hud/CompassTape.cs
 The original's top-centre heading tape, rebuilt from the game's own compass tick and text textures
@@ -1972,7 +1976,7 @@ the aircraft's forward and no bank. The chase's eased frames chase it in place o
 flat first-person views turn the head in it; `Frame`, the same frame with no roll, is the one
 `CameraController.HeadFrame` takes padlock and autohead aims in. The level right is carried from
 last frame's, never chosen toward the sky (`XrMount.NoRoll`), so a loop goes over the top upside down.
-It flips past knife-edge by `FlipPastRad`, rolling through the wing at `RollRateRad`, and near vertical
+It flips past knife-edge by `AssistedFlight.FlipPastRad`, rolling through the wing at `RollRateRad`, and near vertical
 it is carried by projection. The rule and the rejected ones: [../org/cameraViews.md](../org/cameraViews.md), "The level chase camera".
 
 ## src/Flight/Camera/XrRig.cs
@@ -2117,12 +2121,16 @@ shape no ellipse can satisfy. Decode: [../org/shadows.md](../org/shadows.md).
 ## src/Flight/Airframe/GroundShadowPass.cs
 The drawing half: one modulating quad per live aircraft, rebuilt from the rule each rendered frame,
 with the surface height coming from a single downward ray and the roster, the players, the
-session's rigs and the authored sunlight read fresh through delegates `GameSession` supplies. The
+session's panes (`IFlightPane`) and the authored sunlight read fresh through delegates `GameSession` supplies. The
 player's three exemptions belong to the pane whose pilot flies that aeroplane, so an aeroplane a
 human flies carries a second quad on that pane's own visual layer. Built in original graphics mode
 only. It owns a `GroundShadowSilhouette` per caster and binds its texture to the quad's shader. The
 quad is flat where the original modulates the ground's own polygons, which the decode page records.
 Read [../org/shadows.md](../org/shadows.md) next.
+
+## src/Flight/Airframe/IFlightPane.cs
+One player's pane as a pass over the aircraft reads it: the layer it alone draws and the aircraft its pilot flies.
+`Flight/Camera/PlayerRig.cs` implements it.
 
 ## src/Flight/Airframe/GodotWorldQuery.cs
 The adapter over Godot's `DirectSpaceState` for an airframe's parts, implementing `IWorldQuery`. The ray

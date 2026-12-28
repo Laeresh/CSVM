@@ -1737,9 +1737,9 @@ internal static class CombatSuites
         bool DrewFrom(string line, string[] members) => members.Any(m => line.Contains($"snd={m}"));
         string[] passMembers = Members(stats.WarningShotSound);
         string[] ricochetMembers = Members(stats.BulletHitSound);
-        string[] windowMembers = Members(Flight.Hud.CanopyHoleCue.WindowHitSound);
+        string[] windowMembers = Members(Flight.Airframe.CanopyHoleCue.WindowHitSound);
         ctx.Check(passMembers.Length > 0 && ricochetMembers.Length > 0 && windowMembers.Length > 0,
-            $"player.json binds warning_shot_sound={stats.WarningShotSound} and bullet_hit_sound={stats.BulletHitSound}, groups with members as {Flight.Hud.CanopyHoleCue.WindowHitSound} has ({passMembers.Length}/{ricochetMembers.Length}/{windowMembers.Length})");
+            $"player.json binds warning_shot_sound={stats.WarningShotSound} and bullet_hit_sound={stats.BulletHitSound}, groups with members as {Flight.Airframe.CanopyHoleCue.WindowHitSound} has ({passMembers.Length}/{ricochetMembers.Length}/{windowMembers.Length})");
         if (!ctx.SyntheticData)
         {
             ctx.Check(stats.BulletHitSound == "bullet_hit_sg",
@@ -1874,7 +1874,7 @@ internal static class CombatSuites
 
                     var glass = hits.Where(l => l.Contains("canopy hole P1")).ToList();
                     ctx.Check(glass.Count == 1 && DrewFrom(glass[0], windowMembers),
-                        $"{name}: the canopy cue opened a hole and drew from {Flight.Hud.CanopyHoleCue.WindowHitSound}'s own members line={glass.FirstOrDefault() ?? "-"}");
+                        $"{name}: the canopy cue opened a hole and drew from {Flight.Airframe.CanopyHoleCue.WindowHitSound}'s own members line={glass.FirstOrDefault() ?? "-"}");
                     if (!ctx.SyntheticData)
                     {
                         ctx.Check(glass.Count == 1 && glass[0].Contains("snd=snd_windowhit"),
@@ -2626,8 +2626,8 @@ internal static class CombatSuites
         // pull alike, and only a magnitude of the rate can do that.
         var pullModel = new FlightModel(stats) { Throttle = 1f, BodyRates = new Vector3(0.3f, 0f, 0f) };
         var pushModel = new FlightModel(stats) { Throttle = 1f, BodyRates = new Vector3(-0.3f, 0f, 0f) };
-        float pull = Pitch(EngineAudioCurves.DriveFrom(pullModel));
-        float push = Pitch(EngineAudioCurves.DriveFrom(pushModel));
+        float pull = Pitch(EngineDrive.From(pullModel));
+        float push = Pitch(EngineDrive.From(pushModel));
         ctx.Check(pull > baseline && Mathf.IsEqualApprox(pull, push),
             $"±0.3 rad/s both RAISE the note, to {pull:0.0000} pulling and {push:0.0000} pushing");
         ctx.Check(Mathf.Abs((pull - 1f) - 0.030f) < 0.005f,
@@ -2636,18 +2636,18 @@ internal static class CombatSuites
         // ⚠ Roll is the arm that separates this from a plain rate magnitude: the original drops the
         // nose-axis component, so a fast roll must not move the note at all.
         var rolling = new FlightModel(stats) { BodyRates = new Vector3(0f, 0f, 4f) };
-        var rollDrive = EngineAudioCurves.DriveFrom(rolling);
+        var rollDrive = EngineDrive.From(rolling);
         ctx.Check(Mathf.IsEqualApprox(rollDrive.TurnRate, 0f),
             $"a 4 rad/s ROLL reads turn rate {rollDrive.TurnRate:0.000}, the nose-axis component is dropped");
         var pitching = new FlightModel(stats) { BodyRates = new Vector3(0.3f, 0f, 4f) };
-        ctx.Check(Mathf.IsEqualApprox(EngineAudioCurves.DriveFrom(pitching).TurnRate, 0.3f),
+        ctx.Check(Mathf.IsEqualApprox(EngineDrive.From(pitching).TurnRate, 0.3f),
             $"…while the same roll with 0.3 rad/s of pitch on top reads exactly the pitch rate");
 
         // The sign trap, taken off a real attitude rather than asserted: our nose is −Z, so a climb
         // has to come out NEGATIVE to match the original's own reading of its row 2.
         var climbing = new FlightModel(stats);
         climbing.Reset(Vector3.Zero, new Basis(Vector3.Right, Mathf.Pi / 4f), 100f, 1f);
-        float climbA = EngineAudioCurves.DriveFrom(climbing).ClimbAttitude;
+        float climbA = EngineDrive.From(climbing).ClimbAttitude;
         ctx.Check(climbA < -0.5f,
             $"a 45° climb reads a={climbA:0.000}, negative as the original's row-2 decode says");
         ctx.Check(Pitch(new EngineDrive(1f, 0f, climbA)) > baseline,

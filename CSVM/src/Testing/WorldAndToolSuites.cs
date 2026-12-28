@@ -828,7 +828,7 @@ internal static class WorldAndToolSuites
                 && s.Code.Contains("distance(CAMERA_POSITION_WORLD, csky_photo_eye.xyz)", System.StringComparison.Ordinal));
             ctx.Check(gated > 0, $"the aircraft's faithful shaders swap the ambient half at an armed eye gated={gated} of {shaders.Count}");
 
-            photo = DangerZonePhotograph.Build(pane, () => controller.GlobalTransform, 18.5f, () => 0.5f,
+            photo = DangerZonePhotograph.Build(pane, () => controller.GlobalTransform, 18.5f, CameraController.ExternalFovDeg, () => 0.5f,
                 airframe: controller);
             controller.AddChild(photo);
             ctx.Check(photo.Request(_ => { }), $"the photograph takes the request");

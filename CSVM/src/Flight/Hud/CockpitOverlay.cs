@@ -132,7 +132,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
 
     /// <summary>The interior's basis for one frame: the wobble pivot's rotation over the mount
     /// basis, exactly as the pivot applies it over the model. The rotation is YXZ Euler radians,
-    /// as <see cref="Camera.PlaneShake.Rotation"/> gives it. Public so the suite can assert the
+    /// as <see cref="Flight.Airframe.PlaneShake.Rotation"/> gives it. Public so the suite can assert the
     /// wobble reaches the panel without a rig.</summary>
     public static Basis WobbledMount(Basis mount, Vector3 shakeRotation) =>
         Basis.FromEuler(shakeRotation) * mount;

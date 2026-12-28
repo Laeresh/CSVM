@@ -333,7 +333,6 @@ internal sealed class HumanFlightAdapter
             LocalPlayer = MenuSeatOf(pi),
             IsHumanPiloted = !bot,
             IsBotSeat = bot,
-            Pilot = botPilot,
             // A seat flown elsewhere takes its pose out of this history, not a flight model.
             // The buffer's presence IS that ownership, so it is built here and nowhere else.
             // The session fills it from the samples that seat's owner sends.
@@ -379,7 +378,7 @@ internal sealed class HumanFlightAdapter
             Team = _human.InstantActionActive || _human.Coop ? AimAssist.PlayerTeam
                 : AimAssist.LobbyTeam(seat?.TeamId ?? 0),
             Shake = new PlaneShake(_aircraft.Shakes),
-        });
+        }, botPilot);
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
         controller.Targeting.AimAssistLevel = _policy.AimAssistLevel;
         controller.Targeting.LeadMarker = _policy.LeadMarker;
@@ -567,7 +566,7 @@ internal sealed class HumanFlightAdapter
         {
             var scatter = Rng.Stream(Rng.Photograph);
             controller.Modes.Photograph = DangerZonePhotograph.Build(rig.Camera,
-                () => controller.GlobalTransform, camParams.Dist, scatter.Randf, airframe: controller);
+                () => controller.GlobalTransform, camParams.Dist, CameraController.ExternalFovDeg, scatter.Randf, airframe: controller);
             controller.AddChild(controller.Modes.Photograph);
             if (controller.Modes.StuntShots != null)
                 controller.Modes.Photograph.Warm();
@@ -900,7 +899,7 @@ internal sealed class HumanFlightAdapter
             if (_human.RerunCount is { } count)
             {
                 controller.Modes.RerunCount = count;
-                controller.Presentation.Audio?.BindStartCount(_human.MenuSounds);
+                (controller.Presentation.Audio as FlightAudio)?.BindStartCount(_human.MenuSounds);
             }
             var scoreKey = ScoreStore.KeyFor(run, _policy.Chapter, _policy.Mission, custom?.Name ?? planeName);
             runHud.Scores = _human.CourseScores;

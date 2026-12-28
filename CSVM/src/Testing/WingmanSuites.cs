@@ -567,14 +567,13 @@ internal static class WingmanSuites
             Damage = new PlaneDamage(stats.DestroyableParts),
             PlayerIndex = shooterId,
             IsHumanPiloted = human,
-            Pilot = pilot,
             HumanPositions = humanPositions,
             Projectiles = live,
             UseKeyboard = false,
             PadDevices = System.Array.Empty<int>(),
             AllowPause = false,
             Team = team,
-        });
+        }, pilot);
         if (stock != null && weapons != null)
         {
             rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
@@ -1214,7 +1213,6 @@ internal static class WingmanSuites
             Damage = new PlaneDamage(stats.DestroyableParts),
             PlayerIndex = shooterId,
             IsHumanPiloted = human,
-            Pilot = pilot,
             HoldSegments = holdSegments,
             InputSource = stick,
             HumanPositions = humanPositions,
@@ -1222,7 +1220,7 @@ internal static class WingmanSuites
             UseKeyboard = false,
             PadDevices = System.Array.Empty<int>(),
             AllowPause = false,
-        });
+        }, pilot);
         plant = new FlightModel(stats, aiForcePath: pilot != null);
         rig.Setup(plant, null, new CamParams(), pos, pos + Vector3.Forward,
             throttle, speedMps);

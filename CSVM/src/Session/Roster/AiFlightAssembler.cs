@@ -171,7 +171,6 @@ internal sealed class AiFlightAssembler
             {
                 PlayerIndex = FlightRoster.ShooterIdBase + index,
                 IsHumanPiloted = false,
-                Pilot = spawn.Pilot,
                 PlaneModel = planeModel,
                 Props = prepared.Props,
                 WingLights = prepared.WingLights,
@@ -194,7 +193,7 @@ internal sealed class AiFlightAssembler
                 Inert = spawn.Inert,
                 Team = spawn.Team,
                 Shake = new PlaneShake(_aircraft.Shakes),
-            });
+            }, spawn.Pilot);
             // The roster block's nitro slot installs the injector used by an AI's nitro evade.
             controller.Nitro.Installed = spawn.Nitro;
             // The block's objective marker rides the aeroplane itself, so it wakes, moves and dies

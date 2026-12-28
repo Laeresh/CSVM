@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -14,7 +13,7 @@ namespace CSVM.Flight.Modes;
 /// order, stands at <see cref="CourseMotion"/>'s pose each frame, the course pylons' fabric ripple drawn
 /// only, on <c>csky_time</c>. A touched course pylon is cut and regrows
 /// (<see cref="CoursePylonCut"/>) through its own materials' uniforms, and any racer's touch cuts
-/// it everywhere (<see cref="FollowSeats"/>). Each pane's cues
+/// it everywhere (<see cref="FollowRuns"/>). Each pane's cues
 /// (<see cref="ShowCues"/>) cross its run's next gate in red from the wrong side and dimly
 /// fill the gate after it. Everything is lit by the zone's
 /// per-vertex sun and fogged as the faithful aircraft are, casts no shadow, and is sized and coloured to tune.
@@ -333,22 +332,14 @@ public sealed partial class CourseVisuals : Node3D
         return this;
     }
 
-    /// <summary>Follows every run flown on this machine among <paramref name="seats"/>, each local
-    /// pane's and each local bot's, once the roster is built. With more than one of
+    /// <summary>Follows every run flown on this machine, each local pane's and each local bot's, once the
+    /// roster is built. A seat without one is null in <paramref name="seatRuns"/>. With more than one of
     /// <paramref name="racers"/> the stump regrows sooner. A remote seat flies no run here; the race
     /// link hands its touches to <see cref="Cut"/>. Any local run's reset stands every course pylon
     /// whole here only; other machines see it regrow. ⚠ Do not restore only a run's own cuts.</summary>
-    public CourseVisuals FollowSeats(IReadOnlyList<PlayerRig> seats, int racers)
+    public CourseVisuals FollowRuns(IEnumerable<StuntMission?> seatRuns, int racers)
     {
-        var runs = new List<StuntMission>();
-        foreach (var seat in seats)
-        {
-            if (seat.Controller?.Modes.Stunt is { } run && !runs.Contains(run))
-            {
-                runs.Add(run);
-            }
-        }
-
+        var runs = seatRuns.OfType<StuntMission>().Distinct().ToList();
         RegrowSeconds = CoursePylonCut.RegrowFor(Math.Max(racers, runs.Count));
         foreach (var run in runs)
         {
@@ -356,18 +347,6 @@ public sealed partial class CourseVisuals : Node3D
         }
 
         return this;
-    }
-
-    /// <summary>One <see cref="ShowCues"/> set per pane of <paramref name="panes"/>, on that pane's
-    /// own <see cref="PlayerRig.VisualLayer"/>, following the run of the pilot the pane flies. ⚠ Do not
-    /// key a cue set on a seat: a bot or a remote seat can sit before the pane. A spectating pane's cues
-    /// hide, since it flies no run and the racer it watches may be timed on another machine.</summary>
-    public void ShowPaneCues(IReadOnlyList<PlayerRig> panes)
-    {
-        foreach (var pane in panes)
-        {
-            ShowCues(() => pane.Controller?.Modes.Stunt, pane.VisualLayer, () => pane.Controller is { Spectating: true });
-        }
     }
 
     /// <summary>Adds one pane's cues, which <see cref="Pose"/> moves with the next entry of the run

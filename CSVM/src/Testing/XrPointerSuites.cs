@@ -3,7 +3,7 @@ using System.Linq;
 using System.Text;
 using CSVM.Bindings;
 using CSVM.Display;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
 using CSVM.Spec;

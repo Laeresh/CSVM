@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Flight.Camera;
 using CSVM.Utils;
 using Godot;
 
@@ -51,7 +50,7 @@ public sealed partial class GroundShadowPass : Node3D
     private readonly HashSet<(ulong Rig, bool Own)> _live = new();
     private readonly Func<IReadOnlyList<FlightController>> _aircraft;
     private readonly Func<IReadOnlyList<Vector3>> _players;
-    private readonly Func<IReadOnlyList<PlayerRig>> _panes;
+    private readonly Func<IReadOnlyList<IFlightPane>> _panes;
     private readonly Func<(Vector3 Diffuse, Vector3 Ambient)> _sunlight;
     private readonly Mesh _quad;
 
@@ -61,10 +60,10 @@ public sealed partial class GroundShadowPass : Node3D
 
     // The pane set as the last pass read it, so a suite or a caller asking what one pane sees
     // reads the same ownership the quads were built against.
-    private IReadOnlyList<PlayerRig> _seen = Array.Empty<PlayerRig>();
+    private IReadOnlyList<IFlightPane> _seen = Array.Empty<IFlightPane>();
 
     private GroundShadowPass(Func<IReadOnlyList<FlightController>> aircraft,
-        Func<IReadOnlyList<Vector3>> players, Func<IReadOnlyList<PlayerRig>> panes,
+        Func<IReadOnlyList<Vector3>> players, Func<IReadOnlyList<IFlightPane>> panes,
         Func<(Vector3 Diffuse, Vector3 Ambient)> sunlight)
     {
         _aircraft = aircraft;
@@ -99,7 +98,7 @@ public sealed partial class GroundShadowPass : Node3D
     /// which visual layer that pane alone draws.</summary>
     public static GroundShadowPass? Build(Node3D worldRoot,
         Func<IReadOnlyList<FlightController>> aircraft, Func<IReadOnlyList<Vector3>> players,
-        Func<IReadOnlyList<PlayerRig>> panes, Func<(Vector3 Diffuse, Vector3 Ambient)> sunlight)
+        Func<IReadOnlyList<IFlightPane>> panes, Func<(Vector3 Diffuse, Vector3 Ambient)> sunlight)
     {
         if (GraphicsMode.Enhanced)
         {
@@ -187,7 +186,7 @@ public sealed partial class GroundShadowPass : Node3D
 
     // One pane's own visual layer, or the shared one outside splitscreen, where the rigs carry no
     // layer of their own and one camera draws everything.
-    private uint LayerOf(PlayerRig pane) => pane.VisualLayer != 0 ? pane.VisualLayer : SharedLayer;
+    private uint LayerOf(IFlightPane pane) => pane.VisualLayer != 0 ? pane.VisualLayer : SharedLayer;
 
     // Whether the aeroplane one pane is asked about is that pane's own, which is what picks
     // between the two shadows an aeroplane can carry.

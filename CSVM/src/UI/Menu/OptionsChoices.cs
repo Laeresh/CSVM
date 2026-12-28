@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Utils;
 using DifficultyTiers = CSVM.Flight.Hangar.Difficulty;
 

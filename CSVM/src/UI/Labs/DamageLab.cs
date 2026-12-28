@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.UI.Labs;
 
 /// <summary>
 /// What the lab's sliders actually drive. The parked viewer has no HP model, its sliders
@@ -210,10 +211,10 @@ public sealed partial class DamageLab : Node
         if (StartHidden)
             SetLabVisible(false);
         else
-            Camera.MouseCapture.Panel(this, true);
+            MouseCapture.Panel(this, true);
     }
 
-    public override void _ExitTree() => Camera.MouseCapture.Panel(this, false);
+    public override void _ExitTree() => MouseCapture.Panel(this, false);
 
     /// <summary>Mirrors whatever the target's own model says before letting it tick, on sim time,
     /// so a halted clock freezes the parked plane's fires for a still capture.</summary>
@@ -304,7 +305,7 @@ public sealed partial class DamageLab : Node
     private void SetLabVisible(bool on)
     {
         _ui.Visible = on;
-        Camera.MouseCapture.Panel(this, on);
+        MouseCapture.Panel(this, on);
         if (_gaugeLayer != null)
             _gaugeLayer.Visible = on && _gaugesWanted;
     }

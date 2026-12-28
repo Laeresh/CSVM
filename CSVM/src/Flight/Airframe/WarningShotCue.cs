@@ -1,4 +1,4 @@
-namespace CSVM.Flight.Hud;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>
 /// The decoded incoming-fire shield (<c>FUN_004b1340</c>, player.json <c>warning_shot_max</c> /

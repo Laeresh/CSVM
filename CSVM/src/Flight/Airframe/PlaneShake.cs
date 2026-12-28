@@ -3,7 +3,7 @@ using System.Linq;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Camera;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>
 /// The plane wobble, the original's seven camera component blocks over <see cref="ShakeDefs"/>,

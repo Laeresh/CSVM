@@ -1,8 +1,4 @@
 using CSVM.Effects;
-using CSVM.Flight.Ai;
-using CSVM.Flight.Audio;
-using CSVM.Flight.Camera;
-using CSVM.Flight.Hud;
 using CSVM.Mech3;
 using Godot;
 
@@ -15,18 +11,18 @@ namespace CSVM.Flight.Airframe;
 public sealed class AircraftPresentation
 {
     /// <summary>Own-plane sound, if the sound archive was found (add as a child too).</summary>
-    public FlightAudio? Audio { get; set; }
+    public IOwnShipAudio? Audio { get; set; }
 
     /// <summary>The positional twin of <see cref="Audio"/>: engine loops on 3D emitters, culled by
     /// distance. An AI-flown aircraft or a seat with no pane on this machine carries it instead of
     /// <see cref="Audio"/>. Never both, own-ship audio is non-positional by design, and a rig with a person
     /// in it on this machine takes <see cref="Audio"/>.</summary>
-    public AiEngineAudio? EngineAudio { get; set; }
+    public IEngineVoice? EngineAudio { get; set; }
 
     /// <summary>The weapon half of that positional pair: the gun loop and the dry cue on 3D
     /// emitters, culled by each cue's own authored audible distance. Separate from
     /// <see cref="EngineAudio"/>, whose contract is the engine slots alone.</summary>
-    public AiWeaponAudio? WeaponAudio { get; set; }
+    public IWeaponVoice? WeaponAudio { get; set; }
 
     /// <summary>The wobble oscillators. Null when no rig assembly ran (parked lab planes).</summary>
     public PlaneShake? Shake { get; set; }

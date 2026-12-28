@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Mech3;
 
-namespace CSVM.Flight.Camera;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>
 /// One <c>shakes.json</c> oscillator source: the law (frequency, damping, waveform) plus one

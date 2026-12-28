@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
 using CSVM.Net;

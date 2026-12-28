@@ -887,7 +887,7 @@ TUNE. Pinned by `CSVM.Tests/XrComfortTests.cs`; the level is `Utils/VrVignetteSe
 The pointer on the theater screen. With a hand controller on it is a laser from that hand's aim pose
 (`Bindings/XrControllers.cs`), a beam and a dot placed from the eye feed, clicking with the trigger;
 the other trigger hands it over, and a listening capture takes the pull instead. With none it holds
-the desktop mouse (`Flight/Camera/MouseCapture.cs`, `HoldForTheater`), whose travel moves a virtual
+the desktop mouse (`Flight/Airframe/MouseCapture.cs`, `HoldForTheater`), whose travel moves a virtual
 cursor over the layout, drawn as the dot. Controls and event readers get either as mouse events at
 the layout point, polled readers through `ScreenPointer.cs`, which it overrides while it points.
 `Launch/Launcher.cs` builds it beside the screen; the `xr-pointer` suites drive it.
@@ -1163,7 +1163,7 @@ drawing nothing until its key. One slider per draw band of the 3D Scenery word t
 entry of each per-word `forest` list, `card_saturation`, `thin_keep` and `thin_widen`). An edit settles for 0.3 s, then `GeneratedForest.Retune` redraws
 the forest through the rebuild a word change takes, with no session restart. The panel shows frame and GPU time and
 `GeneratedForest.Tally`'s trees and triangles per tier. Save writes the edit through `BiomeProfile.Write`, refused in an
-exported build. Open, it holds a `Flight/Camera/MouseCapture.cs` panel mark, so the flight lets go of the mouse.
+exported build. Open, it holds a `Flight/Airframe/MouseCapture.cs` panel mark, so the flight lets go of the mouse.
 `CSVM_DEBUG_FOREST_LAB` is the scripted twin (`docs/cli.md`).
 
 ## src/UI/Labs/LightingLab.cs
@@ -1254,6 +1254,15 @@ yellow. An arrow drag moves the gate by `AlongAxis` (the axis point nearest the 
 angle swept round the middle in its horizontal plane (`AngleAround`, `Turned`, wrapped to [-180, 180), Ctrl snaps to 15 degrees).
 A pylon gate has no Y arrow and stands on the ground as an X or Z drag moves it; a ring keeps its world Y. Each drag step is
 one `CourseDraft.Update`, which keeps the sequence list. Sizes and colours are TUNE.
+
+## src/UI/Labs/DamageLab.cs
+The damage lab that F19 toggles: one armour slider for the parts the data gives an armour pool, one
+health slider per destroyable part, and a `PartFrac` reading of health, armour or the combined
+scale the mirrored gauge dial is on. `ReadSliders` floors a part's armour once its health reads
+short of full, mirroring the real armour-first path, and a `--damage=` preset takes the same route.
+One panel with two hosts chosen by the injected `IDamageLabTarget`: one drives `DamageVisuals` on
+a parked plane, the other writes the flown plane's real `PlaneDamage` through single-pool `Apply`
+calls. Neither host reimplements the visuals. The flag's own behaviour is in [../cli.md](../cli.md).
 
 ## src/UI/Labs/WorldDamageLab.cs
 The world damage lab (key F19) in `--freecam` and `--anim-lab`: the destructible pools of whatever

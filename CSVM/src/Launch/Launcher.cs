@@ -4,6 +4,7 @@ using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;

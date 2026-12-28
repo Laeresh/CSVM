@@ -84,8 +84,8 @@ internal sealed class SeatControls
         _playerIndex = playerIndex;
         _promptsMoved = promptsMoved;
         // A click on an open lab panel works its sliders and must not pull the trigger.
-        _seatState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, sticks: StickDeviceState.Live(localPlayer), mouseMuted: () => Camera.MouseCapture.PanelOpen);
-        _padMutedState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, readsPads: false, mouseMuted: () => Camera.MouseCapture.PanelOpen);
+        _seatState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, sticks: StickDeviceState.Live(localPlayer), mouseMuted: () => MouseCapture.PanelOpen);
+        _padMutedState = new SeatDeviceState(DefaultBindings.AnyPad, padDevices, readsPads: false, mouseMuted: () => MouseCapture.PanelOpen);
         _bindings = BindingProfile.Defaults(default, true);
         _actions = _bindings.Actions(InputContext.Flight);
         var map = _bindings.Map(InputContext.Flight);

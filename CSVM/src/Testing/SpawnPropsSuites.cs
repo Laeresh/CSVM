@@ -304,7 +304,7 @@ internal static class SpawnPropsSuites
     private static void CheckOwnShipSilent(TestContext ctx, FlightController player, SoundArchive sounds,
         Dictionary<string, SoundDef> defs)
     {
-        if (player.Presentation.Audio is not { } audio)
+        if (player.OwnAudio() is not { } audio)
         {
             ctx.Check(false, $"{player.Name}: the seat built its own-ship audio");
             return;

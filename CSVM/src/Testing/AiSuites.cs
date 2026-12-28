@@ -3467,7 +3467,7 @@ internal static class AiSuites
 
             ctx.Check(a.Presentation.EngineAudio != null && b.Presentation.EngineAudio != null,
                 $"both AI aircraft built a real engine-audio component");
-            if (a.Presentation.EngineAudio is not { } engineA || b.Presentation.EngineAudio is not { } engineB)
+            if (a.EngineVoice() is not { } engineA || b.EngineVoice() is not { } engineB)
             {
                 return;
             }
@@ -3645,7 +3645,7 @@ internal static class AiSuites
                 $"neither AI rig carries the own-ship FlightAudio, which is what left their guns silent");
             ctx.Check(a.Presentation.WeaponAudio != null && b.Presentation.WeaponAudio != null,
                 $"both AI aircraft built a positional weapon voice (a={a.Presentation.WeaponAudio != null} b={b.Presentation.WeaponAudio != null})");
-            if (a.Presentation.WeaponAudio is not { } weaponA || b.Presentation.WeaponAudio is not { } weaponB)
+            if (a.WeaponVoice() is not { } weaponA || b.WeaponVoice() is not { } weaponB)
             {
                 return;
             }
@@ -3817,7 +3817,7 @@ internal static class AiSuites
 
             ctx.Check(ai.Presentation.EngineAudio != null && ai.Presentation.WeaponAudio != null,
                 $"the spawned aircraft built both voices (engine={ai.Presentation.EngineAudio != null} weapons={ai.Presentation.WeaponAudio != null})");
-            if (ai.Presentation.EngineAudio is not { } engine || ai.Presentation.WeaponAudio is not { } weapons)
+            if (ai.EngineVoice() is not { } engine || ai.WeaponVoice() is not { } weapons)
             {
                 return;
             }

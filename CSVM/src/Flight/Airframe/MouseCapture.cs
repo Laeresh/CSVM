@@ -1,8 +1,7 @@
 using CSVM.Bindings;
-using CSVM.Flight.Airframe;
 using Godot;
 
-namespace CSVM.Flight.Camera;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>The mouse a flight seat takes from the desktop, and the virtual cursor that stands in
 /// for the OS one while it holds it. A captured pointer stops reporting a position. The stick and

@@ -49,7 +49,7 @@ public sealed partial class Puffer : Node3D
     public const float PriorityScaleDefault = 0.02f;
 
     /// <summary>TUNE: the share of its authored size a speed cue's puff is drawn at, a departure from the original,
-    /// whose full size fills the view. It is keyed on the state's name, so the flown cue (<see cref="Flight.Hud.SpeedCue"/>)
+    /// whose full size fills the view. It is keyed on the state's name, so the flown cue (<see cref="Effects.SpeedCue"/>)
     /// and a film's, which the animation runtime builds, stay one size.</summary>
     public const float SpeedCueSizeScale = 0.7f;
 
@@ -203,16 +203,16 @@ public sealed partial class Puffer : Node3D
     internal PufferState State => _state;
 
     /// <summary>Widens the emitter-frame LATERAL half-width of a sustained spawn's
-    /// <c>DEVIATION_DISTANCE</c> offset; the vertical and forward halves are untouched. 1 spawns
+    /// <c>DEVIATION_DISTANCE</c> offset. The vertical and forward halves are untouched. 1 spawns
     /// exactly where the authored cube puts it, and every emitter but the speed cue stays there.
     /// ⚠ Any other value re-scatters this emitter, so write it only from
-    /// <see cref="Flight.Hud.SpeedCue.LateralSpreadFor"/>, whose remark carries the rule.</summary>
+    /// <see cref="Effects.SpeedCue.LateralSpreadFor"/>, whose remark carries the rule.</summary>
     internal float LateralSpreadScale { get; set; } = 1f;
 
     /// <summary>An opacity each particle takes at birth and keeps for its life, multiplying its
     /// ramp. Godot's particle holds its own reference to the ramp current when it spawned. So
     /// a host that rewrites the ramp per frame changes only the particles born after the change.
-    /// It is 1 for every authored emitter but the speed cue at a biome's night (<see cref="Flight.Hud.SpeedCue.NightAlpha"/>).
+    /// It is 1 for every authored emitter but the speed cue at a biome's night (<see cref="Effects.SpeedCue.NightAlpha"/>).
     /// <see cref="Flight.Airframe.ExhaustSmoke"/> writes it per frame.</summary>
     internal float BirthAlpha { get; set; } = 1f;
 

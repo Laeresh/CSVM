@@ -515,7 +515,7 @@ Read `AiGeneratorRuntime.cs` for what drives it.
 
 ## src/Session/Objectives/NetTrailerTargets.cs
 Resolves a patrol net's TRAILER name to a live position supplier, the session half of "an anchored
-net rides its target", so `Flight/Ai/AiNetFollower` can do the arithmetic knowing nothing about
+net rides its target", so `Flight/Airframe/AiNetFollower` can do the arithmetic knowing nothing about
 players or world nodes. `For(net)` answers only the anchored-and-named shape; the other shipped
 shapes get null, which means "fly the authored coordinates". `player` is the scripted player's rig
 and anything else a world node through the same lookup `ZeppelinRuntime` uses, while `OffsetOf` is

@@ -1,7 +1,6 @@
-using CSVM.Flight.Airframe;
 using Godot;
 
-namespace CSVM.Flight.Camera;
+namespace CSVM.Flight.Airframe;
 
 /// <summary>The desktop mouse one flight seat holds while it flies, and the two readings it gives.
 /// One is the cursor offset the mouse-flying stick reads, the other the travel head-look pans by.

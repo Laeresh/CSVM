@@ -299,7 +299,7 @@ public sealed class PlaneStats
 
     /// <summary>vehicle.json <c>cockpit_engine_sound</c>, the engine slot's def in the Cockpit
     /// (mode 6) and Nose (mode 7) views.
-    /// Selected by <see cref="Audio.EngineAudioCurves.SelectsCockpitLoop"/> and
+    /// Selected by <see cref="PilotView.IsFirstPerson"/> and
     /// <see cref="Audio.EngineAudioCurves.EngineDefFor"/>, driven by <c>FlightAudio</c>. A held
     /// numpad key or look-behind is a per-frame pose and does not retrigger the swap.</summary>
     public string? CockpitEngineSound;

@@ -6,7 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Display;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;

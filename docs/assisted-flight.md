@@ -171,8 +171,8 @@ heading. The turn and the climb hold mix through the measured bank on its back a
 held pull alone stays the plane's own, so the loop closes.
 
 **The law changes sides where the camera does.** `AssistedState.Inverted` changes only once the
-bank's cosine passes `InvertedEdge`, which is the sine of `LevelChase.FlipPastRad`: 110 degrees of
-bank onto its back and 70 off it, the bank at which the level chase flips its level. With a wider
+bank's cosine passes `InvertedEdge`, which is the sine of `AssistedFlight.FlipPastRad`: 110 degrees of
+bank onto its back and 70 off it, the bank at which `LevelChase` flips its level too. With a wider
 edge the screen is upside down while the stick is still read upright. A hard upright turn sits near
 90 degrees of bank, and without the hysteresis a degree of overshoot would hand it the inverted
 target. It reads the bank and not the up axis, because a loop pitching through vertical flips the

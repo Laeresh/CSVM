@@ -5,7 +5,6 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
@@ -1410,7 +1409,7 @@ public partial class FlightController : Node3D
         // The original's engine routine keeps a posed out-of-flight player's loop sounding at the
         // aircraft, heard from the film's camera (cutscenes.md, code 11). The pane's own camera is
         // the listener: in splitscreen the viewport the rig sits under has none current.
-        Presentation.Audio?.StepFilmEngine(pose?.Origin, EngineAudioCurves.DriveFrom(_model, _model.Boosting),
+        Presentation.Audio?.StepFilmEngine(pose?.Origin, EngineDrive.From(_model, _model.Boosting),
             dt, _viewCamera?.GlobalPosition);
         if (pose is { } staged)
         {
@@ -3450,11 +3449,11 @@ public partial class FlightController : Node3D
         // Engine zones where the airframe flags them, else the hull pair. Those are the decoded
         // damage-state test's own two arms, so nothing here picks between them.
         float healthFrac = Damage?.EngineHealthFraction ?? 1f;
-        var engineDrive = EngineAudioCurves.DriveFrom(_model, _model.Boosting);
+        var engineDrive = EngineDrive.From(_model, _model.Boosting);
         // Keyed to the SELECTED view, not the pose the camera took this frame. The original's swap is a
         // camera-mode gate, and a held numpad key or look-behind is a pose, not a mode change.
         Presentation.Audio?.Update(dt, engineDrive, speedFrac, healthFrac, _model.EngineDead,
-            EngineAudioCurves.SelectsCockpitLoop(ViewMode));
+            PilotView.IsFirstPerson(ViewMode));
         Presentation.EngineAudio?.Update(dt, engineDrive, speedFrac, healthFrac, _model.EngineDead, listener);
     }
 

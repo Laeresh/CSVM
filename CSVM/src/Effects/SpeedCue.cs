@@ -1,10 +1,9 @@
 using System;
-using CSVM.Effects;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Effects;
 
 /// <summary>
 /// The chapter-authored speed cue: large, pale smoke sprites emitted from a point 60 m ahead of
@@ -130,7 +129,7 @@ public sealed class SpeedCue
 
     /// <summary>Takes the three puffers out of the scene. With <paramref name="freeNow"/> set, they
     /// are freed in place rather than at the frame's end, which a session's own teardown needs
-    /// (<see cref="Airframe.FlightController.DetachRosterBindings"/>).</summary>
+    /// (<see cref="Flight.Airframe.FlightController.DetachRosterBindings"/>).</summary>
     internal void Dispose(bool freeNow)
     {
         foreach (var puffer in _puffers)

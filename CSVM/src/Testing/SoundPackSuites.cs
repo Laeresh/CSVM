@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using CSVM.Extraction;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Mech3;
 using CSVM.Tooling;

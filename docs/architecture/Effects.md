@@ -258,8 +258,18 @@ filling a caller-owned buffer for a consumer that republishes the set every fram
 cameras, not the screen-size or view-depth arithmetic, which stays in `ScreenSize`. Its consumers
 are the tracer floor, the puffer distance fade, the screen wash and the world-light budget.
 
+## src/Effects/SpeedCue.cs
+Loads `cuepuffer1..3` from the chapter's `speed_cue.zrd` and drives exactly one of them through
+`Puffer.Emit` at the aircraft pose. Camera altitude selects the authored 30/15/8/15 m density bands;
+within 50 m AGL none emits, while the script's empty branch above 1500 m keeps the current
+selection. `LateralSpreadFor` is the one aspect-dependent term in the effect, a remake rule widening
+the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. At a biome's night, over a day chapter's data, each wisp takes `NightAlpha` of its authored opacity, C1B's share of C3's. `Puffer.SpeedCueSizeScale` draws every cue at 0.7 of its authored size. One
+instance is built per player, its renderers stamped onto that rig's visual layer, and it shares the
+session `EffectAmbience`, so the fade and the wind apply. `Reset` hard-clears all three on crash or
+respawn, and `Dispose` removes every puffer node when roster assembly is rolled back.
+
 ## src/Effects/WindStreaks.cs
-Remake-only wind streaks, a layer OVER the authored speed cue (`Flight/Hud/SpeedCue.cs`) rather than a
+Remake-only wind streaks, a layer OVER the authored speed cue (`SpeedCue.cs`) rather than a
 replacement: one MultiMesh of thin procedural quads in a camera-centred wrap box on
 `Precipitation`'s pattern, aligned to the aircraft's world velocity, with the same near and rim
 fades. `Create` returns null unless `GraphicsMode.Enhanced` and the `graphics.windStreaks` config key is on (it ships off); `HumanFlightAdapter` gives each player

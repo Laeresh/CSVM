@@ -20,7 +20,7 @@ namespace CSVM.Flight.Ai;
 /// hears this), no incoming-fire cue (those are the pilot being shot at), and no pitch term of any
 /// kind (see <see cref="StartGunLoop"/>).
 /// </summary>
-public sealed partial class AiWeaponAudio : Node3D
+public sealed partial class AiWeaponAudio : Node3D, IWeaponVoice
 {
     /// <summary>Where the session's human pilots are, the same nearest-human seam
     /// <c>ProjectilePool</c> measures its weapon one-shots against. The cull takes the nearest of

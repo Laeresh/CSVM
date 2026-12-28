@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
@@ -23,7 +22,6 @@ internal sealed class FlightControllerBuild
     /// <summary>A bot seat (<see cref="FlightController.IsBotSeat"/>), whose contacts take a
     /// person's rule. Only the seat assembler sets it.</summary>
     public bool IsBotSeat;
-    public AiPilot? Pilot;
 
     /// <summary>When set, replaces keyboard input, used by automated screenshot runs. Each
     /// segment holds its input for its duration (seconds of sim time); the last segment holds
@@ -182,9 +180,9 @@ public partial class FlightController
         ComposeControlPrompts();
     }
 
-    /// <summary>Consumes one complete assembly result before this controller joins the tree. A
-    /// second bind or a bind after attachment is a construction error.</summary>
-    internal void Bind(FlightControllerBuild build)
+    /// <summary>Consumes one complete assembly result, with the <paramref name="pilot"/> of a seat no person
+    /// flies. A second bind or a bind after this controller joined the tree is a construction error.</summary>
+    internal void Bind(FlightControllerBuild build, AiPilot? pilot = null)
     {
         if (_constructionBound || IsInsideTree())
             throw new InvalidOperationException("a flight controller must be bound once before tree attachment");
@@ -194,7 +192,7 @@ public partial class FlightController
             LocalPlayer = localPlayer;
         IsHumanPiloted = build.IsHumanPiloted;
         IsBotSeat = build.IsBotSeat;
-        Pilot = build.Pilot;
+        Pilot = pilot;
         _holdSegments = build.HoldSegments;
         _controls.ScheduleLever(build.LeverSteps);
         _suppliedInputSource = build.InputSource;

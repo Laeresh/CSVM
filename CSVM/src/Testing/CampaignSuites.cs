@@ -1380,8 +1380,8 @@ internal static class CampaignSuites
             // and a program carrying none answers "ended", which is the ordinary exit.
             runtime.Bind(world, new AnimProgram());
             host.BindWorld(runtime);
-            cockpit = Seat.Build(ctx, planesGamez, textures, Flight.Camera.PilotViewMode.Cockpit, 0);
-            chase = Seat.Build(ctx, planesGamez, textures, Flight.Camera.PilotViewMode.Chase, 1);
+            cockpit = Seat.Build(ctx, planesGamez, textures, Flight.Airframe.PilotViewMode.Cockpit, 0);
+            chase = Seat.Build(ctx, planesGamez, textures, Flight.Airframe.PilotViewMode.Chase, 1);
             if (cockpit.Body == null || cockpit.Interior == null || cockpit.Pilot.Dressing.Pass == null)
             {
                 ctx.Check(false, $"the seat build carries an airframe body, an interior and its pass");
@@ -1445,8 +1445,8 @@ internal static class CampaignSuites
             $"…and puts the cockpit seat back in the cockpit it chose, rather than leaving it outside its own aeroplane");
         ctx.Check(cockpit.Pilot.Dressing.Pass is { Visible: true },
             $"…with its interior pass drawing again");
-        ctx.Check(cockpit.Pilot.ViewMode == Flight.Camera.PilotViewMode.Cockpit
-                  && chase.Pilot.ViewMode == Flight.Camera.PilotViewMode.Chase,
+        ctx.Check(cockpit.Pilot.ViewMode == Flight.Airframe.PilotViewMode.Cockpit
+                  && chase.Pilot.ViewMode == Flight.Airframe.PilotViewMode.Chase,
             $"…and neither seat's SELECTED view was moved to get there");
         ctx.Check(chase.BodyDrawn && chase.Interior is { Visible: false },
             $"…while the chase seat still draws its airframe and no interior");
@@ -2263,7 +2263,7 @@ internal static class CampaignSuites
     private sealed class Seat
     {
         private Seat(Flight.Camera.PlayerRig rig, Flight.Airframe.FlightController pilot, Node3D? body,
-            Node3D? interior, Flight.Camera.PilotViewMode view)
+            Node3D? interior, Flight.Airframe.PilotViewMode view)
         {
             Rig = rig;
             Pilot = pilot;
@@ -2288,10 +2288,10 @@ internal static class CampaignSuites
         // Whether this seat's own camera draws none of it.
         internal bool BodyHidden => Body != null && WorldAndToolSuites.DrawsNone(Body, Rig.Camera.CullMask);
 
-        private Flight.Camera.PilotViewMode View { get; }
+        private Flight.Airframe.PilotViewMode View { get; }
 
         internal static Seat Build(TestContext ctx, GameZ planesGamez, TextureArchive textures,
-            Flight.Camera.PilotViewMode view, int index)
+            Flight.Airframe.PilotViewMode view, int index)
         {
             var builder = new PlaneBuilder(planesGamez, textures, spinningProps: true,
                 cockpitInterior: true);
@@ -2336,7 +2336,7 @@ internal static class CampaignSuites
         }
 
         // The write the per-frame camera arm makes on an ordinary flying frame in this seat's view.
-        internal void ApplyView() => Pilot.Dressing.Visibility?.Apply(View, Flight.Camera.PilotView.IsFirstPerson(View));
+        internal void ApplyView() => Pilot.Dressing.Visibility?.Apply(View, Flight.Airframe.PilotView.IsFirstPerson(View));
 
         internal void Free()
         {

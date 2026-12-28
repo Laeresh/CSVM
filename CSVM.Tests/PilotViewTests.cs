@@ -1,4 +1,4 @@
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using Xunit;
 
 namespace CSVM.Tests;

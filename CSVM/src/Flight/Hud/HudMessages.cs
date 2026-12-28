@@ -173,15 +173,6 @@ public sealed partial class HudMessages : Control
         }
     }
 
-    /// <summary>Whether a victim counts as an aeroplane, which is what decides between the
-    /// shot-down wording and <see cref="DestroyedKey"/>: the vehicle's dispatch class
-    /// <c>+0x67c</c> being 0 (<c>jet</c>) or 4 (<c>wingman</c>), tested at <c>0x004b850b</c>. A def
-    /// authoring no <c>mode</c> inherits <c>jet</c>, so a null mode is an aeroplane.</summary>
-    public static bool IsAeroplane(PlaneStats? stats) =>
-        stats?.VehicleMode is not { } mode
-        || mode.Equals(VehicleDefs.JetMode, StringComparison.OrdinalIgnoreCase)
-        || mode.Equals(VehicleDefs.WingmanMode, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>The colour arm one victim's death takes in one pane: a team above
     /// <see cref="AimAssist.PlayerTeam"/> is <see cref="Side.Enemy"/>, the pane's own team is
     /// <see cref="Side.Friendly"/>, and anything else (the neutral team) takes the default. The
@@ -222,7 +213,7 @@ public sealed partial class HudMessages : Control
     /// headless.</summary>
     public static string KillLine(Messages? strings, FlightController victim, int viewerTeam,
         bool victimIsViewer, string? viewerName) =>
-        KillLine(strings, IsAeroplane(victim.Stats), NameOf(victim), victimIsViewer, viewerName,
+        KillLine(strings, VehicleDefs.IsAeroplane(victim.Stats?.VehicleMode), NameOf(victim), victimIsViewer, viewerName,
             victim.Team == viewerTeam);
 
     /// <summary>Posts one victim's death into one pane's stack: the decoded wording as that pane

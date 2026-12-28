@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using CSVM.Bindings;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
 using CSVM.Utils;

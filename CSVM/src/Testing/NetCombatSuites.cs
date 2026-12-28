@@ -1997,7 +1997,7 @@ internal static class NetCombatSuites
                     $"ABLE-TO-FAIL CONTROL: {who}'s copy stands choked with its wind-down over ({(waited + 1) * SettleSteps} steps)");
             }
 
-            var mix = own.Presentation.Audio!;
+            var mix = own.OwnAudio()!;
             int stops = mix.EngineStops;
             int booms = mix.CrashSounds;
             var heard = Hear(peers, seat, choke ? 60 : GrantSteps * 2, () =>
