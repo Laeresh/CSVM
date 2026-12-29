@@ -463,14 +463,14 @@ internal static class ShaderTwins
     /// <summary>Whether a shader's text multiplies its alpha by the instance opacity. Remembered per shader until
     /// <see cref="Rewrite"/>, since reading <c>Code</c> copies the whole text out of the engine.</summary>
     internal static bool ReadsOpacity(Shader shader) => OpacityReaders.GetValue(shader,
-        s => new StrongBox<bool>(s.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal))).Value;
+        s => new StrongBox<bool>(s.Code.Contains(ShaderText.OpacityTerm, StringComparison.Ordinal))).Value;
 
     // A fade copy's text off its source's: the source with an ALPHA line before fragment()'s closing
     // brace. That brace is the last one unless a light() follows, as on the terrain shadow's arms.
     // Null when the code cannot take it (no csky_opacity preamble, or no col local).
     internal static string? FadeCode(string code)
     {
-        if (!code.Contains(SceneBuilder.InstanceUniformsInclude, StringComparison.Ordinal)
+        if (!code.Contains(ShaderText.InstanceUniformsInclude, StringComparison.Ordinal)
             || !code.Contains("vec4 col = ", StringComparison.Ordinal))
             return null;
         int light = code.IndexOf("\nvoid light()", StringComparison.Ordinal);
@@ -482,10 +482,10 @@ internal static class ShaderTwins
         if (close < 0)
             return null;
         // A blended source's veil multiplies the ALPHA written last, so it follows this line too.
-        string veil = code.Contains("uniform bool over_slab", StringComparison.Ordinal) ? SceneBuilder.SlabVeilLine + "\n" : string.Empty;
-        if (code.Contains(SceneBuilder.SlabFogLine, StringComparison.Ordinal))
-            veil += SceneBuilder.SlabFogLine + "\n";
-        return code[..close] + $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n" + veil + code[close..];
+        string veil = code.Contains("uniform bool over_slab", StringComparison.Ordinal) ? ShaderText.SlabVeilLine + "\n" : string.Empty;
+        if (code.Contains(ShaderText.SlabFogLine, StringComparison.Ordinal))
+            veil += ShaderText.SlabFogLine + "\n";
+        return code[..close] + $"    ALPHA = col.a{ShaderText.OpacityTerm};\n" + veil + code[close..];
     }
 
     // Gives each other-mode shader that only keys lacking this mode hold the first such key's text

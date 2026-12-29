@@ -302,7 +302,7 @@ public sealed partial class GeneratedForest : Node3D
             + "uniform float forest_tile_m = 96.0;\nuniform float forest_tile_bump = 1.0;\nuniform float forest_tile_gain = 1.0;\n"
             + "uniform vec2 surface_band = vec2(400.0, 600.0);\nuniform float forest_crown = 7.5;\nuniform vec3 forest_red;\nuniform vec3 forest_bronze;\nuniform vec3 forest_gold;\nuniform float forest_gold_share = 0.33;\nuniform float forest_tile_lum = 1.0;\nuniform vec3 forest_surface_tint = vec3(1.0);\nuniform float forest_sheen = 0.0;\nuniform float forest_sink = 0.0;\nuniform float forest_alone = 0.0;\nuniform vec2 forest_stand = vec2(1e6, 1e6);\n"
             + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"" + VegetationBeams.Include + "\n"
-            + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
+            + (shade ? ShaderText.TerrainShadowInclude + "\n" : string.Empty)
             + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
             + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nvarying float v_edge;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
             + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"

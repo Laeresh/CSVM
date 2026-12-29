@@ -57,9 +57,9 @@ public sealed class ClutterBuilder
         + "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);\n";
 
     // How far into the near models' band the stamp's origin is: 0 inside it, where the model alone draws.
-    // A spyglass disc's camera (SceneBuilder.FlatSeaEye) reads 1, past the band. It draws no model
+    // A spyglass disc's camera (ShaderText.FlatSeaEye) reads 1, past the band. It draws no model
     // (VegetationModels.Layer), so the card and the clumps draw whole there, as with no models.
-    internal static readonly string ModelShare = "(" + SceneBuilder.FlatSeaEye + " ? 1.0 : clamp((distance(origin, CAMERA_POSITION_WORLD) - "
+    internal static readonly string ModelShare = "(" + ShaderText.FlatSeaEye + " ? 1.0 : clamp((distance(origin, CAMERA_POSITION_WORLD) - "
         + VegetationModels.BandParam + ".x) / max(" + VegetationModels.BandParam + ".y - " + VegetationModels.BandParam + ".x, 1.0), 0.0, 1.0))";
 
     // The SphericalY pose, single-sourced with every other facade population so the law cannot
@@ -226,7 +226,7 @@ public sealed class ClutterBuilder
     /// <summary>The baked terrain shadow's include and the cloud gain's varying, for the three Rich
     /// vertex stages that read them (<see cref="SunLine"/>); empty under <c>--terrain-shadows=off</c>.</summary>
     public static string TerrainShadowDecl =>
-        Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowInclude + "\nvarying flat vec3 v_cloud;\n" : "";
+        Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowInclude + "\nvarying flat vec3 v_cloud;\n" : "";
 
     /// <summary>How much the card's half facing the sun's bearing gains, before its side; the
     /// clumps and the models share it. Under a cliff's baked shadow the stamp's origin reads no
@@ -1280,9 +1280,9 @@ public sealed class ClutterBuilder
         }
 
         void fragment() {
-            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
+            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{ShaderText.SampleAlbedo("UV")}};
             ALBEDO = col.rgb{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{SceneBuilder.TintLine}}
+        {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{ShaderText.TintLine}}
             ALPHA = col.a;
         {{(blend ? "" : CutoutCoverage.Cut(GraphicsMode.Enhanced) + "\n")}}    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {

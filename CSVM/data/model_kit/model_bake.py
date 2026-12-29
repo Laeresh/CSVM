@@ -14,7 +14,7 @@ Cycles:
   which draws the colour texture alone, keeps some of the photo's relief.
 
 The colour is written as <stem>.jpg.bin and the normal as <stem>_n.jpg.bin at half the colour's
-size, its x and y divided by SceneBuilder.GroundNormalStrength (2.5) and y turned to the game's +v
+size, its x and y divided by ShaderText.GroundNormalStrength (2.5) and y turned to the game's +v
 (Blender's tangent y runs up the image, the game's v down it). The atlas becomes the node's only UV
 (TEXCOORD_0) and every face takes one material named <stem>, which GeneratedModels reads as the
 texture's name.
@@ -28,7 +28,7 @@ import os
 import bpy
 import numpy as np
 
-# SceneBuilder.GroundNormalStrength: the shader multiplies a map's x and y by it.
+# ShaderText.GroundNormalStrength: the shader multiplies a map's x and y by it.
 NORMAL_STRENGTH = 2.5
 # The relief term's light, in Blender's object frame (Z up, -Y the model's front): high, from the front left.
 RELIEF_LIGHT = np.array((-0.35, -0.45, 0.82))

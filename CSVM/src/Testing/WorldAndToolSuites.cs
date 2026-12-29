@@ -3002,7 +3002,7 @@ internal static class WorldAndToolSuites
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         TextureSet texturesPath = ctx.ChapterTextures("C1");
         ctx.RequireData(texturesPath, $"C1 textures");
-        string line = $"EMISSION += col.rgb * {SceneBuilder.InteriorLiftParam};";
+        string line = $"EMISSION += col.rgb * {ShaderText.InteriorLiftParam};";
         bool wasEnhanced = GraphicsMode.Enhanced;
         var textures = new TextureArchive(texturesPath);
         var sun = new DirectionalLight3D { Name = "ambient-floor-sun" };
@@ -3036,7 +3036,7 @@ internal static class WorldAndToolSuites
                 {
                     ctx.Check(lifted == 0, $"the Original interior's text has no floor lifted={lifted} of {inside.Count}");
                 }
-                ctx.Check(airframe.Count > 0 && airframe.All(s => !s.Code.Contains(SceneBuilder.InteriorLiftParam, System.StringComparison.Ordinal)),
+                ctx.Check(airframe.Count > 0 && airframe.All(s => !s.Code.Contains(ShaderText.InteriorLiftParam, System.StringComparison.Ordinal)),
                     $"{(enhanced ? "Enhanced" : "Original")}: the airframe's shaders carry none of it airframe={airframe.Count}");
             }
 

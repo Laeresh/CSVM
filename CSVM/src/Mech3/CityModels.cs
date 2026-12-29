@@ -362,10 +362,10 @@ public static class CityModels
         return $$"""
             shader_type spatial;
 
-            {{SceneBuilder.AtmosphereInclude}}
-            {{SceneBuilder.ClutterFadeInclude}}
-            {{(shadow ? SceneBuilder.TerrainShadowInclude + "\nvarying vec3 v_terrain_pos;" : "")}}
-            {{SceneBuilder.TimeInclude}}
+            {{ShaderText.AtmosphereInclude}}
+            {{ShaderText.ClutterFadeInclude}}
+            {{(shadow ? ShaderText.TerrainShadowInclude + "\nvarying vec3 v_terrain_pos;" : "")}}
+            {{ShaderText.TimeInclude}}
 
             uniform vec3 grade = vec3(1.0);
             uniform vec2 {{VegetationModels.BandParam}};
@@ -412,7 +412,7 @@ public static class CityModels
                     discard;
                 }
             }
-            {{(shadow ? SceneBuilder.TerrainShadowLight("csky_terrain_sun(v_terrain_pos)", 0f, "v_terrain_pos") : "")}}
+            {{(shadow ? ShaderText.TerrainShadowLight("csky_terrain_sun(v_terrain_pos)", 0f, "v_terrain_pos") : "")}}
             """;
     }
 

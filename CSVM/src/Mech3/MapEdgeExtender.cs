@@ -785,7 +785,7 @@ public sealed partial class MapEdgeExtender : Node3D
     // Stamps (or clears) one extension cell's tile-grid tint. Ground only, not the clutter
     // multimeshes, tinting a forest's sprites one colour buries the tile boundaries the overlay
     // exists to show. Through SceneBuilder.TintParam; never MaterialOverride/MaterialOverlay,
-    // a different shader entirely (see SceneBuilder.TintLine).
+    // a different shader entirely (see ShaderText.TintLine).
     private void ApplyTint(Node cell, int ix, int iz)
     {
         var color = _tinted ? new Color(TintFor(ix, iz), TintStrength) : Untinted;

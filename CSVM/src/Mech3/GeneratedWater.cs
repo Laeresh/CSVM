@@ -441,9 +441,9 @@ public sealed partial class GeneratedWater : Node3D
         bool shadows = rich && ShadowQualitySetting.TerrainShadows;
         return $@"shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled{(rich ? ", ambient_light_disabled" : "")};
-{SceneBuilder.TimeInclude}
-{SceneBuilder.AtmosphereInclude}
-{(shadows ? SceneBuilder.TerrainShadowInclude : "")}
+{ShaderText.TimeInclude}
+{ShaderText.AtmosphereInclude}
+{(shadows ? ShaderText.TerrainShadowInclude : "")}
 uniform sampler2D normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D foam_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 // The dome's colour overhead, alpha 0 where the water does not mirror it (MirrorLowSun).
@@ -546,11 +546,11 @@ void fragment() {{
     alpha = max(alpha, fres * (1.0 - far_creek) * smoothstep(-0.3, 0.1, depth));
     // The sun glints off the ripples' facets in a band toward it; the water beside the band keeps its colour.
     ROUGHNESS = mix(mix(0.9, 0.32, sun_path * smoothstep(0.53, 0.6, facet)), 0.7, max(foam, rock));
-    SPECULAR = {F(SceneBuilder.WaterSpecular)};" : $@"
+    SPECULAR = {F(ShaderText.WaterSpecular)};" : $@"
     col *= mix(0.85, 1.15, f1.g);
     // The same broken band without a normal map: the flow picture's cells stand in for the facets.
     ROUGHNESS = mix(mix(1.0, 0.24, sun_path * smoothstep(0.52, 0.6, facet)), 0.8, foam);
-    SPECULAR = {F(SceneBuilder.WaterSpecular)};
+    SPECULAR = {F(ShaderText.WaterSpecular)};
     col *= 1.0 - 0.4 * low_sun;
     EMISSION = mix(csky_fog_color_at(CAMERA_POSITION_WORLD) * csky_world_light_at(CAMERA_POSITION_WORLD) * 0.12, mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith.rgb, 0.85) * 0.35, low_sun) * (1.0 - foam) * (1.0 - 0.8 * far_creek);") + $@"
     col = mix(col, vec3(0.62, 0.65, 0.64), foam);
@@ -568,7 +568,7 @@ void fragment() {{
         discard;
     }
 }
-" + (shadows ? SceneBuilder.TerrainShadowLight("csky_terrain_sun(v_world)", SceneBuilder.WaterSpecular, "v_world") : "");
+" + (shadows ? ShaderText.TerrainShadowLight("csky_terrain_sun(v_world)", ShaderText.WaterSpecular, "v_world") : "");
     }
     // Puts the standing tier's material on every piece.
     private void Follow()

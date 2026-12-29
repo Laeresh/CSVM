@@ -538,7 +538,7 @@ public static class GunsightReticle
     private static string ShaderCode() => $$"""
         shader_type spatial;
         render_mode skip_vertex_transform, blend_premul_alpha, unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
-        {{SceneBuilder.XrInteriorGlobals}}
+        {{ShaderText.XrInteriorGlobals}}
         uniform sampler2D reticle_tex : source_color, filter_linear_mipmap, repeat_disable;
         uniform sampler2D mark_tex : filter_linear_mipmap, repeat_disable;
         uniform vec3 grad_u;
@@ -550,7 +550,7 @@ public static class GunsightReticle
         varying flat float v_fade;
 
         void vertex() {
-            vec3 head = (inverse(MODEL_MATRIX) * vec4(0.5 * ({{SceneBuilder.XrEyeLeftGlobal}} + {{SceneBuilder.XrEyeRightGlobal}}), 1.0)).xyz;
+            vec3 head = (inverse(MODEL_MATRIX) * vec4(0.5 * ({{ShaderText.XrEyeLeftGlobal}} + {{ShaderText.XrEyeRightGlobal}}), 1.0)).xyz;
             float ahead = (plane_h - dot(plane_n, head)) / dot(plane_n, aim);
             vec3 at = head + aim * ahead;
             vec2 pane = 1.0 / vec2(length(grad_u), length(grad_v));

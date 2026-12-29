@@ -1211,6 +1211,7 @@ forwards the entries that others call.
 | `ImpactModels` | `ProjectilePool` | the gamez, its scene builder, the textures | 3,130 to 2,874 |
 | `TracerStreaks`, `BandedPool` | `ProjectilePool` | the pool's node, the textures, the cameras, the cloud band | 2,874 to 2,543 |
 | `CampaignFieldLoss` | `CampaignDirector` | the human field, the objectives, the spectate call | 2,443 to 2,317 |
+| `ShaderText` | `SceneBuilder` | nothing | 3,642 to 3,512 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

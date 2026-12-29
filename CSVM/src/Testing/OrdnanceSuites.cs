@@ -3822,7 +3822,7 @@ internal static class OrdnanceSuites
         {
             var drawn = mi.GetSurfaceOverrideMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s);
             if (drawn is not ShaderMaterial { Shader: { } sh }
-                || !sh.Code.Contains(SceneBuilder.OpacityTerm, System.StringComparison.Ordinal))
+                || !sh.Code.Contains(ShaderText.OpacityTerm, System.StringComparison.Ordinal))
                 return false;
         }
         return true;

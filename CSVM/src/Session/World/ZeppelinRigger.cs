@@ -396,7 +396,7 @@ public static class ZeppelinRigger
     {
         string front = $$"""
                 vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{SceneBuilder.OpacityTerm}}) * 1.15;
+                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{ShaderText.OpacityTerm}}) * 1.15;
                 if (csky_front < 0.0) {
                     discard;
                 }
@@ -407,8 +407,8 @@ public static class ZeppelinRigger
 
             """;
         // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
-        bool sheer = code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal);
-        string alpha = $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n";
+        bool sheer = code.Contains(ShaderText.OpacityTerm, StringComparison.Ordinal);
+        string alpha = $"    ALPHA = col.a{ShaderText.OpacityTerm};\n";
         if ((sheer ? code : ShaderTwins.FadeCode(code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
             return null;
         string own = sheer ? "    ALPHA = col.a;\n" : string.Empty;
@@ -765,7 +765,7 @@ public static class ZeppelinRigger
     }
 
     // A dying section's canvas burns from its back down to its belly behind a glowing edge, in place of an even fade.
-    // The fade's opacity drives the front. The shader keeps SceneBuilder.OpacityTerm, which marks it as fading by itself.
+    // The fade's opacity drives the front. The shader keeps ShaderText.OpacityTerm, which marks it as fading by itself.
     // shortcut: the shader keeps the graphics mode it was built in. Remake it on a mode switch if the canvas then looks wrong.
     private static void Burning(Node3D hull)
     {
@@ -799,12 +799,12 @@ public static class ZeppelinRigger
         {
             for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
             {
-                if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } iron || !code.Contains(SceneBuilder.TintLine, StringComparison.Ordinal) || code.Contains("csky_heat", StringComparison.Ordinal))
+                if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } iron || !code.Contains(ShaderText.TintLine, StringComparison.Ordinal) || code.Contains("csky_heat", StringComparison.Ordinal))
                     continue;
                 var glowing = (ShaderMaterial)iron.Duplicate();
                 glowing.Shader = new Shader
                 {
-                    Code = code.Replace(SceneBuilder.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + SceneBuilder.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
+                    Code = code.Replace(ShaderText.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + ShaderText.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
                 };
                 mesh.Mesh.SurfaceSetMaterial(surface, glowing);
             }

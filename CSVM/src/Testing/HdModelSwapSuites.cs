@@ -697,8 +697,8 @@ internal static class HdModelSwapSuites
             // The drawing eye goes in the left global, which a flat pane reads, and its twin in the right.
             float[] Draw(Vector3 head, float side)
             {
-                RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeLeftGlobal, head + (camera.Basis.X * side));
-                RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeRightGlobal, head - (camera.Basis.X * side));
+                RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeLeftGlobal, head + (camera.Basis.X * side));
+                RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeRightGlobal, head - (camera.Basis.X * side));
                 var shot = ClutterCardDepthSuites.Shot(pane);
                 var light = new float[SightPane * SightPane];
                 for (int i = 0; i < light.Length && shot.Length > 0; i++)
@@ -752,8 +752,8 @@ internal static class HdModelSwapSuites
         {
             aircraft.RemoveChild(model);
             pane.Free();
-            RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeLeftGlobal, Vector3.Zero);
-            RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeRightGlobal, Vector3.Zero);
+            RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeLeftGlobal, Vector3.Zero);
+            RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeRightGlobal, Vector3.Zero);
         }
     }
 

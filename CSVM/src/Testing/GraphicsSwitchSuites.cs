@@ -2425,9 +2425,9 @@ internal static class GraphicsSwitchSuites
                 && include.Contains($"world.y >= {hide} && !csky_ocean_ramp(", StringComparison.Ordinal)
                 && include.Contains($"r * 255.0 - {Effects.OceanMaskRaster.RampSea}.0", StringComparison.Ordinal),
             $"and clears the sheet within {hide} m of sea level, and a ramp's up to {top} m where its filter reads the ramp byte {Effects.OceanMaskRaster.RampSea}");
-        ctx.Check(grid.Contains($"if ({Mech3.SceneBuilder.FlatSeaEye}) {{", StringComparison.Ordinal)
-                && sheet.Length > 0 && sheet.Contains($"!{Mech3.SceneBuilder.FlatSeaEye} && {HideCall}", StringComparison.Ordinal),
-            $"a spyglass disc's camera collapses the grid before its wave sum and keeps the sheet whole ({Mech3.SceneBuilder.FlatSeaEye}; sheet {(sheet.Length > 0 ? "read" : "missing")})");
+        ctx.Check(grid.Contains($"if ({Mech3.ShaderText.FlatSeaEye}) {{", StringComparison.Ordinal)
+                && sheet.Length > 0 && sheet.Contains($"!{Mech3.ShaderText.FlatSeaEye} && {HideCall}", StringComparison.Ordinal),
+            $"a spyglass disc's camera collapses the grid before its wave sum and keeps the sheet whole ({Mech3.ShaderText.FlatSeaEye}; sheet {(sheet.Length > 0 ? "read" : "missing")})");
     }
 
     // A hull held at start for 20 s of sim time, then moved along its own -Z at 10 m/s for 20 s.

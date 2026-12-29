@@ -108,7 +108,7 @@ public sealed class XrCockpit : IXrInterior
         }
 
         _eyeGlobals = true;
-        foreach (var name in new[] { SceneBuilder.XrEyeLeftGlobal, SceneBuilder.XrEyeRightGlobal, SceneBuilder.XrOriginGlobal })
+        foreach (var name in new[] { ShaderText.XrEyeLeftGlobal, ShaderText.XrEyeRightGlobal, ShaderText.XrOriginGlobal })
         {
             RenderingServer.GlobalShaderParameterAdd(name, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
         }

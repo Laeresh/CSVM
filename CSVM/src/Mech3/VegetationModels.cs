@@ -295,7 +295,7 @@ public static class VegetationModels
         // the crown tint times dark grey reads black from 60 m. A far model's trunk is its darkest grey. A baked card
         // marks its wood in blue, as a conifer's needles are as dark as its bark (impostors.py WOOD_MARK).
         code = Swap(code, "    ALBEDO = col.rgb * grade",
-            $"    if ({ForestTierParam} == 2 && !forest_wood) {{\n        vec4 fs = {SceneBuilder.SampleAlbedo("UV")};\n"
+            $"    if ({ForestTierParam} == 2 && !forest_wood) {{\n        vec4 fs = {ShaderText.SampleAlbedo("UV")};\n"
             + $"        float fwood = {CardMarkParam} ? smoothstep(0.01, 0.03, fs.b - max(fs.r, fs.g)) : 1.0 - smoothstep(0.06, 0.085, fs.g);\n"
             + $"        col.rgb = mix(col.rgb, bark_tint * COLOR.a * ({CardMarkParam} ? fs.rrr : fs.rgb), fwood);\n"
             // Skipped at 1, so a mix compiled as a fused multiply-add cannot move a pixel of the default look.
@@ -547,7 +547,7 @@ public static class VegetationModels
         }
 
         void fragment() {
-            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
+            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{ShaderText.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
         {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{VegetationBeams.Lines(canopy ? CanopyClumps.Saturated("col.rgb * grade", CanopyClumps.CrownSaturation.ToString("0.###", CultureInfo.InvariantCulture)) : "col.rgb * grade")}}{{(fogged ? ClutterBuilder.FogLines : "")}}
             ALPHA = col.a;

@@ -201,7 +201,7 @@ public sealed partial class HeadLockedQuads : Node3D
     // The sun wash's quad dims by the slab toward the sun, as the flat wash does.
     private static string QuadShader(bool depthTest, bool sunVeil = false) => $$"""
         shader_type spatial;
-        render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(depthTest ? $"; stencil_mode read, compare_not_equal, {Mech3.SceneBuilder.XrInteriorStencil}" : ", depth_test_disabled")}};
+        render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(depthTest ? $"; stencil_mode read, compare_not_equal, {Mech3.ShaderText.XrInteriorStencil}" : ", depth_test_disabled")}};
         #include "res://shaders/csky_srgb.gdshaderinc"
         {{(sunVeil ? Effects.MultiMeshEmitterRenderer.SunVeilDecl + "\nuniform vec3 sun_dir;" : "")}}
 

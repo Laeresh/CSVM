@@ -267,8 +267,8 @@ public sealed class OceanShaderTests
     public void TheSpraySheetIsGatedAndTimedByTheSurf()
     {
         string text = OceanShader.SprayCode();
-        Assert.Contains(CSVM.Mech3.SceneBuilder.OceanInclude, text);
-        Assert.Contains($"if (csky_ocean_on < 0.5 || csky_ocean_surf.y < 0.5 || {CSVM.Mech3.SceneBuilder.FlatSeaEye} || v_s > GONE) {{", text);
+        Assert.Contains(CSVM.Mech3.ShaderText.OceanInclude, text);
+        Assert.Contains($"if (csky_ocean_on < 0.5 || csky_ocean_surf.y < 0.5 || {CSVM.Mech3.ShaderText.FlatSeaEye} || v_s > GONE) {{", text);
         Assert.Contains("v_s = fract(csky_surf_arrive(origin.xz, csky_ocean_surf.x) - 0.25 - LAG);", text);
         Assert.DoesNotContain("TIME", text.Replace("csky_time", "", StringComparison.Ordinal), StringComparison.Ordinal);
     }
@@ -289,7 +289,7 @@ public sealed class OceanShaderTests
         string rate = $"({perWrap} / 3600.0)";
         Assert.Contains($"float arrive = csky_surf_arrive(p, {rate});", text);
         Assert.Equal($"csky_time * {rate} + 0.795775 * foam_noise(p * 0.025, 65536.0)", body.Groups[1].Value.Replace("lines_per_sec", rate, StringComparison.Ordinal));
-        Assert.Contains(CSVM.Mech3.SceneBuilder.OceanInclude, text);
+        Assert.Contains(CSVM.Mech3.ShaderText.OceanInclude, text);
         Assert.DoesNotContain("float foam_noise(", text);
         Assert.DoesNotContain("vec2 sea_hash(", text);
         var global = OceanShader.SurfGlobal(sea);

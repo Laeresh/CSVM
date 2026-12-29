@@ -506,7 +506,7 @@ public static class GroundCover
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_time.gdshaderinc"
         {{CutoutCoverage.Include}}
-        {{(Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowInclude : "")}}
+        {{(Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowInclude : "")}}
 
         varying flat float v_alpha;
         varying flat vec3 v_normal;
@@ -559,7 +559,7 @@ public static class GroundCover
                 discard;
             }
         }
-        {{(Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowLight("v_terrain_sun", 0f, "v_origin") : "")}}
+        {{(Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowLight("v_terrain_sun", 0f, "v_origin") : "")}}
         """;
 
     /// <summary>One card: its placement (foot on the ground, X along its width or row, Y up by its height). It

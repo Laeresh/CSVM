@@ -715,7 +715,7 @@ public static class CanopyClumps
             v_model = {{ClutterBuilder.ModelShare}};
             v_alpha = {{ClutterBuilder.HandoverShare}};
             // A spyglass disc draws no crown model, so its clumps rise as with no models.
-            float hold = {{SceneBuilder.FlatSeaEye}} ? 0.0 : {{HeldParam}};
+            float hold = {{ShaderText.FlatSeaEye}} ? 0.0 : {{HeldParam}};
             float stand = hold > 0.0 ? hold : v_alpha;
             float keep = step(0.004, mix(v_alpha, hold > 0.0 ? v_model : v_alpha, grow));
             origin.y -= MODEL_MATRIX[1].y * (1.0 - stand) * grow;
@@ -728,12 +728,12 @@ public static class CanopyClumps
         }
 
         void fragment() {
-            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
+            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{ShaderText.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade * csky_vegetation_light;
             vec2 halves = v_mirror < 0.0 ? texture(side_tex, UV).gr : texture(side_tex, UV).rg;
             float v_side = (v_sun >= 0.0 ? halves.x : -halves.y) / 3.0;
             ALBEDO = {{Saturated("ALBEDO", "saturation")}};
-        {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{VegetationBeams.Lines(Saturated("col.rgb * grade", "saturation"))}}{{ClutterBuilder.FogLines}}{{SceneBuilder.TintLine}}
+        {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{VegetationBeams.Lines(Saturated("col.rgb * grade", "saturation"))}}{{ClutterBuilder.FogLines}}{{ShaderText.TintLine}}
             ALPHA = col.a * v_alpha;
             // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if ({{VegetationModels.BandParam}}.y > 0.0 && !csky_clutter_dither_keep(FRAGCOORD.xy, v_model)) {

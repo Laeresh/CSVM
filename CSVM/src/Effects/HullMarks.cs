@@ -143,7 +143,7 @@ public sealed partial class HullMarks : Node
                 discard;
             }
         }
-        """.Replace("INSTANCE_UNIFORMS", SceneBuilder.InstanceUniformsInclude)
+        """.Replace("INSTANCE_UNIFORMS", ShaderText.InstanceUniformsInclude)
         .Replace("VEIL_DECL", MultiMeshEmitterRenderer.VeilDecl)
         .Replace("VEIL_SET", MultiMeshEmitterRenderer.VeilSet);
 

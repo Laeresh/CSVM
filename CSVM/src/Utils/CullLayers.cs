@@ -24,7 +24,7 @@ public static class CullLayers
     /// drawn on it, and only the disc's camera carries it
     /// (<c>Flight.Camera.SpyglassView.DiscMask</c>); no pane's cull mask does. A camera
     /// carrying it without <see cref="SunLayer"/> sees the flat sea: the wave ocean's grid collapses
-    /// and the base sheet keeps drawing (<c>Mech3.SceneBuilder.FlatSeaEye</c>). The vegetation cards
+    /// and the base sheet keeps drawing (<c>Mech3.ShaderText.FlatSeaEye</c>). The vegetation cards
     /// and clumps it sees draw whole, with no near model to hand over to.</summary>
     public const uint FlatSeaLayer = 1u << 5;
 

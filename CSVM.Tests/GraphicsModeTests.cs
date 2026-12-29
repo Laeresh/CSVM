@@ -260,7 +260,7 @@ public class GraphicsModeTests
             GraphicsMode.Set(true);
             string plain = WorldText(blend, false, paintedCoast: false);
             string coast = WorldText(blend, false, paintedCoast: true);
-            string eye = CSVM.Mech3.SceneBuilder.FlatSeaEye;
+            string eye = CSVM.Mech3.ShaderText.FlatSeaEye;
             Assert.Equal(blend, coast.Contains("uniform vec4 coast_fade = vec4(0.0);", StringComparison.Ordinal));
             Assert.Equal(blend, coast.Contains($"    if (csky_ocean_on > 0.5 && coast_fade.w > 0.0 && !{eye}) {{", StringComparison.Ordinal));
             Assert.Equal(blend, coast.Contains("        ALPHA *= coast_keep;", StringComparison.Ordinal));
@@ -282,7 +282,7 @@ public class GraphicsModeTests
             Assert.Equal(4f, CSVM.Mech3.SceneBuilder.CoastSwashCarry);
             string footprint = "max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001)";
             Assert.Contains("    ALBEDO = col.rgb;\n"
-                + $"    if (csky_ocean_on > 0.5 && coast_swash > 0.5 && !{CSVM.Mech3.SceneBuilder.FlatSeaEye}) {{\n"
+                + $"    if (csky_ocean_on > 0.5 && coast_swash > 0.5 && !{CSVM.Mech3.ShaderText.FlatSeaEye}) {{\n"
                 + (blend ? $"        ALBEDO = csky_ocean_swash(v_ocean_pos, ALBEDO, {footprint});\n"
                     : $"        ALBEDO = csky_ocean_swash_on(v_ocean_pos, ALBEDO, {footprint}, 4.0);\n")
                 + "    }", coast.Replace("\r\n", "\n", StringComparison.Ordinal));
@@ -338,7 +338,7 @@ public class GraphicsModeTests
             Assert.Contains("ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);", relief);
             Assert.Equal(plain, relief.Replace(CSVM.Mech3.SceneBuilder.GroundNormalDeclaration + Environment.NewLine, "")
                 .Replace(CSVM.Mech3.SceneBuilder.GroundNormalLines + Environment.NewLine, "")
-                .Replace(CSVM.Mech3.SceneBuilder.OceanInclude + Environment.NewLine, "")
+                .Replace(CSVM.Mech3.ShaderText.OceanInclude + Environment.NewLine, "")
                 .Replace("varying vec3 v_ocean_pos;" + Environment.NewLine, "")
                 .Replace("    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n", "")
                 .Replace(CSVM.Mech3.SceneBuilder.GroundSwashLines + Environment.NewLine, ""));
@@ -454,7 +454,7 @@ public class GraphicsModeTests
             Assert.Contains("void light()", flat);
             Assert.Contains("csky_cloud_sun_aloft(", flat);
             Assert.Contains("+ light_origin", flat);
-            Assert.Contains($"+ {CSVM.Mech3.SceneBuilder.XrOriginGlobal}", PlaneText(xrInterior: true));
+            Assert.Contains($"+ {CSVM.Mech3.ShaderText.XrOriginGlobal}", PlaneText(xrInterior: true));
             ShadowQualitySetting.TerrainShadows = false;
             Assert.DoesNotContain("void light()", PlaneText(xrInterior: false));
             ShadowQualitySetting.TerrainShadows = true;

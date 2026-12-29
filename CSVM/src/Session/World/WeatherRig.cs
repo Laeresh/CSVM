@@ -534,7 +534,7 @@ public sealed class WeatherRig
     {
         NightOff = false;
         Effects.MultiMeshEmitterRenderer.NightLit = false;
-        RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, Vector3.Zero);
+        RenderingServer.GlobalShaderParameterSet(ShaderText.InteriorLiftParam, Vector3.Zero);
         RenderingServer.GlobalShaderParameterSet(Globals.VegetationLight, Vector3.One);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
         RenderingServer.GlobalShaderParameterSet(Globals.Flash, Vector4.Zero);
@@ -588,7 +588,7 @@ public sealed class WeatherRig
         return (0.2126f * light.R) + (0.7152f * light.G) + (0.0722f * light.B);
     }
 
-    /// <summary>The linear grey ambient the interior adds on its albedo (<c>SceneBuilder.InteriorLiftParam</c>)
+    /// <summary>The linear grey ambient the interior adds on its albedo (<c>ShaderText.InteriorLiftParam</c>)
     /// so its zone's ambient reaches <see cref="InteriorLightFloor"/>: max(floor - <see cref="ZoneLight"/>, 0).
     /// Zero where the ambient already does. Pure.</summary>
     public static Vector3 InteriorLift(Color ambient, float ambientEnergy)
@@ -2116,7 +2116,7 @@ public sealed class WeatherRig
         RenderingServer.GlobalShaderParameterSet(CloudTintParam, CloudTint);
         _giFill = WriteGiGlobals(tune, ambientColor, ambientEnergy);
         InteriorLiftWritten = InteriorLift(ambientColor, ambientEnergy);
-        RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, InteriorLiftWritten);
+        RenderingServer.GlobalShaderParameterSet(ShaderText.InteriorLiftParam, InteriorLiftWritten);
         VegetationLight = VegetationLightOf(fog, tune);
         RenderingServer.GlobalShaderParameterSet(Globals.VegetationLight, VegetationLight);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, VegetationSunOf(fog, tune, Effects.GlobalIllumination.SkyLightLive));

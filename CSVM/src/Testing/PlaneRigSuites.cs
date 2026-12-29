@@ -692,7 +692,7 @@ internal static class PlaneRigSuites
         var hidden = Named(model, hide).Where(n => !panel.IsAncestorOf(n) && !interior.IsAncestorOf(n)).ToList();
         ctx.Check(hidden.Count > 0 && !twinned.Any(o => hidden.Any(h => h.IsAncestorOf(o))), $"the hide node '{hide}' has none");
         ctx.Check(twins.All(t => Enumerable.Range(0, t.Twin.Mesh.GetSurfaceCount()).All(s =>
-                t.Twin.Mesh.SurfaceGetMaterial(s) is ShaderMaterial { Shader: { } sh } && sh.Code.Contains(SceneBuilder.XrEyeLeftGlobal, StringComparison.Ordinal))),
+                t.Twin.Mesh.SurfaceGetMaterial(s) is ShaderMaterial { Shader: { } sh } && sh.Code.Contains(ShaderText.XrEyeLeftGlobal, StringComparison.Ordinal))),
             $"every twin draws through the stereo interior's placement");
         ctx.Check(builder.InteriorOmittedPolygons == 0, $"cockpit1 keeps its head plate: {builder.InteriorOmittedPolygons} polygons cut");
         int overlays = panel.GetChildren().OfType<MeshInstance3D>().Count(m => m.Name.ToString() == "gunsight_reticle");

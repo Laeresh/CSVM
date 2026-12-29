@@ -140,7 +140,7 @@ public sealed partial class XrHudPanel : Node3D
         shader_type spatial;
         render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled{{(eyeFeed ? ", skip_vertex_transform" : "")}};
         #include "res://shaders/csky_srgb.gdshaderinc"
-        {{(eyeFeed ? SceneBuilder.XrInteriorGlobals : "")}}
+        {{(eyeFeed ? ShaderText.XrInteriorGlobals : "")}}
 
         uniform sampler2D panel : filter_linear, repeat_disable;
         uniform sampler2D screen_texture : hint_screen_texture, filter_nearest;

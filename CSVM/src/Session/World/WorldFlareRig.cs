@@ -390,7 +390,7 @@ public sealed class WorldFlareRig
             """ : "";
         return $$"""
             shader_type spatial;
-            render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(ring ? ", depth_test_disabled" : "")}};{{(ring && stereo ? $" stencil_mode read, compare_not_equal, {Mech3.SceneBuilder.XrInteriorStencil};" : "")}}
+            render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(ring ? ", depth_test_disabled" : "")}};{{(ring && stereo ? $" stencil_mode read, compare_not_equal, {Mech3.ShaderText.XrInteriorStencil};" : "")}}
             #include "res://shaders/csky_srgb.gdshaderinc"
 
             uniform sampler2D flare_tex : filter_linear, repeat_disable;

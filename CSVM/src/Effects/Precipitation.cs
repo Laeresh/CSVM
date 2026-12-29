@@ -199,7 +199,7 @@ public sealed partial class Precipitation : Node3D
         if (!fogLit && !grit)
             return code;
         code = code
-            .Replace("uniform vec3 tint = vec3(0.5);", Mech3.SceneBuilder.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
+            .Replace("uniform vec3 tint = vec3(0.5);", Mech3.ShaderText.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
             .Replace(UnlitTint, LitTint);
         return !grit ? code : code
             // Under a square metre a second of motion the fall stands in, so a field falling with the eye never normalizes zero.
