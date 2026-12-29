@@ -50,7 +50,7 @@ CustomPlaneStore.Serialize 103
 CutsceneController 1576
 DefaultBindings.BuildFlight -
 DogfightLobby 1753
-FlightController 4265
+FlightController 4221
 FlightController.ApplyFireOutcome 117
 FlightController.SimStep 382
 FlightController._Process 211

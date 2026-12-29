@@ -53,19 +53,10 @@ public partial class FlightController : Node3D
     /// It is read only while a human flies it (<see cref="PursuitQuarry.BreakOffTurn"/>).</summary>
     public readonly BreakOffTurn BreakOffTurn = new();
 
-    /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
-    public Node3D? PlaneModel;
-
     /// <summary>The airframe collision boxes (fuselage/wings/tail), swept along each
     /// physics frame's motion so wingtips and tail collide with obstacles. Null falls
     /// back to the center-ray-only test.</summary>
     public PlaneCollider? Collider;
-
-    /// <summary>The airframe's physics body on the aircraft collision layer, built in
-    /// <c>_Ready</c> from <see cref="Collider"/>'s own boxes: what a projectile ray or another
-    /// plane's sweep strikes. This plane's own queries exclude it (<see cref="AircraftBody.ExcludeSelf"/>).
-    /// Null when no collider boxes could be derived, the plane is then unhittable.</summary>
-    public AircraftBody? Body;
 
     /// <summary>Per-part hit points from the vehicle def's destroyable_parts.
     /// When set, collisions below the crash threshold damage the struck
@@ -255,6 +246,7 @@ public partial class FlightController : Node3D
     // Which state this aircraft is in and what moves it between them, including the spawn timers.
     // Every transition below reports what it did and this node performs it (Decision 7).
     private readonly AircraftLifecycle _lifecycle = new();
+    private readonly AircraftPresence _presence;     // the airframe drawn, its body's layer and its loops
     private readonly SweepCadence _sweep = new();    // the original's alternate-step sweep and its carried motion
     private readonly AimCandidateSet _aimCandidates = new(); // rebuilt once per fire call (B4/B5)
     private readonly AiWeaponsDrive _aiWeapons;    // the AI gunner and rocketeer's per-tick drive
@@ -394,6 +386,7 @@ public partial class FlightController : Node3D
         _controls = new SeatControls(() => Seat.PadDevices, () => LocalPlayer, () => PlayerIndex, ComposeControlPrompts);
         _rumble = new PadRumble(() => Seat.PadDevices, _controls.Profile.Device);
         CrashRig = new CrashRig(_lifecycle);
+        _presence = new AircraftPresence(_lifecycle, Presentation, Weapons, Modes);
         _rigOnDemand = () => CrashRig.Runtime;
         _contactSweep = new AircraftContactSweep(() => World, () => MovingHulls?.Invoke());
         (_autoRespawnDue, _firePressed) = (AutoRespawnDue, FirePressed);
@@ -602,6 +595,19 @@ public partial class FlightController : Node3D
     /// fire-control state machine this node builds in <c>_Ready</c> and steps.</summary>
     public AircraftWeapons Weapons { get; } = new();
 
+    /// <summary>The visible aircraft model (a child of this node); hidden while crashed.</summary>
+    public Node3D? PlaneModel
+    {
+        get => _presence.Model;
+        set => _presence.Model = value;
+    }
+
+    /// <summary>The airframe's physics body on the aircraft collision layer, built in
+    /// <c>_Ready</c> from <see cref="Collider"/>'s own boxes: what a projectile ray or another
+    /// plane's sweep strikes. This plane's own queries exclude it (<see cref="AircraftBody.ExcludeSelf"/>).
+    /// Null when no collider boxes could be derived, the plane is then unhittable.</summary>
+    public AircraftBody? Body => _presence.Body;
+
     /// <summary>What this aircraft shows and sounds like beyond its model: audio, wobble, animated
     /// parts, smoke and speed cues, livery and damage visuals.</summary>
     public AircraftPresentation Presentation { get; } = new();
@@ -741,16 +747,13 @@ public partial class FlightController : Node3D
         get => _lifecycle.Inert;
         set
         {
-            if (!_lifecycle.SetInert(value))
+            if (!_presence.SetInert(value))
                 return;
             // Going live is flight's own resume/skip re-entry point: a cutscene's skip or its
             // natural handoff clears Inert on the same frame the button that ended it can still be
             // down, and a cutscene takes any key or pad button.
             if (!value)
                 _controls.ArmReentryLatch();
-            else
-                StopPositionalLoops();
-            ApplyPresence();
             InertChanged?.Invoke(this);
         }
     }
@@ -778,7 +781,7 @@ public partial class FlightController : Node3D
 
     /// <summary>Whether a weapon may reach this aircraft: in play and not <see cref="SeatModes.Racing"/>. The
     /// body's layer and the projectile pool's fuse, blast and tangler walks read it.</summary>
-    public bool Shootable => InPlay && !Modes.Racing;
+    public bool Shootable => _presence.Shootable;
 
     /// <summary>Another machine flies this airframe and this one only shows it
     /// (<see cref="RemotePoses"/>). While set the sim step reads no device and runs no
@@ -1007,15 +1010,15 @@ public partial class FlightController : Node3D
         // Body.ExcludeSelf so it never collides with itself.
         if (Collider != null)
         {
-            Body = new AircraftBody(this, Collider);
-            AddChild(Body);
-            // ⚠ Register even an INERT plane: ApplyPresence keeps it off the aircraft layer, not
-            // exclusion from this roster (the pool's fuse/blast passes walk it and read InPlay).
-            Weapons.Projectiles?.RegisterAircraft(Body);
+            _presence.Body = new AircraftBody(this, Collider);
+            AddChild(_presence.Body);
+            // ⚠ Register even an INERT plane. Its presence keeps it off the aircraft layer, and the
+            // pool's fuse and blast passes walk this roster and read InPlay.
+            Weapons.Projectiles?.RegisterAircraft(_presence.Body);
         }
         // Setup's Respawn ran before this node was in the tree, so Body did not exist to switch
         // off then: re-assert an inert airframe's presence now that it does.
-        ApplyPresence();
+        _presence.Apply();
         SnapCamera();
 
         // One firing-state slot per firable gun group (turrets excluded, built inert).
@@ -1171,7 +1174,7 @@ public partial class FlightController : Node3D
         ApplyHudCanvas();
         // ⚠ An INERT airframe must stay off-screen and off the aircraft layer through a respawn too.
         // Setup() calls Respawn before _Ready builds the body, so this is also that first assertion.
-        ApplyPresence();
+        _presence.Apply();
         SetLever(_spawnThrottle);
         _controls.CentreKeys();  // a fresh airframe spawns with the stick centred
         _assisted = default;     // and the assist primes afresh from it
@@ -1431,16 +1434,7 @@ public partial class FlightController : Node3D
             if (InPlay && GameClock.Current is not { Halted: true })
                 StepEngineVoices(dt, listener);
 
-            if (Presentation.ShakePivot != null)
-            {
-                Presentation.ShakePivot.Visible = true;
-            }
-
-            if (PlaneModel != null)
-            {
-                PlaneModel.Visible = true;
-            }
-
+            _presence.ShowStaged();
             return;
         }
 
@@ -1478,7 +1472,7 @@ public partial class FlightController : Node3D
             _stagedThrottle = null;
         }
 
-        ApplyPresence();
+        _presence.Apply();
     }
 
     /// <summary>The re-placement a cutscene's own callback authors: the aeroplane flies out of
@@ -2845,27 +2839,6 @@ public partial class FlightController : Node3D
         };
     }
 
-    // Pushes InPlay into the two facts the engine can only hold as state:
-    // whether the airframe is drawn, and whether its body sits on the aircraft collision layer
-    // (so a ray, a sweep or a hit test can find it). Everything else consults the flag. Called by
-    // Respawn and by _Ready, the two points where the pieces that
-    // carry the state come (back) into existence.
-    private void ApplyPresence()
-    {
-        // ⚠ Hide the pivot, never the model root: that root is the airframe's own archive node and
-        // its visibility is the ACTIVE bit a hookup definition reads.
-        // Decode: docs/formats/anim-definitions/cutscenes.md.
-        if (Presentation.ShakePivot != null)
-            Presentation.ShakePivot.Visible = InPlay;
-        // The crash paths hide the airframe itself, which is a death state rather than presence;
-        // coming back into play is what undoes it.
-        if (PlaneModel != null && InPlay)
-            PlaneModel.Visible = true;
-        // A race keeps every body off the layer for the whole session. That one rule stops a ram from
-        // either side of the pair, and the contact resolver never learns of it.
-        Body?.SetHittable(Shootable);
-    }
-
     // The selected firable gun group, the one the trigger fires. Null with no fire control, no
     // group at the selected index, or no muzzle on it. The pipper, the bracket gate and the AI
     // gunner all read this one answer.
@@ -3209,7 +3182,7 @@ public partial class FlightController : Node3D
         var death = _lifecycle.Destroy(CrashRig.Runtime != null ? CrashRig.DestroyDef : null, killer);
         if (!death.Occurred)
             return;
-        Body?.SetHittable(false);       // a dead plane soaks no rounds and blocks no sweep
+        _presence.LeaveLayer();
         if (death.EndFlightSystems)
             EndFlightSystems();
         string? destroyDef = death.DestroyDef;
@@ -3235,11 +3208,11 @@ public partial class FlightController : Node3D
                 CrashRig.Runtime.Play(destroyDef, CrashRig.Anchor, applyReset: false);
             }
         }
-        else if (PlaneModel != null)
+        else
         {
             // No destroy def bound: nothing authored can end this airframe, so hide it outright
             // rather than leave a pristine hull hanging in the air.
-            PlaneModel.Visible = false;
+            _presence.HideModel();
         }
         if (death.CutCamera)
             CutToDeathView();
@@ -3276,7 +3249,7 @@ public partial class FlightController : Node3D
         Presentation.Audio?.OnCrash();
         // The positional loops end here: the animation's own authored sound events are what is
         // audible from now on. A respawned seat's next in-range frame restarts the engine loop.
-        StopPositionalLoops();
+        _presence.StopPositionalLoops();
         // The wind-down and its cue layer over the explosion, as in the original's death routine
         // (docs/org/ordnanceTypes.md). A choke leaves the blade still, so its later death has the cue
         // alone. A choke's wind-down still running has already sounded it.
@@ -3291,22 +3264,6 @@ public partial class FlightController : Node3D
         Presentation.ExhaustSmoke?.Reset();
         Presentation.SpeedCue?.Reset();
         Presentation.WindStreaks?.Reset();
-    }
-
-    // Every world-positioned loop this aircraft owns, stopped now. A downed or inert host takes no
-    // further tick, so a turret's unexpired lease or a held gun loop would sound until the session ends.
-    // The next live tick restarts whatever is still wanted.
-    private void StopPositionalLoops()
-    {
-        foreach (var turret in Weapons.Turrets)
-            turret.Voice?.Stop();
-        Presentation.EngineAudio?.Stop();
-        Presentation.WeaponAudio?.Stop();
-        // The pilot's own flat loops too: an inert aircraft's _Process no longer steps them, so they
-        // would drone on; back in play, FlightAudio.Update restarts them.
-        Presentation.Audio?.SetOutOfFlight(true);
-        Presentation.Audio?.StopGunLoop();
-        Presentation.Audio?.StopNitroLoop();
     }
 
     // The authored crash camera: hard-cut to the static elevated vantage and hide the HUD, both
@@ -3527,9 +3484,8 @@ public partial class FlightController : Node3D
         if (IsHumanPiloted)
             _rumble.Play(RumbleEvent.ContactHeavy);
         string? crashDef = landing.CrashDef;
-        if (PlaneModel != null)
-            PlaneModel.Visible = false; // the airframe is gone; HUD prompts for respawn
-        Body?.SetHittable(false);       // a crashed plane soaks no rounds and blocks no sweep
+        _presence.HideModel();      // the airframe is gone; HUD prompts for respawn
+        _presence.LeaveLayer();
         if (landing.EndFlightSystems)
             EndFlightSystems();
         PlayCrashBoom(crashDef);

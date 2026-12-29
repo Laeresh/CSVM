@@ -495,6 +495,14 @@ archive behind it; `ImpactSuppression` is the mask a weapon's impact hook return
 `Apply` performs the answer. The stand-in ladder and `default`-row backfill are decoded at members.
 Decode: [../org/weaponImpact.md](../org/weaponImpact.md), [../formats/weapons.md](../formats/weapons.md).
 
+## src/Flight/Airframe/AircraftPresence.cs
+The engine's half of `AircraftLifecycle`'s in-play answer, owned by `FlightController`, which forwards `PlaneModel`, `Body` and
+`Shootable` to it. It holds the model and the physics body and writes what the engine keeps as state: the pivot above the
+model drawn, the body on the aircraft collision layer (never in a race, `SeatModes.Racing`), and every world-positioned loop
+stopped when the aircraft goes. `Apply` writes both from the lifecycle after a respawn, a return to play and a film's end;
+a crash hides the model and leaves the layer, a kill with a destroy def leaves the wreck drawn, and `ShowStaged` draws an
+aircraft a film poses, in play or not. The rules of when an aircraft is out are `AircraftLifecycle.cs`'s.
+
 ## src/Flight/Airframe/AircraftPresentation.cs
 What one aircraft shows and sounds like beyond its model, owned by `FlightController` as
 `Presentation`: the own-ship `Audio` (`IOwnShipAudio`) or the positional `EngineAudio`/`WeaponAudio` pair (`IEngineVoice`, `IWeaponVoice`), the
@@ -1793,7 +1801,7 @@ a `RailPose`, the danger-zone ribbon's pose in place of the model step, the swee
 weapon fire as `FireControl`'s engine adapter and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
 can delegate: the camera is `CameraController`'s, the pilot HUD `FlightHud`'s, this frame's stick
 one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycle`'s, and what a
-contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
+contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), its presence (`AircraftPresence`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
 sweep, the AI probe rays, the anti-tunnelling centre ray or the AI probes against a moving zeppelin (`MovingHull`). An AI aircraft is this SAME node with

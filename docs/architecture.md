@@ -293,6 +293,7 @@ holds both rules).
 - `src/Flight/Airframe/RespawnRule.cs`, a seat's respawn rule: the mode's named choice, which the wire may only tighten and a swap carries.
 - `src/Flight/Airframe/PlaneDamage.cs`, the decoded damage ledger: per-part pools plus the whole-vehicle pair, the armour-first take-hit flow, and the kill rule.
 - `src/Flight/Airframe/DamageVisuals.cs`, flips the torn-skin `pdpN` panels (paired by mesh position) at the data's injure thresholds, plus fire trails.
+- `src/Flight/Airframe/AircraftPresence.cs`, whether one aircraft is there for the session: the airframe drawn, its body on the aircraft layer, and its loops.
 - `src/Flight/Airframe/AircraftPresentation.cs`, what one aircraft shows and sounds like beyond its model: audio, wobble, animated parts, smoke and speed cues, livery, damage visuals.
 - `src/Flight/Airframe/IOwnShipAudio.cs`, what the pilot at this machine hears of their own aircraft, as the aircraft drives it.
 - `src/Flight/Airframe/IEngineVoice.cs`, an aircraft's engine and nitro loops as others hear them.

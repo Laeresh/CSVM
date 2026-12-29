@@ -366,8 +366,8 @@ internal static class AiSuites
             ctx.Check(ScanFinds(subject), $"the activated aircraft is returned by an aim-assist scan");
             ctx.Check(RoundBites(subject), $"a round fired through the activated aircraft costs it HP");
             ctx.Check(StepMoves(subject), $"a sim step moves the activated aircraft");
-            // In the tree, not the model's own bit: presence is written on the pivot above it, and
-            // the model's bit is the airframe's archive ACTIVE state (FlightController.ApplyPresence).
+            // In the tree, not the model's own bit. Presence is written on the pivot above it, and
+            // the model's bit is the airframe's archive ACTIVE state (AircraftPresence.Apply).
             ctx.Check(subject.PlaneModel.IsVisibleInTree(), $"the activated aircraft is drawn");
 
             // Activation's other half: it re-homes the aircraft at the pose it is given, which is
