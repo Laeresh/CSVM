@@ -80,6 +80,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     // vehicle, so no later name lookup finds it; this latch is that unlinking here.
     private readonly HashSet<string> _removed = new(StringComparer.OrdinalIgnoreCase);
     private readonly CampaignCallbackHost _callbacks;
+    private readonly CampaignFieldLoss _fieldLoss;
 
     // A guest's two WARP_VEHICLE halves, keyed by the vehicle's name hash: the directive its graph
     // replayed and the host's drawn index. Either can arrive first, so each waits for the other.
@@ -98,13 +99,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     // written from anywhere else.
     private readonly int[] _kills = new int[CampaignProgression.AirframeCount];
     private readonly int[] _aceKills = new int[CampaignProgression.AirframeCount];
-
-    // The death wiring and the loss latch, both keyed by SEAT (the rig's PlayerIndex) rather than
-    // by aircraft or by place in the field. A 967 swap rebuilds one seat's aeroplane, and a death
-    // in the new one counts too. A guest that leaves drops out of the field and shifts every place
-    // after it. The seat is what stays down once it has.
-    private readonly Dictionary<int, FlightController> _deathWiredTo = new();
-    private readonly HashSet<int> _seatsDown = new();
     private World? _world;
     private ScriptedPathVehicles? _paths;
 
@@ -133,8 +127,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     // finds a different aircraft hooks that one (the old node is freed with its subscriptions).
     private float _scanClock;
     private FlightController? _damageWiredTo;
-    private Action<FlightController>? _beginSpectate;
-    private bool _playerLost;
 
     // The seated pilot's own gunnery is wired the same deferred way as the damage ping, since
     // the scripted player's aircraft is also built after Attach runs.
@@ -157,6 +149,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         _missionZrdr = missionZrdr;
         _carryThroughSeq = carryThroughSeq;
         _callbacks = new CampaignCallbackHost(_rosterPlans.Keys, Commanded, ActivateDormantRoster);
+        _fieldLoss = new CampaignFieldLoss(() => _world?.HumanRigs(), () => Graph);
     }
 
     /// <summary>The authored-aircraft spawner, handed in as a delegate for the same reason
@@ -195,7 +188,11 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     /// <summary>Whether losing the player's aircraft ends the mission, which is the original's rule
     /// and the default here. <c>--no-crash-loss</c> clears it so a session being debugged can fly
     /// on past a crash; <c>GameSession</c> is the only writer.</summary>
-    public bool EndsOnPlayerDeath { get; set; } = true;
+    public bool EndsOnPlayerDeath
+    {
+        get => _fieldLoss.EndsMission;
+        set => _fieldLoss.EndsMission = value;
+    }
 
     /// <summary>The mission's parsed choreography script.</summary>
     public ObjectiveScript Script { get; }
@@ -709,7 +706,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     internal void Attach(WorldInputs inputs)
     {
         _world = new World(this, inputs);
-        _beginSpectate = inputs.BeginSpectate;
+        _fieldLoss.BeginSpectate = inputs.BeginSpectate;
         _projectiles = inputs.Projectiles;
         _playerPane = inputs.PlayerPane;
         _dangerZoneSpoken = inputs.DangerZoneSpoken;
@@ -767,8 +764,8 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
             return;
         }
 
-        WirePlayerDeath();
-        DecideFieldLost();
+        _fieldLoss.Wire();
+        _fieldLoss.Decide();
         WireScoredShooter();
         if (_cutsceneHold)
         {
@@ -776,7 +773,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         }
 
         long t = System.Diagnostics.Stopwatch.GetTimestamp();
-        StepPlayerLost();
+        _fieldLoss.Step();
         TakeLostLeadersNets(_roster, _netTrailers, _minAiActiveDist, _leaderlessReported);
         t = Timed("player lost / leaderless nets", t);
         if (!_outOfFlight)
@@ -980,36 +977,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         return null;
     }
 
-    // Every human's death, subscribed on the first step that finds that seat's aircraft: the flight
-    // rigs are built after Attach has run, the same reason the music channel's damage ping waits.
-    // Wired by identity per seat, so a 967 swap's new aeroplane is hooked as well.
-    private void WirePlayerDeath()
-    {
-        var humans = _world?.HumanRigs();
-        if (humans == null)
-        {
-            return;
-        }
-
-        foreach (var human in humans)
-        {
-            int seat = human.PlayerIndex;
-            if (_deathWiredTo.TryGetValue(seat, out var wired) && ReferenceEquals(human, wired))
-            {
-                continue;
-            }
-
-            bool first = wired == null;
-            _deathWiredTo[seat] = human;
-            human.Downed += (_, _) => OnPlayerDown(seat, human);
-            // Set on the seat's first aeroplane only: a 967 swap's new one carries the rule over.
-            if (first)
-            {
-                human.Rule = RespawnRule.Campaign;
-            }
-        }
-    }
-
     // The seated pilot is the only shooter Shots/Hits answers for.
     // ProjectilePool.ScoredShooters is the sole gate its two counters have. Registering just the
     // scripted player's aircraft here keeps a guest's cannon fire out of them, whatever the human
@@ -1023,99 +990,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
 
         _scoredShooterWiredTo = player;
         _projectiles?.ScoredShooters.Add(player.PlayerIndex);
-    }
-
-    // Losing the aircraft loses the mission, in the original's two stages: the death stops the
-    // objectives, and the wreck reaching the ground reaches the debrief. With a human field it is
-    // the LAST seat's death that stops them, and an earlier one only takes that human out of the
-    // flight. The downed pilot does not respawn, and the survivors fly on. ⚠ Read the aircraft's own Downed
-    // report, which is raised once per real death, never an altitude. A campaign pilot under the
-    // world reports one too, since the backstop crashes it (docs/verification.md INSTR-22).
-    private void OnPlayerDown(int seat, FlightController human)
-    {
-        // --no-crash-loss is a debugging session flying on past a crash, which means the wreck is
-        // NOT pinned and R still flies it again: taking the pane would leave that pilot blind.
-        if (!EndsOnPlayerDeath || !_seatsDown.Add(seat))
-        {
-            return;
-        }
-
-        // Pinned on every seat's death, the last included: no seat that loses its aircraft flies
-        // again, and the HUD's respawn prompt reads the same pin.
-        human.CrashIsFinal = true;
-
-        var (seats, down) = FieldDown();
-        if (down < seats)
-        {
-            _beginSpectate?.Invoke(human);
-            Log.Info("core", $"campaign: seat {seat + 1} is lost, spectating; {seats - down} of {seats} human(s) still flying");
-            return;
-        }
-
-        DecideFieldLost();
-    }
-
-    // The mission is lost once every human still in the field is down. The last death reaches that.
-    // So does the last flying guest leaving a field whose other seats are down, which raises no
-    // death at all.
-    private void DecideFieldLost()
-    {
-        if (_seatsDown.Count == 0 || Graph is not { } graph)
-        {
-            return;
-        }
-
-        var (seats, down) = FieldDown();
-        if (down < seats || !graph.NotifyPlayerLost())
-        {
-            return;
-        }
-
-        _playerLost = true;
-        Log.Info("core", $"campaign: the last of {seats} human aircraft is lost, the objectives stop, and the mission ends where the wreck does");
-    }
-
-    // The human field's size now, and how many of its seats are down. A seat that left is out of
-    // both counts.
-    private (int Seats, int Down) FieldDown()
-    {
-        if (_world?.HumanRigs() is not { } humans)
-        {
-            return (1, _seatsDown.Count);
-        }
-
-        int down = 0;
-        foreach (var human in humans)
-        {
-            if (_seatsDown.Contains(human.PlayerIndex))
-            {
-                down++;
-            }
-        }
-
-        return (humans.Count, down);
-    }
-
-    // The second stage: a hull that is still falling has not landed yet, which is the whole of the
-    // delay between the kill and the debrief. With N humans that is N wrecks, and the wait is for
-    // the last of them.
-    private void StepPlayerLost()
-    {
-        if (!_playerLost || Graph is not { } graph)
-        {
-            return;
-        }
-
-        foreach (var human in _world!.HumanRigs())
-        {
-            if (human.WreckFalling)
-            {
-                return;
-            }
-        }
-
-        _playerLost = false;
-        graph.EndAfterPlayerLost();
     }
 
     // A path-driven aircraft is held and re-pinned to the follower's pose every tick. Its nose stays

@@ -1209,7 +1209,8 @@ forwards the entries that others call.
 | `ChokerClouds` | `ProjectilePool` | the aircraft list, the engine-dead bounds | 3,379 to 3,318 |
 | `GunCasings` | `ProjectilePool` | the gamez, its scene builder, the anim program, the random stream | 3,318 to 3,130 |
 | `ImpactModels` | `ProjectilePool` | the gamez, its scene builder, the textures | 3,130 to 2,874 |
-| `TracerStreaks`, `BandedPool` | `ProjectilePool` | the pool's node, the textures, the cameras, the cloud band | 2,874 to 2,544 |
+| `TracerStreaks`, `BandedPool` | `ProjectilePool` | the pool's node, the textures, the cameras, the cloud band | 2,874 to 2,543 |
+| `CampaignFieldLoss` | `CampaignDirector` | the human field, the objectives, the spectate call | 2,443 to 2,317 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 
