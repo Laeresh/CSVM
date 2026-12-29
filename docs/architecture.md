@@ -1131,6 +1131,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 **`Session.Campaign`**, the campaign director, the profile and what a mission leaves in it.
 
 - `src/Session/Campaign/CampaignDirector.cs`, the engine side of a campaign mission: the graph armed against the built world, the roster spawned and launched off its hooks, the attempt recorded.
+- `src/Session/Campaign/ObjectiveTrace.cs`, the sortie log's trace of a campaign's `TRAVELERS` objectives: their references once, then state and distance every 60 steps.
 - `src/Session/Campaign/CampaignFieldLoss.cs`, a campaign mission's loss by its humans' deaths: who of the field is down, and when the last one ends it.
 - `src/Session/Campaign/CampaignCallbackHost.cs`, a campaign mission's link in the anim runtime's `CALLBACK` chain: the launch-hook codes and the wingman's removal.
 - `src/Session/Campaign/CampaignRoster.cs`, the engine-free plan of a campaign mission's `aiv` roster: each block's airframe, and its net or its netless escort.
