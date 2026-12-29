@@ -222,7 +222,7 @@ public class CareerThirdPartyTests
     {
         var contract = Patrol(9) with { Support = true };
         var spec = SessionSpec.Parse(Array.Empty<string>()).WithCareerSortie(CareerSorties.SortieOf(contract, 1));
-        var (flown, _) = CareerSorties.ContractFor(spec)!.Value;
+        var (flown, _) = CareerSorties.ContractFor(spec.World)!.Value;
         Assert.Equal(contract.EmployerFaction, flown.EmployerFaction);
         Assert.True(flown.Support);
     }

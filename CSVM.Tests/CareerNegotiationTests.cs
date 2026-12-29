@@ -146,7 +146,7 @@ public class CareerNegotiationTests
         var active = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(active),
             CareerSorties.SortieOf(active, 0), new[] { "player_bhawk" });
-        var rebuilt = CareerSorties.ContractFor(spec)!.Value.Contract;
+        var rebuilt = CareerSorties.ContractFor(spec.World)!.Value.Contract;
         Assert.Equal((0, Negotiation.None), (rebuilt.Fee, rebuilt.Terms));
 
         var outcome = feature.CompleteSortie(active, new SortieResult { PrimaryMet = true })!;

@@ -212,7 +212,7 @@ public class CareerRelaunchTests
 
         var sortie = CareerSorties.SortieOf(order!, state);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
-        var director = new CareerDirector(spec, state.Jobs.ActiveContract!, Mission(wingmen: 1),
+        var director = new CareerDirector(spec.World, spec.Probes, state.Jobs.ActiveContract!, Mission(wingmen: 1),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
         Assert.Equal(new[] { 0, 1, 2 }, sortie.Seats!.Select(s => s.Plane));
@@ -231,7 +231,7 @@ public class CareerRelaunchTests
         var sortie = CareerSorties.SeatGuests(authored, new[] { 1, 2, 3 });
         Assert.Equal(6, sortie.Wingmen);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
-        var director = new CareerDirector(spec, state.Jobs.ActiveContract!, Mission(wingmen: sortie.Wingmen),
+        var director = new CareerDirector(spec.World, spec.Probes, state.Jobs.ActiveContract!, Mission(wingmen: sortie.Wingmen),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
         var starts = director.SeatStarts(4).Select(s => s.Position).ToList();

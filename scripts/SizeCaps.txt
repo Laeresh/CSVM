@@ -189,12 +189,12 @@ TextureDropIn.Count 138
 TileSolver.TrySolve 150
 TurretController 1126
 TurretController.SimStep 113
-VersusDirector 1181
+VersusDirector 1183
 VolumetricClouds 1102
 WeaponDefs.Parse 105
 WeaponLab 1174
 WeaponLab.BuildUi 144
-WeatherRig 2269
+WeatherRig 2271
 WeatherRig.Tick 172
 WorldBuilder 1404
 WorldSession 1108

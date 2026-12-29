@@ -212,7 +212,7 @@ public class CareerSortieEndTests
     }
 
     private static CareerDirector Director(Contract contract, params MissionObjective[] objectives) =>
-        new(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, Mission(ReserveTrigger.TimeElapsed, objectives),
+        new(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, Mission(ReserveTrigger.TimeElapsed, objectives),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
     private static MissionSpec Mission(ReserveTrigger trigger, params MissionObjective[] objectives) => new()

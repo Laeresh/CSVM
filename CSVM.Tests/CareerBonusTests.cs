@@ -195,7 +195,7 @@ public class CareerBonusTests
         Director(Gang(7).Contract, objectives, bonuses);
 
     private static CareerDirector Director(Contract contract, MissionObjective[] objectives, BonusObjective[] bonuses) =>
-        new(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, new MissionSpec
+        new(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, new MissionSpec
         {
             Job = JobType.Patrol,
             Threat = 3,

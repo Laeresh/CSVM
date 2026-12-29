@@ -767,7 +767,7 @@ internal static class WorldFidelitySuites
             var spec = SessionSpec.Parse(new[] { $"--chapter={DoorChapter}", $"--mission={DoorMission}", "--mute" });
             var sun = new DirectionalLight3D();
             world.Stage.AddChild(sun);
-            var rig = new WeatherRig(spec, world.Stage, sun);
+            var rig = new WeatherRig(spec.World, spec.Look, world.Stage, sun);
             rig.Build(missionZrdr, Array.Empty<PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
             var zoneRange = rig.FogGlobals.Range;
             var zoneAlt = rig.FogGlobals.Altitude;
@@ -811,7 +811,7 @@ internal static class WorldFidelitySuites
 
                 // The session's order: the intro's reset block fires inside the world bootstrap,
                 // before any weather rig exists, and the zone must not land on top of it.
-                var late = new WeatherRig(spec, world.Stage, sun);
+                var late = new WeatherRig(spec.World, spec.Look, world.Stage, sun);
                 late.ApplyFogState(received[0]);
                 ctx.Check(late.FogGlobals.Range == Vector2.Zero, $"an event before the build writes nothing yet");
                 late.Build(missionZrdr, Array.Empty<PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
@@ -826,7 +826,7 @@ internal static class WorldFidelitySuites
                 // Under a weather kind the event takes the kind's factors, as the zone did, so it cannot wipe the weather.
                 var stormy = SessionSpec.Parse(new[] { $"--chapter={DoorChapter}", $"--mission={DoorMission}", "--mute", "--weather=storm" });
                 var storm = WeatherState.Overlay.Of(BiomeProfile.WeatherKind.Storm);
-                var under = new WeatherRig(stormy, world.Stage, sun);
+                var under = new WeatherRig(stormy.World, stormy.Look, world.Stage, sun);
                 under.Build(missionZrdr, Array.Empty<PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
                 under.ApplyFogState(received[0]);
                 var laid = storm.Clouded(received[0].Color!.Value).SrgbToLinear();

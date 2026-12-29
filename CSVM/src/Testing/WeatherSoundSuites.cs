@@ -39,7 +39,8 @@ internal static class WeatherSoundSuites
                 var args = new List<string> { $"--stage=generated:{biome},1" };
                 if (kind != null)
                     args.Add($"--weather={kind}");
-                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                var rigSpec = Spec.SessionSpec.Parse(args.ToArray());
+                var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
                 rig.Build(BiomeSky.Weather(biome, "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
                 var audio = WeatherAudio.Create(rig);
                 if (audio != null)

@@ -616,7 +616,7 @@ internal static class NetCoopCareerSuites
             var (roster, seated) = SeatFields.CareerGuestField(field, seats.Value, null, spares);
             var hostSpec = SessionSpec.FromLegends(cli, seq, seated, new[] { StockAirframes.Node(captain.Build.Airframe) },
                 new[] { captain.Fit }, new CustomPlaneDef?[] { captain.Build });
-            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec)!));
+            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec.World)!));
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
                 seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
             for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)
@@ -975,7 +975,7 @@ internal static class NetCoopCareerSuites
             var hostSpec = fresh.WithCareerSortie(seated);
             host.HostFlow.AllowDecals = share;
             var pictures = new Dictionary<string, byte[]>();
-            string told = CareerCoop.Write(CareerCoop.Of(hostSpec)!, host.HostFlow.DecalText(pictures));
+            string told = CareerCoop.Write(CareerCoop.Of(hostSpec.World)!, host.HostFlow.DecalText(pictures));
             ctx.Check(dress == null || pictures.Count == (share ? 2 : 0), $"the launch word of {told.Length} characters sends {pictures.Count} picture(s) ahead");
             host.TellCoopCareer(told, pictures);
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,

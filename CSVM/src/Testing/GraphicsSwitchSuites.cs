@@ -1644,7 +1644,8 @@ internal static class GraphicsSwitchSuites
         {
             EnhancedLook.ApplySun(sun, true);
             var rigs = new List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = root } };
-            var weather = new WeatherRig(SessionSpec.Parse(new[] { "--chapter=C2", "--mission=MP2" }), root, sun);
+            var rigSpec = SessionSpec.Parse(new[] { "--chapter=C2", "--mission=MP2" });
+            var weather = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
             weather.Build(zrdr, rigs, Array.Empty<Mech3.HorizonZone>(), _ => { });
             var copy = SpyglassSun.Build(sun);
             root.AddChild(copy);

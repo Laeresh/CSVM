@@ -80,7 +80,7 @@ public class CareerDefenceTests
     public void EveryPrimary_MustBeMet_SoTheFirstWaveAloneIsNoWin()
     {
         var contract = new Contract(0, JobType.Defence, EmployerKind.Militia, 1, 0, 0, 0, 11, "C3");
-        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }), contract,
+        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract,
             Mission(ReserveTrigger.HalfFirstWaveDown, new(ObjectiveKind.DestroyWave, true), new(ObjectiveKind.DestroyTargets, true)),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
         director.Step(1f);

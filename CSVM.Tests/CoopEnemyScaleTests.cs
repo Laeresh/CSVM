@@ -119,7 +119,7 @@ public class CoopEnemyScaleTests
         var seated = CareerSorties.SeatGuests(Sortie() with { Scenario = "pinned" }, new[] { 1 });
         var host = Career(cli, seated);
 
-        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host)!))!;
+        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host.World)!))!;
         var guest = CareerCoop.GuestSpec(cli, word, 1)!;
 
         var roster = GuestRoster(1);

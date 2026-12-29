@@ -131,11 +131,11 @@ public class CareerDoubleCrossTests
     {
         var contract = Patrol(9) with { DoubleCross = true };
         var menu = SessionSpec.Parse(Array.Empty<string>()).WithCareerSortie(CareerSorties.SortieOf(contract, 1));
-        Assert.True(CareerSorties.ContractFor(menu)!.Value.Contract.DoubleCross);
+        Assert.True(CareerSorties.ContractFor(menu.World)!.Value.Contract.DoubleCross);
 
         var seeded = SessionSpec.Parse(new[] { "--career-seed=10" });
         seeded = seeded.WithCareerSortie(CareerSorties.SortieOf(ContractBoard.FirstOffer(10), 1) with { DoubleCross = true });
-        Assert.True(CareerSorties.ContractFor(seeded)!.Value.Contract.DoubleCross);
+        Assert.True(CareerSorties.ContractFor(seeded.World)!.Value.Contract.DoubleCross);
     }
 
     [Fact]

@@ -105,7 +105,8 @@ internal static class CloudShadowSuites
                     args.Add($"--weather={kind}");
                 if (sky != "day")
                     args.Add($"--sky={sky}");
-                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                var rigSpec = Spec.SessionSpec.Parse(args.ToArray());
+                var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
                 rig.Build(BiomeSky.Weather("plains", sky), rigs, Array.Empty<HorizonZone>(), _ => { });
                 return (rig, root);
             }
@@ -229,7 +230,8 @@ internal static class CloudShadowSuites
             foreach (string kind in new[] { "clear", "storm" })
             {
                 var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = new ProceduralSkyMaterial() } };
-                var rig = new WeatherRig(Spec.SessionSpec.Parse(new[] { "--stage=generated:islands,1", "--sky=night", $"--weather={kind}" }), root, sun, env: env);
+                var rigSpec = Spec.SessionSpec.Parse(new[] { "--stage=generated:islands,1", "--sky=night", $"--weather={kind}" });
+                var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun, env: env);
                 rig.Build(BiomeSky.Weather("islands", "night"), Array.Empty<Flight.Camera.PlayerRig>(), Array.Empty<HorizonZone>(), _ => { });
                 var fog = rig.AppliedZone!.Value.FogColor.SrgbToLinear();
                 var painted = (env.Sky.SkyMaterial as PanoramaSkyMaterial)?.Panorama?.GetImage()?.GetPixel(0, 0);
@@ -280,7 +282,8 @@ internal static class CloudShadowSuites
                 var args = new System.Collections.Generic.List<string> { "--stage=generated:islands,1", $"--sky={sky}" };
                 if (kind != null)
                     args.Add($"--weather={kind}");
-                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                var rigSpec = Spec.SessionSpec.Parse(args.ToArray());
+                var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
                 rig.Build(BiomeSky.Weather("islands", sky), rigs, Array.Empty<HorizonZone>(), _ => { });
                 return rig;
             }
@@ -431,7 +434,8 @@ internal static class CloudShadowSuites
                 try
                 {
                     var rigs = new System.Collections.Generic.List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
-                    var rig = new WeatherRig(Spec.SessionSpec.Parse(new[] { "--stage=generated:islands,1", "--sky=day", "--weather=heavy" }), root, sun);
+                    var rigSpec = Spec.SessionSpec.Parse(new[] { "--stage=generated:islands,1", "--sky=day", "--weather=heavy" });
+                    var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
                     rig.Build(BiomeSky.Weather("islands", "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
                     var clouds = VolumetricClouds.Create(root, rig, null, null, Array.Empty<FogVolumeBox>(), hasDeck: false, null);
                     root.AddChild(clouds);
@@ -507,7 +511,8 @@ internal static class CloudShadowSuites
                 var args = new System.Collections.Generic.List<string> { "--stage=generated:islands,1", "--sky=day" };
                 if (kind != null)
                     args.Add($"--weather={kind}");
-                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                var rigSpec = Spec.SessionSpec.Parse(args.ToArray());
+                var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
                 rig.Build(BiomeSky.Weather("islands", "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
                 GraphicsMode.Set(false);
                 VolumetricCloudsSetting.TakeUnsaved(VolumetricCloudsSetting.Off);

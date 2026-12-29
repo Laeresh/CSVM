@@ -27,9 +27,9 @@ public sealed class GltfExporter
     // The export still owed from the launch spec, cleared once written; null when no --export-gltf=.
     private string? _pendingPath;
 
-    public GltfExporter(SessionSpec spec)
+    public GltfExporter(ProbeSpec probes)
     {
-        _pendingPath = spec.Probes.ExportGltfPath;
+        _pendingPath = probes.ExportGltfPath;
     }
 
     /// <summary>Write the plane subtree to <paramref name="path"/> as glTF, format by extension:

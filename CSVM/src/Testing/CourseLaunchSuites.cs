@@ -67,7 +67,7 @@ internal static class CourseLaunchSuites
             var bot = SessionSpec.FromMenu(SessionSpec.Parse(new[] { "--mute", "--no-pads", $"--scores={botted}" }), Chapter, new[] { "player_pfighter" },
                 MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace,
                 bots: new[] { new VsBotEntry("player_fury", Net.NetBotSkill.Ace, 0, "Bot 1") }, course: Sample);
-            LocalRace(ctx, "race bot", bot, SeatFields.LocalVersusField(bot, ctx.Data.Messages), botted, flown: new[] { 0 });
+            LocalRace(ctx, "race bot", bot, SeatFields.LocalVersusField(bot.Aircraft, bot.Match, ctx.Data.Messages), botted, flown: new[] { 0 });
         }
         finally
         {
@@ -85,7 +85,7 @@ internal static class CourseLaunchSuites
             bots: bots.Select((plane, i) => new VsBotEntry(plane, Net.NetBotSkill.Veteran, 0, $"Bot {i + 1}")).ToArray());
         foreach (var (cell, spec) in new[] { ("pane", Race(Refused, "player_fury")), ("bot", Race("player_fury", Refused)), ("control", Race("player_fury", "player_fury")) })
         {
-            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, 1, SeatFields.LocalVersusField(spec, ctx.Data.Messages), exitSession: () => { });
+            var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, 1, SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages), exitSession: () => { });
             try
             {
                 string refusal = end.Session.MenuRefusal ?? "";
@@ -100,7 +100,7 @@ internal static class CourseLaunchSuites
 
         var random = Race("player_fury", null, null, null, null, null, null, null);
         var rules = SeatFields.CourseRules(random.Kind, new CourseLibrary(CourseLibrary.ShippedRoot, null));
-        var bots = SeatFields.LocalVersusField(random, ctx.Data.Messages, rules)?.Where(seat => seat.IsBot).Select(seat => seat.PlaneNode).ToArray() ?? Array.Empty<string>();
+        var bots = SeatFields.LocalVersusField(random.Aircraft, random.Match, ctx.Data.Messages, rules)?.Where(seat => seat.IsBot).Select(seat => seat.PlaneNode).ToArray() ?? Array.Empty<string>();
         ctx.Check(rules is { } barred && !barred.AirframeAllowed(2) && bots.Length == 7 && !bots.Contains(Refused),
             $"seven Random bots draw under the course's bar on the Balmoral and none flies one: {string.Join(", ", bots)}");
     }

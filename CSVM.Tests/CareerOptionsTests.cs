@@ -161,8 +161,8 @@ public class CareerOptionsTests
         var sortie = CareerSorties.SortieOf(order!, state);
         Assert.False(sortie.PilotDeath);
         var menu = SessionSpec.Parse(Array.Empty<string>());
-        Assert.Equal(0.0, CareerDirector.TunesOf(menu.WithCareerSortie(sortie)).RodeDownHeavyInjuryOdds.Killed);
-        Assert.Equal(CareerTunes.Default.RodeDownHeavyInjuryOdds, CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = true })).RodeDownHeavyInjuryOdds);
+        Assert.Equal(0.0, CareerDirector.TunesOf(menu.WithCareerSortie(sortie).World).RodeDownHeavyInjuryOdds.Killed);
+        Assert.Equal(CareerTunes.Default.RodeDownHeavyInjuryOdds, CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = true }).World).RodeDownHeavyInjuryOdds);
     }
 
     [Fact]

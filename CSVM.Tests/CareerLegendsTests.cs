@@ -522,7 +522,7 @@ public class CareerLegendsTests
 
         var cli = Spec.SessionSpec.Parse(new[] { "--mute" });
         var host = Spec.SessionSpec.FromLegends(cli, 1, seated, new[] { StockAirframes.Node(10) });
-        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host)!))!;
+        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host.World)!))!;
         Assert.Equal((int?)1, word.Legends);
         var guest = CareerCoop.GuestSpec(cli, word, 2)!;
         Assert.Equal(("", (int?)1, false, (CareerSortieSpec?)null), (guest.World.CampaignProfile, guest.World.CampaignMissionSeq, guest.World.Career, guest.World.CareerSortie));

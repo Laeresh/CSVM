@@ -41,7 +41,8 @@ internal sealed class GangFlight
     private static readonly string[] ZoneNames = { "nose", "tail", "leftwing", "rightwing" };
 
     private readonly CareerDirector _director;
-    private readonly SessionSpec _session;
+    private readonly WorldSpec _worldSpec;
+    private readonly ProbeSpec _probes;
     private readonly Func<float> _elapsed;
     private readonly Action<string, HudMessages.Side> _post;
     private readonly Func<IReadOnlyList<PlayerRig>> _rigs;
@@ -64,10 +65,11 @@ internal sealed class GangFlight
 
     /// <summary>The gang of <paramref name="director"/>'s sortie. It reads the director's mission, job flags, ending,
     /// relaunch, site and opposition. The constructor gives the sortie's clock, the HUD post and the session's rigs.</summary>
-    internal GangFlight(CareerDirector director, SessionSpec session, Func<float> elapsed, Action<string, HudMessages.Side> post, Func<IReadOnlyList<PlayerRig>> rigs)
+    internal GangFlight(CareerDirector director, WorldSpec worldSpec, ProbeSpec probes, Func<float> elapsed, Action<string, HudMessages.Side> post, Func<IReadOnlyList<PlayerRig>> rigs)
     {
         _director = director;
-        _session = session;
+        _worldSpec = worldSpec;
+        _probes = probes;
         _elapsed = elapsed;
         _post = post;
         _rigs = rigs;
@@ -107,7 +109,7 @@ internal sealed class GangFlight
 
     private IReadOnlyList<PlayerRig> Rigs => _rigs();
 
-    private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Seats => _worldSpec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
     /// <summary>A co-op guest's report as the host folds it into the gang's, on its seat's plane. The pilot the guest took
     /// over earns the experience, and <see cref="PlaneReport.Guest"/> spares them the crash's injury. The armour, parts, crash and stock are the guest's own <paramref name="words"/>, each gun
@@ -312,7 +314,7 @@ internal sealed class GangFlight
         if (_wingmen.Count > 0)
         {
             captain.Seat.FlightOrdered = order => Order(order, TargetOf(captain));
-            if (_session.Probes.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
+            if (_probes.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
             {
                 pad.Pad.Pinned = true;
             }
@@ -432,7 +434,7 @@ internal sealed class GangFlight
     internal void StepTraitor()
     {
         var tunes = CareerTunes.Default;
-        if (_traitor == null && _session.World.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.TraitorWarnSeconds)
+        if (_traitor == null && _worldSpec.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.TraitorWarnSeconds)
         {
             _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
             if (_traitor != null)

@@ -26,7 +26,7 @@ public class CareerSortieTests
 
         var resolved = CareerSorties.SeatFreshGang(CareerSorties.ResolveSpec(spec), () => null);
         Assert.Equal((CareerSorties.ChapterOf(ContractBoard.FirstOffer(7)), CareerDirector.HostMission), (resolved.World.Chapter, resolved.World.Mission));
-        var (contract, wingmen) = CareerSorties.ContractFor(resolved)!.Value;
+        var (contract, wingmen) = CareerSorties.ContractFor(resolved.World)!.Value;
         Assert.Equal(ContractBoard.FirstOffer(7), contract);
         Assert.Equal(CareerSorties.SeedWingmen, wingmen);
         Assert.Same(resolved, CareerSorties.SeatFreshGang(resolved, () => throw new InvalidOperationException("seated twice")));
@@ -126,9 +126,9 @@ public class CareerSortieTests
         SessionSpec Flying(params CareerSeatSpec[] seats) => SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()),
             "C3", CareerSorties.SortieOf(contract, 3) with { Seats = seats }, new[] { "player_bhawk" });
 
-        Assert.Equal(0, CareerSorties.ContractFor(Flying())!.Value.Wingmen);
-        Assert.Equal(1, CareerSorties.ContractFor(Flying(seat, seat))!.Value.Wingmen);
-        Assert.Equal(3, CareerSorties.ContractFor(Flying(seat, seat, seat, seat, seat))!.Value.Wingmen);
+        Assert.Equal(0, CareerSorties.ContractFor(Flying().World)!.Value.Wingmen);
+        Assert.Equal(1, CareerSorties.ContractFor(Flying(seat, seat).World)!.Value.Wingmen);
+        Assert.Equal(3, CareerSorties.ContractFor(Flying(seat, seat, seat, seat, seat).World)!.Value.Wingmen);
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class CareerSortieTests
     {
         var spec = SessionSpec.Parse(new[] { "--career-seed=abc" });
         Assert.False(spec.World.Career);
-        Assert.Null(CareerSorties.ContractFor(spec));
+        Assert.Null(CareerSorties.ContractFor(spec.World));
         Assert.Equal(spec, CareerSorties.ResolveSpec(spec));
     }
 
@@ -262,7 +262,7 @@ public class CareerSortieTests
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--ia=x.json" }), CareerSorties.ChapterOf(contract),
             CareerSorties.SortieOf(contract, 2) with { Seats = new[] { seat, seat, seat } }, new[] { "player_bhawk" });
 
-        var (back, wingmen) = CareerSorties.ContractFor(spec)!.Value;
+        var (back, wingmen) = CareerSorties.ContractFor(spec.World)!.Value;
         Assert.Equal((contract.Job, contract.Threat, contract.Seed, 2, "C1"), (back.Job, back.Threat, back.Seed, wingmen, back.Chapter));
         Assert.Equal(("C1", "IA1", SessionMode.Fly), (spec.World.Chapter, spec.World.Mission, spec.Kind.Mode));
         // The session's resolve keeps the world the launch named.

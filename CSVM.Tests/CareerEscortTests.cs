@@ -178,7 +178,7 @@ public class CareerEscortTests
 
     // An escort stepped with no engine: no hull and no raiders, so only the time can meet its primary.
     private static CareerDirector Director(Contract contract) =>
-        new(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, new MissionSpec
+        new(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, new MissionSpec
         {
             Job = JobType.Escort,
             Threat = 3,

@@ -1460,7 +1460,7 @@ public partial class GameSession : Node3D
         // A fresh director per build, or null: construction (and its one-InstantActionRuntime ⚠)
         // lives on InstantActionDirector.TryCreate.
         _iaDirector = InstantActionDirector.TryCreate(_spec);
-        _career = CareerDirector.TryCreate(_spec, _paths.Data.Zrdr, state.ChapterZrdr, _paths.Data.LoadMissionZrdr);
+        _career = CareerDirector.TryCreate(_spec.World, _spec.Probes, _spec.Det, _paths.Data.Zrdr, state.ChapterZrdr, _paths.Data.LoadMissionZrdr);
         state.WeatherMission = _career?.Mission.WeatherMission;
         if (_career != null)
         {
@@ -1815,7 +1815,7 @@ public partial class GameSession : Node3D
         {
             var tiles = SeamTiles.Load(biome);
             bool coast = _spec.World.GeneratedCoast;
-            var contract = CareerSorties.ContractFor(_spec)?.Contract;
+            var contract = CareerSorties.ContractFor(_spec.World)?.Contract;
             var models = _spec.Labs.DebugModels is { } named
                 ? (named.Length == 0 ? GeneratedModels.Names : named.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 : null;
@@ -1888,7 +1888,7 @@ public partial class GameSession : Node3D
             {
                 refusal = Lines.Format("shell.course_too_long", course.Sequence.Count, Net.RaceStandingMessage.MaxZones);
             }
-            else if (SeatFields.CoursePlaneRefusal(_spec, course) is { } planes)
+            else if (SeatFields.CoursePlaneRefusal(_spec.Aircraft, _spec.Match, course) is { } planes)
             {
                 refusal = planes;
             }
@@ -2460,7 +2460,7 @@ public partial class GameSession : Node3D
     // The radio the later steps speak through, and what every aeroplane of the flight is built from.
     private void LoadAirframes(BuildState state, FlightBuild flight)
     {
-        flight.Voices = _voices = new SessionVoices(_spec, _paths.Data.Zrdr, _worldRoot!, _rigs, _seatRigs, _wire.Seats,
+        flight.Voices = _voices = new SessionVoices(_spec.Aircraft, _spec.Match, _paths.Data.Zrdr, _worldRoot!, _rigs, _seatRigs, _wire.Seats,
             onWire: _wire.Link != null);
         long mark = StartupProfile.Mark();
         // On the empty stage the session gamez IS planes.zbd (there is no chapter world). ⚠ Unless
@@ -2525,7 +2525,7 @@ public partial class GameSession : Node3D
         // withholds --pos=. Every other --pos= flight keeps landing on it immediately.
         _spawnPicker.WithholdOverrideForCutscene = _campaign != null && _cutscene is { Playing: true };
         // A team Dogfight walks its teams' blocks of the whole table instead of the free-for-all's.
-        _spawnPicker.SeatTeams = VersusDirector.SpawnTeams(_spec, _wire.Seats);
+        _spawnPicker.SeatTeams = VersusDirector.SpawnTeams(_spec.Kind, _spec.Match, _wire.Seats);
         // A course flies from its start point alone. The spawn, every rerun and every respawn land
         // there through the list walk, on the Instant Action start state. A career sortie likewise, a guest in its slot. A generated world
         // starts over its middle at the biome's altitude: the chapter's own spawns stand on ground the biome may bury.
@@ -2558,7 +2558,7 @@ public partial class GameSession : Node3D
         flight.ShakeDefs = ShakeDefs.Load(state.Zrdr);
         // The ai.zrd turret table. A missing/broken file costs the gunners, not the session.
         // The weather's cut, unlike night's, depends on where each watcher and target fly, so every notice check reads it live.
-        float weatherSight = CareerDirector.WeatherSightOf(_spec);
+        float weatherSight = CareerDirector.WeatherSightOf(_spec.World);
         WeatherSight.Set(weatherSight, Weather?.Mission?.WeatherCeiling);
         if (weatherSight != 1f && WeatherSight.Ceiling is { } ceiling)
         {
@@ -2574,7 +2574,7 @@ public partial class GameSession : Node3D
             }
 
             // Every gun of the session, carried, emplaced, zeppelin-mounted or flak, reads this one copy.
-            float sight = CareerDirector.SightOf(_spec);
+            float sight = CareerDirector.SightOf(_spec.World);
             flight.TurretDefs.ScaleDetection(sight);
             if (sight != 1f)
             {
@@ -2659,7 +2659,7 @@ public partial class GameSession : Node3D
         // Dogfight (--vs): built here, before the rigs, for the reason Race is. HumanFlightAdapter
         // binds every pane's VersusStatusLine to this one instance. The score/respawn plumbing that
         // feeds it Downed reports runs only once every rig exists (WireDogfight).
-        _dogfight = VersusDirector.TryCreate(_spec, new VersusDirector.Field
+        _dogfight = VersusDirector.TryCreate(_spec.Kind, _spec.Match, new VersusDirector.Field
         {
             Net = _wire.Link,
             NetSeats = _wire.Seats,
@@ -2839,7 +2839,7 @@ public partial class GameSession : Node3D
             Log.Info("core", $"co-op: enemy aircraft hulls x{Flight.Hangar.Difficulty.CoopGuestFactor(rosterSpec.Match.CoopGuests):0.0#} for {rosterSpec.Match.CoopGuests} guest(s)");
         }
 
-        flight.Roster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn, CareerDirector.SightOf(rosterSpec)), _liveryResolver,
+        flight.Roster = new FlightRoster(FlightRosterPolicy.From(rosterSpec, _spyglassOn, CareerDirector.SightOf(rosterSpec.World)), _liveryResolver,
             new CrashRigFactory(_spec, _worldRoot!, _ambience, _worldEffectsFactory.Pools), _worldRoot!, flight.Aircraft, flight.World, flight.Seats,
             flight.FlightStarts);
         var rosterBuild = flight.Roster.BuildPlayers(_seatRigs);

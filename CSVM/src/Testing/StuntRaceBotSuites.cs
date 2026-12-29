@@ -135,7 +135,7 @@ internal static class StuntRaceBotSuites
         {
             var spec = SessionSpec.FromMenu(SessionSpec.Parse(args), chapter, new[] { "player_pfighter" },
                 MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: field, course: named[1]);
-            var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+            var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
             var ambient = NetCombatSuites.Ambient.Save();
             var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed + (s * 7919UL), roster);
             try
@@ -200,7 +200,7 @@ internal static class StuntRaceBotSuites
         Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
             MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: new[] { new VsBotEntry("player_fury", NetBotSkill.Veteran, 0, "fury") }, course: named[1]);
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         var ambient = NetCombatSuites.Ambient.Save();
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster);
         try
@@ -280,7 +280,7 @@ internal static class StuntRaceBotSuites
         const string cell = "course blocker";
         string chapter = Course(ctx, CourseChapter);
         var spec = CourseRace(ctx, chapter, new VsBotEntry("player_fury", NetBotSkill.Ace, 0, Callsign));
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         var zones = StuntMission.Load(ctx.ChapterGamez(chapter)!, ctx.MissionZrdr(chapter, SessionSpec.StuntRaceMission), ctx.Data.Messages);
         if (roster is not { Length: 2 } || zones == null)
         {
@@ -403,7 +403,7 @@ internal static class StuntRaceBotSuites
     private static int Fly(TestContext ctx, SessionSpec spec, bool objective, int? limit)
     {
         string cell = objective ? "objective" : "objective off";
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         ctx.Check(roster is { Length: 2 } && roster[PaneSeat].HasPane && roster[BotSeat] is { IsBot: true, Callsign: Callsign },
             $"[{cell}] the local launch seats a pane and the bot '{Callsign}'");
         if (roster == null)
@@ -594,7 +594,7 @@ internal static class StuntRaceBotSuites
     private static void Shielded(TestContext ctx, SessionSpec spec, bool shut)
     {
         string cell = shut ? "gate" : "gate unshut";
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         var end = roster == null ? null : NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster);
         try
         {

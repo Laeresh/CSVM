@@ -83,7 +83,7 @@ internal sealed class Site
     private const string FlyThroughLabel = "MSG_OBJ_FLYTHROUGH";
 
     private readonly CareerDirector _director;
-    private readonly SessionSpec _session;
+    private readonly WorldSpec _worldSpec;
     private readonly IReadOnlySet<FlightController> _down;
     private readonly Func<float> _elapsed;
     private readonly Action<string> _post;
@@ -137,10 +137,10 @@ internal sealed class Site
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
     /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
     /// <paramref name="post"/> a line on every pane's HUD.</summary>
-    internal Site(CareerDirector director, SessionSpec session, IReadOnlySet<FlightController> down, Func<float> elapsed, Action<string> post)
+    internal Site(CareerDirector director, WorldSpec worldSpec, IReadOnlySet<FlightController> down, Func<float> elapsed, Action<string> post)
     {
         _director = director;
-        _session = session;
+        _worldSpec = worldSpec;
         _down = down;
         _elapsed = elapsed;
         _post = post;
@@ -527,7 +527,7 @@ internal sealed class Site
         }
 
         var tunes = CareerTunes.Default;
-        var defence = _session.World.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
+        var defence = _worldSpec.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
         float scatter = CareerSorties.GunnerScatter(defence.GunnerSkill, tunes);
         Zeppelins.WakeTurrets(_director.GangHull.Node, "the base defence");
         int guns = Zeppelins.CrewTurrets(_director.GangHull.Node, (float)defence.GunDeckFactor, scatter);
@@ -592,7 +592,7 @@ internal sealed class Site
     /// A hull of the host mission is left as its own bootstrap posed it.</summary>
     internal void Pose(Node3D hull, ZeppelinSite? site, AnimRuntime world)
     {
-        if (site is not { } own || own.Mission == CareerDirector.HostMission || _director.MissionAnim?.Invoke(_session.World.Chapter, own.Mission) is not { } anim)
+        if (site is not { } own || own.Mission == CareerDirector.HostMission || _director.MissionAnim?.Invoke(_worldSpec.Chapter, own.Mission) is not { } anim)
         {
             return;
         }
@@ -963,7 +963,7 @@ internal sealed class Site
             return own;
         }
 
-        var model = CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
+        var model = CareerSorties.ModelFor(_worldSpec.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
         var holder = new Node3D
         {
             Name = $"{TargetHolder}{_targets.Count}",
@@ -996,7 +996,7 @@ internal sealed class Site
         }
         else
         {
-            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
+            Log.Warn("core", $"career: no {_worldSpec.Chapter} world model for prefab '{placed.Prefab}', not placed");
             holder.QueueFree();
             return null;
         }

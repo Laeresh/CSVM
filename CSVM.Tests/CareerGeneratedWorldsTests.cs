@@ -407,7 +407,7 @@ public class CareerGeneratedWorldsTests
 
         // The menu's launch carries the kept grid to the flight's world build and catalogue.
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(loaded.Jobs.ActiveContract), CareerSorties.SortieOf(loaded.Jobs.ActiveContract, 1), new[] { "player_bhawk" });
-        Assert.Equal(grid.Saved, CareerSorties.ContractFor(spec)!.Value.Contract.Generated!.Grid);
+        Assert.Equal(grid.Saved, CareerSorties.ContractFor(spec.World)!.Value.Contract.Generated!.Grid);
     }
 
     [Fact]
@@ -481,7 +481,7 @@ public class CareerGeneratedWorldsTests
         var contract = new Contract(3, JobType.Patrol, EmployerKind.Broker, 2, 0, 1, 5, 99, DesertChapter, Generated: stage);
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(contract), CareerSorties.SortieOf(contract, 1), new[] { "player_bhawk" });
         Assert.Equal(("desert", 1234, true, DesertChapter), (spec.World.GeneratedBiome, spec.World.GeneratedSeed, spec.World.GeneratedCoast, spec.World.Chapter));
-        Assert.Equal(stage, CareerSorties.ContractFor(spec)!.Value.Contract.Generated);
+        Assert.Equal(stage, CareerSorties.ContractFor(spec.World)!.Value.Contract.Generated);
         Assert.Same(spec, CareerSorties.ResolveSpec(spec));
 
         // A contract over its chapter stages none, whatever the command line asked.
@@ -492,7 +492,7 @@ public class CareerGeneratedWorldsTests
         var seeded = SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" });
         Assert.Equal(("desert", 1, false), (seeded.World.GeneratedBiome, seeded.World.GeneratedSeed, seeded.World.GeneratedCoast));
         Assert.Equal(DesertChapter, CareerSorties.ResolveSpec(seeded).World.Chapter);
-        Assert.Null(CareerSorties.ContractFor(seeded)!.Value.Contract.Generated);
+        Assert.Null(CareerSorties.ContractFor(seeded.World)!.Value.Contract.Generated);
     }
 
     private static CareerState Gang(ulong seed, CareerTunes tunes)

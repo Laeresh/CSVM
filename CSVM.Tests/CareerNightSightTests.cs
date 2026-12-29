@@ -30,29 +30,29 @@ public class CareerNightSightTests(ITestOutputHelper output)
         {
             var spec = Career(Appalachia().First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == time));
             Assert.Equal(time, spec.World.SkyTime);
-            Assert.Equal(time == BiomeProfile.SkyTime.Night ? 0.6f : 1f, CareerDirector.SightOf(spec, Committed));
+            Assert.Equal(time == BiomeProfile.SkyTime.Night ? 0.6f : 1f, CareerDirector.SightOf(spec.World, Committed));
         }
     }
 
     [Fact]
     public void LaPushAndManhattan_SeeLess_AndADayWorldDoesNot()
     {
-        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5")), Committed));
-        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C1B")), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C2")), Committed));
+        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5")).World, Committed));
+        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C1B")).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C2")).World, Committed));
 
         // A scenario flown from the career sees as its world does; one over a generated map flies by day.
-        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5") with { Scenario = "made-up" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(Career(Appalachia().First() with { Scenario = "made-up" }), Committed));
+        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5") with { Scenario = "made-up" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(Career(Appalachia().First() with { Scenario = "made-up" }).World, Committed));
     }
 
     [Fact]
     public void TheCampaign_InstantAction_ARace_AndAFreeNightFlight_KeepTheirRanges()
     {
-        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--mission=M01" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--ia=whatever.json" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=night" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C5")).WithCareerRace(true), Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--mission=M01" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--ia=whatever.json" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=night" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C5")).WithCareerRace(true).World, Committed));
     }
 
     [Fact]
@@ -66,8 +66,8 @@ public class CareerNightSightTests(ITestOutputHelper output)
                 Seats = new[] { new CareerSeatSpec(0, build, new int[9], 0, null), new CareerSeatSpec(1, build, new int[9], 0, null, Guest: 1) },
             };
             var host = SessionSpec.FromCareer(Cli, CareerSorties.ChapterOf(contract), sortie, new[] { "player_bhawk" });
-            var guest = CareerCoop.GuestSpec(Cli, CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host)!))!, 1)!;
-            Assert.Equal(CareerDirector.SightOf(host, Committed), CareerDirector.SightOf(guest, Committed));
+            var guest = CareerCoop.GuestSpec(Cli, CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host.World)!))!, 1)!;
+            Assert.Equal(CareerDirector.SightOf(host.World, Committed), CareerDirector.SightOf(guest.World, Committed));
         }
     }
 

@@ -2773,7 +2773,7 @@ internal static class WorldAndToolSuites
             var rig = new PlayerRig { Index = 0, Camera = camera, HudParent = ctx.Host };
             var rigs = new List<PlayerRig> { rig };
 
-            var weatherRig = new WeatherRig(spec, ctx.Host, sun);
+            var weatherRig = new WeatherRig(spec.World, spec.Look, ctx.Host, sun);
             weatherRig.Build(zrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
             ctx.Check(NearDegrees(sun.RotationDegrees, zone2.Pitch, zone2.Yaw),
                 $"{chapter}/{mission} builds at ZONE2's bearing (got {sun.RotationDegrees.X:0.#}°/{sun.RotationDegrees.Y:0.#}°)");
@@ -2878,7 +2878,7 @@ internal static class WorldAndToolSuites
             var spec = SessionSpec.Parse(new[] { "--chapter=C1C", "--mission=MP1" });
             var rig = new PlayerRig { Index = 0, Camera = camera, HudParent = ctx.Host };
             var rigs = new List<PlayerRig> { rig };
-            var weatherRig = new WeatherRig(spec, ctx.Host, sun);
+            var weatherRig = new WeatherRig(spec.World, spec.Look, ctx.Host, sun);
             weatherRig.Build(edgeZrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
             float built = sun.LightEnergy;
             camera.Position = Vector3.Zero;
@@ -2925,7 +2925,7 @@ internal static class WorldAndToolSuites
             var env = new Godot.Environment();
             var litSpec = SessionSpec.Parse(
                 new[] { $"--chapter={lit.Chapter}", $"--mission={lit.Mission}", "--sky-zone=zone1" });
-            var litRig = new WeatherRig(litSpec, ctx.Host, sun, env: env);
+            var litRig = new WeatherRig(litSpec.World, litSpec.Look, ctx.Host, sun, env: env);
             litRig.Build(litZrdr, System.Array.Empty<PlayerRig>(),
                 System.Array.Empty<HorizonZone>(), _ => { });
             pass = CockpitOverlay.Build(ctx.Host, panel, Vector3.Zero, sun, env);
@@ -2963,7 +2963,7 @@ internal static class WorldAndToolSuites
             var rigs = new List<PlayerRig>
                 { new PlayerRig { Index = 0, Camera = camera, HudParent = ctx.Host } };
             var crossSpec = SessionSpec.Parse(new[] { $"--chapter={cross.Chapter}", $"--mission={cross.Mission}" });
-            var crossRig = new WeatherRig(crossSpec, ctx.Host, sun, env: env);
+            var crossRig = new WeatherRig(crossSpec.World, crossSpec.Look, ctx.Host, sun, env: env);
             crossRig.Build(crossZrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
             crossRig.RegisterExtraLighting(clone, pass.Env);
             var below = CrossedBeam(crossRig, pass, cam, rigs, Vector3.Zero, clone, sun);
@@ -3051,7 +3051,8 @@ internal static class WorldAndToolSuites
                     ZrdrSet zrdr = ctx.MissionZrdr(chapter, mission);
                     ctx.RequireData(zrdr, $"{chapter}/{mission} mission zrdr");
                     var env = new Godot.Environment();
-                    var rig = new WeatherRig(SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}" }), ctx.Host, sun, env: env);
+                    var rigSpec = SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}" });
+                    var rig = new WeatherRig(rigSpec.World, rigSpec.Look, ctx.Host, sun, env: env);
                     rig.Build(zrdr, System.Array.Empty<PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
                     foreach (var zone in rig.ZoneNames.Where(z => z.StartsWith("ZONE", System.StringComparison.OrdinalIgnoreCase)))
                     {
@@ -3134,7 +3135,7 @@ internal static class WorldAndToolSuites
                 new PlayerRig { Index = 0, Camera = camera0, HudParent = pane0 },
                 new PlayerRig { Index = 1, Camera = camera1, HudParent = pane1 },
             };
-            var weather = new WeatherRig(spec, ctx.Host, sun);
+            var weather = new WeatherRig(spec.World, spec.Look, ctx.Host, sun);
             weather.Build(zrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
 
             foreach (var rig in rigs)
@@ -3190,7 +3191,7 @@ internal static class WorldAndToolSuites
                 new[] { $"--chapter={chapter}", $"--mission={mission}", "--no-fog" });
             var clearRigs = new List<PlayerRig>
                 { new PlayerRig { Index = 0, Camera = camera0, HudParent = pane1 } };
-            var clearWeather = new WeatherRig(clearSpec, ctx.Host, sun);
+            var clearWeather = new WeatherRig(clearSpec.World, clearSpec.Look, ctx.Host, sun);
             clearWeather.Build(zrdr, clearRigs, System.Array.Empty<HorizonZone>(), _ => { });
             clearWeather.Tick(clearRigs);
             float cleared = clearRigs[0].Whiteout?.Color.A ?? -1f;
@@ -4215,7 +4216,7 @@ internal static class WorldAndToolSuites
         {
             var spec = SessionSpec.Parse(
                 new[] { $"--chapter={chapter}", $"--mission={mission}", "--sky-zone=zone1" });
-            var weatherRig = new WeatherRig(spec, ctx.Host, sun, env: env);
+            var weatherRig = new WeatherRig(spec.World, spec.Look, ctx.Host, sun, env: env);
             weatherRig.Build(zrdr, System.Array.Empty<PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
             var authored = WeatherState.Load(zrdr)?.Zone("zone1").SunColorAmbient ?? Colors.White;
             return (sun.LightEnergy, env.AmbientLightEnergy, env.AmbientLightSource,

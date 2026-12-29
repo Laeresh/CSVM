@@ -30,7 +30,7 @@ public class CareerTrainDefenceTests
     public void ACareerJobFlag_TurnsTheSeedsFirstOffer_IntoATrainJob_OnlyOverATrainWorld()
     {
         var first = ContractBoard.FirstOffer(1);
-        Contract Flown(params string[] args) => CareerSorties.ContractFor(SessionSpec.Parse(args))!.Value.Contract;
+        Contract Flown(params string[] args) => CareerSorties.ContractFor(SessionSpec.Parse(args).World)!.Value.Contract;
 
         var defence = Flown("--career-seed=1", "--career-job=train-defence", "--stage=generated:appalachia,1");
         Assert.Equal(first with { Job = JobType.TrainDefence, Generated = new GeneratedStage("appalachia", 1, false) }, defence);
@@ -211,7 +211,7 @@ public class CareerTrainDefenceTests
     private static CareerDirector Director(Func<(bool Arrived, bool Stopped)>? train)
     {
         var contract = Contract(3, 7);
-        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, new MissionSpec
+        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, new MissionSpec
         {
             Job = JobType.TrainDefence,
             Threat = 3,

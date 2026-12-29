@@ -1306,7 +1306,7 @@ internal static class CareerSuites
         var pilot = state.Hands.Crew.First(c => c.IsPilot);
         var wing = new[] { CareerSorties.SeatOf(state.Planes[0], 0, null), CareerSorties.SeatOf(state.Planes[1], 1, null) with { Pilot = SortieOrder.PilotOf(pilot, tunes) } };
         var spec = CareerSorties.RaceSpec(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), flown, "player_pfighter", null, null, tunes, wing).WithCareerRace(true);
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         ctx.Check(spec is { Kind.Stunt: true } && roster?.Length == 2 + tunes.AirRaceRivals && roster[1] is { IsBot: true } wingman && wingman.Callsign.Length > 0 && pilot.Name.StartsWith(wingman.Callsign, StringComparison.Ordinal)
                   && wingman.PlaneNode == StockAirframes.Node(state.Planes[1].Build.Airframe) && roster.Skip(2).All(s => s.IsBot),
             $"[{cell}] the race is a Stunt Race of the captain, wingman {pilot.Name} in seat 1 in {StockAirframes.Node(state.Planes[1].Build.Airframe)} and {tunes.AirRaceRivals} rivals after it on {world} ({spec.Match.VsBots.Count} bot(s), roster {string.Join(", ", roster?.Select(s => s.Callsign + "/" + s.PlaneNode) ?? Array.Empty<string>())})");
@@ -1471,8 +1471,8 @@ internal static class CareerSuites
         NetCombatSuites.Ends? end = null;
         try
         {
-            ctx.Check(ReferenceEquals(launcher.SeedRace(plain), plain) && CareerSorties.ContractFor(plain)?.Contract.Job == JobType.Patrol,
-                $"ABLE-TO-FAIL CONTROL: C1C has no race course and flies a {CareerSorties.ContractFor(plain)?.Contract.Job}");
+            ctx.Check(ReferenceEquals(launcher.SeedRace(plain), plain) && CareerSorties.ContractFor(plain.World)?.Contract.Job == JobType.Patrol,
+                $"ABLE-TO-FAIL CONTROL: C1C has no race course and flies a {CareerSorties.ContractFor(plain.World)?.Contract.Job}");
             var generated = launcher.SeedRace(Flags("--stage=generated:plains,1"));
             ctx.Check(generated is { Kind.Course: ("PLAINS-1", "Plains_Oval"), World: { CareerRace: true, GeneratedSeed: 1 } },
                 $"over PLAINS-1 the race flies the course laid on that world ({generated.Kind.Course}, {generated.World.Stage})");
@@ -1742,7 +1742,7 @@ internal static class CareerSuites
         ctx.RequireZrdrEntry(ctx.Zrdr, "ai.json");
         var cli = SessionSpec.Parse(new[] { "--det", "--mute", "--no-pads" });
         var night = Enumerable.Range(1, 400).Select(s => Job(JobType.Strike, (ulong)s, appalachia) with { Generated = new GeneratedStage("appalachia", 1, false) })
-            .First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Night && CareerDirector.WeatherSightOf(Flying(c)(cli)) == 1f);
+            .First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Night && CareerDirector.WeatherSightOf(Flying(c)(cli).World) == 1f);
         var c5 = Job(JobType.Patrol, WorldSeed, NightWorld);
         foreach (var (label, spec, sight) in new[]
         {
@@ -6306,7 +6306,7 @@ internal static class CareerSuites
                 Textures = textures,
                 Shakes = Flight.Airframe.ShakeDefs.Load(ctx.Zrdr),
             };
-            var roster = new Session.Roster.FlightRoster(Session.Roster.FlightRosterPolicy.From(spec, sight: CareerDirector.SightOf(spec)), new Session.Roster.LiveryResolver(spec.Aircraft, ctx.DataRoot),
+            var roster = new Session.Roster.FlightRoster(Session.Roster.FlightRosterPolicy.From(spec, sight: CareerDirector.SightOf(spec.World)), new Session.Roster.LiveryResolver(spec.Aircraft, ctx.DataRoot),
                 null!, ctx.Host, inputs, new Session.Roster.FlightWorldBindings { Projectiles = live, Gamez = ctx.Planes }, new Session.Roster.HumanRosterBindings());
             var at = new Vector3(0f, 500f, 0f);
             var pilot = AiPilot.HoldingCourse(at, at + Vector3.Forward);

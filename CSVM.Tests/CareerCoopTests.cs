@@ -185,8 +185,8 @@ public class CareerCoopTests
 
         // The guest's launch resolves the very contract the host's does, the generator's whole input.
         var cli = SessionSpec.Parse(new[] { "--mute" });
-        var hostContract = CareerSorties.ContractFor(SessionSpec.FromCareer(cli, "C3", sortie, new[] { "player_devastator" }))!.Value;
-        var guestContract = CareerSorties.ContractFor(CareerCoop.GuestSpec(cli, read with { CareerSeed = null }, 1)!)!.Value;
+        var hostContract = CareerSorties.ContractFor(SessionSpec.FromCareer(cli, "C3", sortie, new[] { "player_devastator" }).World)!.Value;
+        var guestContract = CareerSorties.ContractFor(CareerCoop.GuestSpec(cli, read with { CareerSeed = null }, 1)!.World)!.Value;
         Assert.Equal(hostContract, guestContract);
     }
 

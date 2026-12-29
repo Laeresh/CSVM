@@ -175,7 +175,7 @@ public class CareerModifiersTests
         {
             var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(contract),
                 CareerSorties.SortieOf(contract, 0), new[] { "player_bhawk" });
-            var rebuilt = CareerSorties.ContractFor(spec)!.Value.Contract;
+            var rebuilt = CareerSorties.ContractFor(spec.World)!.Value.Contract;
             return (Board: ContractModifiers.Roll(contract, committed, Tunes).Weather?.Mission, Flown: ContractModifiers.Roll(rebuilt, committed, Tunes).Weather?.Mission);
         }).ToList();
 

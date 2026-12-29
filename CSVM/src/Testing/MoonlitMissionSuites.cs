@@ -103,7 +103,8 @@ internal static class MoonlitMissionSuites
 
             var env = new Godot.Environment();
             var rig = new PlayerRig { Index = 0, Camera = camera, HudParent = root };
-            var weather = new WeatherRig(SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}" }),
+            var rigSpec = SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}" });
+            var weather = new WeatherRig(rigSpec.World, rigSpec.Look,
                 root, sun, env: env, lighting: list);
             weather.Build(zrdr, new List<PlayerRig> { rig }, Array.Empty<HorizonZone>(),
                 _ => rig.HorizonDomes.Add(new HorizonDome(dome, -1)));

@@ -169,7 +169,8 @@ internal static class XrRigSuites
         {
             var pane = new PlayerRig { Index = 0, Camera = flat, HudParent = ctx.Host, Horizon = dome, Deck = deck };
             var panes = new List<PlayerRig> { pane };
-            var weather = new WeatherRig(SessionSpec.Parse(new[] { "--chapter=C1", "--mission=IA1" }), ctx.Host, sun);
+            var rigSpec = SessionSpec.Parse(new[] { "--chapter=C1", "--mission=IA1" });
+            var weather = new WeatherRig(rigSpec.World, rigSpec.Look, ctx.Host, sun);
             weather.Build(zrdr, panes, System.Array.Empty<HorizonZone>(), _ => { });
             rig.Bind(pane);
             weather.Tick(panes);

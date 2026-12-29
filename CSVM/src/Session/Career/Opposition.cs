@@ -27,7 +27,7 @@ internal sealed class Opposition
     private const int StockEngine = 1;
 
     private readonly CareerDirector _director;
-    private readonly SessionSpec _session;
+    private readonly WorldSpec _worldSpec;
     private readonly SiteCatalogue _catalogue;
     private readonly Func<float> _elapsed;
     private readonly Action<string> _post;
@@ -70,11 +70,11 @@ internal sealed class Opposition
     /// flags, hulls, site and mooring. It takes the routes, the sortie's clock and the HUD post here.
     /// <paramref name="captain"/> answers the captain's plane. <paramref name="score"/> credits a down's gang killer,
     /// true when one scored.</summary>
-    internal Opposition(CareerDirector director, SessionSpec session, SiteCatalogue catalogue, Func<float> elapsed, Action<string> post,
+    internal Opposition(CareerDirector director, WorldSpec worldSpec, SiteCatalogue catalogue, Func<float> elapsed, Action<string> post,
         Func<FlightController?> captain, Func<FlightController, int?, bool> score)
     {
         _director = director;
-        _session = session;
+        _worldSpec = worldSpec;
         _catalogue = catalogue;
         _elapsed = elapsed;
         _post = post;
@@ -121,7 +121,7 @@ internal sealed class Opposition
     private IEnumerable<RouteSite> Routes => _director.Mission.Loop is { } loop ? _catalogue.Routes.Append(loop) : _catalogue.Routes;
 
     // B16: the gang seats flown against the gang, which an EnemyFlight's Rebel indexes.
-    private IReadOnlyList<CareerSeatSpec> Rebels => _session.World.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Rebels => _worldSpec.CareerSortie?.Rebels ?? Array.Empty<CareerSeatSpec>();
 
     // The jobs whose enemies are raiders on a friendly hull: torpedoes aboard, each ranking its own targets.
     // An ambush on the way has no hull to torpedo, so its raiders fly their stock fit at the gang.
@@ -185,7 +185,7 @@ internal sealed class Opposition
     /// then each third party in its own. Called after the wingmen, so the spawn order stays captain, wingmen, enemies, third parties.</summary>
     internal void Spawn(InstantActionDirector.ActorBuildInputs inputs)
     {
-        var sortie = _session.World.CareerSortie;
+        var sortie = _worldSpec.CareerSortie;
         // The faction's own paint where it has one, else its militia's. A player's repaint may cover some planes alone.
         bool painted = Factions.Shipped.Of(sortie?.Target)?.Paint != null;
         var militia = painted || sortie?.Livery is not { } group ? null : MilitiaScheme(inputs, group);
@@ -662,7 +662,7 @@ internal sealed class Opposition
         int? rating = flight.Stats == null ? RatingOf(flight.Skill) : null;
         var ace = AceOf(flight);
         // A guest's ace is of the guest's own rivals, so it wears its militia's paint alone.
-        string? flies = flight.Faction ?? (flight.GuestAce >= 0 ? null : _session.World.CareerSortie?.Target);
+        string? flies = flight.Faction ?? (flight.GuestAce >= 0 ? null : _worldSpec.CareerSortie?.Target);
         var paint = PaintOf(flies, flight);
         var scheme = ace == null ? livery : FactionPaint.Ace(paint, On(flies, flight), MilitiaScheme(inputs, ace.Militia));
         var skills = flight.Stats ?? ace?.Stats(CareerTunes.Default);

@@ -150,7 +150,7 @@ public class CareerTrainAttackTests
     private static CareerDirector Director(Func<(bool Arrived, bool Stopped)>? train)
     {
         var contract = Contract(3, 7);
-        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, new MissionSpec
+        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, new MissionSpec
         {
             Job = JobType.TrainAttack,
             Threat = 3,

@@ -661,7 +661,7 @@ public partial class Launcher : Node3D
         }
 
         if (_careerOrders != null || spec.World.CareerSeed == null
-            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown)
+            || Session.Career.CareerSorties.ContractFor(spec.World) is not { } flown)
         {
             return _careerOrders;
         }
@@ -881,7 +881,7 @@ public partial class Launcher : Node3D
     private void BuildInstruments()
     {
         _captureDirector = new Tooling.CaptureDirector(_spec);
-        _gltfExporter = new Tooling.GltfExporter(_spec);
+        _gltfExporter = new Tooling.GltfExporter(_spec.Probes);
         if (_spec.Host.ControlPort is int controlPort)
         {
             _control = new Tooling.ControlChannel(controlPort)
@@ -1179,7 +1179,7 @@ public partial class Launcher : Node3D
         // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
         // gamez/texture/mission paths resolve per session in StartSession.
         // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.
-        _paths = BasePaths.Resolve(roots.Repo, dataRoot, _spec, () => Tooling.SyntheticGameData.Build(Extraction.RofFiles.For(dataRoot)));
+        _paths = BasePaths.Resolve(roots.Repo, dataRoot, _spec.Host, _spec.Det, () => Tooling.SyntheticGameData.Build(Extraction.RofFiles.For(dataRoot)));
         BindGameData();
         // After BindGameData, whose graft may skip a plane mod a scenario names. Player scenarios follow the plane mods' rule.
         Session.Career.ScenarioLibrary.Current = Session.Career.ScenarioLibrary.Open(Session.Career.ScenarioLibrary.ShippedRoot,
@@ -1313,7 +1313,7 @@ public partial class Launcher : Node3D
 
             bool mapCoast = _spec.World.GeneratedCoast;
             // A career seed's strike pins its airfield, as the flight's world build does.
-            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec.World)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
             string mapFile = mapPath.Length > 0 ? mapPath
                 : Path.Combine(roots.Repo, ".scratch", $"generated-map-{mapBiome}{(mapCoast ? GeneratedWorld.CoastSuffix : "")}-{mapSeed}.png");
             Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
