@@ -164,7 +164,7 @@ public class CareerBountyDuelTests
             Assert.Equal(two.Enemies, MissionGenerator.Generate(contract, Catalogue(), 3, guests: 2)!.Enemies);
 
             // Salvage picks come from the contract's skulls, which the guests leave alone.
-            Assert.All(new[] { one, two }, s => Assert.Equal(Tunes.SalvagePicks(solo.Threat), Tunes.SalvagePicks(s.Threat)));
+            Assert.All(new[] { one, two }, s => Assert.Equal(Tunes.Market.SalvagePicks(solo.Threat), Tunes.Market.SalvagePicks(s.Threat)));
         }
 
         var duel = Contract(JobType.Duel, 4, 42);

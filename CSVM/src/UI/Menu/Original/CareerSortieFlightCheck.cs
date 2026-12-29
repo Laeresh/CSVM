@@ -902,7 +902,7 @@ internal sealed class CareerSortieFlightCheck : CareerSortiePage
             string left = line is { } held ? draft.Left(seat, pick, held)?.ToString(CultureInfo.InvariantCulture) ?? Lines.Text("career_sortie.no_limit")
                 : rocket != null ? draft.Left(seat, pick, rocket).ToString(CultureInfo.InvariantCulture) : string.Empty;
             string price = line is { } bought ? (bought.Kind == AmmoKind.Slug ? Lines.Text("career_sortie.no_charge") : CareerWords.Money(PortShelf.LotPrice(bought, tunes)) + "/100")
-                : rocket != null ? CareerWords.Money(tunes.RocketPrice(rocket)) : string.Empty;
+                : rocket != null ? CareerWords.Money(tunes.Market.RocketPrice(rocket)) : string.Empty;
             TableLine(layers, HoldColumns, 1, y, new[] { field.Entries[e], Figure(data?.ArmorDamage), Figure(data?.HealthDamage),
                 guns ? Figure(data?.FireRate, "/s") : Figure(data?.ImpactProximity, " m"), left, price }, field.IsAllowed(e) ? Ink : Spent, bold: e == field.Selected);
         }

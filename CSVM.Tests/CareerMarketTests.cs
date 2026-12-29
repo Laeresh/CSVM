@@ -109,9 +109,9 @@ public class CareerMarketTests
         Assert.Equal(a.Guns, b.Guns);
         Assert.Equal(a.Engines, b.Engines);
         Assert.Equal(a.Used, b.Used);
-        Assert.Equal(CareerTunes.Default.MarketAirframes, a.Airframes.Sum(p => p.Value) + a.Used.Count);
-        Assert.Equal(CareerTunes.Default.MarketEngines, a.Engines.Sum(p => p.Value));
-        Assert.All(a.Guns, p => Assert.InRange(p.Value, 1, CareerTunes.Default.MaxMarketGuns));
+        Assert.Equal(CareerTunes.Default.Market.MarketAirframes, a.Airframes.Sum(p => p.Value) + a.Used.Count);
+        Assert.Equal(CareerTunes.Default.Market.MarketEngines, a.Engines.Sum(p => p.Value));
+        Assert.All(a.Guns, p => Assert.InRange(p.Value, 1, CareerTunes.Default.Market.MaxMarketGuns));
 
         // The Devastator (availability 1) against the Warhawk (19), over two hundred weeks, new and used.
         int devastators = 0;
@@ -219,7 +219,7 @@ public class CareerMarketTests
     public void AWreckWhoseQuotePassesItsValue_SellsForNothing()
     {
         var state = CareerState.New("Test Gang", Seed, new[] { CareerState.Starter(10, 0, null), CareerState.Starter(10, 1, null) },
-            new CareerTunes { StartingCash = 50_000, SellRate = 0.01 });
+            new CareerTunes { StartingCash = 50_000, Market = new() { SellRate = 0.01 } });
         state.Planes[1].Wreck();
         Assert.True(state.Workshop.ShopQuote(1).Cost > state.Market.SellPrice(state.Planes[1].WholeValue));
         Assert.Equal(0, state.Market.PlaneSalePrice(1));
@@ -273,7 +273,7 @@ public class CareerMarketTests
         int used = 0;
         for (int week = 0; week < 50; week++)
         {
-            none.RestockMarket(Seed, week, new CareerTunes { UsedPlaneShare = 0 });
+            none.RestockMarket(Seed, week, new CareerTunes { Market = new() { UsedPlaneShare = 0 } });
             some.RestockMarket(Seed, week, CareerTunes.Default);
             Assert.Empty(none.Used);
             Assert.Equal(none.Guns, some.Guns);
@@ -499,7 +499,7 @@ public class CareerMarketTests
     // A rich career whose every offer is used, and the stock loadout of its first used offer.
     private static CareerState Used(out LoadoutDef? fit, int repairCostPerUnit = 5)
     {
-        var tunes = new CareerTunes { StartingCash = 1_000_000, UsedPlaneShare = 1, RepairCostPerUnit = repairCostPerUnit };
+        var tunes = new CareerTunes { StartingCash = 1_000_000, Market = new() { UsedPlaneShare = 1 }, RepairCostPerUnit = repairCostPerUnit };
         var state = CareerState.New("Used Gang", Seed, new[] { CareerState.Starter(10, 0, null) }, tunes);
         Assert.Empty(state.Voyage.Shelf.Airframes);
         fit = Stock.ForModel(StockAirframes.Node(state.Voyage.Shelf.Used[0].Airframe));
@@ -515,8 +515,8 @@ public class CareerMarketTests
         warhawk.Guns[0] = new GunChoice(2, false);
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2 };
         var tunes = markup is { } m
-            ? new CareerTunes { StartingCash = 50_000, BrokerChance = 0, PlaneMarkupMin = m, PlaneMarkupMax = m }
-            : new CareerTunes { StartingCash = 50_000, BrokerChance = 0 };
+            ? new CareerTunes { StartingCash = 50_000, Market = new() { BrokerChance = 0, PlaneMarkupMin = m, PlaneMarkupMax = m } }
+            : new CareerTunes { StartingCash = 50_000, Market = new() { BrokerChance = 0 } };
         var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, tunes);
         airframe = state.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => HangarEconomy.Airframes[a].Cost);
         return state;

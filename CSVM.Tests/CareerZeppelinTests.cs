@@ -247,7 +247,7 @@ public class CareerZeppelinTests
     {
         // On a trip, where no port factor applies.
         var state = Gang();
-        int hours = state.Tunes.MechanicHoursFor(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
+        int hours = state.Tunes.Market.MechanicHoursFor(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
         Assert.Equal(hours, state.Workshop.WorkHoursPerDay(inPort: false));
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 2);
         Assert.Equal((int)Math.Round(hours * 1.25, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
@@ -255,7 +255,7 @@ public class CareerZeppelinTests
         Assert.Equal((int)Math.Round(hours * 1.5, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
 
         Assert.True(state.Hands.Dismiss(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
-        Assert.Equal(state.Tunes.YardHoursPerDay, state.Workshop.ShopHoursPerDay);
+        Assert.Equal(state.Tunes.Market.YardHoursPerDay, state.Workshop.ShopHoursPerDay);
     }
 
     [Fact]

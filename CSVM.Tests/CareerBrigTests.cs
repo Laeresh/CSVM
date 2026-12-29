@@ -172,8 +172,8 @@ public class CareerBrigTests
         Assert.False(state.Spoils.ReleaseCaptive(1));
         Assert.True(state.Spoils.ReleaseCaptive(0));
 
-        Assert.Equal(standing + state.Tunes.CaptiveReleaseStanding, state.Standing.Of(captive.Faction));
-        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
+        Assert.Equal(standing + state.Tunes.Market.CaptiveReleaseStanding, state.Standing.Of(captive.Faction));
+        Assert.Equal(fame + state.Tunes.Market.CaptiveReleaseFame, state.Notoriety.Fame);
         Assert.Empty(state.Spoils.Captives);
     }
 
@@ -193,7 +193,7 @@ public class CareerBrigTests
         Assert.Equal((CrewRole.Pilot, ace.Name, ace.Gang), (member.Role, member.Name, member.Rival));
         Assert.True(member.Traits.HasFlag(PilotTraits.RivalAce | ace.Traits));
         Assert.Equal(CrewMember.FromFour(ace.Skills), Enum.GetValues<PilotSkill>().Select(s => member[s]));
-        Assert.Equal(grudge + state.Tunes.CaptiveRecruitGrudge, rival.Grudge);
+        Assert.Equal(grudge + state.Tunes.Market.CaptiveRecruitGrudge, rival.Grudge);
         Assert.Equal(AceState.Defected, CareerStore.Deserialize(CareerStore.Serialize(state))!.Rivals.Ace(ace.Id)!.State);
     }
 
@@ -220,7 +220,7 @@ public class CareerBrigTests
         int grudge = rival.Grudge;
         Assert.True(state.Spoils.ReleaseCaptive(0));
         Assert.Equal((AceState.Active, false), (aces[0].State, aces[0].Grudge));
-        Assert.Equal(Math.Max(0, grudge - state.Tunes.CaptiveReleaseGrudgeCut), rival.Grudge);
+        Assert.Equal(Math.Max(0, grudge - state.Tunes.Market.CaptiveReleaseGrudgeCut), rival.Grudge);
 
         Assert.True(state.Spoils.RansomCaptive(0));
         Assert.Equal((AceState.Active, true), (aces[1].State, aces[1].Grudge));
@@ -239,6 +239,6 @@ public class CareerBrigTests
     {
         var builds = Enumerable.Range(0, 2).Select(i =>
             new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        return CareerState.New("Brig Gang", Seed, builds, new CareerTunes { FittedPlaneChance = 0, StartingWear = 0 });
+        return CareerState.New("Brig Gang", Seed, builds, new CareerTunes { Market = new() { FittedPlaneChance = 0 }, StartingWear = 0 });
     }
 }

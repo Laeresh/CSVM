@@ -21,10 +21,10 @@ public class CareerShopTests
     public void AMechanic_WorksTenHoursAtSkillFour()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(6, tunes.MechanicHoursFor(0));
-        Assert.Equal(9, tunes.MechanicHoursFor(3));
-        Assert.Equal(10, tunes.MechanicHoursFor(4));
-        Assert.Equal(15, tunes.MechanicHoursFor(9));
+        Assert.Equal(6, tunes.Market.MechanicHoursFor(0));
+        Assert.Equal(9, tunes.Market.MechanicHoursFor(3));
+        Assert.Equal(10, tunes.Market.MechanicHoursFor(4));
+        Assert.Equal(15, tunes.Market.MechanicHoursFor(9));
         Assert.Equal(10, Gang().Workshop.ShopHoursPerDay);
     }
 
@@ -304,7 +304,7 @@ public class CareerShopTests
 
     // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) }, PortWorkFactor = 1.0 });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) }, Market = new() { PortWorkFactor = 1.0 } });
 
     private static CustomPlaneDef Warhawk()
     {

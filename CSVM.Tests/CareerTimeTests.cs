@@ -301,7 +301,7 @@ public class CareerTimeTests
 
     // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) }, PortWorkFactor = 1.0 });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) }, Market = new() { PortWorkFactor = 1.0 } });
 
     private static CareerFeature Feature()
     {

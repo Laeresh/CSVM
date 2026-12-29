@@ -532,7 +532,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             {
                 state.Zeppelin.WreckGasCells();
                 state.Spoils.RestorePrizes(Array.Empty<KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(),
-                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
+                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.Market.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
             }
 
             OpenTab(6);
@@ -1617,7 +1617,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 state.Hold.AddRounds(new AmmoLine(calibre, AmmoKind.Magnesium), draft.FullLoad(0, gun, AmmoKind.Magnesium));
             }
 
-            state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
+            state.Hold.AddRockets(state.Tunes.Market.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
         }
 
         if (page == "flight-rearm")
@@ -1627,7 +1627,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 Array.Fill(plane.GunAmmo, AmmoKind.ArmourPiercing);
             }
 
-            if (state.Tunes.RocketPrices.Keys.FirstOrDefault(k => state.Voyage.Shelf.RacksOf(k, state.Tunes) == 0) is { } unstocked)
+            if (state.Tunes.Market.RocketPrices.Keys.FirstOrDefault(k => state.Voyage.Shelf.RacksOf(k, state.Tunes) == 0) is { } unstocked)
             {
                 state.Planes[0].Rockets[1] = unstocked;
             }
@@ -1742,7 +1742,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hold.AddRounds(line, PortShelf.RoundsPerPackage(line.Calibre) * 7 / 5);
             state.Hold.AddGuns(new GunStock(2), 3);
             state.Hold.AddEngines(EngineStock.Of(state.Planes[0].Build.Airframe, 3), 1);
-            state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.Min(StringComparer.Ordinal)!, 4);
+            state.Hold.AddRockets(state.Tunes.Market.RocketPrices.Keys.Min(StringComparer.Ordinal)!, 4);
             state.Spoils.StowCrates(GoodsKind.Valuables, 2);
         }
 

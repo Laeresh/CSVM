@@ -91,7 +91,7 @@ public class CareerRearmTests
 
     // A gun's cluster is its calibre's package and a rocket's its rack, as the shipped weapons have them.
     private static int Cluster(string weapon) =>
-        AmmoLine.OfWeapon(weapon) is { } line ? PortShelf.RoundsPerPackage(line.Calibre) : CareerTunes.Default.RocketRack(weapon);
+        AmmoLine.OfWeapon(weapon) is { } line ? PortShelf.RoundsPerPackage(line.Calibre) : CareerTunes.Default.Market.RocketRack(weapon);
 
     // Both planes flying armour-piercing in both guns, the captain's with a rack on its first pylon.
     private static SeatPick[] Seats(CareerState state)
@@ -108,10 +108,10 @@ public class CareerRearmTests
     // Two Warhawks, the cash given, and a shelf of five .50 armour-piercing packages and three racks.
     private static CareerState Gang(int cash, int packages = 5)
     {
-        var state = CareerState.New("Rearm Gang", 0x462, new[] { Warhawk("A"), Warhawk("B") }, new CareerTunes { StartingCash = cash, BrokerChance = 0 });
+        var state = CareerState.New("Rearm Gang", 0x462, new[] { Warhawk("A"), Warhawk("B") }, new CareerTunes { StartingCash = cash, Market = new() { BrokerChance = 0 } });
         state.Voyage.Shelf.Restore(
             new[] { new KeyValuePair<AmmoLine, int>(Ap, packages * PortShelf.RoundsPerPackage(2)) },
-            new[] { new KeyValuePair<string, int>(Rocket, 3 * state.Tunes.RocketRack(Rocket)) });
+            new[] { new KeyValuePair<string, int>(Rocket, 3 * state.Tunes.Market.RocketRack(Rocket)) });
         return state;
     }
 

@@ -55,7 +55,7 @@ internal static class CareerPortContent
 
     /// <summary>The broker's line under the port's while one is in port, else null.</summary>
     public static string? BrokerLine(CareerState state) => state.Market.BrokerInPort
-        ? Lines.Format("career_market.broker_in_port_parts", state.Tunes.BrokerSellRate)
+        ? Lines.Format("career_market.broker_in_port_parts", state.Tunes.Market.BrokerSellRate)
         : null;
 
     /// <summary>The logbook Aircraft tab's table, BUY's or <paramref name="sell"/>'s. BUY is the shelf's new airframes, then its used
@@ -174,7 +174,7 @@ internal static class CareerPortContent
 
             foreach (var (rocket, n) in state.Hold.Rockets)
             {
-                int per = state.Tunes.RocketRack(rocket);
+                int per = state.Tunes.Market.RocketRack(rocket);
                 lines.Add((PackageCells(n, per, career.RocketLabel(rocket), state.Market.RocketsSalePrice(rocket, Math.Min(n, per))), null, () => career.SellRockets(rocket, 1)));
             }
         }

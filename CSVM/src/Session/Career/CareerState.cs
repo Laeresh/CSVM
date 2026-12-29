@@ -775,7 +775,7 @@ public sealed class CareerState
 
         double stock = result.Planes.Sum(r =>
             r.RoundsFired.Sum(p => PortShelf.RoundsValue(p.Key, p.Value, Tunes))
-            + r.RocketsFired.Sum(p => (double)p.Value * Tunes.RocketPrice(p.Key)));
+            + r.RocketsFired.Sum(p => (double)p.Value * Tunes.Market.RocketPrice(p.Key)));
         int repairs = Math.Max(0, RepairQuoteOf(result) - repairsBefore);
         int credit = (int)Math.Round((stock + repairs) * share, MidpointRounding.AwayFromZero);
         if (credit > 0)

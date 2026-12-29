@@ -78,7 +78,7 @@ public class CareerSalvageTests
 
         var rockets = Flown(Tunes(0), true, down).Spoils.Salvage.Where(s => s.Kind == SalvageKind.Rockets).ToList();
 
-        Assert.False(CareerTunes.Default.RocketPrices.ContainsKey("wep_04"));
+        Assert.False(CareerTunes.Default.Market.RocketPrices.ContainsKey("wep_04"));
         Assert.Equal("wep_07", Assert.Single(rockets).Rocket);
     }
 
@@ -106,7 +106,7 @@ public class CareerSalvageTests
     [Fact]
     public void Picks_AreOnePlusOnePerTwoSkulls()
     {
-        Assert.Equal(new[] { 1, 2, 2, 3, 3 }, Enumerable.Range(1, 5).Select(CareerTunes.Default.SalvagePicks));
+        Assert.Equal(new[] { 1, 2, 2, 3, 3 }, Enumerable.Range(1, 5).Select(CareerTunes.Default.Market.SalvagePicks));
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public class CareerSalvageTests
     }
 
     private static CareerTunes Tunes(double ruin, double airframe = 1) =>
-        new() { SalvageRuinChance = ruin, SalvageMunitionsRuinChance = ruin, SalvageAirframeChance = airframe };
+        new() { Market = new() { SalvageRuinChance = ruin, SalvageMunitionsRuinChance = ruin, SalvageAirframeChance = airframe } };
 
     private static EnemyDown Down(bool bailed) =>
         new(5, new[] { new GunChoice(2, true), new GunChoice(1, false), default, default }, 1, FourRockets, OverLand: true, Bailed: bailed, ByGang: true);

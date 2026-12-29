@@ -109,14 +109,17 @@ public class CareerBombTests
     public void TheShelfSellsTheBomb_AsARackOfOne_AboveTheDearestRocket_AndNoRocketsRollMoves()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(1, tunes.RocketRack(Bomb));
-        Assert.True(tunes.RocketPrice(Bomb) >= tunes.RocketPrices.Where(p => p.Key != Bomb).Max(p => p.Value));
-        Assert.Equal(Bomb, tunes.RocketPrices.Keys.Max(StringComparer.Ordinal));
+        Assert.Equal(1, tunes.Market.RocketRack(Bomb));
+        Assert.True(tunes.Market.RocketPrice(Bomb) >= tunes.Market.RocketPrices.Where(p => p.Key != Bomb).Max(p => p.Value));
+        Assert.Equal(Bomb, tunes.Market.RocketPrices.Keys.Max(StringComparer.Ordinal));
 
         var without = tunes with
         {
-            RocketPrices = tunes.RocketPrices.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
-            RocketRacks = tunes.RocketRacks.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            Market = tunes.Market with
+            {
+                RocketPrices = tunes.Market.RocketPrices.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+                RocketRacks = tunes.Market.RocketRacks.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            },
         };
         bool stocked = false;
         for (int week = 0; week < 20; week++)

@@ -2900,7 +2900,7 @@ armour and health damage a hit (`ArmorDamage`, `HealthDamage`, `:99`), fire rate
 rounds share fire rate, velocity, range and cluster; only the armour and health split differs (`docs/formats/weapons.md`, the
 player damage matrix). The chit shows armour, health, a gun's fire rate and a rocket's blast, read from the game's data at run
 time; a draft made without the data (the unit tests) leaves them blank. Prices are the catalogue's (`PortShelf.LotPrice`,
-`:43`, a lot of 100 rounds; `CareerTunes.RocketPrice`), the price the expenses share credits, not the moored market's buy
+`:43`, a lot of 100 rounds; `MarketTunes.RocketPrice`), the price the expenses share credits, not the moored market's buy
 price.
 
 *The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original --det
@@ -3301,7 +3301,7 @@ with Instant Action, so D41 removes only the career's door to it.
 
 **Landed.** Rounds and rockets trade in packages and the hold carries no salvage mark.
 - `PortShelf.RoundsPerPackage` is the calibre's `HangarEconomy.GunTable` magazine (2,800 a .30 to 1,200 a .70), which is
-  every gun weapon's `CLUSTER_SIZE`, all four kinds alike. `CareerTunes.RocketRacks` holds each stocked rocket's
+  every gun weapon's `CLUSTER_SIZE`, all four kinds alike. `MarketTunes.RocketRacks` holds each stocked rocket's
   `CLUSTER_SIZE` (1 to 6) so the weekly roll needs no game data; `CareerPackageTests.ThePackages_AreTheShippedClusterSizes`
   holds both to the shipped weapons. `PackagePrice` and `RackPrice` are the unit prices times the package.
 - The shelf rolls up to `MaxRoundPackages` (3) and `MaxRocketRacks` (3) whole packages a line, kept in rounds and rockets;
@@ -3332,7 +3332,7 @@ Settled with the user (2026-11-30):
 - *A package is one fill.* A rounds package of a calibre and kind is a twin gun's full load of it
   (`SortieOrder.FullLoad` of a twin mount, the weapon's `CLUSTER_SIZE`), so a single gun flies two
   sorties on one. A rocket package is one rack (the rocket's `CLUSTER_SIZE`). Its price is its rounds or
-  rockets at today's unit prices (`PortShelf.LotPrice` per 100, `CareerTunes.RocketPrice` each).
+  rockets at today's unit prices (`PortShelf.LotPrice` per 100, `MarketTunes.RocketPrice` each).
 - *The shelf stocks packages.* Its restock rolls packages, not lots of 100 or single rockets. The save
   keeps raw counts, so an old save loads.
 - *Quantities.* BUY takes one package (or one gun or engine); BUY ALL as many as the cash covers, up to

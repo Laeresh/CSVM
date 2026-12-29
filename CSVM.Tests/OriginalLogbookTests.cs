@@ -4062,7 +4062,7 @@ public class OriginalLogbookTests
         var pylons = draft.Picks[1].Pylons;
         Assert.Equal(new[] { ChitRocket, ChitRocket, null, null, ChitRocket, null, null, null }, pylons);
         Assert.Equal(0, draft.Left(1, draft.Picks[1], ChitRocket));
-        Assert.Equal((4, 4 * career.Current!.Tunes.RocketPrice(ChitRocket)), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots + 4));
+        Assert.Equal((4, 4 * career.Current!.Tunes.Market.RocketPrice(ChitRocket)), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots + 4));
 
         // On the fourth pylon the rocket stays listed, greyed with what the hold keeps, and a step skips it.
         Press(shell, Field(CustomPlaneDef.GunSlots + 5));
@@ -5142,7 +5142,7 @@ public class OriginalLogbookTests
         // The hardpoints' hours are each wing's own on the work order.
         Press(shell, CareerRefitPage.BackKey);
         var tunes = state.Tunes;
-        Assert.Equal(tunes.HardpointHours, state.Workshop.RefitParts(CareerStore.Deserialize(entry)!.Planes[0], state.Planes[0]).LeftHardpoints);
+        Assert.Equal(tunes.Market.HardpointHours, state.Workshop.RefitParts(CareerStore.Deserialize(entry)!.Planes[0], state.Planes[0]).LeftHardpoints);
     }
 
     [Fact]
@@ -5590,7 +5590,7 @@ public class OriginalLogbookTests
         var held = (state.Hold.GunsOf(damaged) + 2, state.Hold.GunsOf(whole) + 1, state.Hold.EnginesOf(engine) + 1);
         var kept = (plane.Build.ArmourNose, plane.Build.LeftHardpoints, plane.Build.RightHardpoints);
         var tunes = state.Tunes;
-        int hours = (2 * (int)Math.Ceiling(tunes.GunFixHours * tunes.RefitRemoveShare)) + (int)Math.Ceiling(tunes.EngineFixHours * tunes.RefitRemoveShare);
+        int hours = (2 * (int)Math.Ceiling(tunes.Market.GunFixHours * tunes.Market.RefitRemoveShare)) + (int)Math.Ceiling(tunes.Market.EngineFixHours * tunes.Market.RefitRemoveShare);
         Press(shell, OriginalLogbookScreen.TabKey(2));
         Assert.True(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
 
@@ -6420,7 +6420,7 @@ public class OriginalLogbookTests
         Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
         Press(shell, CaptiveControl(state, 0, 2));
         Assert.DoesNotContain(captives[2], state.Spoils.Captives);
-        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
+        Assert.Equal(fame + state.Tunes.Market.CaptiveReleaseFame, state.Notoriety.Fame);
         Assert.Equal(captives.Count - 3, CaptiveRows(shell).Count);
         Assert.True(career.Open(state.Name));
         Assert.Equal((captives.Count - 3, crew + 1), (career.Current!.Spoils.Captives.Count, career.Current.Hands.Crew.Count));
@@ -6545,7 +6545,7 @@ public class OriginalLogbookTests
         cash = state.Ledger.Cash;
         PickMarket(shell, career, i => i.Rocket == rocket);
         Press(shell, CareerMarketSpread.BuyKey);
-        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), state.Tunes.RocketRack(rocket)), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
+        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), state.Tunes.Market.RocketRack(rocket)), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
 
         var gun = new GunStock(state.Voyage.Shelf.Guns.First().Key);
         cash = state.Ledger.Cash;
@@ -6572,7 +6572,7 @@ public class OriginalLogbookTests
         Press(shell, CareerMarketSpread.SellAllKey);
         Assert.Equal(0, state.Hold.GunsOf(gun));
         Assert.True(career.Open(state.Name));
-        Assert.Equal((state.Tunes.RocketRack(rocket), 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
+        Assert.Equal((state.Tunes.Market.RocketRack(rocket), 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
     }
 
     [Fact]

@@ -171,12 +171,12 @@ internal static class CareerPrizesContent
             captive.Rank == CaptiveRank.Pilot ? Utils.Lines.Format("career_market.recruit_a_pilot_at", t.CaptiveRecruitMorale)
                 : Utils.Lines.Format("career_market.recruit_a_ground_hand", t.CaptiveRecruitMorale),
             flew == null
-                ? Utils.Lines.Format("career_market.release_fame", t.CaptiveReleaseFame)
-                : Utils.Lines.Format("career_market.release_standing_fame", t.CaptiveReleaseStanding, t.CaptiveReleaseFame),
+                ? Utils.Lines.Format("career_market.release_fame", t.Market.CaptiveReleaseFame)
+                : Utils.Lines.Format("career_market.release_standing_fame", t.Market.CaptiveReleaseStanding, t.Market.CaptiveReleaseFame),
         };
         if (ace)
         {
-            lines.Add(Utils.Lines.Format("career_market.grudge_on_a_recruit", t.CaptiveRecruitGrudge, t.CaptiveReleaseGrudgeCut));
+            lines.Add(Utils.Lines.Format("career_market.grudge_on_a_recruit", t.Market.CaptiveRecruitGrudge, t.Market.CaptiveReleaseGrudgeCut));
         }
 
         return lines.ToArray();

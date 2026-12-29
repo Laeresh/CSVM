@@ -73,7 +73,7 @@ public class CareerNegotiationTests
         var plain = Flown(Negotiation.None, Down());
         var bought = Flown(new Negotiation(0, 2, 0), Down());
 
-        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.Spoils.SalvagePicks);
+        Assert.Equal(CareerTunes.Default.Market.SalvagePicks(bought.Threat), plain.State.Spoils.SalvagePicks);
         Assert.Equal(plain.State.Spoils.SalvagePicks + 2, bought.State.Spoils.SalvagePicks);
     }
 
@@ -96,7 +96,7 @@ public class CareerNegotiationTests
         state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { report } });
 
         var tunes = CareerTunes.Default;
-        double stock = (150.0 * PortShelf.LotPrice(line, tunes) / PortShelf.RoundsPerLot) + (2 * tunes.RocketPrice("wep_07"));
+        double stock = (150.0 * PortShelf.LotPrice(line, tunes) / PortShelf.RoundsPerLot) + (2 * tunes.Market.RocketPrice("wep_07"));
         int repairs = state.Workshop.ShopQuote(0).Cost - before;
         Assert.True(repairs > 0);
         var credit = Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Expenses);
@@ -159,7 +159,7 @@ public class CareerNegotiationTests
     {
         var starters = new[] { 0, 1 }.Select(i =>
             new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        return CareerState.New("Negotiating Gang", Seed, starters, new CareerTunes { SalvageRuinChance = 0 });
+        return CareerState.New("Negotiating Gang", Seed, starters, new CareerTunes { Market = new() { SalvageRuinChance = 0 } });
     }
 
     private static EnemyDown Down() =>
