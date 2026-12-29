@@ -361,7 +361,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             string gang = CareerReputationContent.Gauged(state).Last(f => state.Rivals.Of(f) != null);
             for (int n = 0; n < 2; n++)
             {
-                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
+                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
             }
 
             RevealStanding(gang);
@@ -1542,7 +1542,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
         {
             state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
         }
 
         int? pick = page switch
@@ -1592,11 +1592,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (page == "flight-pilots")
         {
             state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
-            var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 10), state.Tunes.StartingSkill, state.Tunes));
+            var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 10), state.Tunes.Crew.StartingSkill, state.Tunes));
             (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.Wounded, 6);
             for (int n = 11; n < 18; n++)
             {
-                state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+                state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
             }
         }
 

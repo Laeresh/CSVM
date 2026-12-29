@@ -53,7 +53,7 @@ public class CareerSortieTests
         // The captain flies seat 0 with no skills; the starting pilot flies the wingman's with theirs.
         Assert.Equal(new[] { 0, 1 }, seats.Select(s => s.Pilot!.Id).ToArray());
         Assert.All(seats[0].Pilot!.Skills, s => Assert.Equal(0, s));
-        Assert.All(seats[1].Pilot!.Skills, s => Assert.InRange(s, CareerTunes.Default.StartingSkill.Min, CareerTunes.Default.StartingSkill.Max));
+        Assert.All(seats[1].Pilot!.Skills, s => Assert.InRange(s, CareerTunes.Default.Crew.StartingSkill.Min, CareerTunes.Default.Crew.StartingSkill.Max));
     }
 
     [Theory]
@@ -99,7 +99,7 @@ public class CareerSortieTests
         Assert.Equal(new int?[] { rating, rating }, new[] { four.DeadEye, four.QuickDraw });
         Assert.Equal(new int?[] { 9 - rating, 9 - rating, 9 - rating }, new[] { four.NaturalTouch, four.SteadyHand, four.DareDevil });
         Assert.Equal(new int?[] { rating, rating, rating }, new[] { four.SixthSense, four.StunRecovery, four.Constitution });
-        Assert.Equal(tunes.PilotTalker, four.Talker);
+        Assert.Equal(tunes.Crew.PilotTalker, four.Talker);
     }
 
     [Fact]

@@ -154,7 +154,7 @@ public class CareerPortsTests
         var restocked = new PortShelf();
         restocked.Restock(hollywood.Seed, state.Week, state.Tunes);
         Assert.Equal(restocked.Airframes, hollywood.Shelf.Airframes);
-        Assert.Equal(state.Tunes.RecruitPoolSize, hollywood.Recruits.Candidates.Count);
+        Assert.Equal(state.Tunes.Crew.RecruitPoolSize, hollywood.Recruits.Candidates.Count);
     }
 
     [Fact]

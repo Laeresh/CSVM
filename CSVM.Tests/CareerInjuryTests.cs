@@ -30,11 +30,14 @@ public class CareerInjuryTests
     {
         var tunes = new CareerTunes
         {
-            BailedInjuryOdds = Wounds,
-            BailedHeavyInjuryOdds = Maims,
-            RodeDownInjuryOdds = Spares,
-            RodeDownHeavyInjuryOdds = Kills,
-            BadlyHurtSkillLossChance = 0,
+            Crew = new()
+            {
+                BailedInjuryOdds = Wounds,
+                BailedHeavyInjuryOdds = Maims,
+                RodeDownInjuryOdds = Spares,
+                RodeDownHeavyInjuryOdds = Kills,
+                BadlyHurtSkillLossChance = 0,
+            },
         };
         var state = Career(tunes);
         var pilot = state.Hands.Crew[1];
@@ -72,7 +75,7 @@ public class CareerInjuryTests
     [Fact]
     public void TheCaptain_IsNeverKilledAndAHurtOneGroundsTheGangWithoutMovingTheCalendar()
     {
-        var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills, BadlyHurtDays = (14, 14) });
+        var state = Career(new CareerTunes { Crew = new() { RodeDownInjuryOdds = Kills, BadlyHurtDays = (14, 14) } });
         var captain = state.Hands.Captain;
 
         var outcome = Fly(state, new PlaneReport { Plane = 0, Pilot = captain.Id, Crashed = true });
@@ -115,7 +118,7 @@ public class CareerInjuryTests
     [Fact]
     public void AKilledWingman_LeavesTheCrewAndTheWageBill()
     {
-        var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });
+        var state = Career(new CareerTunes { Crew = new() { RodeDownInjuryOdds = Kills } });
         var pilot = state.Hands.Crew[1];
         int bill = state.Hands.WageBill;
 
@@ -134,7 +137,7 @@ public class CareerInjuryTests
     [InlineData(0.0, 0)]
     public void BadlyHurt_MayCostOneSkillPoint(double chance, int lost)
     {
-        var state = Career(new CareerTunes { RodeDownInjuryOdds = Maims, BadlyHurtSkillLossChance = chance });
+        var state = Career(new CareerTunes { Crew = new() { RodeDownInjuryOdds = Maims, BadlyHurtSkillLossChance = chance } });
         var pilot = state.Hands.Crew[1];
         var before = Enum.GetValues<PilotSkill>().Select(s => pilot[s]).ToArray();
 
@@ -148,7 +151,7 @@ public class CareerInjuryTests
     [Fact]
     public void TheBestSurgeon_ShortensTheRecoveryBySkill()
     {
-        var tunes = new CareerTunes { RodeDownInjuryOdds = Wounds, WoundedDays = (10, 10) };
+        var tunes = new CareerTunes { Crew = new() { RodeDownInjuryOdds = Wounds, WoundedDays = (10, 10) } };
         int DaysOut(params int[] surgeons)
         {
             var state = Career(tunes);
@@ -182,7 +185,7 @@ public class CareerInjuryTests
     [Fact]
     public void APlaneThatCameHome_RollsNothing()
     {
-        var state = Career(new CareerTunes { RodeDownInjuryOdds = Kills });
+        var state = Career(new CareerTunes { Crew = new() { RodeDownInjuryOdds = Kills } });
         var outcome = Fly(state, new PlaneReport { Plane = 1, Pilot = state.Hands.Crew[1].Id, ZoneDamage = Heavy }, new PlaneReport { Plane = 0, Crashed = true });
 
         Assert.Empty(outcome.Injuries);

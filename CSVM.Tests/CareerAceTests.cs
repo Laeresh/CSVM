@@ -73,7 +73,7 @@ public class CareerAceTests
         Assert.Equal(Math.Min(9, gunslinger.Skills[0] + Tunes.GunslingerQuickDrawBonus), stats.QuickDraw);
         Assert.Equal(new int?[] { gunslinger.Skills[1], gunslinger.Skills[1], gunslinger.Skills[1] }, new[] { stats.NaturalTouch, stats.SteadyHand, stats.DareDevil });
         Assert.Equal(new int?[] { gunslinger.Skills[2], gunslinger.Skills[2], gunslinger.Skills[2] }, new[] { stats.SixthSense, stats.StunRecovery, stats.Constitution });
-        Assert.Equal(Tunes.PilotTalker, stats.Talker);
+        Assert.Equal(Tunes.Crew.PilotTalker, stats.Talker);
     }
 
     [Fact]

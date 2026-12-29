@@ -73,7 +73,7 @@ public class CareerKeptRocketsTests
     {
         var career = Career();
         var state = career.Current!;
-        state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+        state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", 0), state.Tunes.Crew.StartingSkill, state.Tunes));
         state.Planes[0].Rockets[0] = Rocket;
         state.Planes[1].Rockets[0] = Rocket;
         state.Hold.AddRockets(Rocket, 6);

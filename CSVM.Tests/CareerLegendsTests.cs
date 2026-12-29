@@ -377,14 +377,14 @@ public class CareerLegendsTests
         var dead = gang.Hands.Crew.First(c => c.IsPilot && c.Role != CrewRole.Captain);
         var survivors = gang.Hands.Crew.Where(c => c != dead && c.Role != CrewRole.Captain).ToList();
         Assert.NotEmpty(survivors);
-        Assert.True(gang.Tunes.MoraleDeath > 0);
+        Assert.True(gang.Tunes.Crew.MoraleDeath > 0);
         var before = survivors.Select(c => c.Morale).ToList();
         var flown = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 1, Pilot = dead.Id, Crashed = true, Injury = InjuryOutcome.Killed } } };
 
         gang.CompleteLegendsMission(met: true, flown: flown);
 
         Assert.DoesNotContain(dead, gang.Hands.Crew);
-        Assert.Equal(before.Select(m => Math.Max(0, m - gang.Tunes.MoraleDeath)), survivors.Select(c => c.Morale));
+        Assert.Equal(before.Select(m => Math.Max(0, m - gang.Tunes.Crew.MoraleDeath)), survivors.Select(c => c.Morale));
         Assert.All(survivors, c => Assert.Equal(MoraleCause.Killed, c.MoraleCause));
     }
 

@@ -260,7 +260,7 @@ public class CareerCoopTests
             ArmourTail = 4,
             ArmourLeftWing = 4,
             ArmourRightWing = 4,
-        }), new CareerTunes { RodeDownInjuryOdds = (0, 0, 1), BailedInjuryOdds = (0, 0, 1) });
+        }), new CareerTunes { Crew = new() { RodeDownInjuryOdds = (0, 0, 1), BailedInjuryOdds = (0, 0, 1) } });
         var line = new AmmoLine(2, AmmoKind.DumDum);
         state.Hold.AddRounds(line, 100);
         var wingman = state.Hands.Crew[1];

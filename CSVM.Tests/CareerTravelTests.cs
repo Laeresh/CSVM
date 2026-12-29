@@ -156,7 +156,7 @@ public class CareerTravelTests
     public void TheAmbushOdds_OverManySeeds_MatchTheFloorAndTheNavigator(int floor, int navigator, double chance)
     {
         var tunes = CareerTunes.Default;
-        double odds = CareerTravel.AmbushChance(floor, tunes.NavigatorAmbushCutPerSkill * navigator, tunes);
+        double odds = CareerTravel.AmbushChance(floor, tunes.Crew.NavigatorAmbushCutPerSkill * navigator, tunes);
         Assert.Equal(chance, odds, 9);
 
         var manhattan = CareerPorts.Of("manhattan")!;

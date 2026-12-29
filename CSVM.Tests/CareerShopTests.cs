@@ -175,7 +175,7 @@ public class CareerShopTests
     [Fact]
     public void TheShop_RefusesWhatCashCannotCoverWhileAPlaneFlies()
     {
-        var state = CareerState.New("Short", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingCash = 10, StartingSkill = (4, 4) });
+        var state = CareerState.New("Short", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingCash = 10, Crew = new() { StartingSkill = (4, 4) } });
         Assert.False(state.Workshop.CanQueueRepair(0));
         state.Planes[1].Wreck();
         state.Planes[0].Wreck();
@@ -304,7 +304,7 @@ public class CareerShopTests
 
     // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4), PortWorkFactor = 1.0 });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) }, PortWorkFactor = 1.0 });
 
     private static CustomPlaneDef Warhawk()
     {

@@ -4483,7 +4483,7 @@ internal static class CareerSuites
             var outcome = feature.CompleteSortie(contract, ending.Result);
             var saved = store.Load(gang);
             int Earned(CrewMember m) => m.Experience + Enumerable.Range(levels[m.Id], m.Level - levels[m.Id])
-                .Sum(l => saved!.Tunes.LevelExperience[Math.Min(l, saved.Tunes.LevelExperience.Count - 1)]);
+                .Sum(l => saved!.Tunes.Crew.LevelExperience[Math.Min(l, saved.Tunes.Crew.LevelExperience.Count - 1)]);
             c.Check(outcome is { Fee: > 0 } && saved is { Jobs.ActiveContract: null } && saved.Planes[0].Kills == 1
                     && saved.Ledger.Entries.Any(e => e.Category == LedgerCategory.ContractFee && e.Cash == outcome.Paid),
                 $"the won result pays {outcome?.Paid} and lands on the save with the contract closed and the captain's kill");
@@ -4493,7 +4493,7 @@ internal static class CareerSuites
             string credited = string.Join(", ", flown.Select(m => $"{m?.Id}: {m?.Sorties} sorties {m?.Kills} kills {m?.Experience} xp"));
             c.Check(saved != null && pairing.Count == ending.Result.Planes.Count && saved.LastPairing.OrderBy(p => p.Key).SequenceEqual(pairing.OrderBy(p => p.Key))
                     && flown.All(m => m is { Sorties: 1 }) && saved.Hands.Captain.Kills == 1
-                    && flown.Where(m => m is { IsPilot: true }).All(m => Earned(m!) == saved.Tunes.ExperiencePerSortie + (m!.Kills * saved.Tunes.ExperiencePerKill)),
+                    && flown.Where(m => m is { IsPilot: true }).All(m => Earned(m!) == saved.Tunes.Crew.ExperiencePerSortie + (m!.Kills * saved.Tunes.Crew.ExperiencePerKill)),
                 $"every seated flier is credited the sortie through its report, the captain's kill counted, and the pairing is saved (reports {reports}; credited {credited})");
             c.Check(feature.CompleteSortie(contract, ending.Result) == null && store.Load(gang)?.Ledger.Cash == saved?.Ledger.Cash,
                 $"a second delivery of the same ending applies nothing");

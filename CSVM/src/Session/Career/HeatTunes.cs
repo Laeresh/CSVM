@@ -123,7 +123,7 @@ public sealed record HeatTunes
 
     public int HeatPerWitness { get; init; } = 1;
 
-    /// <summary>The jobs that attack civilian targets: a cargo raid robs merchants, as <see cref="CareerTunes.CodeBreakingJobs"/> holds.</summary>
+    /// <summary>The jobs that attack civilian targets: a cargo raid robs merchants, as <see cref="CrewTunes.CodeBreakingJobs"/> holds.</summary>
     public IReadOnlyList<JobType> CivilianJobs { get; init; } = new[] { JobType.CargoRaid };
 
     /// <summary>The heat every payday takes off, whatever the week gained.</summary>

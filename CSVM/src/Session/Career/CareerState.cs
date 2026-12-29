@@ -270,7 +270,7 @@ public sealed class CareerState
 
         var (from, to) = (Voyage.Moored, CareerPorts.Of(portId)!);
         var met = CareerTravel.Crossing(from, to) ? DefenceKind.Crossing : CareerPorts.BiomeOf(to.Region) != null ? DefenceKind.Overland : DefenceKind.Ambush;
-        double tipped = Hands.TippedOff() ? Tunes.TipOffAmbushRise : 0;
+        double tipped = Hands.TippedOff() ? Tunes.Crew.TipOffAmbushRise : 0;
         bool ambush = Voyage.Ambushes(to, tipped);
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
@@ -555,7 +555,7 @@ public sealed class CareerState
             var (rounds, rockets) = ApplyReports(flown, wrecked);
             var injuries = CreditFliers(flown);
             // No WeighSortie runs here, so a comrade killed costs the crew as a contract's death does.
-            Hands.ShakeCrew(-Tunes.MoraleDeath * injuries.Count(i => i.Outcome == InjuryOutcome.Killed && i.Member.Role != CrewRole.Captain), MoraleCause.Killed);
+            Hands.ShakeCrew(-Tunes.Crew.MoraleDeath * injuries.Count(i => i.Outcome == InjuryOutcome.Killed && i.Member.Role != CrewRole.Captain), MoraleCause.Killed);
             result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, injuries) };
         }
 

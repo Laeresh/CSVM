@@ -162,8 +162,8 @@ internal static class CareerCrewContent
         ArgumentNullException.ThrowIfNull(t);
         return mode switch
         {
-            ArticlesMode.Shares => Lines.Format("career_crew.no_wage_of_each", t.SharesShare * 100),
-            ArticlesMode.Mixed => Lines.Format("career_crew.of_the_wage_and", t.MixedWageShare * 100, t.MixedShare * 100),
+            ArticlesMode.Shares => Lines.Format("career_crew.no_wage_of_each", t.Crew.SharesShare * 100),
+            ArticlesMode.Mixed => Lines.Format("career_crew.of_the_wage_and", t.Crew.MixedWageShare * 100, t.Crew.MixedShare * 100),
             _ => Lines.Text("career_crew.the_full_asking_wage"),
         };
     }
@@ -177,7 +177,7 @@ internal static class CareerCrewContent
         {
             mode.ToString(),
             ArticlesPay(t, mode),
-            Lines.Format("career_crew.greedy_hands_take_x", t.GreedyShareFactor),
+            Lines.Format("career_crew.greedy_hands_take_x", t.Crew.GreedyShareFactor),
             Lines.Format("career_crew.wage_bill_a_week", Money(state.Hands.Crew.Sum(c => Articles.WageOf(c, mode, t)))),
         };
     }
@@ -204,13 +204,13 @@ internal static class CareerCrewContent
             PilotTraits.Hothead => new[] { Lines.Text("career_crew.starts_each_sortie_on"), Lines.Text("career_crew.ignores_cover_me_obeys") },
             PilotTraits.Greedy => new[]
             {
-                Lines.Format("career_crew.asks_x_the_wage", t.GreedyWageFactor),
-                Lines.Format("career_crew.takes_x_a_share", t.GreedyShareFactor),
+                Lines.Format("career_crew.asks_x_the_wage", t.Crew.GreedyWageFactor),
+                Lines.Format("career_crew.takes_x_a_share", t.Crew.GreedyShareFactor),
             },
             PilotTraits.Loyal => new[]
             {
                 Lines.Text("career_crew.never_joins_a_mutiny"),
-                Lines.Format("career_crew.loses_morale_for_each", t.MoraleCodeBroken, string.Join(Lines.Text("career_crew.or"), t.CodeBreakingJobs.Select(j => Words(j).ToLowerInvariant()))),
+                Lines.Format("career_crew.loses_morale_for_each", t.Crew.MoraleCodeBroken, string.Join(Lines.Text("career_crew.or"), t.Crew.CodeBreakingJobs.Select(j => Words(j).ToLowerInvariant()))),
             },
             PilotTraits.RivalAce => new[] { Lines.Format("career_crew.flew_as_an_ace", Factions.Shipped.Of(member.Rival)?.Name ?? member.Rival ?? Lines.Text("career_crew.a_rival_gang")) },
             _ => throw new ArgumentOutOfRangeException(nameof(trait), trait, "one trait, not none or several"),

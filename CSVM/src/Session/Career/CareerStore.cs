@@ -947,7 +947,7 @@ public sealed class CareerStore
             w.WriteString("role", m.Role.ToString());
             w.WriteNumber("wage", m.Wage);
             // Optional, written only when set: a member without them is at the starting morale, no traitor, not down, no rival.
-            if (m.Morale != CareerTunes.Default.StartingMorale)
+            if (m.Morale != CareerTunes.Default.Crew.StartingMorale)
             {
                 w.WriteNumber("morale", m.Morale);
             }

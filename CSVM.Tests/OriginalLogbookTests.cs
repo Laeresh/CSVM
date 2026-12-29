@@ -3772,7 +3772,7 @@ public class OriginalLogbookTests
     [Fact]
     public void TheFlightChecksPilotList_SeatsAFreePilot_AndAPilotWithASeatSwapsPlaces()
     {
-        var shell = Checked(out var career, s => s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.StartingSkill, s.Tunes)));
+        var shell = Checked(out var career, s => s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.Crew.StartingSkill, s.Tunes)));
         var state = career.Current!;
         var draft = shell.Logbook!.Draft!;
         var pilots = state.Hands.Crew.Where(c => c.IsPilot).ToList();
@@ -3826,7 +3826,7 @@ public class OriginalLogbookTests
     {
         var shell = Checked(out var career, s =>
         {
-            var hurt = s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.StartingSkill, s.Tunes));
+            var hurt = s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.Crew.StartingSkill, s.Tunes));
             (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.Wounded, 6);
             int last = s.Planes.Count - 1;
             s.Planes[last].DamagedParts = PlaneParts.Engine;
@@ -3856,7 +3856,7 @@ public class OriginalLogbookTests
             s.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
             for (int n = 0; n < 10; n++)
             {
-                s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", n), s.Tunes.StartingSkill, s.Tunes));
+                s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", n), s.Tunes.Crew.StartingSkill, s.Tunes));
             }
         });
         int entries = career.Current!.Hands.Crew.Count(c => c.IsPilot) + 1;
@@ -5707,7 +5707,7 @@ public class OriginalLogbookTests
         string gang = state.Rivals.All[^1].Faction;
         for (int n = 0; n < 2; n++)
         {
-            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
+            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.Crew.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
         }
 
         Press(shell, OriginalLogbookScreen.TabKey(7));
@@ -6433,7 +6433,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         for (int n = 0; !state.Hands.QuartersFull; n++)
         {
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
         }
 
         Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");

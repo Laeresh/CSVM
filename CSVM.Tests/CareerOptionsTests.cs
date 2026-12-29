@@ -50,8 +50,8 @@ public class CareerOptionsTests
         Assert.Equal((d.WeeklyUpkeep, d.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.FuelPerDay, d.FerryFeePerThreat, d.Heat.LawFeePerHeat),
             (t.WeeklyUpkeep, t.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.FuelPerDay, t.FerryFeePerThreat, t.Heat.LawFeePerHeat));
         Assert.Equal(d.UpgradeCosts, t.UpgradeCosts);
-        Assert.Equal((d.BailedInjuryOdds, d.BailedHeavyInjuryOdds, d.RodeDownInjuryOdds, d.RodeDownHeavyInjuryOdds),
-            (t.BailedInjuryOdds, t.BailedHeavyInjuryOdds, t.RodeDownInjuryOdds, t.RodeDownHeavyInjuryOdds));
+        Assert.Equal((d.Crew.BailedInjuryOdds, d.Crew.BailedHeavyInjuryOdds, d.Crew.RodeDownInjuryOdds, d.Crew.RodeDownHeavyInjuryOdds),
+            (t.Crew.BailedInjuryOdds, t.Crew.BailedHeavyInjuryOdds, t.Crew.RodeDownInjuryOdds, t.Crew.RodeDownHeavyInjuryOdds));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class CareerOptionsTests
     public void PilotDeathOff_RidesTheSortie_IntoTheFlightsTunes()
     {
         var state = Gang(Seed, new CareerOptions(PilotDeath: false));
-        Assert.Equal(0.0, state.Tunes.RodeDownHeavyInjuryOdds.Killed);
+        Assert.Equal(0.0, state.Tunes.Crew.RodeDownHeavyInjuryOdds.Killed);
         Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));
         var order = SortieOrder.Create(state, new[] { SeatPick.Slug(0) }, _ => 0, out string? refusal);
         Assert.True(order != null, refusal);
@@ -161,8 +161,8 @@ public class CareerOptionsTests
         var sortie = CareerSorties.SortieOf(order!, state);
         Assert.False(sortie.PilotDeath);
         var menu = SessionSpec.Parse(Array.Empty<string>());
-        Assert.Equal(0.0, CareerDirector.TunesOf(menu.WithCareerSortie(sortie).World).RodeDownHeavyInjuryOdds.Killed);
-        Assert.Equal(CareerTunes.Default.RodeDownHeavyInjuryOdds, CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = true }).World).RodeDownHeavyInjuryOdds);
+        Assert.Equal(0.0, CareerDirector.TunesOf(menu.WithCareerSortie(sortie).World).Crew.RodeDownHeavyInjuryOdds.Killed);
+        Assert.Equal(CareerTunes.Default.Crew.RodeDownHeavyInjuryOdds, CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = true }).World).Crew.RodeDownHeavyInjuryOdds);
     }
 
     [Fact]

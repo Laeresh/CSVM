@@ -140,9 +140,9 @@ public class CareerIronmanTests
         Assert.True(sortie.Ironman);
         Assert.False(sortie.SecondChances);
         var menu = SessionSpec.Parse(Array.Empty<string>());
-        Assert.True(CareerDirector.TunesOf(menu.WithCareerSortie(sortie).World).CaptainMortal);
-        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = false }).World).CaptainMortal);
-        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { Ironman = false }).World).CaptainMortal);
+        Assert.True(CareerDirector.TunesOf(menu.WithCareerSortie(sortie).World).Crew.CaptainMortal);
+        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = false }).World).Crew.CaptainMortal);
+        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { Ironman = false }).World).Crew.CaptainMortal);
     }
 
     [Theory]

@@ -143,7 +143,7 @@ public sealed class CrewMember
     };
 
     private readonly int[] _skills = new int[StatCount];
-    private int _morale = CareerTunes.Default.StartingMorale;
+    private int _morale = CareerTunes.Default.Crew.StartingMorale;
 
     public CrewMember(string name, CrewRole role)
     {
@@ -203,7 +203,7 @@ public sealed class CrewMember
     public int Wage { get; internal set; }
 
     /// <summary>Morale, 0 to <see cref="MaxMorale"/>; setting clamps. A member read from a save
-    /// without it starts at the default tunes' <see cref="CareerTunes.StartingMorale"/>.</summary>
+    /// without it starts at the default tunes' <see cref="CrewTunes.StartingMorale"/>.</summary>
     public int Morale
     {
         get => _morale;
@@ -250,13 +250,13 @@ public sealed class CrewMember
         }
         if (role == CrewRole.Captain)
         {
-            return new CrewMember(name, role) { Morale = tunes.StartingMorale };
+            return new CrewMember(name, role) { Morale = tunes.Crew.StartingMorale };
         }
 
         if (role != CrewRole.Pilot)
         {
             int rating = dice.Range(2, skill.Min, skill.Max);
-            return new CrewMember(name, role) { Skill = rating, Wage = tunes.WageFor(role, rating), Morale = tunes.StartingMorale };
+            return new CrewMember(name, role) { Skill = rating, Wage = tunes.Crew.WageFor(role, rating), Morale = tunes.Crew.StartingMorale };
         }
 
         var ratings = new int[StatCount];
@@ -265,7 +265,7 @@ public sealed class CrewMember
             ratings[i] = dice.Range(2 + i, skill.Min, skill.Max);
         }
 
-        var pilot = new CrewMember(name, role) { Wage = tunes.WageFor(role, ratings.Average()), Morale = tunes.StartingMorale };
+        var pilot = new CrewMember(name, role) { Wage = tunes.Crew.WageFor(role, ratings.Average()), Morale = tunes.Crew.StartingMorale };
         pilot.SetSkills(ratings);
         return pilot;
     }
@@ -288,12 +288,12 @@ public sealed class CrewMember
     }
 
     /// <summary><paramref name="hidden"/>, or for a pilot without them (a rolled ace) what its <paramref name="stats"/> give:
-    /// DareDevil at SteadyHand, StunRecovery at Constitution and Talker at the tunes' <see cref="CareerTunes.PilotTalker"/>.</summary>
+    /// DareDevil at SteadyHand, StunRecovery at Constitution and Talker at the tunes' <see cref="CrewTunes.PilotTalker"/>.</summary>
     public static HiddenStats HiddenOf(IReadOnlyList<int> stats, HiddenStats? hidden, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(stats);
         ArgumentNullException.ThrowIfNull(tunes);
-        return hidden ?? new HiddenStats(stats[(int)PilotSkill.SteadyHand], stats[(int)PilotSkill.Constitution], tunes.PilotTalker);
+        return hidden ?? new HiddenStats(stats[(int)PilotSkill.SteadyHand], stats[(int)PilotSkill.Constitution], tunes.Crew.PilotTalker);
     }
 
     /// <summary>Moves morale by <paramref name="delta"/> for <paramref name="cause"/>; a move of 0 keeps the last cause.</summary>
@@ -328,7 +328,7 @@ public sealed class CrewMember
         }
     }
 
-    /// <summary>Rolls a pilot's <see cref="Hidden"/> stats once, in <see cref="CareerTunes.HiddenStat"/> on
+    /// <summary>Rolls a pilot's <see cref="Hidden"/> stats once, in <see cref="CrewTunes.HiddenStat"/> on
     /// <see cref="HiddenStream"/> by the career's seed and the crew id. A pilot who has them keeps them.</summary>
     public void RollHidden(ulong careerSeed, CareerTunes tunes)
     {
@@ -339,12 +339,12 @@ public sealed class CrewMember
         }
 
         var dice = CareerDice.For(careerSeed, HiddenStream, Id);
-        var (min, max) = tunes.HiddenStat;
+        var (min, max) = tunes.Crew.HiddenStat;
         Hidden = new HiddenStats(dice.Range(0, min, max), dice.Range(1, min, max), dice.Range(2, min, max));
     }
 
-    /// <summary>Spends banked experience on levels: each level costs its <see cref="CareerTunes.LevelExperience"/>
-    /// entry, the last for every level past the list, and gives <see cref="CareerTunes.StatPointsPerLevel"/>.</summary>
+    /// <summary>Spends banked experience on levels: each level costs its <see cref="CrewTunes.LevelExperience"/>
+    /// entry, the last for every level past the list, and gives <see cref="CrewTunes.StatPointsPerLevel"/>.</summary>
     public void LevelUp(CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(tunes);
@@ -352,7 +352,7 @@ public sealed class CrewMember
         {
             Experience -= cost;
             Level++;
-            StatPoints += tunes.StatPointsPerLevel;
+            StatPoints += tunes.Crew.StatPointsPerLevel;
         }
     }
 
@@ -360,7 +360,7 @@ public sealed class CrewMember
     public int NextLevelCost(CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(tunes);
-        return tunes.LevelExperience[Math.Min(Level, tunes.LevelExperience.Count - 1)];
+        return tunes.Crew.LevelExperience[Math.Min(Level, tunes.Crew.LevelExperience.Count - 1)];
     }
 
     /// <summary>The first entry of <paramref name="pool"/> from <paramref name="start"/> on, wrapping, that is not

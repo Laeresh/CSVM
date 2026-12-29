@@ -246,12 +246,12 @@ public sealed class Jobs
     /// <summary>Drops the active contract, which pays nothing. A base defence dropped is conceded, lost
     /// as a flown one is, the hunters' fight too. An event sortie dropped leaves its slot and owes nobody. A board
     /// contract dropped costs its employer's standing (<see cref="Standing.Abandon"/>), an air race none. Any but an air race costs
-    /// the crew <see cref="CareerTunes.MoraleAbandoned"/> (G86).</summary>
+    /// the crew <see cref="CrewTunes.MoraleAbandoned"/> (G86).</summary>
     public void AbandonContract()
     {
         if (ActiveContract is { Job: not JobType.AirRace })
         {
-            _career.Hands.ShakeCrew(-Tunes.MoraleAbandoned, MoraleCause.Abandoned);
+            _career.Hands.ShakeCrew(-Tunes.Crew.MoraleAbandoned, MoraleCause.Abandoned);
         }
 
         if (ActiveContract?.Job == JobType.Defence)

@@ -124,7 +124,7 @@ public class CareerRelaunchTests
     [Fact]
     public void TheRollAtTheDown_NeverKillsTheCaptain_SoAKilledRollRefusesTheRelaunch()
     {
-        var certain = new CareerTunes { RodeDownInjuryOdds = (0, 0, 1) };
+        var certain = new CareerTunes { Crew = new() { RodeDownInjuryOdds = (0, 0, 1) } };
 
         var captain = Hands.InjuryOf(0.5, bailed: false, heavy: false, captain: true, certain);
         var pilot = Hands.InjuryOf(0.5, bailed: false, heavy: false, captain: false, certain);
@@ -286,7 +286,7 @@ public class CareerRelaunchTests
         Assert.Equal((1, 3), (state.Hands.Captain.Sorties, state.Hands.Captain.Kills));
         Assert.Equal(1, pilot.Sorties);
         // The 40 earned crosses the first level, which keeps the rest banked.
-        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience + (pilot.Level * tunes.LevelExperience[0]));
+        Assert.Equal(experience + tunes.Crew.ExperiencePerSortie + (3 * tunes.Crew.ExperiencePerKill), pilot.Experience + (pilot.Level * tunes.Crew.LevelExperience[0]));
         Assert.Equal(1, pilot.Level);
     }
 

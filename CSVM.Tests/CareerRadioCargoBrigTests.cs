@@ -105,7 +105,7 @@ public class CareerRadioCargoBrigTests
     {
         var tunes = CareerTunes.Default;
         Assert.True(new CrewMember("Walt Stroud", CrewRole.RadioOperator).IsGroundCrew);
-        Assert.Equal(tunes.WageFor(CrewRole.Mechanic, 6), tunes.WageFor(CrewRole.RadioOperator, 6));
+        Assert.Equal(tunes.Crew.WageFor(CrewRole.Mechanic, 6), tunes.Crew.WageFor(CrewRole.RadioOperator, 6));
 
         var state = Gang();
         var operators = state.Voyage.Ports.SelectMany(port => Enumerable.Range(0, 30).SelectMany(week =>
@@ -118,7 +118,7 @@ public class CareerRadioCargoBrigTests
         Assert.All(operators, c =>
         {
             Assert.InRange(c.Skill, tunes.RecruitSkill.Min, tunes.RecruitSkill.Max);
-            Assert.Equal(tunes.WageFor(c.Role, c.Skill), c.Wage);
+            Assert.Equal(tunes.Crew.WageFor(c.Role, c.Skill), c.Wage);
         });
 
         state.Hands.Enlist(new CrewMember("Ruby Carver", CrewRole.RadioOperator) { Skill = 6, Wage = 300 });
