@@ -3662,7 +3662,7 @@ internal static class AiSuites
                         culls.Add(line);
                 });
 
-                // Hold both triggers down and step: the loop is started from ApplyFireOutcome, so
+                // Hold both triggers down and step: the loop is started from AircraftFiring, so
                 // nothing here reaches into the audio component to fake a burst.
                 foreach (var rig in new[] { a, b })
                 {

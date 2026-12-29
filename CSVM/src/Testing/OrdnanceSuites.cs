@@ -3070,16 +3070,16 @@ internal static class OrdnanceSuites
         // The rule itself, both branches, with no airframe in it.
         var canted = new Basis(Vector3.Up, Mathf.DegToRad(30f));
         var mountAim = new Vector3(0.6f, 0f, -0.8f);
-        ctx.Check(FlightController.OrdnanceLaunchDir(true, canted, false, mountAim) is { } humanDir
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(true, canted, false, mountAim) is { } humanDir
                   && humanDir.IsEqualApprox(-canted.Z),
             $"a human's round leaves along the aircraft's own axis, negated, ignoring any mount aim");
-        ctx.Check(FlightController.OrdnanceLaunchDir(true, canted, true, null) is { } rearDir
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(true, canted, true, null) is { } rearDir
                   && rearDir.IsEqualApprox(canted.Z),
             $"a REAR weapon takes the same axis unnegated");
-        ctx.Check(FlightController.OrdnanceLaunchDir(false, canted, false, mountAim) is { } aiDir
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(false, canted, false, mountAim) is { } aiDir
                   && aiDir.IsEqualApprox(mountAim),
             $"an AI's round leaves along the clamped mount aim instead, the original's own asymmetry");
-        ctx.Check(FlightController.OrdnanceLaunchDir(false, canted, false, null) == null,
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(false, canted, false, null) == null,
             $"and an AI with no aim to clamp keeps the mount's own axis");
 
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");

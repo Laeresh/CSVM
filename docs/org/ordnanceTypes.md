@@ -194,7 +194,7 @@ round in flight. ⚠ The weapon's `FIRE` row does **not** play on a smoke launch
 (`+0x98`) are both spent inside `FUN_005aef40`, the spawn the `0x10000` branch skips; what the
 launch does emit is the screen object's own emitter, created in `FUN_004b8d50` through the effect
 system. The **ammo** decrement sits after the branch and is shared, so the smoker spends a round
-like any other pylon weapon. Our side is `FlightController.ApplyFireOutcome`, which calls
+like any other pylon weapon. Our side is `AircraftFiring`, which calls
 `SmokeScreens.Lay` in place of the spawn.
 
 **Firing a `LOCK_ON` weapon with no target acquires one.** Gated on `+0x74` bit `0x8000`, which is
@@ -223,7 +223,7 @@ What separates the two is the direction each hands the spawn `FUN_005aef40`:
   `REAR` weapon. The mount contributes the spawn **position** only; its aim is not read.
 
 So the original gives the player no aim component on ordnance, and gives the AI one. Our side splits
-the same way, in `FlightController.OrdnanceLaunchDir`. ⚠ No shipped player airframe cants a pylon
+the same way, in `AircraftFiring.OrdnanceLaunchDir`. ⚠ No shipped player airframe cants a pylon
 marker: every `pylonN` node's basis is square to its airframe, so the marker axis and the aircraft
 axis coincide on the shipped fit and the split is a guard rather than a visible difference.
 

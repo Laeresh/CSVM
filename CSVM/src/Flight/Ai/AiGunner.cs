@@ -17,7 +17,7 @@ namespace CSVM.Flight.Ai;
 /// the turret gunners consume.
 /// ⚠ <see cref="Target"/> is a plain mutable field by design: the original's mission script
 /// retargets an AI at runtime, so orders are never read-once.</summary>
-public sealed class AiGunner
+public sealed class AiGunner : IGunnerAim
 {
     /// <summary>How long a picked target is held before the pool is swept again, seconds. The
     /// engine's own hard constant: <c>FUN_004b0f20</c> writes <c>now + 20.0</c> to <c>+0x94c</c>

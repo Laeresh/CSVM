@@ -238,7 +238,6 @@ public partial class FlightController : Node3D
                                                       // ANIMATION_OFFSET 1.5, so this is one whole authored
                                                       // reaction per scrape rather than a restart per frame
     private const float PropIdleSpin = 0.4f;    // blur discs still turn at zero throttle (windmilling)
-    private const float RemoteGunLeaseFloorS = 0.25f; // shortest hold a fire event gives a copy's gun loop, s
 
     // Everything this pane draws for its pilot. Always present, so no site has to ask whether
     // there is a HUD: an aircraft with no readouts built simply has a module that draws nothing.
@@ -247,10 +246,9 @@ public partial class FlightController : Node3D
     // Every transition below reports what it did and this node performs it (Decision 7).
     private readonly AircraftLifecycle _lifecycle = new();
     private readonly AircraftPresence _presence;     // the airframe drawn, its body's layer and its loops
+    private readonly AircraftFiring _firing;         // performs what the fire control decides
     private readonly SweepCadence _sweep = new();    // the original's alternate-step sweep and its carried motion
-    private readonly AimCandidateSet _aimCandidates = new(); // rebuilt once per fire call (B4/B5)
     private readonly AiWeaponsDrive _aiWeapons;    // the AI gunner and rocketeer's per-tick drive
-    private readonly RandomNumberGenerator _aimRng = Rng.Stream(Rng.Weapons); // the assist's 1° launch scatter
     // A stunt run's respawn split, start count and tap return; this aircraft performs its answers.
     private readonly StuntRunControl _run = new();
     // AutoRespawnDue and FirePressed as delegates built once: an instance method group would allocate one per call.
@@ -338,16 +336,9 @@ public partial class FlightController : Node3D
     private float _grazeReactionCooldown;        // s left before the next touchdown_* reaction
     private int _projectileHitsLogged;           // verification breadcrumb: the first few hits log
     private int _cannonHitsLogged;               // the same for the cannon cues; see LogsCannonHit
-    private GunGroup[] _firableGuns = Array.Empty<GunGroup>(); // firable gun groups in Fire's slot order
-    private GunAimSlot[][] _aimSlots = Array.Empty<GunAimSlot[]>(); // per _firableGuns group, one slot per muzzle, B2's assist state
-    private bool _aimLoggedFirst;                // verification breadcrumb: the assist's first snap logs once
-    private bool _aimListsLogged;                // verification breadcrumb: the candidate list sizes log once
     private bool _groundBlowLoggedFirst;         // verification breadcrumb: ground blow's first repelling hit
-    private bool _gunLoopOn;                     // the firing loop sound is currently playing
     private bool _aiNitroArmed;                  // the current AI nitro maneuver already engaged
     private bool _nitroLoopOn;                   // NitroLoop's backing field, set only by a step that ran the nitro
-    private bool[] _gunLoggedFirst = Array.Empty<bool>(); // verification breadcrumb: each group logs its first live round once
-    private int _rocketsLaunched;                // verification breadcrumb: the first few launches log their pylon
     private int? _team;                          // Team's backing field, null until overridden (B7)
     private int? _localPlayer;                   // LocalPlayer's backing field, null until set
     private bool _held;                          // Held's backing field, the airframe is pinned (weapon lab)
@@ -400,6 +391,7 @@ public partial class FlightController : Node3D
         });
         Dressing = new FirstPersonDressing(_pilotHud);
         Targeting = new SeatTargeting(this, _controls.Seat, _controls.KeyHalf, _controls.PadHalf);
+        _firing = new AircraftFiring(this, Presentation, _presence, Targeting, _rumble);
         Acquisition = new GunnerAcquisition(this, () => new AcquiringShooter(
             ShooterId: PlayerIndex,
             Team: Team,
@@ -449,7 +441,11 @@ public partial class FlightController : Node3D
     /// not the barrel's axis. A judged round adds where it lands
     /// (<see cref="JudgedRound.LandsAtM"/>), null for any other. A carried turret's rounds come through
     /// <see cref="ReportWeaponFired"/> and raise it too. A networked session sends the event.</summary>
-    public event Action<WeaponDef, Vector3, Vector3, float?>? WeaponFired;
+    public event Action<WeaponDef, Vector3, Vector3, float?>? WeaponFired
+    {
+        add => _firing.WeaponFired += value;
+        remove => _firing.WeaponFired -= value;
+    }
 
     /// <summary>0-based player index, this plane's seat in the race and its pane, and the
     /// identity a round it fired carries (<c>ProjectilePool.Spawn</c>'s shooter id).</summary>
@@ -916,25 +912,6 @@ public partial class FlightController : Node3D
     // stick off the assist whatever its profile says.
     private bool Assisted => IsHumanPiloted && ControlScheme == Bindings.ControlScheme.Assisted;
 
-    // A remote airframe is a pose that arrives late, never a stick that arrives late. It takes no
-    // arm at all: a neutral hold answers any incidental read, and no device is touched. That wins
-    // over a supplied stick, whose pose is not this machine's to write.
-    private IFlightInputSource ResolveInputSource() =>
-        RemoteOwned ? new ScriptedInputSource(new[] { (default(FlightInput), 0f) })
-        : _suppliedInputSource
-        ?? (_holdSegments != null ? new ScriptedInputSource(_holdSegments)
-        : Pilot != null ? new PilotInputSource(this)
-        : new KeyboardInputSource(this));
-
-    /// <summary>The direction an ordnance round leaves along, which the player and the AI decide
-    /// differently in the original (docs/org/ordnanceTypes.md, "Who aims ordnance, and who does
-    /// not"): a human's comes from the aircraft's own basis axis, negated, or taken as-is for a
-    /// <c>REAR</c> weapon, with the mount giving the spawn position alone; an AI's is the mount's
-    /// clamped aim in world space. Null keeps the mount's own axis, which is what an AI with no
-    /// rocketeer to clamp an aim has. No ordnance round of either shooter is aim-assisted.</summary>
-    public static Vector3? OrdnanceLaunchDir(bool humanPiloted, Basis planeBasis, bool rear,
-        Vector3? mountAimWorld) =>
-        humanPiloted ? (rear ? planeBasis.Z : -planeBasis.Z) : mountAimWorld;
 #pragma warning restore SA1202
 
     /// <summary>Wires the flight model and (for a piloted view) the chase camera, then spawns.
@@ -1022,64 +999,8 @@ public partial class FlightController : Node3D
         SnapCamera();
 
         // One firing-state slot per firable gun group (turrets excluded, built inert).
-        if (Weapons.Loadout != null)
-        {
-            var firable = new List<GunGroup>();
-            foreach (var g in Weapons.Loadout.FirableGuns)
-            {
-                firable.Add(g);
-            }
-            _firableGuns = firable.ToArray();
-            int n = _firableGuns.Length;
-            // --ammo=N wins over weapons.gunAmmoCap so the knob survives --det, which drops config.json.
-            int gunCap = Weapons.AmmoCapOverride ?? Config.GetInt("weapons.gunAmmoCap", AircraftWeapons.GunAmmoCapDefault);
-            if (gunCap > 0)
-            {
-                foreach (var g in _firableGuns)
-                {
-                    g.Capacity = Mathf.Min(g.Capacity, gunCap);
-                    g.Ammo = g.Capacity;
-                }
-            }
-            // weapons.ordnanceCap / --ammo=N: the pylon equivalent of the gun cap above, same pattern.
-            int ordnanceCap = Weapons.AmmoCapOverride ?? Config.GetInt("weapons.ordnanceCap", AircraftWeapons.OrdnanceCapDefault);
-            if (ordnanceCap > 0)
-            {
-                foreach (var h in Weapons.Loadout.Hardpoints)
-                {
-                    h.Capacity = Mathf.Min(h.Capacity, ordnanceCap);
-                    h.Ammo = h.Capacity;
-                }
-            }
-            // The state machine sees the loadout through its node-free slot views; --gun-select
-            // (0-based group index, clamped) seeds its cursor.
-            Weapons.Fire = new FireControl(_firableGuns, Weapons.Loadout.Hardpoints,
-                Weapons.AutoFireRockets, Weapons.InfiniteAmmo, Weapons.InitialGunSelect, Weapons.Loadout.PylonStepOrder);
-            _gunLoggedFirst = new bool[n];
-
-            // One aim-assist slot per muzzle, seeded to "no assist" (both directions local
-            // forward), the original's slots start unused and the forget pass alone would reach
-            // the same state, this just skips the wait.
-            double aimNow = GameClock.Current?.Time ?? 0.0;
-            _aimSlots = new GunAimSlot[n][];
-            for (int gi = 0; gi < n; gi++)
-            {
-                var slots = new GunAimSlot[_firableGuns[gi].MuzzleCount];
-                for (int mi = 0; mi < slots.Length; mi++)
-                {
-                    slots[mi] = new GunAimSlot
-                    {
-                        Active = true,
-                        Smoothed = AimAssist.LocalForward,
-                        Target = AimAssist.LocalForward,
-                        LastUpdate = aimNow,
-                    };
-                }
-                _aimSlots[gi] = slots;
-            }
-
-            _pilotHud.BindWeaponGauges(n, Weapons.Loadout.Hardpoints.Count);
-        }
+        if (Weapons.Loadout is { } fit)
+            _pilotHud.BindWeaponGauges(_firing.Arm(fit), fit.Hardpoints.Count);
     }
 
     /// <summary>Rerun this plane's own run: fresh clock and every zone incomplete, then the
@@ -1565,7 +1486,7 @@ public partial class FlightController : Node3D
     /// <see cref="TargetHud.BracketHysteresis"/> to keep them on.</summary>
     public bool GunReachesTarget(Vector3 targetPos, Vector3 targetVel, float margin = 0f)
     {
-        if (SelectedGun() is not { } sel)
+        if (_firing.SelectedGun is not { } sel)
         {
             return true;
         }
@@ -1581,7 +1502,7 @@ public partial class FlightController : Node3D
     /// intercept, and with the intercept past the group's <c>RANGE</c>.</summary>
     public Vector3? LeadPointFor(Vector3 targetPos, Vector3 targetVel)
     {
-        if (SelectedGun() is not { } sel)
+        if (_firing.SelectedGun is not { } sel)
         {
             return null;
         }
@@ -1709,15 +1630,8 @@ public partial class FlightController : Node3D
     /// second time.</summary>
     public void HearRemoteFire(WeaponDef weapon)
     {
-        if (!RemoteOwned || Crashed || !weapon.IsGun || weapon.LoopedSoundName == null)
-        {
-            return;
-        }
-        // Two round intervals bridge a late event. The floor covers rounds that arrive in
-        // batches at this machine's network poll.
-        float lease = weapon.FireRate > 0f ? Mathf.Max(RemoteGunLeaseFloorS, 2f / weapon.FireRate) : RemoteGunLeaseFloorS;
-        _gunLoopOn = true;
-        Presentation.WeaponAudio?.RenewGunLoop(weapon.LoopedSoundName, lease);
+        if (RemoteOwned && !Crashed)
+            _firing.HearRemote(weapon);
     }
 
     /// <summary>Plays the damage stages off this copy's ledger once its owner's numbers have been
@@ -1754,7 +1668,7 @@ public partial class FlightController : Node3D
     /// spawn this node does not perform. The turret spawns as it always did; this is only how the
     /// round reaches <see cref="WeaponFired"/> so a networked session can send it.</summary>
     public void ReportWeaponFired(WeaponDef weapon, Vector3 origin, Vector3 direction) =>
-        WeaponFired?.Invoke(weapon, origin, direction, null);
+        _firing.Report(weapon, origin, direction);
 
     /// <summary>The AI stun's entry for a struck aircraft (decoded: <c>FUN_004200d0</c>; a
     /// <c>SONIC</c>/<c>FLASH</c> burst passes <see cref="DisablingIntensity"/>'s stun seconds, the
@@ -2075,7 +1989,7 @@ public partial class FlightController : Node3D
         if (!IsHumanPiloted && !RemoteOwned && Pilot is { Gunner: { } aiGunner } aiPilot)
         {
             _aiWeapons.Step(aiPilot, aiGunner, new AiWeaponsShooter(PlayerIndex, WorldPosition,
-                WorldVelocity, _model.Attitude, Weapons.Projectiles != null ? Weapons.Fire : null, SelectedGun(),
+                WorldVelocity, _model.Attitude, Weapons.Projectiles != null ? Weapons.Fire : null, _firing.SelectedGun,
                 Weapons.Loadout, Weapons.InfiniteAmmo), dt);
         }
 
@@ -2096,18 +2010,10 @@ public partial class FlightController : Node3D
                 && (!IsHumanPiloted && Pilot?.Gunner is { } g ? g.WantsFire : FirePressed());
             fireInputs.RocketHeld = Weapons.Projectiles != null
                 && (!IsHumanPiloted && Pilot?.Rocketeer is { } r ? r.WantsFire : RocketFirePressed());
-            // The assist's forget + catch-up pass (docs/org/aim-assist.md "Per frame"), ticked on
-            // the PRE-shot state; must run before a round out this frame restamps last-update.
-            if (IsHumanPiloted)
-            {
-                double aimNow = GameClock.Current?.Time ?? 0.0;
-                for (int gi = 0; gi < _aimSlots.Length; gi++)
-                {
-                    AimAssist.Tick(_aimSlots[gi], aimNow, dt,
-                        _model.Stats.StickyBulletForgetInterval, _model.Stats.StickyBulletCatchupRate);
-                }
-            }
-            ApplyFireOutcome(Weapons.Fire.Step(dt, fireInputs));
+            // Ahead of the fire step, which restamps the slots of the rounds it lets go.
+            _firing.StepAim(_model, dt);
+            _firing.Perform(Weapons.Fire.Step(dt, fireInputs), new FiringContext(
+                _model, Pilot?.Gunner, Pilot?.Rocketeer?.LaunchDirWorld, SurfaceVehicles, Destructibles));
         }
         else if (RemoteOwned)
         {
@@ -2797,7 +2703,7 @@ public partial class FlightController : Node3D
         Vector3 reticleNose = default;
         Vector3 inheritedVelocity = default;
         if (_pilotHud.DrawsReticle && !Crashed && Weapons.Loadout != null && Weapons.Fire != null
-            && SelectedGun() is { } sel)
+            && _firing.SelectedGun is { } sel)
         {
             reticleGun = sel;
             reticleOrigin = sel.MuzzleMidpoint();
@@ -2839,18 +2745,15 @@ public partial class FlightController : Node3D
         };
     }
 
-    // The selected firable gun group, the one the trigger fires. Null with no fire control, no
-    // group at the selected index, or no muzzle on it. The pipper, the bracket gate and the AI
-    // gunner all read this one answer.
-    private GunGroup? SelectedGun()
-    {
-        if (Weapons.Fire == null || Weapons.Fire.GunSel < 0 || Weapons.Fire.GunSel >= _firableGuns.Length)
-        {
-            return null;
-        }
-        var g = _firableGuns[Weapons.Fire.GunSel];
-        return g.Muzzles.Count > 0 ? g : null;
-    }
+    // A remote airframe is a pose that arrives late, never a stick that arrives late. It takes no
+    // arm at all: a neutral hold answers any incidental read, and no device is touched. That wins
+    // over a supplied stick, whose pose is not this machine's to write.
+    private IFlightInputSource ResolveInputSource() =>
+        RemoteOwned ? new ScriptedInputSource(new[] { (default(FlightInput), 0f) })
+        : _suppliedInputSource
+        ?? (_holdSegments != null ? new ScriptedInputSource(_holdSegments)
+        : Pilot != null ? new PilotInputSource(this)
+        : new KeyboardInputSource(this));
 
     // The ordnance the hardpoint selector points at, or null with no fit, no fire control or no
     // pylon. What the Non-Aircraft cycle's torpedo gate reads (TargetPool.Rebuild), on every
@@ -2869,198 +2772,11 @@ public partial class FlightController : Node3D
         return pylon >= 0 && pylon < fit.Hardpoints.Count ? fit.Hardpoints[pylon].Weapon : null;
     }
 
-    // One gun round's launch direction: the per-muzzle aim assist through
-    // AimAssist.FireDirection, which restamps this barrel's slot so the forget timer
-    // runs from the last SHOT. ⚠ Gated on IsHumanPiloted, not pane 1, every CSVM
-    // pane is a human pilot, so every pane is assisted. An AI plane's round leaves along the
-    // gunner's lead instead; a gunner-less AI and a barrel with no slot fall back to the muzzle
-    // axis.
-    private Vector3 AssistedGunDirection(WeaponDef weapon, int gi, int mi, Node3D muzzle,
-        Basis planeBasis, Vector3 inheritVel, double now, out JudgedRound? judged)
-    {
-        judged = null;
-        var muzzleXf = muzzle.GlobalTransform;
-        if (!IsHumanPiloted)
-        {
-            return Pilot?.Gunner is { WantsFire: true } gunner
-                ? gunner.ShotDirection(muzzleXf.Origin, out judged)
-                : -muzzleXf.Basis.Z.Normalized();
-        }
-        var slots = gi >= 0 && gi < _aimSlots.Length ? _aimSlots[gi] : null;
-        if (slots == null || mi < 0 || mi >= slots.Length)
-        {
-            return -muzzleXf.Basis.Z.Normalized();
-        }
-        float range = weapon.Range ?? 0f;
-        var scan = new AimScan
-        {
-            MuzzlePosition = muzzleXf.Origin,
-            ShooterVelocity = inheritVel,
-            // Alignment is measured against the PLANE's nose, not this muzzle's axis, the engine
-            // scores every candidate against the airframe's own forward row.
-            Forward = -planeBasis.Z,
-            Team = Team,
-            Speed = weapon.Velocity ?? ProjectilePool.DefaultVelocity,
-            RangeSquared = range * range,
-            ConeCos = AimAssist.WeaponConeCos(weapon),
-            DistFactor = _model.Stats.StickyBulletDistFactor,
-            Self = this,
-        };
-        var dir = AimAssist.FireDirection(ref slots[mi], scan, _aimCandidates, planeBasis, now,
-            _model.Stats.StickyBulletInaccuracy, _aimRng, out var found, Targeting.AimAssistLevel);
-        if (found.Found && !_aimLoggedFirst)
-        {
-            _aimLoggedFirst = true; // verification breadcrumb: the assist found something, once
-            Log.Info("weapons", $"gun aim assist: P{PlayerIndex + 1} snapped onto {found.Kind} (score {found.Score:0.000}, {found.TimeOfFlight * (weapon.Velocity ?? ProjectilePool.DefaultVelocity):0} m out)");
-        }
-        return dir;
-    }
-
-    // Performs one FireControl.Step's decisions against the engine: spawns
-    // the commanded rounds from their live muzzle nodes (with the plane's inherited velocity),
-    // launches the commanded rocket, mirrors the loop-sound state onto FlightAudio
-    // (started every wanted frame, StartGunLoop only rebuilds when the name changes, which is how
-    // a mid-burst group switch swaps the loop), and sounds the dry cues. The first-round-per-group
-    // and first-launches breadcrumbs log here, print throttles, not fire-control state.
-    private void ApplyFireOutcome(FireOutcome outcome)
-    {
-        var inheritVel = _model.VelocityDir * _model.Speed;
-        // Built ONCE for this tick's rounds, not per barrel: the same four lists feed every muzzle.
-        if (outcome.GunShots.Count > 0 && Weapons.Projectiles != null)
-        {
-            _aimCandidates.Clear();
-            // A racer's rounds reach no aircraft, so its assist must not bend them toward one.
-            if (!Modes.Racing)
-                Weapons.Projectiles.CollectAircraft(_aimCandidates);
-            SurfaceVehicles?.CollectVehicles(_aimCandidates);
-            Weapons.Projectiles.CollectTurrets(_aimCandidates);
-            Weapons.Projectiles.CollectFusedOrdnance(_aimCandidates);
-            if (Destructibles != null)
-            {
-                _aimCandidates.AddStructures(Destructibles);
-            }
-            if (!_aimListsLogged)
-            {
-                _aimListsLogged = true; // verification breadcrumb: WHICH lists this build actually feeds
-                // The nearest structure's range comes with the count on purpose: a registry whose
-                // anchors carried no world transform would report its full count and sit at the
-                // world origin, i.e. be silently untargetable, and the count alone would not show it.
-                float nearest = float.MaxValue;
-                foreach (var s in _aimCandidates.Structures)
-                {
-                    nearest = Mathf.Min(nearest, s.Position.DistanceTo(_model.Position));
-                }
-                string nearestPart = _aimCandidates.Structures.Count > 0
-                    ? Log.Format($", nearest structure {nearest:0} m")
-                    : string.Empty;
-                Log.Info("weapons", $"gun aim assist: candidates vehicles={_aimCandidates.Vehicles.Count} turrets={_aimCandidates.Turrets.Count} structures={_aimCandidates.Structures.Count} ordnance={_aimCandidates.Ordnance.Count}{nearestPart}");
-            }
-        }
-        var planeBasis = GlobalTransform.Basis.Orthonormalized();
-        double aimNow = GameClock.Current?.Time ?? 0.0;
-        foreach ((int gi, int mi) in outcome.GunShots)
-        {
-            var g = _firableGuns[gi];
-            var muzzle = g.Muzzles[mi];
-            var aimDir = AssistedGunDirection(g.Weapon, gi, mi, muzzle, planeBasis, inheritVel, aimNow, out var judged);
-            Weapons.Projectiles!.Spawn(g.Weapon, muzzle.GlobalTransform, inheritVel, PlayerIndex, muzzle, aimDir, Team, judged: judged);
-            // The assisted direction, not the barrel's. Every other machine spawns the round this
-            // machine decided on rather than re-running a scan against its own world.
-            WeaponFired?.Invoke(g.Weapon, muzzle.GlobalPosition, aimDir, judged?.LandsAtM);
-            // One of three effects by calibre, each restarted per round. The original's loop is
-            // infinite and its own timer stops it 0.3 s after the last shot.
-            if (IsHumanPiloted)
-            {
-                // The firing buzz is the player's alone. The original's AI twin of it sits inside
-                // the player branch (0x004b6e13), so it never plays.
-                Presentation.Shake?.FireBullet(g.Weapon.Caliber ?? 0f);
-                _rumble.Play(PadRumble.GunFire(g.Weapon.Caliber ?? 0f));
-            }
-            if (!_gunLoggedFirst[gi])
-            {
-                _gunLoggedFirst[gi] = true;   // verification breadcrumb: which groups actually fire
-                string muzzles = string.Join(", ", g.Muzzles.Select(m => $"{BuiltNode.NameOf(m)} {PlaneFramed(m.GlobalPosition)}"));
-                Log.Info("weapons", $"gun group {gi + 1} ({g.Mount}, {g.Weapon.Caliber ?? 0}-cal {g.Weapon.Id}) firing on {Name} from {muzzles}");
-            }
-        }
-        if (outcome.RocketPylon >= 0)
-        {
-            var hp = Weapons.Loadout!.Hardpoints[outcome.RocketPylon];
-            var rocketAim = OrdnanceLaunchDir(IsHumanPiloted, planeBasis, hp.Weapon.Rear,
-                !IsHumanPiloted && Pilot?.Rocketeer is { } launcher ? launcher.LaunchDirWorld : null);
-            // A SMOKE_SCREEN weapon spawns no round: the original's launch branch builds a world
-            // object carrying the weapon's TIME instead, and skips the spawn that would have
-            // played the FIRE row's sound and animation. Ammo and the fire clock are already spent.
-            if (hp.Weapon.SmokeScreenTime is { } screenTime)
-            {
-                Weapons.SmokeScreens?.Lay(this, screenTime);
-            }
-            else
-            {
-                Weapons.Projectiles!.Spawn(hp.Weapon, hp.Pylon.GlobalTransform, inheritVel, PlayerIndex, hp.Pylon,
-                    rocketAim, Team, HeldTarget);
-            }
-            // Sent for a smoke launch too, so every other machine lays the screen behind its copy.
-            // A missing aim vector takes the spawn's own fallback, so another machine's round
-            // leaves down the direction this one gave it.
-            WeaponFired?.Invoke(hp.Weapon, hp.Pylon.GlobalPosition,
-                rocketAim ?? -hp.Pylon.GlobalTransform.Basis.Z.Normalized(), null);
-            // After the spawn branch, so a SMOKE_SCREEN launch rumbles too. The cue hangs on the
-            // pylon firing, where the original hangs it, not on a round appearing.
-            if (IsHumanPiloted)
-                _rumble.Play(PadRumble.Launch(hp.Weapon.Torpedo, hp.Weapon.Rear));
-            if (_rocketsLaunched < 12)
-            {
-                _rocketsLaunched++;
-                Log.Info("weapons", $"rocket: {Name} launched {hp.Weapon.Id} ({hp.Weapon.Name}) from pylon{hp.Index} {PlaneFramed(hp.Pylon.GlobalPosition)}, {(Weapons.InfiniteAmmo ? "∞" : hp.Ammo.ToString(CultureInfo.InvariantCulture))} left on that pylon");
-            }
-        }
-        // Exactly one of the two is built per rig, so both lines run and the null one no-ops: a pilot
-        // hears their own guns flat, and every other aircraft's come from where it is.
-        if (outcome.GunLoopWanted)
-        {
-            _gunLoopOn = true;
-            Presentation.Audio?.StartGunLoop(outcome.GunLoopSound);
-            Presentation.WeaponAudio?.StartGunLoop(outcome.GunLoopSound);
-        }
-        else
-        {
-            StopGunLoop();
-        }
-        if (outcome.GunDryCue)
-        {
-            Presentation.Audio?.PlayEmptyClip();
-            Presentation.WeaponAudio?.PlayEmptyClip();
-        }
-        if (outcome.RocketDryCue)
-        {
-            Presentation.Audio?.PlayEmptyClip();
-            Presentation.WeaponAudio?.PlayEmptyClip();
-            Log.Info("weapons", $"rocket: {Name} dry pull, all pylons empty, empty-clip cue");
-        }
-    }
-
-    // A launch point in the airframe's own frame, the one rig.json and --dump-markers use.
-    private string PlaneFramed(Vector3 world)
-    {
-        var p = PlaneModel?.ToLocal(world) ?? ToLocal(world);
-        return Log.Format($"({p.X:0.00},{p.Y:0.00},{p.Z:0.00})");
-    }
-
     // Every slot back to its full load and the fire machine reset, with the gun loop off.
     private void RestockWeapons()
     {
         Weapons.Restock();
-        StopGunLoop();
-    }
-
-    private void StopGunLoop()
-    {
-        if (!_gunLoopOn)
-            return;
-        _gunLoopOn = false;
-        Presentation.Audio?.StopGunLoop();
-        Presentation.WeaponAudio?.StopGunLoop();
+        _firing.StopGunLoop();
     }
 
     // One spend through the ledger, the core every hit shares. A struck zone plays its stage and
@@ -3244,7 +2960,7 @@ public partial class FlightController : Node3D
     // playing under the wreck, since nothing else calls StopGunLoop while the plane is crashed.
     private void EndFlightSystems()
     {
-        StopGunLoop();
+        _firing.StopGunLoop();
         Presentation.Audio?.StopNitroLoop();
         Presentation.Audio?.OnCrash();
         // The positional loops end here: the animation's own authored sound events are what is

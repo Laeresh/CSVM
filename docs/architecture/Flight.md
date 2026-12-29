@@ -50,7 +50,7 @@ The fire-control state machine, a plain engine-free class: trigger edges, per-gr
 accumulators and muzzle rotation, ammo draw-down, both weapon selectors in either direction with
 their on-empty auto-advance, the rocket pull and cooldown gate, and the two once-only dry cues.
 `Step(dt, FireInputs)` takes raw held booleans, detects every edge inside, splits the pad's one
-button per class into a tap forward and a hold back, and returns decisions in one reused `FireOutcome`; `FlightController.ApplyFireOutcome` performs them against muzzle
+button per class into a tap forward and a hold back, and returns decisions in one reused `FireOutcome`; `Airframe.AircraftFiring` performs them against muzzle
 transforms, `ProjectilePool` and `FlightAudio`. Ammo mutates through the node-free
 `IGunSlot`/`IPylonSlot` views, so `Loadout` stays the single store the gauges read and a decision
 cannot diverge from the counters mid-tick. The slot index math is `WeaponCursor.cs`; read it next.
@@ -63,7 +63,7 @@ would pick out of an `AimCandidateSet`, whose four lists are kept separately and
 `DestructibleRegistry`, the structure one whole through `AddStructures` for the player and narrowed to the flagged
 mission-structure nodes through `AddMissionStructures` for an AI pilot; `FireDirection` is the whole fire call in one
 place and `Scatter` its launch cone; `Hostile`, `TeamOfPilot` and `LobbyTeam` (a team Dogfight's band) own the team space. A static, engine-free class that reads no clock of its own, so it unit-tests
-without a `FlightController`, which owns one `GunAimSlot[]` per firable gun group. Read `FireControl.cs` next.
+without a `FlightController`; `Airframe.AircraftFiring` owns one `GunAimSlot[]` per firable gun group. Read `FireControl.cs` next.
 
 ## src/Flight/Weapons/TargetRef.cs
 The one abstraction over everything the player can select: an enemy Fury, a zeppelin engine and a
@@ -511,6 +511,22 @@ What one aircraft shows and sounds like beyond its model, owned by `FlightContro
 (`Scheme`, `ShippedSkins`, `Painter`), which an airframe swap carries to the rig it rebuilds.
 An assembler sets each part once at the build; the aircraft advances and resets them, and none
 of them decides flight. Read `DamageVisuals.cs` next.
+
+## src/Flight/Airframe/AircraftFiring.cs
+`FireControl`'s engine adapter, owned by `FlightController`. `Arm` builds the fire control over a loadout, `StepAim` ages a
+person's aim assist, and `Perform` takes one `FireOutcome` to the muzzles, the pylons, `ProjectilePool`, `SmokeScreens`, the
+voices and the pad. It owns the firable guns in slot order, the `GunAimSlot`s and whether the gun loop sounds, and raises
+`WeaponFired` for every round, a turret's through `Report`. `SelectedGun` is the one answer the pipper, the bracket gate and
+the AI gunner read. A person's round takes the assist, an AI's its gunner's lead. The selectors' controls, the rearm and
+who may fire at all stay in `FlightController`.
+
+## src/Flight/Airframe/FiringContext.cs
+The flight model, the AI gunner, the AI rocketeer's aim and the two kinds of ground target, as `FlightController` hands them
+to `AircraftFiring.Perform` for one step.
+
+## src/Flight/Airframe/IGunnerAim.cs
+What `AircraftFiring` reads off an AI gunner, so that the airframe names no type of `Flight.Ai`. `Flight/Ai/AiGunner.cs`
+implements it. Each `ShotDirection` is one draw of the gunner's scatter.
 
 ## src/Flight/Airframe/IOwnShipAudio.cs
 What the pilot at this machine hears of their own aircraft, as the aircraft drives it: the flight loops, the gun and nitro
@@ -1798,10 +1814,10 @@ text, dials and gates compose and assert here with no `Control` (`ComputeStallWa
 ## src/Flight/Airframe/FlightController.cs
 The flying-aircraft node: input through `FlightModel` to a transform (or, for an AI pilot publishing
 a `RailPose`, the danger-zone ribbon's pose in place of the model step, the sweep still run), plus
-weapon fire as `FireControl`'s engine adapter and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
+the weapon triggers and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
 can delegate: the camera is `CameraController`'s, the pilot HUD `FlightHud`'s, this frame's stick
 one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycle`'s, and what a
-contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), its presence (`AircraftPresence`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
+contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), its presence (`AircraftPresence`), its firing (`AircraftFiring`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
 sweep, the AI probe rays, the anti-tunnelling centre ray or the AI probes against a moving zeppelin (`MovingHull`). An AI aircraft is this SAME node with
