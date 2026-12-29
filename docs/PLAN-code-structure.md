@@ -39,7 +39,7 @@ again. Rows 3 to 19 come from a question round over the open points. Nothing in 
 | 2 | Is a moving logbook composed anew every frame? | **No**, the standing board and the moving pictures are separated (A2) |
 | 3 | Does `AnimRuntime` stay one facade, split only on the event-kind axis ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md))? | **The facade stays the only entry point, and its inside may also be cut along other lines**: conditions, vehicle parts, target resolution (C21, C22). A new ADR supersedes 0001 when C21 lands |
 | 4 | Does the order rule bind families only (`CSVM.Tests/FamilyOrderTests.cs`)? | **No.** It also binds the namespaces inside a family, with a list of exceptions that only shrinks (B13) |
-| 5 | Does everything stay in one assembly? | **Yes, and the players' build leaves `Testing` out.** Each release is exported twice from one commit: the export with tests runs all suites as today, and the players' export gets the payload and copy checks that exist and a start check (D32) |
+| 5 | Does everything stay in one assembly? | **Yes, and the players' build leaves `Testing` out.** The Linux release, the one whose gate runs the suites, is exported twice from one commit: the export with tests runs all suites as today, and the players' export gets the payload and copy checks that exist and a start check (D32) |
 | 6 | May `Tooling` read `Testing`? | **At its one documented place.** `ProbeRunner`'s call of the harness stays, and is compiled out of the players' build (D32) |
 | 7 | Are the net messages listed by hand? | **Yes.** The cycle of 87 types it makes is harmless |
 | 8 | How does the order test see a `const`? | **By a text scan of the source.** The same test rejects every upward `using static` (B12) |
@@ -548,7 +548,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, organisation
 
 31. ☐ D31 Split `Mech3`, one part at a time
-32. ☐ D32 Leave `Testing` out of the players' build
+32. ◐ D32 Leave `Testing` out of the players' build (the release run is open)
 33. ☐ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
 ## Dependency and parallelism notes
@@ -1244,7 +1244,33 @@ unchanged.
 - The parts are sorted by name and the moves by a search over the references. Both are proposals. A type that
   reads wrong in its part stays where it makes sense, and its reference is cut instead.
 
-## D32 ☐ Leave `Testing` out of the players' build
+## D32 ◐ Leave `Testing` out of the players' build
+
+**Landed.** `CSVM_SHIP=1` in the environment of an export leaves `src/Testing/**` out, and `--run-tests` then
+says that the build holds no suites and exits 2. `Invoke-PresetExport` and `macos-release.yml` set it, and both
+refuse a `CSVM.dll` that names `CSVM.Testing`. `ExportRelease.ps1 -Linux` packs a second tarball of the same
+commit with the suites in it, `CSVM-v<version>-linux-x64-tests.tar.gz`. `LinuxRelease.ps1` runs the payload,
+copy and start stages on the players' tarball and the suites on the second one. `PublishRelease.ps1` uploads
+the players' archives alone. The checks workflow compiles the players' build on Linux, and `FamilyOrderTests`
+allows the reference into `Testing` to `ProbeRunner` alone.
+
+Only the Linux archive is made twice. No release check runs the suites on the Windows or the macOS archive, so
+a second export there would have no reader.
+
+**Verified.** On Linux, with Godot's own 4.7 export template: `CSVM.dll` is 21.3 MB with the suites and 13.8 MB
+without. Exports in the order players', tests, players', with no clean between them, each got their own
+assembly. The players' export starts, builds a session on the synthetic data and refuses `--run-tests`.
+With stand-ins for `wsl.exe` and the install, `LinuxRelease.ps1` failed its start stage on a world that does not
+load, passed it on the log of a healthy session, and refused the tests archive as the players' one. The export
+with tests and the normal build register the same 890 suites. `net-coop-faction-repaint` read a file of the
+checkout, which no export has, and now reads it through `res://`.
+
+Units `Tier!=Release` 10,558 passed and 417 skipped for want of game data; `tier:ci` 191 of 191; `tier:quick` 7
+passed and 6 skipped. The goldens, the game-data suites and the complete gate did not run.
+
+**Open.** One complete release run without the upload (`PublishRelease.ps1 -DryRun`), which needs Windows, WSL
+and the original game. The start stage has not loaded a real chapter: only that run shows whether a healthy C1
+prints an `ERROR [` line, which the stage counts as a failure.
 
 **Goal.** The build that players download holds no test code, and the release gate still runs every suite.
 
@@ -1253,7 +1279,7 @@ A trial build without it compiles, and `CSVM.dll` of the `ExportRelease` configu
 13.8 MB. It was compiled only, not exported and not started. No type under `src/Testing` derives from a Godot
 type and no scene names one. The only reference into it is `Tooling/ProbeRunner.cs:248` to `:273`.
 
-**Approach.** The environment variable `CSVM_SHIP=1`, which MSBuild reads as a property, removes
+**Original approach (kept for reference).** The environment variable `CSVM_SHIP=1`, which MSBuild reads as a property, removes
 `src/Testing/**` from the compile and defines a symbol. `#if` on that symbol guards the block in `ProbeRunner`,
 and in the players' build `--run-tests` prints that the build has no suites and exits non-zero.
 `ExportRelease.ps1` (`Invoke-PresetExport`) and `.github/workflows/macos-release.yml` make both exports of one
@@ -1268,8 +1294,8 @@ check and a new start check on the players' export. `PublishRelease.ps1` uploads
 **⚠ Traps.**
 - The suites never run in the archive that players get. The two exports must come from one commit and differ in
   this one property, and the start check has to load a world, not only the menu.
-- Whether an export reuses the last build's output is not checked. Until it is, build clean between the two, or
-  the second archive may hold the first one's assembly.
+- An export that reused the last build's output would put the first archive's assembly into the second. It does
+  not, and `Assert-ExportSuites` reads each exported assembly to keep it so.
 
 ## D33 ☐ Narrow the readers of `SessionSpec` and group `CareerTunes`
 

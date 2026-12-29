@@ -229,11 +229,11 @@ public sealed class ProbeRunner
         File.WriteAllText(Path.Combine(scratch, fileName), text);
     }
 
-    /// <summary>--run-tests[=filter]: boot the engine, run the registered assertion suites, print
-    /// the PASS/FAIL/SKIP table plus <c>./.scratch/test-report.json</c>, and quit with a nonzero
-    /// exit code if any suite failed (see <see cref="Testing.TestHarness"/>). <paramref name="parent"/>
-    /// hosts the throwaway world node a suite may build; the caller adopts the fixed-step clock
-    /// this creates via <paramref name="clock"/> and quits the tree with the returned code.</summary>
+    /// <summary><c>--run-tests[=filter]</c>: runs the registered suites, prints the PASS/FAIL/SKIP table
+    /// and writes <c>./.scratch/test-report.json</c>. Returns the exit code, nonzero when a suite failed
+    /// (<see cref="Testing.TestHarness"/>). <paramref name="parent"/> hosts the world node a suite may build.
+    /// The caller adopts the fixed-step <paramref name="clock"/>.
+    /// The players' build compiles no suite (<c>CSVM.csproj</c>), says so and returns 2.</summary>
     public int RunTestSuites(SessionSpec spec, Node parent, Camera3D camera, out GameClock clock)
     {
         DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, true);
@@ -241,6 +241,10 @@ public sealed class ProbeRunner
         // a test run is deterministic by nature: sim state is a function of the step count.
         clock = new GameClock { Mode = GameClock.RunMode.FixedStep };
         GameClock.Current = clock;
+#if CSVM_SHIP
+        Log.Error("test", $"--run-tests: this is the players' build, which holds no test suites");
+        return 2;
+#else
         var host = new Node3D { Name = "TestHost" };
         parent.AddChild(host);
         // ⚠ The one reference into CSVM.Testing from outside it: --run-tests has to reach the
@@ -274,6 +278,7 @@ public sealed class ProbeRunner
         host.Free();
         GameClock.Current = null;
         return code;
+#endif
     }
 
     /// <summary>--dump-weapons[=id|name] (docs/cli.md): the <see cref="Flight.Weapons.WeaponDefs"/> report,

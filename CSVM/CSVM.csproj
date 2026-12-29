@@ -9,6 +9,16 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
 
+  <!-- The players' build: CSVM_SHIP=1 in the environment of an export leaves the engine suites out.
+       ExportRelease.ps1 and macos-release.yml set it, never a build of the solution, whose
+       unit tests read the suites (docs/tooling.md). -->
+  <PropertyGroup Condition="'$(CSVM_SHIP)' == '1'">
+    <DefineConstants>$(DefineConstants);CSVM_SHIP</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(CSVM_SHIP)' == '1'">
+    <Compile Remove="src/Testing/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The unit project reads a member the engine has no shipped caller for, so the member stays
          off the public surface instead of being published for one test. -->

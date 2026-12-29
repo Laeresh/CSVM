@@ -61,10 +61,11 @@ public sealed class FamilyOrderTests
         },
     };
 
-    // A documented dispatch, not a debt: the probe runner hands a scripted run to the harness.
+    // A documented dispatch, not a debt: the probe runner hands a scripted run to the harness. The players' build
+    // compiles that one place out with the whole of Testing (CSVM.csproj), so a second type here breaks the release.
     private static readonly (string From, string To)[] Exceptions =
     {
-        ("CSVM.Tooling", "CSVM.Testing"),
+        ("CSVM.Tooling.ProbeRunner", "CSVM.Testing"),
     };
 
     private static readonly Lazy<IReadOnlyList<(string Path, string Text)>> Source =
@@ -77,7 +78,7 @@ public sealed class FamilyOrderTests
     {
         var upward = AllPairs.Value
             .Where(p => Rank(Namespace(p.To)) > Rank(Namespace(p.From)))
-            .Where(p => !Exceptions.Any(e => Under(Namespace(p.From), e.From) && Under(Namespace(p.To), e.To)))
+            .Where(p => !Exceptions.Any(e => Under(p.From, e.From) && Under(Namespace(p.To), e.To)))
             .Select(p => $"{p.From} -> {p.To}")
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
