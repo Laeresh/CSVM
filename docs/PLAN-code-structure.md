@@ -31,7 +31,8 @@ moved golden, a changed pixel or a changed simulation value is a defect of the i
 ## Decisions (2026-12-27, 2026-12-28)
 
 The user asked that old decisions not weigh too heavily, or that they be put forward for confirmation
-again. Rows 3 to 19 come from a question round over the open points. Nothing in this table is open.
+again. Rows 3 to 19 come from a question round over the open points, rows 20 and 21 from the one C24 asks for.
+Nothing in this table is open.
 
 | # | Question | Decision |
 |---|---|---|
@@ -54,6 +55,8 @@ again. Rows 3 to 19 come from a question round over the open points. Nothing in 
 | 17 | How does the work reach main? | **Item by item**, starting with A1, A2 and this plan. The user runs the complete `RunTests.ps1` with the goldens on their machine before each merge |
 | 18 | In which sequence? | **Guards first**, as under "Dependency and parallelism notes" |
 | 19 | Is the structure analyser kept? | **Yes**, in `analysis/code-structure/`, and no gate runs it |
+| 20 | Does the weapon handling leave `FlightController`? | **The firing part does**, with the firable guns, the aim slots, the first-shot log flags and the gun-loop flag. Selection, rearm and repair stay (C26) |
+| 21 | Do damage and crash leave `FlightController`? | **Taking hits does**, with the canopy holes and the warning-shot count. `Crash` and `Destroy` stay, beside the lifecycle and the camera (C27) |
 
 ## ⚠ Read this before implementing anything
 
@@ -71,7 +74,7 @@ again. Rows 3 to 19 come from a question round over the open points. Nothing in 
 | Confidence | Items | What that means for you |
 |---|---|---|
 | **Traced to an exact mechanism in code** | A1, A2, A6, B11, B12 | Confirm the trace, then implement. |
-| **Direction sound, magnitude a judgement call** | A3, B13, B14, C21, C22, C23, C24, C25, D31, D32, D33 | The counts are measured. The size of the gain is not. |
+| **Direction sound, magnitude a judgement call** | A3, B13, B14, C21, C22, C23, C24, C25, C26, C27, D31, D32, D33 | The counts are measured. The size of the gain is not. |
 | **Leads only** | A4, A5 | The allocating calls are read out of the source and were not measured. |
 
 ## What the audit measured
@@ -542,8 +545,10 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 21. ☑ C21 Extract the clusters that share no field
 22. ☑ C22 Extract the clusters that share one to three fields
 23. ☑ C23 Cut the long build methods into named steps
-24. ☐ C24 Take the presence out of `FlightController`
+24. ☑ C24 Take the presence out of `FlightController`
 25. ☑ C25 Cap type and method sizes at today's values
+26. ☐ C26 Take the firing out of `FlightController`
+27. ☐ C27 Take the intake of hits out of `FlightController`
 
 ### Wave D, organisation
 
@@ -561,7 +566,7 @@ The guards come first, so that the later items cannot make worse what they are a
 4. A3, A4, A5: the flight and career allocations.
 5. D32: the players' build.
 6. C21, C22, C23: the clusters and the long build methods.
-7. C24: the presence of `FlightController`, then the fresh decision on its other two clusters.
+7. C24, C26, C27: the presence, the firing and the intake of hits out of `FlightController`.
 8. D33: `SessionSpec` and `CareerTunes`.
 9. D31: `Mech3`, part by part.
 10. B14: the small moves as soon as B13 is in, the other stages between the items above,
@@ -569,10 +574,10 @@ The guards come first, so that the later items cannot make worse what they are a
 
 Fixed in this sequence: B11 before B12, or B12 lands red. B12 before B13, which reuses its scan. B13 before
 B14, which works off its list. C25 before C21. C21 to C23 before D31, since `GeneratedWorld` and
-`SceneBuilder` hold the largest cycle of `Mech3` together. The decision after C24 before B14's last stage.
+`SceneBuilder` hold the largest cycle of `Mech3` together. C26 and C27 before B14's last stage.
 
 File contention: C21, C22 and A3 all edit `Flight/Weapons/Projectile.cs`. C21, C22 and D31 edit
-`Mech3/Anim/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23 and C24 edit
+`Mech3/Anim/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23, C24, C26 and C27 edit
 `Flight/Airframe/FlightController.cs` or its builders. D31 touches every file that reads `Mech3`, 966 of them.
 None of these runs beside another. A4, A5, B11 and D32 touch files no other item needs.
 
@@ -1138,7 +1143,7 @@ and `danger-zone-photograph-fill` among them. The goldens and the suites that ne
 | 3. `Mech3`, landed | 22 | `AnimRuntime` makes 18, `WorldSession` 3 and `MissionSetup` 1. They stand above the other types of `Mech3` |
 | 4. `Flight.Weapons`, landed | 42 | moves down, seven interfaces at the lower side and one callback. One of the 42 started in `FlightController` |
 | 5. The rest of `Flight`, landed | 35 | moves down, four interfaces at the lower side and three arguments. 14 of the 35 started in `FlightController` |
-| 6. `FlightController` | 26 | last, after the fresh decision of C24 |
+| 6. `FlightController` | 26 | last, after C26 and C27 |
 
 **Model recommendation.** Medium for the moves, high for stage 6.
 
@@ -1322,7 +1327,26 @@ subject. The order of the steps does not change.
 **Verify.** `tier:ci`, `tier:quick`, and the complete gate with the goldens, since the start of every
 session runs through them.
 
-## C24 ☐ Take the presence out of `FlightController`
+## C24 ☑ Take the presence out of `FlightController`
+
+**Landed.** `AircraftPresence` holds the model and the physics body and writes what the engine keeps as state: the
+airframe drawn, the body on the aircraft collision layer, and the world-positioned loops stopped. `FlightController`
+wrote these in five places. It builds the type and forwards `PlaneModel`, `Body` and `Shootable`, so no caller
+changed. `Inert`, `Parked` and `Rule` were forwards to `AircraftLifecycle` and stay so. `FlightController` 4,265 to
+4,221 lines.
+
+**Verified.** A temporary suite took four aircraft through 30 steps each in the old and the new code and compared the
+flags, the visibility, the layer, the calls to the voices and the events: 421 lines, all the same. Its aircraft carry
+no turrets, so the stop of a turret's voice is moved unchanged and not compared. `Tier!=Release`, `tier:ci` and
+`tier:quick` pass. The goldens and the determinism suites are open until the complete gate runs on a machine with the
+game's files.
+
+**Decided after it.** With the figures of `analyse.py clusters FlightController` after this cut, the firing leaves the
+class (C26) and so does the intake of hits (C27). `Crash` and `Destroy` stay. The whole cluster of damage and crash
+reads 30 members that the rest uses too, since a death touches the lifecycle, the camera, the propellers, the weapons
+and the wreck.
+
+**Original item (kept for reference).**
 
 **Goal.** The presence of `FlightController` (4,265 lines, 146 fields) is a type of its own: `Inert`,
 `ApplyPresence`, `Parked`, `Rule`, `StopPositionalLoops` and the members around them.
@@ -1379,6 +1403,45 @@ line in its message. `CheckWaiver.ps1` reads such lines out of a message file, a
 and a new type over the limit.
 
 **⚠ Traps.** Shader sources and data tables are long on purpose, so the check needs an exemption for them.
+
+## C26 ☐ Take the firing out of `FlightController`
+
+**Goal.** What performs a step of `FireControl` is a type of its own: `ApplyFireOutcome`, `AssistedGunDirection`,
+`StopGunLoop`, `ReportWeaponFired` and `PlaneFramed`.
+
+**Evidence (confidence: direction-sound).** 172 lines in 5 members, entered from 3 others. Seven members of the class
+serve only it. It shares `_firableGuns`, `_aimSlots`, `_gunLoggedFirst` and `_gunLoopOn` with the rest.
+
+**Approach.** As C22. The type owns those four fields, and `FlightController` asks it for the selected gun, the tick
+of the aim slots and the gun loop. The AI rocketeer's launch direction comes in as an argument, because
+`Flight.Airframe` may not name `Flight.Ai` and the list of exceptions only shrinks.
+
+**Model recommendation.** High.
+
+**Verify.** The recorded rounds of a scripted flight in the old and the new code, then the complete gate with the
+goldens and the determinism suites.
+
+**⚠ Traps.** The aim assist draws from its own random numbers, so the order of the draws is part of the behaviour.
+
+## C27 ☐ Take the intake of hits out of `FlightController`
+
+**Goal.** What a round, a ram or a remote copy's ledger does to the aircraft is a type of its own: `TakeProjectileHit`,
+`TakeCollisionHit`, `ShowRemoteDamage`, `SpendDamage`, the cannon-hit cues, the shake and the canopy holes.
+
+**Evidence (confidence: direction-sound).** 231 lines in 11 members, entered from 3 others. Five members of the class
+serve only it, and it reads 20 that the rest uses too.
+
+**Approach.** As C22. The type owns the canopy holes and the warning-shot count. It reports a kill to
+`FlightController`, which keeps `Crash` and `Destroy`. The AI machine hears of the damage through the class, for the
+reason C26 gives.
+
+**Model recommendation.** High.
+
+**Verify.** The recorded hits of a scripted aircraft in the old and the new code, then the complete gate with the
+goldens and the determinism suites.
+
+**⚠ Traps.** A hit has a fixed order: the crash rig, the attacker's record, the absorbed round, the shake, the rumble,
+the spend, the kill, the event.
 
 # Wave D, organisation
 
