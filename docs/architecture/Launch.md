@@ -21,6 +21,12 @@ What the process hangs off one set of game files, bound at the start and again w
 archive's view for the readers that hold only a data root, planes.zbd's shipped polygon patches, the UI language, and the
 plane mods' airframes, ids, campaign conditions and pictures. A mod whose model or id fails is skipped with its reason.
 
+## src/Launch/LaunchRoots.cs
+What the steps of `Launcher._Ready` hand on: the repo root, the data root with the variable that may name it, the mods folder and the two roots SDL2 is looked for under. Everything else a step settles is a field of the launcher or a static.
+
+## src/Launch/ShaderGlobals.cs
+Every global shader parameter's registration and its default. `Register` holds those whose defaults hold for any launch; `RegisterGraded` follows the graphics mode, since the clutter fade's scale reads it, and brings the parameters the world's effects declare themselves. Both run once per process and ahead of the `--dump-*` probes, which build materials. A session sets the values and never registers one.
+
 ## src/Launch/GameFileScreen.cs
 When and over what `UI/Screens/SourceScreen.cs` shows: the picker while no game files are found or the menus cannot read
 them, else the photosensitivity warning and the question about the files, each owed once. A pick or a copy goes to the

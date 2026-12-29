@@ -92,9 +92,8 @@ HumanFlightAdapter.FitWeapons 124
 InstantActionDirector.BuildActors 239
 InstantActionDirector.WireEndConditions 183
 LabSpec.Take 155
-Launcher 2699
-Launcher._Process 115
-Launcher._Ready 787
+Launcher 2833
+Launcher._Process 114
 LightingLab.BuildUi 106
 LiveryLab.BuildUi 135
 LookSpec.Take 131
