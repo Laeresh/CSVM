@@ -566,6 +566,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
 
     private readonly AnimConditions _conditions;
 
+    private readonly SpawnedVehicles _spawnedVehicles = new();
+
     // The call-site node an input-governed instance was invoked WITH, the callee's INPUT_NODE.
     // Only a copy-anchored instance needs one: PlayEffectAt's staged root, or a local call's
     // library or repeat copy. A site-anchored call falls back to its anchor, which is the site.
@@ -629,22 +631,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     // 69 world subtrees on every cell crossing allocated tens of MB/s of finalizable Godot
     // wrappers; the local offset only moves when the anchor does, so it is remeasured never.
     private readonly Dictionary<Node3D, Vector3> _rangeOriginLocal = new();
-
-    // Per roster-spawned rig that answers for a chapter library-root vehicle node: its own parts by
-    // gamez name, and the rotation it was spawned at. ⚠ These names stay OUT of the resolver's
-    // index, the shared airframe spells them `pilot`, `body`, `healthy`, and an unrelated
-    // definition would claim them. Only a definition anchored on that rig reads them, which is the
-    // original's own first resolution tier (docs/org/sequences.md).
-    private readonly Dictionary<ulong, Dictionary<string, Node3D>> _vehicleParts = new();
-
-    // Each of those rigs' rotation as the roster placed it, which is what an AT_NODE_XYZ rotate
-    // reads off an aeroplane: see PlacedRotationOf.
-    private readonly Dictionary<ulong, Basis> _vehiclePlaced = new();
-
-    // The engine-only nodes between each rig root and the airframe it draws (the shake pivot),
-    // which carry the aircraft's presence rather than any gamez node's active bit: see
-    // SetTargetActive.
-    private readonly Dictionary<ulong, List<Node3D>> _vehicleShell = new();
 
     // Every definition a mission trigger has started, its CALL_ANIMATION closure included. The
     // _missionCallDepth counter below only covers the trigger's own dispatch; a cutscene's later
@@ -1485,11 +1471,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     public void IndexSpawnedVehicle(Node3D rig, string libraryRootName, int gamezIndex)
     {
         _resolver.Add(rig, libraryRootName, rig.GetParent() as Node3D, gamezIndex);
-        var parts = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
-        CollectNamed(rig, parts);
-        _vehicleParts[rig.GetInstanceId()] = parts;
-        _vehiclePlaced[rig.GetInstanceId()] = rig.Basis.Orthonormalized();
-        _vehicleShell[rig.GetInstanceId()] = ShellOf(rig, parts);
+        _spawnedVehicles.Add(rig);
     }
 
     /// <summary>Writes an <c>OBJECT_ACTIVE_STATE</c> on one target. For a spawned vehicle rig an
@@ -1499,18 +1481,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     public void SetTargetActive(Node3D target, bool active)
     {
         SetSubtreeActive(target, active);
-        if (!active || !_vehicleShell.TryGetValue(target.GetInstanceId(), out var shell))
-        {
-            return;
-        }
-
-        foreach (var node in shell)
-        {
-            if (IsInstanceValid(node))
-            {
-                node.Visible = true;
-            }
-        }
+        if (active)
+            _spawnedVehicles.ShowShell(target);
     }
 
     /// <summary>The rotation a spawned vehicle rig was placed at, or null for any other node. The
@@ -1518,8 +1490,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     /// while a flying aeroplane's pose goes in as a matrix and leaves that triple alone, so an
     /// <c>AT_NODE_XYZ</c> rotate off an aeroplane reads the attitude it was PLACED at, never the
     /// one it is banking at. Decode: docs/formats/anim-definitions/cutscenes.md.</summary>
-    public Basis? PlacedRotationOf(Node3D node) =>
-        _vehiclePlaced.TryGetValue(node.GetInstanceId(), out var placed) ? placed : null;
+    public Basis? PlacedRotationOf(Node3D node) => _spawnedVehicles.PlacedRotationOf(node);
 
     /// <summary>Opens a resolution census outside <see cref="Bind"/>, so a leg that PLAYS a
     /// definition can report the names it could not reach the way the bind does
@@ -4600,64 +4571,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         return false;
     }
 
-    // Every named node under a subtree, first spelling wins. It reads the BuiltNode.NameMeta stamp the
-    // world build puts on each node, since Godot's own Name is sanitized and de-duplicated.
-    private void CollectNamed(Node node, Dictionary<string, Node3D> into)
-    {
-        for (int i = 0, count = node.GetChildCount(); i < count; i++)
-        {
-            var child = node.GetChild(i);
-            if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
-            {
-                into.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
-            }
-
-            CollectNamed(child, into);
-        }
-    }
-
-    // The unnamed Node3Ds a rig hangs between its own root and the airframe's nodes. They carry no
-    // gamez identity, so an activation addressed to the vehicle has to reach through them.
-    private List<Node3D> ShellOf(Node3D rig, Dictionary<string, Node3D> parts)
-    {
-        var shell = new List<Node3D>();
-        var seen = new HashSet<ulong>();
-        foreach (var part in parts.Values)
-        {
-            for (var p = part.GetParent() as Node3D; p != null && p != rig; p = p.GetParent() as Node3D)
-            {
-                if (!p.HasMeta(BuiltNode.NameMeta) && seen.Add(p.GetInstanceId()))
-                {
-                    shell.Add(p);
-                }
-            }
-        }
-
-        return shell;
-    }
-
-    // The part named `name` inside the spawned vehicle this event's anchor belongs to. Walks up
-    // from the anchor, so a definition anchored on the rig root (or on anything staged under it)
-    // sees the aeroplane's own parts and nothing else's.
-    private Node3D? VehiclePart(Node3D? anchor, string name)
-    {
-        if (_vehicleParts.Count == 0)
-        {
-            return null;
-        }
-
-        for (Node? at = anchor; at != null; at = at.GetParent())
-        {
-            if (at is Node3D n3d && _vehicleParts.TryGetValue(n3d.GetInstanceId(), out var parts)
-                && parts.TryGetValue(name, out var part) && IsInstanceValid(part))
-            {
-                return part;
-            }
-        }
-
-        return null;
-    }
-
     // Whether a NAME pattern resolves to this exact node, by instance id, Node3D's inherited
     // equality is unreliable across proxies of one native node (see Node3DIdentity).
     private bool IsNamed(string? pattern, Node3D node)
@@ -4748,7 +4661,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
                 // ⚠ The other narrow rescue, scoped to the anchor's own vehicle and never the
                 // index: a chapter's unplaced copy of a vehicle carries the parts a capture
                 // animates, and the rig the mission spawned carries the same names.
-                if (VehiclePart(anchor, refName) is { } part)
+                if (_spawnedVehicles.PartOf(anchor, refName) is { } part)
                     return new List<Node3D> { part };
                 miss = new TargetMiss(refName, "index-not-built");
                 return new List<Node3D>();

@@ -1078,7 +1078,7 @@ range gates read the players through `RangePositions`: the last pose they flew, 
 `PlayerRangeHeld` says a cutscene is posing their aeroplanes, and `RangeGates` says which machine answers each gate (`Anim/RangeGateAuthority.cs`). `FastForward` is the per-definition
 rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, the hide of a library copy a call placed in the world, and at an end by running out the switch-off of its lights, puffers and dynamic sounds and the stop of its `LOCAL_NAME` callees; a runtime without it still stops those callees at an end by running out. What binds a member is on that member:
 the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, the death call's site
-follow. Each dispatch axis, and each group of members with fields of its own, is a sibling module (docs/adr/0002); the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/AnimConditions.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
+follow. Each dispatch axis, and each group of members with fields of its own, is a sibling module (docs/adr/0002); the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/AnimConditions.cs`, `Anim/SpawnedVehicles.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
 
 ## src/Mech3/Anim/
 The animation runtime (`Anim/AnimRuntime.cs`), its dispatch-axis modules, and what sets up or feeds its node
@@ -1165,6 +1165,13 @@ reader-form condition, false for a kind it does not know. The module owns the `N
 cached exclusions, the resolution of a condition's node operand, and the census `AnimRuntime.ConditionTally`
 answers and the bootstrap logs. `ContactMask`, `FirstPersonView` and `QualityLod` stay on `AnimRuntime`, where
 callers set them, and so do the range gates it asks. Decode: docs/formats/anim-definitions.md.
+
+## src/Mech3/Anim/SpawnedVehicles.cs
+The aircraft rigs a roster spawned, as one runtime's definitions read them. `AnimRuntime.IndexSpawnedVehicle` puts a
+rig's root in the name index and hands the rig here. `PartOf` answers a part name from the rig an event's anchor stands
+in, so several airframes of one model each move their own parts. `PlacedRotationOf` keeps the rotation of the placement,
+and `ShowShell` shows the nodes between the rig root and its airframe, which no gamez active bit covers. The public
+entries stay on `AnimRuntime` and forward.
 
 ## src/Mech3/Anim/OpacityWriter.cs
 Writes a subtree's opacity per instance: the `csky_opacity` instance shader parameter on every

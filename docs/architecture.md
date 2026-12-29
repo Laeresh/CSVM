@@ -212,6 +212,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/Anim/PoseChannel.cs`, one runtime's object-pose and visual events: the pose helpers, the opacity/fade machinery and the motion-builder role.
 - `src/Mech3/Anim/DestructibleDamage.cs`, one runtime's destructible damage and death: the HP spend, damage stages, the death burst and swap, carry, reset and pool sync.
 - `src/Mech3/Anim/AnimConditions.cs`, one runtime's `IF`/`ELSEIF` conditions: the verdict per kind, the `NODE_UNDERCOVER` probe and the census.
+- `src/Mech3/Anim/SpawnedVehicles.cs`, the aircraft rigs a roster spawned, as one runtime reads them: each rig's parts by gamez name, the rotation it was placed at, and its engine-only shell.
 - `src/Mech3/Anim/OpacityWriter.cs`, a subtree's per-instance opacity: the instance parameter and the translucent twin override, never a shared-material edit.
 - `src/Mech3/Anim/NameResolver.cs`, name to node resolution: the index, wildcard matcher, scope tier chain, symbol authority, anchors and the bind census.
 - `src/Mech3/Anim/CutsceneFastForward.cs`, the rate one cutscene episode's own definitions run at while the player holds a key through a scene that offers no skip.

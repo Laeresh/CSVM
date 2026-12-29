@@ -12,7 +12,7 @@ AircraftStage.Build 135
 AnimDefs.ParseDef 127
 AnimDefs.ToEvent 159
 AnimProgram.Load 111
-AnimRuntime 4847
+AnimRuntime 4760
 AnimRuntime.Dispatch 423
 AssistedFlight.Steer 144
 AudioSubbandSynthesis.Transform 267
