@@ -554,7 +554,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 31. ☐ D31 Split `Mech3`, one part at a time
 32. ◐ D32 Leave `Testing` out of the players' build (the release run is open)
-33. ☐ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
+33. ☑ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
 ## Dependency and parallelism notes
 
@@ -1582,7 +1582,35 @@ check and a new start check on the players' export. `PublishRelease.ps1` uploads
 - An export that reused the last build's output would put the first archive's assembly into the second. It does
   not, and `Assert-ExportSuites` reads each exported assembly to keep it so.
 
-## D33 ☐ Narrow the readers of `SessionSpec` and group `CareerTunes`
+## D33 ☑ Narrow the readers of `SessionSpec` and group `CareerTunes`
+
+**Landed.** Twelve of the 13 readers take the parts of `SessionSpec` they read, and `Det` as a plain flag.
+`CampaignDirector` is unchanged: `ResolveSpec` and `ResolveSeatedPlane` take the whole spec because they return a
+changed one, and nothing else in it names the type. `CareerCoop.GuestSpec` keeps the spec for the same reason.
+
+`CareerTunes` holds six records, read as `tunes.Heat.X`, and goes from 1,694 to 317 lines:
+
+| Record | Values | Property |
+|---|---|---|
+| `ContractTunes` | 117 | `Contracts` |
+| `SortieTunes` | 61 | `Sortie` |
+| `CrewTunes` | 60 | `Crew` |
+| `MarketTunes` | 56 | `Market` |
+| `HeatTunes` | 53 | `Heat` |
+| `TravelTunes` | 30 | `Travel` |
+
+59 values stay on `CareerTunes`, because several groups or only a small reader read them. A helper such as `WageFor`
+stands with the values it reads. Two readers changed groups from the table below: `Articles`, how the crew is paid,
+counts to the crew, and `Notoriety`, the gang's heat, to the heat. A type that reads tunes still takes the whole
+`CareerTunes`. The group's name at each read shows which part it depends on.
+
+**Verified.** A temporary unit listed every value and every helper's result of `Default`, `Quiet` and both with each
+option set: 16,164 lines, the same before the first group and after each. With one cost left out of `For` on purpose, it
+differed. `Tier!=Release`, `tier:ci` and `tier:quick` pass on every commit, and 86 more suites give the results they
+gave before. The goldens and the career
+suites that need the game's files are open until the complete gate runs on a machine that has them.
+
+**Original item (kept for reference).**
 
 **Goal.** A reader of one group of settings does not depend on all of them.
 
