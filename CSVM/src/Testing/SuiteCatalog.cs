@@ -164,6 +164,7 @@ public static class SuiteCatalog
         "ordnance-guidance",
         "ordnance-impact-effects",
         "ordnance-launch-axis",
+        "pads-roster",
         "pause-board",
         "pause-preferences-live-options",
         "perf-hud-layout",

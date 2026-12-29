@@ -786,9 +786,10 @@ public sealed class GunGroup : IGunSlot
     public Vector3 MuzzleMidpoint()
     {
         var origin = Vector3.Zero;
-        foreach (var m in Muzzles)
+        // Indexed: a foreach over the interface allocates its enumerator, once per aircraft per tick.
+        for (int i = 0; i < Muzzles.Count; i++)
         {
-            origin += m.GlobalPosition;
+            origin += Muzzles[i].GlobalPosition;
         }
         return origin / Muzzles.Count;
     }

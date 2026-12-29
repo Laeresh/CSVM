@@ -1,4 +1,4 @@
-using System.Linq;
+using System;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -22,10 +22,13 @@ public sealed class InstrumentInk
     }
 
     /// <summary>A filled mark with a thin black edge, which keeps it legible on any dial.</summary>
-    public static void Outlined(CanvasItem into, Color ink, float unit, params Vector2[] corners)
+    public static void Outlined(CanvasItem into, Color ink, float unit, params ReadOnlySpan<Vector2> corners)
     {
-        into.DrawColoredPolygon(corners, ink);
-        into.DrawPolyline(corners.Append(corners[0]).ToArray(), Colors.Black, 1.5f * unit, antialiased: true);
+        into.DrawColoredPolygon(corners, ink, default, null);
+        Span<Vector2> edge = stackalloc Vector2[corners.Length + 1];
+        corners.CopyTo(edge);
+        edge[^1] = corners[0];
+        into.DrawPolyline(edge, Colors.Black, 1.5f * unit, antialiased: true);
     }
 
     /// <summary>Draws <paramref name="text"/> centred over <paramref name="baseline"/>, a point on its

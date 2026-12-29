@@ -3554,10 +3554,10 @@ public partial class GameSession : Node3D
         }
 
         stick.Poll();
-        // The sticks are this machine's first player's, whose seat a key skip names too. On a
-        // network guest that seat stands behind the host's, so it is not the owning index itself.
+        // The sticks are the first local player's, whose seat a key skip names too. On a network guest it
+        // stands behind the host's. The lambda reads the field: a captured local costs a closure per frame.
         int skipper = _rigs.Count > 0 ? _rigs[0].Index : Sticks.StickDeviceState.OwningSeat;
-        if (stick.Pressed && _cutscene.Playing && _cutscene.TakeStickPress(skipper, () => stick.Held))
+        if (stick.Pressed && _cutscene.Playing && _cutscene.TakeStickPress(skipper, () => _stickSkip is { Held: true }))
         {
             _split?.NoteSkip(skipper);
         }

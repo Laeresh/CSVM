@@ -840,8 +840,8 @@ public partial class Launcher : Node3D
             return;
         }
 
-        // Gamepad hotplug: every input read polls Pads.Connected() fresh, so a pad plugged in
-        // mid-game works the moment the engine reports it. Log the roster at launch and every
+        // Gamepad hotplug: every input read asks Pads.Connected(), whose roster the same signal
+        // renews, so a pad plugged in mid-game works at once. Log the roster at launch and every
         // connect/disconnect so a silent pad is diagnosable from the console.
         if (Pads.Disabled)
             Log.Info("core", $"gamepad: off (--no-pads, or the --det bundle), ignoring every device (keyboard/scripted input only)");
@@ -858,7 +858,7 @@ public partial class Launcher : Node3D
         {
             // nothing more to report, the roster is deliberately empty
         }
-        else if (padsAtLaunch.Count == 0)
+        else if (padsAtLaunch.Length == 0)
             Log.Info("core", $"gamepad: none at launch (hotplug live, connect any time)");
         else
             foreach (int p in padsAtLaunch)

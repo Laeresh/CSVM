@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
@@ -48,6 +49,37 @@ internal static class BindingLaunchSuites
             // Back to the state --run-tests launched in, whatever the checks above did.
             LaunchBindings.Configure(deterministic: true);
             BindingStore.DirectoryOverride = previousDir;
+        }
+    }
+
+    [Suite("pads-roster",
+        "the pad roster follows Godot's: right on the first ask, before any signal; the same instance "
+        + "on every ask after it; a new one once joy_connection_changed comes; and empty under --no-pads")]
+    internal static void PadsRoster(TestContext ctx)
+    {
+        bool disabled = Pads.Disabled;
+        try
+        {
+            Pads.Disabled = false;
+            var first = Pads.Listed();
+            ctx.Check(Input.GetConnectedJoypads().SequenceEqual(first), $"the first ask lists Godot's {first.Length} pad(s)");
+            var deduped = Pads.Connected();
+            ctx.Check(deduped.All(first.Contains), $"the roster names listed pads alone ({deduped.Length})");
+            ctx.Check(ReferenceEquals(Pads.Listed(), first) && ReferenceEquals(Pads.Connected(), deduped), $"a later ask reads nothing again");
+
+            Input.Singleton.EmitSignal(Input.SignalName.JoyConnectionChanged, 0L, true);
+            var second = Pads.Listed();
+            ctx.Check(!ReferenceEquals(second, first), $"the signal has the list read again");
+            // An empty dedupe is one shared array, so only a machine with a pad can tell the two apart.
+            ctx.Check(deduped.Length == 0 || !ReferenceEquals(Pads.Connected(), deduped), $"and the roster built again from it");
+            ctx.Check(Input.GetConnectedJoypads().SequenceEqual(second), $"it lists Godot's {second.Length} pad(s)");
+
+            Pads.Disabled = true;
+            ctx.Check(Pads.Listed().Length == 0 && Pads.Connected().Length == 0, $"--no-pads lists none");
+        }
+        finally
+        {
+            Pads.Disabled = disabled;
         }
     }
 

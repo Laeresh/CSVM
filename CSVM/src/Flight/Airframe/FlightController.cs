@@ -261,8 +261,9 @@ public partial class FlightController : Node3D
     private readonly RandomNumberGenerator _aimRng = Rng.Stream(Rng.Weapons); // the assist's 1° launch scatter
     // A stunt run's respawn split, start count and tap return; this aircraft performs its answers.
     private readonly StuntRunControl _run = new();
-    // AutoRespawnDue as a delegate built once: an instance method group would allocate one per call.
+    // AutoRespawnDue and FirePressed as delegates built once: an instance method group would allocate one per call.
     private readonly Func<float, bool> _autoRespawnDue;
+    private readonly Func<bool> _firePressed;
     // CrashRig.Runtime as a deferred read, so the propeller slot forces an armed rig only on a change.
     private readonly Func<AnimRuntime?> _rigOnDemand;
 
@@ -395,7 +396,7 @@ public partial class FlightController : Node3D
         CrashRig = new CrashRig(_lifecycle);
         _rigOnDemand = () => CrashRig.Runtime;
         _contactSweep = new AircraftContactSweep(() => World, () => MovingHulls?.Invoke());
-        _autoRespawnDue = AutoRespawnDue;
+        (_autoRespawnDue, _firePressed) = (AutoRespawnDue, FirePressed);
         Look = new SeatLook(_controls.Seat, _controls.PadHalf, Mouse);
         // A leaving screen seeds the pause edge from the hands as they are now. The read polls this
         // frame's devices first rather than answering from a stale snapshot.
@@ -1938,8 +1939,7 @@ public partial class FlightController : Node3D
             // A remote wreck flies again when its owner's spawn says so, never on a button or a
             // timer here.
             bool pressed = !RemoteOwned && RespawnPressed();
-            if (!RemoteOwned
-                && (pressed || _lifecycle.TickAutoRespawn(dt, _holdSegments != null, FirePressed)))
+            if (!RemoteOwned && (pressed || AutoRespawnDue(dt)))
             {
                 // The press that skips the crash camera is spent here, so its hold does not respawn
                 // the aeroplane it places again in flight.
@@ -3415,7 +3415,7 @@ public partial class FlightController : Node3D
     }
 
     // The crash cam's auto-respawn timer, one tick, handed to the run control as _autoRespawnDue.
-    private bool AutoRespawnDue(float dt) => _lifecycle.TickAutoRespawn(dt, _holdSegments != null, FirePressed);
+    private bool AutoRespawnDue(float dt) => _lifecycle.TickAutoRespawn(dt, _holdSegments != null, _firePressed);
 
     // The stunt run control's answer, performed: a hold reruns, a tap returns. True when it acted.
     private bool Perform(StuntRunCall call)

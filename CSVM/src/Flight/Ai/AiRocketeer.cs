@@ -299,8 +299,10 @@ public sealed class AiRocketeer
         var basis = ownBasis.Orthonormalized();
         var toLocal = basis.Transposed();
         _verdict = Verdict.NoPylon;
-        foreach (var p in pylons)
+        // Indexed: a foreach over the interface allocates its enumerator, once per aircraft per tick.
+        for (int i = 0; i < pylons.Count; i++)
         {
+            var p = pylons[i];
             if (!p.Armed)
                 continue;
             // The DAMAGES_ZEPPELIN match, both ways: a torpedo is offered ONLY against a gasbag,

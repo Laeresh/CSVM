@@ -135,14 +135,14 @@ The rows are built twice in a frame that also composes: once in `OriginalShell.A
 |---|---|---|
 | `Config.GetFloat`, which boxed the fallback on each read (`Utils/Config.cs:139`, `:294`), out of `FlightModel.Step` and `FlightController.BuildHudState` | 17 to 22% | A1 |
 | `Loadout.FirableGuns` and the gauges' enumerators, out of `FlightHud.UpdateWeaponGauges` | 20 to 24% | A1 |
-| `IntersectRay` results: `AircraftContactSweep` (`SweepProbes`, `CenterRayContact`), `FlightController.ProbeGroundBlow`, `ProjectilePool.SimStep` | 15 to 20% | A3 |
-| HUD drawing: `HorizonGauge` (`DrawBall`, `DrawBankPointer`), `HeadingTape` (`DrawVignette`, `DrawMark`), `TargetHud` (`DrawArrow`, `EdgeLines`), `InstrumentInk.Outlined` | about 10% | A3 |
-| `GroundShadowPass` (`NearestPlayerFactor`, the ground ray, a `StringName` per place) | about 6% | partly A1, rest A3 |
-| `Pads.Listed` through `Input.GetConnectedJoypads`, out of `StickPump` and `MenuSeatDevices.Sync` | 3.5 to 6% | A3 |
-| `ProjectilePool.TracerFloor`, enumerating `IReadOnlyList<Camera3D>` | 4.4% | A3 |
-| `GunGroup.MuzzleMidpoint`, enumerating `IReadOnlyList<Node3D>` | 3.5% | A3 |
-| `AiRocketeer.Solve`, enumerating `IReadOnlyList<RocketPylonView>` | 1.5 to 2.2% | A3 |
-| `TextureUpload.Replace` and `Park`, out of `GroundShadowSilhouette.Raster` | about 3% | A3 |
+| `IntersectRay` results: `AircraftContactSweep` (`SweepProbes`, `CenterRayContact`), `FlightController.ProbeGroundBlow`, `ProjectilePool.SimStep` | 15 to 20% | stays, see A3 |
+| HUD drawing: `HorizonGauge` (`DrawBall`, `DrawBankPointer`), `HeadingTape` (`DrawVignette`, `DrawMark`), `TargetHud` (`DrawArrow`, `EdgeLines`), `InstrumentInk.Outlined` | about 10% | A3, landed |
+| `GroundShadowPass` (`NearestPlayerFactor`, the ground ray, a `StringName` per place) | about 6% | A1 and A3, landed; the ray stays |
+| `Pads.Listed` through `Input.GetConnectedJoypads`, out of `StickPump` and `MenuSeatDevices.Sync` | 3.5 to 6% | A3, landed |
+| `ProjectilePool.TracerFloor`, enumerating `IReadOnlyList<Camera3D>` | 4.4% | A3, landed |
+| `GunGroup.MuzzleMidpoint`, enumerating `IReadOnlyList<Node3D>` | 3.5% | A3, landed |
+| `AiRocketeer.Solve`, enumerating `IReadOnlyList<RocketPylonView>` | 1.5 to 2.2% | A3, landed |
+| `TextureUpload.Replace` and `Park`, out of `GroundShadowSilhouette.Raster` | about 3% | A3, landed |
 
 ### Clusters that separate from their class
 
@@ -529,7 +529,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ A1 Drop five per-frame allocations in flight and on the career chart
 2. ☑ A2 Separate the logbook's standing board from its moving pictures
-3. ☐ A3 Remove the remaining measured flight allocations
+3. ◐ A3 Remove the remaining measured flight allocations
 4. ☐ A4 Hold the per-frame `StringName`s as constants
 5. ☐ A5 Take LINQ out of the career's simulation tick
 6. ☑ A6 Build a menu screen's rows only when they can have changed
@@ -640,7 +640,32 @@ few pixels. The audit named `ComposedBoardView.HoldMoving` as the ready answer.
 - Two costs stay: a moving pointer still composes the board, and an arrival composes every frame until it
   lands. A6 took the rows out of an idle frame.
 
-## A3 ☐ Remove the remaining measured flight allocations
+## A3 ◐ Remove the remaining measured flight allocations
+
+**Landed.** The HUD's points and colours lie on the stack, and Godot's span overloads draw them, so no buffer
+can be longer than its picture (`HorizonGauge`, `HeadingTape`, `InstrumentInk`, `TargetHud`).
+`ProjectilePool.TracerFloor`, `GunGroup.MuzzleMidpoint`, `AiRocketeer.Solve` and `GroundShadowPass.Tick` go by
+index, and `GroundShadowPass` holds its parameter name. `TextureUpload` keeps up to 64 emptied hold arrays for
+the next uploads. `Pads.Listed` and `Pads.Connected` answer kept `int[]` lists that `joy_connection_changed`
+drops. The subscription stands before the first read, so a pad that arrives in between is never missed.
+
+Four sites were not in the list. `GameSession.PollStickSkip` made a closure on every frame, and a crashed
+aircraft a delegate on every tick (`FlightController.AutoRespawnDue`). The tape's counters and the edge markers'
+clock lines were formatted per frame; the tape now keeps its strings, and `Lines.Numbered` keeps a filled line
+per number. `Lines.Find` split its key into new strings on every lookup.
+
+**Verified.** An optimised build, headless without a graphics card, in the flight below, 10 s windows: 0.96,
+0.74, 0.35, 0.28 and 0.25 MB/s before, 0.60, 0.37, 0.20, 0.21 and 0.18 MB/s after. `HumanAircraft` went from
+248 to 24 bytes per tick. An allocation trace has none of the sites above, and three quarters of what it has
+is `IntersectRay`. Two scripted flights, drawn with software rendering before and after, gave byte-identical
+pictures: the horizon compass at frame 240, and the new instruments with the horizon gauge, the tape and the
+edge arrows in a bank at frames 300 and 301. The suite `pads-roster` holds the roster's rules, and the units,
+`tier:ci` and `tier:quick` pass.
+
+**Open.** The two flights below on the Steam Deck for the figures after, the goldens on a machine with the game
+data, and a pad plugged in and out by hand, in the menu and in flight. No machine without a pad can test that.
+
+**Original item.**
 
 **Goal.** The flight loop with 12 AI aircraft allocates less than after A1, with the same picture and the
 same simulation values.

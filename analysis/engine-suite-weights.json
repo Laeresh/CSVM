@@ -626,6 +626,7 @@
     "ordnance-launch-axis": 0.115,
     "own-instruments": 0.02,
     "own-instruments-cockpit": 1.69,
+    "pads-roster": 0.01,
     "paint-assign": 6,
     "paint-detail": 6.2,
     "paint-editor": 4.22,

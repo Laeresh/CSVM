@@ -1,3 +1,4 @@
+using System;
 using CSVM.Display;
 using CSVM.Utils;
 using Godot;
@@ -130,14 +131,14 @@ public sealed partial class HorizonGauge : Control
         else if (horizon < 1f)
         {
             float from = Mathf.Asin(horizon);
-            var rim = new Vector2[RimPoints];
+            Span<Vector2> rim = stackalloc Vector2[RimPoints];
             for (int i = 0; i < RimPoints; i++)
             {
                 float angle = Mathf.Lerp(from, Mathf.Pi - from, i / (RimPoints - 1f)) + Attitude.RollRad;
                 rim[i] = centre + (Vector2.FromAngle(angle) * radius);
             }
 
-            DrawColoredPolygon(rim, Ground);
+            DrawColoredPolygon(rim, Ground, default, null);
         }
 
         Rung(centre, radius, 0f, 1f, Line, 2.5f * unit);
@@ -145,7 +146,7 @@ public sealed partial class HorizonGauge : Control
         {
             bool numbered = i % 2 == 0;
             float half = (numbered ? 22f : 13f) / PlainBall;
-            foreach (int side in new[] { 1, -1 })
+            for (int side = 1; side >= -1; side -= 2)
             {
                 float above = side * i * LadderStep;
                 var ink = side > 0 ? Dark : Line;
@@ -174,7 +175,7 @@ public sealed partial class HorizonGauge : Control
         const float Room = 0.9f; // a number nearer the rim than this is left off whole
         string text = Mathf.RoundToInt(Mathf.Abs(aboveDeg)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         var drop = new Vector2(0f, 4f * unit).Rotated(Attitude.RollRad); // from the line's height to the baseline
-        foreach (int side in new[] { -1, 1 })
+        for (int side = -1; side <= 1; side += 2)
         {
             var at = BallPoint(side * along, aboveDeg, Attitude);
             if (at.Length() < Room)

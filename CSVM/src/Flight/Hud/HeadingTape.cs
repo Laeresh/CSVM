@@ -1,3 +1,4 @@
+using System;
 using CSVM.Display;
 using CSVM.Utils;
 using Godot;
@@ -43,6 +44,10 @@ public sealed partial class HeadingTape : Control
     private static readonly Color Cream = new("e3dfb4");
     private static readonly Color Lubber = new("e8422c");
     private static readonly string[] Letters = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+    private static readonly string[] Digits = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+
+    // Each degree's three digits once written, since the card and its counter are drawn every frame.
+    private static readonly string?[] Counters = new string?[360];
 
     private readonly HudSvg _housing;
     private readonly InstrumentInk _text = new();
@@ -94,8 +99,11 @@ public sealed partial class HeadingTape : Control
     }
 
     /// <summary>The counter's three digits for <paramref name="headingDeg"/>.</summary>
-    public static string Counter(float headingDeg) =>
-        Mathf.PosMod(Mathf.RoundToInt(headingDeg), 360).ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+    public static string Counter(float headingDeg)
+    {
+        int degree = Mathf.PosMod(Mathf.RoundToInt(headingDeg), 360);
+        return Counters[degree] ??= degree.ToString("000", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     public override void _Process(double delta)
     {
@@ -128,7 +136,7 @@ public sealed partial class HeadingTape : Control
         string counter = Counter(HeadingDeg);
         for (int i = 0; i < counter.Length; i++)
         {
-            _text.Centred(this, counter.Substring(i, 1), top + (new Vector2((i - 1) * CounterPitch, CardHeight + 27f) * unit),
+            _text.Centred(this, Digits[counter[i] - '0'], top + (new Vector2((i - 1) * CounterPitch, CardHeight + 27f) * unit),
                 CounterSize * unit, Cream);
         }
     }
@@ -185,15 +193,16 @@ public sealed partial class HeadingTape : Control
     // The card darkening into the housing at both ends.
     private void DrawVignette(Vector2 top, float unit)
     {
-        var dark = new[] { Colors.Black, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), Colors.Black };
-        foreach (int side in new[] { -1, 1 })
+        ReadOnlySpan<Color> dark = [Colors.Black, new Color(0f, 0f, 0f, 0f), new Color(0f, 0f, 0f, 0f), Colors.Black];
+        for (int side = -1; side <= 1; side += 2)
         {
             float outer = side * CardWidth / 2f, inner = outer * (1f - (2f * VignetteShare));
-            DrawPolygon(new[]
-            {
+            ReadOnlySpan<Vector2> end =
+            [
                 top + (new Vector2(outer, 0f) * unit), top + (new Vector2(inner, 0f) * unit),
                 top + (new Vector2(inner, CardHeight) * unit), top + (new Vector2(outer, CardHeight) * unit),
-            }, dark);
+            ];
+            DrawPolygon(end, dark, default, null);
         }
     }
 }

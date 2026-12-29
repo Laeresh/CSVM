@@ -879,7 +879,7 @@ public sealed partial class TargetHud : Control, ISpyglassSwitch
     {
         if (mark.Style == WorldMarkStyle.Selected)
         {
-            LabelLines(mark.Target, Lines.Format("hud.clock", clockHour), into, keepSlots: false);
+            LabelLines(mark.Target, Lines.Numbered("hud.clock", clockHour), into, keepSlots: false);
             return;
         }
 
@@ -928,9 +928,9 @@ public sealed partial class TargetHud : Control, ISpyglassSwitch
         // The canvas item's own calls, as MarkerDraw.Text, so a suite's frame can draw the arrow.
         var item = into.GetCanvasItem();
         RenderingServer.CanvasItemAddLine(item, tail + off, point + off, Shadow, w, antialiased: true);
-        RenderingServer.CanvasItemAddPolygon(item, new[] { point + off, left + off, right + off }, new[] { Shadow });
+        RenderingServer.CanvasItemAddPolygon(item, [point + off, left + off, right + off], [Shadow], [], default);
         RenderingServer.CanvasItemAddLine(item, tail, point, color, w, antialiased: true);
-        RenderingServer.CanvasItemAddPolygon(item, new[] { point, left, right }, new[] { color });
+        RenderingServer.CanvasItemAddPolygon(item, [point, left, right], [color], [], default);
     }
 
     // The target's framing radius: half the diagonal of its merged mesh box, which is what holds a
@@ -947,7 +947,7 @@ public sealed partial class TargetHud : Control, ISpyglassSwitch
         return Flight.Camera.OrbitCamera.MergedAabb(node).Size.Length() * 0.5f;
     }
 
-    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {Lines.Format("hud.clock", clockHour)}";
+    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {Lines.Numbered("hud.clock", clockHour)}";
 
     // The four rows the original draws RED (docs/org/targeting.md "Colour").
     private static bool IsDestructive(CategoryId id) =>

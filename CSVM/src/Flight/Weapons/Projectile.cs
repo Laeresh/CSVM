@@ -3271,18 +3271,18 @@ public sealed partial class ProjectilePool : Node3D
         return nearest;
     }
 
-    // The floor for one round across every bound viewer: the SMALLEST size that satisfies
-    // `pixels` for any one of them, i.e. the nearest viewer's. One world-space
-    // mesh is drawn in every pane, so no single size can satisfy them all; taking the minimum means
-    // a round is never INFLATED for a pane whose camera is closer than the one it was sized
-    // against, the splitscreen failure this avoids. Each viewer is measured with its own
-    // pane height and FOV. 0 with no viewers bound (the weapon lab, the headless dumps).
+    // The floor for one round across every bound viewer: the SMALLEST size that satisfies `pixels` for
+    // any one of them, i.e. the nearest viewer's. One world-space mesh is drawn in every pane, so no
+    // single size can satisfy them all. The minimum never INFLATES a round for a pane whose camera is
+    // closer than the one it was sized against, the splitscreen failure this avoids. Each viewer is
+    // measured with its own pane height and FOV. 0 with none bound (the weapon lab, the headless dumps).
     private float TracerFloor(Vector3 worldPos, float pixels)
     {
         _viewerScratch.Clear();
-        foreach (var cam in Viewers.Cameras)
+        // Indexed: a foreach over the interface allocates its enumerator, once per drawn round.
+        for (int i = 0; i < Viewers.Cameras.Count; i++)
         {
-            if (cam == null || !GodotObject.IsInstanceValid(cam))
+            if (Viewers.Cameras[i] is not { } cam || !GodotObject.IsInstanceValid(cam))
                 continue;
             float height = cam.GetViewport()?.GetVisibleRect().Size.Y ?? 0f;
             _viewerScratch.Add(new ScreenSize.ViewerSample((cam.GlobalPosition - worldPos).Length(), cam.Fov, height));

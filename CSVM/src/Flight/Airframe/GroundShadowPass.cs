@@ -45,6 +45,9 @@ public sealed partial class GroundShadowPass : Node3D
         }
         """;
 
+    // Held converted: a string argument is a finalisable object per shadow per frame.
+    private static readonly StringName ShadowColor = "shadow_color";
+
     private readonly Dictionary<(ulong Rig, bool Own), Caster> _casters = new();
     private readonly List<(ulong Rig, bool Own)> _retired = new();
     private readonly HashSet<(ulong Rig, bool Own)> _live = new();
@@ -138,8 +141,9 @@ public sealed partial class GroundShadowPass : Node3D
         var (diffuse, ambient) = _sunlight();
         _seen = _panes();
         _live.Clear();
-        foreach (var rig in aircraft)
+        for (int i = 0; i < aircraft.Count; i++)
         {
+            var rig = aircraft[i];
             if (!GodotObject.IsInstanceValid(rig) || rig.PlaneModel is not { } model)
                 continue;
             int pilot = PaneOf(rig);
@@ -288,8 +292,7 @@ public sealed partial class GroundShadowPass : Node3D
         // The law answers in the original's gamma space, as its 8-bit modulate texture is; the
         // shader multiplies a linear frame buffer, where the same darkening is the linear value.
         var colour = GroundShadowLaw.Colour(diffuse, ambient, direction, strength).SrgbToLinear();
-        caster.Material.SetShaderParameter(
-            "shadow_color", new Vector3(colour.R, colour.G, colour.B));
+        caster.Material.SetShaderParameter(ShadowColor, new Vector3(colour.R, colour.G, colour.B));
         quad.Visible = true;
     }
 
