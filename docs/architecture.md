@@ -1173,6 +1173,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/World/WeatherAudio.cs`, the weather kind's rain loop, wind loop and thunder after each flash, non-positional on the Effects bus.
 - `src/Session/World/WeatherRig.cs`, loads the mission's weather and drives the per-rig skydome, whiteout, deck and zone gate each frame.
 - `src/Session/World/BiomeSky.cs`, a generated biome's own weather state: its weather file as the reader, and the dome, the chapter sky's code takes.
+- `src/Session/World/CloudDeckDimming.cs`, the cloud deck's SUNLIGHT dimming per rig: each deck copy's tiles on their dimmed meshes below the band and on the undimmed twins above it.
 - `src/Session/World/VolumetricClouds.cs`, the raymarched cloud slab in place of the deck, the cloud field and the placed cloud sprites (the Volumetric Clouds option), with rifts in a deck and light shafts under them.
 - `src/Session/World/CoverPuffs.cs`, a weather kind's cloud cover where cloud cards draw it: a cloudless kind hides the mission's clouds, more cover adds puff cards at the cloud layer.
 - `src/Session/World/LightingTable.cs`, the shipped Enhanced lighting tune in `CSVM/data/lighting.json`: per chapter, mission and zone sparse blocks with their `clouds` and `gi` layers and the mission `night` flag, read with warnings and written by the lighting lab.

@@ -248,13 +248,10 @@ public sealed class WeatherRig
     // and energy in enhanced mode, the ambient energy alone in the faithful path. Optional because
     // the suites build rigs without one, and a null simply leaves the ambient unwritten.
     private readonly Godot.Environment? _env;
-    // One rig's deck tiles and which variant they currently carry, keyed by the deck node's
-    // instance id, per rig, because each rig flies its own copy of the deck (AssignCloudDecks)
-    // through its own altitude regime.
-    private readonly Dictionary<ulong, DeckLighting> _deckLighting = new();
-    // The deck Y last applied to each rig's OWN deck copy (keyed by instance id, same key
-    // SetDeckDimmed uses), so Tick can log a change rather than every frame, the probe evidence
-    // that the deck sits at its authored altitude rather than the band centre.
+    private readonly CloudDeckDimming _deckDimming = new();
+    // The deck Y last applied to each rig's OWN deck copy, keyed by instance id. Tick logs a change by it rather than
+    // every frame. The log is the probe evidence that the deck sits at its authored altitude rather than the band
+    // centre.
     private readonly Dictionary<ulong, float> _lastLoggedDeckY = new();
     // Per rig, the last in-volume whiteout density logged, so a probe's log says the curtain
     // engaged and how hard, without a line every frame. Only the crossings of the 0/non-0 boundary
@@ -302,9 +299,6 @@ public sealed class WeatherRig
     // The deck tiles' own authored altitude (WorldBuilder.CloudDeckAltitude), where the deck floor
     // sits, world-fixed, in both regimes.
     private float _deckAltitude;
-    // The deck tiles' undimmed meshes by dimmed-mesh RID (WorldBuilder.CloudDeckUndimmedMeshes).
-    private IReadOnlyDictionary<Rid, ArrayMesh> _deckUndimmedMeshes = new Dictionary<Rid, ArrayMesh>();
-    private bool _loggedDeckLighting;
     // The chapter's fog-volume census + whether its fogvol.zrd arms fog_zone, the two inputs
     // CameraWeatherState's state-3 test needs. Set separately from Build for the same reason as
     // _deckCenter: this is chapter/world data (GameSession's fogVolumes census), not mission
@@ -1031,11 +1025,7 @@ public sealed class WeatherRig
     /// geometry built with the chapter, not weather state. An empty map (a chapter with no deck,
     /// or a world built before this existed) simply leaves the deck as built.</summary>
     public void SetDeckUndimmedMeshes(IReadOnlyDictionary<Rid, ArrayMesh> undimmed)
-    {
-        _deckUndimmedMeshes = undimmed;
-        _deckLighting.Clear();
-        _loggedDeckLighting = false;
-    }
+        => _deckDimming.SetUndimmed(undimmed);
 
     /// <summary>The chapter's fog-volume census and parsed <c>fogvol.zrd</c>. Set separately from
     /// <see cref="Build"/> for the same reason as <see cref="SetDeckCenter"/>: this is
@@ -1216,7 +1206,7 @@ public sealed class WeatherRig
                 // Below the band centre the camera sees the overcast's dimmed underside, above it
                 // the undimmed top, masked by the same opaque whiteout core the crossing sits in
                 // (docs/org/weather.md "The cloud deck's two regimes").
-                SetDeckDimmed(rig.Deck, deckDimmed);
+                _deckDimming.SetDimmed(rig.Deck, deckDimmed);
             }
 
             // The original's zone_id visibility gate, applied per camera because splitscreen
@@ -1775,75 +1765,6 @@ public sealed class WeatherRig
             _bandFlicker[rigIndex] = flicker = new BandFlicker(Rng.NewSystemRandom(Rng.Clouds));
         }
         return flicker.Apply(op, frameDt);
-    }
-
-    // Puts one rig's deck copy into its regime's lit variant: the dimmed mesh each tile was
-    // built with, or its undimmed twin. A per-instance mesh assignment, never a shared-material
-    // change, so two splitscreen panes on opposite sides of the band can hold different variants
-    // at once. The two meshes differ only in which shader the surface picked
-    // (`SceneBuilder.BuildMesh`'s `lit`), so the swap moves no pixel but the brightness it exists
-    // to change. Written only on a change.
-    private void SetDeckDimmed(Node3D deck, bool dimmed)
-    {
-        ulong id = deck.GetInstanceId();
-        if (!_deckLighting.TryGetValue(id, out var lighting))
-        {
-            _deckLighting[id] = lighting = CollectDeckTiles(deck);
-        }
-        if (lighting.Dimmed == dimmed)
-        {
-            return;
-        }
-        lighting.Dimmed = dimmed;
-        foreach (var tile in lighting.Tiles)
-        {
-            tile.Instance.Mesh = dimmed ? tile.Dimmed : tile.Undimmed;
-        }
-    }
-
-    // Resolves one deck copy's tiles to swap, once: every MeshInstance3D
-    // under it whose mesh has a recorded undimmed twin. Deferred to the first
-    // Tick rather than done at build because the splitscreen copies are made
-    // after the world is built, and a copy's instances are its own nodes (they share the
-    // resources, which is exactly what makes the RID lookup find them).
-    private DeckLighting CollectDeckTiles(Node3D deck)
-    {
-        // As built: WorldBuilder gives every deck tile `forceLit: true`, the below-band variant, so
-        // a deck that never ticks keeps the dimmed underside.
-        var lighting = new DeckLighting { Dimmed = true };
-        int instances = 0;
-        Collect(deck);
-        if (!_loggedDeckLighting)
-        {
-            _loggedDeckLighting = true;
-            // Said out loud once per session: "0 of 144" is what a broken lookup looks like, and
-            // it would otherwise be indistinguishable from a deck that is simply never above the
-            // band.
-            Log.Info("world", $"deck lighting: {lighting.Tiles.Count} of {instances} deck tile(s) carry an undimmed twin, the sheet keeps SUNLIGHT below the cloud band, drops it above");
-        }
-        if (lighting.Tiles.Count != instances)
-        {
-            Log.Warn("world", $"deck lighting: {instances - lighting.Tiles.Count} deck tile(s) have no undimmed twin and will stay dimmed above the cloud band");
-        }
-        return lighting;
-
-        void Collect(Node node)
-        {
-            // The rim extension under this node is not a deck tile and carries no undimmed twin;
-            // skip it by its meta tag so the "N of M" census below counts tiles only.
-            if (node is MeshInstance3D mi && !mi.HasMeta(WorldBuilder.DeckExtensionMeta))
-            {
-                instances++;
-                if (mi.Mesh is { } mesh && _deckUndimmedMeshes.TryGetValue(mesh.GetRid(), out var undimmed))
-                {
-                    lighting.Tiles.Add((mi, mesh, undimmed));
-                }
-            }
-            foreach (var child in node.GetChildren())
-            {
-                Collect(child);
-            }
-        }
     }
 
     // Resolves _activeZone, the zone the fog and skydome both build from, the mission's own
@@ -2486,17 +2407,6 @@ public sealed class WeatherRig
         }
 
         private static float RandomDriftSpeed(Random rng) => 0.2f + ((float)rng.NextDouble() * 0.8f);
-    }
-
-    // ONE rig's deck copy, resolved for the lit-variant swap: its tiles with both
-    // meshes each, and which variant they are carrying now (null until the first
-    // Tick decides). Per deck copy, not per session, see
-    // SetDeckDimmed.
-    private sealed class DeckLighting
-    {
-        public List<(MeshInstance3D Instance, Mesh Dimmed, Mesh Undimmed)> Tiles { get; } = new();
-
-        public bool? Dimmed { get; set; }
     }
 
     // One view's fog: the zone its own camera-state edge last applied, null with no weather.json.

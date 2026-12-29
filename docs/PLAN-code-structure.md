@@ -37,7 +37,7 @@ again. Rows 3 to 19 come from a question round over the open points. Nothing in 
 |---|---|---|
 | 1 | Are the five prototype allocation changes taken over? | **Yes**, landed as A1 |
 | 2 | Is a moving logbook composed anew every frame? | **No**, the standing board and the moving pictures are separated (A2) |
-| 3 | Does `AnimRuntime` stay one facade, split only on the event-kind axis ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md))? | **The facade stays the only entry point, and its inside may also be cut along other lines**: conditions, vehicle parts, target resolution (C21, C22). A new ADR supersedes 0001 when C21 lands |
+| 3 | Does `AnimRuntime` stay one facade, split only on the event-kind axis ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md))? | **The facade stays the only entry point, and its inside may also be cut along other lines**: conditions, vehicle parts, target resolution (C21, C22). [ADR 0002](adr/0002-types-of-their-own-inside-animruntime.md) supersedes 0001 |
 | 4 | Does the order rule bind families only (`CSVM.Tests/FamilyOrderTests.cs`)? | **No.** It also binds the namespaces inside a family, with a list of exceptions that only shrinks (B13) |
 | 5 | Does everything stay in one assembly? | **Yes, and the players' build leaves `Testing` out.** The Linux release, the one whose gate runs the suites, is exported twice from one commit: the export with tests runs all suites as today, and the players' export gets the payload and copy checks that exist and a start check (D32) |
 | 6 | May `Tooling` read `Testing`? | **At its one documented place.** `ProbeRunner`'s call of the harness stays, and is compiled out of the players' build (D32) |
@@ -184,6 +184,10 @@ M is methods, F is fields, "shared" the fields among them that the rest of the c
 
 `GameSession` and `Launcher` have no large cluster with few shared fields. Their size comes from build
 sequences, so C23 applies to them and C21 does not.
+
+The five clusters that share no field are types of their own (C21), so `analyse.py clusters` no longer prints them.
+`CampaignDirector` still shows one without a shared field, 68 lines round the host's warp picks and `Removed`. It is no
+cluster of its own: the nested `World`, which the count takes as another type, reads the same members.
 
 ### The order inside the families
 
@@ -539,7 +543,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave C, god classes
 
-21. ☐ C21 Extract the clusters that share no field
+21. ☑ C21 Extract the clusters that share no field
 22. ☐ C22 Extract the clusters that share one to three fields
 23. ☐ C23 Cut the long build methods into named steps
 24. ☐ C24 Take the presence out of `FlightController`
@@ -658,6 +662,17 @@ tick, then `tier:ci` and `tier:quick`. The HUD suites and the goldens cover the 
 the game data. The user runs the storm course of A4 before and after as well, and both figures go into the
 commit message.
 
+**Before, on the Steam Deck.** An optimised build of `bfde3662d`, two minutes per flight, means without the first `gc`
+window. The flight is `--synthetic-data --stage=empty --ai=probe_plane:n=12 --ai-attack --fire --seed=7 --mute --perf`.
+
+| Flight | MB/s | Finalisable objects/s | GC pause, ms per second | Heap, MB |
+|---|---|---|---|---|
+| 1 | 0.66 | 469 | 1.33 | 18.1 |
+| 2 | 0.66 | 460 | 1.34 | 17.5 |
+
+The last `[perf] alloc` row has `Projectiles` at 3,021 and 3,005 bytes per tick, `HumanAircraft` at 526 and
+`CapturedAiAircraft` at 2,427 and 2,429.
+
 **⚠ Traps.** Godot's draw calls that take arrays copy them, so a reused buffer is safe only if its length
 is exact. A longer buffer draws its stale tail. `Pads.Listed` must also be right before the first signal
 arrives.
@@ -686,6 +701,16 @@ put together from `docs/cli.md` and has not been run. It reaches the ocean, the 
 course. It does not reach the headset's sites, the theater screen, or `CanopyClumps` and `GeneratedForest`,
 which need `--stage=generated:<biome>,<seed>`; those are checked by reading. Then `tier:ci`.
 
+**Before, on the Steam Deck.** The command above with `--mute`, an optimised build of `bfde3662d`, two minutes per
+flight, means without the first `gc` window. This is A3's second scenario too.
+
+| Flight | MB/s | Finalisable objects/s | GC pause, ms per second | Heap, MB |
+|---|---|---|---|---|
+| 1 | 1.87 | 1,458 | 2.99 | 428.2 |
+| 2 | 1.86 | 1,467 | 3.16 | 427.7 |
+
+The last `[perf] alloc` row has `HumanAircraft` at 1,215 bytes per tick and `AnimAdvance` at 373 and 368.
+
 ## A5 ☐ Take LINQ out of the career's simulation tick
 
 **Goal.** `CareerDirector.Step` and `Opposition.StepWaves` allocate nothing on a tick in which nothing
@@ -711,6 +736,12 @@ and `CareerTrainDefenceTests` cover the ending. The user runs this before and af
 ```
 .\scripts\RunProbe.ps1 -TimeoutSec 120 --career-contract-seed=1 --career-job=strike --perf
 ```
+
+**No figure before the change.** The Steam Deck's 16 GB do not hold this load. The process reaches 9.0 to 9.7 GB
+within 50 s and no `[perf]` row comes, on `main` (`6beb7d2`) as on this branch, without the job and with another
+contract seed too. The
+managed heap was 428 MB in A4's flight, so most of the memory is outside it. Whether the load levels off just above
+that or leaks is not known. Measure on a machine with more memory, or find what the load holds first.
 
 **⚠ Traps.** No unit test calls `StepWaves`; only `StageDue` has one. Write units for the order of the
 releases first, against the code as it is.
@@ -968,7 +999,7 @@ Three interfaces in `Mech3` turn the references around that were left. `Generate
 are `AnimRuntime`, the third is `MissionSetup`.
 
 `AnimRuntime` moved whole, so this went ahead of C21, C22 and the painting and file parts of D31. It is still
-the one entry point ([ADR 0001](adr/0001-dispatch-axis-families-for-animruntime.md)), and C21 and C22 cut the
+the one entry point ([ADR 0002](adr/0002-types-of-their-own-inside-animruntime.md)), and C21 and C22 cut the
 same members as before.
 
 **Verified, stage 3.** `FamilyOrderTests` named no new pair with the 22 out of its list. `analyse.py upward`
@@ -1074,7 +1105,29 @@ passes.
 
 # Wave C, god classes
 
-## C21 ☐ Extract the clusters that share no field
+## C21 ☑ Extract the clusters that share no field
+
+**Landed.** Five commits, one per cluster. Each type stands beside the class it came from, which builds it and
+forwards the entries that others call, so no caller changed.
+
+| Type | Out of | Takes from the class | The class, lines |
+|---|---|---|---|
+| `Blast` | `ProjectilePool` | the pool's node, the aircraft list | 4,636 to 4,236 |
+| `AnimConditions` | `AnimRuntime` | the registry, name and range lookups, the player's position | 5,039 to 4,847 |
+| `SpawnedVehicles` | `AnimRuntime` | nothing | 4,847 to 4,760 |
+| `CampaignCallbackHost` | `CampaignDirector` | the roster's names, an aircraft's lookup, the launch | 2,543 to 2,443 |
+| `CloudDeckDimming` | `WeatherRig` | nothing | 2,482 to 2,392 |
+
+[ADR 0002](adr/0002-types-of-their-own-inside-animruntime.md) supersedes 0001 with the caller census it asked for.
+`Blast` took the cover ray with it, so the pool keeps a ray of its own for the ground under a script's burst.
+
+**Verified.** A temporary suite per step drove the old and the new code in both trees with the same stand-ins and
+compared what they wrote: 1,713 lines for the blast, 702 for the conditions and the spawned rigs, 903 for the callback
+host and the deck. All are the same. `Tier!=Release` and `tier:ci` pass on each commit. Open until the complete gate
+runs on a machine with the game's files: the goldens for the blast and the deck, and the suites over built missions,
+`campaign-launch-hook` and `campaign-wingman-removal` among them.
+
+**Original item (kept for reference).**
 
 **Goal.** Five clusters are types of their own, and their classes only hold and call them.
 

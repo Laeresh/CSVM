@@ -32,7 +32,7 @@ public sealed class WorldBuilder
     /// <summary>Node metadata key marking a <see cref="MeshInstance3D"/> under
     /// <see cref="CloudDeck"/> as the rim extension rather than one of the 144 authored deck tiles.
     /// ⚠ Any census of deck tiles must skip a node carrying it; the extension has no undimmed twin
-    /// and is not an authored tile. <c>WeatherRig.CollectDeckTiles</c> is the other reader.</summary>
+    /// and is not an authored tile. <c>CloudDeckDimming.CollectTiles</c> is the other reader.</summary>
     internal static readonly StringName DeckExtensionMeta = "deck_extension";
 
     /// <summary>Metadata on a built skydome: where it draws its sun billboard and its moon, from the

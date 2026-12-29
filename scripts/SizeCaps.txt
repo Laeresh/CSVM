@@ -200,7 +200,7 @@ VolumetricClouds 1086
 WeaponDefs.Parse 105
 WeaponLab 1174
 WeaponLab.BuildUi 144
-WeatherRig 2482
+WeatherRig 2392
 WeatherRig.Tick 172
 WorldBuilder 1404
 WorldSession 1108
