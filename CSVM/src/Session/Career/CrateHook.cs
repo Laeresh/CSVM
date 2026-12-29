@@ -36,7 +36,7 @@ internal sealed class CrateHook
         _crate = crate;
         _world = world;
         _tunes = tunes;
-        Sensor = crate.GlobalPosition + (Vector3.Up * tunes.CrateSensorHeight);
+        Sensor = crate.GlobalPosition + (Vector3.Up * tunes.Sortie.CrateSensorHeight);
     }
 
     /// <summary>The crate's node, in the world until hooked, then under its carrier's model.</summary>
@@ -54,13 +54,13 @@ internal sealed class CrateHook
     /// <summary>Whether the hook is out.</summary>
     internal bool HookOut => _hookOut;
 
-    /// <summary>Whether a plane wants its hook out: level, and within <see cref="CareerTunes.CrateHookOutRadius"/> of the sensor.</summary>
+    /// <summary>Whether a plane wants its hook out: level, and within <see cref="SortieTunes.CrateHookOutRadius"/> of the sensor.</summary>
     internal static bool HookWanted(Vector3 plane, Basis attitude, Vector3 sensor, CareerTunes tunes) =>
-        LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.CrateHookOutRadius);
+        LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.Sortie.CrateHookOutRadius);
 
     /// <summary>Whether a plane hooks the crate: its hook out, level, and inside the sensor's sphere, the ladder's two tests.</summary>
     internal static bool Hooks(bool hookOut, Vector3 plane, Basis attitude, Vector3 sensor, CareerTunes tunes) =>
-        hookOut && LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.CrateSensorRadius);
+        hookOut && LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.Sortie.CrateSensorRadius);
 
     /// <summary>The hooked crate's cargo: one crate of a goods kind drawn on <see cref="MissionGenerator.CrateStream"/> past the
     /// share's draw, pure in the contract's seed.</summary>

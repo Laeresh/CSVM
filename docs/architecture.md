@@ -1259,6 +1259,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CrewTunes.cs`, what the hands, their wages, morale, skills, traits and injuries, and the recruits run on.
 - `src/Session/Career/TravelTunes.cs`, what the gang's zeppelin costs and gives per level, and what its trips and their events run on.
 - `src/Session/Career/MarketTunes.cs`, what the port's shelves, the broker, the workshop, the spoils and the cargo run on.
+- `src/Session/Career/SortieTunes.cs`, what a flown sortie runs on: its opposition, sites, gang flight, pickups and hulls.
 - `src/Session/Career/CareerOptions.cs`, the options a career starts with and saves: starting region and position, economy, pilot death, second chances and Ironman.
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.

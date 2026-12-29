@@ -664,7 +664,7 @@ public sealed class CareerDirector
     });
 
     /// <summary>The share of their ranges every pilot, turret and flak gun of <paramref name="spec"/>'s sortie notices a target at:
-    /// <see cref="CareerTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
+    /// <see cref="SortieTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
     /// chapter the world's own night (<see cref="CareerWeather.Night"/>). An air race and every other mode keep 1.</summary>
     internal static float SightOf(WorldSpec spec, CareerWeather? weather = null)
     {
@@ -676,12 +676,12 @@ public sealed class CareerDirector
         bool night = spec.GeneratedSeed != null
             ? spec.SkyTime == BiomeProfile.SkyTime.Night
             : (weather ?? CareerWeather.Shipped).Night(spec.Chapter);
-        return night ? TunesOf(spec).NightSight : 1f;
+        return night ? TunesOf(spec).Sortie.NightSight : 1f;
     }
 
     /// <summary>The share of their ranges <paramref name="spec"/>'s AI notice a target at inside the weather it flies, wherever
     /// <see cref="SightOf"/> applies night's. Rain, a storm and a sandstorm take their tunes, all else 1. A flag-picked kind cuts as a rolled one.
-    /// With night's share it leaves no less than <see cref="CareerTunes.MinSight"/>.</summary>
+    /// With night's share it leaves no less than <see cref="SortieTunes.MinSight"/>.</summary>
     internal static float WeatherSightOf(WorldSpec spec)
     {
         if (!spec.Career || spec.CareerRace != null)
@@ -692,20 +692,20 @@ public sealed class CareerDirector
         var tunes = TunesOf(spec);
         float share = spec.Weather switch
         {
-            BiomeProfile.WeatherKind.Rain => tunes.RainSight,
-            BiomeProfile.WeatherKind.Storm => tunes.StormSight,
-            BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormSight,
+            BiomeProfile.WeatherKind.Rain => tunes.Sortie.RainSight,
+            BiomeProfile.WeatherKind.Storm => tunes.Sortie.StormSight,
+            BiomeProfile.WeatherKind.Sandstorm => tunes.Sortie.SandstormSight,
             _ => 1f,
         };
-        return share == 1f ? 1f : MathF.Max(share, tunes.MinSight / SightOf(spec));
+        return share == 1f ? 1f : MathF.Max(share, tunes.Sortie.MinSight / SightOf(spec));
     }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.
-    /// Every hull turns no faster than <see cref="CareerTunes.HullTurnRate"/>.</summary>
+    /// Every hull turns no faster than <see cref="SortieTunes.HullTurnRate"/>.</summary>
     internal static CareerHull Placed(ZeppelinDef def, int team, Vector3? seat, ZeppelinSite? site)
     {
-        var slow = def with { MaxRateYawDeg = MathF.Min(def.MaxRateYawDeg, CareerTunes.Default.HullTurnRate) };
+        var slow = def with { MaxRateYawDeg = MathF.Min(def.MaxRateYawDeg, CareerTunes.Default.Sortie.HullTurnRate) };
         return site is { Route: { } route } own
             ? new CareerHull(slow with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
             : new CareerHull(slow, team, seat);
@@ -1093,7 +1093,7 @@ public sealed class CareerDirector
         if (Smuggling && !_ceilingWarned && !Mooring.Hanging)
         {
             _ceilingWarned = true;
-            Post(Lines.Format("career_flight.get_under_the_ceiling", Tunes.SmuggleCeiling, Tunes.SmuggleLaunchGrace));
+            Post(Lines.Format("career_flight.get_under_the_ceiling", Tunes.SmuggleCeiling, Tunes.Sortie.SmuggleLaunchGrace));
         }
 
         // A guest posts its own last minute, since it reads the same spec and its host's waypoints reached.
@@ -1386,15 +1386,15 @@ public sealed class CareerDirector
             }
 
             var box = ZeppelinRigger.HullBox(host);
-            float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.HullClearance, motion.Lift);
+            float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.Sortie.HullClearance, motion.Lift);
             zeppelins.Raise(node, rise);
-            Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.HullClearance:0} m");
+            Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.Sortie.HullClearance:0} m");
         }
     }
 
     // The gang's zeppelin crawls for a launch and the hookup. A base defence fights under full power in between, torpedoed.
     private void SetGangSpeed(ZeppelinMotion motion) =>
-        motion.Drift = Defence && !Mooring.Hanging && !HookOpen ? null : Tunes.HullDriftSpeed;
+        motion.Drift = Defence && !Mooring.Hanging && !HookOpen ? null : Tunes.Sortie.HullDriftSpeed;
 
     private void SendFilm(int seat, int film) =>
         SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerFilm, (ushort)seat, film, 0f));
@@ -1542,7 +1542,7 @@ public sealed class CareerDirector
         // A win that can hook up flies home instead, and the career takes the result at its end. It
         // keeps every control, the auto-land key among them, as a story mission's flight home does.
         bool homeward = Mooring.HookArmed && !captainDown && !quit && !hullLost;
-        _flyOut = quit ? 0f : homeward ? Tunes.HomewardSeconds : FlyOutSeconds;
+        _flyOut = quit ? 0f : homeward ? Tunes.Sortie.HomewardSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
             if (!quit && rig.Controller is { } pilot)

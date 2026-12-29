@@ -171,7 +171,7 @@ public sealed class CareerState
     public Legends Legends { get; }
 
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
-    /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
+    /// the caller makes from <see cref="SortieTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
     /// is rolled from the seed. It runs on <paramref name="tunes"/> for <paramref name="options"/>, moored at the
     /// region's start port with the position's heat and standing (<see cref="StartAt"/>).</summary>

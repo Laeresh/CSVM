@@ -95,9 +95,9 @@ public class CareerRescueTests
         var flat = new Ground((_, _) => 50f);
         Assert.Equal(0f, Pickup.HeadingFor(site, flat, tunes));
         var path = Pickup.PathOver(site, 0f, flat, tunes)!;
-        Assert.Equal(new[] { 50f + tunes.RescueApproachHeight, 50f + tunes.RescueFlareHeight, 50f, 50f, 50f }, path.Select(p => p.Y));
+        Assert.Equal(new[] { 50f + tunes.Sortie.RescueApproachHeight, 50f + tunes.Sortie.RescueFlareHeight, 50f, 50f, 50f }, path.Select(p => p.Y));
         Assert.Equal(new Vector2(site.X, site.Z), new Vector2((path[2].X + path[3].X) / 2f, (path[2].Z + path[3].Z) / 2f));
-        Assert.Equal(tunes.RescueRollout, path[2].DistanceTo(path[3]), 3);
+        Assert.Equal(tunes.Sortie.RescueRollout, path[2].DistanceTo(path[3]), 3);
 
         // A 5 m ridge ringing the site crosses every rollout; the sea, or a node beside the site, refuses it too.
         Assert.Null(Pickup.HeadingFor(site, new Ground((x, z) => MathF.Abs(new Vector2(x - site.X, z - site.Z).Length() - 10f) < 2f ? 55f : 50f), tunes));
@@ -113,10 +113,10 @@ public class CareerRescueTests
         // A ridge 100 m high across heading 0's approach, which comes in from +z.
         var ridge = new Ground((_, z) => 50f + (100f * MathF.Exp(-MathF.Pow((z - site.Z - 320f) / 60f, 2f))));
         var path = Pickup.PathOver(site, 0f, ridge, tunes)!;
-        Assert.True(path[0].Y > 50f + tunes.RescueApproachHeight);
+        Assert.True(path[0].Y > 50f + tunes.Sortie.RescueApproachHeight);
         AssertClears(path, ridge, tunes);
         float heading = Pickup.HeadingFor(site, ridge, tunes)!.Value;
-        Assert.Equal(50f + tunes.RescueApproachHeight, Pickup.PathOver(site, heading, ridge, tunes)![0].Y);
+        Assert.Equal(50f + tunes.Sortie.RescueApproachHeight, Pickup.PathOver(site, heading, ridge, tunes)![0].Y);
     }
 
     [Fact]

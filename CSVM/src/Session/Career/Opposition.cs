@@ -239,9 +239,9 @@ internal sealed class Opposition
         return at;
     }
 
-    /// <summary>A recon's nets: a woken plane past <see cref="CareerTunes.ReconNetLeash"/> of its net falls asleep and its patrol flies
-    /// it home. A net with a plane asleep wakes whole once a plane of <paramref name="gang"/> comes within <see cref="CareerTunes.ReconNetWake"/>,
-    /// <see cref="CareerTunes.ReconNetWakeLow"/> under <see cref="CareerTunes.CheckpointCeiling"/>, with SPOTTED! on the HUD.</summary>
+    /// <summary>A recon's nets: a woken plane past <see cref="SortieTunes.ReconNetLeash"/> of its net falls asleep and its patrol flies
+    /// it home. A net with a plane asleep wakes whole once a plane of <paramref name="gang"/> comes within <see cref="SortieTunes.ReconNetWake"/>,
+    /// <see cref="SortieTunes.ReconNetWakeLow"/> under <see cref="CareerTunes.CheckpointCeiling"/>, with SPOTTED! on the HUD.</summary>
     internal void StepNets(IReadOnlyList<FlightController> gang)
     {
         var tunes = _director.Tunes;
@@ -253,12 +253,12 @@ internal sealed class Opposition
                 if (plane.Pilot!.Tether is { Radius: > 0f } && AiPilot.BeyondTether(plane.WorldPosition, plane.Pilot.Tether))
                 {
                     plane.Pilot.Tether = (centre, 0f);
-                    Log.Info("core", $"career: {plane.Name} breaks off {tunes.ReconNetLeash:0} m from recon net {net.Key + 1} after {_elapsed():0.0} s and flies back to it");
+                    Log.Info("core", $"career: {plane.Name} breaks off {tunes.Sortie.ReconNetLeash:0} m from recon net {net.Key + 1} after {_elapsed():0.0} s and flies back to it");
                 }
             }
 
             var asleep = net.Where(e => e.Aircraft.Pilot!.Tether is { Radius: 0f }).ToList();
-            var spotter = asleep.Count == 0 ? null : gang.FirstOrDefault(a => a.InPlay && Flat(a.WorldPosition - centre) <= (Low(a) ? tunes.ReconNetWakeLow : tunes.ReconNetWake));
+            var spotter = asleep.Count == 0 ? null : gang.FirstOrDefault(a => a.InPlay && Flat(a.WorldPosition - centre) <= (Low(a) ? tunes.Sortie.ReconNetWakeLow : tunes.Sortie.ReconNetWake));
             if (spotter == null)
             {
                 continue;
@@ -266,7 +266,7 @@ internal sealed class Opposition
 
             foreach (var (_, plane) in asleep)
             {
-                plane.Pilot!.Tether = (centre, tunes.ReconNetLeash);
+                plane.Pilot!.Tether = (centre, tunes.Sortie.ReconNetLeash);
             }
 
             NetsWoken++;
@@ -498,7 +498,7 @@ internal sealed class Opposition
     /// window has run. A near one gets home on the hookup (<c>HookUp</c>).</summary>
     internal bool CrossSettled() => _crossAt is not { } at
         || _third.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).All(t => _down.Contains(t.Aircraft))
-        || (!_director.Mooring.HookArmed && _elapsed() - at >= CareerTunes.Default.DoubleCrossEscapeSeconds);
+        || (!_director.Mooring.HookArmed && _elapsed() - at >= CareerTunes.Default.Sortie.DoubleCrossEscapeSeconds);
 
     /// <summary>B12: each roster ace still up escapes; one whose party never joined never flew.</summary>
     internal List<int> AcesAlive() => _enemies.Concat(_third).Where(e => !e.Aircraft.Inert && !_down.Contains(e.Aircraft))
@@ -547,7 +547,7 @@ internal sealed class Opposition
         var fit = new LoadoutChoice();
         for (int pylon = 1; pylon <= LoadoutChoice.MaxPylon; pylon++)
         {
-            fit.SetPylon(pylon, CareerTunes.Default.DefenceRaiderOrdnance);
+            fit.SetPylon(pylon, CareerTunes.Default.Sortie.DefenceRaiderOrdnance);
         }
 
         return fit;
@@ -653,7 +653,7 @@ internal sealed class Opposition
         if (flight.Net >= 0)
         {
             // A zero tether keeps it asleep; its orbit is also the way home once its leash breaks.
-            pilot.Patrol = new AiNetFollower(Orbit(flight.Position, _director.Tunes.ReconNetOrbit), Rng.NewSystemRandom(Rng.Ai));
+            pilot.Patrol = new AiNetFollower(Orbit(flight.Position, _director.Tunes.Sortie.ReconNetOrbit), Rng.NewSystemRandom(Rng.Ai));
             pilot.Tether = (NetCentre(flight.Net), 0f);
         }
 
@@ -704,7 +704,7 @@ internal sealed class Opposition
             {
                 // The site's buildings or the train's cars stay ranked with the gang in reach, and the bias pulls the pick to them.
                 pilot.Gunner.StructuresWithAircraft = true;
-                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(_director.TrainDefence ? Train.BiasPattern : Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
+                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(_director.TrainDefence ? Train.BiasPattern : Site.SiteBiasPattern, CareerTunes.Default.Sortie.GroundDefenceSiteBias, null) };
             }
         }
 
@@ -713,7 +713,7 @@ internal sealed class Opposition
             // Remake-only: at a low rating the decoded launch roll (0.09) cancels nearly every torpedo, so a raid
             // could never down its hull. A lost roll launches anyway, as a bot's does; range, aim and refire still gate.
             pilot.Rocketeer.FiresOnFailedRoll = true;
-            pilot.Rocketeer.GasbagMinRangeM = CareerTunes.Default.RaiderTorpedoMinRangeM;
+            pilot.Rocketeer.GasbagMinRangeM = CareerTunes.Default.Sortie.RaiderTorpedoMinRangeM;
         }
 
         if (leashed)

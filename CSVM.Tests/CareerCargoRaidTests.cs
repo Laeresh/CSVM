@@ -142,7 +142,7 @@ public class CareerCargoRaidTests
         foreach (int threat in Enumerable.Range(1, 5))
         {
             var crates = Boarding.RaidCargo(41, threat, Tunes);
-            Assert.Equal(Tunes.PrizeZeppelinCrates + (threat * Tunes.CargoRaidCratesPerThreat), crates.Values.Sum());
+            Assert.Equal(Tunes.Sortie.PrizeZeppelinCrates + (threat * Tunes.CargoRaidCratesPerThreat), crates.Values.Sum());
             Assert.True(crates.Values.Sum() > Boarding.ZeppelinCargo(41, Tunes).Values.Sum());
             Assert.Equal(crates, Boarding.RaidCargo(41, threat, Tunes));
         }
@@ -159,7 +159,7 @@ public class CareerCargoRaidTests
         var result = new SortieResult
         {
             PrimaryMet = true,
-            Prizes = { new CapturedPrize(PrizeKind.Transport, "cargozep1", Tunes.PrizeZeppelinCaptives) },
+            Prizes = { new CapturedPrize(PrizeKind.Transport, "cargozep1", Tunes.Sortie.PrizeZeppelinCaptives) },
             Crates = crates,
         };
 
@@ -168,7 +168,7 @@ public class CareerCargoRaidTests
         Assert.Empty(state.Spoils.ZeppelinPrizes);
         Assert.Equal(Math.Min(crates.Values.Sum(), state.Zeppelin.CargoHoldCap), state.Spoils.CrateCount);
         Assert.Equal(crates.Values.Sum(), outcome.Prizes!.Stowed.Values.Sum() + outcome.Prizes.SoldAtOnce.Values.Sum());
-        Assert.Equal(Math.Min(Tunes.PrizeZeppelinCaptives, state.Zeppelin.BrigCap), state.Spoils.Captives.Count);
+        Assert.Equal(Math.Min(Tunes.Sortie.PrizeZeppelinCaptives, state.Zeppelin.BrigCap), state.Spoils.Captives.Count);
     }
 
     [Fact]

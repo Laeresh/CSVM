@@ -12,7 +12,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The career's one height rule for a flown hull, measured in the built world. It reads the air under the keel along the
-/// route (<see cref="Keel"/>). Then it asks the lift to <see cref="CareerTunes.HullClearance"/> (<see cref="Rise"/>).
+/// route (<see cref="Keel"/>). Then it asks the lift to <see cref="SortieTunes.HullClearance"/> (<see cref="Rise"/>).
 /// The director raises each flown hull by it, and <c>career-zeppelin-heights</c> measures the same way.
 /// </summary>
 public static class KeelClearance

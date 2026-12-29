@@ -53,7 +53,7 @@ public sealed class FlightOrders
         {
             if (order == FlightOrder.CoverMe && wingman.Hothead)
                 continue;
-            wingman.Pending.Enqueue((now + _tunes.OrderDelay(wingman.Talker), order, target));
+            wingman.Pending.Enqueue((now + _tunes.Sortie.OrderDelay(wingman.Talker), order, target));
             obeying++;
         }
 

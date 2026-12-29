@@ -189,10 +189,10 @@ public class CareerSmugglingTests
     {
         var tunes = CareerTunes.Default;
         const float dt = 1f / 60f;
-        var watch = new Site.CeilingWatch(tunes.SmuggleLaunchGrace);
+        var watch = new Site.CeilingWatch(tunes.Sortie.SmuggleLaunchGrace);
         Assert.False(watch.Step(false, dt, tunes.SmuggleGrace));
         int raisedAt = Enumerable.Range(1, 60 * 30).First(_ => watch.Step(true, dt, tunes.SmuggleGrace));
-        Assert.InRange(raisedAt * dt, tunes.SmuggleLaunchGrace + tunes.SmuggleGrace - 0.1f, tunes.SmuggleLaunchGrace + tunes.SmuggleGrace + 0.1f);
+        Assert.InRange(raisedAt * dt, tunes.Sortie.SmuggleLaunchGrace + tunes.SmuggleGrace - 0.1f, tunes.Sortie.SmuggleLaunchGrace + tunes.SmuggleGrace + 0.1f);
     }
 
     [Fact]

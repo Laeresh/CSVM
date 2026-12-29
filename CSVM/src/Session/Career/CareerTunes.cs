@@ -39,6 +39,9 @@ public sealed record CareerTunes
     /// <summary>The port's shelves, the broker, the workshop, the spoils and the cargo.</summary>
     public MarketTunes Market { get; init; } = new();
 
+    /// <summary>What a flown sortie runs on: its opposition, sites, gang flight, pickups and hulls.</summary>
+    public SortieTunes Sortie { get; init; } = new();
+
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
 
@@ -57,12 +60,6 @@ public sealed record CareerTunes
 
     /// <summary>The morale each payday for each crew quarters level above 1. Provisional, the user to confirm.</summary>
     public int MoralePerQuartersLevel { get; init; } = 1;
-
-    /// <summary>The sortie second the turning wingman's radio warning is posted, and the seconds after it
-    /// that the wingman breaks formation as an enemy. Provisional, the user to confirm.</summary>
-    public float TraitorWarnSeconds { get; init; } = 40f;
-
-    public float TraitorTurnGapSeconds { get; init; } = 5f;
 
     // B16: the event sorties. Every value is provisional, the user to confirm.
 
@@ -93,25 +90,8 @@ public sealed record CareerTunes
     /// more oblique shots, so it spends more rounds and rolls its rockets more often.</summary>
     public int GunslingerQuickDrawBonus { get; init; } = 2;
 
-    /// <summary>Seconds a wingman takes to obey a flight order at Talker 0 and at 9, linear between
-    /// (wingmen-market decision 22). A quiet pilot takes seconds, a talker all but none.</summary>
-    public (float AtZero, float AtNine) OrderDelaySeconds { get; init; } = (4f, 0.25f);
-
-    /// <summary>Metres a Cover wingman strays from the captain to fight an attacker, at Talker 0
-    /// and at 9, linear between. The first is the decoded escort's own break-off.</summary>
-    public (float AtZero, float AtNine) CoverLeashMetres { get; init; } = (1200f, 400f);
-
-    /// <summary>The share of its rocket wait a Use rockets wingman keeps: the wingman slot's 20 s
-    /// between salvos falls to 5 s.</summary>
-    public float RocketOrderRefireShare { get; init; } = 0.25f;
-
     /// <summary>The machine shop's multiplier on the mechanics' daily hours per level; the port's crew is unaffected.</summary>
     public IReadOnlyList<double> MachineShopFactors { get; init; } = new[] { 1.0, 1.25, 1.5 };
-
-    /// <summary>The quiet seconds after a bag's last hit before it seals. At 10 hp a second, a bag a
-    /// torpedo left at 10 hp is above 200 again 24 s after the hit. A quicker pair still bursts it.
-    /// Provisional, the user to confirm.</summary>
-    public double GasCellsSealDelaySeconds { get; init; } = 5.0;
 
     /// <summary>The share of the base fee one negotiated Fee point adds. Provisional, the user to confirm.</summary>
     public double NegotiatedFeeShare { get; init; } = 0.10;
@@ -161,21 +141,6 @@ public sealed record CareerTunes
         (Mech3.BiomeProfile.SkyTime.Dusk, 0.2),
         (Mech3.BiomeProfile.SkyTime.Night, 0.2),
     };
-
-    /// <summary>TUNE. The share of its range a pilot, turret or flak gun of either side notices a target at on a career night
-    /// (<see cref="CareerDirector.SightOf"/>). The decoded ranges themselves never change.</summary>
-    public float NightSight { get; init; } = 0.6f;
-
-    /// <summary>TUNE. The share of its range an AI notices a target at in a career rain, storm or sandstorm. It applies when
-    /// either is inside the weather (<see cref="CareerDirector.WeatherSightOf"/>) and multiplies with <see cref="NightSight"/>.</summary>
-    public float RainSight { get; init; } = 0.8f;
-
-    public float StormSight { get; init; } = 0.6f;
-
-    public float SandstormSight { get; init; } = 0.5f;
-
-    /// <summary>TUNE. The least share of its range an AI notices a target at when a night and a bad weather meet.</summary>
-    public float MinSight { get; init; } = 0.4f;
 
     /// <summary>The chance a contract carries a hidden ambush, and the skulls it adds once revealed.
     /// Provisional, the user to confirm.</summary>
@@ -244,9 +209,6 @@ public sealed record CareerTunes
 
     /// <summary>Work hours mending wrecked gas cells takes the mechanic, a job in the queue.</summary>
     public int GasCellsShopHours { get; init; } = 24;
-
-    /// <summary>Airframe ids of the planes a new career starts with: two stock Devastators.</summary>
-    public IReadOnlyList<int> StartingAirframes { get; init; } = new[] { 5, 5 };
 
     /// <summary>The share of each armour zone a starting plane has lost, so the gang starts worn.</summary>
     public double StartingWear { get; init; } = 0.25;
@@ -350,10 +312,6 @@ public sealed record CareerTunes
     /// <see cref="HeatTunes.StandingGain"/>. Provisional, the user to confirm.</summary>
     public int DoubleCrossStandingLoss { get; init; } = 15;
 
-    /// <summary>The seconds after the employer's flight turns on a far sortie that the captain, still flying, is
-    /// counted home, the fight left unfinished. Provisional, the user to confirm.</summary>
-    public float DoubleCrossEscapeSeconds { get; init; } = 90f;
-
     /// <summary>Fee band per threat rating, index 0 for one skull: the lowest and highest fee. Set
     /// against the simulated economy's curve (<c>CareerSimulationTests</c>).</summary>
     public IReadOnlyList<(int Min, int Max)> FeeBands { get; init; } = new[]
@@ -416,24 +374,9 @@ public sealed record CareerTunes
     /// <summary>TUNE. How far along its leg, as a share of the leg, a waypoint patrol's group waits.</summary>
     public float LegPlace { get; init; } = 0.75f;
 
-    /// <summary>TUNE. How near, in metres on the ground plane, a gang plane flies to a waypoint to reach it.</summary>
-    public float WaypointRadius { get; init; } = 500f;
-
     /// <summary>TUNE. The share of strikes that leave a loose crate to hook (<see cref="MissionGenerator.WithCrate"/>, D31).
     /// Provisional, the user to confirm.</summary>
     public double CrateChance { get; init; } = 0.3;
-
-    /// <summary>TUNE. Metres on the ground plane from the first dump's middle to its loose crate, outside the dump's pen.</summary>
-    public float CrateOffset { get; init; } = 30f;
-
-    /// <summary>TUNE. The crate hook's sensor (<see cref="CrateHook"/>): a sphere of this radius in metres, its middle this
-    /// high over the crate. The ladder pickup's sphere is 100 m round a caboose; a crate's asks a low pass.</summary>
-    public float CrateSensorRadius { get; init; } = 25f;
-
-    public float CrateSensorHeight { get; init; } = 15f;
-
-    /// <summary>TUNE. Metres from the crate's sensor within which a level plane's hook swings out.</summary>
-    public float CrateHookOutRadius { get; init; } = 300f;
 
     /// <summary>TUNE. The share of board offers a recon takes (<see cref="ContractBoard.ReconStream"/>) and how many checkpoints
     /// one names. Its checkpoints are spaced and reached as a strike's sites are. Provisional, the user to confirm.</summary>
@@ -451,20 +394,8 @@ public sealed record CareerTunes
     public float ReconLeave { get; init; } = 2000f;
 
     /// <summary>TUNE. A recon's enemy waits in nets, one off each checkpoint this far from it on the ground plane, metres, drawn
-    /// between the two. Each plane circles its spawn point at <see cref="ReconNetOrbit"/>. Provisional, retuned after the user's run.</summary>
+    /// between the two. Provisional, retuned after the user's run.</summary>
     public (float Min, float Max) ReconNetOffset { get; init; } = (1500f, 2000f);
-
-    public float ReconNetOrbit { get; init; } = 400f;
-
-    /// <summary>TUNE. A recon net wakes with a gang plane this near its middle on the ground plane, metres. The low figure
-    /// holds under <see cref="CheckpointCeiling"/> over the ground. Provisional, retuned after the user's run.</summary>
-    public float ReconNetWake { get; init; } = 1000f;
-
-    public float ReconNetWakeLow { get; init; } = 500f;
-
-    /// <summary>TUNE. A woken recon plane past this many metres of its net's middle breaks off and flies back to sleep in it.
-    /// It wakes again on <see cref="ReconNetWake"/>. Provisional, retuned after the user's run.</summary>
-    public float ReconNetLeash { get; init; } = 3000f;
 
     /// <summary>TUNE. B12: the share of a broker's board offers a smuggling run takes (<see cref="ContractBoard.SmuggleStream"/>), and how
     /// many checkpoints one names, the last the drop. Provisional, the user to confirm.</summary>
@@ -477,9 +408,6 @@ public sealed record CareerTunes
     public float SmuggleCeiling { get; init; } = 120f;
 
     public float SmuggleGrace { get; init; } = 3f;
-
-    /// <summary>TUNE. Seconds after a plane's launch in which a smuggling run's ceiling is not watched, the time to get down under it.</summary>
-    public float SmuggleLaunchGrace { get; init; } = 15f;
 
     /// <summary>TUNE. A smuggling run's clock: its route's length at <see cref="SmuggleCruise"/> m/s plus <see cref="SmuggleSlack"/>
     /// seconds (<see cref="MissionGenerator.SmuggleClock"/>). Provisional, the user to confirm.</summary>
@@ -530,50 +458,8 @@ public sealed record CareerTunes
     /// without one he leaves the crew. Provisional, the user to confirm.</summary>
     public double RescueOfferChance { get; init; } = 0.2;
 
-    /// <summary>The pickup plane's stock airframe id, as a gang plane's build names it. Provisional, the user to confirm.</summary>
-    public int RescuePickupAirframe { get; init; } = 5;
-
-    /// <summary>Seconds after the site is reached before the pickup comes in. Provisional, the user to confirm.</summary>
-    public float RescuePickupDelay { get; init; } = 5f;
-
     /// <summary>Seconds the pickup waits stopped on the ground. Provisional, the user to confirm.</summary>
     public float RescueWaitSeconds { get; init; } = 20f;
-
-    /// <summary>Metres from touchdown, on the ground plane, where the pickup's approach starts. Provisional, the user to confirm.</summary>
-    public float RescueApproach { get; init; } = 600f;
-
-    /// <summary>The least height of the approach's start over touchdown, metres. Provisional, the user to confirm.</summary>
-    public float RescueApproachHeight { get; init; } = 120f;
-
-    /// <summary>The most height of the approach's start over touchdown, metres: a site needing more to clear its ground holds no run on that heading. Provisional, the user to confirm.</summary>
-    public float RescueApproachCeiling { get; init; } = 400f;
-
-    /// <summary>The approach leg's least clearance over its ground, metres, tapering to none at the flare. Provisional, the user to confirm.</summary>
-    public float RescueClearance { get; init; } = 30f;
-
-    /// <summary>The pickup's speed down its approach and flare, m/s; it rolls out at the follower's taxi speed. Provisional, the user to confirm.</summary>
-    public float RescueApproachSpeed { get; init; } = 35f;
-
-    /// <summary>Metres before touchdown where the pickup flares. Provisional, the user to confirm.</summary>
-    public float RescueFlare { get; init; } = 150f;
-
-    /// <summary>The flare's height over touchdown, metres. Provisional, the user to confirm.</summary>
-    public float RescueFlareHeight { get; init; } = 8f;
-
-    /// <summary>Metres from touchdown to the stop, centred on the site. Provisional, the user to confirm.</summary>
-    public float RescueRollout { get; init; } = 60f;
-
-    /// <summary>The most rise the rollout's ground may have, metres. Provisional, the user to confirm.</summary>
-    public float RescueRunRise { get; init; } = 2f;
-
-    /// <summary>The radius around each flare and rollout sample no original node may stand in, metres. Provisional, the user to confirm.</summary>
-    public float RescueRunClear { get; init; } = 10f;
-
-    /// <summary>The take-off run's ground may rise this many metres per metre past the stop. Provisional, the user to confirm.</summary>
-    public float RescueClimbOut { get; init; } = 0.1f;
-
-    /// <summary>How far, in metres on the ground plane, the pickup flies from the site once airborne to have left the area. Provisional, the user to confirm.</summary>
-    public float RescueLeave { get; init; } = 1200f;
 
     /// <summary>The share of offers an air race takes where the world has a course (<see cref="ContractBoard.AirRaceStream"/>).
     /// Provisional, the user to confirm.</summary>
@@ -636,75 +522,15 @@ public sealed record CareerTunes
     /// <summary>Seconds after the start a patrol's reserve wave arrives.</summary>
     public int ReserveDelaySeconds { get; init; } = 120;
 
-    /// <summary>The steepest ground, in degrees, a target's footprint may stand on.</summary>
-    public float MaxPlacementSlopeDeg { get; init; } = 8f;
-
-    /// <summary>How far, in metres, the placer may move a target from its requested point. Hawaii's
-    /// land candidates sit on hillsides, and flat ground lies within this of every strike's.</summary>
-    public float MaxPlacementShift { get; init; } = 1000f;
-
-    /// <summary>The spacing, in metres, of the placer's search rings.</summary>
-    public float PlacementSearchStep { get; init; } = 50f;
-
-    /// <summary>Each prefab's footprint radius in metres, the half-diagonal of the model it copies
-    /// (<c>unit31</c> 23 by 30 m, <c>aagun01</c> 18 by 18 m). A prefab not listed takes the default.</summary>
-    public IReadOnlyDictionary<string, float> PrefabFootprints { get; init; } = new Dictionary<string, float>(StringComparer.Ordinal)
-    {
-        ["supply_dump"] = 19f,
-        ["flak_battery"] = 13f,
-    };
-
-    public float DefaultFootprint { get; init; } = 30f;
-
     /// <summary>The share of the fee each secondary objective met adds.</summary>
     public double SecondaryBonusShare { get; init; } = 0.25;
-
-    /// <summary>The share of its thrust a damaged engine still delivers (career-loop decision 14). Thrust is
-    /// the scalar the hangar's engine pick sets, so top speed falls by less than the share lost.</summary>
-    public float DamagedEngineThrust { get; init; } = 0.85f;
-
-    /// <summary>Metres from the centreline a gun muzzle still sits in the nose zone; one further
-    /// out sits in its wing's zone. A hit on either zone may break that zone's muzzle. The innermost stock wing
-    /// pair sits at 0.998 m (Devastator, Upper Inner Wing Guns). The outermost fuselage pair sits at 0.85 m (Kestrel, group 3).</summary>
-    public float FuselageHalfWidth { get; init; } = 0.9f;
 
     /// <summary>Days a sortie takes, travel to the area and back included.</summary>
     public int SortieDays { get; init; } = 2;
 
-    /// <summary>Metres on the ground plane within which every objective of a near sortie lies from
-    /// the mooring (zeppelin-travel decision 13). Provisional, the user to confirm.</summary>
-    public float MooringRadius { get; init; } = 6000f;
-
     /// <summary>The lowest altitude, in metres, the gang's zeppelin holds at its mooring, so the
     /// trapeze and the cargo bay launch clear of the ground. Provisional, the user to confirm.</summary>
     public float MooringMinAltitude { get; init; } = 400f;
-
-    /// <summary>TUNE: the crawl, in m/s, of a surrendered prize and of the gang's zeppelin on its racetrack. A
-    /// plane docks or boards at 22 m/s or more, so it still catches the hull up. Provisional, the user to confirm.</summary>
-    public float HullDriftSpeed { get; init; } = 5f;
-
-    /// <summary>TUNE: the fastest a career's hull turns, in degrees a second. Every shipped record but IA1's says 5. IA1's 15
-    /// swings a bow into a plane alongside faster than it can fly clear. Provisional, the user to confirm.</summary>
-    public float HullTurnRate { get; init; } = 5f;
-
-    /// <summary>TUNE: the straights, in metres, of the racetrack the gang's zeppelin flies on a generated world.</summary>
-    public float MooringTrackStraight { get; init; } = 1500f;
-
-    /// <summary>TUNE: the radius, in metres, of that racetrack's half circles.</summary>
-    public float MooringTrackRadius { get; init; } = 400f;
-
-    /// <summary>The least air, in metres, a flown hull's keel keeps over the tallest ground, water or building under its
-    /// route, on every world (<see cref="KeelClearance.Rise"/>). A route is raised to it, never lowered. It leaves room
-    /// under a transport's crane for the boarding approach. Provisional, the user to confirm.</summary>
-    public float HullClearance { get; init; } = 100f;
-
-    /// <summary>Seconds the captain hangs on the gang zeppelin's trapeze before the drop (zeppelin-travel
-    /// decision 14). Provisional, the user to confirm.</summary>
-    public float TrapezeHangSeconds { get; init; } = 2f;
-
-    /// <summary>Seconds a near sortie's fly-out after MISSION COMPLETED lasts: the time to fly home
-    /// and hook up before it ends on the ferry fee. Provisional, the user to confirm.</summary>
-    public float HomewardSeconds { get; init; } = 120f;
 
     /// <summary>The ferry fee per plane flown and per skull of threat (zeppelin-travel decision 30), on a near sortie
     /// that ends other than on the hook. Threat 1 pays $50 a plane, threat 5 $250.</summary>
@@ -718,21 +544,9 @@ public sealed record CareerTunes
     /// Provisional, the user to confirm.</summary>
     public double DefencePlunderShare { get; init; } = 0.25;
 
-    /// <summary>The ordnance on every pylon of a base defence's raider: the torpedo, a round the gas
-    /// bags take (<c>DAMAGES_ZEPPELIN</c>). Provisional, the user to confirm.</summary>
-    public string DefenceRaiderOrdnance { get; init; } = "wep_14";
-
-    /// <summary>The nearest a raider launches a torpedo from, metres. A torpedo flies 1200 (its <c>RANGE</c>).
-    /// It cannot be shot for its first 300, so the gang gets part of its flight to shoot it down. Provisional.</summary>
-    public float RaiderTorpedoMinRangeM { get; init; } = 600f;
-
     /// <summary>Metres from the mooring toward the first wave the hunt's navy hull holds at (B15). That is clear of
     /// the gang's hull. Provisional, the user to confirm.</summary>
     public float HuntStandoff { get; init; } = 1000f;
-
-    /// <summary>The share of the gang's turrets' scatter each point of the best gunner's skill takes off on a base defence
-    /// (decision 20). Skill 9 fires at a tenth. Provisional, the user to confirm.</summary>
-    public double GunnerScatterCutPerSkill { get; init; } = 0.1;
 
     /// <summary>A bounty's fee over the board's band at its threat (phase 4 B15). Provisional, the user to confirm.</summary>
     public double BountyFeeFactor { get; init; } = 1.1;
@@ -759,17 +573,6 @@ public sealed record CareerTunes
     /// A strike's is 0.6, and the rim keeps the buildings far apart. TUNE.</summary>
     public float GroundDefenceRim { get; init; } = 0.9f;
 
-    /// <summary>The factor on a ground defence building's health, so it outlasts a raider's first pass. TUNE.</summary>
-    public float GroundDefenceHealthScale { get; init; } = 3f;
-
-    /// <summary>The share of a ground defence's buildings, flak not counted, whose loss loses the contract
-    /// once strictly passed (phase 4 B19). That is 2 of 2, 2 of 3, 3 of 4, 3 of 5. Provisional, the user to confirm.</summary>
-    public double GroundDefenceLossShare { get; init; } = 0.5;
-
-    /// <summary>A ground defence raider's <c>rating_biases</c> weight toward the site's buildings (phase 4 B19), 562 m
-    /// of rank. The player's weight is worth 360 m, so a building wins at an equal distance. Provisional, the user to confirm.</summary>
-    public float GroundDefenceSiteBias { get; init; } = 0.75f;
-
     /// <summary>A zeppelin assault's fee over the board's band at its threat: its gas bags take only
     /// torpedoes, which the gang buys (phase 4 B12). Provisional, the user to confirm.</summary>
     public double ZeppelinAssaultFeeFactor { get; init; } = 1.4;
@@ -783,17 +586,7 @@ public sealed record CareerTunes
     /// wave. Provisional, the user to confirm.</summary>
     public int MinHullEscortOverThreat { get; init; } = 1;
 
-    /// <summary>TUNE (#433): the share of a prize's engines dead before its escort down strikes its colours. The hull
-    /// itself must be hurt; every engine dead strikes it alone. Provisional, the user to confirm.</summary>
-    public double SurrenderEngineShare { get; init; } = 0.5;
-
-    /// <summary>The prisoners a captured zeppelin yields, its captain first (A5's ranks), and the
-    /// crates it carries, all of one goods kind (B13). Provisional, the user to confirm.</summary>
-    public int PrizeZeppelinCaptives { get; init; } = 3;
-
-    public int PrizeZeppelinCrates { get; init; } = 2;
-
-    /// <summary>A boarded cargo raid's crates past the assault's <see cref="PrizeZeppelinCrates"/>, per
+    /// <summary>A boarded cargo raid's crates past the assault's <see cref="SortieTunes.PrizeZeppelinCrates"/>, per
     /// contract skull (phase 4 B11). Provisional, the user to confirm.</summary>
     public int CargoRaidCratesPerThreat { get; init; } = 1;
 
@@ -955,12 +748,6 @@ public sealed record CareerTunes
     /// <summary><paramref name="region"/>'s threat floor, one to five skulls; 1 for a region the tunes omit.</summary>
     public int ThreatFloorOf(CareerRegion region) => Math.Clamp(ThreatFloors.TryGetValue(region, out int floor) ? floor : 1, 1, 5);
 
-    /// <summary>The seconds a wingman of <paramref name="talker"/> (clamped to 0 to 9) takes to obey.</summary>
-    public float OrderDelay(int talker) => ByTalker(OrderDelaySeconds, talker);
-
-    /// <summary>The Cover break-off distance of a wingman of <paramref name="talker"/>.</summary>
-    public float CoverLeash(int talker) => ByTalker(CoverLeashMetres, talker);
-
     /// <summary>Whether a <paramref name="kind"/> bonus suits a <paramref name="job"/> contract (<see cref="BonusJobs"/>).
     /// A duel's hit rate takes the weapon kill's place (full-board decision 15); a base defence, paying no fee, carries none.
     /// An escort's timed primary and a train's run leave no finish time to beat.</summary>
@@ -969,7 +756,4 @@ public sealed record CareerTunes
         && !(kind == BonusKind.WeaponKill && job == JobType.Duel)
         && !(kind == BonusKind.UnderTime && job is JobType.Escort or JobType.TrainDefence)
         && (!BonusJobs.TryGetValue(kind, out var jobs) || jobs.Contains(job));
-
-    private static float ByTalker((float AtZero, float AtNine) ends, int talker) =>
-        ends.AtZero + ((ends.AtNine - ends.AtZero) * Math.Clamp(talker, 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
 }

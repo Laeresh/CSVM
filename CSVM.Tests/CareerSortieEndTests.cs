@@ -130,7 +130,7 @@ public class CareerSortieEndTests
         director.Step(1f);
         Assert.True(director.Ending is { PrimaryMet: true } && director.HookOpen && !director.FlownOut);
         Assert.Null(handed);
-        director.Step(CareerTunes.Default.HomewardSeconds - 1f);
+        director.Step(CareerTunes.Default.Sortie.HomewardSeconds - 1f);
         Assert.Null(handed);
 
         director.HookUp();
@@ -148,7 +148,7 @@ public class CareerSortieEndTests
         var homeward = Director(Gang().Contract, FirstWave);
         homeward.Mooring.HookArmed = true;
         homeward.Step(1f);
-        homeward.Step(CareerTunes.Default.HomewardSeconds);
+        homeward.Step(CareerTunes.Default.Sortie.HomewardSeconds);
         var quitHome = Director(Gang().Contract, FirstWave);
         quitHome.Mooring.HookArmed = true;
         quitHome.Step(1f);

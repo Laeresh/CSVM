@@ -20,13 +20,13 @@ public class FlightOrdersTests
     [Fact]
     public void TheDelay_ShrinksWithTalkerFromSecondsToNearlyNone()
     {
-        Assert.Equal(Tunes.OrderDelaySeconds.AtZero, Tunes.OrderDelay(0));
-        Assert.Equal(Tunes.OrderDelaySeconds.AtNine, Tunes.OrderDelay(9));
-        Assert.True(Tunes.OrderDelay(0) >= 3f && Tunes.OrderDelay(9) <= 0.5f);
-        Assert.True(Tunes.OrderDelay(4) < Tunes.OrderDelay(3));
-        Assert.Equal(Tunes.OrderDelay(9), Tunes.OrderDelay(12));
-        Assert.True(Tunes.CoverLeash(9) < Tunes.CoverLeash(0));
-        Assert.Equal(AiEscort.BreakOffPlayerM, Tunes.CoverLeash(0));
+        Assert.Equal(Tunes.Sortie.OrderDelaySeconds.AtZero, Tunes.Sortie.OrderDelay(0));
+        Assert.Equal(Tunes.Sortie.OrderDelaySeconds.AtNine, Tunes.Sortie.OrderDelay(9));
+        Assert.True(Tunes.Sortie.OrderDelay(0) >= 3f && Tunes.Sortie.OrderDelay(9) <= 0.5f);
+        Assert.True(Tunes.Sortie.OrderDelay(4) < Tunes.Sortie.OrderDelay(3));
+        Assert.Equal(Tunes.Sortie.OrderDelay(9), Tunes.Sortie.OrderDelay(12));
+        Assert.True(Tunes.Sortie.CoverLeash(9) < Tunes.Sortie.CoverLeash(0));
+        Assert.Equal(AiEscort.BreakOffPlayerM, Tunes.Sortie.CoverLeash(0));
     }
 
     [Fact]
@@ -39,13 +39,13 @@ public class FlightOrdersTests
 
         Assert.Equal(2, orders.Give(FlightOrder.EngageAtWill, 10f));
         Assert.Equal(2, orders.Give(FlightOrder.AttackMyTarget, 10f, "target"));
-        var fast = orders.Due(10f + Tunes.OrderDelay(9));
+        var fast = orders.Due(10f + Tunes.Sortie.OrderDelay(9));
         Assert.Equal(new[] { new ObeyedOrder(team, FlightOrder.EngageAtWill, null), new ObeyedOrder(team, FlightOrder.AttackMyTarget, "target") }, fast);
         Assert.Equal(FlightOrder.AttackMyTarget, orders.Order(team));
         Assert.Equal(FlightOrder.CoverMe, orders.Order(loner));
 
-        Assert.Empty(orders.Due(10f + Tunes.OrderDelay(0) - 0.01f));
-        Assert.Equal(new[] { loner, loner }, orders.Due(10f + Tunes.OrderDelay(0)).Select(o => o.Wingman));
+        Assert.Empty(orders.Due(10f + Tunes.Sortie.OrderDelay(0) - 0.01f));
+        Assert.Equal(new[] { loner, loner }, orders.Due(10f + Tunes.Sortie.OrderDelay(0)).Select(o => o.Wingman));
         Assert.Equal(FlightOrder.AttackMyTarget, orders.Order(loner));
         Assert.Empty(orders.Due(100f));
     }
@@ -190,8 +190,8 @@ public class FlightOrdersTests
         escort.FreeToEngage = true;
         Assert.True(escort.Releases(far, leader));
         Assert.False(escort.Releases(new Vector3(AiEscort.BreakOffPlayerM + 1f, 0f, 0f), leader));
-        escort.LeashM = Tunes.CoverLeash(9);
-        Assert.True(escort.Releases(near.Normalized() * (Tunes.CoverLeash(9) - 1f), leader));
+        escort.LeashM = Tunes.Sortie.CoverLeash(9);
+        Assert.True(escort.Releases(near.Normalized() * (Tunes.Sortie.CoverLeash(9) - 1f), leader));
         Assert.False(escort.Releases(far, leader));
 
         // A dive 600 m under the leader strays on the weighted altitude, unless the quarry is on the ground.

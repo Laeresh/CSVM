@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>On a career night every pilot, turret and flak gun notices a target at <see cref="CareerTunes.NightSight"/> of its
+/// <summary>On a career night every pilot, turret and flak gun notices a target at <see cref="SortieTunes.NightSight"/> of its
 /// range. Night is the flown sky's time over a generated world and the world's own night over a chapter. Every other launch keeps
 /// the decoded ranges exactly.</summary>
 public class CareerNightSightTests(ITestOutputHelper output)
@@ -98,11 +98,11 @@ public class CareerNightSightTests(ITestOutputHelper output)
 
     /// <summary>The career's pilots fly Instant Action's 10000 m attack radius, so at night they notice at 6000 m. Every job's
     /// enemies, a raid's aside, wait within that of a point the gang must fly to: its start, waypoints, centre, targets, hulls or pickup.
-    /// A recon's nets wake on their own distance (<see cref="CareerTunes.ReconNetWake"/>), which no sight scales.</summary>
+    /// A recon's nets wake on their own distance (<see cref="SortieTunes.ReconNetWake"/>), which no sight scales.</summary>
     [Fact]
     public void EveryJobsEnemies_WaitWithinNightSight_OfTheGangsWay()
     {
-        float sight = InstantActionRuntime.ActorVolumeRadiusM * CareerTunes.Default.NightSight;
+        float sight = InstantActionRuntime.ActorVolumeRadiusM * CareerTunes.Default.Sortie.NightSight;
         var hulls = new ZeppelinSite[]
         {
             new(new Vector3(1e5f, 0f, 1e5f), 0f, "M2Pandora", SiteCatalogue.PandoraNode, "M02"),

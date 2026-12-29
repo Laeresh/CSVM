@@ -1083,7 +1083,7 @@ share is a separate term, so a chapter job's "rain, fog" sky and an overlay cann
 
 ## C14 ☑ AI sight is cut inside the weather
 
-**Landed.** `CareerTunes.RainSight` 0.8, `StormSight` 0.6 and `SandstormSight` 0.5 (`CSVM/src/Session/Career/CareerTunes.cs`)
+**Landed.** `SortieTunes.RainSight` 0.8, `StormSight` 0.6 and `SandstormSight` 0.5 (`CSVM/src/Session/Career/CareerTunes.cs`)
 are TUNE. `CareerDirector.WeatherSightOf` gives the share for the kind that flies (`spec.World.Weather`, so a
 `--weather=` over a contract cuts as a rolled kind does), on the sorties `SightOf` gives night's: a career sortie that is
 not an air race. A cloud cover, no weather, a free flight with `--weather=`, Instant Action, the campaign and
@@ -1097,7 +1097,7 @@ assigned-target and withdrawal gates, `TurretController.AcquireTarget` and `Offe
 gate, and `Opposition.StepLeashes` for a default engage range (an authored one is cut by neither). A surface hull's guns
 (`SurfaceGunner`, the `Other` scorer) keep their radius, as at night. Both sides' AI are cut; the player's view is not.
 The share multiplies with night's, since night's is already in the range handed in, and `WeatherSightOf` raises it so the
-two leave no less than `CareerTunes.MinSight` 0.4 (a stormy night inside: 0.4). No
+two leave no less than `SortieTunes.MinSight` 0.4 (a stormy night inside: 0.4). No
 distance sleep or skip was added; the test is two comparisons. Tests: `CSVM.Tests/WeatherSightTests.cs`, the
 `career-weather-sight` suite (`CSVM/src/Testing/CareerSuites.cs`); `career-night-sight` now picks a night strike that
 rolls no rain or storm, since its first night strike rolls a storm and its wingmen then fire nothing in the suite's
@@ -1112,7 +1112,7 @@ and `Effects` architecture entries.
 and 50 % in a sandstorm, when the watcher or the target is inside the weather. Above it both see at
 full range. The share multiplies with night's.
 
-**Evidence (confidence: lead-only).** `CareerTunes.NightSight` is 0.6, "the share of its range a
+**Evidence (confidence: lead-only).** `SortieTunes.NightSight` is 0.6, "the share of its range a
 pilot, turret or flak gun of either side notices a target at on a career night" (`CareerTunes.cs`
 lines 391 to 393). Settled: night's share is applied once, sortie-wide, to the stored ranges (`TurretDefs.ScaleDetection` in
 `GameSession.BuildFlightRigs`, the pilots' `AiModeMachine.AttackRange` through `FlightRosterPolicy.Sight` and

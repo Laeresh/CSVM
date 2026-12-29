@@ -843,7 +843,7 @@ nothing extra.
   world's own, with no share or skull.
 
 On a career night, a generated world's night sky or C1B or C5, every pilot, turret and flak gun of either side notices a
-target at 60 % of its range (`CareerTunes.NightSight`, `CareerDirector.SightOf`); dawn and dusk keep the full ranges.
+target at 60 % of its range (`SortieTunes.NightSight`, `CareerDirector.SightOf`); dawn and dusk keep the full ranges.
 The career's pilots (enemies, rebels, third parties and wingmen) notice at 6000 m of their 10000 m, a pilot on its
 airframe's own 2000 m (an allied third party, the camera escort) at 1200 m, a scenario flight with no written engage
 range at 1200 m of 2000 m, and every turret and flak gun at 60 % of its detection range. Distances that are not
@@ -873,11 +873,11 @@ sky ([Procedural mission generation](#procedural-mission-generation), step 4).
   rolled kind does.
 - **Event sorties** (a pilot duel, a mutiny) and unique contracts roll no kind.
 
-A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,
+A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`SortieTunes.RainSight`,
 `StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
 rain or a storm (on a chapter, the top of its `CLOUD_COVER` band, or every height where it authors none), below
 the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
-night's, but the two leave no less than 40 % (`CareerTunes.MinSight`), so a night storm or sandstorm notices at 40 %. It follows the kind that flies, rolled or named with
+night's, but the two leave no less than 40 % (`SortieTunes.MinSight`), so a night storm or sandstorm notices at 40 %. It follows the kind that flies, rolled or named with
 `--weather=`, on the same sorties as night's share; a cloud cover cuts nothing.
 
 ### Added ground targets
@@ -996,7 +996,7 @@ it shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pod
 hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
 The career owns the height of every hull a sortie flies along a route, on a chapter's world and a
-generated one alike: the hull's keel stays at least `CareerTunes.HullClearance` (100 m) over the tallest ground, water or building under its route.
+generated one alike: the hull's keel stays at least `SortieTunes.HullClearance` (100 m) over the tallest ground, water or building under its route.
 The rule only raises: the route and the hull's start rise together by what the keel lacks, and a
 borrowed route already higher keeps its height. A held hull keeps its seat, the gang's own at its
 mooring and a client defence's at its record.
@@ -1600,7 +1600,7 @@ says so.
 | 38 | Restart in a career sortie | **Throws the attempt away**: the pause menu's Restart rebuilds the sortie from the same spec with nothing applied, like a killed game; Quit stays a failure |
 | 39 | The debrief's Planes Downed | **The whole gang's kills**, where the original counts the player's alone |
 | 40 | The debrief's fired stock | **One line per kind**, the rounds by calibre and kind and the rockets by type, in the port's words |
-| 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`CareerTunes.StartingAirframes`) |
+| 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`SortieTunes.StartingAirframes`) |
 | 42 | Slug ammunition | **Unlimited and never bought**: every gun loads a full load of slug at the flight check; the port does not sell it and the hold does not count it |
 | 43 | A gun pair's muzzle broken in one zone | **Silences that side only**: the pair fires on from its other zone at half rate; the gun comes home damaged either way, and falls silent once every one of its muzzles is broken |
 | 44 | How a hit damages a part | **A chance that rises with the zone's lost structure**: every hit that reaches a zone's structure rolls each unbroken part there on its own (each gun muzzle and the engine), breaking it at the share of that zone's structure lost, `1 - health / max health`, so a zone with no structure left breaks every part it holds. The rolls are the owning machine's, seeded from the sortie's master per plane; damage carried into a sortie still silences whole guns |

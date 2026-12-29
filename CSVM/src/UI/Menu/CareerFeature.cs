@@ -149,7 +149,7 @@ public sealed class CareerFeature : IMenuFeature
         }
 
         var tunes = CareerTunes.Default;
-        var starters = tunes.StartingAirframes.Select((airframe, i) =>
+        var starters = tunes.Sortie.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, StockFit(airframe)));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
         Following = false;

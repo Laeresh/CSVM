@@ -56,7 +56,7 @@ public class WeatherSightTests
     [Fact]
     public void EachKindTakesItsTune_InTheCareer()
     {
-        Assert.Equal((0.8f, 0.6f, 0.5f), (CareerTunes.Default.RainSight, CareerTunes.Default.StormSight, CareerTunes.Default.SandstormSight));
+        Assert.Equal((0.8f, 0.6f, 0.5f), (CareerTunes.Default.Sortie.RainSight, CareerTunes.Default.Sortie.StormSight, CareerTunes.Default.Sortie.SandstormSight));
         foreach (var (biome, kind, share) in new[]
         {
             ("appalachia", Kind.Rain, 0.8f), ("islands", Kind.Storm, 0.6f), ("plains", Kind.Sandstorm, 0.5f), ("desert", Kind.Sandstorm, 0.5f),

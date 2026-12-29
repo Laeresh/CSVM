@@ -38,7 +38,7 @@ public enum JobType
     Escort,
 
     /// <summary>Defend a client's ground site, placed as a strike's cluster on the player's team, against
-    /// two raider waves (phase 4 B19). Lost when more than <see cref="CareerTunes.GroundDefenceLossShare"/> of
+    /// two raider waves (phase 4 B19). Lost when more than <see cref="SortieTunes.GroundDefenceLossShare"/> of
     /// its buildings fall, won when both waves are down.</summary>
     GroundDefence,
 

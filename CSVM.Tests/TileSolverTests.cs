@@ -465,7 +465,7 @@ public class TileSolverTests
             {
                 // Level across 100 m by the career's placement rule, so C13 can stand a base there.
                 var ring = Enumerable.Range(0, 16).Select(k => g.HeightAt(pad.Position.X + (50f * MathF.Cos(k * MathF.PI / 8f)), pad.Position.Z + (50f * MathF.Sin(k * MathF.PI / 8f)))).Append(pad.Position.Y).ToList();
-                Assert.True(pad.PadRadius >= 50f && ring.Max() - ring.Min() <= 100f * MathF.Tan(CareerTunes.Default.MaxPlacementSlopeDeg * MathF.PI / 180f), $"seed {seed}: pad rises {ring.Max() - ring.Min():0.0} m");
+                Assert.True(pad.PadRadius >= 50f && ring.Max() - ring.Min() <= 100f * MathF.Tan(CareerTunes.Default.Sortie.MaxPlacementSlopeDeg * MathF.PI / 180f), $"seed {seed}: pad rises {ring.Max() - ring.Min():0.0} m");
                 pads++;
             }
             if (g.Volcano is not { } volcano)

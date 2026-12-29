@@ -111,7 +111,7 @@ public enum ObjectiveKind
     /// until every raider is down, an escort's primary (phase 4 B14). The hull falling fails it.</summary>
     EscortHull,
 
-    /// <summary>Fly within <see cref="CareerTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
+    /// <summary>Fly within <see cref="SortieTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
     /// <see cref="MissionObjective.Site"/> names, every earlier one reached first. A recon's checkpoint is also flown under
     /// <see cref="CareerTunes.CheckpointCeiling"/> and within <see cref="CareerTunes.CheckpointRadius"/>, a smuggling run's under <see cref="CareerTunes.SmuggleCeiling"/>.</summary>
     ReachWaypoint,
@@ -128,7 +128,7 @@ public enum ObjectiveKind
     FinishRace,
 
     /// <summary>A rescue's primary: the pickup plane lands at the first of <see cref="MissionSpec.Waypoints"/>, waits and flies
-    /// <see cref="CareerTunes.RescueLeave"/> clear of it.</summary>
+    /// <see cref="SortieTunes.RescueLeave"/> clear of it.</summary>
     PickUp,
 
     /// <summary>A train defence's primary: <see cref="MissionSpec.Train"/> reaches the end of its run, or every raider is down, with its

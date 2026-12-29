@@ -384,7 +384,7 @@ internal sealed class Site
                 if (_director.GroundDefence && target.Prefab != MissionGenerator.FlakPrefab && target.Pool is { } pool)
                 {
                     // A defended building outlasts a raider's first pass.
-                    pool.Reseed(pool.MaxHealth * CareerTunes.Default.GroundDefenceHealthScale);
+                    pool.Reseed(pool.MaxHealth * CareerTunes.Default.Sortie.GroundDefenceHealthScale);
                     Log.Info("core", $"career: the defended {placed.Prefab} stands {pool.MaxHealth:0} HP");
                 }
 
@@ -535,10 +535,10 @@ internal sealed class Site
         int bags = Zeppelins.ScaleGasbags(_director.GangHull.Node, (float)defence.GasCellsHullFactor);
         if (defence.GasCellsSealRate > 0)
         {
-            Zeppelins.SealGasbags(_director.GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.GasCellsSealDelaySeconds);
+            Zeppelins.SealGasbags(_director.GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.Sortie.GasCellsSealDelaySeconds);
         }
 
-        Log.Info("core", $"career: base defence, the gang's {guns} turret(s) awake, gunner skill {defence.GunnerSkill} scatter x{scatter:0.##}, gun deck rate x{defence.GunDeckFactor:0.##}, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
+        Log.Info("core", $"career: base defence, the gang's {guns} turret(s) awake, gunner skill {defence.GunnerSkill} scatter x{scatter:0.##}, gun deck rate x{defence.GunDeckFactor:0.##}, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.Sortie.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
     }
 
     // B16: the client's own turrets, where its hull has any, on every hostile team.
@@ -583,7 +583,7 @@ internal sealed class Site
         // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.EnemyHull.Node);
         int guns = Zeppelins.WakeTurrets(_director.EnemyHull.Node, "the " + job);
-        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(engines * CareerTunes.Default.SurrenderEngineShare)} of its {engines} pooled engines");
+        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(engines * CareerTunes.Default.Sortie.SurrenderEngineShare)} of its {engines} pooled engines");
     }
 
     /// <summary>Poses <paramref name="hull"/>, borrowed from <paramref name="site"/>'s mission, which IA1 never loads, on every
@@ -626,7 +626,7 @@ internal sealed class Site
         {
             if (struck && !_surrendered)
             {
-                Zeppelins?.Surrender(prize.Node, CareerTunes.Default.HullDriftSpeed);
+                Zeppelins?.Surrender(prize.Node, CareerTunes.Default.Sortie.HullDriftSpeed);
             }
 
             // Under its film the prize stays shielded until the crane lets go (EndDocking).
@@ -650,7 +650,7 @@ internal sealed class Site
         }
     }
 
-    /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
+    /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="SortieTunes.WaypointRadius"/> of
     /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
     /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every human-piloted plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
     /// counts one more, the leaving.</summary>
@@ -665,7 +665,7 @@ internal sealed class Site
         var route = _director.Mission.Waypoints;
         var tunes = CareerTunes.Default;
         bool zoned = Zoned;
-        float radius = zoned ? tunes.CheckpointRadius : tunes.WaypointRadius;
+        float radius = zoned ? tunes.CheckpointRadius : tunes.Sortie.WaypointRadius;
         var flying = gang.Where(a => a.InPlay).ToList();
         while (Reached < route.Count && flying.Any(a => Off(a, route[Reached]) <= radius && (!zoned || a.WorldPosition.Y <= Ceiling(Reached))))
         {
@@ -724,7 +724,7 @@ internal sealed class Site
             bool over = at.Y > (Ground?.Sample(at.X, at.Z)?.Height ?? 0f) + tunes.SmuggleCeiling;
             if (!_watches.TryGetValue(plane, out var watch))
             {
-                _watches[plane] = watch = new CeilingWatch(tunes.SmuggleLaunchGrace);
+                _watches[plane] = watch = new CeilingWatch(tunes.Sortie.SmuggleLaunchGrace);
             }
 
             if (watch.Step(over, dt, tunes.SmuggleGrace) && !_director.Replicated)
@@ -789,7 +789,7 @@ internal sealed class Site
             int total = PrizeEngines ?? 0;
             if (Boarding.Surrenders(engines, dead, total, _director.Opposition.Enemies.Count, down, tunes))
             {
-                _surrendered = Zeppelins.Surrender(prize.Node, tunes.HullDriftSpeed);
+                _surrendered = Zeppelins.Surrender(prize.Node, tunes.Sortie.HullDriftSpeed);
                 var (line, dock) = BoardedAt;
                 _post(Lines.Text(line));
                 Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern {dock} on {Boarding.For(_deck != null).Anim}'s approach");
@@ -829,7 +829,7 @@ internal sealed class Site
                 foreach (var hook in hooks.Where(h => h != _hook))
                     _hooks!.Swing(hook, deploy: false);
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
-                _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives, _director.Mission.EnemyZeppelinName);
+                _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.Sortie.PrizeZeppelinCaptives, _director.Mission.EnemyZeppelinName);
                 _docking = _hookpoint != null || deck ? DockingRun.Start(this, plane) : null;
                 if (_docking != null)
                 {
@@ -1106,7 +1106,7 @@ internal sealed class Site
             || ClearGround.CrateSpot(new Vector2(holder.Position.X, holder.Position.Z), new Vector2(holder.Basis.X.X, holder.Basis.X.Z).Normalized(), clear, probe, placed, tunes) is not { } spot)
         {
             _director.DropCrate();
-            Log.Info("core", $"career: no clear ground for the loose crate within {2f * tunes.CrateOffset:0} m of {KeyOf(dump)}, the strike has no crate");
+            Log.Info("core", $"career: no clear ground for the loose crate within {2f * tunes.Sortie.CrateOffset:0} m of {KeyOf(dump)}, the strike has no crate");
             return;
         }
 
@@ -1119,7 +1119,7 @@ internal sealed class Site
         crate.Position = at;
         parent.AddChild(crate);
         Crate = new CrateHook(crate, world, tunes);
-        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
+        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.Sortie.CrateSensorRadius:0} m round a point {tunes.Sortie.CrateSensorHeight:0} m over it");
     }
 
     // A strike on a pirate base or a set piece's works: the site's own destructible generated models join the enemy team

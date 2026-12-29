@@ -298,7 +298,7 @@ public class CareerZeppelinTests
         for (float t = 0f; t < gap; t += dt)
         {
             quiet += dt;
-            health = ZeppelinDamage.Sealed(health, max, quiet, (float)tunes.GasCellsSealDelaySeconds, rate, dt);
+            health = ZeppelinDamage.Sealed(health, max, quiet, (float)tunes.Sortie.GasCellsSealDelaySeconds, rate, dt);
         }
 
         Assert.Equal(bursts, health - torpedo <= 0f);

@@ -14,7 +14,7 @@ namespace CSVM.Tests;
 
 /// <summary>The ground defence (phase 4 B19): a strike's cluster inside <see cref="CareerTunes.GroundDefenceRadius"/>
 /// on the player's team, raided by the client defence's two waves on their stock fit. Lost past
-/// <see cref="CareerTunes.GroundDefenceLossShare"/> of its buildings, won with both waves down.</summary>
+/// <see cref="SortieTunes.GroundDefenceLossShare"/> of its buildings, won with both waves down.</summary>
 public class CareerGroundDefenceTests
 {
     // The suite's --career-seed= ground defence on C3: threat 3, far, three buildings and four flak, five raiders then two.
@@ -149,7 +149,7 @@ public class CareerGroundDefenceTests
         Assert.Equal((0, 1), (withPreference, optedOut));
 
         // The site bias the raiders carry attracts, so the preference already leaves their target site ranked.
-        candidates[1] = new() { Position = new Vector3(0f, -200f, -400f), IsStructureClass = true, ObjectiveBias = Tunes.GroundDefenceSiteBias * AiTargetRanking.BiasScale };
+        candidates[1] = new() { Position = new Vector3(0f, -200f, -400f), IsStructureClass = true, ObjectiveBias = Tunes.Sortie.GroundDefenceSiteBias * AiTargetRanking.BiasScale };
         Assert.Equal(1, AiTargetRanking.SelectBest(Vector3.Zero, Vector3.Forward, 2000f, AiScorer.Jet, true, candidates, out _));
     }
 

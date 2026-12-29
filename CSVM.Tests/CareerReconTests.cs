@@ -183,9 +183,9 @@ public class CareerReconTests
                 {
                     var middle = net.Aggregate(Vector3.Zero, (sum, e) => sum + e.Position) / net.Count();
                     Assert.InRange(Flat(middle - route[net.Key]).Length(), tunes.ReconNetOffset.Min - 1f, tunes.ReconNetOffset.Max + 1f);
-                    Assert.True(Enumerable.Range(1, path.Count - 1).All(i => OffLeg(middle, path[i - 1], path[i]) > tunes.ReconNetWakeLow),
+                    Assert.True(Enumerable.Range(1, path.Count - 1).All(i => OffLeg(middle, path[i - 1], path[i]) > tunes.Sortie.ReconNetWakeLow),
                         $"seed {seed} threat {threat} net {net.Key + 1} stands out of a low pass's wake");
-                    Assert.True(Flat(middle - spec.PlayerStart).Length() > tunes.ReconNetWake, $"seed {seed} threat {threat} net {net.Key + 1} sleeps on at the launch");
+                    Assert.True(Flat(middle - spec.PlayerStart).Length() > tunes.Sortie.ReconNetWake, $"seed {seed} threat {threat} net {net.Key + 1} sleeps on at the launch");
                 }
 
             }

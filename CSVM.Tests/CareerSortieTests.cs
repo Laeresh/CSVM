@@ -38,7 +38,7 @@ public class CareerSortieTests
         var spec = CareerSorties.SeatFreshGang(SessionSpec.Parse(new[] { "--career-seed=7", "--plane=player_bhawk" }), () => null);
         var seats = spec.World.CareerSortie!.Value.Seats!;
 
-        Assert.Equal(CareerTunes.Default.StartingAirframes, seats.Select(s => s.Build.Airframe).ToArray());
+        Assert.Equal(CareerTunes.Default.Sortie.StartingAirframes, seats.Select(s => s.Build.Airframe).ToArray());
         Assert.Equal(new[] { 0, 1 }, seats.Select(s => s.Plane).ToArray());
         Assert.Equal(StockAirframes.Node(seats[0].Build.Airframe), spec.Aircraft.PlaneName);
         Assert.Same(seats[0].Build, spec.Aircraft.MenuCustomPlanes[0]);
@@ -166,7 +166,7 @@ public class CareerSortieTests
     public void ARepairedPlane_CarriesNoDamagedGun()
     {
         var stock = StockLoadouts.Load(Path.Combine(TestData.RepoRoot, "CSVM", "data", "stock_loadouts.json"));
-        var airframe = CareerTunes.Default.StartingAirframes[0];
+        var airframe = CareerTunes.Default.Sortie.StartingAirframes[0];
         var plane = new PlaneInstance(CareerState.Starter(airframe, 0, stock.ForModel(StockAirframes.Node(airframe))));
         plane.Wreck();
         Assert.Contains(plane.Fixes(CareerTunes.Default), f => f.Part == PlaneParts.Gun3);

@@ -183,8 +183,8 @@ internal sealed class Mooring
     internal static RouteSite Track(string name, Vector3 start, Vector3 heading, Vector3 side, CareerTunes tunes)
     {
         const int arc = 6;
-        float radius = tunes.MooringTrackRadius;
-        var half = heading * (tunes.MooringTrackStraight / 2f);
+        float radius = tunes.Sortie.MooringTrackRadius;
+        var half = heading * (tunes.Sortie.MooringTrackStraight / 2f);
         var points = new List<Vector3> { start };
         for (int end = 1; end >= -1; end -= 2)
         {
@@ -290,7 +290,7 @@ internal sealed class Mooring
     /// The launch doors open and the trapeze (<see cref="Trapeze"/>) rides it through the hangar on
     /// <c>gi_player1</c> and drops it on <c>gi_player2</c>. It then flies level towards the start at
     /// its spawn speed, or <paramref name="dropSpeed"/>, as CM01 hands back. A world without the
-    /// scripts only hangs it <see cref="CareerTunes.TrapezeHangSeconds"/>. Each call replays the
+    /// scripts only hangs it <see cref="SortieTunes.TrapezeHangSeconds"/>. Each call replays the
     /// launch from its first frame. False with no trapeze; a plane moved off it is not dropped.</summary>
     internal bool HangOnTrapeze(FlightController plane, float? dropSpeed = null)
     {
@@ -331,7 +331,7 @@ internal sealed class Mooring
         var drop = _hooks != null ? null : Script(LaunchDrop, Trapeze);
         var carry = drop == null || dropOnly ? null : Script(LaunchCarry, Trapeze);
         // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
-        float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
+        float hang = drop == null ? CareerTunes.Default.Sortie.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
         var at = Trapeze.GlobalPosition;
         // The Pandora's hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
         // A class hull's plane hangs and leaves along its hook, the heading it docks on.

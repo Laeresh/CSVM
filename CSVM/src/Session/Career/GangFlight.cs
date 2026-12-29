@@ -158,7 +158,7 @@ internal sealed class GangFlight
 
     /// <summary>Which zone a muzzle sits in, off its distance from the centreline; negative x is port.</summary>
     internal static string ZoneOfMuzzle(float x) =>
-        x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
+        x < -CareerTunes.Default.Sortie.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.Sortie.FuselageHalfWidth ? "rightwing" : "nose";
 
     /// <summary>career-loop decision 44: a part's chance to break on a hit that reaches its zone's structure. It is the
     /// share of that structure lost, certain at none left.</summary>
@@ -434,7 +434,7 @@ internal sealed class GangFlight
     internal void StepTraitor()
     {
         var tunes = CareerTunes.Default;
-        if (_traitor == null && _worldSpec.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.TraitorWarnSeconds)
+        if (_traitor == null && _worldSpec.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.Sortie.TraitorWarnSeconds)
         {
             _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
             if (_traitor != null)
@@ -444,7 +444,7 @@ internal sealed class GangFlight
             }
         }
 
-        if (_traitor == null || _turned || _elapsed() < tunes.TraitorWarnSeconds + tunes.TraitorTurnGapSeconds)
+        if (_traitor == null || _turned || _elapsed() < tunes.Sortie.TraitorWarnSeconds + tunes.Sortie.TraitorTurnGapSeconds)
         {
             return;
         }
@@ -663,7 +663,7 @@ internal sealed class GangFlight
 
         if (fresh.HasFlag(PlaneParts.Engine))
         {
-            plane.Aircraft.ThrustScale = CareerTunes.Default.DamagedEngineThrust;
+            plane.Aircraft.ThrustScale = CareerTunes.Default.Sortie.DamagedEngineThrust;
         }
 
         Log.Info("core", $"career: plane {plane.Seat.Plane} ({plane.Aircraft.Name}) {fresh} damaged{(plane.Carried.HasFlag(fresh) ? " before the sortie" : "")}{(chance is { } p ? $" (p {p:0.00})" : "")}");
@@ -718,12 +718,12 @@ internal sealed class GangFlight
         if (pilot.Escort is { } escort)
         {
             escort.FreeToEngage = !cover || Attacks(pilot.Gunner?.Target);
-            escort.LeashM = cover ? tunes.CoverLeash(_orders.Talker(wingman)) : null;
+            escort.LeashM = cover ? tunes.Sortie.CoverLeash(_orders.Talker(wingman)) : null;
         }
 
         if (pilot.Rocketeer is { } rockets)
         {
-            rockets.RefireScale = _orders.Rockets(wingman) ? tunes.RocketOrderRefireShare : 1f;
+            rockets.RefireScale = _orders.Rockets(wingman) ? tunes.Sortie.RocketOrderRefireShare : 1f;
         }
     }
 

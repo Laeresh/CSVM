@@ -54,7 +54,7 @@ internal sealed class Pickup
     /// <summary>Whether the pickup has landed and stands stopped on the site's ground.</summary>
     internal bool Waiting => _run is { Frozen: true };
 
-    /// <summary>Whether the pickup has flown <see cref="CareerTunes.RescueLeave"/> clear of the site after taking off.</summary>
+    /// <summary>Whether the pickup has flown <see cref="SortieTunes.RescueLeave"/> clear of the site after taking off.</summary>
     internal bool Left { get; private set; }
 
     /// <summary>Whether the pickup was shot down before the sortie ended.</summary>
@@ -72,38 +72,38 @@ internal sealed class Pickup
 
     /// <summary>The pickup's path onto <paramref name="site"/> along <paramref name="headingDeg"/> over <paramref name="ground"/>.
     /// It runs from the approach's start to the flare, touchdown and stop, the rollout centred on the site, then the take-off
-    /// run's end. The start is raised until its leg clears each sample by <see cref="CareerTunes.RescueClearance"/>, tapering to
+    /// run's end. The start is raised until its leg clears each sample by <see cref="SortieTunes.RescueClearance"/>, tapering to
     /// none at the flare. Null where a sample is off the world.</summary>
     internal static Vector3[]? PathOver(Vector3 site, float headingDeg, IGroundProbe ground, CareerTunes tunes)
     {
         var dir = DirOf(headingDeg);
-        var touch = site - (dir * (tunes.RescueRollout / 2f));
-        var stop = site + (dir * (tunes.RescueRollout / 2f));
+        var touch = site - (dir * (tunes.Sortie.RescueRollout / 2f));
+        var stop = site + (dir * (tunes.Sortie.RescueRollout / 2f));
         if (ground.Sample(touch.X, touch.Z) is not { } down || ground.Sample(stop.X, stop.Z) is not { } end)
         {
             return null;
         }
 
         // The line from s to the flare's f clears g at fraction t by c(1-t) when s >= c + (g-ft)/(1-t).
-        float flareY = down.Height + tunes.RescueFlareHeight;
-        float startY = down.Height + tunes.RescueApproachHeight;
-        float leg = tunes.RescueApproach - tunes.RescueFlare;
+        float flareY = down.Height + tunes.Sortie.RescueFlareHeight;
+        float startY = down.Height + tunes.Sortie.RescueApproachHeight;
+        float leg = tunes.Sortie.RescueApproach - tunes.Sortie.RescueFlare;
         for (float d = 0f; d < leg; d += SampleStep)
         {
-            var p = touch - (dir * (tunes.RescueApproach - d));
+            var p = touch - (dir * (tunes.Sortie.RescueApproach - d));
             if (ground.Sample(p.X, p.Z) is not { } g)
             {
                 return null;
             }
 
             float t = d / leg;
-            startY = Math.Max(startY, tunes.RescueClearance + ((g.Height - (flareY * t)) / (1f - t)));
+            startY = Math.Max(startY, tunes.Sortie.RescueClearance + ((g.Height - (flareY * t)) / (1f - t)));
         }
 
         return new[]
         {
-            (touch - (dir * tunes.RescueApproach)) with { Y = startY },
-            (touch - (dir * tunes.RescueFlare)) with { Y = flareY },
+            (touch - (dir * tunes.Sortie.RescueApproach)) with { Y = startY },
+            (touch - (dir * tunes.Sortie.RescueFlare)) with { Y = flareY },
             touch with { Y = down.Height },
             stop with { Y = end.Height },
             (stop + (dir * PathFollower.FinalLegOvershoot)) with { Y = end.Height },
@@ -111,18 +111,18 @@ internal sealed class Pickup
     }
 
     /// <summary>Whether <paramref name="path"/> (<see cref="PathOver"/>) is a run <paramref name="ground"/> holds. The start lies
-    /// within <see cref="CareerTunes.RescueApproachCeiling"/> of touchdown. The flare leg's ground stays under it, and the rollout's
-    /// is land within <see cref="CareerTunes.RescueRunRise"/>. Both are clear of nodes by <see cref="CareerTunes.RescueRunClear"/>.
-    /// The take-off run's ground rises no faster than <see cref="CareerTunes.RescueClimbOut"/>.</summary>
+    /// within <see cref="SortieTunes.RescueApproachCeiling"/> of touchdown. The flare leg's ground stays under it, and the rollout's
+    /// is land within <see cref="SortieTunes.RescueRunRise"/>. Both are clear of nodes by <see cref="SortieTunes.RescueRunClear"/>.
+    /// The take-off run's ground rises no faster than <see cref="SortieTunes.RescueClimbOut"/>.</summary>
     internal static bool Fits(IReadOnlyList<Vector3> path, IGroundProbe ground, CareerTunes tunes)
     {
         var (flare, touch, stop, end) = (path[1], path[2], path[3], path[4]);
-        if (path[0].Y - touch.Y > tunes.RescueApproachCeiling)
+        if (path[0].Y - touch.Y > tunes.Sortie.RescueApproachCeiling)
         {
             return false;
         }
 
-        bool Clear(Vector3 p) => !ground.Occupied(p.X, p.Z, tunes.RescueRunClear);
+        bool Clear(Vector3 p) => !ground.Occupied(p.X, p.Z, tunes.Sortie.RescueRunClear);
         float low = touch.Y, high = touch.Y;
         foreach (var p in Samples(flare, touch))
         {
@@ -142,9 +142,9 @@ internal sealed class Pickup
             (low, high) = (Math.Min(low, g.Height), Math.Max(high, g.Height));
         }
 
-        return high - low <= tunes.RescueRunRise
+        return high - low <= tunes.Sortie.RescueRunRise
             && Samples(stop, end).All(p => ground.Sample(p.X, p.Z) is { } g
-                && g.Height <= stop.Y + tunes.RescueRunRise + (tunes.RescueClimbOut * new Vector2(p.X - stop.X, p.Z - stop.Z).Length()));
+                && g.Height <= stop.Y + tunes.Sortie.RescueRunRise + (tunes.Sortie.RescueClimbOut * new Vector2(p.X - stop.X, p.Z - stop.Z).Length()));
     }
 
     /// <summary>The heading, degrees, of the run <paramref name="ground"/> holds at <paramref name="site"/> whose approach starts
@@ -176,9 +176,9 @@ internal sealed class Pickup
 
         var tunes = _director.Tunes;
         var dir = DirOf(site.HeadingDeg);
-        var at = site.Position - (dir * (tunes.RescueApproach + (tunes.RescueRollout / 2f)));
+        var at = site.Position - (dir * (tunes.Sortie.RescueApproach + (tunes.Sortie.RescueRollout / 2f)));
         var pilot = AiPilot.HoldingCourse(at, at + dir);
-        Aircraft = inputs.Spawn(new AiSpawn(StockAirframes.Node(tunes.RescuePickupAirframe), at, at + dir, pilot, null, AimAssist.PlayerTeam,
+        Aircraft = inputs.Spawn(new AiSpawn(StockAirframes.Node(tunes.Sortie.RescuePickupAirframe), at, at + dir, pilot, null, AimAssist.PlayerTeam,
             Inert: true, ShippedSkins: true, AttackRating: 3, PilotName: "Pickup"));
         if (Aircraft == null)
         {
@@ -196,7 +196,7 @@ internal sealed class Pickup
                 Log.Info("core", $"career: the pickup is shot down after {_elapsed():0.0} s");
             }
         };
-        Log.Info("core", $"career: the pickup, a {StockAirframes.Node(tunes.RescuePickupAirframe)}, waits inert out from the site at ({site.Position.X:0},{site.Position.Z:0}), heading {site.HeadingDeg:0}");
+        Log.Info("core", $"career: the pickup, a {StockAirframes.Node(tunes.Sortie.RescuePickupAirframe)}, waits inert out from the site at ({site.Position.X:0},{site.Position.Z:0}), heading {site.HeadingDeg:0}");
     }
 
     /// <summary>One step. The pickup is called in once the site is <paramref name="reached"/> and the delay has run. It is then
@@ -213,7 +213,7 @@ internal sealed class Pickup
         if (_run == null)
         {
             _reachedAt ??= reached ? _elapsed() : null;
-            if (_reachedAt is { } at && _elapsed() - at >= tunes.RescuePickupDelay)
+            if (_reachedAt is { } at && _elapsed() - at >= tunes.Sortie.RescuePickupDelay)
             {
                 CallIn(plane);
             }
@@ -224,7 +224,7 @@ internal sealed class Pickup
         if (_away)
         {
             var off = plane.WorldPosition - _director.Mission.Waypoints[0];
-            if (new Vector2(off.X, off.Z).Length() >= tunes.RescueLeave)
+            if (new Vector2(off.X, off.Z).Length() >= tunes.Sortie.RescueLeave)
             {
                 Left = true;
                 Log.Info("core", $"career: the pickup leaves the area after {_elapsed():0.0} s");
@@ -234,7 +234,7 @@ internal sealed class Pickup
         }
 
         // Legs 1 and 2 are the approach and the flare, leg 3 the rollout.
-        _run.LegSpeed = _run.Leg <= 2 ? tunes.RescueApproachSpeed : PathFollower.TaxiSpeed;
+        _run.LegSpeed = _run.Leg <= 2 ? tunes.Sortie.RescueApproachSpeed : PathFollower.TaxiSpeed;
         _run.Step(dt);
         if (!_landed && _run.OnFinalLeg)
         {

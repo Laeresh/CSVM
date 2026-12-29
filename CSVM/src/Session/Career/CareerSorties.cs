@@ -240,7 +240,7 @@ public static class CareerSorties
         // A scenario's gang zeppelin is aloft however far, at its `at` if it gives one.
         var gang = (scenario ?? UniqueContracts.ScenarioOf(contract))?.GangZeppelin;
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
-            && (gang != null || moor || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
+            && (gang != null || moor || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.Sortie.MooringRadius))
             && (gang?.At is { } at ? mooring.Position with { X = (float)at.X, Z = (float)at.Z } : mooring.Position) is var seat
             && (contract.Job == JobType.Defence ? Moved(mission, seat - mooring.Position) : mission) is var flown
             ? MissionGenerator.ClearSpawns(flown, seat, MissionGenerator.HeadingTo(seat, flown.PlayerStart), CareerTunes.Default)
@@ -252,11 +252,11 @@ public static class CareerSorties
     /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
     /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
     /// every target, the first wave and every waypoint. The reserve flies in to the centre, and a recon's net
-    /// is flown round. The radius defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
+    /// is flown round. The radius defaults to <see cref="SortieTunes.MooringRadius"/>.</summary>
     public static bool NearMooring(MissionSpec mission, Vector3 mooring, float? radius = null)
     {
         ArgumentNullException.ThrowIfNull(mission);
-        float within = radius ?? CareerTunes.Default.MooringRadius;
+        float within = radius ?? CareerTunes.Default.Sortie.MooringRadius;
         return mission.Targets.Select(t => new Vector2(t.X, t.Z))
             .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial && e.Net < 0).Select(e => new Vector2(e.Position.X, e.Position.Z)))
             .Concat(mission.Waypoints.Select(w => new Vector2(w.X, w.Z)))
@@ -624,9 +624,9 @@ public static class CareerSorties
     }
 
     /// <summary>The gang's gunner's factor on its turrets' scatter on a base defence: 1 at skill 0, cut by
-    /// <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
+    /// <see cref="SortieTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
     public static float GunnerScatter(int gunnerSkill, CareerTunes tunes) =>
-        (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
+        (float)Math.Max(0.0, 1.0 - (tunes.Sortie.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
     /// sortie: its build, zone damage, damaged parts and skins, with <paramref name="fit"/> loaded.</summary>
@@ -642,8 +642,8 @@ public static class CareerSorties
     {
         var tunes = CareerTunes.Default;
         var airframes = wingmen is { } count
-            ? Enumerable.Range(0, count + 1).Select(i => tunes.StartingAirframes[Math.Min(i, tunes.StartingAirframes.Count - 1)])
-            : tunes.StartingAirframes;
+            ? Enumerable.Range(0, count + 1).Select(i => tunes.Sortie.StartingAirframes[Math.Min(i, tunes.Sortie.StartingAirframes.Count - 1)])
+            : tunes.Sortie.StartingAirframes;
         var gang = CareerState.New("flag", 0, airframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
         var noRockets = new LoadoutChoice();
@@ -760,10 +760,10 @@ public static class CareerSorties
     /// half its bags, rounded up, are down, on every world, whatever its record's <c>num_healthy_required</c>.</summary>
     public static int ClientRequired(int bags) => Math.Min(bags, bags - ((bags + 1) / 2) + 1);
 
-    /// <summary>Whether a ground defence is lost: more than <see cref="CareerTunes.GroundDefenceLossShare"/> of its
+    /// <summary>Whether a ground defence is lost: more than <see cref="SortieTunes.GroundDefenceLossShare"/> of its
     /// <paramref name="buildings"/> are <paramref name="down"/>, flak not counted (B19). A site with none standing is never lost.</summary>
     public static bool SiteLost(int buildings, int down, CareerTunes tunes) =>
-        buildings > 0 && down > buildings * tunes.GroundDefenceLossShare;
+        buildings > 0 && down > buildings * tunes.Sortie.GroundDefenceLossShare;
 
     /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
     /// wave is all down, whichever is first. The others are the first target destroyed and, on a base
