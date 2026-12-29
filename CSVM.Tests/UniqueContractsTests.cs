@@ -220,7 +220,7 @@ public class UniqueContractsTests
 
         int fee = (int)Math.Round(show.Fee * percent / 100.0, MidpointRounding.AwayFromZero);
         Assert.Equal(fee, state.Ledger.Entries.Where(e => e.Category == LedgerCategory.ContractFee).Sum(e => e.Cash));
-        int fame = (primary ? state.Tunes.FamePerContract : 0) + (int)Math.Round(state.Tunes.ExhibitionFame * percent / 100.0, MidpointRounding.AwayFromZero);
+        int fame = (primary ? state.Tunes.Heat.FamePerContract : 0) + (int)Math.Round(state.Tunes.Heat.ExhibitionFame * percent / 100.0, MidpointRounding.AwayFromZero);
         Assert.Equal(fame, Heat.FameOf(show, result, state.Tunes));
         _out.WriteLine($"{flown} of {zones}: fee {fee} of {show.Fee}, fame {fame}, cash {cash} -> {state.Ledger.Cash}");
     }
@@ -232,7 +232,7 @@ public class UniqueContractsTests
         var gemini = UniqueContracts.Offer(7, CareerPorts.Of("catalina")!, 77, 1, Tunes);
         standing.Weigh(gemini, true, Factions.Shipped, Tunes);
         Assert.Equal(new[] { "hughes-aviation", "blake-aviation" }, UniqueContracts.TargetsOf(UniqueContracts.PresetOf(gemini)!));
-        Assert.All(UniqueContracts.TargetsOf(UniqueContracts.PresetOf(gemini)!), f => Assert.Equal(-Tunes.StandingTargetLoss, standing.Of(f)));
+        Assert.All(UniqueContracts.TargetsOf(UniqueContracts.PresetOf(gemini)!), f => Assert.Equal(-Tunes.Heat.StandingTargetLoss, standing.Of(f)));
     }
 
     // Three fixed nets on a 500 m grid at 400 m altitude, and the hull every world's IA1 arms.

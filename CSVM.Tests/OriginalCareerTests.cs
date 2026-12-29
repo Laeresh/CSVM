@@ -316,8 +316,8 @@ public class OriginalCareerTests
 
         // The outcome reads back what moved, against a career that started at 0 everywhere.
         Assert.Equal(state.Standing.All.OrderBy(s => s.Key), outcome.Standing.OrderBy(s => s.Key));
-        Assert.Equal(state.Tunes.StandingGain, outcome.Standing[contract.EmployerFaction!]);
-        Assert.Equal(-state.Tunes.StandingTargetLoss, outcome.Standing[contract.TargetFaction!]);
+        Assert.Equal(state.Tunes.Heat.StandingGain, outcome.Standing[contract.EmployerFaction!]);
+        Assert.Equal(-state.Tunes.Heat.StandingTargetLoss, outcome.Standing[contract.TargetFaction!]);
         Assert.Equal((state.Notoriety.Heat, state.Notoriety.Fame), (outcome.Heat, outcome.Fame));
         Assert.True(outcome.Fame > 0);
 
@@ -326,9 +326,9 @@ public class OriginalCareerTests
         int standing = texts.IndexOf("Standing");
         Assert.True(standing >= 0, "a Standing heading");
         Assert.Contains("  " + Name(contract.EmployerFaction), texts);
-        Assert.Contains(FormattableString.Invariant($"+{state.Tunes.StandingGain}"), texts);
+        Assert.Contains(FormattableString.Invariant($"+{state.Tunes.Heat.StandingGain}"), texts);
         Assert.Contains("  " + Name(contract.TargetFaction), texts);
-        Assert.Contains(FormattableString.Invariant($"-{state.Tunes.StandingTargetLoss}"), texts);
+        Assert.Contains(FormattableString.Invariant($"-{state.Tunes.Heat.StandingTargetLoss}"), texts);
         Assert.Equal(2, outcome.Standing.Count);
         Assert.Contains("Fame", texts);
         Assert.Contains("+" + outcome.Fame.ToString(CultureInfo.InvariantCulture), texts);

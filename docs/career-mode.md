@@ -1012,7 +1012,7 @@ an event sortie abandons without it.
 **Nation against nation (#477).** Each nation of `career_factions.json` lists its rival nations
 (`rivalNations`) apart from its enemies. A nation hiring the gang on a patrol, strike, zeppelin
 assault, cargo raid, escort, client defence or ground defence aims it at one of those rivals at
-`CareerTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
+`HeatTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
 roll moves. The sortie flies the rival's planes and livery where the rival has an Instant Action
 group (the British, Russians and Germans); a map nation flies the unlocked airframes in the shipped
 skins until it has a livery (#489). The employer's standing rises and the rival's falls as for any
@@ -1064,7 +1064,7 @@ stops being a rival when its standing climbs back above hated; its aces stay on 
 for it again if it is hated again. A nation's law ace for the heat hunt is never one of its rival
 aces.
 
-**Strength and alliances.** A rival's strength is its fleet plus `CareerTunes.RivalStrengthPerAce`
+**Strength and alliances.** A rival's strength is its fleet plus `HeatTunes.RivalStrengthPerAce`
 for each living ace; a jailed ace no longer counts. Each of its planes the gang downs takes
 `RivalStrengthPerDown` off the fleet at once, a won raid against it takes `RivalShrink` at the next
 payday, and a week left alone gives `RivalGrowth` back. STANDING's RIVALS shows each gang's strength
@@ -1148,7 +1148,7 @@ reward plane with its own build when the original's objective for it was met: Ju
 Blue Streak (CM07), Red Hot Spender (CM13), Minx (CM17) and Accipiter Annie (CM19). The three swap
 missions' planes are these same airframes, so each mission gives one plane. The original's cash
 rewards do not pay. A failed mission pays nothing. A fee sits above the best board fee at the
-threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
+threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is on; `HeatTunes.LegendsOn` set false switches it
 off, so no act opens and the skip never stops for one, while the calendar is still saved.
 
 ## Failure and how a career ends
@@ -1718,7 +1718,7 @@ says so.
 | 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation with no Instant Action livery flies a default one. Heat stays one gang-wide number |
 | 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
 | 16 | Heat 75 with every port lawful (all eight ports belong to a nation, so closed lawful ports would refuse every trip and the hunted region could never be reached) | **Sky Haven is lawless**: the Colorado port answers to no nation, never charges the law's fee, never closes and never refuses a mooring, so a wanted gang can always run there to lie low; more lawless ports can come as data later |
-| 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`CareerTunes.RivalCount` 4). The user: "all four" |
+| 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`HeatTunes.RivalCount` 4). The user: "all four" |
 | 18 | The debrief's "3 others -2" (a met contract lowered each of the employer's other enemies by 2, up to a dozen factions for a pirate employer) | **Drop the side effect**: a met contract moves the employer and the target only. The user: "Drop the side effect" |
 | 19 | The relaunch refused a captain rolled badly hurt at the down, even one who bailed out (zeppelin-travel decision 15) | **Badly hurt is out**: the rule stands. The user: "Badly hurt = out" |
 | 20 | Pirate hunters needed a gate decision 6 did not name (a flat chance put them on pinned seeds at heat 0) | **From fame 10**, as B11 built it. The user: "10 fame for pirate hunters is ok" |

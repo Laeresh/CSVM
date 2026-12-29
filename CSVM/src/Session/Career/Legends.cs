@@ -114,8 +114,8 @@ public sealed class Legends
     /// <summary>The next act whose day has not come, or null after the last.</summary>
     public ActState? Next => _acts.Find(a => a.Outcome == ActOutcome.Ahead);
 
-    /// <summary><see cref="Next"/> once its warning is due, <see cref="CareerTunes.LegendsWarningDays"/> before its day; else null.</summary>
-    public ActState? Warned => Next is { } next && _career.Day >= next.Day - _career.Tunes.LegendsWarningDays ? next : null;
+    /// <summary><see cref="Next"/> once its warning is due, <see cref="HeatTunes.LegendsWarningDays"/> before its day; else null.</summary>
+    public ActState? Warned => Next is { } next && _career.Day >= next.Day - _career.Tunes.Heat.LegendsWarningDays ? next : null;
 
     /// <summary>The event an act holds until it ends, or null. The setter is the store's seam.</summary>
     public PendingEvent? HeldEvent { get; internal set; }
@@ -177,13 +177,13 @@ public sealed class Legends
         return true;
     }
 
-    /// <summary>The default calendar: the <see cref="Shipped"/> acts one <see cref="CareerTunes.LegendsWeeksApart"/> apart from
-    /// <see cref="CareerTunes.LegendsFirstWeek"/>. An act whose day is already past, an older save's, reads skipped.</summary>
+    /// <summary>The default calendar: the <see cref="Shipped"/> acts one <see cref="HeatTunes.LegendsWeeksApart"/> apart from
+    /// <see cref="HeatTunes.LegendsFirstWeek"/>. An act whose day is already past, an older save's, reads skipped.</summary>
     internal void Lay()
     {
         var tunes = _career.Tunes;
         _acts.Clear();
-        _acts.AddRange(Shipped.Select((act, i) => new ActState(act, (tunes.LegendsFirstWeek - 1 + (i * tunes.LegendsWeeksApart)) * CareerTunes.DaysPerWeek)));
+        _acts.AddRange(Shipped.Select((act, i) => new ActState(act, (tunes.Heat.LegendsFirstWeek - 1 + (i * tunes.Heat.LegendsWeeksApart)) * CareerTunes.DaysPerWeek)));
         foreach (var act in _acts.Where(a => a.Day <= _career.Day))
         {
             act.Outcome = ActOutcome.Skipped;
@@ -194,7 +194,7 @@ public sealed class Legends
     /// the zeppelin is moored in its region and no act runs. Otherwise it is skipped.</summary>
     internal void Open()
     {
-        if (!_career.Tunes.LegendsOn)
+        if (!_career.Tunes.Heat.LegendsOn)
         {
             return;
         }
@@ -209,12 +209,12 @@ public sealed class Legends
     /// <summary>The next stop of the skip: the next act's warning day, then its day. Null with none ahead.</summary>
     internal CareerEvent? NextStop()
     {
-        if (!_career.Tunes.LegendsOn || Next is not { } next)
+        if (!_career.Tunes.Heat.LegendsOn || Next is not { } next)
         {
             return null;
         }
 
-        int warning = next.Day - _career.Tunes.LegendsWarningDays;
+        int warning = next.Day - _career.Tunes.Heat.LegendsWarningDays;
         return warning > _career.Day ? new CareerEvent(CareerEventKind.LegendsWarning, warning - _career.Day)
             : next.Day > _career.Day ? new CareerEvent(CareerEventKind.LegendsAct, next.Day - _career.Day)
             : null;
@@ -277,7 +277,7 @@ public sealed class Legends
         _career.Notoriety.Fame += mission.Fame;
 
         var standing = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var (faction, delta) in new[] { (mission.Employer, tunes.StandingGain), (mission.Target, -tunes.StandingTargetLoss) })
+        foreach (var (faction, delta) in new[] { (mission.Employer, tunes.Heat.StandingGain), (mission.Target, -tunes.Heat.StandingTargetLoss) })
         {
             int before = _career.Standing.Of(faction);
             _career.Standing.Change(faction, delta);

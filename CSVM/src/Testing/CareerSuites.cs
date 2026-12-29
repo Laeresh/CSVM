@@ -938,7 +938,7 @@ internal static class CareerSuites
             build.Guns[0] = new GunChoice(2, false);
             return build;
         }).ToArray();
-        var gang = CareerState.New("Legends Suite", 7, warhawks, CareerTunes.Quiet with { LegendsOn = true });
+        var gang = CareerState.New("Legends Suite", 7, warhawks, CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsOn = true } });
         gang.AdvanceDays(21);
         gang.Planes[0].Damage(ArmourZone.Nose, 2);
         int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;

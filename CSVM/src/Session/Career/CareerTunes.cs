@@ -9,7 +9,8 @@ namespace CSVM.Session.Career;
 /// is a tune for playtesting, not a decode; the design's starting figures are in
 /// <c>docs/career-mode.md</c>, "Economy tunes". Prices of planes, guns, engines and armour are not
 /// here: they are the decoded hangar economy's (<see cref="Flight.Hangar.HangarEconomy"/>). A record, so
-/// <see cref="For"/> derives a career's tunes from its options with <c>with</c>.
+/// <see cref="For"/> derives a career's tunes from its options with <c>with</c>. The numbers one part of the career
+/// reads stand in that part's record, a property here. What several parts read stands on this type.
 /// </summary>
 public sealed record CareerTunes
 {
@@ -25,6 +26,9 @@ public sealed record CareerTunes
     /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
     /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/> for its options.</summary>
     public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false };
+
+    /// <summary>Heat and fame, the rivals, the factions' standing and the legends.</summary>
+    public HeatTunes Heat { get; init; } = new();
 
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
@@ -503,70 +507,12 @@ public sealed record CareerTunes
 
     public PilotTraits AceTrait { get; init; } = PilotTraits.Gunslinger;
 
-    /// <summary>How many of the faction table's pirate gangs a career rolls as active rivals (<see cref="Rivals.Roll"/>),
-    /// at most as many as there are. Provisional, the user to choose 3 or 4.</summary>
-    public int RivalCount { get; init; } = 4;
-
-    /// <summary>A rival's starting strength band, and the lieutenants it keeps under its leader. Provisional, the user to confirm.</summary>
-    public (int Min, int Max) RivalStrength { get; init; } = (30, 60);
-
-    public (int Min, int Max) RivalLieutenants { get; init; } = (2, 3);
-
-    /// <summary>What a rival's strength gains in a week the gang left it alone, and loses in one it was beaten,
-    /// within its bounds. Provisional, the user to confirm.</summary>
-    public int RivalGrowth { get; init; } = 3;
-
-    public int RivalShrink { get; init; } = 10;
-
-    public int RivalMinStrength { get; init; } = 10;
-
-    public int RivalMaxStrength { get; init; } = 100;
-
-    /// <summary>A rival's chance a week to take an offer from a home-region board, per strength point. Provisional, the user to confirm.</summary>
-    public double RivalTakeChancePerStrength { get; init; } = 0.01;
-
-    /// <summary>The weeks a lost lieutenant's successor takes to join. Provisional, the user to confirm.</summary>
-    public int RivalReplaceWeeks { get; init; } = 3;
-
-    /// <summary>A rival's grudge gain for a contract flown against it, and in it per enemy downed and per prize
-    /// taken. The last is per ace of it downed. Provisional, the user to confirm.</summary>
-    public int RivalGrudgeFlown { get; init; } = 5;
-
-    public int RivalGrudgePerDown { get; init; } = 2;
-
-    public int RivalGrudgePerPrize { get; init; } = 5;
-
-    public int RivalGrudgePerAce { get; init; } = 15;
-
-    /// <summary>What each rival plane the gang downs takes off that rival's strength at once. Provisional, the user to confirm.</summary>
-    public int RivalStrengthPerDown { get; init; } = 2;
-
-    /// <summary>What each living ace adds to its rival's strength (<see cref="Rivals.StrengthOf"/>). Provisional, the user to confirm.</summary>
-    public int RivalStrengthPerAce { get; init; } = 5;
-
-    /// <summary>The strength under which a pirate gang is weak: it seeks a strong ally, and a pact against the gang breaks
-    /// (<see cref="Rivals.Tick"/>). Provisional, the user to confirm.</summary>
-    public int AllyWeakBelow { get; init; } = 50;
-
-    /// <summary>The strength from which a pirate gang is strong: it shelters a weak one, or with a grudge allies against the
-    /// gang. Provisional, the user to confirm.</summary>
-    public int AllyStrongFrom { get; init; } = 70;
-
-    /// <summary>The first week whose payday forms or breaks a pact, so a fresh career opens with none. Provisional, the user to confirm.</summary>
-    public int AllyFromWeek { get; init; } = 4;
-
     /// <summary>The chance a contract against a gang's planes brings its ally's flight in, on the enemy team. Provisional, the user to confirm.</summary>
     public double AllyJoinChance { get; init; } = 0.5;
 
     /// <summary>How far beyond the sortie's centre, away from the flight's start, an ally's flight comes in: past the
     /// pirate hunters' <see cref="StartDistance"/>. Provisional, the user to confirm.</summary>
     public float AllyDistance { get; init; } = 4000f;
-
-    /// <summary>The weeks an escaped ace is away, and the chance it comes back in a dearer airframe rather than
-    /// with a skill point. Provisional, the user to confirm.</summary>
-    public int AceReturnWeeks { get; init; } = 2;
-
-    public double AceReturnPlaneChance { get; init; } = 0.5;
 
     /// <summary>A captured rival ace's ransom over a captured pilot's. Provisional, the user to confirm.</summary>
     public int AceRansomFactor { get; init; } = 3;
@@ -720,35 +666,9 @@ public sealed record CareerTunes
 
     public int MaxExpiryDays { get; init; } = 7;
 
-    /// <summary>How many times as likely the port's own nation is as the employer of a contract as any
-    /// other faction it could be (<see cref="Factions.Assign"/>). Provisional, the user to confirm.</summary>
-    public int HomeNationWeight { get; init; } = 4;
-
-    /// <summary>How many times as likely a rival homed in the port's region is as a contract's target as any other enemy
-    /// (<see cref="Factions.Assign"/>). A region's own gangs are met most there. Provisional.</summary>
-    public int HomeGangWeight { get; init; } = 3;
-
     /// <summary>TUNE. #478: the share of the board's offers of a pirate gang's job a pirate gang hires for
     /// (<see cref="ContractBoard.PirateStream"/>). A militia or broker offer still draws gangs too. Provisional, the user to confirm.</summary>
     public double PirateEmployerChance { get; init; } = 0.25;
-
-    /// <summary>TUNE. F51: the share of a nation's offers of <see cref="Factions.RivalJobs"/> turned on one of its rival nations
-    /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
-    public double RivalTargetChance { get; init; } = 0.3;
-
-    /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
-    public int StandingGain { get; init; } = 10;
-
-    /// <summary>What a met contract takes off its target's standing, less than the gain so a balance can be kept.
-    /// Provisional, the user to confirm.</summary>
-    public int StandingTargetLoss { get; init; } = 6;
-
-    /// <summary>What a failed contract takes off its employer's standing. Provisional, the user to confirm.</summary>
-    public int StandingFailedLoss { get; init; } = 4;
-
-    /// <summary>The lowest standing of tiers 1 to 4 (<see cref="Standing.Tier"/>): below -60 hated, below -25
-    /// disliked, from 25 liked, from 60 trusted. Each per-tier row below has five values, hated first. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60 };
 
     /// <summary>Negotiation points the employer's tier adds to the radio room's, never below none. Provisional, the user to confirm.</summary>
     public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2 };
@@ -776,16 +696,6 @@ public sealed record CareerTunes
     /// <summary>The chance bounty hunters join a sortie at <see cref="Heat.Max"/>. Provisional, the user to tune.</summary>
     public double HunterChanceAtMax { get; init; } = 0.25;
 
-    /// <summary>The fewest and most days bounty hunters stay off the gang's trail once they have met it.
-    /// A sortie they flew in, or the trip event's hunters, starts it (<see cref="Notoriety.LoseTrail"/>). Provisional, the user to tune.</summary>
-    public (int Min, int Max) HunterTrailDays { get; init; } = (7, 14);
-
-    /// <summary>The heat each bounty hunter the gang downs takes off (<see cref="Heat.HunterRelief"/>). Provisional, the user to tune.</summary>
-    public int HeatPerHunterDown { get; init; } = 3;
-
-    /// <summary>The heat taken off on top once every bounty hunter flown is down, one at least by the gang. Provisional, the user to tune.</summary>
-    public int HeatHuntersCleared { get; init; } = 15;
-
     /// <summary>The chance hunters after a pirate gang target join on the gang's side, once its fame reaches
     /// <see cref="PirateHunterFame"/>. Provisional, the user to confirm.</summary>
     public double PirateHunterChance { get; init; } = 0.2;
@@ -805,9 +715,6 @@ public sealed record CareerTunes
     /// Provisional, the user to confirm.</summary>
     public IReadOnlyList<float> ThirdArrivalSeconds { get; init; } = new[] { 60f, 45f, 90f, 0f, 60f };
 
-    /// <summary>The fame each team 3 plane the gang downs brings. Provisional, the user to confirm.</summary>
-    public int FamePerThirdDown { get; init; } = 1;
-
     /// <summary>B13: the chance any offer a double-cross suits hides one (<see cref="ContractModifiers.Crosses"/>).
     /// Provisional, the user to confirm.</summary>
     public double DoubleCrossChance { get; init; } = 0.03;
@@ -823,7 +730,7 @@ public sealed record CareerTunes
     public double DoubleCrossBudgetShare { get; init; } = 0.5;
 
     /// <summary>What a double-cross takes off the employer's standing, in place of the met contract's
-    /// <see cref="StandingGain"/>. Provisional, the user to confirm.</summary>
+    /// <see cref="HeatTunes.StandingGain"/>. Provisional, the user to confirm.</summary>
     public int DoubleCrossStandingLoss { get; init; } = 15;
 
     /// <summary>The seconds after the employer's flight turns on a far sortie that the captain, still flying, is
@@ -1115,9 +1022,6 @@ public sealed record CareerTunes
     /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Under 1.5, since a threat 3 run at 1.5
     /// would match a Legends mission's 9,000 (CareerLegendsTests). Provisional, the user to confirm.</summary>
     public double SmugglingFeeFactor { get; init; } = 1.45;
-
-    /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
-    public int HeatSmuggleWon { get; init; } = 5;
 
     /// <summary>The share of the board's offers a rescue takes (<see cref="ContractBoard.RescueStream"/>). Provisional, the user to confirm.</summary>
     public double RescueChance { get; init; } = 0.04;
@@ -1430,47 +1334,11 @@ public sealed record CareerTunes
     /// list. Read by <see cref="MissionGenerator.EnemyAirframes"/>. Provisional, the user to confirm.</summary>
     public IReadOnlyList<int> UnlockedByThreat { get; init; } = new[] { 3, 7, 11, 15, 19 };
 
-    // A3: heat and fame (Heat). Every value is provisional, the user to confirm.
-
-    /// <summary>The heat a flown contract draws from each source (<see cref="Heat.GainOf"/>). The sources are
-    /// broker work, a target of kind nation, a job in <see cref="CivilianJobs"/> and each prize taken. Being
-    /// seen adds too: a primary not met, the enemy left flying, and each enemy pilot who bailed out.</summary>
-    public int HeatBrokerWork { get; init; } = 10;
-
-    public int HeatNationTarget { get; init; } = 8;
-
-    public int HeatCivilianJob { get; init; } = 5;
-
-    public int HeatPerPrize { get; init; } = 5;
-
-    public int HeatSeenFailed { get; init; } = 3;
-
-    public int HeatPerWitness { get; init; } = 1;
-
-    /// <summary>The jobs that attack civilian targets: a cargo raid robs merchants, as <see cref="CodeBreakingJobs"/> holds.</summary>
-    public IReadOnlyList<JobType> CivilianJobs { get; init; } = new[] { JobType.CargoRaid };
-
-    /// <summary>The heat every payday takes off, whatever the week gained.</summary>
-    public int HeatDecayPerWeek { get; init; } = 5;
-
     /// <summary>The heat the law's hunt beaten takes off (every raider down), so the next payday raises none. Provisional, the user to tune.</summary>
     public int HeatHuntBeaten { get; init; } = 20;
 
     /// <summary>The share of a contract's heat one No questions point cuts, never below none.</summary>
     public double NoQuestionsHeatCut { get; init; } = 0.25;
-
-    /// <summary>A lawful port's weekly fee per heat point from <see cref="Heat.FeeLine"/>: $500 at 25.</summary>
-    public int LawFeePerHeat { get; init; } = 20;
-
-    /// <summary>The hunters' ambush chance on a trip into the hunted region, rolled apart from the trip's own.</summary>
-    public double HuntedAmbushChance { get; init; } = 0.25;
-
-    /// <summary>The fame a met primary, an ace downed and each prize taken bring (<see cref="Heat.FameOf"/>).</summary>
-    public int FamePerContract { get; init; } = 1;
-
-    public int FamePerAce { get; init; } = 3;
-
-    public int FamePerPrize { get; init; } = 2;
 
     /// <summary>The fame the gang needs before a port's board offers its world's Instant Action presets as unique contracts
     /// (<see cref="UniqueContracts"/>). Provisional, the user to confirm.</summary>
@@ -1482,18 +1350,6 @@ public sealed record CareerTunes
     /// <summary>The chance a board refresh with no unique offer standing and no preset left draws a scenario into the slot
     /// (<see cref="UniqueContracts.ScenarioAt"/>). Provisional, the user to confirm.</summary>
     public double ScenarioOfferChance { get; init; } = 0.25;
-
-    /// <summary>The fame an exhibition brings with every danger zone flown, a share of it for a share flown. Provisional, the user to confirm.</summary>
-    public int ExhibitionFame { get; init; } = 3;
-
-    /// <summary>The chance per fame point that a board offer takes the higher of its two threat draws
-    /// (<see cref="Heat.ReachesHigh"/>). The chance stops at its most, half the offers from 50 fame.</summary>
-    public double FameBoardReachPerPoint { get; init; } = 0.01;
-
-    public double FameBoardReachMax { get; init; } = 0.5;
-
-    /// <summary>The fame per skill point a recruit's band is lifted (<see cref="Heat.RecruitLift"/>).</summary>
-    public int FamePerRecruitPoint { get; init; } = 20;
 
     // A6: how often an event fires (CareerEvents). Every value is provisional, the user to confirm.
 
@@ -1523,7 +1379,7 @@ public sealed record CareerTunes
     /// holds. It owes nothing.</summary>
     public (int Cash, int Standing) PrivateerStart { get; init; } = (3000, 40);
 
-    /// <summary>How many times <see cref="HeatDecayPerWeek"/> a Privateer's heat cools by.</summary>
+    /// <summary>How many times <see cref="HeatTunes.HeatDecayPerWeek"/> a Privateer's heat cools by.</summary>
     public int PrivateerHeatDecayFactor { get; init; } = 2;
 
     /// <summary>A Notorious start's cash, heat and standing with every map nation (every port's owner). It owes nothing.</summary>
@@ -1546,20 +1402,6 @@ public sealed record CareerTunes
     /// <summary>Whether a captain's Killed roll stands, set by <see cref="For"/> under Ironman with pilot death on (phase 6
     /// decision 19); otherwise it lands badly hurt.</summary>
     public bool CaptainMortal { get; init; }
-
-    // PLAN-career-legends-coop A3: the Legends calendar (decision 2). Provisional, the user to confirm.
-
-    /// <summary>Whether Legends acts open: off, no act starts and the skip never stops for one, though the calendar is saved.</summary>
-    public bool LegendsOn { get; init; } = true;
-
-    /// <summary>The week the first Legends act opens on, counted from 1 as the timeline heads it: its first day.</summary>
-    public int LegendsFirstWeek { get; init; } = 4;
-
-    /// <summary>The weeks between one Legends act's day and the next's, in <see cref="Legends.Shipped"/>'s order.</summary>
-    public int LegendsWeeksApart { get; init; } = 6;
-
-    /// <summary>The days before a Legends act's day its warning is due (<see cref="Legends.Warned"/>).</summary>
-    public int LegendsWarningDays { get; init; } = 14;
 
     /// <summary>These tunes as a career started with <paramref name="options"/> runs on, called on base tunes once. The
     /// position sets the starting cash and debt and a Privateer's heat decay. The economy sets <see cref="FeeScale"/> and
@@ -1588,18 +1430,21 @@ public sealed record CareerTunes
         {
             StartingCash = cash,
             StartingDebt = debt,
-            HeatDecayPerWeek = options.Position == StartingPosition.Privateer ? HeatDecayPerWeek * PrivateerHeatDecayFactor : HeatDecayPerWeek,
             FeeScale = fees,
             CostScale = costs,
+            GasCellsRepairCost = Cost(GasCellsRepairCost),
+            FerryFeePerThreat = Cost(FerryFeePerThreat),
+            Heat = Heat with
+            {
+                HeatDecayPerWeek = options.Position == StartingPosition.Privateer ? Heat.HeatDecayPerWeek * PrivateerHeatDecayFactor : Heat.HeatDecayPerWeek,
+                LawFeePerHeat = Cost(Heat.LawFeePerHeat),
+            },
             WeeklyUpkeep = Cost(WeeklyUpkeep),
             UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
             UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
             ZeppelinClassPrices = ZeppelinClassPrices.ToDictionary(p => p.Key, p => Cost(p.Value)),
             ZeppelinWiresPrice = Cost(ZeppelinWiresPrice),
-            GasCellsRepairCost = Cost(GasCellsRepairCost),
             FuelPerDay = Cost(FuelPerDay),
-            FerryFeePerThreat = Cost(FerryFeePerThreat),
-            LawFeePerHeat = Cost(LawFeePerHeat),
             BailedInjuryOdds = Odds(BailedInjuryOdds),
             BailedHeavyInjuryOdds = Odds(BailedHeavyInjuryOdds),
             RodeDownInjuryOdds = Odds(RodeDownInjuryOdds),
@@ -1637,7 +1482,7 @@ public sealed record CareerTunes
     /// per alert, never under <see cref="SmugglePayFloor"/>.</summary>
     public double SmugglePay(int alerts) => Math.Max(SmugglePayFloor, 1.0 - (Math.Max(0, alerts) * SmuggleAlertCut));
 
-    /// <summary>The share of its fee and <see cref="ExhibitionFame"/> an exhibition pays for <paramref name="result"/>'s zones flown
+    /// <summary>The share of its fee and <see cref="HeatTunes.ExhibitionFame"/> an exhibition pays for <paramref name="result"/>'s zones flown
     /// over its zones. A show with no zones pays all of it for a met primary, none without.</summary>
     public static double ExhibitionPay(SortieResult result) =>
         (result ?? throw new ArgumentNullException(nameof(result))).Zones <= 0 ? (result.PrimaryMet ? 1.0 : 0.0) : Math.Clamp((double)result.ZonesFlown / result.Zones, 0.0, 1.0);

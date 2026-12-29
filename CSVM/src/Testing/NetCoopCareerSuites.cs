@@ -568,7 +568,7 @@ internal static class NetCoopCareerSuites
             return build;
         }).ToArray();
         // In memory alone: nothing here opens a store, so no user://Careers file is written.
-        var gang = CareerState.New("Legends Coop Suite", 7, builds, CareerTunes.Quiet with { LegendsOn = true });
+        var gang = CareerState.New("Legends Coop Suite", 7, builds, CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsOn = true } });
         gang.AdvanceDays(21);
         gang.Planes[2].Damage(ArmourZone.Nose, 2);
         int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;

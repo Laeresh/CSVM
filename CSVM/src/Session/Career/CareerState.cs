@@ -359,7 +359,7 @@ public sealed class CareerState
     }
 
     /// <summary>Settles rival ace <paramref name="aceId"/> after a sortie of <paramref name="threat"/> skulls. Downed,
-    /// its gang is beaten and its grudge rises by <see cref="CareerTunes.RivalGrudgePerAce"/>. Bailed out with room in
+    /// its gang is beaten and its grudge rises by <see cref="HeatTunes.RivalGrudgePerAce"/>. Bailed out with room in
     /// the brig, it is captured and keeps its roster id; not bailed out, it is killed. Alive at the end, or bailed out
     /// with the brig full, it escapes (<see cref="Rivals.Escape"/>). Null for no such active ace.</summary>
     public AceFate? SettleAce(int aceId, bool downed, bool bailed, int threat)
@@ -371,7 +371,7 @@ public sealed class CareerState
 
         if (downed && !ace.Law && Rivals.Of(ace.Gang) is { } rival)
         {
-            rival.Grudge += Tunes.RivalGrudgePerAce;
+            rival.Grudge += Tunes.Heat.RivalGrudgePerAce;
             rival.Beaten = true;
         }
 
@@ -494,7 +494,7 @@ public sealed class CareerState
         // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
         if (modifiers.DoubleCross && result.PrimaryMet)
         {
-            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGain + Tunes.DoubleCrossStandingLoss));
+            Standing.Change(contract.EmployerFaction, -(Tunes.Heat.StandingGain + Tunes.DoubleCrossStandingLoss));
         }
 
         // B16: a fight within the gang is nobody's business, so it draws neither heat nor fame.

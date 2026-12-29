@@ -299,7 +299,7 @@ public class CareerTravelTests
             var state = Gang(cash: 100_000, seed: seed);
             foreach (var gang in gangs.Take(hostile))
             {
-                state.Standing.Change(gang.Id, tunes.StandingTierFloors[tunes.AmbushHostileTier] - 1);
+                state.Standing.Change(gang.Id, tunes.Heat.StandingTierFloors[tunes.AmbushHostileTier] - 1);
             }
 
             Assert.Equal(hostile, state.Voyage.HostileGangs);
@@ -326,7 +326,7 @@ public class CareerTravelTests
     [Fact]
     public void OverManyCareers_NoTwoTripAmbushesFallInsideTheCooldown_ThoughTheRollWouldHaveHit()
     {
-        var tunes = new CareerTunes { StartingCash = 10_000_000, EventChances = CareerTunes.Quiet.EventChances, LegendsOn = false };
+        var tunes = new CareerTunes { StartingCash = 10_000_000, EventChances = CareerTunes.Quiet.EventChances, Heat = new() { LegendsOn = false } };
         var gangs = Factions.Shipped.All.Where(f => f.Kind == FactionKind.PirateGang).ToList();
         int ambushes = 0, held = 0;
         for (ulong seed = 0; seed < 15; seed++)

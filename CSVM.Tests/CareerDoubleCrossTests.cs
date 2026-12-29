@@ -148,7 +148,7 @@ public class CareerDoubleCrossTests
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = new() });
         Assert.True(outcome.Fee > 0);
         Assert.Equal(-Tunes.DoubleCrossStandingLoss, state.Standing.Of(crossed.EmployerFaction));
-        Assert.Equal(-Tunes.StandingTargetLoss, state.Standing.Of(crossed.TargetFaction));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, state.Standing.Of(crossed.TargetFaction));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class CareerDoubleCrossTests
         var (state, crossed) = Crossed();
         state.Jobs.Accept(crossed.Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = new() });
-        Assert.Equal(-Tunes.StandingFailedLoss, state.Standing.Of(crossed.EmployerFaction));
+        Assert.Equal(-Tunes.Heat.StandingFailedLoss, state.Standing.Of(crossed.EmployerFaction));
     }
 
     [Fact]

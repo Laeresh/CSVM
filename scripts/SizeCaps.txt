@@ -36,7 +36,7 @@ CareerStore.Deserialize 266
 CareerStore.Serialize 385
 CareerStore.WriteContract 111
 CareerStore.WriteRivals 122
-CareerTunes 1681
+CareerTunes 1525
 CityDressing 1152
 CityDressing.Parcel 106
 CityDressing.Slots 129

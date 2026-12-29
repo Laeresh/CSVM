@@ -207,7 +207,7 @@ public class CareerThirdPartyTests
         var contract = Patrol(1) with { TargetFaction = "black-hat" };
         var plain = new SortieResult { PrimaryMet = false, EnemyDowns = new List<EnemyDown> { Down(false) } };
         var third = new SortieResult { PrimaryMet = false, EnemyDowns = new List<EnemyDown> { Down(false), Down(true), Down(true) } };
-        Assert.Equal(Heat.FameOf(contract, plain, Tunes) + (2 * Tunes.FamePerThirdDown), Heat.FameOf(contract, third, Tunes));
+        Assert.Equal(Heat.FameOf(contract, plain, Tunes) + (2 * Tunes.Heat.FamePerThirdDown), Heat.FameOf(contract, third, Tunes));
 
         var rivals = Rivals.Roll(1, Factions.Shipped, AceNames.None, Tunes);
         rivals.Weigh(contract, plain, Tunes);

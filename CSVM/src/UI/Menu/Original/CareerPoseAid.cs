@@ -562,7 +562,7 @@ internal sealed class CareerPoseAid
         }
 
         var first = state.Legends.Acts[0];
-        Quietly(first.Day - state.Tunes.LegendsWarningDays - state.Day);
+        Quietly(first.Day - state.Tunes.Heat.LegendsWarningDays - state.Day);
         if (page == "warning")
         {
             _host.Open(OriginalScreen.CareerBridge);

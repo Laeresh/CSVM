@@ -11,9 +11,9 @@ public class CareerNationRivalsTests
 {
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
-    private static readonly CareerTunes Never = new() { RivalTargetChance = 0.0 };
+    private static readonly CareerTunes Never = new() { Heat = new() { RivalTargetChance = 0.0 } };
 
-    private static readonly CareerTunes Always = new() { RivalTargetChance = 1.0 };
+    private static readonly CareerTunes Always = new() { Heat = new() { RivalTargetChance = 1.0 } };
 
     // Every --career-seed= the engine suites, the pose aid and the unit tests pin.
     private static readonly ulong[] PinnedSeeds =
@@ -77,12 +77,12 @@ public class CareerNationRivalsTests
             }
 
             Assert.True(portEligible > 100, $"{port.Id}: {portEligible} nation offers");
-            Assert.InRange((double)portTurned / portEligible, Tunes.RivalTargetChance - 0.1, Tunes.RivalTargetChance + 0.1);
+            Assert.InRange((double)portTurned / portEligible, Tunes.Heat.RivalTargetChance - 0.1, Tunes.Heat.RivalTargetChance + 0.1);
             eligible += portEligible;
             turned += portTurned;
         }
 
-        Assert.InRange((double)turned / eligible, Tunes.RivalTargetChance - 0.03, Tunes.RivalTargetChance + 0.03);
+        Assert.InRange((double)turned / eligible, Tunes.Heat.RivalTargetChance - 0.03, Tunes.Heat.RivalTargetChance + 0.03);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class CareerNationRivalsTests
             var offer = board.Offers[0];
             if (offer.Employer == EmployerKind.Nation && Factions.RivalJobs.Contains(offer.Job))
             {
-                Assert.True(CareerDice.For(offer.Seed, Factions.RivalStream).Unit(0) >= Tunes.RivalTargetChance, $"seed {seed}");
+                Assert.True(CareerDice.For(offer.Seed, Factions.RivalStream).Unit(0) >= Tunes.Heat.RivalTargetChance, $"seed {seed}");
             }
         }
     }
@@ -144,8 +144,8 @@ public class CareerNationRivalsTests
             .First(c => Table.Of(c.EmployerFaction)!.RivalNations!.Contains(c.TargetFaction!) && !Table.Of(c.EmployerFaction)!.Enemies.Contains(c.TargetFaction!));
         var standing = new Standing();
         standing.Weigh(turned, met: true, Table, Tunes);
-        Assert.Equal(Tunes.StandingGain, standing.Of(turned.EmployerFaction));
-        Assert.Equal(-Tunes.StandingTargetLoss, standing.Of(turned.TargetFaction));
+        Assert.Equal(Tunes.Heat.StandingGain, standing.Of(turned.EmployerFaction));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, standing.Of(turned.TargetFaction));
         Assert.Equal(FactionKind.Nation, Table.Of(turned.TargetFaction)!.Kind);
     }
 

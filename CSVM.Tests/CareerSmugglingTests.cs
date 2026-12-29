@@ -92,8 +92,8 @@ public class CareerSmugglingTests
 
         var run = new Contract(1, JobType.Smuggling, EmployerKind.Broker, 2, 1000, 0, 5, 1);
         int Gain(Contract c, bool won) => Heat.GainOf(c, new SortieResult { PrimaryMet = won }, tunes, Factions.None);
-        Assert.Equal(tunes.HeatBrokerWork + tunes.HeatSmuggleWon, Gain(run, true));
-        Assert.Equal(Gain(run with { Job = JobType.Patrol }, true) + tunes.HeatSmuggleWon, Gain(run, true));
+        Assert.Equal(tunes.Heat.HeatBrokerWork + tunes.Heat.HeatSmuggleWon, Gain(run, true));
+        Assert.Equal(Gain(run with { Job = JobType.Patrol }, true) + tunes.Heat.HeatSmuggleWon, Gain(run, true));
         Assert.Equal(Gain(run with { Job = JobType.Patrol }, false), Gain(run, false));
         Assert.Equal(new MissionObjective(ObjectiveKind.ReachWaypoint, true), CareerBriefing.Primary(JobType.Smuggling));
     }

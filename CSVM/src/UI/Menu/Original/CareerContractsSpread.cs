@@ -298,7 +298,7 @@ internal sealed class CareerContractsSpread : CareerLogbookPage
             Write(layers, cells[1] + ", " + role, x, top, TextWidth, DetailSize, bold: true);
             layers.Lines.Add(new BoardLine(cells[2] + " " + cells[0], x, top, TextWidth, DetailSize, BoardInk.Row,
                 Justify: BoardJustify.Right, Colour: standing < 0 ? Alarm : Ink));
-            CareerStandingSpread.Gauge(layers, standing, state.Tunes.StandingTierFloors, x, top + SideGaugeDrop);
+            CareerStandingSpread.Gauge(layers, standing, state.Tunes.Heat.StandingTierFloors, x, top + SideGaugeDrop);
             if (CareerStandingSpread.RivalOf(state, faction) is { } rival)
             {
                 Write(layers, Lines.Format("career_contracts.rival_gang", CareerReputationContent.Gang(state, rival, Career.AirframeLabel)[1]), x, top + SideGangDrop,

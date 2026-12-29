@@ -1908,7 +1908,7 @@ factions that are not rivals down the left page, the rival gangs down the right 
 with their strength, grudge and aces, each page's list scrolled once it runs past the page. Every
 word, tier and threshold is the career's own: the tier words are `CareerReputationContent.TierWords`
 (hated, disliked, neutral, liked, trusted) through `Standing.Tier`, and the gauge's ticks are
-`CareerTunes.StandingTierFloors` (-60, -25, 25, 60) on `Standing.Min` to `Max`. None of the
+`HeatTunes.StandingTierFloors` (-60, -25, 25, 60) on `Standing.Min` to `Max`. None of the
 prototype's tiers or its -10 and 25 colour lines are used. No save change and no dice draw.
 
 *The user's answers on the first captures.* The rivals keep their own RIVALS page and the focus tag

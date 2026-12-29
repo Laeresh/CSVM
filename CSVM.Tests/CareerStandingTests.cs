@@ -24,16 +24,16 @@ public class CareerStandingTests
 
         standing.Weigh(contract, met: true, Factions.Shipped, Tunes);
 
-        Assert.Equal(Tunes.StandingGain, standing.Of("Kingdom of Hawaii"));
-        Assert.Equal(-Tunes.StandingTargetLoss, standing.Of("black-hat"));
+        Assert.Equal(Tunes.Heat.StandingGain, standing.Of("Kingdom of Hawaii"));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, standing.Of("black-hat"));
         Assert.All(new[] { "black-swan", "medusa", "broadway-bomber" }, id => Assert.Equal(0, standing.Of(id)));
-        Assert.True(Tunes.StandingGain > Tunes.StandingTargetLoss);
+        Assert.True(Tunes.Heat.StandingGain > Tunes.Heat.StandingTargetLoss);
         Assert.Equal(0, standing.Of("Pacifica"));
 
         // A failure costs only the employer.
         standing.Weigh(contract, met: false, Factions.Shipped, Tunes);
-        Assert.Equal(Tunes.StandingGain - Tunes.StandingFailedLoss, standing.Of("Kingdom of Hawaii"));
-        Assert.Equal(-Tunes.StandingTargetLoss, standing.Of("black-hat"));
+        Assert.Equal(Tunes.Heat.StandingGain - Tunes.Heat.StandingFailedLoss, standing.Of("Kingdom of Hawaii"));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, standing.Of("black-hat"));
 
         standing.Change("black-hat", -1000);
         Assert.Equal(Standing.Min, standing.Of("black-hat"));
@@ -48,8 +48,8 @@ public class CareerStandingTests
         var offer = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id)!;
         state.CompleteSortie(new SortieResult { PrimaryMet = true });
 
-        Assert.Equal(Tunes.StandingGain, state.Standing.Of(offer.EmployerFaction));
-        Assert.Equal(-Tunes.StandingTargetLoss, state.Standing.Of(offer.TargetFaction));
+        Assert.Equal(Tunes.Heat.StandingGain, state.Standing.Of(offer.EmployerFaction));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, state.Standing.Of(offer.TargetFaction));
 
         var before = state.Standing.All.ToList();
         state.Jobs.PendingDefence = state.Voyage.Moored;
@@ -79,7 +79,7 @@ public class CareerStandingTests
 
         // An odd gain rounds the half away from zero, as standing's other shares do.
         var odd = new Standing();
-        odd.Abandon(offer, new CareerTunes { StandingGain = 7 });
+        odd.Abandon(offer, new CareerTunes { Heat = new() { StandingGain = 7 } });
         Assert.Equal(-4, odd.Of(offer.EmployerFaction));
     }
 

@@ -26,16 +26,16 @@ public class CareerRivalsTests
 
         Assert.Equal(Describe(a), Describe(b));
         Assert.NotEqual(Describe(a), Describe(Rivals.Roll(Seed + 1, Factions.Shipped, AceNames.Shipped, Tunes)));
-        Assert.Equal(Tunes.RivalCount, a.All.Count);
+        Assert.Equal(Tunes.Heat.RivalCount, a.All.Count);
         Assert.All(a.All, r => Assert.Equal(FactionKind.PirateGang, Factions.Shipped.Of(r.Faction)!.Kind));
         Assert.Equal(a.All.Count, a.All.Select(r => r.Home).Distinct().Count());
         foreach (var rival in a.All)
         {
             var aces = a.Aces.Where(x => x.Gang == rival.Faction).ToList();
             Assert.Single(aces, x => x.Leader);
-            Assert.InRange(aces.Count - 1, Tunes.RivalLieutenants.Min, Tunes.RivalLieutenants.Max);
+            Assert.InRange(aces.Count - 1, Tunes.Heat.RivalLieutenants.Min, Tunes.Heat.RivalLieutenants.Max);
             Assert.Equal(0, rival.Grudge);
-            Assert.InRange(rival.Strength, Tunes.RivalStrength.Min, Tunes.RivalStrength.Max);
+            Assert.InRange(rival.Strength, Tunes.Heat.RivalStrength.Min, Tunes.Heat.RivalStrength.Max);
             Assert.All(aces, x =>
             {
                 Assert.Contains(x.Airframe, Factions.Shipped.AirframesOf(rival.Faction));
@@ -52,10 +52,10 @@ public class CareerRivalsTests
     [Fact]
     public void TheCount_IsATune_AndAnAppendedGangWithNoLiveryStillRolls()
     {
-        Assert.Equal(3, Rivals.Roll(Seed, Factions.Shipped, AceNames.None, new CareerTunes { RivalCount = 3 }).All.Count);
+        Assert.Equal(3, Rivals.Roll(Seed, Factions.Shipped, AceNames.None, new CareerTunes { Heat = new() { RivalCount = 3 } }).All.Count);
 
         var more = new Factions(Factions.Shipped.All.Append(new Faction("new-gang", "New Gang", FactionKind.PirateGang, null, Array.Empty<string>(), Array.Empty<JobType>())));
-        var rivals = Rivals.Roll(Seed, more, AceNames.None, new CareerTunes { RivalCount = 9 });
+        var rivals = Rivals.Roll(Seed, more, AceNames.None, new CareerTunes { Heat = new() { RivalCount = 9 } });
         Assert.Equal(5, rivals.All.Count);
         var aces = rivals.Aces.Where(x => x.Gang == "new-gang").ToList();
         Assert.NotEmpty(aces);
@@ -73,8 +73,8 @@ public class CareerRivalsTests
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        Assert.Equal(a + Tunes.RivalGrowth, alone.Strength);
-        Assert.Equal(Math.Max(Tunes.RivalMinStrength, b - Tunes.RivalShrink), beaten.Strength);
+        Assert.Equal(a + Tunes.Heat.RivalGrowth, alone.Strength);
+        Assert.Equal(Math.Max(Tunes.Heat.RivalMinStrength, b - Tunes.Heat.RivalShrink), beaten.Strength);
         Assert.False(beaten.Beaten);
     }
 
@@ -89,7 +89,7 @@ public class CareerRivalsTests
 
         Assert.Equal(AceFate.Killed, state.SettleAce(leader.Id, downed: true, bailed: false, threat: 2));
         Assert.Equal(AceState.Dead, leader.State);
-        Assert.Equal(Tunes.RivalGrudgePerAce, rival.Grudge);
+        Assert.Equal(Tunes.Heat.RivalGrudgePerAce, rival.Grudge);
         Assert.Null(state.SettleAce(leader.Id, downed: true, bailed: false, threat: 2));
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
@@ -97,10 +97,10 @@ public class CareerRivalsTests
         Assert.True(heir.Leader);
         Assert.False(leader.Leader);
         Assert.Equal(0, rival.Grudge);
-        Assert.Equal(new[] { state.Week + Tunes.RivalReplaceWeeks }, rival.Openings);
+        Assert.Equal(new[] { state.Week + Tunes.Heat.RivalReplaceWeeks }, rival.Openings);
 
         // The heir's place is filled once the weeks have passed.
-        state.AdvanceDays(CareerTunes.DaysPerWeek * Tunes.RivalReplaceWeeks);
+        state.AdvanceDays(CareerTunes.DaysPerWeek * Tunes.Heat.RivalReplaceWeeks);
         Assert.Empty(rival.Openings);
         Assert.Equal(lieutenants, state.Rivals.Aces.Count(x => x.Gang == rival.Faction && x.State == AceState.Active && !x.Leader));
     }
@@ -135,7 +135,7 @@ public class CareerRivalsTests
             Assert.True(ace.Grudge);
             Assert.Equal(AceState.Active, ace.State);
             Assert.False(ace.Available(state.Week));
-            Assert.True(ace.Available(state.Week + Tunes.AceReturnWeeks));
+            Assert.True(ace.Available(state.Week + Tunes.Heat.AceReturnWeeks));
             Assert.True(ace.Skills.Sum() == skills + 1 || MissionGenerator.PlaneValue(ace.Airframe) > value || skills == 4 * CrewMember.MaxSkill,
                 $"{ace.Name}: skills {skills} to {ace.Skills.Sum()}, plane value {value} to {MissionGenerator.PlaneValue(ace.Airframe)}");
             Assert.Contains(ace.Airframe, Factions.Shipped.AirframesOf(ace.Gang));
@@ -147,8 +147,8 @@ public class CareerRivalsTests
     [Fact]
     public void ARivalsTake_EmptiesItsOffersSlot_AndLeavesEveryOtherOfferAsItWas()
     {
-        var takes = Gang(new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 1 });
-        var none = Gang(new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 0 });
+        var takes = Gang(new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalTakeChancePerStrength = 1 } });
+        var none = Gang(new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalTakeChancePerStrength = 0 } });
         var taken = new HashSet<(string, int)>();
         for (int day = 0; day < 8 * CareerTunes.DaysPerWeek; day++)
         {
@@ -174,7 +174,7 @@ public class CareerRivalsTests
     [Fact]
     public void ARival_NeverTakesAnAirRace()
     {
-        var tunes = new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 1 };
+        var tunes = new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalTakeChancePerStrength = 1 } };
         var (state, kept) = (Gang(tunes), Gang(tunes));
         foreach (var port in state.Voyage.Ports)
         {
@@ -204,7 +204,7 @@ public class CareerRivalsTests
 
         state.Rivals.Weigh(contract, result, Tunes);
 
-        Assert.Equal(Tunes.RivalGrudgeFlown + (2 * Tunes.RivalGrudgePerDown) + Tunes.RivalGrudgePerPrize, rival.Grudge);
+        Assert.Equal(Tunes.Heat.RivalGrudgeFlown + (2 * Tunes.Heat.RivalGrudgePerDown) + Tunes.Heat.RivalGrudgePerPrize, rival.Grudge);
         Assert.True(rival.Beaten);
         Assert.All(state.Rivals.All.Skip(1), r => Assert.Equal(0, r.Grudge));
 
@@ -261,7 +261,7 @@ public class CareerRivalsTests
     [Fact]
     public void TheStore_RoundTripsTheRivals_AndAnOlderSaveRollsThemFromItsSeed()
     {
-        var state = Gang(new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 1 });
+        var state = Gang(new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalTakeChancePerStrength = 1 } });
         state.SettleAce(state.Rivals.Aces[0].Id, downed: true, bailed: false, threat: 1);
         state.SettleAce(state.Rivals.Aces[^1].Id, downed: false, bailed: false, threat: 1);
         state.AdvanceDays(CareerTunes.DaysPerWeek * 2);
@@ -376,7 +376,7 @@ public class CareerRivalsTests
     {
         var state = Gang();
         string before = Describe(state.Rivals);
-        int hated = Tunes.StandingTierFloors[0] - 1;
+        int hated = Tunes.Heat.StandingTierFloors[0] - 1;
 
         // Disliked is not enough, a corporation is never one, and a pirate gang stays one whatever its standing.
         state.Standing.Change("sacred-trust", hated + 1);
@@ -386,10 +386,10 @@ public class CareerRivalsTests
 
         state.Standing.Change("sacred-trust", -1);
         var rival = state.Rivals.Of("sacred-trust")!;
-        Assert.Equal(Tunes.RivalCount + 1, state.Rivals.All.Count);
+        Assert.Equal(Tunes.Heat.RivalCount + 1, state.Rivals.All.Count);
         Assert.Same(rival, state.Rivals.All[^1]);
         Assert.Equal(Tunes.RivalGrudgeLine, rival.Grudge);
-        Assert.InRange(rival.Strength, Tunes.RivalStrength.Min, Tunes.RivalStrength.Max);
+        Assert.InRange(rival.Strength, Tunes.Heat.RivalStrength.Min, Tunes.Heat.RivalStrength.Max);
         var aces = state.Rivals.Aces.Where(a => a.Gang == "sacred-trust").ToList();
         Assert.Single(aces, a => a.Leader);
         Assert.Equal(rival.Lieutenants + 1, aces.Count);
@@ -409,7 +409,7 @@ public class CareerRivalsTests
         // Above hated it is no rival; hated again, its aces return and none is minted.
         state.Standing.Change("sacred-trust", 1);
         Assert.Null(state.Rivals.Of("sacred-trust"));
-        Assert.Equal(Tunes.RivalCount, state.Rivals.All.Count);
+        Assert.Equal(Tunes.Heat.RivalCount, state.Rivals.All.Count);
         int next = state.Rivals.NextAceId;
         state.Standing.Change("sacred-trust", -1);
         Assert.NotNull(state.Rivals.Of("sacred-trust"));
@@ -444,9 +444,9 @@ public class CareerRivalsTests
     [Fact]
     public void AHatedNation_NeverTakesAnOfferItPosted()
     {
-        var tunes = new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 1 };
+        var tunes = new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalTakeChancePerStrength = 1 } };
         var takes = Gang(tunes);
-        var kept = Gang(new CareerTunes { StartingCash = 1_000_000, RivalTakeChancePerStrength = 0 });
+        var kept = Gang(new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalTakeChancePerStrength = 0 } });
         string nation = takes.Voyage.Moored.Nation;
         takes.Standing.Change(nation, Standing.Min);
         kept.Standing.Change(nation, Standing.Min);

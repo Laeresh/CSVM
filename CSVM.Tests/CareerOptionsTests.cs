@@ -46,9 +46,9 @@ public class CareerOptionsTests
     {
         var d = CareerTunes.Default;
         var t = d.For(CareerOptions.Default);
-        Assert.Equal((d.StartingCash, d.StartingDebt, d.HeatDecayPerWeek, 1.0, 1.0), (t.StartingCash, t.StartingDebt, t.HeatDecayPerWeek, t.FeeScale, t.CostScale));
-        Assert.Equal((d.WeeklyUpkeep, d.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.FuelPerDay, d.FerryFeePerThreat, d.LawFeePerHeat),
-            (t.WeeklyUpkeep, t.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.FuelPerDay, t.FerryFeePerThreat, t.LawFeePerHeat));
+        Assert.Equal((d.StartingCash, d.StartingDebt, d.Heat.HeatDecayPerWeek, 1.0, 1.0), (t.StartingCash, t.StartingDebt, t.Heat.HeatDecayPerWeek, t.FeeScale, t.CostScale));
+        Assert.Equal((d.WeeklyUpkeep, d.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.FuelPerDay, d.FerryFeePerThreat, d.Heat.LawFeePerHeat),
+            (t.WeeklyUpkeep, t.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.FuelPerDay, t.FerryFeePerThreat, t.Heat.LawFeePerHeat));
         Assert.Equal(d.UpgradeCosts, t.UpgradeCosts);
         Assert.Equal((d.BailedInjuryOdds, d.BailedHeavyInjuryOdds, d.RodeDownInjuryOdds, d.RodeDownHeavyInjuryOdds),
             (t.BailedInjuryOdds, t.BailedHeavyInjuryOdds, t.RodeDownInjuryOdds, t.RodeDownHeavyInjuryOdds));
@@ -65,7 +65,7 @@ public class CareerOptionsTests
         Assert.Equal((3000, 0, 0), (privateer.Ledger.Cash, privateer.Ledger.Debt, privateer.Notoriety.Heat));
         Assert.Equal(40, privateer.Standing.Of("Colorado Free State"));
         Assert.Single(privateer.Standing.All);
-        Assert.Equal(2 * CareerTunes.Default.HeatDecayPerWeek, privateer.Tunes.HeatDecayPerWeek);
+        Assert.Equal(2 * CareerTunes.Default.Heat.HeatDecayPerWeek, privateer.Tunes.Heat.HeatDecayPerWeek);
 
         var notorious = Gang(Seed, new CareerOptions(Position: StartingPosition.Notorious));
         Assert.Equal((40000, 0, 60), (notorious.Ledger.Cash, notorious.Ledger.Debt, notorious.Notoriety.Heat));
@@ -73,7 +73,7 @@ public class CareerOptionsTests
         var nations = CareerPorts.All.Select(p => p.Nation).Distinct().ToList();
         Assert.Equal(nations.Count, notorious.Standing.All.Count);
         Assert.All(nations, n => Assert.Equal(-30, notorious.Standing.Of(n)));
-        Assert.Equal(CareerTunes.Default.HeatDecayPerWeek, notorious.Tunes.HeatDecayPerWeek);
+        Assert.Equal(CareerTunes.Default.Heat.HeatDecayPerWeek, notorious.Tunes.Heat.HeatDecayPerWeek);
     }
 
     [Theory]
@@ -175,7 +175,7 @@ public class CareerOptionsTests
         var loaded = CareerStore.Deserialize(text)!;
         Assert.Equal(text, CareerStore.Serialize(loaded));
         Assert.Equal(options, loaded.Options);
-        Assert.Equal((0.8, 1.25, 2 * CareerTunes.Default.HeatDecayPerWeek), (loaded.Tunes.FeeScale, loaded.Tunes.CostScale, loaded.Tunes.HeatDecayPerWeek));
+        Assert.Equal((0.8, 1.25, 2 * CareerTunes.Default.Heat.HeatDecayPerWeek), (loaded.Tunes.FeeScale, loaded.Tunes.CostScale, loaded.Tunes.Heat.HeatDecayPerWeek));
         Assert.Equal("manhattan", loaded.Voyage.Moored.Id);
 
         // A save without options, as every save before them, loads on the defaults' tunes.
@@ -183,7 +183,7 @@ public class CareerOptionsTests
         json.Remove("options");
         var older = CareerStore.Deserialize(json.ToJsonString())!;
         Assert.Equal(CareerOptions.Default, older.Options);
-        Assert.Equal((1.0, 1.0, CareerTunes.Default.HeatDecayPerWeek), (older.Tunes.FeeScale, older.Tunes.CostScale, older.Tunes.HeatDecayPerWeek));
+        Assert.Equal((1.0, 1.0, CareerTunes.Default.Heat.HeatDecayPerWeek), (older.Tunes.FeeScale, older.Tunes.CostScale, older.Tunes.Heat.HeatDecayPerWeek));
 
         // A default career writes no options, so its file reads as before.
         Assert.DoesNotContain("\"options\"", CareerStore.Serialize(Gang(Seed, null)), StringComparison.Ordinal);
