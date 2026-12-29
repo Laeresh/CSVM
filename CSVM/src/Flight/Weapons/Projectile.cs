@@ -349,9 +349,7 @@ public sealed partial class ProjectilePool : Node3D
     // What stands under a script's burst (Detonate). World bodies only.
     private readonly PhysicsRayQueryParameters3D _groundRay = new() { CollisionMask = CollisionLayers.World };
     private readonly List<TurretController> _worldTurrets = new();
-    // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
-    // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
-    private readonly List<TanglerCloud> _tanglerClouds = new();
+    private readonly ChokerClouds _chokerClouds;
     // The bursts of named rounds still on the screen, which ShootDown may have to take back.
     private readonly List<(Flyout Round, string Effect, Vector3 At, float Clock)> _bursts = new();
     private readonly List<AudioStreamPlayer3D> _sfxPool = new();
@@ -412,6 +410,7 @@ public sealed partial class ProjectilePool : Node3D
             (effect, at) => EffectSink?.Invoke(effect, at, Basis.Identity, null, 0f));
         Blast = new Blast(this, _aircraft);
         _shotLights = new ShotLights(this, _rng);
+        _chokerClouds = new ChokerClouds(_aircraft);
         Name = "projectiles";
         ProcessPriority = DrawPriority;
     }
@@ -930,13 +929,8 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    /// <summary>Appends the live choker clouds as (centre, seconds left), in spawn order: the seam a
-    /// scripted run reads the choker's cloud through, since the pool holds it privately.</summary>
-    public void CollectTanglerClouds(List<(Vector3 Centre, float Remaining)> into)
-    {
-        foreach (var cloud in _tanglerClouds)
-            into.Add((cloud.Centre, cloud.Remaining));
-    }
+    /// <summary><see cref="ChokerClouds.Collect"/>, the seam a scripted run reads the choker's cloud through.</summary>
+    public void CollectTanglerClouds(List<(Vector3 Centre, float Remaining)> into) => _chokerClouds.Collect(into);
 
     /// <summary>Appends every registered aircraft to the assist's candidate set. ⚠ Read the live roster the hit ray and
     /// the fuse use, never a second list, which could drift. Reads each rig's own <see cref="IBeeperSubject.Team"/>.
@@ -1491,7 +1485,7 @@ public sealed partial class ProjectilePool : Node3D
         }
 
         Striking = null;
-        StepTanglerClouds(dt);
+        _chokerClouds.Step(dt, EngineDeadBounds);
         foreach (var m in _muzzle)
             AgeSprites(m, dt);
         AgeSprites(_impact, dt);
@@ -1538,7 +1532,7 @@ public sealed partial class ProjectilePool : Node3D
             _proj[i].Alive = false;
         }
         _projHigh = 0;
-        _tanglerClouds.Clear();
+        _chokerClouds.Clear();
         foreach (var m in _muzzle)
             m.Clear();
         _impact.Clear();
@@ -2470,55 +2464,10 @@ public sealed partial class ProjectilePool : Node3D
         switch (weapon.ImpactHook)
         {
             case ImpactHook.Tangler:
-                SpawnTanglerCloud(weapon, point);
+                _chokerClouds.Leave(weapon, point);
                 return ImpactSuppression.Sound;
             default:
                 return ImpactSuppression.None;
-        }
-    }
-
-    // The choker cloud the TANGLER hook leaves at the burst: the weapon's RADIUS squared as the catch
-    // test (FUN_004b94e0 squares it once) and the shared TIME as its life. Nothing excludes the
-    // shooter, so a pilot flying into their own cloud is choked like anyone else.
-    private void SpawnTanglerCloud(WeaponDef weapon, Vector3 point)
-    {
-        float radius = weapon.Tangler?.Radius ?? TanglerData.DefaultRadius;
-        _tanglerClouds.Add(new TanglerCloud
-        {
-            Centre = point,
-            RadiusRaw = radius,
-            RadiusSq = radius * radius,
-            Remaining = weapon.Tangler?.Time ?? TanglerData.DefaultTime,
-        });
-    }
-
-    // One step of every cloud (FUN_004b96d0 over FUN_004b9590): its life runs down first, and while
-    // any is left every in-play aircraft whose ORIGIN sits inside the radius takes the choke for
-    // TanglerChoke.Duration of its squared origin distance. The distance is to the vehicle
-    // position, not its hull, which is what leaves the 13 s zone a few metres wide.
-    private void StepTanglerClouds(float dt)
-    {
-        for (int i = _tanglerClouds.Count - 1; i >= 0; i--)
-        {
-            var cloud = _tanglerClouds[i];
-            cloud.Remaining -= dt;
-            if (cloud.Remaining <= 0f)
-            {
-                _tanglerClouds.RemoveAt(i);
-                continue;
-            }
-            foreach (var plane in _aircraft)
-            {
-                var rig = plane.Rig;
-                if (!rig.Shootable)
-                    continue;
-                float distanceSq = rig.WorldPosition.DistanceSquaredTo(cloud.Centre);
-                if (distanceSq >= cloud.RadiusSq)
-                    continue;
-                float seconds = TanglerChoke.Duration(distanceSq, cloud.RadiusRaw,
-                    EngineDeadBounds.Min, EngineDeadBounds.Max);
-                rig.TryChokeEngine(seconds);
-            }
         }
     }
 
@@ -3387,16 +3336,6 @@ public sealed partial class ProjectilePool : Node3D
             }
             mmi.MaterialOverride = _priority == 0 ? null : _veiled;
         }
-    }
-
-    // One choker cloud (FUN_004b94e0's 0x1c-byte object): the burst it was left at, its RADIUS both
-    // raw (the duration's denominator) and squared (the catch test), and its remaining TIME.
-    private sealed class TanglerCloud
-    {
-        public Vector3 Centre;
-        public float RadiusRaw;
-        public float RadiusSq;
-        public float Remaining;
     }
 
     // The gunshell def's OBJECT_MOTION, read once from the anim program: the authored

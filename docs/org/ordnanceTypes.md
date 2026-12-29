@@ -1371,7 +1371,7 @@ is gone and only then runs down. And nothing excludes the shooter: a pilot who f
 own cloud within its 2 s is choked like anyone else (the network guard in the hook decides who
 creates the cloud, not who it catches). The direct-hit callback `FUN_004b9770` reaches the same
 branch on the struck aircraft with its origin distance, so a direct hit chokes on the impact frame
-and the cloud carries on from there. CSVM: `ProjectilePool.SpawnTanglerCloud`/`StepTanglerClouds`,
+and the cloud carries on from there. CSVM: `ChokerClouds.Leave`/`Step`,
 the timer through `FlightController.TryChokeEngine`, `CollectTanglerClouds` for a suite.
 
 ### What the mask's bit-2 edges run

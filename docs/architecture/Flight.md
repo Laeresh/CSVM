@@ -260,7 +260,7 @@ Godot-`Node`-free `Duration`, plus `EngineDeadBounds`, which resolves the bounds
 does, as a pair of globals every `TANGLER` parse overwrites so the last entry carrying one wins for
 every choker in the install. The curve's numerator is squared while its radius is raw, an authentic
 unit mismatch the floor covers, and whether an aircraft is caught at all is the cloud's own
-squared-radius test in `ProjectilePool.StepTanglerClouds`. The seconds go to
+squared-radius test in `ChokerClouds.Step`. The seconds go to
 `FlightController.TryChokeEngine`; this module knows nothing about aircraft. Read `Projectile.cs`.
 
 ## src/Flight/Weapons/SmokeScreens.cs
@@ -565,6 +565,12 @@ body the full figure and every aircraft and world body in the radius its falloff
 cover-tested, one share per world object, 32 at most, never the firing plane. `Disable` is the SONIC and FLASH
 pass over the same aircraft gather, which keeps the shooter in. `CoverCensus` runs the gather and the cover ray
 without damage, for the suites. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Half two, the splash".
+
+## src/Flight/Weapons/ChokerClouds.cs
+The clouds the choker leaves, for the `ProjectilePool` that owns them. The `TANGLER` hook calls `Leave` at a burst, and
+`Step`, after the rounds of each sim step, runs each cloud's `TIME` down. It chokes every in-play aircraft whose origin
+lies inside the `RADIUS`, the shooter's own among them, for `TanglerChoke.cs`'s duration. `Collect` is a suite's view.
+Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
 ## src/Flight/Weapons/ShotLights.cs
 The light a shot throws, for the `ProjectilePool` that owns it. `Flash` takes `muzzle_burst`'s first- or third-person
