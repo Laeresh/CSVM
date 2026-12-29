@@ -547,8 +547,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 23. ☑ C23 Cut the long build methods into named steps
 24. ☑ C24 Take the presence out of `FlightController`
 25. ☑ C25 Cap type and method sizes at today's values
-26. ☐ C26 Take the firing out of `FlightController`
-27. ☐ C27 Take the intake of hits out of `FlightController`
+26. ☑ C26 Take the firing out of `FlightController`
+27. ☑ C27 Take the intake of hits out of `FlightController`
 
 ### Wave D, organisation
 
@@ -1404,7 +1404,23 @@ and a new type over the limit.
 
 **⚠ Traps.** Shader sources and data tables are long on purpose, so the check needs an exemption for them.
 
-## C26 ☐ Take the firing out of `FlightController`
+## C26 ☑ Take the firing out of `FlightController`
+
+**Landed.** `AircraftFiring` builds the fire control over a loadout and takes each step's `FireOutcome` to the muzzles,
+the pylons, the smoke screens, the voices and the pad. It owns the firable guns, the aim slots, the first-shot log
+flags and the gun-loop flag. `IGunnerAim`, which `AiGunner` implements, and the step's `FiringContext` bring in the
+AI's aim, so the airframe names no further type of `Flight.Ai`. `FlightController` 4,221 to 3,937 lines.
+`ApplyFireOutcome` and `_Ready` left the list of long methods.
+
+**Verified.** A temporary suite flew a person's and an AI's armed aircraft in the old and the new code and compared
+every round, voice call, log line and ammo count: 4,148 lines, all the same. Its aircraft has one gun group, so a
+switch of groups is not compared, nor is a structure, a turret or a surface vehicle as the assist's target.
+`tier:ci` and `tier:quick` pass, and `Tier!=Release` passed on its second run. In the first,
+`ScreenKeyboardTests.LeavingTheFieldLowersIt` failed. That test records through the static `ScreenKeyboard.Shell` and
+runs in parallel with the menu tests, whose calls can land in its list. The goldens and the determinism suites are
+open until the complete gate runs on a machine with the game's files.
+
+**Original item (kept for reference).**
 
 **Goal.** What performs a step of `FireControl` is a type of its own: `ApplyFireOutcome`, `AssistedGunDirection`,
 `StopGunLoop`, `ReportWeaponFired` and `PlaneFramed`.
@@ -1423,7 +1439,22 @@ goldens and the determinism suites.
 
 **⚠ Traps.** The aim assist draws from its own random numbers, so the order of the draws is part of the behaviour.
 
-## C27 ☐ Take the intake of hits out of `FlightController`
+## C27 ☑ Take the intake of hits out of `FlightController`
+
+**Landed.** `AircraftHits` runs a round, a ram's struck half and a mirrored ledger through one aircraft: the spend, its
+stages, the shake, the incoming-fire shield and the glass. It owns the damage ledger, the no-damage flag, the
+warning-shot count and the canopy holes. It answers a round with a `SpentHit`, and `FlightController` runs `Destroy`,
+raises `DamageApplied` and tells the AI machine. `Damage` and `NoDamage` are forwards, so no caller changed.
+`FlightController` 3,937 to 3,713 lines.
+
+**Verified.** A temporary suite sent rounds, rams, a mirrored ledger and grazes at a person's and an AI's aircraft in
+the old and the new code: 7,578 lines, all the same. They hold the pools of every zone, the damage stages, the dial's
+blink, the shake, the pad, the voices, the glass, the attackers, the log and the events. A planted mistake changed 913
+of them. The Dogfight rule, a seat without the shield, is moved unchanged and not compared. `Tier!=Release`, `tier:ci`
+and `tier:quick` pass. The goldens and the determinism suites are open until the complete gate runs on a machine with
+the game's files.
+
+**Original item (kept for reference).**
 
 **Goal.** What a round, a ram or a remote copy's ledger does to the aircraft is a type of its own: `TakeProjectileHit`,
 `TakeCollisionHit`, `ShowRemoteDamage`, `SpendDamage`, the cannon-hit cues, the shake and the canopy holes.
