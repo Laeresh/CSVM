@@ -179,13 +179,13 @@ public class FogVolumeTests
 
         var zone = new WeatherRig.FogWritten(
             new Vector3(0.004f, 0.005f, 0.006f), new Vector2(50f, 250f), new Vector2(9000f, 10000f), 1f);
-        float[] data = WeatherRig.VolumeFogData(zone, volumes, out int width);
+        float[] data = FogVolumeBody.Texels(zone, volumes, out int width);
         Assert.Equal(6, width);
         Assert.Equal(6 * 3 * 4, data.Length);
         Assert.Equal(new[] { 0.004f, 0.005f, 0.006f, 0f }, data[0..4]);
         Assert.Equal(new[] { 50f, 250f, 9000f, 10000f }, data[4..8]);
         Assert.Equal(new[] { 0f, 1f, 0f, -50f }, data[24..28]);
-        Assert.Equal(new[] { 0f, 0f, 0f, WeatherRig.VolumeUnboundD }, data[28..32]);
+        Assert.Equal(new[] { 0f, 0f, 0f, FogVolumeBody.UnboundD }, data[28..32]);
         Assert.Equal(new[] { 1f, 0f, 0f, 100f }, data[48..52]);
     }
 

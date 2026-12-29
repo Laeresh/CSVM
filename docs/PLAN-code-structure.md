@@ -1214,6 +1214,7 @@ forwards the entries that others call.
 | `ShaderText` | `SceneBuilder` | nothing | 3,642 to 3,512 |
 | `SceneShaders` | `SceneBuilder` | the arms and the tint | 3,512 to 2,699 |
 | `MeshColliders` | `SceneBuilder` | the gamez, a mesh's pivot | 2,699 to 2,497 |
+| `FogVolumeBody` | `WeatherRig` | the world's root, the volumes, their zone's fog | 2,408 to 2,269 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 
