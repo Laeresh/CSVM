@@ -540,7 +540,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, god classes
 
 21. ☑ C21 Extract the clusters that share no field
-22. ◐ C22 Extract the clusters that share one to three fields
+22. ☑ C22 Extract the clusters that share one to three fields
 23. ☐ C23 Cut the long build methods into named steps
 24. ☐ C24 Take the presence out of `FlightController`
 25. ☑ C25 Cap type and method sizes at today's values
@@ -1197,10 +1197,11 @@ for a fresh caller census before it is reopened. The census: 69 types use 147 me
 **⚠ Traps.** The clusters were computed from field use. Methods they call on the class, and the order of
 the calls within a simulation step, are not in that count.
 
-## C22 ◐ Extract the clusters that share one to three fields
+## C22 ☑ Extract the clusters that share one to three fields
 
-**Landing.** One commit per cluster, as C21. Each type stands beside the class it came from, which builds it and
-forwards the entries that others call.
+**Landed.** Seventeen commits, one per cluster, eighteen types. Each stands beside the class it came from, which builds
+it and forwards the entries that others call. `ShaderText` is the exception: the 48 files that read shared shader text
+name it now.
 
 | Type | Out of | Takes from the class | The class, lines |
 |---|---|---|---|
@@ -1221,6 +1222,44 @@ forwards the entries that others call.
 | `AirframeSwaps` | `GameSession` | the roster, the wire, the cockpit pass's replacement | 4,286 to 4,192 |
 | `GameDataBinding` | `Launcher` | the paths, the launch's spec, a chapter's textures | 2,844 to 2,793 |
 | `GameFileScreen` | `Launcher` | the binding of a pick, the quit, the way into the menu | 2,793 to 2,699 |
+
+`ProjectilePool` lost 1,693 lines here, `SceneBuilder` 1,145, `CampaignDirector` 265, `OriginalShell` 146,
+`Launcher` 145, `WeatherRig` 139 and `GameSession` 94. `GunCasings`, `ImpactModels`, `ObjectiveTrace`,
+`RosterObjectiveMarkers` and `FogVolumeBody` were not in the table. `ShaderText` and `SceneShaders` come out of the
+material caches, whose cached materials stay in the builder.
+
+**What stays.** The table counts the fields a cluster shares. It leaves out the methods and properties a cluster calls
+on its class. With those counted, most of what these clusters read is used by the rest of the class too, so a type of
+their own would take most of the class with it or read it back member by member:
+
+| Class | Cluster | Lines | Members of the class it reads | Of them used by the rest too |
+|---|---|---|---|---|
+| `AnimRuntime` | Target resolution, what is left beside its resolver type | 84 | 8 | 8 |
+| `AnimRuntime` | Effect copies and their lifetimes | 142 | 17 | 15 |
+| `AnimRuntime` | Mission triggers and hook seeds | 149 | 22 | 13 |
+| `SceneBuilder` | Replacement art | 203 | 25 | 20 |
+| `CampaignDirector` | Roster build | 230 | 16 | 15 |
+| `WeatherRig` | Lightning | 154 | 41 | 26 |
+| `WeatherRig` | Zone changes | 139 | 34 | 27 |
+| `CareerDirector` | Relaunch and wire words | 150 | 31 | 24 |
+| `CareerDirector` | Guests' start | 64 | 11 | 8 |
+| `Launcher` | XR start and options | 85 | 10 | 7 |
+| `OriginalShell` | Credits and dialogs | 34 | 16 | 12 |
+
+The roster build is one long sequence and belongs with C23. The dialogs of `OriginalShell` set the shell's own focus.
+`OriginalShell`'s remembered network details are 40 lines over 4 fields, too small for a type. The blend base of
+`AnimRuntime`'s hook seeds stays by [ADR 0002](adr/0002-types-of-their-own-inside-animruntime.md).
+
+**Verified.** Sixteen of the cuts ran old and new code in both trees under a temporary suite and compared what it
+wrote: 12,099 lines for the pool, 34,773 shader texts, 1,837 collision bodies, 731 lines for the airframe swaps and
+2,311 for the game-file screen, among others. The seat strip compared the strips that eight menu suites composed. All
+are the same. `Tier!=Release`, `tier:ci` and `tier:quick` pass on each commit.
+
+**Open** until the complete gate runs on a machine with the game's files: the goldens for the pool, the shaders and the
+fog volumes, and the suites over full sessions, `campaign-swap-cockpit-pass`, `net-swap-rewire`, `career-relaunch`,
+`campaign-player-death` and `campaign-coop-death` among them.
+
+**Original item (kept for reference).**
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 
