@@ -148,7 +148,7 @@ public sealed class WorldBuilder
     }
 
     public int MeshInstanceCount => _scene.MeshInstanceCount;
-    public int ColliderCount => _scene.ColliderCount;
+    public int ColliderCount => _scene.Colliders.Count;
 
     /// <summary>Models animating their UVs, see <see cref="SceneBuilder.ScrollingModelCount"/>.
     /// Read after Build (and after BuildHorizon, which is where C1's daytime sky layer is).</summary>
@@ -175,10 +175,10 @@ public sealed class WorldBuilder
     public int UndrawnPolygonCount => _scene.UndrawnPolygonCount;
 
     /// <summary>One-sided against two-sided collision faces per surface class, and the back-to-back
-    /// pairs among them; see <see cref="SceneBuilder.CollisionSidedness"/>.</summary>
-    public IReadOnlyDictionary<string, (int OneSided, int TwoSided)> CollisionSidedness => _scene.CollisionSidedness;
+    /// pairs among them; see <see cref="MeshColliders.Sidedness"/>.</summary>
+    public IReadOnlyDictionary<string, (int OneSided, int TwoSided)> CollisionSidedness => _scene.Colliders.Sidedness;
 
-    public int CollisionBackToBackPairs => _scene.CollisionBackToBackPairs;
+    public int CollisionBackToBackPairs => _scene.Colliders.BackToBackCount;
 
     /// <summary>The overcast deck as a separate node so the caller can make it follow the
     /// player (see GameSession): the opaque overcast sheet tracks the plane and flips

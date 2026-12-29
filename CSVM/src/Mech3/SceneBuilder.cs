@@ -101,7 +101,7 @@ public sealed class SceneBuilder
 
     /// <summary>Meta key EVERY collider carries: an <c>int</c>, the original's numeric surface
     /// type id (<see cref="GameZMaterial.SoilId"/>). Every polygon in the body shares it, since
-    /// bodies are split by soil as well as class (<see cref="CollidersForMesh"/>). A different
+    /// bodies are split by soil as well as class (<see cref="MeshColliders"/>). A different
     /// name space from <see cref="SurfaceMeta"/>'s texture-derived class, so it is never spelled
     /// as that string.</summary>
     public static readonly StringName SurfaceIdMeta = "csky_surface_id";
@@ -472,7 +472,6 @@ void fragment() {
     private readonly List<(MeshInstance3D Near, MeshInstance3D Far)> _farTwins = new();
     private readonly List<MeshInstance3D> _shadowDecals = new();
     private readonly Dictionary<int, ArrayMesh> _lightMeshCache = new();
-    private readonly Dictionary<int, List<(string Name, string? Surface, int SurfaceId, List<ConcavePolygonShape3D> Shapes)>> _colliderCache = new();
     private readonly Dictionary<(float Far, float Slope, float Blink), ShaderMaterial> _lightMaterialCache = new();
     // Billboard glow material for a flare sprite quad: always alpha-blended (the soft ramp
     // must never scissor into a hard star cutout), no night dimming (it's a light source).
@@ -539,6 +538,7 @@ void fragment() {
         _textureSubstitute = textureSubstitute;
         _scrollOverrides = scrollOverrides;
         _gamez = gamez;
+        Colliders = new MeshColliders(gamez);
         _textures = textures;
         _fullbright = fullbright;
         _sunVertexLit = sunVertexLit && !fullbright;
@@ -572,6 +572,9 @@ void fragment() {
     /// kind's deck is <see cref="SkyDecked"/>, which also takes <see cref="SceneShaders.DeckSkyLines"/> in both graphics modes.</summary>
     public enum SurfaceTint { None, Sky, Cloud, SkyDecked }
 
+    /// <summary>The collision bodies built here, and their census.</summary>
+    public MeshColliders Colliders { get; }
+
     public int MeshInstanceCount { get; private set; }
 
     /// <summary>Meshes this builder drew from the model pack instead of the gamez model: mesh
@@ -594,8 +597,6 @@ void fragment() {
     /// to <c>WorldBuilder.IsCloudSpriteTexture</c>. ⚠ Read it on the world's builder only; another
     /// builder's predicate may pass other sprites.</summary>
     public bool PlacesClouds => _pooledSwaps.Count > 0;
-
-    public int ColliderCount { get; private set; }
 
     /// <summary>Mesh instances this builder moved onto a <see cref="ZoneGate"/> layer, indexed by
     /// gamez <c>zone_id</c> (slots 1…<see cref="ZoneGate.MaxZoneId"/>; slot 0 is always 0,
@@ -655,18 +656,6 @@ void fragment() {
     public int FlaggedPolygonCount { get; private set; }
 
     public int ClearPolygonCount { get; private set; }
-
-    /// <summary>Collision faces built one-sided against two-sided, per surface class, counted per
-    /// BUILT MESH the way <see cref="FlaggedPolygonCount"/> is. One-sided is the polygon clearing
-    /// <c>SHOW_BACKFACE</c>, which the original's ray test culls from behind.
-    /// ⚠ Keep this census. A chapter reading zero one-sided faces is indistinguishable from the
-    /// old blanket two-sided flag, and only this count tells them apart.</summary>
-    public SortedDictionary<string, (int OneSided, int TwoSided)> CollisionSidedness { get; } = new();
-
-    /// <summary>Collidable back-to-back pairs: one quad authored twice over the same vertices in
-    /// opposite winding (docs/formats/gotchas.md). Both halves stay solid once sidedness is
-    /// honoured, each from its own front, so a pair loses nothing.</summary>
-    public int CollisionBackToBackPairs { get; private set; }
 
     /// <summary>The textured materials built here, each with its source texture name, so a
     /// caller can re-resolve and swap them without a rebuild. See <see cref="Repaint"/>.</summary>
@@ -865,6 +854,24 @@ void fragment() {
         }
     }
 
+    // The polygon's own facing, summed around the whole loop, not taken off one corner. A source
+    // polygon can carry a degenerate corner that a single cross product zeroes.
+    internal static Vector3 NewellNormal(GameZMesh mesh, GameZPolygon poly)
+    {
+        var normal = Vector3.Zero;
+        int count = poly.VertexIndices.Count;
+        for (int i = 0; i < count; i++)
+        {
+            var a = mesh.Vertices[poly.VertexIndices[i]];
+            var b = mesh.Vertices[poly.VertexIndices[(i + 1) % count]];
+            normal += new Vector3(
+                (a.Y - b.Y) * (a.Z + b.Z),
+                (a.Z - b.Z) * (a.X + b.X),
+                (a.X - b.X) * (a.Y + b.Y));
+        }
+        return normal;
+    }
+
     internal static bool UvsWithinUnitSquare(List<GameZPolygon> polys, int pass) =>
         UvAxesWithinUnitSquare(polys, pass) == UvClampAxes.Both;
 
@@ -897,9 +904,9 @@ void fragment() {
 
     /// <summary>The surface class one texture name names, <c>"water"</c>, <c>"buildings"</c>, or
     /// null for the untagged default. The collision buckets are built from this
-    /// (<see cref="CollidersForMesh"/>), and <c>MapEdgeExtender</c>'s <c>--dump-tilegrid</c> census
-    /// reports it for every tile candidate it rejected: what the dropped geometry IS, not how big
-    /// it was, is what says whether the continuation owed it a copy.</summary>
+    /// (<see cref="MeshColliders"/>). <c>MapEdgeExtender</c>'s <c>--dump-tilegrid</c> census reports
+    /// it for every tile candidate it rejected. What the dropped geometry IS, not how big it was,
+    /// says whether the continuation owed it a copy.</summary>
     internal static string? ClassifySurface(string? texture)
     {
         if (string.IsNullOrEmpty(texture))
@@ -1267,103 +1274,6 @@ void fragment() {
         return area;
     }
 
-    // Same triangulation as EmitPolygon/PolygonArea (strip order for tri_strips, a fan
-    // otherwise), but positions only, a collision shape carries no material/UV/normal data.
-    // ⚠ Do not filter polygons here by texture alpha. The original's weapon ray reads no texture
-    // at all (docs/org/weaponRay.md), so an alpha-cutout card is solid to it too.
-    // `flip` reverses each triangle, which is what a one-sided shape needs (see CollidersForMesh).
-    private static void EmitCollisionFaces(GameZMesh mesh, GameZPolygon poly, Vector3 offset,
-        List<Vector3> faces, bool flip = false)
-    {
-        int n = poly.VertexIndices.Count;
-        if (n < 3)
-            return;
-        Vector3 Pos(int i) => mesh.Vertices[poly.VertexIndices[i]] - offset;
-        void Tri(int a, int b, int c)
-        {
-            faces.Add(Pos(a));
-            faces.Add(Pos(flip ? c : b));
-            faces.Add(Pos(flip ? b : c));
-        }
-        if (poly.TriangleStrip)
-        {
-            for (int i = 0; i + 2 < n; i++)
-            {
-                if ((i & 1) == 0)
-                    Tri(i, i + 1, i + 2);
-                else
-                    Tri(i, i + 2, i + 1);
-            }
-        }
-        else
-        {
-            for (int i = 1; i + 1 < n; i++)
-                Tri(0, i, i + 1);
-        }
-    }
-
-    // One trimesh of a surface class's faces, skipped when that half is empty so a class present in
-    // one sidedness alone still costs one shape.
-    private static void AddShape(List<ConcavePolygonShape3D> into, List<Vector3> faces, bool backface)
-    {
-        if (faces.Count == 0)
-            return;
-        var shape = new ConcavePolygonShape3D { BackfaceCollision = backface };
-        shape.SetFaces(faces.ToArray());
-        into.Add(shape);
-    }
-
-    // One quad authored twice over the same corners in opposite winding: how the data gives a
-    // one-sided surface a front and a back. Matched on the corner SET rather than the loop, since
-    // a strip and a fan over the same corners are the same face, and separated by Newell normal.
-    private static int BackToBackPairs(GameZMesh mesh)
-    {
-        var byCorners = new Dictionary<string, List<Vector3>>();
-        foreach (var poly in mesh.Polygons)
-        {
-            if (poly.VertexIndices.Count < 3)
-                continue;
-            int[] corners = poly.VertexIndices.ToArray();
-            Array.Sort(corners);
-            string key = string.Join(",", corners);
-            if (!byCorners.TryGetValue(key, out var normals))
-                byCorners[key] = normals = new List<Vector3>();
-            normals.Add(NewellNormal(mesh, poly));
-        }
-
-        int pairs = 0;
-        foreach (var normals in byCorners.Values)
-        {
-            for (int i = 0; i < normals.Count; i++)
-            {
-                for (int j = i + 1; j < normals.Count; j++)
-                {
-                    if (normals[i].Dot(normals[j]) < 0f)
-                        pairs++;
-                }
-            }
-        }
-        return pairs;
-    }
-
-    // The polygon's own facing, summed around the whole loop rather than taken off one corner: a
-    // source polygon can carry a degenerate corner that a single cross product zeroes.
-    private static Vector3 NewellNormal(GameZMesh mesh, GameZPolygon poly)
-    {
-        var normal = Vector3.Zero;
-        int count = poly.VertexIndices.Count;
-        for (int i = 0; i < count; i++)
-        {
-            var a = mesh.Vertices[poly.VertexIndices[i]];
-            var b = mesh.Vertices[poly.VertexIndices[(i + 1) % count]];
-            normal += new Vector3(
-                (a.Y - b.Y) * (a.Z + b.Z),
-                (a.Z - b.Z) * (a.X + b.X),
-                (a.X - b.X) * (a.Y + b.Y));
-        }
-        return normal;
-    }
-
     // Whether every polygon of a group faces within GroundLayerMinUp of straight up or down, in the
     // model's own frame. A polygon with no area says nothing either way.
     private static bool LiesFlat(GameZMesh mesh, List<GameZPolygon> polys)
@@ -1570,7 +1480,7 @@ void fragment() {
                         mi.SetMeta(GamezMeshMeta, gamezMesh);
                 }
                 if (collidable)
-                    AttachCollision(n3d, node.MeshIndex, node.CanModify);
+                    Colliders.Attach(n3d, node.MeshIndex, _meshPivotCache.GetValueOrDefault(node.MeshIndex), node.CanModify);
             }
             // Point-sprite lights (night-sky stars, nav/tower beacons): rendered by the
             // original engine as small glowing dots. Never collidable, never shadowed.
@@ -1601,118 +1511,6 @@ void fragment() {
             if (child != null)
                 n3d.AddChild(child);
         }
-    }
-
-    // One static trimesh body PER (SURFACE CLASS, SOIL) pair actually present in the mesh, not one
-    // body for the whole mesh, see CollidersForMesh. The parent node carries the world transform,
-    // so each collider lines up with the rendered surface it was carved from. Shapes are cached
-    // per mesh index and shared across instances (shapes are resources).
-    private void AttachCollision(Node3D parent, int meshIndex, bool canModify)
-    {
-        bool tracked = false;
-        foreach (var (name, surface, surfaceId, shapes) in CollidersForMesh(meshIndex))
-        {
-            // ⚠ Keep the distinct per-bucket names rather than "col" for all of them. Sibling
-            // bodies sharing a requested name are renamed to an opaque "@StaticBody3D@N",
-            // breaking ColliderOverlay's "col" check once a mesh splits in two.
-            var body = new StaticBody3D { Name = name };
-            // ⚠ A bucket's one-sided and two-sided halves share ONE body. Two bodies would collide
-            // with the naming rule above, and every meta, count and OwnerOf answer below is per
-            // bucket, not per shape.
-            foreach (var shape in shapes)
-                body.AddChild(new CollisionShape3D { Shape = shape });
-            // Stamp the struck-surface class (water / buildings), so a weapon impact can pick the
-            // right IMPACT variant. 'default' (terrain / anything unclassified) is the
-            // common case and stamps nothing.
-            if (surface != null)
-                body.SetMeta(SurfaceMeta, surface);
-            // Every body carries the original's numeric surface id too, a different name space
-            // from the class string above (see SurfaceIdMeta).
-            body.SetMeta(SurfaceIdMeta, surfaceId);
-            // The node's own crater gate, stamped per body since a weapon reads the body it struck.
-            if (canModify)
-                body.SetMeta(CanModifyMeta, true);
-            parent.AddChild(body);
-            ColliderCount++;
-            tracked = true;
-        }
-        // Collision follows the node's tree visibility from here on; nothing else writes
-        // Disabled (WorldCollision).
-        if (tracked)
-        {
-            WorldCollision.Track(parent);
-        }
-    }
-
-    // This mesh's colliding geometry split into one trimesh per (surface class, soil) pair actually
-    // present, each polygon's own material deciding which shape it joins. The soil split is what
-    // lets a body's SurfaceIdMeta be every struck polygon's own soil, as the original reads it per
-    // polygon (docs/org/weaponImpact.md). Within a class the soil with the most polygons keeps the
-    // class's plain name and comes first; any other soil is suffixed. Cached per mesh.
-    // ⚠ Do not merge buckets by area or count; a coastal tile's water or a shed's default wall then reads wrong.
-    private List<(string Name, string? Surface, int SurfaceId, List<ConcavePolygonShape3D> Shapes)> CollidersForMesh(int meshIndex)
-    {
-        if (_colliderCache.TryGetValue(meshIndex, out var cached))
-            return cached;
-        var mesh = _gamez.Meshes[meshIndex];
-        _meshPivotCache.TryGetValue(meshIndex, out var offset); // Vector3.Zero when this mesh has none
-        // "" stands in for the untagged/default bucket: Dictionary<TKey> needs a non-null key.
-        const string defaultTag = "";
-        var buckets = new Dictionary<(string Tag, int Soil), (List<Vector3> OneSided, List<Vector3> TwoSided, int Polys)>();
-        foreach (var poly in mesh.Polygons)
-        {
-            bool hasMaterial = poly.MaterialIndex >= 0 && poly.MaterialIndex < _gamez.Materials.Count;
-            var material = hasMaterial ? _gamez.Materials[poly.MaterialIndex] : null;
-            string tag = ClassifySurface(material?.TextureName) ?? defaultTag;
-            var key = (tag, material?.SoilId ?? 0);
-            if (!buckets.TryGetValue(key, out var faces))
-                faces = (new List<Vector3>(), new List<Vector3>(), 0);
-            buckets[key] = faces with { Polys = faces.Polys + 1 };
-            // ⚠ The one-sided half is emitted REVERSED: the source's visible side is Godot's BACK
-            // face, while a shape without BackfaceCollision is solid along Godot's own face normals
-            // (docs/formats/gotchas.md). Unreversed it would be solid from behind alone.
-            EmitCollisionFaces(mesh, poly, offset,
-                poly.ShowBackface ? faces.TwoSided : faces.OneSided, flip: !poly.ShowBackface);
-            CountSidedness(tag, poly.ShowBackface);
-        }
-        CollisionBackToBackPairs += BackToBackPairs(mesh);
-        var result = new List<(string, string?, int, List<ConcavePolygonShape3D>)>();
-        // Classes in first-seen order, as the bodies were ordered before the soil split.
-        foreach (var tag in buckets.Keys.Select(k => k.Tag).Distinct().ToList())
-        {
-            var soils = buckets.Where(kv => kv.Key.Tag == tag)
-                .OrderByDescending(kv => kv.Value.Polys)
-                .ThenBy(kv => kv.Key.Soil)
-                .ToList();
-            string className = tag == defaultTag ? "col" : $"col_{tag}";
-            bool first = true;
-            foreach (var (key, faces) in soils)
-            {
-                // A polygon is solid from the side it is seen from and no other, the test the
-                // original runs (docs/org/weaponRay.md). The winding is per polygon, and
-                // `chapter-census` is the tripwire for a down-wound tile a plane falls through.
-                var shapes = new List<ConcavePolygonShape3D>();
-                AddShape(shapes, faces.OneSided, backface: false);
-                AddShape(shapes, faces.TwoSided, backface: true);
-                if (shapes.Count == 0)
-                    continue;
-                string name = first ? className : $"{className}_soil{key.Soil.ToString(CultureInfo.InvariantCulture)}";
-                first = false;
-                result.Add((name, tag == defaultTag ? null : tag, key.Soil, shapes));
-            }
-        }
-        _colliderCache[meshIndex] = result;
-        return result;
-    }
-
-    // The sidedness census, keyed by the same surface class the bodies are named for; "" is
-    // CollidersForMesh's untagged bucket, so the printed line and the body names agree.
-    private void CountSidedness(string tag, bool showBackface)
-    {
-        CollisionSidedness.TryGetValue(tag, out var seen);
-        CollisionSidedness[tag] = showBackface
-            ? (seen.OneSided, seen.TwoSided + 1)
-            : (seen.OneSided + 1, seen.TwoSided);
     }
 
     // Point-sprite lights: camera-facing soft radial glows, additive so they shine over whatever is

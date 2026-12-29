@@ -160,9 +160,9 @@ struck material, and the shipped chapters spend it sparingly:
 
 `SceneBuilder.ClassifySurface`'s `buildings` string is a separate, cosmetic classification and does
 not select the impact. The original reads the id per polygon (the hit record's material pointer,
-[weaponRay.md](weaponRay.md)); `SceneBuilder.CollidersForMesh` matches that by splitting a mesh's
+[weaponRay.md](weaponRay.md)); `MeshColliders` matches that by splitting a mesh's
 colliders by soil as well as by class, so every polygon of a body shares one `SoilId`, which
-`AttachCollision` writes into `SurfaceIdMeta` and `ProjectilePool.SurfaceIdOf` and the crash and
+`MeshColliders.Attach` writes into `SurfaceIdMeta` and `ProjectilePool.SurfaceIdOf` and the crash and
 graze cascades read. A per-face lookup off the hit's face index would give the same answer for the
 gun ray but not for the flight controller's sweep and contact reports, which carry no face index.
 

@@ -1114,10 +1114,10 @@ public sealed class ClutterBuilder
         return w0 >= -slack && w1 >= -slack && w2 >= -slack;
     }
 
-    // The mesh's triangles in its own local space, fan or strip as the polygon says, and how many of
-    // them came from a polygon that clears SHOW_BACKFACE. ⚠ Unlike SceneBuilder.EmitCollisionFaces
-    // this does not alternate a strip's winding, so the triangles it returns are not consistently
-    // wound and cannot be given a sidedness (see BuildSolidCollision).
+    // The mesh's triangles in its own local space, fan or strip as the polygon says. Returns how many
+    // came from a polygon that clears SHOW_BACKFACE. ⚠ Unlike MeshColliders.EmitFaces this does not
+    // alternate a strip's winding. The triangles it returns are not consistently wound, so they cannot
+    // be given a sidedness (see BuildSolidCollision).
     private static int AppendTriangles(GameZMesh mesh, List<Vector3> into)
     {
         int oneSided = 0;
