@@ -22,18 +22,13 @@ public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, object?
         landsAtM is { } at ? new JudgedRound(at, default, null) : null;
 }
 
-/// <summary>
-/// The weapon-fire subsystem for a shared world: a pool of projectiles integrated with the data's
-/// own ballistics, plus their visuals and impacts, tracer streaks, muzzle flashes, per-surface
-/// impact sound, and the named IMPACT effect. Guns and hardpoints feed it through
-/// <see cref="Spawn"/>; it runs itself each physics frame, and one pool serves every player.
-/// Hit detection is a per-step raycast over world and aircraft, with the shooter's own body
-/// excluded per shot so a pilot's rounds never hit their own launcher. World surfaces select their
-/// IMPACT row by the struck collider's surface id (<see cref="SurfaceIdOf"/>); an aircraft hit
-/// routes its damage to the struck plane's own part model, never the destructible pipeline. A
-/// round that misses may still fuse, see <see cref="ProximityFuseTriggered"/> and
-/// <see cref="ApplyDamage"/>.
-/// </summary>
+/// <summary>The weapon-fire subsystem for a shared world: a pool of projectiles integrated with the data's own
+/// ballistics, with their tracers, muzzle flashes and impacts. Guns and hardpoints feed it through
+/// <see cref="Spawn"/>; it runs itself each physics frame, and one pool serves every player. Hit detection is a
+/// per-step raycast over world and aircraft that excludes the shooter's own body. World surfaces select their IMPACT
+/// row by the struck collider's surface id (<see cref="SurfaceIdOf"/>). An aircraft hit routes its damage to the struck
+/// plane's own part model, never the destructible pipeline. A round that misses may still fuse, see
+/// <see cref="ProximityFuseTriggered"/> and <see cref="Weapons.Blast"/>.</summary>
 public sealed partial class ProjectilePool : Node3D
 {
     /// <summary>The <c>shooterId</c> of a round nobody owns, the weapon lab's, and the default.
@@ -63,32 +58,6 @@ public sealed partial class ProjectilePool : Node3D
     /// therefore stands in the XY plane and faces along Z, where the ground ring's lies in
     /// XZ.</summary>
     public static readonly Vector3 UpperRingDiscNormal = Vector3.Back;
-
-    /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
-    /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
-    /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
-    /// static viewer, a chapter with no anim runtime), where impacts stay purely cosmetic.</summary>
-    public System.Func<Node?, float, bool>? DamageSink;
-
-    /// <summary><see cref="DamageSink"/> with the round's shooter id, taken in its place when set, so
-    /// a destructible remembers whose hit killed it (<c>AnimRuntime.DamageAt</c>'s shooter form).
-    /// </summary>
-    public System.Func<Node?, float, int, bool>? ShooterDamageSink;
-
-    /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
-    /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
-    /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
-    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon below the hull's armor grade cannot
-    /// hurt a gasbag); null gates nothing.</summary>
-    public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
-
-    /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
-    /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
-    /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
-    /// id. It answers whether the hit counted there. Told of splash only where a round burst in the air: nearest
-    /// body first, up to the first that counts. A judged round names its target's damage node, and its point and
-    /// normal lie on no surface.</summary>
-    public System.Func<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int, bool>? StrikeSink;
 
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
@@ -126,11 +95,6 @@ public sealed partial class ProjectilePool : Node3D
     /// ON_CALL def anchored on it (the seeker's <c>ballflare.flt</c>), and the original plays the
     /// def, so a static instance of its template must not stand in for it. Null carries nothing.</summary>
     public System.Func<string, bool>? EffectHandles;
-
-    /// <summary>The disabling wash's route to the struck human's pane, <c>ScreenFlash.PlayBlinding</c>'s
-    /// shape (player index, colour, weight, duration, start delay). Assigned by the session; null (a
-    /// lab, a headless view) washes nobody while the AI stun beside it still runs.</summary>
-    public System.Action<int, Color, float, float, float>? WashSink;
 
     /// <summary>The <c>ENGINE_DEAD</c> pair every choker cloud reads, resolved once by
     /// <see cref="TanglerChoke.EngineDeadBounds"/> over the catalogue; the static image's pair
@@ -197,20 +161,6 @@ public sealed partial class ProjectilePool : Node3D
     // round or every second one.
     private const float GunEffectInterval = 0.1f;
 
-    // The raw candidate ceiling of the sphere query, well above anything a chapter packs into
-    // one blast radius; the behavioural limit is MaxBlastTargets below.
-    private const int MaxBlastBodies = 4096;
-    // The original's splash gather (FUN_004cb420) writes into a 32-entry hit buffer and logs
-    // "Database intersections array is full" for every candidate past it, so a burst damages at
-    // most 32 objects. Which 32 is grid-walk order there; here it is the nearest 32, so the cap
-    // drops the farthest and weakest hits. ⚠ Never discard a capped blast silently: the log line
-    // names the weapon, the burst and how many candidates were dropped.
-    private const int MaxBlastTargets = 32;
-    // The cover ray starts this far off the struck surface along its normal, so a burst sitting on
-    // a wall's face does not read that wall as cover for its own side while a target behind the
-    // wall still finds it in the way.
-    private const float CoverRayLift = 0.1f;
-
     // A fuse candidate whose closest approach sits at the very end of the swept step is still
     // closing, hold the fuse: the next step detonates closer, or the hit ray lands a direct hit.
     private const float StillClosingFraction = 0.999f;
@@ -224,9 +174,6 @@ public sealed partial class ProjectilePool : Node3D
     private const float TurnRateScale = 1f;
     private const float TurnRampUnsuspended = 1f;
 
-    // The disabling wash's start delay (FUN_004b9bc0's SONIC/FLASH branch passes 1.0 s to
-    // FUN_0042e9d0 as its first argument), during which nothing paints; the colours sit below.
-    private const float DisablingWashStartDelay = 1f;
     // A desired direction this close to dead astern leaves the heading where it is: the axis to
     // swing about is undefined there.
     private const float SteerOppositeDot = 0.99999f;
@@ -385,15 +332,8 @@ public sealed partial class ProjectilePool : Node3D
     // TUNE (#368): a rocket motor's light in flight, a deep red-orange.
     private static readonly Color RocketGlow = new(1f, 0.35f, 0.15f);
 
-    // The disabling wash's colours (docs/org/ordnanceTypes.md "SONIC and FLASH"): red for SONIC,
-    // white for FLASH.
-    private static readonly Color SonicWashColour = new(1f, 0f, 0f);
-    private static readonly Color FlashWashColour = new(1f, 1f, 1f);
     // The reset value for _ray.Exclude between shots, shared and never mutated.
     private static readonly Godot.Collections.Array<Rid> NoExclude = new();
-    // Nearest-first order for the splash gather, so the 32 cap drops the farthest hits.
-    private static readonly Comparison<BlastCandidate> ByDistance =
-        (a, b) => a.DistanceSq.CompareTo(b.DistanceSq);
 
     private readonly Proj[] _proj = new Proj[MaxProjectiles];
     // One sprite list per muzzle-flash ammo texture (MuzzleAmmoTextures), a separate MultiMesh per
@@ -479,27 +419,9 @@ public sealed partial class ProjectilePool : Node3D
     // The flying aircraft bodies rounds can strike, one per rig (FlightController._Ready
     // registers), how a round's shooter id resolves to the one body its hit ray must exclude.
     private readonly List<IAircraftBody> _aircraft = new();
+    // What stands under a script's burst (Detonate). World bodies only.
+    private readonly PhysicsRayQueryParameters3D _groundRay = new() { CollisionMask = CollisionLayers.World };
     private readonly List<TurretController> _worldTurrets = new();
-    private readonly SphereShape3D _proximitySphere = new();
-    // The destructible blast sphere stays world-masked on purpose: planes never enter the
-    // destructible DamageSink. The aircraft halves of fuse and blast run off the registered
-    // `_aircraft` list instead (ProximityFuseTriggered / GatherAircraftCandidates), never this query.
-    private readonly PhysicsShapeQueryParameters3D _proximityQuery = new() { CollisionMask = CollisionLayers.World };
-    private readonly Godot.Collections.Array<Rid> _blastExclude = new(); // NearestBlastPoint's, refilled per call
-    // The splash occlusion ray (C11): world geometry is cover, aircraft are not. The original casts
-    // through its whole intersect database; whether aircraft nodes are in it was not settled, and
-    // our hulls live on their own query layer, so a plane between a burst and its victim shields
-    // nothing here.
-    private readonly PhysicsRayQueryParameters3D _coverRay = new() { CollisionMask = CollisionLayers.World };
-    // The cover ray's one-entry exclusion, reused across casts rather than built per candidate.
-    private readonly Godot.Collections.Array<Rid> _coverExclude = new();
-    private readonly List<BlastCandidate> _blastCandidates = new();
-    // The world objects one burst has already dealt a share to, by instance id (Godot object
-    // identity is a native pointer, so the id is the safe key). Reset per burst.
-    private readonly HashSet<ulong> _blastGroups = new();
-    // Local bounds per collision shape (BlastCentre), read once off the physics server: a chapter
-    // trimesh's face array is large and shared across every instance of its mesh.
-    private readonly Dictionary<Rid, Aabb> _shapeBounds = new();
     // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
     // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
     private readonly List<TanglerCloud> _tanglerClouds = new();
@@ -539,7 +461,6 @@ public sealed partial class ProjectilePool : Node3D
     private int _decaysLogged;                   // launch-velocity decay breadcrumb, first 4
     private int _armedLogged;                    // RANGE_MINIMUM intersect-bit breadcrumb, first 2
     private int _flyoutDestroysLogged;           // shot-down flyout breadcrumb, first 2
-    private int _disablingLogged;                // sonic/flash victim breadcrumb, first 8
     private float _simClock;                   // sim seconds since the pool started (the gun-effect throttle)
     private CasingSpec? _casingSpec;           // the gunshell OBJECT_MOTION, resolved once
     private bool _casingSpecResolved;
@@ -564,6 +485,7 @@ public sealed partial class ProjectilePool : Node3D
         _flyoutGamez = flyoutGamez;
         _flyoutScene = flyoutScene;
         _flyoutAnims = flyoutAnims;
+        Blast = new Blast(this, _aircraft);
         Name = "projectiles";
         ProcessPriority = DrawPriority;
     }
@@ -578,6 +500,57 @@ public sealed partial class ProjectilePool : Node3D
 
     /// <summary>A shootable round has been shot out of the air, its health spent on this machine.</summary>
     public event Action<Flyout>? FlyoutDown;
+
+    /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
+    /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
+    /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
+    /// static viewer, a chapter with no anim runtime), where impacts stay purely cosmetic.</summary>
+    public System.Func<Node?, float, bool>? DamageSink
+    {
+        get => Blast.DamageSink;
+        set => Blast.DamageSink = value;
+    }
+
+    /// <summary><see cref="DamageSink"/> with the round's shooter id, taken in its place when set, so
+    /// a destructible remembers whose hit killed it (<c>AnimRuntime.DamageAt</c>'s shooter form).
+    /// </summary>
+    public System.Func<Node?, float, int, bool>? ShooterDamageSink
+    {
+        get => Blast.ShooterDamageSink;
+        set => Blast.ShooterDamageSink = value;
+    }
+
+    /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
+    /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
+    /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
+    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon below the hull's armor grade cannot
+    /// hurt a gasbag); null gates nothing.</summary>
+    public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate
+    {
+        get => Blast.WorldDamageGate;
+        set => Blast.WorldDamageGate = value;
+    }
+
+    /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
+    /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
+    /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
+    /// id. It answers whether the hit counted there. Told of splash only where a round burst in the air: nearest
+    /// body first, up to the first that counts. A judged round names its target's damage node, and its point and
+    /// normal lie on no surface.</summary>
+    public System.Func<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int, bool>? StrikeSink
+    {
+        get => Blast.StrikeSink;
+        set => Blast.StrikeSink = value;
+    }
+
+    /// <summary>The disabling wash's route to the struck human's pane, <c>ScreenFlash.PlayBlinding</c>'s
+    /// shape (player index, colour, weight, duration, start delay). Assigned by the session; null (a
+    /// lab, a headless view) washes nobody while the AI stun beside it still runs.</summary>
+    public System.Action<int, Color, float, float, float>? WashSink
+    {
+        get => Blast.WashSink;
+        set => Blast.WashSink = value;
+    }
 
     /// <summary>Every camera that can see this pool's tracers, feeding the
     /// <see cref="TracerMinPixels"/> distance floor, a screen-space rule applied to one shared
@@ -665,6 +638,9 @@ public sealed partial class ProjectilePool : Node3D
     /// claim of its hit on an aircraft reads the round's name here.</summary>
     public Flyout? Striking { get; private set; }
 
+    /// <summary>What a burst does to the bodies round it, behind <see cref="DamageSink"/> and the sinks beside it.</summary>
+    internal Blast Blast { get; }
+
     /// <summary>Whether an authored effect radius is also a positive-health damage blast, the
     /// weapon-level spelling of <see cref="ImpactOutcome.HasBlastDamage"/>, where the rule lives.
     /// The surface never changes the answer, so any resolves it.</summary>
@@ -726,26 +702,6 @@ public sealed partial class ProjectilePool : Node3D
     /// from its first frame; the key hides nothing and arms nothing.</summary>
     public static bool FlyoutUnhittableAtLaunch(WeaponDef weapon) =>
         weapon.FlyoutHealth is > 0 && weapon.RangeMinimum is > 0f;
-
-    /// <summary>The splash share at a squared surface distance: <c>1 − d² / IMPACT_PROXIMITY²</c>
-    /// (<c>FUN_005acac0</c>, docs/org/ordnanceTypes.md "Half two, the splash"), applied to both
-    /// damage pools. Quadratic in distance, so 0.75 at half the radius where a linear curve gives
-    /// 0.5. <paramref name="radiusSq"/> is <see cref="WeaponDef.ImpactProximitySqM"/>, the square
-    /// the engine stores at weapon <c>+0x40</c>; a burst that engulfs its target passes 0.</summary>
-    public static float BlastFalloff(float distanceSq, float radiusSq) =>
-        radiusSq > 0f ? Mathf.Clamp(1f - distanceSq / radiusSq, 0f, 1f) : 0f;
-
-    /// <summary>The same curve in plain metres, for a caller holding a distance rather than its
-    /// square: full at the surface, zero at the authored radius.</summary>
-    public static float BlastDamage(float fullDamage, float radius, float distance) =>
-        fullDamage * BlastFalloff(distance * distance, radius * radius);
-
-    /// <summary>Whether this weapon is one of the four types whose hit-side branch zeroes the damage
-    /// pair for an aircraft victim (<c>SONIC</c>, <c>FLASH</c>, <c>BEEPER</c>, <c>TANGLER</c>): its
-    /// authored figures never reach a plane's ledger, whatever they say. World bodies are not under
-    /// that branch and still take the (authored-zero) pair.</summary>
-    public static bool AircraftDamageDiscarded(WeaponDef weapon) =>
-        weapon.Sonic || weapon.Flash || weapon.BeeperTime != null || weapon.Tangler != null;
 
     /// <summary>The <c>SURFACE_ANIMATION</c> orientation: the shortest rotation taking world up onto
     /// the struck surface's normal, which is what <c>FUN_005ac7a0</c> builds from the hit record
@@ -1227,17 +1183,17 @@ public sealed partial class ProjectilePool : Node3D
     /// Decode: docs/org/ordnanceTypes.md, "A burst a script sets off".</summary>
     public void Detonate(WeaponDef weapon, Vector3 point)
     {
-        _coverRay.From = point + Vector3.Up;
-        _coverRay.To = point + Vector3.Down * (0.1f * (weapon.ImpactProximity ?? 0f));
-        _coverRay.Exclude = NoExclude;
-        using var hit = GetWorld3D()?.DirectSpaceState?.IntersectRay(_coverRay);
+        _groundRay.From = point + Vector3.Up;
+        _groundRay.To = point + Vector3.Down * (0.1f * (weapon.ImpactProximity ?? 0f));
+        _groundRay.Exclude = NoExclude;
+        using var hit = GetWorld3D()?.DirectSpaceState?.IntersectRay(_groundRay);
         if (hit is { Count: > 0 })
         {
             Impact(weapon, point, hit["collider"].As<Node>(), (Vector3)hit["normal"], Vector3.Down, (int)hit["shape"]);
             return;
         }
 
-        ApplyDamage(weapon, ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, modelResolved: false,
+        Blast.Deal(weapon, ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, modelResolved: false,
             hasEffectsRuntime: EffectSink != null), point, Vector3.Up, null, NoShooter, AimAssist.NeutralTeam);
     }
 
@@ -1745,50 +1701,6 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    /// <summary>The splash cover test itself, naming what it met so an instrument reports the
-    /// occluder rather than a bare verdict (INSTR-3: the census and the damage path share one
-    /// predicate). Its decode sits on <see cref="BlastCovered"/>, the damage path's entry.
-    /// <paramref name="cover"/> can be null on a hit whose collider is not a node.</summary>
-    internal bool BlastCoverBetween(PhysicsDirectSpaceState3D space, Vector3 point, Vector3 normal,
-        Vector3 centre, Rid candidate, out Node? cover)
-    {
-        cover = null;
-        var from = point + normal * CoverRayLift;
-        if (from.DistanceSquaredTo(centre) <= 1e-6f)
-            return false;
-        _coverRay.From = from;
-        _coverRay.To = centre;
-        _coverExclude.Clear();
-        _coverExclude.Add(candidate);
-        _coverRay.Exclude = _coverExclude;
-        using var hit = space.IntersectRay(_coverRay);
-        _coverRay.Exclude = NoExclude;
-        if (hit.Count == 0)
-            return false;
-        cover = hit["collider"].Obj as Node;
-        return true;
-    }
-
-    /// <summary>The production splash gather and the production cover ray over one burst, dealing
-    /// no damage: what a burst at <paramref name="point"/> reaches and what stops the rest. The
-    /// aircraft half is deliberately absent, since a census over world geometry has no roster.
-    /// </summary>
-    internal void BlastCoverCensus(PhysicsDirectSpaceState3D space, Vector3 point, Vector3 normal,
-        float radius, List<BlastCoverRow> into)
-    {
-        _blastCandidates.Clear();
-        GatherWorldCandidates(space, point, radius, struck: null);
-        _blastCandidates.Sort(ByDistance);
-        foreach (var c in _blastCandidates)
-        {
-            bool covered = BlastCoverBetween(space, point, normal, c.Centre, c.Rid, out var cover);
-            into.Add(new BlastCoverRow(c.Body, c.Centre, Mathf.Sqrt(c.DistanceSq),
-                covered ? cover : null, covered));
-        }
-
-        _blastCandidates.Clear();
-    }
-
     private static int CountMeshes(Node n)
     {
         int c = n is MeshInstance3D ? 1 : 0;
@@ -2110,46 +2022,6 @@ public sealed partial class ProjectilePool : Node3D
         var xf = anchor.GlobalTransform;
         world = xf.Origin + (xf.Basis.Orthonormalized() * local);
         return true;
-    }
-
-    // A shape's local bounds from the server's own data (the same read ColliderOverlay makes for
-    // the clutter bodies). A kind this does not read (a heightmap, a world boundary) reports a
-    // zero box at the shape origin, which aims the cover ray at the shape's placement rather than
-    // the body's, and never errors.
-    private static Aabb ShapeBounds(Rid shapeRid)
-    {
-        var data = PhysicsServer3D.ShapeGetData(shapeRid);
-        switch (PhysicsServer3D.ShapeGetType(shapeRid))
-        {
-            case PhysicsServer3D.ShapeType.Box:
-                var half = data.AsVector3();
-                return new Aabb(-half, half * 2f);
-            case PhysicsServer3D.ShapeType.Sphere:
-                float r = data.AsSingle();
-                return new Aabb(new Vector3(-r, -r, -r), new Vector3(2f * r, 2f * r, 2f * r));
-            case PhysicsServer3D.ShapeType.Capsule:
-            case PhysicsServer3D.ShapeType.Cylinder:
-                var dims = data.AsGodotDictionary();
-                float rad = dims["radius"].AsSingle();
-                float halfH = dims["height"].AsSingle() * 0.5f;
-                return new Aabb(new Vector3(-rad, -halfH, -rad), new Vector3(2f * rad, 2f * halfH, 2f * rad));
-            case PhysicsServer3D.ShapeType.ConvexPolygon:
-                return PointBounds(data.AsVector3Array());
-            case PhysicsServer3D.ShapeType.ConcavePolygon:
-                return PointBounds(data.AsGodotDictionary()["faces"].AsVector3Array());
-            default:
-                return new Aabb();
-        }
-    }
-
-    private static Aabb PointBounds(Vector3[] points)
-    {
-        if (points.Length == 0)
-            return new Aabb();
-        var box = new Aabb(points[0], Vector3.Zero);
-        for (int i = 1; i < points.Length; i++)
-            box = box.Expand(points[i]);
-        return box;
     }
 
     private void RenderSprites(BandedPool pool, List<Sprite> sprites)
@@ -2571,23 +2443,23 @@ public sealed partial class ProjectilePool : Node3D
         // A SONIC or FLASH burst disables every aircraft in its radius instead of hurting any
         // (FUN_004b9bc0's first branch, reached for each aircraft the splash gather finds).
         if (weapon.Sonic || weapon.Flash)
-            ApplyDisabling(weapon, point, normal, shooter);
+            Blast.Disable(weapon, point, normal, shooter);
         // A BEEPER reaching an aircraft, struck or fused, paints it and deals nothing (FUN_004b9bc0
         // zeroes both figures after the tag): the pair is discarded structurally rather than passed
         // as zero, so an authored pair would still spend none of it. The gate is TryTag's own.
         if (weapon.BeeperTime is { } tagSeconds && collider is IAircraftBody painted)
             BeeperTags?.TryTag(team, painted.Rig, tagSeconds);
-        // The four no-damage types never reach an aircraft's ledger: each of FUN_004b9bc0's branches
-        // zeroes the pair before the damage path, so a struck plane takes nothing here and
-        // ApplyDamage's aircraft gather is skipped for them. The choker's own effect is its cloud.
-        if (collider is IAircraftBody && AircraftDamageDiscarded(weapon))
+        // The four no-damage types never reach an aircraft's ledger: each of FUN_004b9bc0's branches zeroes the pair
+        // before the damage path. A struck plane takes nothing here, and the blast's aircraft gather is skipped for
+        // them. The choker's own effect is its cloud.
+        if (collider is IAircraftBody && Blast.AircraftDamageDiscarded(weapon))
             return;
         // A ray-struck aircraft takes damage through its own part model, never the destructible
         // pipeline. A fuse detonation (shapeIdx -1) leaves its plane to the blast's aircraft pass.
         if (collider is IAircraftBody plane && shapeIdx >= 0)
             plane.TakeProjectileHit(weapon, point, shapeIdx, shooter);
         else
-            ApplyDamage(weapon, outcome, point, normal, collider is IAircraftBody ? null : collider, shooter, team, owner, velocity);
+            Blast.Deal(weapon, outcome, point, normal, collider is IAircraftBody ? null : collider, shooter, team, owner, velocity);
     }
 
     // Both walks of the fourth list, bounded by the high-water slot: no live round stands past it.
@@ -2708,53 +2580,6 @@ public sealed partial class ProjectilePool : Node3D
             default:
                 return ImpactSuppression.None;
         }
-    }
-
-    // The SONIC/FLASH hit against every aircraft the burst reaches. The gather, cover test and 32
-    // cap are the blast's. The original hands each splash entry to FUN_004b9bc0, whose branch runs
-    // FUN_0042e840 on the entry's squared surface distance. The victim's kind then decides: a
-    // human's pane gets the wash, an AI pilot the stun, and neither takes a point of damage. The
-    // shooter is a candidate here because the original's self-hit guard stands below the no-damage
-    // arms. A pilot is flashed and deafened by their own burst, and only the damage pair is exempt.
-    private void ApplyDisabling(WeaponDef weapon, Vector3 point, Vector3 normal, int shooter)
-    {
-        float radiusSq = weapon.ImpactProximitySqM ?? 0f;
-        if (radiusSq <= 0f)
-            return;
-        var space = GetWorld3D()?.DirectSpaceState;
-        _blastCandidates.Clear();
-        GatherAircraftCandidates(point, radiusSq, shooter, includeShooter: true);
-        _blastCandidates.Sort(ByDistance);
-        int accepted = 0;
-        for (int i = 0; i < _blastCandidates.Count && accepted < MaxBlastTargets; i++)
-        {
-            var c = _blastCandidates[i];
-            if (space != null && BlastCovered(space, point, normal, c))
-                continue;
-            accepted++;
-            var rig = c.Plane!.Rig;
-            float facing = DisablingIntensity.FacingDot(rig.NoseDirection, rig.WorldPosition, point);
-            if (!DisablingIntensity.TryResolve(c.DistanceSq, radiusSq, weapon.Flash, facing,
-                    out float intensity, out float stunSeconds))
-                continue;
-            bool applied;
-            if (rig.IsHumanPiloted)
-            {
-                WashSink?.Invoke(rig.PlayerIndex, weapon.Sonic ? SonicWashColour : FlashWashColour,
-                    intensity, stunSeconds, DisablingWashStartDelay);
-                applied = WashSink != null;
-            }
-            else
-            {
-                applied = rig.TryStunPilot(stunSeconds);
-            }
-            if (_disablingLogged < 8)
-            {
-                _disablingLogged++;
-                Log.Info("weapons", $"disabling hit: {weapon.Id} on P{rig.PlayerIndex + 1} at {Mathf.Sqrt(c.DistanceSq):0.#} m intensity {intensity:0.00} for {stunSeconds:0.0} s ({(rig.IsHumanPiloted ? "wash" : "stun")}{(applied ? "" : ", no taker")})");
-            }
-        }
-        _blastCandidates.Clear();
     }
 
     // The choker cloud the TANGLER hook leaves at the burst: the weapon's RADIUS squared as the catch
@@ -2965,215 +2790,6 @@ public sealed partial class ProjectilePool : Node3D
             Log.Info("weapons", $"flyout intersect: {p.Weapon.Id} hittable after {p.Travelled:0.#} m of its RANGE_MINIMUM {p.Weapon.RangeMinimum ?? 0f:0.#} m");
         }
     }
-
-    private void ConfigureSphereQuery(float radius, Vector3 point)
-    {
-        _proximitySphere.Radius = radius;
-        _proximityQuery.Shape = _proximitySphere;
-        _proximityQuery.Transform = new Transform3D(Basis.Identity, point);
-        _proximityQuery.Motion = Vector3.Zero;
-    }
-
-    // ⚠ The centre the cover ray aims at is the struck shape's BOUNDS centre, read back off the
-    // physics server, never a node origin: a chapter mesh node's origin sits at ground level (a ray
-    // to it ends ON the terrain, so every building reads as covered) or at the world origin, and a
-    // clutter region body's shapes have no CollisionShape3D owner at all
-    // (Clutter.BuildSolidCollision), so ShapeFindOwner/ShapeOwnerGetTransform on it error and
-    // return identity. The server knows every shape and its body-local placement either way.
-    private Vector3 BlastCentre(Node3D body, Rid rid, int shapeIndex, Vector3 fallback)
-    {
-        if (shapeIndex < 0 || shapeIndex >= PhysicsServer3D.BodyGetShapeCount(rid))
-            return fallback;
-        var shapeRid = PhysicsServer3D.BodyGetShape(rid, shapeIndex);
-        if (!_shapeBounds.TryGetValue(shapeRid, out var bounds))
-            _shapeBounds[shapeRid] = bounds = ShapeBounds(shapeRid);
-        var placement = body.GlobalTransform * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIndex);
-        return placement * bounds.GetCenter();
-    }
-
-    // ⚠ Measure splash falloff to the nearest point on the neighbour's OWN collision shape, never
-    // its transform origin. A large body (a zeppelin gasbag, a long building mesh) otherwise soaks
-    // less splash than a small one, or none at all if its origin sits outside the sweep sphere.
-    // Falls back to the shape's bounds centre only as a defensive case; IntersectShape already
-    // found an overlap.
-    private Vector3 NearestBlastPoint(PhysicsDirectSpaceState3D space, Vector3 center, float radius,
-        Node3D body, Rid bodyRid, Godot.Collections.Array<Godot.Collections.Dictionary> hits, int shapeIndex)
-    {
-        // Reused per call: the Exclude setter copies the RIDs native-side, so clearing is safe.
-        var exclude = _blastExclude;
-        exclude.Clear();
-        foreach (var hit in hits)
-        {
-            var rid = (Rid)hit["rid"];
-            if (rid != bodyRid)
-                exclude.Add(rid);
-        }
-        ConfigureSphereQuery(radius, center);
-        _proximityQuery.Exclude = exclude;
-        using var rest = space.GetRestInfo(_proximityQuery);
-        _proximityQuery.Exclude = NoExclude;
-        return rest.Count > 0 ? (Vector3)rest["point"] : BlastCentre(body, bodyRid, shapeIndex, body.GlobalPosition);
-    }
-
-    // The detonation's damage: the struck body takes the full figure, then every candidate inside
-    // IMPACT_PROXIMITY takes the falloff share of it, nearest first, cover-tested, at most 32 of
-    // them (FUN_005aca30 then FUN_005acac0). Planes and destructibles share one gather and one cap
-    // because the original's hit buffer holds both; planes are struck through their own part
-    // model, destructibles through DamageSink, and neither is ever handed to the other's path.
-    private void ApplyDamage(WeaponDef weapon, in ImpactOutcome outcome, Vector3 point, Vector3 normal,
-        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null, Vector3 velocity = default)
-    {
-        float fullDamage = outcome.Damage;
-        float radius = outcome.BlastRadius;
-
-        // The F18 zeppelin gate, per struck body: a refused body takes no damage while the
-        // impact effect/sound above played normally.
-        bool Gated(Node? body) => WorldDamageGate != null && !WorldDamageGate(body, weapon, team);
-        bool Sink(Node? body, float damage) =>
-            ShooterDamageSink != null ? ShooterDamageSink(body, damage, shooter) : DamageSink!(body, damage);
-        void Strike()
-        {
-            bool passes = !Gated(struck);
-            if (struck != null && fullDamage > 0f)
-                StrikeSink?.Invoke(struck, weapon, passes, point, normal, velocity, shooter);
-            if (passes)
-                Sink(struck, fullDamage);
-        }
-
-        if (!outcome.HasBlastDamage)
-        {
-            if (DamageSink != null && fullDamage > 0f)
-                Strike();
-            return;
-        }
-
-        // The ray contact is the detonation centre even when the collider's transform origin is far
-        // away (large chapter meshes), so preserve full direct-hit damage and exclude it below.
-        if (DamageSink != null && struck != null)
-            Strike();
-
-        // The falloff denominator is the engine's stored square (weapon +0x40), never a root of
-        // the authored radius taken here.
-        float radiusSq = weapon.ImpactProximitySqM ?? radius * radius;
-        var space = GetWorld3D()?.DirectSpaceState;
-        _blastCandidates.Clear();
-        // A no-damage type's aircraft half is its own branch (ApplyDisabling, the tag, the cloud),
-        // never a scaled zero through the ledger, which would still flash "HIT" and wake the AI.
-        if (!AircraftDamageDiscarded(weapon))
-            GatherAircraftCandidates(point, radiusSq, shooter);
-        if (space != null && DamageSink != null)
-            GatherWorldCandidates(space, point, radius, struck, owner);
-        _blastCandidates.Sort(ByDistance);
-
-        // One share per world OBJECT, not per collider body: the original's hit buffer holds one
-        // entry per node and SceneBuilder splits a node into a body per surface class and soil. The struck
-        // node took the full figure already, so its siblings are spent with it.
-        _blastGroups.Clear();
-        if (struck != null)
-            _blastGroups.Add(Mech3.WorldCollision.OwnerOf(struck).GetInstanceId());
-
-        // A rocket fused beside its target strikes no body, so the nearest part it costs something stands for the hit.
-        bool told = struck != null;
-        int accepted = 0;
-        for (int i = 0; i < _blastCandidates.Count; i++)
-        {
-            if (accepted == MaxBlastTargets)
-            {
-                Log.Info("weapons", $"blast limit: {weapon.Id} burst at ({point.X:0},{point.Y:0},{point.Z:0}) had {_blastCandidates.Count} targets inside {radius:0.#} m; the nearest {MaxBlastTargets} took damage and {_blastCandidates.Count - i} were dropped (the original's 32-entry hit buffer)");
-                break;
-            }
-            var c = _blastCandidates[i];
-            // Nearest-first order makes the kept share the nearest body's, and the object is
-            // decided here: a covered nearest body drops it rather than deferring to a sibling.
-            if (c.Plane == null && c.Body != null
-                && !_blastGroups.Add(Mech3.WorldCollision.OwnerOf(c.Body).GetInstanceId()))
-                continue;
-            if (space != null && BlastCovered(space, point, normal, c))
-                continue;
-            float share = BlastFalloff(c.DistanceSq, radiusSq);
-            if (c.Plane != null)
-                c.Plane.TakeProjectileHit(weapon, c.NearPoint, c.ShapeIdx, shooter, damageScale: share);
-            else if (share > 0f && !Gated(c.Body))
-            {
-                told = told || (c.DistanceSq > 0f && StrikeSink?.Invoke(c.Body!, weapon, true, c.NearPoint, (point - c.NearPoint).Normalized(), velocity, shooter) == true);
-                Sink(c.Body, fullDamage * share);
-            }
-            accepted++;
-        }
-        _blastCandidates.Clear();
-    }
-
-    // Every registered flying plane inside the radius, never one out of play or racing, and never the
-    // shooter's own on the damage pass. The fuse's roster-walk caveat applies. Each is measured to
-    // the nearest point on its collision boxes (0 inside, the engulf clamp). The hit lands at that
-    // box, so part mapping and kill attribution run the direct-hit path. ⚠ Keep the damage pass's
-    // shooter exemption here. The original guards it one level lower, BELOW the no-damage arms,
-    // which is why the disabling pass asks for the shooter back (docs/org/ordnanceTypes.md).
-    private void GatherAircraftCandidates(Vector3 point, float radiusSq, int shooter, bool includeShooter = false)
-    {
-        foreach (var plane in _aircraft)
-        {
-            if ((plane.PlayerIndex == shooter && !includeShooter) || !plane.Rig.Shootable)
-                continue;
-            int shapeIdx = plane.NearestShape(point, out float distance, out var nearPoint);
-            if (shapeIdx < 0 || distance * distance >= radiusSq)
-                continue;
-            _blastCandidates.Add(new BlastCandidate
-            {
-                Plane = plane,
-                Rid = plane.Node.GetRid(),
-                ShapeIdx = shapeIdx,
-                NearPoint = nearPoint,
-                Centre = plane.Node.GlobalPosition,
-                DistanceSq = distance * distance,
-            });
-        }
-    }
-
-    // Every world body the blast sphere overlaps except the struck one and the round's own owner
-    // bodies. Each scores from the nearest point on its own collision shape (NearestBlastPoint). The
-    // struck body's contact point is the burst, so its own share is the full figure already dealt.
-    // Sparing the owner is a remake-only rule. The original's gather hides the round's own node, never
-    // the gun's, so its flak can splash the gun that fired it (docs/org/ordnanceTypes.md).
-    private void GatherWorldCandidates(PhysicsDirectSpaceState3D space, Vector3 point, float radius,
-        Node? struck, Godot.Collections.Array<Rid>? owner = null)
-    {
-        ConfigureSphereQuery(radius, point);
-        var hits = space.IntersectShape(_proximityQuery, MaxBlastBodies);
-        // The typed array is not disposable itself; its untyped core is the finalizable wrapper.
-        using var hitsCore = (Godot.Collections.Array)hits;
-        if (hits.Count == MaxBlastBodies)
-            Log.Warn("weapons", $"blast query reached {MaxBlastBodies} bodies at radius {radius:0.##} m");
-        foreach (var hit in hits)
-        {
-            var body = hit["collider"].Obj as Node;
-            if (body == struck || body is not Node3D body3D)
-                continue;
-            var rid = (Rid)hit["rid"];
-            if (owner != null && owner.Contains(rid))
-                continue;
-            int shapeIndex = hit["shape"].AsInt32();
-            var nearPoint = NearestBlastPoint(space, point, radius, body3D, rid, hits, shapeIndex);
-            _blastCandidates.Add(new BlastCandidate
-            {
-                Body = body,
-                Rid = rid,
-                ShapeIdx = shapeIndex,
-                NearPoint = nearPoint,
-                Centre = BlastCentre(body3D, rid, shapeIndex, nearPoint),
-                DistanceSq = nearPoint.DistanceSquaredTo(point),
-            });
-        }
-    }
-
-    // The occlusion test (FUN_004cb420 under FUN_005aca30's occlusion flag): a ray from the burst
-    // to the candidate's centre, the candidate itself excluded, and anything it meets on the way
-    // is cover. The origin is lifted off the struck surface along its normal (CoverRayLift) so the
-    // wall the round hit is cover for what stands behind it and transparent to its own side; a
-    // fuse or range burst in the air has no normal and no lift.
-    private bool BlastCovered(PhysicsDirectSpaceState3D space, Vector3 point, Vector3 normal,
-        in BlastCandidate c) =>
-        BlastCoverBetween(space, point, normal, c.Centre, c.Rid, out _);
 
     // Whether this gun's impact effect may play again now, stamping the time when it may.
     // The throttle is per effect name = per firing group (see _gunEffectAt).
@@ -3759,27 +3375,6 @@ public sealed partial class ProjectilePool : Node3D
             _tipMm[i].End(midpoint != null);
         }
     }
-
-    // One splash candidate: a registered plane (Plane set, its nearest hull box) or a world body
-    // the blast sphere overlaps (Body set). DistanceSq is the squared distance from the burst to
-    // the candidate's own surface, and Centre is where the cover ray aims: a plane's position, a
-    // world body's struck-shape bounds centre (BlastCentre).
-    private struct BlastCandidate
-    {
-        public IAircraftBody? Plane;
-        public Node? Body;
-        public Rid Rid;
-        public int ShapeIdx;
-        public Vector3 NearPoint;
-        public Vector3 Centre;
-        public float DistanceSq;
-    }
-
-    /// <summary>One row of <see cref="BlastCoverCensus"/>: a world body the burst sphere overlapped,
-    /// the point the cover ray aimed at, its surface distance from the burst, and the node that
-    /// stopped the ray (null when the body is clear, or when the cover has no node).</summary>
-    internal readonly record struct BlastCoverRow(Node? Body, Vector3 Centre, float Distance,
-        Node? Cover, bool Covered);
 
     private struct Proj
     {

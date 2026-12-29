@@ -4405,11 +4405,11 @@ internal static class CareerSuites
         // The ring was placed one step before the release, about a metre of flight short of it.
         float ringMiss = predicted is { } ringAt ? ringAt.DistanceTo(burst) : float.PositiveInfinity;
         ctx.Check(ringMiss < 3f, $"the ring lay {ringMiss:0.0} m from the burst");
-        var census = new List<ProjectilePool.BlastCoverRow>();
-        pool.BlastCoverCensus(space, burst, normal, hp.Weapon.ImpactProximity ?? 0f, census);
+        var census = new List<Blast.CoverRow>();
+        pool.Blast.CoverCensus(space, burst, normal, hp.Weapon.ImpactProximity ?? 0f, census);
         var share = shares.FirstOrDefault();
         var row = census.FirstOrDefault(r => r.Body == share.Body);
-        float want = hp.Weapon.HealthDamage!.Value * ProjectilePool.BlastFalloff(row.Distance * row.Distance, hp.Weapon.ImpactProximitySqM!.Value);
+        float want = hp.Weapon.HealthDamage!.Value * Blast.Falloff(row.Distance * row.Distance, hp.Weapon.ImpactProximitySqM!.Value);
         ctx.Check(shares.Count == 1 && row.Body != null && !row.Covered && Mathf.Abs(share.Damage - want) < 0.05f && Mathf.Abs(share.Lost - Mathf.Min(want, dump.MaxHealth)) < 0.05f,
             $"the dump takes {share.Lost:0.00} HP of a {share.Damage:0.00} share, {want:0.00} wanted at {row.Distance:0.0} m ({shares.Count} share(s), {dump.Health:0.0}/{dump.MaxHealth:0} left, last hit by {dump.LastShooter}, captain {captain.PlayerIndex})");
         ctx.Note($"bomb: {flown:0.00} s fall, burst {burst.DistanceTo(dump.Centre):0} m from the dump's centre and {row.Distance:0.0} m from its nearest body, {share.Lost:0.00} HP taken ({want:0.00} wanted)");

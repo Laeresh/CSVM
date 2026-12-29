@@ -383,7 +383,7 @@ Three things qualify the anchor rule:
   Barracuda is the case: `sub_destruction` `HEALTH 200` anchors on the whole `barracuda` group but
   roots on `subgen_doors`, so the hull meshes under `subhealthy` cost the submarine nothing and the
   hangar mouth alone takes fire, and the whole group answers once the boat is dead. That also
-  decides what a blast spends, since `Projectile.ApplyDamage` gives one splash share per world
+  decides what a blast spends, since `Blast.Deal` gives one splash share per world
   object: a `wep_07` FLAK burst over the boat has one recipient on it rather than six, and the
   pool's 200 HP takes the authored six hits.
 - **Compiled beats reader.** A compiled def and a reader wildcard can anchor to *different* nodes of

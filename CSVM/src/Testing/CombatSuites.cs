@@ -2560,7 +2560,7 @@ internal static class CombatSuites
                 $"a neighbour whose ORIGIN sits outside the blast radius still takes splash damage, scored to its nearest surface (BL-239), origin-scoring would have read zero here");
             if (neighborHit.Body == neighbor)
             {
-                float expected = ProjectilePool.BlastDamage(fullDamage, radius, nearFaceDistance);
+                float expected = Blast.Share(fullDamage, radius, nearFaceDistance);
                 ctx.Check(neighborHit.Damage > 0f && Mathf.Abs(neighborHit.Damage - expected) < 1f,
                     $"neighbour damage matches the shape-scored falloff from its near face expected={expected:0.#} actual={neighborHit.Damage:0.#}");
             }
@@ -3410,7 +3410,7 @@ internal static class CombatSuites
             float beforeFar = Combined(bystander);
             FireRocket(crossMuzzle, shooter.PlayerIndex);
             float movedNear = beforeNear - Combined(target);
-            float expectedBlast = ProjectilePool.BlastDamage(rocketDmg, blastRadius, FuseGap);
+            float expectedBlast = Blast.Share(rocketDmg, blastRadius, FuseGap);
             ctx.Check(Mathf.Abs(movedNear - expectedBlast) < 1f,
                 $"the fused pass blasts by the falloff at the {FuseGap:0} m gap moved={movedNear:0.##} expected={expectedBlast:0.##}");
             ctx.Check(target.Damage.Parts.Values.All(
@@ -3524,7 +3524,7 @@ internal static class CombatSuites
                 Basis.LookingAt(Vector3.Down, Vector3.Forward), burstSite + new Vector3(0f, 30f, 0f));
             FireRocket(downMuzzle, shooter.PlayerIndex, steps: 60);
             float movedWitness = beforeWitness - Combined(witness);
-            float expectedWitness = ProjectilePool.BlastDamage(rocketDmg, blastRadius, witnessRange);
+            float expectedWitness = Blast.Share(rocketDmg, blastRadius, witnessRange);
             ctx.Check(Mathf.Abs(movedWitness - expectedWitness) < 1f,
                 $"a plane {witnessRange:0.##} m off the burst takes the falloff share moved={movedWitness:0.##} expected={expectedWitness:0.##}");
             ctx.Check(Mathf.IsEqualApprox(Combined(shooter), beforeSelf) && !shooter.Crashed,

@@ -41,7 +41,7 @@ CityDressing 1152
 CityDressing.Parcel 106
 CityDressing.Slots 129
 CityTraffic.Build 106
-ClutterBuilder 2729
+ClutterBuilder 2724
 ClutterBuilder.Build 173
 ClutterBuilder.PlaceAdded 163
 ComposedBoardView 1534
@@ -162,7 +162,7 @@ Probes.DebrisShading 108
 Probes.FlightEnvelope 312
 Probes.Loadouts 112
 Probes.SustainedClimb 117
-ProjectilePool 4636
+ProjectilePool 4236
 ProjectilePool.Dispatch 121
 ProjectilePool.SimStep 174
 ProjectilePool.Spawn 173
@@ -172,7 +172,7 @@ Scenario.Scenario 149
 ScenarioEditorScreen 1979
 ScenarioEditorScreen.BuildOrders 157
 ScenarioEditorScreen.ComposeNets 111
-SceneBuilder 3659
+SceneBuilder 3642
 SceneBuilder.BiasShaderCode 457
 SceneBuilder.BuildMesh 180
 SceneBuilder.FillSubtree 174

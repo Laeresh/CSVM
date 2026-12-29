@@ -30,8 +30,8 @@ public class CareerBombTests
         Assert.Equal(new[] { Bomb }, weapons.All.Where(w => w.IsBomb).Select(w => w.Id));
 
         // The falloff at half the radius is three quarters, 1 - d²/155².
-        Assert.Equal(7.5f, 10f * ProjectilePool.BlastFalloff(77.5f * 77.5f, bomb.ImpactProximitySqM!.Value), 4);
-        Assert.Equal(0f, ProjectilePool.BlastFalloff(155f * 155f, bomb.ImpactProximitySqM.Value));
+        Assert.Equal(7.5f, 10f * Blast.Falloff(77.5f * 77.5f, bomb.ImpactProximitySqM!.Value), 4);
+        Assert.Equal(0f, Blast.Falloff(155f * 155f, bomb.ImpactProximitySqM.Value));
     }
 
     [ExtractedDataFact]

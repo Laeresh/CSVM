@@ -1019,7 +1019,7 @@ everything inside the radius. `round[+0x678]` is a per-round yield multiplier sc
 both damage figures together, so it is one knob over the whole burst.
 
 CSVM keeps the falloff, the engulf clamp, the occlusion cast and the 32 cap, and departs on three
-points by choice (`Projectile.ApplyDamage`): the shooter's own aircraft is dropped at the gather
+points by choice (`Blast.Deal`): the shooter's own aircraft is dropped at the gather
 (`GatherAircraftCandidates`) rather than at the hit-side guard below, which reaches the same
 damage figure of zero but also keeps it from occupying one of the 32 slots, from shielding another
 candidate, and from taking the no-damage types' own effects; the surface distance is to the nearest point of the
@@ -1027,7 +1027,7 @@ target's own collision shape rather than to a bounding sphere, because a Godot c
 per-node box and a chapter mesh's enclosing sphere would hand full damage to everything inside it;
 and the 32 winners are the nearest 32, since the original's grid order is placement luck. The
 occlusion ray does aim where the original's does, at the box centre: the bounds centre of the
-candidate's struck collision shape (`ProjectilePool.BlastCentre`), never its node origin, which a
+candidate's struck collision shape (`Blast.BlastCentre`), never its node origin, which a
 chapter mesh keeps at ground level.
 
 ### A burst a script sets off (`DETONATE_WEAPON`, `FUN_004ec610`)
@@ -1086,7 +1086,7 @@ order is what decides which types can ever deal damage:
    `FUN_0042e9d0` with a literal `1.0` first argument (the start delay), the intensity, the five-times
    figure as the duration, and the colour: white for `FLASH` and **red for `SONIC`**. An AI gets
    `FUN_004200d0`, which is a **stun**. Either way both damage figures are then zeroed. CSVM:
-   `ProjectilePool.ApplyDisabling`, run from `Apply` on every burst of a `SONIC`/`FLASH` weapon over
+   `Blast.Disable`, run from `ProjectilePool.Apply` on every burst of a `SONIC`/`FLASH` weapon over
    the same aircraft gather the splash uses, with the shooter kept as a candidate where the damage
    pass drops them; a human's pane through `ProjectilePool.WashSink` (`ScreenFlash.PlayBlinding`), an
    AI through `FlightController.TryStunPilot`.

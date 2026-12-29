@@ -2790,7 +2790,7 @@ internal static class OrdnanceSuites
         if (PickWeapon(ctx, weapons, "wep_10", w => w.BeeperTime != null) is not { } beeper
             || PickWeapon(ctx, weapons, "wep_11", w => w.BeeperSeeker) is not { } seeker
             || PickWeapon(ctx, weapons, "wep_07", w => ProjectilePool.CarriesLockOn(w) && w.DetonationDistance is > 0f
-                && !ProjectilePool.AircraftDamageDiscarded(w)
+                && !Blast.AircraftDamageDiscarded(w)
                 && w.ImpactFor(SurfaceRegistry.Default) is { Animation: { } fx } && w.ImpactFor(SurfaceRegistry.Player) is { Animation: { } own }
                 && fx != own) is not { } flak
             || PickWeapon(ctx, weapons, "wep_00", w => w.IsGun

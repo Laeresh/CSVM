@@ -128,7 +128,7 @@ internal static class SubmarineHullSuites
             ctx.Same(0, reached.Count,
                 $"no hull mesh answers while the pool lives (reached: {(reached.Count == 0 ? "none" : string.Join(", ", reached))})");
 
-            // One splash share per world OBJECT (Projectile.ApplyDamage dedups on
+            // One splash share per world OBJECT (Blast.Deal dedups on
             // WorldCollision.OwnerOf), so the meshes that resolve ARE the recipients a burst over
             // the boat spends on. Six of them made the flak read three hits rather than its six.
             int recipients = Answering(registry, hull).Count + (registry.Resolve(hangar) != null ? 1 : 0);

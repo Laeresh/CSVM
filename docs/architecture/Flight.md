@@ -556,9 +556,16 @@ Visuals: tracers and tip discs, the flash triad (none from the firing pilot's Co
 muzzle light (via `BindPointLights`, original mode puts both branches into the `WorldLights` point term, and Enhanced
 the third-person flash into the pool's own `WorldLights.ForAircraft` set, which it commits itself; none under `Utils/ReduceFlashingSetting`), the `IMPACT` effect, sound ([../formats/sounds.md](../formats/sounds.md#a-weapons-own-sounds)), stand-in burst (none on an aircraft or for a judged landing) and water splash. Damage and presentation
 leave through the sinks (`DamageSink` behind `WorldDamageGate`, `StrikeSink`, told of each direct hit and the gate's answer just before it, and of a burst in the air at the nearest part that counts, `EffectSink` and its `EffectStop`, `FlyoutHitRouter`, which gives a hit on a torpedo to another machine, `WashSink`, `BeeperTags`, and
-`TurretAcquiredPlayer`, the seam both turret families report an acquired player through); a burst gathers
-bodies and aircraft nearest-first, cover-tested, never the firing plane. Remake-own rules: the velocity decay
+`TurretAcquiredPlayer`, the seam both turret families report an acquired player through); a burst's damage is
+`Blast.cs`'s, which holds the damage sinks. Remake-own rules: the velocity decay
 ignores the held target (`InheritedFraction`); the tracer's pixel floor ([../org/tracers.md](../org/tracers.md)); Enhanced's astern burst ring; Enhanced's light on each round in flight (`SubmitInFlight`), a gun round's only from `TracerGlowStart` ahead of its shooter, a rocket's fading in over `RocketGlowFar` ahead of its launcher (a flak rocket leaves its gun slowly), and none under Reduce Flashing. The sprite pools (tracers, tips, muzzle and impact flashes, gun smoke) are `StandardMaterial3D` MultiMeshes. While the volumetric slab stands, each wears a `ShaderMaterial` twin of that material at `Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is; with no slab it wears its own again.
+
+## src/Flight/Weapons/Blast.cs
+What a burst does to the bodies round it, built and called by `ProjectilePool` alone. `Deal` gives the struck
+body the full figure and every aircraft and world body in the radius its falloff share: gathered nearest-first,
+cover-tested, one share per world object, 32 at most, never the firing plane. `Disable` is the SONIC and FLASH
+pass over the same aircraft gather, which keeps the shooter in. `CoverCensus` runs the gather and the cover ray
+without damage, for the suites. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Half two, the splash".
 
 ## src/Flight/Weapons/ProjectileFlyoutAnim.cs
 The `FLYOUT` `MODEL_ANIMATION` half of `ProjectilePool`, a partial-class file. Every ordnance round
