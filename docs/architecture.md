@@ -866,7 +866,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerLogbookChrome.cs`, the logbook chrome: the table, the brass tab rail with the gang, day and cash, the tab plates, the open log's two pages and a spread's metrics, plaques, list rows, scrolled lists, tags, the stopwatch and the closed log.
 - `src/UI/Menu/Original/CareerWords.cs`, the words every career page's content shares: money, an enum as words, stock names, table cells and the refusals.
 - `src/UI/Menu/Original/OriginalBotPanel.cs`, the join board's bot rows: the Bots block with Add Bot and Fill to, and the Edit Bot panel in the lobby's bot faces.
-- `src/UI/Menu/Original/OriginalSeats.cs`, the seat rules every Original screen shares (a `partial`): joining, a later seat's frame, the campaign strip.
+- `src/UI/Menu/Original/OriginalSeats.cs`, the seat rules every Original screen shares (a `partial`): joining and a later seat's frame.
+- `src/UI/Menu/Original/CampaignSeatStrip.cs`, the seat chips over a campaign board and the Instant Action screen, a co-op field's included.
 - `src/UI/Menu/Original/OriginalLocalLobby.cs`, the local Free Flight and Dogfight screens on the Multiplayer Lobby's layout as one standalone module: the map, the rules, seat 0's aircraft, FLY.
 - `src/UI/Menu/Original/OriginalSeatPlane.cs`, the shell's per-seat aircraft screen (a `partial`): one joined seat picking on the plane-selection board's shape.
 - `src/UI/Menu/Original/OriginalInstantActionScreen.cs`, the Instant Action screen and its Weapon Loadout as one standalone module: the contents list, dropdowns, enemy pages, the Build door, and the ammo page hosted over one aeroplane's fit.

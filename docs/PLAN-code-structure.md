@@ -1217,6 +1217,7 @@ forwards the entries that others call.
 | `FogVolumeBody` | `WeatherRig` | the world's root, the volumes, their zone's fog | 2,408 to 2,269 |
 | `ObjectiveTrace` | `CampaignDirector` | the script; the graph, the runtime and the player's aircraft per step | 2,317 to 2,257 |
 | `RosterObjectiveMarkers` | `CampaignDirector` | the script, the live roster, the graph | 2,257 to 2,179 |
+| `CampaignSeatStrip` | `OriginalShell` | the network session, the seat count, the focused seat | 3,031 to 2,885 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

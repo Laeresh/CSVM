@@ -1727,14 +1727,19 @@ The join board's bot rows, the keyboard's and the mouse's to edit: the Bots bloc
 The rows are `PlayerSetupFeature.Bots`, so the local Dogfight lobby lists and counts them and its launch carries them; the pilot names load from the message table on the first add. A local Dogfight has no teams, so the panel offers none. The plane list greys and steps over an airframe the rule its door passes refuses (`OriginalJoinBoard.Open`); Instant Action's door passes `InstantActionFeature.AdmitsBot`, and the top level's, which a local Dogfight shares, passes none.
 Words, boxes and lists take the Multiplayer Lobby's bot faces through `MultiplayerBoardText`, the plaques the board's own paper strip. The lobby's twin: `OriginalLobbyScreen.cs`.
 
+## src/UI/Menu/Original/CampaignSeatStrip.cs
+The seat strip the campaign boards and the Instant Action screen take as an overlay once a second seat has joined, a chip
+row on `SeatStrip`'s shape. `Panel` is a function of the network session, whether this campaign is a guest's, the seats
+here, the focused seat and the ground. A co-op chip is named by `NetPlayFeature.CoopSeatName`, a guest's strip is the
+host's whole field, and a Ready guest's chip says so. Remake-only by design: [../org/menu-inventory.md](../org/menu-inventory.md).
+
 ## src/UI/Menu/Original/OriginalSeats.cs
 The seat rules every Original screen shares, a shell partial: the Dogfight door's key, a later seat's
 frame (`StepSeat`) and the strip over the campaign boards. The local match screens behind the Free
 Flight and Dogfight doors are `OriginalLocalLobby.cs`. A later seat's Back off its own screens raises the box "Leave Game?" (langui 10062) on No, named by the seat's chip label, which its pad alone answers: Yes unjoins it, No or a second Back keeps it.
 `MenuSeatDevices`' unjoins ask nothing and take a standing box down, which the presentation checks through `DropStaleLeaveAsk` every frame, a frame that steps no seat included.
-`JoiningOpen` is the per-screen joining rule the presentation reads, true on the join board alone, so every other screen reads the roster that board wrote and takes no join gesture of its own. `CampaignSeatPanel` is the
-seat strip the campaign boards and the Instant Action screen take as an overlay once a second seat
-has joined, a chip row on `SeatStrip`'s shape, a co-op chip named by `NetPlayFeature.CoopSeatName`. Remake-only by design: [../org/menu-inventory.md](../org/menu-inventory.md).
+`JoiningOpen` is the per-screen joining rule the presentation reads, true on the join board alone, so every other screen reads the roster that board wrote and takes no join gesture of its own. `CampaignSeatPanel` hands
+`CampaignSeatStrip` the shell's state. Remake-only by design: [../org/menu-inventory.md](../org/menu-inventory.md).
 
 ## src/UI/Menu/Original/OriginalLocalLobby.cs
 The local Free Flight and Dogfight screens, one `IOriginalScreenModule` on the Multiplayer Lobby's
