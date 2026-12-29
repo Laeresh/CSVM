@@ -23,10 +23,10 @@ public class CareerBountyHunterTests
     [Fact]
     public void TheChance_RisesFromItsLineToItsTop_AndOffTheTrailIsNone()
     {
-        Assert.Equal((0.10, 0.25), (Tunes.HunterChanceAtLine, Tunes.HunterChanceAtMax));
+        Assert.Equal((0.10, 0.25), (Tunes.Contracts.HunterChanceAtLine, Tunes.Contracts.HunterChanceAtMax));
         Assert.Equal(0.0, Rate(Heat.HuntersLine - 1, quiet: false));
-        Assert.InRange(Rate(Heat.HuntersLine, quiet: false), Tunes.HunterChanceAtLine - 0.02, Tunes.HunterChanceAtLine + 0.02);
-        Assert.InRange(Rate(Heat.Max, quiet: false), Tunes.HunterChanceAtMax - 0.03, Tunes.HunterChanceAtMax + 0.03);
+        Assert.InRange(Rate(Heat.HuntersLine, quiet: false), Tunes.Contracts.HunterChanceAtLine - 0.02, Tunes.Contracts.HunterChanceAtLine + 0.02);
+        Assert.InRange(Rate(Heat.Max, quiet: false), Tunes.Contracts.HunterChanceAtMax - 0.03, Tunes.Contracts.HunterChanceAtMax + 0.03);
         Assert.Equal(0.0, Rate(Heat.Max, quiet: true));
     }
 
@@ -86,7 +86,7 @@ public class CareerBountyHunterTests
     [Fact]
     public void TheTripEvent_NeedsTheHuntersOnTheTrail_AndAnsweringItLosesItThem()
     {
-        var tunes = new CareerTunes { EventCooldownDays = 0 };
+        var tunes = new CareerTunes { Contracts = new() { EventCooldownDays = 0 } };
         int OnTrail(bool quiet) => Enumerable.Range(0, 400).Count(s =>
         {
             var gang = Gang((ulong)s, tunes);
@@ -123,7 +123,7 @@ public class CareerBountyHunterTests
         var contract = Factions.Shipped.Assign(new Contract(1, JobType.Patrol, EmployerKind.Corporation, 3, 1000, 0, 5, (ulong)s), Tunes);
         var spec = new MissionSpec
         {
-            Job = JobType.Patrol, Threat = 3, Seed = (ulong)s, Centre = new Vector3(0f, 400f, 0f), PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance), PlayerHeadingDeg = 0f,
+            Job = JobType.Patrol, Threat = 3, Seed = (ulong)s, Centre = new Vector3(0f, 400f, 0f), PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance), PlayerHeadingDeg = 0f,
             WingmanSeats = 1, Enemies = Array.Empty<EnemyFlight>(), Targets = Array.Empty<TargetPlacement>(), Objectives = Array.Empty<MissionObjective>(),
             ReserveTrigger = ReserveTrigger.TimeElapsed, ReserveDelaySeconds = 0, Budget = 0, Spent = 0,
         };

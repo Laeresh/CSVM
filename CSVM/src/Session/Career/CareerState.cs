@@ -412,12 +412,12 @@ public sealed class CareerState
         var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
         // The weather's or rolled night's share and the rolled kind's are added as the board showed them (ContractModifiers.Fee).
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.Shipped, Tunes);
-        double share = (result.WeatherFlown || result.NightFlown ? Tunes.WeatherFeeShare : 0.0) + (result.OverlayFlown ? modifiers.OverlayShare(Tunes) : 0.0);
+        double share = (result.WeatherFlown || result.NightFlown ? Tunes.Contracts.WeatherFeeShare : 0.0) + (result.OverlayFlown ? modifiers.OverlayShare(Tunes) : 0.0);
         int weather = (int)Math.Round(contract.Fee * share, MidpointRounding.AwayFromZero);
         int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
         if (contract.Job == JobType.Smuggling)
         {
-            fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
+            fee = (int)Math.Round(fee * Tunes.Contracts.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
         }
 
         // An exhibition pays its share of the zones flown, a met primary or not.
@@ -529,7 +529,7 @@ public sealed class CareerState
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
-        AdvanceDays(Tunes.SortieDays, inPort: true);
+        AdvanceDays(Tunes.Contracts.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
         { Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
@@ -559,7 +559,7 @@ public sealed class CareerState
             result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, injuries) };
         }
 
-        AdvanceDays(Tunes.SortieDays, inPort: true);
+        AdvanceDays(Tunes.Contracts.SortieDays, inPort: true);
         Legends.Record(met);
         return result;
     }
@@ -601,7 +601,7 @@ public sealed class CareerState
     private SortieOutcome SettleRace(Contract contract, SortieResult result)
     {
         string note = FormattableString.Invariant($"air race {contract.Id}");
-        int purse = Tunes.AirRacePurse(contract.Stake, result.RacePlace);
+        int purse = Tunes.Contracts.AirRacePurse(contract.Stake, result.RacePlace);
         Ledger.Charge(Day, LedgerCategory.Wager, contract.Stake, note);
         if (purse > 0)
         {
@@ -609,7 +609,7 @@ public sealed class CareerState
         }
 
         (Jobs.ActiveContract, Jobs.Launch) = (null, null);
-        AdvanceDays(Tunes.SortieDays, inPort: true);
+        AdvanceDays(Tunes.Contracts.SortieDays, inPort: true);
         return new SortieOutcome(purse, 0, 0, 0, Array.Empty<int>(), Array.Empty<CrewInjury>()) { Stake = contract.Stake };
     }
 

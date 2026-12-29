@@ -106,7 +106,7 @@ internal static class CareerContractsContent
         var lines = new List<string>();
         if (m.AmbushShown(shown))
         {
-            lines.Add(Lines.Format("career_contracts.ambush_expected_threat", state.Tunes.AmbushThreatShift));
+            lines.Add(Lines.Format("career_contracts.ambush_expected_threat", state.Tunes.Contracts.AmbushThreatShift));
         }
 
         if (m.DoubleCrossShown(shown))
@@ -237,12 +237,12 @@ internal static class CareerContractsContent
         var t = state.Tunes;
         int tier = state.Standing.TierOf(c.EmployerFaction, t);
         var terms = new List<string>();
-        if (t.StandingFeeFactors[tier] != 1.0)
+        if (t.Contracts.StandingFeeFactors[tier] != 1.0)
         {
-            terms.Add(Lines.Format("career_contracts.fee_x", t.StandingFeeFactors[tier]));
+            terms.Add(Lines.Format("career_contracts.fee_x", t.Contracts.StandingFeeFactors[tier]));
         }
 
-        if (t.StandingNegotiationPoints[tier] is var points and not 0)
+        if (t.Contracts.StandingNegotiationPoints[tier] is var points and not 0)
         {
             terms.Add(Math.Abs(points) == 1 ? Lines.Format("career_contracts.one_point", points) : Lines.Format("career_contracts.points", points));
         }

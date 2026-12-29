@@ -87,7 +87,7 @@ public class CareerAceTests
                 Assert.Equal(StockAirframes.Node(ace.Airframe), ace.Node);
                 Assert.Contains(ace.Militia, RolledAce.MilitiasFlying(ace.Airframe));
                 Assert.NotEqual(CSVM.Mech3.InstantAction.PlayerMilitia, ace.Militia);
-                Assert.Equal((int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * Tunes.SkillFactors[^1]), ace.Value);
+                Assert.Equal((int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * Tunes.Contracts.SkillFactors[^1]), ace.Value);
             }
         }
 

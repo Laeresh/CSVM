@@ -51,7 +51,7 @@ public class CareerIronmanTests
         Assert.DoesNotContain(settled.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
         Assert.True(settled.Ledger.Cash <= cash);
         Assert.True(settled.Hands.Captain.IsFit);
-        Assert.Equal(day + settled.Tunes.SortieDays, settled.Day);
+        Assert.Equal(day + settled.Tunes.Contracts.SortieDays, settled.Day);
 
         // Saved settled, so a second open changes nothing.
         Assert.Null(store.Load(state.Name)!.Jobs.Launch);

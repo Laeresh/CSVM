@@ -29,8 +29,8 @@ public class CareerSmugglingTests
     public void TheBoard_ConvertsOnlyBrokersOffersOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         // No gang's hire or air race, which a smuggling run's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
-        var before = tunes with { SmuggleChance = 0 };
+        var tunes = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 } };
+        var before = tunes with { Contracts = tunes.Contracts with { SmuggleChance = 0 } };
         int hostable = 0, smuggling = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -44,7 +44,7 @@ public class CareerSmugglingTests
                     Assert.Equal(then.Offers.Select(o => o.Id), now.Offers.Select(o => o.Id));
                     foreach (var (a, b) in then.Offers.Zip(now.Offers))
                     {
-                        bool drawn = CareerDice.For(seed * 7919, ContractBoard.SmuggleStream, a.Id).Unit(0) < tunes.SmuggleChance;
+                        bool drawn = CareerDice.For(seed * 7919, ContractBoard.SmuggleStream, a.Id).Unit(0) < tunes.Contracts.SmuggleChance;
                         bool open = a.Job != JobType.Recon && a.Employer == EmployerKind.Broker && CareerSorties.CanFly(a.Chapter, JobType.Smuggling);
                         if (b.Job != JobType.Smuggling)
                         {
@@ -67,7 +67,7 @@ public class CareerSmugglingTests
         }
 
         double share = (double)smuggling / hostable;
-        Assert.InRange(share, tunes.SmuggleChance - 0.03, tunes.SmuggleChance + 0.03);
+        Assert.InRange(share, tunes.Contracts.SmuggleChance - 0.03, tunes.Contracts.SmuggleChance + 0.03);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class CareerSmugglingTests
         Assert.All(PinnedSeeds, seed =>
         {
             var offer = ContractBoard.FirstOffer(seed);
-            Assert.True(offer.Employer != EmployerKind.Broker || CareerDice.For(seed, ContractBoard.SmuggleStream, 1).Unit(0) >= CareerTunes.Default.SmuggleChance,
+            Assert.True(offer.Employer != EmployerKind.Broker || CareerDice.For(seed, ContractBoard.SmuggleStream, 1).Unit(0) >= CareerTunes.Default.Contracts.SmuggleChance,
                 $"seed {seed} draws a smuggling run");
             Assert.NotEqual(JobType.Smuggling, offer.Job);
         });
@@ -87,8 +87,8 @@ public class CareerSmugglingTests
     public void ASmugglingRun_PaysAboveEveryOtherJob_AndAWonOneDrawsHeat()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(1.45, tunes.FeeFactor(JobType.Smuggling));
-        Assert.All(Enum.GetValues<JobType>().Where(j => j != JobType.Smuggling), j => Assert.True(tunes.FeeFactor(j) < tunes.FeeFactor(JobType.Smuggling), $"{j} pays as much"));
+        Assert.Equal(1.45, tunes.Contracts.FeeFactor(JobType.Smuggling));
+        Assert.All(Enum.GetValues<JobType>().Where(j => j != JobType.Smuggling), j => Assert.True(tunes.Contracts.FeeFactor(j) < tunes.Contracts.FeeFactor(JobType.Smuggling), $"{j} pays as much"));
 
         var run = new Contract(1, JobType.Smuggling, EmployerKind.Broker, 2, 1000, 0, 5, 1);
         int Gain(Contract c, bool won) => Heat.GainOf(c, new SortieResult { PrimaryMet = won }, tunes, Factions.None);
@@ -103,7 +103,7 @@ public class CareerSmugglingTests
     {
         var tunes = CareerTunes.Default;
         var grid = Grid();
-        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.Contracts.TailConeDeg));
         for (ulong seed = 1; seed <= Seeds; seed++)
         {
             for (int threat = 1; threat <= 5; threat += 2)
@@ -111,18 +111,18 @@ public class CareerSmugglingTests
                 var spec = MissionGenerator.Generate(Contract(threat, seed), grid, 1)!;
                 var route = spec.Waypoints;
                 int n = route.Count;
-                Assert.InRange(n, tunes.SmuggleCheckpoints.Min, tunes.SmuggleCheckpoints.Max);
+                Assert.InRange(n, tunes.Contracts.SmuggleCheckpoints.Min, tunes.Contracts.SmuggleCheckpoints.Max);
                 Assert.All(route, p => Assert.Contains(grid.GroundCandidates, c => c.X == p.X && c.Z == p.Z));
-                Assert.Equal(tunes.StartDistance, Flat(spec.PlayerStart - route[0]).Length(), 1f);
+                Assert.Equal(tunes.Contracts.StartDistance, Flat(spec.PlayerStart - route[0]).Length(), 1f);
                 float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
                 var forward = new Vector3(-MathF.Sin(h), 0f, -MathF.Cos(h));
                 for (int k = 1; k < n; k++)
                 {
-                    Assert.True(Flat(route[k] - route[0]).Length() <= tunes.SiteReach + 0.5f, $"seed {seed} checkpoint {k + 1} lies in reach of the first");
-                    Assert.All(route.Take(k), p => Assert.True(Flat(route[k] - p).Length() >= tunes.SiteSpacing - 0.5f, $"seed {seed} checkpoint {k + 1} stands apart"));
+                    Assert.True(Flat(route[k] - route[0]).Length() <= tunes.Contracts.SiteReach + 0.5f, $"seed {seed} checkpoint {k + 1} lies in reach of the first");
+                    Assert.All(route.Take(k), p => Assert.True(Flat(route[k] - p).Length() >= tunes.Contracts.SiteSpacing - 0.5f, $"seed {seed} checkpoint {k + 1} stands apart"));
                     var off = Flat(route[k] - spec.PlayerStart);
-                    Assert.True(off.Length() >= tunes.SpawnClearance, $"seed {seed} checkpoint {k + 1} stands clear of the launch");
-                    Assert.False(off.Length() < tunes.TailConeDistance && -off.Dot(forward) > off.Length() * cone, $"seed {seed} checkpoint {k + 1} stands out of the tail cone");
+                    Assert.True(off.Length() >= tunes.Contracts.SpawnClearance, $"seed {seed} checkpoint {k + 1} stands clear of the launch");
+                    Assert.False(off.Length() < tunes.Contracts.TailConeDistance && -off.Dot(forward) > off.Length() * cone, $"seed {seed} checkpoint {k + 1} stands out of the tail cone");
                     Assert.All(route.Skip(k + 1), p => Assert.True(Flat(p - route[k - 1]).Length() >= Flat(route[k] - route[k - 1]).Length() - 0.5f));
                 }
 
@@ -130,7 +130,7 @@ public class CareerSmugglingTests
                 Assert.Empty(spec.Targets);
                 Assert.NotEmpty(spec.Enemies);
                 Assert.All(spec.Enemies, e => Assert.Equal(EnemyWave.Reserve, e.Wave));
-                Assert.Equal(threat * tunes.BudgetPerSkull, spec.Budget);
+                Assert.Equal(threat * tunes.Contracts.BudgetPerSkull, spec.Budget);
                 Assert.Equal(spec.Enemies.Sum(e => e.Value), spec.Spent);
                 Assert.Equal(ReserveTrigger.Alert, spec.ReserveTrigger);
                 Assert.Equal(Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)), spec.Objectives);
@@ -156,7 +156,7 @@ public class CareerSmugglingTests
             Waypoints = new[] { new Vector3(3000f, 400f, 0f), new Vector3(3000f, 900f, 4000f), new Vector3(0f, 400f, 4000f) },
             Zeppelin = null,
         };
-        Assert.Equal((10000f / tunes.SmuggleCruise) + tunes.SmuggleSlack, MissionGenerator.SmuggleClock(spec, tunes), 0.01f);
+        Assert.Equal((10000f / tunes.Contracts.SmuggleCruise) + tunes.Contracts.SmuggleSlack, MissionGenerator.SmuggleClock(spec, tunes), 0.01f);
         Assert.Equal((10000f / 60f) + 60f, MissionGenerator.SmuggleClock(spec, tunes), 0.01f);
         Assert.Contains(CareerBriefing.Lines(spec), l => l.StartsWith("Smuggling run, threat 3 of 5: 3 checkpoints to the drop inside 3:46, under 120 m", StringComparison.Ordinal));
     }
@@ -199,7 +199,7 @@ public class CareerSmugglingTests
     public void EachAlert_CutsTheFeeByAFifth_NeverUnderTwoFifths()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(new[] { 1.0, 0.8, 0.6, 0.4, 0.4, 0.4 }, Enumerable.Range(0, 6).Select(a => Math.Round(tunes.SmugglePay(a), 6)));
+        Assert.Equal(new[] { 1.0, 0.8, 0.6, 0.4, 0.4, 0.4 }, Enumerable.Range(0, 6).Select(a => Math.Round(tunes.Contracts.SmugglePay(a), 6)));
 
         // The career pays the cut on the fee the board offered.
         var (once, run) = Accepted();
@@ -224,7 +224,7 @@ public class CareerSmugglingTests
         var sites = GeneratedSites.From(GeneratedWorld.Solve(tiles, 1)!);
         var hideouts = MissionGenerator.Hideouts(sites);
         Assert.Equal(biome == "plains", hideouts.Count > 0);
-        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.Contracts.TailConeDeg));
         int ended = 0;
         for (ulong seed = 1; seed <= 20; seed++)
         {
@@ -237,7 +237,7 @@ public class CareerSmugglingTests
             {
                 var off = Flat(p - spec.PlayerStart);
                 float d = off.Length(), from = Flat(p - route[0]).Length();
-                return from <= tunes.SiteReach && from >= tunes.SiteSpacing && d >= tunes.SpawnClearance && !(d < tunes.TailConeDistance && -off.Dot(forward) > d * cone);
+                return from <= tunes.Contracts.SiteReach && from >= tunes.Contracts.SiteSpacing && d >= tunes.Contracts.SpawnClearance && !(d < tunes.Contracts.TailConeDistance && -off.Dot(forward) > d * cone);
             }
 
             bool atHideout = hideouts.Any(p => p.X == route[^1].X && p.Z == route[^1].Z);

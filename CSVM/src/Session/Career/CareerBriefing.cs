@@ -70,7 +70,7 @@ public static class CareerBriefing
                 JobType.CargoRaid => Utils.Lines.Format("career_sortie.it_flies_its_route", first),
                 JobType.TrainAttack => Utils.Lines.Format("career_sortie.it_runs_with_enemy", first),
                 JobType.Recon => Utils.Lines.Format("career_sortie.enemy_aircraft_wait_off", first),
-                JobType.Smuggling => Utils.Lines.Format("career_sortie.over_seconds_above_the", tunes.SmuggleGrace, tunes.SmuggleAlertCut * 100),
+                JobType.Smuggling => Utils.Lines.Format("career_sortie.over_seconds_above_the", tunes.SmuggleGrace, tunes.Contracts.SmuggleAlertCut * 100),
                 JobType.Exhibition => Utils.Lines.Format("career_sortie.enemy_aircraft_are_out", first),
                 _ => Utils.Lines.Format("career_sortie.enemy_aircraft_defending_the", first),
             },
@@ -161,7 +161,7 @@ public static class CareerBriefing
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
         string course = CareerSorties.RaceCourse(contract)?.Replace('_', ' ') ?? Utils.Lines.Text("career_sortie.no_course");
-        var purses = tunes.AirRacePurses.Select((p, i) => Inv($"{Ordinal(i + 1)} {p:0.#}x"));
+        var purses = tunes.Contracts.AirRacePurses.Select((p, i) => Inv($"{Ordinal(i + 1)} {p:0.#}x"));
         return new[]
         {
             Utils.Lines.Format("career_sortie.situation_air_race", contract.Threat, course, tunes.AirRaceMinutes),
@@ -217,7 +217,7 @@ public static class CareerBriefing
         BonusKind.UnderTime => Utils.Lines.Format("career_sortie.finish_under", bonus.Seconds / 60, bonus.Seconds % 60),
         BonusKind.CaptureInsteadOfDestroy => Utils.Lines.Text("career_sortie.capture_instead_of_destroy"),
         BonusKind.WeaponKill => bonus.Weapon == BonusWeapon.Guns ? Utils.Lines.Text("career_sortie.a_kill_with_guns") : Utils.Lines.Text("career_sortie.a_kill_with_rockets"),
-        _ => Utils.Lines.Format("career_sortie.a_gun_hit_rate", CareerTunes.Default.DuelHitRate * 100),
+        _ => Utils.Lines.Format("career_sortie.a_gun_hit_rate", CareerTunes.Default.Contracts.DuelHitRate * 100),
     };
 
     /// <summary>A race's finishing place: 1 reads "1st".</summary>

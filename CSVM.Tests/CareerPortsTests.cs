@@ -109,7 +109,7 @@ public class CareerPortsTests
         foreach (var port in state.Voyage.Ports)
         {
             int floor = state.Tunes.ThreatFloorOf(port.Port.Region);
-            Assert.Equal(state.Tunes.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count(c => c.Id > 0));
+            Assert.Equal(state.Tunes.Contracts.BoardSize - state.Rivals.HeldAt(port.Port.Id, state.Day), port.Board.Offers.Count(c => c.Id > 0));
             Assert.All(port.Board.Offers, c =>
             {
                 // A neighbour offer (id below 0) flies its region's generated world over that world's borrowed chapter.
@@ -217,7 +217,7 @@ public class CareerPortsTests
 
         // The other ports roll this week's stock and a full board on their own worlds, a neighbour offer on its region's generated port's.
         Assert.Equal(state.Voyage.PortAt("manhattan")!.Shelf.Airframes, loaded.Voyage.PortAt("manhattan")!.Shelf.Airframes);
-        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.BoardSize, p.Board.Offers.Count(c => c.Id > 0)));
+        Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.Equal(loaded.Tunes.Contracts.BoardSize, p.Board.Offers.Count(c => c.Id > 0)));
         Assert.All(loaded.Voyage.Ports.Skip(1), p => Assert.All(p.Board.Offers, c => Assert.Equal(c.Id > 0 ? p.Port.World : Neighbour(p.Port).World, c.Chapter)));
     }
 

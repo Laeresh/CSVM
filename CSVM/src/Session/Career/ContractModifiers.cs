@@ -8,7 +8,7 @@ using CSVM.Utils;
 namespace CSVM.Session.Career;
 
 /// <summary>A hidden bonus objective a contract may carry. Which jobs each suits is the tunes'
-/// <see cref="CareerTunes.BonusJobs"/>. A save never names one: they are rolled from the seed.</summary>
+/// <see cref="ContractTunes.BonusJobs"/>. A save never names one: they are rolled from the seed.</summary>
 public enum BonusKind
 {
     NoTransportLost,
@@ -16,7 +16,7 @@ public enum BonusKind
     CaptureInsteadOfDestroy,
     WeaponKill,
 
-    /// <summary>The captain's gun hit rate above <see cref="CareerTunes.DuelHitRate"/>, a duel's in place
+    /// <summary>The captain's gun hit rate above <see cref="ContractTunes.DuelHitRate"/>, a duel's in place
     /// of <see cref="WeaponKill"/> (full-board decision 15).</summary>
     HitRate,
 }
@@ -47,7 +47,7 @@ public readonly record struct BonusObjective(BonusKind Kind, int Pay, int Second
         BonusKind.UnderTime => facts.Elapsed <= Seconds,
         BonusKind.CaptureInsteadOfDestroy => facts.Captured,
         BonusKind.WeaponKill => Weapon == BonusWeapon.Guns ? facts.GunKill : facts.RocketKill,
-        BonusKind.HitRate => facts.GunShots > 0 && facts.GunHits > tunes.DuelHitRate * facts.GunShots,
+        BonusKind.HitRate => facts.GunShots > 0 && facts.GunHits > tunes.Contracts.DuelHitRate * facts.GunShots,
         _ => false,
     };
 }
@@ -219,7 +219,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// <see cref="Unpaid"/> one. A scenario's author set the fee with the night, and an air race pays its purse alone.</summary>
     public bool RolledNight => !Unpaid && Time == Mech3.BiomeProfile.SkyTime.Night;
 
-    /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="CareerTunes.TimeChances"/>,
+    /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="ContractTunes.TimeChances"/>,
     /// then one of that time's skies on a draw of its own. A biome with no sky of the rolled time flies its default day, one with
     /// none at all null. Null over a chapter.</summary>
     public static Mech3.BiomeProfile.SkyState? SkyOf(Contract contract, CareerTunes tunes)
@@ -238,7 +238,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         var dice = CareerDice.For(seed, Stream);
         double u = dice.Unit(TimeDraw);
         var time = Mech3.BiomeProfile.SkyTime.Day;
-        foreach (var (each, chance) in tunes.TimeChances)
+        foreach (var (each, chance) in tunes.Contracts.TimeChances)
         {
             time = each;
             if ((u -= chance) < 0)
@@ -276,14 +276,14 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             : OverlayOf(seed, kinds, Mech3.BiomeProfile.WeatherKind.Authored);
 
     /// <summary>The chapter weather a contract seeded <paramref name="seed"/> on <paramref name="chapter"/> flies, null for the
-    /// world's own: <see cref="CareerTunes.WeatherChance"/> of contracts roll one of its variants.</summary>
+    /// world's own: <see cref="ContractTunes.WeatherChance"/> of contracts roll one of its variants.</summary>
     public static WeatherVariant? VariantOf(ulong seed, string chapter, CareerWeather weather, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(weather);
         ArgumentNullException.ThrowIfNull(tunes);
         var variants = weather.Variants(chapter);
         var dice = CareerDice.For(seed, Stream);
-        return variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
+        return variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.Contracts.WeatherChance
             ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
             : null;
     }
@@ -344,22 +344,22 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         var rolled = contract.Generated == null ? VariantOf(contract.Seed, contract.Chapter, weather, tunes) : null;
         // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
         bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
-        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
+        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.Contracts.ContractAmbushChance;
 
         var bonuses = new List<BonusObjective>();
-        for (int slot = 0; slot < tunes.MaxBonuses; slot++)
+        for (int slot = 0; slot < tunes.Contracts.MaxBonuses; slot++)
         {
             int at = FirstBonusDraw + (slot * DrawsPerBonus);
-            var open = Enum.GetValues<BonusKind>().Where(k => tunes.BonusSuits(k, contract.Job) && bonuses.All(b => b.Kind != k)).ToArray();
-            if (open.Length == 0 || dice.Unit(at) >= tunes.BonusChance)
+            var open = Enum.GetValues<BonusKind>().Where(k => tunes.Contracts.BonusSuits(k, contract.Job) && bonuses.All(b => b.Kind != k)).ToArray();
+            if (open.Length == 0 || dice.Unit(at) >= tunes.Contracts.BonusChance)
             {
                 continue;
             }
 
             var kind = open[dice.Range(at + 1, 0, open.Length - 1)];
-            int pay = (int)Math.Round(contract.Fee * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
+            int pay = (int)Math.Round(contract.Fee * tunes.Contracts.BonusPayShare, MidpointRounding.AwayFromZero);
             var weapon = (BonusWeapon)dice.Range(at + 2, 0, Enum.GetValues<BonusWeapon>().Length - 1);
-            bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
+            bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.Contracts.BonusTimeSeconds : 0, weapon));
         }
 
         return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes),
@@ -373,7 +373,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     {
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(tunes);
-        double chance = tunes.DoubleCrossChance + (offer.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.DoubleCrossBrokerChance : 0.0) + tunes.DoubleCrossTierChances[tier];
+        double chance = tunes.Contracts.DoubleCrossChance + (offer.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.Contracts.DoubleCrossBrokerChance : 0.0) + tunes.Contracts.DoubleCrossTierChances[tier];
         return offer.EmployerFaction != null && AmbushSuits(offer.Job) && CareerDice.For(offer.Seed, CrossStream).Unit(0) < chance;
     }
 
@@ -395,24 +395,24 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// and a kind a flag overrode add none.</summary>
     public double OverlayShare(CareerTunes tunes) => (Unpaid && !OverlayAuthored) || OverlayOverridden ? 0.0 : Overlay switch
     {
-        Mech3.BiomeProfile.WeatherKind.Rain => tunes.RainFeeShare,
-        Mech3.BiomeProfile.WeatherKind.Storm => tunes.StormFeeShare,
-        Mech3.BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormFeeShare,
+        Mech3.BiomeProfile.WeatherKind.Rain => tunes.Contracts.RainFeeShare,
+        Mech3.BiomeProfile.WeatherKind.Storm => tunes.Contracts.StormFeeShare,
+        Mech3.BiomeProfile.WeatherKind.Sandstorm => tunes.Contracts.SandstormFeeShare,
         _ => 0.0,
     };
 
-    /// <summary>The fee with the shares added: the chapter weather's or rolled night's <see cref="CareerTunes.WeatherFeeShare"/>
+    /// <summary>The fee with the shares added: the chapter weather's or rolled night's <see cref="ContractTunes.WeatherFeeShare"/>
     /// and the rolled kind's <see cref="OverlayShare"/>. What the board shows and a won sortie pays.</summary>
     public int Fee(int baseFee, CareerTunes tunes) =>
-        baseFee + (int)Math.Round(baseFee * ((Weather == null && !RolledNight ? 0.0 : tunes.WeatherFeeShare) + OverlayShare(tunes)), MidpointRounding.AwayFromZero);
+        baseFee + (int)Math.Round(baseFee * ((Weather == null && !RolledNight ? 0.0 : tunes.Contracts.WeatherFeeShare) + OverlayShare(tunes)), MidpointRounding.AwayFromZero);
 
     /// <summary>The threat shown with <paramref name="shown"/> items revealed, capped at the top fee
     /// band. The weather's or rolled night's shift counts always, the ambush's only once shown.
     /// <see cref="CareerTunes.RevealAll"/> gives the threat the sortie flies.</summary>
     public int Threat(int baseThreat, int shown, CareerTunes tunes) => Math.Clamp(
-        baseThreat + (Weather == null && !RolledNight ? 0 : tunes.WeatherThreatShift) + (AmbushShown(shown) ? tunes.AmbushThreatShift : 0),
+        baseThreat + (Weather == null && !RolledNight ? 0 : tunes.Contracts.WeatherThreatShift) + (AmbushShown(shown) ? tunes.Contracts.AmbushThreatShift : 0),
         1,
-        tunes.FeeBands.Count);
+        tunes.Contracts.FeeBands.Count);
 
     // The kind a seed rolls on weights walked in file order; none weighing anything flies the default.
     private static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, IReadOnlyDictionary<string, int> weights, Mech3.BiomeProfile.WeatherKind none)

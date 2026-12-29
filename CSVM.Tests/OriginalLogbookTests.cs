@@ -1606,7 +1606,7 @@ public class OriginalLogbookTests
         // CONTINUE TRAVEL lands the trip with its days and fuel, and the port's pages open again.
         Press(shell, CareerBridgePage.SkipKey);
         Assert.Null(state.Voyage.Held);
-        Assert.Equal((to, departed + trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Equal((to, departed + trip.Days + state.Tunes.Contracts.SortieDays), (state.Voyage.Moored, state.Day));
         Assert.Contains("Moored at " + to.Name, Lines(shell));
         Assert.Contains(CareerWords.Days(trip.Days) + " passed on the way", Lines(shell));
         Assert.Contains("Fuel paid " + CareerWords.Money(trip.Fuel), Lines(shell));

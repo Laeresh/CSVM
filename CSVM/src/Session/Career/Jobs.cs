@@ -55,7 +55,7 @@ public sealed class Jobs
     public int MissedInstalment { get; internal set; }
 
     /// <summary>What paying the debt warning at once costs: <see cref="MissedInstalment"/> and the penalty; 0 with none.</summary>
-    public int ArrearsDue => MissedInstalment > 0 ? MissedInstalment + Tunes.ArrearsPenalty : 0;
+    public int ArrearsDue => MissedInstalment > 0 ? MissedInstalment + Tunes.Contracts.ArrearsPenalty : 0;
 
     /// <summary>The event fired and not yet answered (<see cref="AnswerEvent"/>), or null. While set no contract is
     /// accepted, travel is refused, no day passes and the skip stops at it. The setter is the store's seam.</summary>
@@ -64,7 +64,7 @@ public sealed class Jobs
     /// <summary>The pending event's table entry, null with none pending.</summary>
     public GangEvent? PendingEventDef => CareerEvents.Shipped.Of(PendingEvent?.Id);
 
-    /// <summary>The day the last event fired, null before any; none fires within <see cref="CareerTunes.EventCooldownDays"/>
+    /// <summary>The day the last event fired, null before any; none fires within <see cref="ContractTunes.EventCooldownDays"/>
     /// of it. The setter is the store's seam.</summary>
     public int? LastEventDay { get; internal set; }
 
@@ -73,7 +73,7 @@ public sealed class Jobs
     public EventSortieKind? PendingEventSortie { get; internal set; }
 
     /// <summary>The crew ids a pending pilot duel or mutiny flies against the gang: the duel's quarrelling pilot, or the
-    /// mutiny's angry members. Those are taken at the answer, at most <see cref="CareerTunes.MutinyDeserters"/>. The setter is the store's seam.</summary>
+    /// mutiny's angry members. Those are taken at the answer, at most <see cref="ContractTunes.MutinyDeserters"/>. The setter is the store's seam.</summary>
     public IReadOnlyList<int> EventSortieCrew { get; internal set; } = Array.Empty<int>();
 
     /// <summary>The Instant Action presets whose unique contract the gang has taken, each offered no more (<see cref="UniqueContracts"/>).
@@ -111,7 +111,7 @@ public sealed class Jobs
                 _ => (JobType.Defence, (string?)null, hunters.Count == 0 ? null : hunters[dice.Range(1, 0, hunters.Count - 1)].Id),
             };
             int fee = kind == EventSortieKind.MerchantDefence
-                ? (int)Math.Round(Tunes.FeeBand(threat).Min * Tunes.MerchantFeeShare * Tunes.FeeScale, MidpointRounding.AwayFromZero)
+                ? (int)Math.Round(Tunes.Contracts.FeeBand(threat).Min * Tunes.Contracts.MerchantFeeShare * Tunes.FeeScale, MidpointRounding.AwayFromZero)
                 : 0;
             ulong seed = dice.Next(0);
             return new Contract(0, job, EmployerKind.Militia, threat, fee, day, day, seed, moored.World,
@@ -151,15 +151,15 @@ public sealed class Jobs
     /// near it for all; a contract's own count goes through <see cref="Reveals"/>.</summary>
     public int RevealCap => Reveals(CareerTunes.RevealAll);
 
-    /// <summary>The most an air race may take as its stake: the cash on hand, never over <see cref="CareerTunes.AirRaceMaxStake"/>.</summary>
-    public int MaxStake => Math.Max(0, Math.Min(_career.Ledger.Cash, Tunes.AirRaceMaxStake));
+    /// <summary>The most an air race may take as its stake: the cash on hand, never over <see cref="ContractTunes.AirRaceMaxStake"/>.</summary>
+    public int MaxStake => Math.Max(0, Math.Min(_career.Ledger.Cash, Tunes.Contracts.AirRaceMaxStake));
 
     private CareerTunes Tunes => _career.Tunes;
 
     /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
-    /// <see cref="CareerTunes.StandingNegotiationPoints"/>, never below none.</summary>
+    /// <see cref="ContractTunes.StandingNegotiationPoints"/>, never below none.</summary>
     public int NegotiationPointsFor(Contract contract) =>
-        Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
+        Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.Contracts.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
 
     /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
     /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
@@ -171,7 +171,7 @@ public sealed class Jobs
         }
 
         int shown = Math.Min(Math.Max(0, hidden), _career.Zeppelin.AtLevel(Tunes.RadioRoomReveals, ZeppelinModule.RadioRoom));
-        return _career.Hands.RadioOperatorSkill >= Tunes.RadioOperatorFullSkill ? shown : Math.Max(0, shown - Tunes.WeakOperatorRevealCut);
+        return _career.Hands.RadioOperatorSkill >= Tunes.RadioOperatorFullSkill ? shown : Math.Max(0, shown - Tunes.Contracts.WeakOperatorRevealCut);
     }
 
     /// <summary>Takes offer <paramref name="id"/> off the moored board as the active contract. Refused
@@ -275,7 +275,7 @@ public sealed class Jobs
 
     /// <summary>Settles <paramref name="contract"/>'s rescues once flown. A won rescue's wingman returns to the roster. Each wingman
     /// of <paramref name="result"/> who bailed out of a crashed plane and is still on the crew is then down behind the lines.
-    /// Their share <see cref="CareerTunes.RescueOfferChance"/> get a no-fee rescue on the moored board, seeded on <see cref="DownedStream"/>;
+    /// Their share <see cref="ContractTunes.RescueOfferChance"/> get a no-fee rescue on the moored board, seeded on <see cref="DownedStream"/>;
     /// the day's sweep loses the rest. Neither a base defence, an event sortie nor a world offering no rescue downs one. The ids
     /// downed with a rescue, and those without.</summary>
     public (List<int> Downed, List<int> Lost) SettleRescues(Contract contract, SortieResult result)
@@ -299,7 +299,7 @@ public sealed class Jobs
             }
 
             member.Downed = true;
-            if (CareerDice.For(_career.Seed, RescueOfferStream, contract.Id, member.Id).Unit(0) >= Tunes.RescueOfferChance)
+            if (CareerDice.For(_career.Seed, RescueOfferStream, contract.Id, member.Id).Unit(0) >= Tunes.Contracts.RescueOfferChance)
             {
                 // No rescue: the day's sweep loses him.
                 Log.Info("core", $"career: {member.Name} (crew {member.Id}) bailed out behind the lines, no rescue offered");
@@ -307,12 +307,12 @@ public sealed class Jobs
                 continue;
             }
 
-            int day = _career.Day + Tunes.SortieDays;
+            int day = _career.Day + Tunes.Contracts.SortieDays;
             // The moored port's own board, which an ambushed trip's empty one would drop. The id only keeps the offer unique.
             _career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Board.Post(new Contract(ContractBoard.DownedIdBase - member.Id, JobType.Rescue, contract.Employer, contract.Threat,
-                0, day, day + Tunes.RescueExpiryDays, CareerDice.For(_career.Seed, DownedStream, contract.Id, member.Id).Next(1), contract.Chapter,
+                0, day, day + Tunes.Contracts.RescueExpiryDays, CareerDice.For(_career.Seed, DownedStream, contract.Id, member.Id).Next(1), contract.Chapter,
                 Generated: contract.Generated, Downed: member.Id));
-            Log.Info("core", $"career: {member.Name} (crew {member.Id}) bailed out behind the lines, a rescue posted until day {day + Tunes.RescueExpiryDays}");
+            Log.Info("core", $"career: {member.Name} (crew {member.Id}) bailed out behind the lines, a rescue posted until day {day + Tunes.Contracts.RescueExpiryDays}");
             downed.Add(member.Id);
         }
 
@@ -320,12 +320,12 @@ public sealed class Jobs
     }
 
     /// <summary>Each downed wingman whose rescue is neither on a board nor taken leaves the crew: never offered, expired, given up or
-    /// failed. A rescue offered more than <see cref="CareerTunes.RescueMaxDays"/> ago is withdrawn first, taken or not.
+    /// failed. A rescue offered more than <see cref="ContractTunes.RescueMaxDays"/> ago is withdrawn first, taken or not.
     /// The ids lost.</summary>
     public List<int> LoseUnrescued()
     {
         // OfferedOn is the day he went down, so a save holds the deadline with no key of its own.
-        bool Late(Contract? c) => c is { Downed: not null } && _career.Day > c.OfferedOn + Tunes.RescueMaxDays;
+        bool Late(Contract? c) => c is { Downed: not null } && _career.Day > c.OfferedOn + Tunes.Contracts.RescueMaxDays;
         foreach (var board in _career.Voyage.Ports.Select(p => p.Board))
         {
             foreach (var offer in board.Offers.Where(Late).ToList())
@@ -529,14 +529,14 @@ public sealed class Jobs
             EventSortieCrew = asked switch
             {
                 EventSortieKind.PilotDuel when member != null => new[] { member.Id },
-                EventSortieKind.Mutiny => hands.AngryCrew.Take(Tunes.MutinyDeserters).Select(c => c.Id).ToArray(),
+                EventSortieKind.Mutiny => hands.AngryCrew.Take(Tunes.Contracts.MutinyDeserters).Select(c => c.Id).ToArray(),
                 _ => Array.Empty<int>(),
             };
         }
 
         if (pick.PayArrears && ArrearsDue > 0 && ledger.CanAfford(ArrearsDue))
         {
-            ledger.TrySpend(day, LedgerCategory.Event, Tunes.ArrearsPenalty, "the moneylender's penalty");
+            ledger.TrySpend(day, LedgerCategory.Event, Tunes.Contracts.ArrearsPenalty, "the moneylender's penalty");
             ledger.PayDebt(day, MissedInstalment, "the missed instalment");
             MissedInstalment = 0;
         }
@@ -559,7 +559,7 @@ public sealed class Jobs
         return true;
     }
 
-    /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>
+    /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="ContractTunes.DefencePlunderShare"/>
     /// of the cash and wrecks the gas cells (zeppelin-travel decision 17). A won one wrecks them when any gas bag fell (zeppelin-travel decision 22).
     /// The collectors beaten clear the debt warning; the collectors winning with the hull down finish the career (living-sky decision 4).</summary>
     internal (int Plunder, bool CellsWrecked) EndDefence(bool lost, int gasbagsLost, bool hullLost = false)
@@ -575,7 +575,7 @@ public sealed class Jobs
             return (0, false);
         }
 
-        int plunder = lost ? (int)Math.Round(_career.Ledger.Cash * Tunes.DefencePlunderShare, MidpointRounding.AwayFromZero) : 0;
+        int plunder = lost ? (int)Math.Round(_career.Ledger.Cash * Tunes.Contracts.DefencePlunderShare, MidpointRounding.AwayFromZero) : 0;
         if (plunder > 0)
         {
             _career.Pay(LedgerCategory.Plunder, plunder, "raiders at " + at);
@@ -594,7 +594,7 @@ public sealed class Jobs
     /// unless another waits; a second while it stands sends the collectors. A cleared debt clears it.</summary>
     internal void WeighDebt(int missed)
     {
-        if (_career.Ledger.Debt == 0 || !Tunes.Collectors)
+        if (_career.Ledger.Debt == 0 || !Tunes.Contracts.Collectors)
         {
             MissedInstalment = 0;
         }
@@ -629,7 +629,7 @@ public sealed class Jobs
     /// <summary>An event of <paramref name="trigger"/> fires unless one waits or is held, or the last fired within the cooldown.</summary>
     internal void RollEvent(EventTrigger trigger)
     {
-        if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))
+        if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.Contracts.EventCooldownDays))
         {
             return;
         }
@@ -670,7 +670,7 @@ public sealed class Jobs
 
             if (contract.Event == EventSortieKind.PilotDuel)
             {
-                member.MoveMorale(report.Downed ? Tunes.DuelBeatenMorale : Tunes.DuelWonMorale, report.Downed ? MoraleCause.DuelLost : MoraleCause.DuelWon);
+                member.MoveMorale(report.Downed ? Tunes.Contracts.DuelBeatenMorale : Tunes.Contracts.DuelWonMorale, report.Downed ? MoraleCause.DuelLost : MoraleCause.DuelWon);
                 continue;
             }
 

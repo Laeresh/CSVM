@@ -60,13 +60,13 @@ public class CareerModifiersTests
     public void TheOdds_AreTheTunes()
     {
         var rolls = Contracts("C4").Select(c => ContractModifiers.Roll(c, Table, Tunes)).ToList();
-        Assert.InRange(rolls.Count(m => m.Weather != null) / (double)Seeds, Tunes.WeatherChance - 0.03, Tunes.WeatherChance + 0.03);
-        Assert.InRange(rolls.Count(m => m.Ambush) / (double)Seeds, Tunes.ContractAmbushChance - 0.03, Tunes.ContractAmbushChance + 0.03);
-        Assert.InRange(rolls.Sum(m => m.Bonuses.Count) / (double)Seeds, (2 * Tunes.BonusChance) - 0.05, (2 * Tunes.BonusChance) + 0.05);
+        Assert.InRange(rolls.Count(m => m.Weather != null) / (double)Seeds, Tunes.Contracts.WeatherChance - 0.03, Tunes.Contracts.WeatherChance + 0.03);
+        Assert.InRange(rolls.Count(m => m.Ambush) / (double)Seeds, Tunes.Contracts.ContractAmbushChance - 0.03, Tunes.Contracts.ContractAmbushChance + 0.03);
+        Assert.InRange(rolls.Sum(m => m.Bonuses.Count) / (double)Seeds, (2 * Tunes.Contracts.BonusChance) - 0.05, (2 * Tunes.Contracts.BonusChance) + 0.05);
         Assert.Contains(rolls, m => m.Weather?.Mission == "M01");
         Assert.Contains(rolls, m => m.Weather?.Mission == "M05");
         Assert.Contains(rolls, m => m.Bonuses.Count == 2);
-        Assert.All(rolls, m => Assert.InRange(m.Bonuses.Count, 0, Tunes.MaxBonuses));
+        Assert.All(rolls, m => Assert.InRange(m.Bonuses.Count, 0, Tunes.Contracts.MaxBonuses));
         Assert.All(rolls, m => Assert.Equal(m.Bonuses.Count, m.Bonuses.Select(b => b.Kind).Distinct().Count()));
     }
 
@@ -109,16 +109,16 @@ public class CareerModifiersTests
             .SelectMany(c => ContractModifiers.Roll(c, Table, Tunes).Bonuses.Select(b => (b, c.Fee)))
             .ToList();
         Assert.Equal(new[] { BonusKind.UnderTime, BonusKind.WeaponKill }, kinds.Select(k => k.b.Kind).Distinct().OrderBy(k => k));
-        Assert.All(kinds, k => Assert.Equal((int)Math.Round(k.Fee * Tunes.BonusPayShare, MidpointRounding.AwayFromZero), k.b.Pay));
-        Assert.All(kinds.Where(k => k.b.Kind == BonusKind.UnderTime), k => Assert.Equal(Tunes.BonusTimeSeconds, k.b.Seconds));
+        Assert.All(kinds, k => Assert.Equal((int)Math.Round(k.Fee * Tunes.Contracts.BonusPayShare, MidpointRounding.AwayFromZero), k.b.Pay));
+        Assert.All(kinds.Where(k => k.b.Kind == BonusKind.UnderTime), k => Assert.Equal(Tunes.Contracts.BonusTimeSeconds, k.b.Seconds));
         Assert.Contains(kinds, k => k.b.Kind == BonusKind.WeaponKill && k.b.Weapon == BonusWeapon.Rockets);
 
-        Assert.False(Tunes.BonusSuits(BonusKind.NoTransportLost, JobType.Patrol));
-        Assert.False(Tunes.BonusSuits(BonusKind.CaptureInsteadOfDestroy, JobType.Strike));
-        Assert.True(Tunes.BonusSuits(BonusKind.UnderTime, JobType.Strike));
+        Assert.False(Tunes.Contracts.BonusSuits(BonusKind.NoTransportLost, JobType.Patrol));
+        Assert.False(Tunes.Contracts.BonusSuits(BonusKind.CaptureInsteadOfDestroy, JobType.Strike));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.UnderTime, JobType.Strike));
 
         // A later job appends itself to a kind's row; here the patrol stands in for the escort.
-        var escort = new CareerTunes { BonusJobs = new Dictionary<BonusKind, IReadOnlyList<JobType>> { [BonusKind.NoTransportLost] = new[] { JobType.Patrol } } };
+        var escort = new CareerTunes { Contracts = new() { BonusJobs = new Dictionary<BonusKind, IReadOnlyList<JobType>> { [BonusKind.NoTransportLost] = new[] { JobType.Patrol } } } };
         Assert.Contains(Contracts("C4").Take(500), c => ContractModifiers.Roll(c, Table, escort).Bonuses.Any(b => b.Kind == BonusKind.NoTransportLost));
     }
 

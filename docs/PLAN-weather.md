@@ -901,7 +901,7 @@ on a draw of its own, and the sortie flies it. No contract's time of day changes
 
 **Evidence (confidence: lead-only).** `ContractModifiers.SkyOf`
 (`CSVM/src/Session/Career/ContractModifiers.cs` lines 188 to 214) rolls the time from
-`CareerTunes.TimeChances` (`CareerTunes.cs` lines 362 to 367) and then picks among that time's
+`ContractTunes.TimeChances` (`CareerTunes.cs` lines 362 to 367) and then picks among that time's
 states on a separate `SkyDraw`. `CareerDirector.cs` line 498 puts the rolled state on the spec. The
 rolled weather joins the same record.
 
@@ -960,7 +960,7 @@ mission sky it already rolls. A mission sky that authors fog or rain rolls none.
 **Evidence (confidence: lead-only).** `CSVM/data/career_weather.json` lists each chapter's mission
 skies with a label ("clear", "bright", "fog", "rain, fog") and a night flag. The session did not
 read the code that rolls among them.
-Settled: `ContractModifiers.Roll` draws the variant on the `"modifiers"` stream (draw 0 at `CareerTunes.WeatherChance`, draw 1 the pick) from `CareerWeather.Variants`; the `career-weather` suite measures the table.
+Settled: `ContractModifiers.Roll` draws the variant on the `"modifiers"` stream (draw 0 at `ContractTunes.WeatherChance`, draw 1 the pick) from `CareerWeather.Variants`; the `career-weather` suite measures the table.
 
 Read from C10: the rolled kind is `ContractModifiers.Overlay`, null on a chapter contract today; `Roll` sets it from
 `OverlayOf` on draw 1002 (`OverlayDraw`), which a chapter roll can reuse. `CareerSortieSpec.Weather` and
@@ -1029,7 +1029,7 @@ it does.
 
 ## C13 ☑ Hazard fee shares
 
-**Landed.** `CareerTunes.RainFeeShare` (0.05), `StormFeeShare` (0.10) and `SandstormFeeShare` (0.10)
+**Landed.** `ContractTunes.RainFeeShare` (0.05), `StormFeeShare` (0.10) and `SandstormFeeShare` (0.10)
 (`CSVM/src/Session/Career/CareerTunes.cs`) are read by `ContractModifiers.OverlayShare`, which gives none for a cloud
 cover, an `Unpaid` contract (an air race, a unique or scenario contract) or an `OverlayOverridden` one.
 `ContractModifiers.Fee` adds the base fee times the sum of `WeatherFeeShare` (when the chapter weather or a rolled night
@@ -1059,7 +1059,7 @@ fee.
 **Goal.** A contract that rolled rain pays 5 % more, and one that rolled a storm or a sandstorm pays
 10 % more, added to night's 15 %. A weather set by the flag pays no share.
 
-**Evidence (confidence: lead-only).** `CareerTunes.WeatherFeeShare` is 0.15 and
+**Evidence (confidence: lead-only).** `ContractTunes.WeatherFeeShare` is 0.15 and
 `WeatherThreatShift` is 1 (`CareerTunes.cs` lines 376 to 378), and a rolled night adds both (line
 382). `ContractModifiers` carries an `Unpaid` flag and `RolledNight` reads it (lines 154 and 183),
 which is how an overridden night pays nothing.

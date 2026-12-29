@@ -28,8 +28,8 @@ public class CareerReconTests
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         // No gang's hire or air race, which a recon's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
-        var before = tunes with { ReconChance = 0 };
+        var tunes = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 } };
+        var before = tunes with { Contracts = tunes.Contracts with { ReconChance = 0 } };
         int hostable = 0, recon = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -44,7 +44,7 @@ public class CareerReconTests
                     Assert.Equal(then.Offers.Select(o => o.Id), now.Offers.Select(o => o.Id));
                     foreach (var (a, b) in then.Offers.Zip(now.Offers))
                     {
-                        bool drawn = CareerDice.For(seed * 7919, ContractBoard.ReconStream, a.Id).Unit(0) < tunes.ReconChance;
+                        bool drawn = CareerDice.For(seed * 7919, ContractBoard.ReconStream, a.Id).Unit(0) < tunes.Contracts.ReconChance;
                         if (b.Job != JobType.Recon)
                         {
                             Assert.False(drawn && CareerSorties.CanFly(a.Chapter, JobType.Recon), $"{port.Id} offer {a.Id} drew a recon and kept its job");
@@ -56,7 +56,7 @@ public class CareerReconTests
                         Assert.True(drawn && CareerSorties.CanFly(a.Chapter, JobType.Recon));
                         Assert.Equal((a.Id, a.Employer, a.Threat, a.OfferedOn, a.ExpiresOn, a.Seed, a.Chapter, a.Generated),
                             (b.Id, b.Employer, b.Threat, b.OfferedOn, b.ExpiresOn, b.Seed, b.Chapter, b.Generated));
-                        if (tunes.FeeFactor(a.Job) == tunes.FeeFactor(JobType.Patrol))
+                        if (tunes.Contracts.FeeFactor(a.Job) == tunes.Contracts.FeeFactor(JobType.Patrol))
                         {
                             Assert.Equal(a.Fee, b.Fee);
                         }
@@ -70,7 +70,7 @@ public class CareerReconTests
         }
 
         double share = (double)recon / hostable;
-        Assert.InRange(share, tunes.ReconChance - 0.03, tunes.ReconChance + 0.03);
+        Assert.InRange(share, tunes.Contracts.ReconChance - 0.03, tunes.Contracts.ReconChance + 0.03);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public class CareerReconTests
     {
         Assert.All(PinnedSeeds, seed =>
         {
-            Assert.True(CareerDice.For(seed, ContractBoard.ReconStream, 1).Unit(0) >= CareerTunes.Default.ReconChance, $"seed {seed} draws a recon");
+            Assert.True(CareerDice.For(seed, ContractBoard.ReconStream, 1).Unit(0) >= CareerTunes.Default.Contracts.ReconChance, $"seed {seed} draws a recon");
             Assert.NotEqual(JobType.Recon, ContractBoard.FirstOffer(seed).Job);
         });
     }
@@ -106,7 +106,7 @@ public class CareerReconTests
     public void ARecon_PaysAsAPatrol()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(tunes.FeeFactor(JobType.Patrol), tunes.FeeFactor(JobType.Recon));
+        Assert.Equal(tunes.Contracts.FeeFactor(JobType.Patrol), tunes.Contracts.FeeFactor(JobType.Recon));
         Assert.Equal(ObjectiveKind.LeaveArea, CareerBriefing.Primary(JobType.Recon).Kind);
     }
 
@@ -115,29 +115,29 @@ public class CareerReconTests
     {
         var tunes = CareerTunes.Default;
         var grid = Grid();
-        float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
+        float cone = MathF.Cos(Mathf.DegToRad(tunes.Contracts.TailConeDeg));
         int routes = 0;
         for (ulong seed = 1; seed <= Seeds; seed++)
         {
             var spec = MissionGenerator.Generate(Contract(3, seed), grid, 1)!;
             var route = spec.Waypoints;
             int n = route.Count;
-            Assert.InRange(n, tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max);
+            Assert.InRange(n, tunes.Contracts.ReconCheckpoints.Min, tunes.Contracts.ReconCheckpoints.Max);
             Assert.All(route, p => Assert.Contains(grid.GroundCandidates, c => c.X == p.X && c.Z == p.Z));
             Assert.All(route, p => Assert.True(p.Y >= tunes.MinStartAltitude));
 
             // The flight starts StartDistance off the first, nosed at it.
-            Assert.Equal(tunes.StartDistance, Flat(spec.PlayerStart - route[0]).Length(), 1f);
+            Assert.Equal(tunes.Contracts.StartDistance, Flat(spec.PlayerStart - route[0]).Length(), 1f);
             Assert.Equal(MissionGenerator.HeadingTo(spec.PlayerStart, route[0]), spec.PlayerHeadingDeg, 2f);
             float h = Mathf.DegToRad(spec.PlayerHeadingDeg);
             var forward = new Vector3(-MathF.Sin(h), 0f, -MathF.Cos(h));
             for (int k = 1; k < n; k++)
             {
-                Assert.True(Flat(route[k] - route[0]).Length() <= tunes.SiteReach + 0.5f, $"seed {seed} checkpoint {k + 1} lies in reach of the first");
-                Assert.All(route.Take(k), p => Assert.True(Flat(route[k] - p).Length() >= tunes.SiteSpacing - 0.5f, $"seed {seed} checkpoint {k + 1} stands apart"));
+                Assert.True(Flat(route[k] - route[0]).Length() <= tunes.Contracts.SiteReach + 0.5f, $"seed {seed} checkpoint {k + 1} lies in reach of the first");
+                Assert.All(route.Take(k), p => Assert.True(Flat(route[k] - p).Length() >= tunes.Contracts.SiteSpacing - 0.5f, $"seed {seed} checkpoint {k + 1} stands apart"));
                 var off = Flat(route[k] - spec.PlayerStart);
-                Assert.True(off.Length() >= tunes.SpawnClearance, $"seed {seed} checkpoint {k + 1} stands clear of the launch");
-                Assert.False(off.Length() < tunes.TailConeDistance && -off.Dot(forward) > off.Length() * cone, $"seed {seed} checkpoint {k + 1} stands out of the tail cone");
+                Assert.True(off.Length() >= tunes.Contracts.SpawnClearance, $"seed {seed} checkpoint {k + 1} stands clear of the launch");
+                Assert.False(off.Length() < tunes.Contracts.TailConeDistance && -off.Dot(forward) > off.Length() * cone, $"seed {seed} checkpoint {k + 1} stands out of the tail cone");
 
                 // Nearest first: no later checkpoint lies nearer the one before it.
                 Assert.All(route.Skip(k + 1), p => Assert.True(Flat(p - route[k - 1]).Length() >= Flat(route[k] - route[k - 1]).Length() - 0.5f));
@@ -159,8 +159,8 @@ public class CareerReconTests
             {
                 var spec = MissionGenerator.Generate(Contract(threat, seed), Grid(), 1)!;
                 var route = spec.Waypoints;
-                int n = route.Count, budget = threat * tunes.BudgetPerSkull;
-                int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
+                int n = route.Count, budget = threat * tunes.Contracts.BudgetPerSkull;
+                int flak = Math.Min(tunes.Contracts.MaxFlakBatteries, (int)(budget * tunes.Contracts.FlakShare) / tunes.Contracts.FlakBatteryValue);
                 Assert.Equal(budget, spec.Budget);
                 Assert.Equal(spec.Enemies.Sum(e => e.Value) + spec.Targets.Sum(t => t.Value), spec.Spent);
                 var initial = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
@@ -182,7 +182,7 @@ public class CareerReconTests
                 foreach (var net in initial.GroupBy(e => e.Net))
                 {
                     var middle = net.Aggregate(Vector3.Zero, (sum, e) => sum + e.Position) / net.Count();
-                    Assert.InRange(Flat(middle - route[net.Key]).Length(), tunes.ReconNetOffset.Min - 1f, tunes.ReconNetOffset.Max + 1f);
+                    Assert.InRange(Flat(middle - route[net.Key]).Length(), tunes.Contracts.ReconNetOffset.Min - 1f, tunes.Contracts.ReconNetOffset.Max + 1f);
                     Assert.True(Enumerable.Range(1, path.Count - 1).All(i => OffLeg(middle, path[i - 1], path[i]) > tunes.Sortie.ReconNetWakeLow),
                         $"seed {seed} threat {threat} net {net.Key + 1} stands out of a low pass's wake");
                     Assert.True(Flat(middle - spec.PlayerStart).Length() > tunes.Sortie.ReconNetWake, $"seed {seed} threat {threat} net {net.Key + 1} sleeps on at the launch");
@@ -241,7 +241,7 @@ public class CareerReconTests
         var named = sites.Landmarks.Select(l => (l.Position.X, l.Position.Z)).Concat(sites.Settlements.Select(s => (s.Position.X, s.Position.Z))).ToList();
         var tunes = CareerTunes.Default;
         float Apart((float X, float Z) a, (float X, float Z) b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
-        bool paired = named.Any(a => named.Any(b => Apart(a, b) >= tunes.SiteSpacing && Apart(a, b) <= tunes.SiteReach));
+        bool paired = named.Any(a => named.Any(b => Apart(a, b) >= tunes.Contracts.SiteSpacing && Apart(a, b) <= tunes.Contracts.SiteReach));
         Assert.Equal(biome == "plains", paired);
         for (ulong seed = 1; seed <= 20; seed++)
         {

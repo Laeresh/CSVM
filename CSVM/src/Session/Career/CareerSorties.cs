@@ -213,7 +213,7 @@ public static class CareerSorties
         int place = race.Ended
             ? Enumerable.Range(0, wing).Where(i => race.Of(i) is { Finished: true }).Select(race.PlaceOf).DefaultIfEmpty(0).Min()
             : 0;
-        bool met = tunes.AirRacePurse(1, place) > 0;
+        bool met = tunes.Contracts.AirRacePurse(1, place) > 0;
         return new SortieEnding(met, Array.Empty<MissionObjective>(), CaptainDown: false, quit, race.WindowElapsed, new SortieResult { PrimaryMet = met, RacePlace = place });
     }
 

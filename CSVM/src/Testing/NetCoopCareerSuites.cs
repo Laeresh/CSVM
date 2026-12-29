@@ -1451,7 +1451,7 @@ internal static class NetCoopCareerSuites
         float captainTo = start.Position.DistanceTo(contractAce.Flight.Position);
         float guestTo = slotAt.DistanceTo(guestAce.Flight.Position);
         bool headOn = new Flight.Modes.SpawnPoint(guestAce.Flight.Position, guestAce.Flight.HeadingDeg).Forward.Dot((slotAt - guestAce.Flight.Position).Normalized()) > 0.999f;
-        float distance = CareerTunes.Default.DuelDistance;
+        float distance = CareerTunes.Default.Contracts.DuelDistance;
         ctx.Check(Mathf.Abs(captainTo - distance) < 1f && Mathf.Abs(guestTo - distance) < 1f && headOn
                 && host.Mission.GuestAces.Count == 1 && host.Mission.GuestAces[0].Name != host.Mission.Ace?.Name,
             $"the contract's ace {host.Mission.Ace?.Name} starts {captainTo:0} m ahead of the captain, the guest's {host.Mission.GuestAces.FirstOrDefault()?.Name} {guestTo:0} m ahead of its slot, head-on");

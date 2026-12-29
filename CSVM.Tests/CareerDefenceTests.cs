@@ -132,7 +132,7 @@ public class CareerDefenceTests
 
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 0 } } });
 
-        int share = (int)Math.Round(before * state.Tunes.DefencePlunderShare, MidpointRounding.AwayFromZero);
+        int share = (int)Math.Round(before * state.Tunes.Contracts.DefencePlunderShare, MidpointRounding.AwayFromZero);
         Assert.Equal(share, outcome.Plunder);
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Plunder && e.Cash == -share);
         Assert.True(outcome.CellsWrecked && state.Zeppelin.GasCellsWrecked);
@@ -206,12 +206,12 @@ public class CareerDefenceTests
         var hunt = MissionGenerator.Generate(contract, Catalogue(), 1, ace: ace, defence: DefenceKind.Hunt)!;
 
         Assert.Equal(SiteCatalogue.ClientFallbackNode, hunt.EnemyZeppelin?.Node);
-        Assert.Equal(CareerTunes.Default.HuntStandoff, hunt.EnemyZeppelin!.Value.Position.DistanceTo(hunt.Centre), 1);
+        Assert.Equal(CareerTunes.Default.Contracts.HuntStandoff, hunt.EnemyZeppelin!.Value.Position.DistanceTo(hunt.Centre), 1);
         Assert.Same(ace, hunt.Ace);
         Assert.True(hunt.Enemies[0] is { Ace: true, Wave: EnemyWave.Initial, Skill: SkillTier.Ace, Airframe: 10 });
         Assert.Equal(raid.Enemies, hunt.Enemies.Skip(1));
         Assert.Equal(raid.Objectives, hunt.Objectives);
-        Assert.Equal(raid.Spent + ace.Value + CareerTunes.Default.ZeppelinHullValue, hunt.Spent);
+        Assert.Equal(raid.Spent + ace.Value + CareerTunes.Default.Contracts.ZeppelinHullValue, hunt.Spent);
         Assert.Null(raid.EnemyZeppelin);
     }
 

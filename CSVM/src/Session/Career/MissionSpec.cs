@@ -124,7 +124,7 @@ public enum ObjectiveKind
     /// one is reached, a recon's last primary.</summary>
     LeaveArea,
 
-    /// <summary>Finish an air race in a paying place (<see cref="CareerTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
+    /// <summary>Finish an air race in a paying place (<see cref="ContractTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
     FinishRace,
 
     /// <summary>A rescue's primary: the pickup plane lands at the first of <see cref="MissionSpec.Waypoints"/>, waits and flies
@@ -267,7 +267,7 @@ public sealed record MissionSpec
     public ZeppelinSite? Client { get; init; }
 
     /// <summary>A zeppelin assault's target or a cargo raid's transport at its record's position, null on
-    /// every other job. It flies its record's route on the enemy team, its <see cref="CareerTunes.ZeppelinHullValue"/>
+    /// every other job. It flies its record's route on the enemy team, its <see cref="ContractTunes.ZeppelinHullValue"/>
     /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 

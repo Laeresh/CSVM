@@ -27,7 +27,7 @@ public class CareerEventsTests
             AmbushChance = 0,
             AmbushChancePerThreatFloor = 0,
         },
-        EventCooldownDays = 0,
+        Contracts = new() { EventCooldownDays = 0 },
     };
 
     [Fact]
@@ -160,7 +160,7 @@ public class CareerEventsTests
     [Fact]
     public void TheCooldown_HoldsTheNextEvent()
     {
-        var tunes = new CareerTunes { Travel = new() { EventChances = Eventful.Travel.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 }, EventCooldownDays = 30 };
+        var tunes = new CareerTunes { Travel = new() { EventChances = Eventful.Travel.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 }, Contracts = new() { EventCooldownDays = 30 } };
         var state = Gang(tunes);
         state.Travel(CareerPorts.All[1].Id);
         Assert.NotNull(state.Jobs.PendingEvent);

@@ -249,7 +249,7 @@ public class CareerTravelTests
 
         Assert.True(state.ContinueTravel());
         Assert.Null(state.Voyage.Held);
-        Assert.Equal((manhattan, trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Equal((manhattan, trip.Days + state.Tunes.Contracts.SortieDays), (state.Voyage.Moored, state.Day));
         Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Fuel);
         Assert.NotEmpty(state.Voyage.Board.Offers);
         Assert.False(state.ContinueTravel());

@@ -33,8 +33,8 @@ public class CareerBountyDuelTests
             Assert.Contains(offers, o => o.Job == JobType.Duel);
             Assert.All(offers, o =>
             {
-                var (min, max) = Tunes.FeeBand(o.Threat);
-                double factor = Tunes.FeeFactor(o.Job);
+                var (min, max) = Tunes.Contracts.FeeBand(o.Threat);
+                double factor = Tunes.Contracts.FeeFactor(o.Job);
                 Assert.InRange(o.Fee, (min * factor) - 100, (max * factor) + 100);
                 Assert.Equal(0, o.Fee % 100);
             });
@@ -44,7 +44,7 @@ public class CareerBountyDuelTests
     [Fact]
     public void TheFeeFactors_PayADuelMostAndLeaveTheOldJobsAlone()
     {
-        Assert.Equal((1.0, 1.0, 1.1, 1.2), (Tunes.FeeFactor(JobType.Patrol), Tunes.FeeFactor(JobType.Strike), Tunes.FeeFactor(JobType.Bounty), Tunes.FeeFactor(JobType.Duel)));
+        Assert.Equal((1.0, 1.0, 1.1, 1.2), (Tunes.Contracts.FeeFactor(JobType.Patrol), Tunes.Contracts.FeeFactor(JobType.Strike), Tunes.Contracts.FeeFactor(JobType.Bounty), Tunes.Contracts.FeeFactor(JobType.Duel)));
     }
 
     /// <summary>The suites' <c>--career-seed=</c> pins on Hawaii, each flying the job its suite needs.</summary>
@@ -100,7 +100,7 @@ public class CareerBountyDuelTests
             Assert.Equal(RolledAce.Roll(contract, AceNames.None, Tunes).Value, spec.Spent);
             Assert.Equal(new[] { new MissionObjective(ObjectiveKind.DestroyAce, true) }, spec.Objectives);
             Assert.Equal(spec.PlayerStart.Y, ace.Position.Y);
-            Assert.Equal(Tunes.DuelDistance, spec.PlayerStart.DistanceTo(ace.Position), 1);
+            Assert.Equal(Tunes.Contracts.DuelDistance, spec.PlayerStart.DistanceTo(ace.Position), 1);
 
             var captainFwd = new SpawnPoint(spec.PlayerStart, spec.PlayerHeadingDeg).Forward;
             var aceFwd = new SpawnPoint(ace.Position, ace.HeadingDeg).Forward;
@@ -138,7 +138,7 @@ public class CareerBountyDuelTests
                 Assert.True(ace.Ace);
                 Assert.Equal((SkillTier.Ace, spec.GuestAces[g].Airframe, spec.GuestAces[g].Value), (ace.Skill, ace.Airframe, ace.Value));
                 Assert.All(spec.GuestAces[g].Skills, s => Assert.InRange(s, Tunes.AceSkill.Min, Tunes.AceSkill.Max));
-                Assert.Equal(Tunes.DuelDistance, human.DistanceTo(ace.Position), 1);
+                Assert.Equal(Tunes.Contracts.DuelDistance, human.DistanceTo(ace.Position), 1);
                 Assert.True(start.Forward.Dot((ace.Position - human).Normalized()) > 0.999f, $"seed {seed}: guest {g} faces its ace");
                 Assert.True(new SpawnPoint(ace.Position, ace.HeadingDeg).Forward.Dot((human - ace.Position).Normalized()) > 0.999f, $"seed {seed}: ace {g} faces its guest");
             }
@@ -155,11 +155,11 @@ public class CareerBountyDuelTests
             var solo = MissionGenerator.Generate(contract, Catalogue(), 3, guests: 0)!;
             Assert.Equal(today.Enemies, solo.Enemies);
             Assert.Equal((today.Budget, today.Spent), (solo.Budget, solo.Spent));
-            Assert.Equal(4 * Tunes.BudgetPerSkull, solo.Budget);
+            Assert.Equal(4 * Tunes.Contracts.BudgetPerSkull, solo.Budget);
 
             var one = MissionGenerator.Generate(contract, Catalogue(), 3, guests: 1)!;
             var two = MissionGenerator.Generate(contract, Catalogue(), 3, guests: 2)!;
-            Assert.Equal((6 * Tunes.BudgetPerSkull, 8 * Tunes.BudgetPerSkull), (one.Budget, two.Budget));
+            Assert.Equal((6 * Tunes.Contracts.BudgetPerSkull, 8 * Tunes.Contracts.BudgetPerSkull), (one.Budget, two.Budget));
             Assert.True(two.Spent > solo.Spent, $"{job}: two guests meet more opposition");
             Assert.Equal(two.Enemies, MissionGenerator.Generate(contract, Catalogue(), 3, guests: 2)!.Enemies);
 

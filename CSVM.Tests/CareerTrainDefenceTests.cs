@@ -46,8 +46,8 @@ public class CareerTrainDefenceTests
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_OnlyWhereTheBiomeHasATrainWorld_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0 };
-        var before = tunes with { TrainDefenceChance = 0 };
+        var tunes = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { PirateEmployerChance = 0, AirRaceChance = 0 } };
+        var before = tunes with { Contracts = tunes.Contracts with { TrainDefenceChance = 0 } };
         int open = 0, trains = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -67,10 +67,10 @@ public class CareerTrainDefenceTests
 
                     // A neighbour offer (id below 0) is rolled at the region's generated port.
                     var rolledAt = b.Id > 0 ? port : CareerPorts.All.First(p => p.Region == port.Region && p.Biome != null);
-                    Assert.True(CareerDice.For(seed * 7919, ContractBoard.TrainDefenceStream, a.Id).Unit(0) < tunes.TrainDefenceChance);
+                    Assert.True(CareerDice.For(seed * 7919, ContractBoard.TrainDefenceStream, a.Id).Unit(0) < tunes.Contracts.TrainDefenceChance);
                     Assert.Equal((a.Id, a.Employer, a.Threat, a.Seed, a.Chapter), (b.Id, b.Employer, b.Threat, b.Seed, b.Chapter));
                     Assert.Contains(b.Generated, TrainWorlds.WorldsOf(rolledAt.Biome!));
-                    Assert.Equal(tunes.ClientDefenceFeeFactor, tunes.FeeFactor(b.Job));
+                    Assert.Equal(tunes.Contracts.ClientDefenceFeeFactor, tunes.Contracts.FeeFactor(b.Job));
                 }
 
                 bool railed = port.Biome != null && TrainWorlds.WorldsOf(port.Biome).Count > 0;
@@ -79,14 +79,14 @@ public class CareerTrainDefenceTests
             }
         }
 
-        Assert.InRange((double)trains / open, tunes.TrainDefenceChance - 0.03, tunes.TrainDefenceChance + 0.03);
+        Assert.InRange((double)trains / open, tunes.Contracts.TrainDefenceChance - 0.03, tunes.Contracts.TrainDefenceChance + 0.03);
     }
 
     [Fact]
     public void EveryPinnedSeed_KeepsItsFirstOffer_SinceTheStartPortHasNoTrainWorld()
     {
         Assert.Null(CareerPorts.Start.Biome);
-        var always = CareerTunes.Default with { AirRaceChance = 0, TrainDefenceChance = 1 };
+        var always = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { AirRaceChance = 0, TrainDefenceChance = 1 } };
         Assert.All(PinnedSeeds, seed =>
         {
             var board = new ContractBoard();
@@ -109,7 +109,7 @@ public class CareerTrainDefenceTests
         Assert.Equal(new MissionObjective(ObjectiveKind.TrainSafe, true), CareerBriefing.Primary(JobType.TrainDefence));
         Assert.Equal("Train defence", CareerBriefing.Title(JobType.TrainDefence));
         Assert.False(ContractModifiers.AmbushSuits(JobType.TrainDefence));
-        Assert.False(CareerTunes.Default.BonusSuits(BonusKind.UnderTime, JobType.TrainDefence));
+        Assert.False(CareerTunes.Default.Contracts.BonusSuits(BonusKind.UnderTime, JobType.TrainDefence));
     }
 
     [Fact]

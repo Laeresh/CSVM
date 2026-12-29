@@ -11,7 +11,7 @@ public class CareerPirateEmployerTests
 {
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
-    private static readonly CareerTunes Never = Tunes with { PirateEmployerChance = 0.0 };
+    private static readonly CareerTunes Never = Tunes with { Contracts = Tunes.Contracts with { PirateEmployerChance = 0.0 } };
 
     // Every --career-seed= and career seed a suite, a pose aid or a unit test pins.
     private static readonly ulong[] PinnedSeeds =
@@ -36,7 +36,7 @@ public class CareerPirateEmployerTests
                 foreach (var (id, was) in plain)
                 {
                     var now = tuned[id];
-                    bool drawn = CareerDice.For(s * 7919, ContractBoard.PirateStream, id).Unit(0) < Tunes.PirateEmployerChance;
+                    bool drawn = CareerDice.For(s * 7919, ContractBoard.PirateStream, id).Unit(0) < Tunes.Contracts.PirateEmployerChance;
                     if (now.Employer != EmployerKind.Pirate)
                     {
                         Assert.False(drawn && Table.Offers(EmployerKind.Pirate, was.Job), $"{port.Id} offer {id} drew a gang's hire and kept its employer");
@@ -106,7 +106,7 @@ public class CareerPirateEmployerTests
         Assert.Equal(System.Enum.GetValues<CareerRegion>().Length, hires.Count);
         Assert.All(hires, r =>
         {
-            Assert.InRange((double)r.Value.Hired / r.Value.Open, Tunes.PirateEmployerChance - 0.04, Tunes.PirateEmployerChance + 0.04);
+            Assert.InRange((double)r.Value.Hired / r.Value.Open, Tunes.Contracts.PirateEmployerChance - 0.04, Tunes.Contracts.PirateEmployerChance + 0.04);
 
             // With the militias' and brokers' gangs beside the hires, about a third of every region's board is gang work.
             Assert.InRange((double)r.Value.Gang / r.Value.All, 0.28, 0.4);

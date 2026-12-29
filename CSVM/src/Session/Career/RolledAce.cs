@@ -130,7 +130,7 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
     {
         ArgumentNullException.ThrowIfNull(ace);
         ArgumentNullException.ThrowIfNull(tunes);
-        return new RolledAce(ace.Name, ace.Airframe, ace.Militia, ace.Skills, (PilotTraits)ace.Traits, (int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * tunes.SkillFactors[^1]))
+        return new RolledAce(ace.Name, ace.Airframe, ace.Militia, ace.Skills, (PilotTraits)ace.Traits, (int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * tunes.Contracts.SkillFactors[^1]))
         {
             Roster = ace.Id,
         };
@@ -159,7 +159,7 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
         string militia = militias[dice.Range(MilitiaDraw, 0, militias.Count - 1)];
         var skills = Enumerable.Range(0, 4).Select(i => dice.Range(FirstSkillDraw + i, tunes.AceSkill.Min, tunes.AceSkill.Max)).ToArray();
         var traits = dice.Unit(TraitDraw) < tunes.AceTraitChance ? tunes.AceTrait : PilotTraits.None;
-        int value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[^1]);
+        int value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.Contracts.SkillFactors[^1]);
         return new RolledAce(name, airframe, militia, skills, traits, value);
     }
 
@@ -183,7 +183,7 @@ public sealed record RolledAce(string Name, int Airframe, string Militia, IReadO
         }
 
         int airframe = airframes[CareerDice.For(seed, MintStream).Range(0, 0, airframes.Count - 1)];
-        return ace with { Airframe = airframe, Militia = livery ?? ace.Militia, Value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[^1]) };
+        return ace with { Airframe = airframe, Militia = livery ?? ace.Militia, Value = (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.Contracts.SkillFactors[^1]) };
     }
 
     /// <summary>The ace's nine original stats, through the wingmen's <see cref="CareerSorties.SkillsOf"/> table.</summary>

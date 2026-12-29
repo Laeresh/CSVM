@@ -74,7 +74,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, CareerTunes.Default);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(CareerTunes.Default.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -116,7 +116,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, CareerTunes.Default);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(CareerTunes.Default.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -175,7 +175,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, CareerTunes.Default);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(CareerTunes.Default.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -250,7 +250,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, CareerTunes.Default);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(CareerTunes.Default.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -307,7 +307,7 @@ public class CareerGeneratedWorldsTests
     [Fact]
     public void TheDesertDraw_MovesNoOwnOffer_OnAnyBoard_OverManySeedsAndDays()
     {
-        var without = new CareerTunes { StartingCash = 1_000_000, NeighbourGeneratedChance = 0 };
+        var without = new CareerTunes { StartingCash = 1_000_000, Contracts = new() { NeighbourGeneratedChance = 0 } };
         var with = new CareerTunes { StartingCash = 1_000_000 };
         int seen = 0, islands = 0;
         for (ulong seed = 1; seed <= 12; seed++)
@@ -462,7 +462,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
         Assert.Null(loaded.Jobs.ActiveContract!.Generated!.Grid);
         var barstow = loaded.Voyage.PortAt("barstow")!;
-        Assert.Equal(loaded.Tunes.BoardSize, barstow.Board.Offers.Count);
+        Assert.Equal(loaded.Tunes.Contracts.BoardSize, barstow.Board.Offers.Count);
         Assert.All(barstow.Board.Offers, o => Assert.NotNull(o.Generated));
         Assert.Equal(state.Voyage.PortAt("hollywood")!.Board.Offers.Where(o => o.Id > 0), loaded.Voyage.PortAt("hollywood")!.Board.Offers);
         Assert.All(loaded.Voyage.PortAt("waimea")!.Board.Offers, o => Assert.Equal("islands", o.Generated!.Biome));

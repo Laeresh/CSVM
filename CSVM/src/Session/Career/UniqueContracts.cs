@@ -10,7 +10,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The Instant Action Table of Contents presets (<see cref="Mech3.InstantAction.Presets"/>) as unique contracts. From
-/// <see cref="CareerTunes.UniqueFameThreshold"/> fame, each original port's board offers its world's presets one at a time.
+/// <see cref="ContractTunes.UniqueFameThreshold"/> fame, each original port's board offers its world's presets one at a time.
 /// Each is offered until taken, and taken once, its seed on <see cref="Stream"/> keyed by the
 /// preset, so no board draw moves. The preset's type picks the job (<see cref="JobOf"/>) and its waves are the enemies
 /// (<see cref="Fly"/>). A stunt preset is an <see cref="JobType.Exhibition"/> over the world's danger zones (<see cref="WithZones"/>).
@@ -59,7 +59,7 @@ public static class UniqueContracts
     {
         ArgumentNullException.ThrowIfNull(port);
         ArgumentNullException.ThrowIfNull(tunes);
-        if (port.Biome != null || fame < tunes.UniqueFameThreshold)
+        if (port.Biome != null || fame < tunes.Contracts.UniqueFameThreshold)
         {
             return null;
         }
@@ -76,23 +76,23 @@ public static class UniqueContracts
     {
         ArgumentNullException.ThrowIfNull(port);
         ArgumentNullException.ThrowIfNull(tunes);
-        return fame < tunes.UniqueFameThreshold ? Array.Empty<LoadedScenario>() : ScenarioLibrary.Current.Scenarios.Where(s =>
+        return fame < tunes.Contracts.UniqueFameThreshold ? Array.Empty<LoadedScenario>() : ScenarioLibrary.Current.Scenarios.Where(s =>
             s.Scenario.Map == (port.Biome ?? port.World) && (CareerSorties.CanFly(port.World, s.Scenario.Job) || s.Scenario.Job == JobType.Exhibition)
             && taken?.Contains(s.Id, StringComparer.OrdinalIgnoreCase) != true && taken?.Contains(s.Hash) != true).ToList();
     }
 
     /// <summary>The scenario <paramref name="port"/>'s board draws on <paramref name="day"/>, on <see cref="ScenarioRollStream"/> under its
-    /// <paramref name="boardSeed"/>. It draws one at <see cref="CareerTunes.ScenarioOfferChance"/>, each of <see cref="ScenariosAt"/> as likely.</summary>
+    /// <paramref name="boardSeed"/>. It draws one at <see cref="ContractTunes.ScenarioOfferChance"/>, each of <see cref="ScenariosAt"/> as likely.</summary>
     public static LoadedScenario? ScenarioAt(Port port, int fame, IReadOnlyCollection<string>? taken, ulong boardSeed, int day, CareerTunes tunes)
     {
         var admitted = ScenariosAt(port, fame, taken, tunes);
         var dice = CareerDice.For(boardSeed, ScenarioRollStream, day);
-        return admitted.Count == 0 || dice.Unit(0) >= tunes.ScenarioOfferChance ? null : admitted[dice.Range(1, 0, admitted.Count - 1)];
+        return admitted.Count == 0 || dice.Unit(0) >= tunes.Contracts.ScenarioOfferChance ? null : admitted[dice.Range(1, 0, admitted.Count - 1)];
     }
 
     /// <summary>Preset <paramref name="index"/>'s contract on <paramref name="port"/>'s board on <paramref name="day"/>. Its threat is
     /// <see cref="ThreatOf(InstantActionPreset, CareerTunes)"/>; its fee the middle of that band times the job's factor and
-    /// <see cref="CareerTunes.UniqueFeeFactor"/>. The target is the first wave's faction; an exhibition is a studio's corporate hire.</summary>
+    /// <see cref="ContractTunes.UniqueFeeFactor"/>. The target is the first wave's faction; an exhibition is a studio's corporate hire.</summary>
     public static Contract Offer(int index, Port port, ulong careerSeed, int day, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
@@ -144,7 +144,7 @@ public static class UniqueContracts
     public static int ThreatOf(InstantActionPreset preset, CareerTunes tunes) => ThreatOf(ScenarioOf(preset), tunes);
 
     /// <summary><paramref name="scenario"/>'s threat: its enemy flights' value (a zeppelin assault's hull with it) over
-    /// <see cref="CareerTunes.BudgetPerSkull"/>, rounded up into one to five skulls. A weak one pays the one-skull floor. Allied
+    /// <see cref="ContractTunes.BudgetPerSkull"/>, rounded up into one to five skulls. A weak one pays the one-skull floor. Allied
     /// flights do not lower it. One with no enemy flight flies the generator's opposition, an ace's duel, and is five.</summary>
     public static int ThreatOf(Scenario scenario, CareerTunes tunes)
     {
@@ -155,8 +155,8 @@ public static class UniqueContracts
             return 5;
         }
 
-        int value = ScenarioMission.Flights(scenario, tunes).Sum(f => f.Value) + (scenario.Job == JobType.ZeppelinAssault ? tunes.ZeppelinHullValue : 0);
-        return Math.Clamp((int)Math.Ceiling((double)value / tunes.BudgetPerSkull), 1, 5);
+        int value = ScenarioMission.Flights(scenario, tunes).Sum(f => f.Value) + (scenario.Job == JobType.ZeppelinAssault ? tunes.Contracts.ZeppelinHullValue : 0);
+        return Math.Clamp((int)Math.Ceiling((double)value / tunes.Contracts.BudgetPerSkull), 1, 5);
     }
 
     /// <summary>The career faction flying <paramref name="militia"/>'s livery, null for the player's own.</summary>
@@ -220,9 +220,9 @@ public static class UniqueContracts
     // The fee is the middle of the threat's band times the job's factor and UniqueFeeFactor. An exhibition is a studio's corporate hire.
     private static Contract Unique(int id, JobType job, int threat, ulong seed, Port port, int day, CareerTunes tunes, string? target)
     {
-        var band = tunes.FeeBand(threat);
-        int fee = (int)Math.Round((band.Min + band.Max) / 2.0 / 100 * tunes.FeeFactor(job) * tunes.UniqueFeeFactor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
-        return new Contract(id, job, job == JobType.Exhibition ? EmployerKind.Corporation : EmployerKind.Militia, threat, fee, day, day + tunes.MaxExpiryDays,
+        var band = tunes.Contracts.FeeBand(threat);
+        int fee = (int)Math.Round((band.Min + band.Max) / 2.0 / 100 * tunes.Contracts.FeeFactor(job) * tunes.Contracts.UniqueFeeFactor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+        return new Contract(id, job, job == JobType.Exhibition ? EmployerKind.Corporation : EmployerKind.Militia, threat, fee, day, day + tunes.Contracts.MaxExpiryDays,
             seed, port.World, TargetFaction: target);
     }
 }

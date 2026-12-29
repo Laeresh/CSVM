@@ -92,7 +92,7 @@ public class CareerBonusTests
         Assert.Equal(new[] { BonusKind.UnderTime, BonusKind.HitRate }, duels.Select(b => b.Kind).Distinct().OrderBy(k => k));
         Assert.Contains(assaults, b => b.Kind == BonusKind.CaptureInsteadOfDestroy);
         Assert.DoesNotContain(assaults, b => b.Kind is BonusKind.HitRate or BonusKind.NoTransportLost);
-        Assert.All(Enum.GetValues<BonusKind>(), k => Assert.False(Tunes.BonusSuits(k, JobType.Defence)));
+        Assert.All(Enum.GetValues<BonusKind>(), k => Assert.False(Tunes.Contracts.BonusSuits(k, JobType.Defence)));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class CareerBonusTests
 
         Assert.Contains(first.Kind, ending.Result.BonusesMet);
         Assert.Equal(contract.Fee + first.Pay, outcome.Paid);
-        Assert.Equal((int)Math.Round(contract.Fee * Tunes.BonusPayShare, MidpointRounding.AwayFromZero), first.Pay);
+        Assert.Equal((int)Math.Round(contract.Fee * Tunes.Contracts.BonusPayShare, MidpointRounding.AwayFromZero), first.Pay);
         Assert.Equal(bonuses.Count, outcome.Bonuses.Count);
         Assert.True(outcome.Bonuses[0] is { Met: true, Revealed: false });
         Assert.All(outcome.Bonuses.Skip(1), b => Assert.False(b.Met));
@@ -158,7 +158,7 @@ public class CareerBonusTests
         var rain = state.CompleteSortie(new SortieResult { PrimaryMet = true, WeatherFlown = true });
 
         Assert.Equal(contract.Fee, clear.Fee);
-        Assert.Equal(contract.Fee + (int)Math.Round(contract.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero), rain.Fee);
+        Assert.Equal(contract.Fee + (int)Math.Round(contract.Fee * Tunes.Contracts.WeatherFeeShare, MidpointRounding.AwayFromZero), rain.Fee);
     }
 
     private static System.Collections.Generic.IEnumerable<Contract> Contracts() =>

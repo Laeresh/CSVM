@@ -285,8 +285,8 @@ public class OriginalCareerTests
         var report = Report(shell);
         Assert.Contains(report, l => l.StartsWith("    Captain: ", StringComparison.Ordinal));
         Assert.Contains(report, l => l.StartsWith("    " + pilot.Name + ": ", StringComparison.Ordinal));
-        Assert.Equal(state.Tunes.SortieDays, state.Day);
-        Assert.Equal(Math.Max(0, injuries[captain.Id].Days - state.Tunes.SortieDays), captain.InjuryDaysLeft);
+        Assert.Equal(state.Tunes.Contracts.SortieDays, state.Day);
+        Assert.Equal(Math.Max(0, injuries[captain.Id].Days - state.Tunes.Contracts.SortieDays), captain.InjuryDaysLeft);
         Assert.Equal(state.Hands.CaptainDaysToFit > 0, report.Any(l => l.Contains("no contract until fit", StringComparison.Ordinal)));
 
         foreach (var (injury, text) in new[]

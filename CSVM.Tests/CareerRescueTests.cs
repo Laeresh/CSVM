@@ -23,13 +23,13 @@ public class CareerRescueTests
     private static readonly ulong[] PinnedSeeds = { 0, 1, 3, 7, 8, 9, 10, 32, 1086, 46, 47, 50, 51, 63, 70, 108, 129, 136, 179, 360, 399, 598, 623, 656, 2963, 1707, 2198, 7711, 7717, 14136, 41414, 51234 };
 
     // The default tunes with every bailed-out wingman offered his rescue.
-    private static CareerTunes Tunes => CareerTunes.Default with { Heat = CareerTunes.Default.Heat with { RivalTakeChancePerStrength = 1 }, RescueOfferChance = 1 };
+    private static CareerTunes Tunes => CareerTunes.Default with { Heat = CareerTunes.Default.Heat with { RivalTakeChancePerStrength = 1 }, Contracts = CareerTunes.Default.Contracts with { RescueOfferChance = 1 } };
 
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 };
-        var before = tunes with { RescueChance = 0 };
+        var tunes = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0 } };
+        var before = tunes with { Contracts = tunes.Contracts with { RescueChance = 0 } };
         int open = 0, rescues = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -47,7 +47,7 @@ public class CareerRescueTests
                         continue;
                     }
 
-                    Assert.True(CareerDice.For(seed * 7919, ContractBoard.RescueStream, a.Id).Unit(0) < tunes.RescueChance);
+                    Assert.True(CareerDice.For(seed * 7919, ContractBoard.RescueStream, a.Id).Unit(0) < tunes.Contracts.RescueChance);
                     Assert.Equal((a.Id, a.Employer, a.Threat, a.Seed, a.Chapter, a.Generated), (b.Id, b.Employer, b.Threat, b.Seed, b.Chapter, b.Generated));
                 }
 
@@ -56,13 +56,13 @@ public class CareerRescueTests
             }
         }
 
-        Assert.InRange((double)rescues / open, tunes.RescueChance - 0.03, tunes.RescueChance + 0.03);
+        Assert.InRange((double)rescues / open, tunes.Contracts.RescueChance - 0.03, tunes.Contracts.RescueChance + 0.03);
     }
 
     [Fact]
     public void EveryPinnedSeed_KeepsItsFirstOffersJob_AndTheRescueSeedFliesARescueOnHawaii()
     {
-        Assert.All(PinnedSeeds, seed => Assert.True(CareerDice.For(seed, ContractBoard.RescueStream, 1).Unit(0) >= CareerTunes.Default.RescueChance, $"seed {seed}"));
+        Assert.All(PinnedSeeds, seed => Assert.True(CareerDice.For(seed, ContractBoard.RescueStream, 1).Unit(0) >= CareerTunes.Default.Contracts.RescueChance, $"seed {seed}"));
         var offer = ContractBoard.FirstOffer(RescueSeed);
         Assert.Equal((JobType.Rescue, "C3", 1), (offer.Job, offer.Chapter, offer.Threat));
         Assert.Equal(new MissionObjective(ObjectiveKind.PickUp, true), CareerBriefing.Primary(JobType.Rescue));
@@ -159,7 +159,7 @@ public class CareerRescueTests
         Assert.False(pilot.IsFit);
         var rescue = state.Voyage.Board.Offers.Single(o => o.Downed == pilot.Id);
         Assert.Equal((JobType.Rescue, 0, ContractBoard.DownedIdBase - pilot.Id), (rescue.Job, rescue.Fee, rescue.Id));
-        Assert.Equal(state.Tunes.BoardSize, state.Voyage.Board.Offers.Count(o => o.Id > 0));
+        Assert.Equal(state.Tunes.Contracts.BoardSize, state.Voyage.Board.Offers.Count(o => o.Id > 0));
 
         Assert.NotNull(state.Jobs.Accept(rescue.Id));
         state.CompleteSortie(new SortieResult { PrimaryMet = true });
@@ -206,7 +206,7 @@ public class CareerRescueTests
     {
         var (state, pilot) = Downed();
         var rescue = state.Jobs.Accept(state.Voyage.Board.Offers.Single(o => o.Downed == pilot.Id).Id)!;
-        int last = rescue.OfferedOn + state.Tunes.RescueMaxDays;
+        int last = rescue.OfferedOn + state.Tunes.Contracts.RescueMaxDays;
         Assert.True(last > rescue.ExpiresOn);
         while (state.Day <= last)
         {
@@ -222,7 +222,7 @@ public class CareerRescueTests
     [Fact]
     public void TheMaxDays_WithdrawAnOfferStillOnTheBoard()
     {
-        var (state, pilot) = Downed(Tunes with { RescueMaxDays = 1 });
+        var (state, pilot) = Downed(Tunes with { Contracts = Tunes.Contracts with { RescueMaxDays = 1 } });
         var rescue = state.Voyage.Board.Offers.Single(o => o.Downed == pilot.Id);
         while (state.Day <= rescue.OfferedOn + 1)
         {
@@ -244,7 +244,7 @@ public class CareerRescueTests
         // A save of the landed rescue's shape: the deadline is its OfferedOn's, no key of its own.
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
         Assert.Equal(rescue.OfferedOn, loaded.Jobs.ActiveContract!.OfferedOn);
-        while (loaded.Day <= rescue.OfferedOn + loaded.Tunes.RescueMaxDays)
+        while (loaded.Day <= rescue.OfferedOn + loaded.Tunes.Contracts.RescueMaxDays)
         {
             Assert.NotNull(loaded.Hands.Member(pilot.Id));
             loaded.AdvanceDays(1);
@@ -258,7 +258,7 @@ public class CareerRescueTests
     public void AWingmanOfferedNoRescue_IsLost_AndNoOtherOfferMoves()
     {
         var (offered, a) = Downed();
-        var (none, b) = Downed(Tunes with { RescueOfferChance = 0 }, out var outcome);
+        var (none, b) = Downed(Tunes with { Contracts = Tunes.Contracts with { RescueOfferChance = 0 } }, out var outcome);
         Assert.Equal(a.Id, b.Id);
         Assert.Equal(new[] { b.Id }, outcome.Lost);
         Assert.Empty(outcome.Downed);
@@ -269,7 +269,7 @@ public class CareerRescueTests
     [Fact]
     public void TheRescueOffer_IsALowChance_OnItsOwnStream()
     {
-        Assert.InRange(CareerTunes.Default.RescueOfferChance, 0.01, 0.25);
+        Assert.InRange(CareerTunes.Default.Contracts.RescueOfferChance, 0.01, 0.25);
         int offered = 0, rolls = 0;
         for (ulong seed = 1; seed <= 50; seed++)
         {
@@ -277,11 +277,11 @@ public class CareerRescueTests
             {
                 double unit = CareerDice.For(seed, Jobs.RescueOfferStream, 3, crew).Unit(0);
                 Assert.Equal(unit, CareerDice.For(seed, Jobs.RescueOfferStream, 3, crew).Unit(0));
-                offered += unit < CareerTunes.Default.RescueOfferChance ? 1 : 0;
+                offered += unit < CareerTunes.Default.Contracts.RescueOfferChance ? 1 : 0;
             }
         }
 
-        Assert.InRange((double)offered / rolls, CareerTunes.Default.RescueOfferChance - 0.03, CareerTunes.Default.RescueOfferChance + 0.03);
+        Assert.InRange((double)offered / rolls, CareerTunes.Default.Contracts.RescueOfferChance - 0.03, CareerTunes.Default.Contracts.RescueOfferChance + 0.03);
     }
 
     private static (CareerState State, CrewMember Pilot) Downed(CareerTunes? tunes = null) => Downed(tunes, out _);

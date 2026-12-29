@@ -30,7 +30,7 @@ public class CareerZeppelinAssaultTests
     public void EveryWorldsBoard_OffersTheAssault_AtItsFee()
     {
         Assert.All(CareerPorts.All, port => Assert.True(CareerSorties.CanFly(port.World, JobType.ZeppelinAssault)));
-        Assert.Equal(1.4, Tunes.FeeFactor(JobType.ZeppelinAssault));
+        Assert.Equal(1.4, Tunes.Contracts.FeeFactor(JobType.ZeppelinAssault));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 60).SelectMany(day =>
         {
@@ -39,7 +39,7 @@ public class CareerZeppelinAssaultTests
             board.Accept(offers[0].Id);
             return offers;
         }).First(o => o.Job == JobType.ZeppelinAssault);
-        var (min, max) = Tunes.FeeBand(offer.Threat);
+        var (min, max) = Tunes.Contracts.FeeBand(offer.Threat);
         Assert.InRange(offer.Fee, min * 1.4 - 100, max * 1.4 + 100);
     }
 
@@ -74,8 +74,8 @@ public class CareerZeppelinAssaultTests
         Assert.Null(spec.Client);
         Assert.Empty(spec.Targets);
         Assert.Equal(new[] { new MissionObjective(ObjectiveKind.DestroyZeppelin, true), new MissionObjective(ObjectiveKind.DestroyCannons, false) }, spec.Objectives);
-        Assert.Equal(3 * Tunes.BudgetPerSkull, spec.Budget);
-        Assert.Equal(spec.Enemies.Sum(e => e.Value) + Tunes.ZeppelinHullValue, spec.Spent);
+        Assert.Equal(3 * Tunes.Contracts.BudgetPerSkull, spec.Budget);
+        Assert.Equal(spec.Enemies.Sum(e => e.Value) + Tunes.Contracts.ZeppelinHullValue, spec.Spent);
         var escort = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
         Assert.NotEmpty(escort);
         Assert.All(escort, e => Assert.Equal(Tunes.DefenderRing, new Vector2(e.Position.X - hull.Position.X, e.Position.Z - hull.Position.Z).Length(), 1f));
@@ -90,8 +90,8 @@ public class CareerZeppelinAssaultTests
         var spec = MissionGenerator.Generate(Contract(1, 5), Catalogue(Site(SiteCatalogue.ClientFallbackNode, "IA1")), 1)!;
 
         // #433: the hull's cost leaves one plane's budget; the floor escorts it with one more than its one skull.
-        Assert.Equal(1 + Tunes.MinHullEscortOverThreat, spec.Enemies.Count(e => e.Wave == EnemyWave.Initial));
-        Assert.Equal(Tunes.ZeppelinHullValue + spec.Enemies.Sum(e => e.Value), spec.Spent);
+        Assert.Equal(1 + Tunes.Contracts.MinHullEscortOverThreat, spec.Enemies.Count(e => e.Wave == EnemyWave.Initial));
+        Assert.Equal(Tunes.Contracts.ZeppelinHullValue + spec.Enemies.Sum(e => e.Value), spec.Spent);
     }
 
     [Fact]

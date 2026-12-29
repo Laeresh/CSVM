@@ -246,7 +246,7 @@ public class CareerTimeTests
 
         // Only the sortie's two days pass, and the queued plane's three hours are done in them. The
         // flier comes home with its six units lost, neither queued nor mended.
-        Assert.Equal(state.Tunes.SortieDays, state.Day);
+        Assert.Equal(state.Tunes.Contracts.SortieDays, state.Day);
         Assert.False(queued.NeedsRepair);
         Assert.True(queued.CanFly);
         Assert.Equal(6, flier.ZoneDamage(ArmourZone.Nose));

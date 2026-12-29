@@ -52,14 +52,14 @@ public class CareerLegendsTests
 
         // The best board offer at threat t: the band's top under the richest job factor, at a neutral or better employer.
         var tunes = CareerTunes.Default;
-        double richest = Enum.GetValues<JobType>().Max(tunes.FeeFactor);
+        double richest = Enum.GetValues<JobType>().Max(tunes.Contracts.FeeFactor);
         for (int i = 0; i < Legends.Shipped.Count; i++)
         {
             // CM10 (seq 9) is unpaid: its briefing says "No shares. No pay."
             var act = Legends.Shipped[i];
             var paid = act.Missions.Where(m => m.Seq != 9).ToList();
             Assert.All(act.Missions.Where(m => m.Seq == 9), m => Assert.Equal(0, m.Fee));
-            Assert.All(paid, m => Assert.True(m.Fee > tunes.FeeBand(i + 1).Max * richest, $"{act.Id} seq {m.Seq}"));
+            Assert.All(paid, m => Assert.True(m.Fee > tunes.Contracts.FeeBand(i + 1).Max * richest, $"{act.Id} seq {m.Seq}"));
             Assert.True(i == 0 || paid.Min(m => m.Fee) > Legends.Shipped[i - 1].Missions.Max(m => m.Fee), act.Id);
             Assert.True(act.Bonus > 0, act.Id);
         }
@@ -243,7 +243,7 @@ public class CareerLegendsTests
         var gang = Running(CareerTunes.Quiet);
         int day = gang.Day;
         var act = gang.CompleteLegendsMission(met: false)!.Act;
-        Assert.Equal((ActOutcome.Running, 0, day + CareerTunes.Default.SortieDays), (act.Outcome, act.NextMission, gang.Day));
+        Assert.Equal((ActOutcome.Running, 0, day + CareerTunes.Default.Contracts.SortieDays), (act.Outcome, act.NextMission, gang.Day));
 
         gang.CompleteLegendsMission(met: true);
         Assert.Equal(1, act.NextMission);
@@ -301,7 +301,7 @@ public class CareerLegendsTests
     [Fact]
     public void TheCollectors_HeldThroughAnAct_StillComeDueAtItsEnd()
     {
-        var gang = Gang(CareerTunes.Quiet with { Collectors = true, Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2 } });
+        var gang = Gang(CareerTunes.Quiet with { Contracts = CareerTunes.Quiet.Contracts with { Collectors = true }, Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2 } });
         gang.Ledger.TrySpend(gang.Day, LedgerCategory.Event, gang.Ledger.Cash, "broke");
         gang.AdvanceDays(14);
         Assert.Same(gang.Legends.Acts[0], gang.Legends.Running);
@@ -549,7 +549,7 @@ public class CareerLegendsTests
         Assert.True(feature.Open(gang.Name));
         var settled = feature.Current!;
         Assert.Equal((null, (int?)null), (settled.Jobs.Launch, settled.Jobs.LaunchLegends));
-        Assert.Equal((1, day + settled.Tunes.SortieDays, 0), (settled.Planes[0].Sorties, settled.Day, settled.Legends.Running!.Next));
+        Assert.Equal((1, day + settled.Tunes.Contracts.SortieDays, 0), (settled.Planes[0].Sorties, settled.Day, settled.Legends.Running!.Next));
         Assert.DoesNotContain(settled.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
         Assert.Null(store.Load(gang.Name)!.Jobs.Launch);
 

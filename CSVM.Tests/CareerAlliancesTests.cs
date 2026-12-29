@@ -195,7 +195,7 @@ public class CareerAlliancesTests
         Assert.Equal(ally.Faction, CareerSorties.SortieOf(order!, state).Ally);
 
         // At a certain chance every seed brings the ally's planes, in its paint, on the enemy team, on a key of their own.
-        var certain = Tunes with { AllyJoinChance = 1.0 };
+        var certain = Tunes with { Contracts = Tunes.Contracts with { AllyJoinChance = 1.0 } };
         for (ulong seed = 1; seed <= 50; seed++)
         {
             var job = contract with { Seed = seed, Job = JobType.Patrol, Event = null };
@@ -208,7 +208,7 @@ public class CareerAlliancesTests
             {
                 Assert.Equal(InstantActionRuntime.EnemyTeam, f.Team);
                 Assert.Equal(EnemyWave.Third, f.Wave);
-                Assert.Equal(Tunes.ThirdArrivalSeconds[(int)ThirdParty.Ally], f.Arrives);
+                Assert.Equal(Tunes.Contracts.ThirdArrivalSeconds[(int)ThirdParty.Ally], f.Arrives);
                 Assert.Contains(f.Airframe, Factions.Shipped.AirframesOf(ally.Faction));
                 Assert.Equal(ThirdParty.Ally, f.Party);
             });
@@ -302,7 +302,7 @@ public class CareerAlliancesTests
         Threat = contract.Threat,
         Seed = contract.Seed,
         Centre = new Vector3(0f, 400f, 0f),
-        PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance),
+        PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance),
         PlayerHeadingDeg = 0f,
         WingmanSeats = 1,
         Enemies = Array.Empty<EnemyFlight>(),

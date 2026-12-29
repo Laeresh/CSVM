@@ -118,7 +118,7 @@ public sealed class SortieResult
     /// kind twice, so the career pays each from its own roll of the contract.</summary>
     public List<BonusKind> BonusesMet { get; init; } = new();
 
-    /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="CareerTunes.SmugglePay"/>).</summary>
+    /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="ContractTunes.SmugglePay"/>).</summary>
     public int Alerts { get; init; }
 
     /// <summary>The sortie's waypoints, and how many of them the gang reached. An exhibition is paid by their share

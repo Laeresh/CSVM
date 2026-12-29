@@ -29,7 +29,7 @@ public class CareerCargoRaidTests
     public void EveryWorldsBoard_OffersTheRaid_AtTheBandsFee()
     {
         Assert.All(CareerPorts.All, port => Assert.True(CareerSorties.CanFly(port.World, JobType.CargoRaid)));
-        Assert.Equal(1.0, Tunes.FeeFactor(JobType.CargoRaid));
+        Assert.Equal(1.0, Tunes.Contracts.FeeFactor(JobType.CargoRaid));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 60).SelectMany(day =>
         {
@@ -38,7 +38,7 @@ public class CareerCargoRaidTests
             board.Accept(offers[0].Id);
             return offers;
         }).First(o => o.Job == JobType.CargoRaid);
-        var (min, max) = Tunes.FeeBand(offer.Threat);
+        var (min, max) = Tunes.Contracts.FeeBand(offer.Threat);
         Assert.InRange(offer.Fee, min, max);
     }
 
@@ -102,7 +102,7 @@ public class CareerCargoRaidTests
         Assert.Null(spec.Zeppelin);
         Assert.Empty(spec.Targets);
         Assert.Equal(new[] { new MissionObjective(ObjectiveKind.CaptureCargo, true) }, spec.Objectives);
-        Assert.Equal(spec.Enemies.Sum(e => e.Value) + Tunes.ZeppelinHullValue, spec.Spent);
+        Assert.Equal(spec.Enemies.Sum(e => e.Value) + Tunes.Contracts.ZeppelinHullValue, spec.Spent);
         var escort = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
         Assert.NotEmpty(escort);
         Assert.All(escort, e => Assert.Equal(Tunes.DefenderRing, new Vector2(e.Position.X - hull.Position.X, e.Position.Z - hull.Position.Z).Length(), 1f));
@@ -125,14 +125,14 @@ public class CareerCargoRaidTests
             var contract = Contract(threat, 30) with { Job = JobType.ZeppelinAssault };
             var catalogue = Catalogue(Site(SiteCatalogue.ClientFallbackNode, "IA1"));
             var floored = MissionGenerator.Generate(contract, catalogue, 1)!;
-            var bare = MissionGenerator.Generate(contract, catalogue, 1, new CareerTunes { MinHullEscortOverThreat = -5 })!;
+            var bare = MissionGenerator.Generate(contract, catalogue, 1, new CareerTunes { Contracts = new() { MinHullEscortOverThreat = -5 } })!;
             var escort = Planes(floored, EnemyWave.Initial);
             var bought = Planes(bare, EnemyWave.Initial);
             _out.WriteLine($"threat {threat}: {bought.Length} bought, {escort.Length} escorting, {Planes(floored, EnemyWave.Reserve).Length} in reserve");
-            Assert.Equal(Math.Max(bought.Length, threat + Tunes.MinHullEscortOverThreat), escort.Length);
+            Assert.Equal(Math.Max(bought.Length, threat + Tunes.Contracts.MinHullEscortOverThreat), escort.Length);
             Assert.Equal(bought, escort.Take(bought.Length));
             Assert.Equal(Planes(bare, EnemyWave.Reserve), Planes(floored, EnemyWave.Reserve));
-            Assert.Equal(floored.Enemies.Sum(e => e.Value) + Tunes.ZeppelinHullValue, floored.Spent);
+            Assert.Equal(floored.Enemies.Sum(e => e.Value) + Tunes.Contracts.ZeppelinHullValue, floored.Spent);
         }
     }
 

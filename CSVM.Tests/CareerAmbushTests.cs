@@ -39,9 +39,9 @@ public class CareerAmbushTests
             Assert.Equal(plain.Enemies, spec.Enemies.Take(plain.Enemies.Count));
             Assert.Equal(spec.Enemies.Count - plain.Enemies.Count, ambush.Count);
             Assert.NotEmpty(ambush);
-            Assert.Equal(plain.Budget + (Tunes.AmbushThreatShift * Tunes.BudgetPerSkull), spec.Budget);
+            Assert.Equal(plain.Budget + (Tunes.Contracts.AmbushThreatShift * Tunes.Contracts.BudgetPerSkull), spec.Budget);
             Assert.Equal(plain.Spent + ambush.Sum(e => e.Value), spec.Spent);
-            Assert.True(ambush.Count == 1 || ambush.Sum(e => e.Value) <= Tunes.AmbushThreatShift * Tunes.BudgetPerSkull, $"seed {seed} overran its skull");
+            Assert.True(ambush.Count == 1 || ambush.Sum(e => e.Value) <= Tunes.Contracts.AmbushThreatShift * Tunes.Contracts.BudgetPerSkull, $"seed {seed} overran its skull");
             Assert.Equal(plain.Objectives, spec.Objectives);
             Assert.Equal(plain.ReserveTrigger, spec.ReserveTrigger);
             Assert.Equal(MissionGenerator.WithAmbush(plain).Enemies, spec.Enemies);
@@ -50,7 +50,7 @@ public class CareerAmbushTests
                 // Behind the flight, which starts there nosed at the centre, and above it.
                 float back = new Vector2(e.Position.X - plain.PlayerStart.X, e.Position.Z - plain.PlayerStart.Z).Length();
                 Assert.True(back <= 200f * ambush.Count, $"seed {seed}: {back:0} m off the flight's start");
-                Assert.Equal(Mathf.Max(plain.PlayerStart.Y, plain.Centre.Y) + Tunes.AmbushHeight, e.Position.Y, 1);
+                Assert.Equal(Mathf.Max(plain.PlayerStart.Y, plain.Centre.Y) + Tunes.Contracts.AmbushHeight, e.Position.Y, 1);
                 Assert.Equal(MissionGenerator.HeadingTo(e.Position, plain.Centre), e.HeadingDeg, 2);
                 Assert.Null(e.Route);
                 Assert.False(e.Ace);
@@ -82,7 +82,7 @@ public class CareerAmbushTests
         foreach (var job in new[] { JobType.Patrol, JobType.Strike, JobType.Bounty, JobType.ZeppelinAssault })
         {
             double rate = Enumerable.Range(1, 4000).Count(s => Roll(Contract(job, 3, (ulong)s)).Ambush) / 4000.0;
-            Assert.InRange(rate, Tunes.ContractAmbushChance - 0.03, Tunes.ContractAmbushChance + 0.03);
+            Assert.InRange(rate, Tunes.Contracts.ContractAmbushChance - 0.03, Tunes.Contracts.ContractAmbushChance + 0.03);
         }
     }
 

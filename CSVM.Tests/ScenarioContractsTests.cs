@@ -25,7 +25,7 @@ public class ScenarioContractsTests
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
     // A board that draws a scenario on every refresh, so a test with one admitted scenario pins its offer.
-    private static readonly CareerTunes Sure = Tunes with { ScenarioOfferChance = 1 };
+    private static readonly CareerTunes Sure = Tunes with { Contracts = Tunes.Contracts with { ScenarioOfferChance = 1 } };
 
     // The skulls each preset rated through UniqueContracts.ThreatOf before C22 routed it through the scenario path.
     private static readonly int[] PresetSkulls = { 3, 2, 5, 4, 2, 2, 5, 5, 3, 3, 5, 3, 4, 5, 5, 4, 5, 3, 5 };
@@ -53,8 +53,8 @@ public class ScenarioContractsTests
 
         var middling = Read(Patrol("""[ { "plane": "Fury", "count": 3, "wave": 1, "skill": "Veteran" } ]"""));
         int skulls = UniqueContracts.ThreatOf(middling, Tunes);
-        int value = 3 * (int)Math.Round(MissionGenerator.PlaneValue(Airframe("Fury")) * Tunes.SkillFactors[(int)SkillTier.Veteran]);
-        Assert.Equal(Math.Clamp((int)Math.Ceiling((double)value / Tunes.BudgetPerSkull), 1, 5), skulls);
+        int value = 3 * (int)Math.Round(MissionGenerator.PlaneValue(Airframe("Fury")) * Tunes.Contracts.SkillFactors[(int)SkillTier.Veteran]);
+        Assert.Equal(Math.Clamp((int)Math.Ceiling((double)value / Tunes.Contracts.BudgetPerSkull), 1, 5), skulls);
         var allies = new ScenarioFlight("Fury", 8, null, 1, SkillTier.Ace, null);
         Assert.Equal(skulls, UniqueContracts.ThreatOf(middling with { Allies = new[] { allies, allies } }, Tunes));
     }
@@ -70,7 +70,7 @@ public class ScenarioContractsTests
             Folder(root, "c2-patrol", Patrol("""[ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Rookie" } ]""", "C2"));
             Folder(root, "desert", Patrol("""[ { "plane": "Fury", "count": 1, "wave": 1, "skill": "Rookie" } ]""", "desert", 7));
             Open(root);
-            int line = Tunes.UniqueFameThreshold;
+            int line = Tunes.Contracts.UniqueFameThreshold;
             var astoria = CareerPorts.Of("astoria")!;
             var hollywood = CareerPorts.Of("hollywood")!;
             var barstow = CareerPorts.Of("barstow")!;
@@ -126,13 +126,13 @@ public class ScenarioContractsTests
             Open(root);
             var astoria = CareerPorts.Of("astoria")!;
             var board = new ContractBoard(astoria);
-            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             var first = board.Offers.Single(c => c.Unique);
             Assert.Single(Flown(first).Enemies, e => !e.Ace);
 
             // A launch that read no player folder cannot tell the file gone, so the offer stands.
             ScenarioLibrary.Current = ScenarioLibrary.Open(Path.Combine(root, "no-shipped"), null, ModPlanes.Open(root));
-            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             Assert.Contains(first, board.Offers);
 
             // Edited: the old offer is withdrawn and the new content offered at its own threat; the old contract flies as generated.
@@ -140,7 +140,7 @@ public class ScenarioContractsTests
             Open(root);
             Assert.Null(UniqueContracts.ScenarioOf(first));
             Assert.Equal(Flown(first with { Scenario = null, ScenarioHash = null }).Enemies, Flown(first).Enemies);
-            board.Refresh(77, 2, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 2, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             var second = board.Offers.Single(c => c.Unique);
             Assert.NotEqual(first.ScenarioHash, second.ScenarioHash);
             Assert.True(second.Threat > first.Threat);
@@ -148,7 +148,7 @@ public class ScenarioContractsTests
             // Removed: withdrawn, nothing in its place.
             Directory.Delete(Path.Combine(ScenarioLibrary.FolderIn(root), "mine"), true);
             Open(root);
-            board.Refresh(77, 3, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 3, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             Assert.DoesNotContain(board.Offers, c => c.Unique);
         }
         finally
@@ -170,7 +170,7 @@ public class ScenarioContractsTests
             var planes = Enumerable.Range(0, 2).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
             var state = CareerState.New("Show Gang", 0x4_97, planes, Sure);
             state.Jobs.FlownPresets = Enumerable.Range(0, InstantAction.Presets.Count).ToArray();
-            state.Notoriety.Fame = Tunes.UniqueFameThreshold;
+            state.Notoriety.Fame = Tunes.Contracts.UniqueFameThreshold;
             state.AdvanceDays(1);
             var unique = state.Voyage.Board.Offers.Single(c => c.Unique);
             Assert.Contains(unique.Scenario, new[] { "start", "start-copy" });
@@ -223,8 +223,8 @@ public class ScenarioContractsTests
             Assert.Contains(orders, o => o.Days[0] == 1);
 
             // A refresh with the slot empty draws one at about the tune's chance.
-            double drawn = Enumerable.Range(1, 2000).Count(day => UniqueContracts.ScenarioAt(astoria, Tunes.UniqueFameThreshold, null, 5, day, Tunes) != null) / 2000.0;
-            Assert.InRange(drawn, Tunes.ScenarioOfferChance - 0.05, Tunes.ScenarioOfferChance + 0.05);
+            double drawn = Enumerable.Range(1, 2000).Count(day => UniqueContracts.ScenarioAt(astoria, Tunes.Contracts.UniqueFameThreshold, null, 5, day, Tunes) != null) / 2000.0;
+            Assert.InRange(drawn, Tunes.Contracts.ScenarioOfferChance - 0.05, Tunes.Contracts.ScenarioOfferChance + 0.05);
 
             // A career replays the same draws from its seed.
             var again = Walk(astoria, 42);
@@ -243,9 +243,9 @@ public class ScenarioContractsTests
             var presets = Enumerable.Range(0, InstantAction.Presets.Count).ToArray();
             var taken = new List<string>();
             var days = new List<int>();
-            for (int day = 1; day <= 200 && UniqueContracts.ScenariosAt(port, Tunes.UniqueFameThreshold, taken, Tunes).Count > 0; day++)
+            for (int day = 1; day <= 200 && UniqueContracts.ScenariosAt(port, Tunes.Contracts.UniqueFameThreshold, taken, Tunes).Count > 0; day++)
             {
-                board.Refresh(seed, day, Tunes, fame: Tunes.UniqueFameThreshold, taken: presets, takenScenarios: taken);
+                board.Refresh(seed, day, Tunes, fame: Tunes.Contracts.UniqueFameThreshold, taken: presets, takenScenarios: taken);
                 if (board.Offers.SingleOrDefault(c => c.Unique) is { } offer)
                 {
                     Assert.Equal(UniqueContracts.ScenarioIdBase - UniqueContracts.KeyOf(offer.Scenario!), offer.Id);
@@ -273,7 +273,7 @@ public class ScenarioContractsTests
             var planes = Enumerable.Range(0, 3).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
             var state = CareerState.New("Show Gang", 0x4_97, planes, Sure);
             state.Jobs.FlownPresets = Enumerable.Range(0, InstantAction.Presets.Count).ToArray();
-            state.Notoriety.Fame = Tunes.UniqueFameThreshold;
+            state.Notoriety.Fame = Tunes.Contracts.UniqueFameThreshold;
             state.AdvanceDays(1);
             var unique = state.Voyage.Board.Offers.Single(c => c.Unique);
             Assert.Equal("loaned", unique.Scenario);
@@ -312,7 +312,7 @@ public class ScenarioContractsTests
             Folder(root, "night", night);
             Open(root);
             var board = new ContractBoard(CareerPorts.Of("bluefield")!);
-            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             var offer = board.Offers.Single(c => c.Unique);
             var m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
             Assert.Equal(BiomeProfile.SkyTime.Night, m.Time);
@@ -334,7 +334,7 @@ public class ScenarioContractsTests
             Folder(root, "night", night.Replace("\"time\": \"night\"", "\"time\": \"night\", \"weather\": \"storm\"", StringComparison.Ordinal));
             Open(root);
             board = new ContractBoard(CareerPorts.Of("bluefield")!);
-            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             offer = board.Offers.Single(c => c.Unique);
             sortie = CareerSorties.SortieOf(offer, 1) with { Seats = sortie.Seats };
             solo = SessionSpec.FromCareer(cli, CareerSorties.ChapterOf(offer), sortie, new[] { "player_bhawk" });
@@ -347,13 +347,13 @@ public class ScenarioContractsTests
             m = ContractModifiers.Roll(offer, CareerWeather.None, Tunes);
             Assert.Equal(BiomeProfile.WeatherKind.Storm, m.Overlay);
             Assert.False(m.RolledNight);
-            Assert.Equal(offer.Fee + (int)Math.Round(offer.Fee * Tunes.StormFeeShare, MidpointRounding.AwayFromZero), m.Fee(offer.Fee, Tunes));
+            Assert.Equal(offer.Fee + (int)Math.Round(offer.Fee * Tunes.Contracts.StormFeeShare, MidpointRounding.AwayFromZero), m.Fee(offer.Fee, Tunes));
 
             // The same file with no time flies by day.
             Folder(root, "night", night.Replace(", \"time\": \"night\"", string.Empty, StringComparison.Ordinal));
             Open(root);
             board = new ContractBoard(CareerPorts.Of("bluefield")!);
-            board.Refresh(77, 1, Sure, fame: Tunes.UniqueFameThreshold);
+            board.Refresh(77, 1, Sure, fame: Tunes.Contracts.UniqueFameThreshold);
             Assert.Equal(BiomeProfile.SkyTime.Day, ContractModifiers.Roll(board.Offers.Single(c => c.Unique), CareerWeather.None, Tunes).Time);
         }
         finally
@@ -370,17 +370,17 @@ public class ScenarioContractsTests
             return 5;
         }
 
-        int value = preset.Waves.Sum(w => w.Count * (int)Math.Round(MissionGenerator.PlaneValue(Airframe(w.Aircraft)) * Tunes.SkillFactors[(int)UniqueContracts.SkillOf(w.Skill)]))
-            + (preset.MissionType == "zeppelin_run" ? Tunes.ZeppelinHullValue : 0);
-        return Math.Clamp((int)Math.Ceiling((double)value / Tunes.BudgetPerSkull), 1, 5);
+        int value = preset.Waves.Sum(w => w.Count * (int)Math.Round(MissionGenerator.PlaneValue(Airframe(w.Aircraft)) * Tunes.Contracts.SkillFactors[(int)UniqueContracts.SkillOf(w.Skill)]))
+            + (preset.MissionType == "zeppelin_run" ? Tunes.Contracts.ZeppelinHullValue : 0);
+        return Math.Clamp((int)Math.Ceiling((double)value / Tunes.Contracts.BudgetPerSkull), 1, 5);
     }
 
     private static MissionSpec Flown(Contract contract) => MissionGenerator.Generate(contract, ScenarioMissionTests.Catalogue(), 1, Tunes)!;
 
     private static int Fee(JobType job, int threat)
     {
-        var band = Tunes.FeeBand(threat);
-        return (int)Math.Round((band.Min + band.Max) / 2.0 / 100 * Tunes.FeeFactor(job) * Tunes.UniqueFeeFactor * Tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+        var band = Tunes.Contracts.FeeBand(threat);
+        return (int)Math.Round((band.Min + band.Max) / 2.0 / 100 * Tunes.Contracts.FeeFactor(job) * Tunes.Contracts.UniqueFeeFactor * Tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
     }
 
     private static int Airframe(string name) => Enumerable.Range(0, InstantAction.Airframes.Count).First(i => InstantAction.Airframes[i].Name == name);

@@ -827,7 +827,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
 
 A contract over a generated world flies at dawn, day, dusk or night, under one of its biome's own skies
 ([`generated-biomes.md`](generated-biomes.md), "A biome's sky"). `ContractModifiers.SkyOf` rolls the time from the
-contract's seed on the modifiers stream at `CareerTunes.TimeChances` (day 40 %, dawn, dusk and night 20 % each), then
+contract's seed on the modifiers stream at `ContractTunes.TimeChances` (day 40 %, dawn, dusk and night 20 % each), then
 one of the biome's skies of that time on a draw of its own. Nothing is saved: every page, the session and a co-op guest
 compute the same time from the seed. The board's terms line names a dawn, dusk or night, and the briefing lists it
 among the known threats. A rolled night pays the weather's fee share (15 %, `WeatherFeeShare`) and adds its skull
@@ -864,7 +864,7 @@ sky ([Procedural mission generation](#procedural-mission-generation), step 4).
   The briefing lists rain, a storm and a sandstorm among the known threats as "Weather: storm", and no other weather.
   Light cloud and a chapter's sky as authored are named by nothing.
 - **The fee** takes a share for flying in it: rain 5 % of the base fee, a storm and a sandstorm 10 %
-  (`CareerTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
+  (`ContractTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
   night pays 25 % more. No kind adds a skull, and a cloud cover pays nothing. A kind the sortie does not fly, under a
   `--weather=` override, pays nothing extra.
 - **Air races** roll every kind their world lists, a storm and a sandstorm included, named on the board. They pay

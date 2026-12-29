@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>The ground defence (phase 4 B19): a strike's cluster inside <see cref="CareerTunes.GroundDefenceRadius"/>
+/// <summary>The ground defence (phase 4 B19): a strike's cluster inside <see cref="ContractTunes.GroundDefenceRadius"/>
 /// on the player's team, raided by the client defence's two waves on their stock fit. Lost past
 /// <see cref="SortieTunes.GroundDefenceLossShare"/> of its buildings, won with both waves down.</summary>
 public class CareerGroundDefenceTests
@@ -45,7 +45,7 @@ public class CareerGroundDefenceTests
     [Fact]
     public void ItsFee_IsTheClientDefences_AndAnOfferPaysInItsBand()
     {
-        Assert.Equal(Tunes.ClientDefenceFeeFactor, Tunes.FeeFactor(JobType.GroundDefence));
+        Assert.Equal(Tunes.Contracts.ClientDefenceFeeFactor, Tunes.Contracts.FeeFactor(JobType.GroundDefence));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 80).SelectMany(day =>
         {
@@ -54,8 +54,8 @@ public class CareerGroundDefenceTests
             board.Accept(offers[0].Id);
             return offers;
         }).First(o => o.Job == JobType.GroundDefence);
-        var (min, max) = Tunes.FeeBand(offer.Threat);
-        Assert.InRange(offer.Fee, (min * Tunes.ClientDefenceFeeFactor) - 100, (max * Tunes.ClientDefenceFeeFactor) + 100);
+        var (min, max) = Tunes.Contracts.FeeBand(offer.Threat);
+        Assert.InRange(offer.Fee, (min * Tunes.Contracts.ClientDefenceFeeFactor) - 100, (max * Tunes.Contracts.ClientDefenceFeeFactor) + 100);
     }
 
     // B16's reservoir draw: the ground defence takes the slot on draw 11, so a seed changes job only into it.
@@ -87,9 +87,9 @@ public class CareerGroundDefenceTests
             var buildings = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
             var flak = spec.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
 
-            Assert.InRange(buildings.Count, Tunes.MinStrikeTargets, Tunes.MaxStrikeTargets);
+            Assert.InRange(buildings.Count, Tunes.Contracts.MinStrikeTargets, Tunes.Contracts.MaxStrikeTargets);
             // The cluster's first is its anchor, and every building lies within the radius of it.
-            Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.GroundDefenceRadius, $"seed {seed}: {Flat(b, buildings[0]):0} m"));
+            Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.Contracts.GroundDefenceRadius, $"seed {seed}: {Flat(b, buildings[0]):0} m"));
             Assert.Equal(new Vector3(buildings.Average(b => b.X), spec.Centre.Y, buildings.Average(b => b.Z)), spec.Centre);
             // Three skulls buy 30 % of $30,000 of flak, capped at four; the client's, so the raid spends nothing on it.
             Assert.Equal(4, flak.Count);
@@ -112,7 +112,7 @@ public class CareerGroundDefenceTests
     {
         // The shared cluster draw keeps a strike's flak on its budget; MissionGeneratorTests and seed 70 hold its draws.
         var strike = MissionGenerator.Generate(Contract(3, 42) with { Job = JobType.Strike }, Catalogue(), 1)!;
-        Assert.Equal(Tunes.FlakBatteryValue, strike.Targets.First(t => t.Prefab == MissionGenerator.FlakPrefab).Value);
+        Assert.Equal(Tunes.Contracts.FlakBatteryValue, strike.Targets.First(t => t.Prefab == MissionGenerator.FlakPrefab).Value);
         Assert.Equal(ReserveTrigger.FirstTargetDestroyed, strike.ReserveTrigger);
     }
 
@@ -157,11 +157,11 @@ public class CareerGroundDefenceTests
     public void ItRefusesTheAmbush_AndTheTransportAndCaptureBonuses()
     {
         Assert.False(ContractModifiers.AmbushSuits(JobType.GroundDefence));
-        Assert.False(Tunes.BonusSuits(BonusKind.NoTransportLost, JobType.GroundDefence));
-        Assert.False(Tunes.BonusSuits(BonusKind.CaptureInsteadOfDestroy, JobType.GroundDefence));
-        Assert.False(Tunes.BonusSuits(BonusKind.HitRate, JobType.GroundDefence));
-        Assert.True(Tunes.BonusSuits(BonusKind.UnderTime, JobType.GroundDefence));
-        Assert.True(Tunes.BonusSuits(BonusKind.WeaponKill, JobType.GroundDefence));
+        Assert.False(Tunes.Contracts.BonusSuits(BonusKind.NoTransportLost, JobType.GroundDefence));
+        Assert.False(Tunes.Contracts.BonusSuits(BonusKind.CaptureInsteadOfDestroy, JobType.GroundDefence));
+        Assert.False(Tunes.Contracts.BonusSuits(BonusKind.HitRate, JobType.GroundDefence));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.UnderTime, JobType.GroundDefence));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.WeaponKill, JobType.GroundDefence));
         for (ulong seed = 1; seed <= 500; seed++)
         {
             Assert.False(ContractModifiers.Roll(Contract(3, seed), CareerWeather.None, Tunes).Ambush);
@@ -204,7 +204,7 @@ public class CareerGroundDefenceTests
         var buildings = spec!.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
         _out.WriteLine($"{chapter}: {buildings.Count} buildings, {spec.Targets.Count - buildings.Count} flak, {spec.Enemies.Count(e => e.Wave == EnemyWave.Initial)} + {spec.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} raiders");
         Assert.NotEmpty(buildings);
-        Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.GroundDefenceRadius));
+        Assert.All(buildings, b => Assert.True(Flat(b, buildings[0]) <= Tunes.Contracts.GroundDefenceRadius));
         Assert.True(spec.Targets.Count > buildings.Count);
     }
 
