@@ -66,6 +66,7 @@ public static class SuiteCatalog
         "burst-light-envelope",
         "camera-zoom-keep",
         "campaign-coop-cutscene-fullscreen",
+        "career-guest-ceiling",
         "career-idle-tick",
         "career-wave-order",
         "carried-state-silent",

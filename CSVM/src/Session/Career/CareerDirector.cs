@@ -1156,15 +1156,14 @@ public sealed class CareerDirector
         }
 
         // A waypoint reached releases the group on the leg after it (Opposition.StepWaves), so the route steps first.
-        int own = GangFlight.CollectFlying(_gang).Count;
-        _gang.AddRange(Guests());
+        GangFlight.CollectFlying(_gang).AddRange(Guests());
         Site.StepRoute(_gang);
         Site.MarkWaypoint(_rigs);
         Site.MarkTrain(_rigs);
         // B12: an alert before the waves, so the first releases the patrol this step; none once the drop is made. Only seated
         // planes are watched, since a wingman's AI flies its own height.
         bool running = Smuggling && Site.Reached < Mission.Waypoints.Count;
-        var alerter = running ? Site.StepCeiling(dt, Seated(own)) : null;
+        var alerter = running ? Site.StepCeiling(dt, Seated()) : null;
         if (alerter != null)
         {
             Post(Lines.Format("career_flight.spotted_over_the_ceiling", Site.Alerts));
@@ -1993,14 +1992,15 @@ public sealed class CareerDirector
         return _rigged;
     }
 
-    // Of the gang, whose first own planes are the flight's (GangFlight.Flying): those flown here, and those outside the flight.
-    private List<FlightController> Seated(int own)
+    // The gang's planes a person flies, here or as a co-op guest. ⚠ Each once, since a seated guest's copy stands in the gang twice.
+    private List<FlightController> Seated()
     {
         _seated.Clear();
         var rigged = Rigged();
+        var guests = Guests();
         foreach (var plane in _gang)
         {
-            if (_gang.IndexOf(plane, 0, own) < 0 || rigged.Contains(plane))
+            if ((rigged.Contains(plane) || guests.Contains(plane)) && !_seated.Contains(plane))
             {
                 _seated.Add(plane);
             }

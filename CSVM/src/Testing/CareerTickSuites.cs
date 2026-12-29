@@ -142,6 +142,55 @@ internal static class CareerTickSuites
         }
     }
 
+    [Suite("career-guest-ceiling",
+        "on a co-op host's smuggling run each person's plane raises an alert of its own once it has been over the ceiling for the whole grace, "
+        + "the captain's and a guest's copy alike, and neither raises a second one by staying up. An AI wingman over the ceiling raises none")]
+    internal static void GuestCeiling(TestContext ctx)
+    {
+        var mission = Mission(JobType.Smuggling, new[] { Enemy(EnemyWave.Reserve) }) with
+        {
+            Waypoints = new[] { new Vector3(60000f, 0f, 0f) },
+            Objectives = new[] { new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: 0) },
+        };
+        Fly(ctx, mission, wingmen: 2, guestSeat: 2, flown: (career, captain) =>
+        {
+            var flight = career.GangFlight.Flying.ToList();
+            ctx.Same(3, flight.Count, $"the flight is the captain, the wingman and the guest's copy");
+            float grace = career.Tunes.SmuggleGrace;
+            int steps = (int)MathF.Ceiling(grace / Tick);
+            void Step(int count)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    career.Step(Tick);
+                }
+            }
+
+            void Raises(string who, FlightController plane, int alerts)
+            {
+                int before = career.Site.Alerts;
+                plane.WarpTo(new Vector3(0f, 2000f, 9000f), 0f, 60f);
+                Step(steps - 2);
+                ctx.Same(before, career.Site.Alerts, $"{who} over the ceiling raises nothing inside the {grace:0.#} s grace");
+                Step(steps);
+                ctx.Same(before + alerts, career.Site.Alerts, $"{who} over it past the grace raises {alerts}");
+                plane.WarpTo(new Vector3(0f, 60f, 9000f), 0f, 60f);
+                Step(2);
+            }
+
+            foreach (var plane in flight)
+            {
+                plane.WarpTo(new Vector3(0f, 60f, 9000f), 0f, 60f);
+            }
+
+            // Past every plane's launch grace, all of them under the ceiling.
+            Step((int)MathF.Ceiling(career.Tunes.Sortie.SmuggleLaunchGrace / Tick) + 2);
+            Raises("the captain", captain, 1);
+            Raises("the AI wingman", flight[1], 0);
+            Raises("the guest's copy", flight[2], 1);
+        });
+    }
+
     // One enemy aircraft of a wave, clear of the gang and of every other.
     private static EnemyFlight Enemy(EnemyWave wave, int leg = -1, int stage = 0) =>
         new(0, SkillTier.Regular, new Vector3((wave == EnemyWave.Initial ? -900f : -1800f) * (2 + leg), 600f, -9000f - (400f * stage)), 0f, null, wave, 0, Leg: leg, Stage: stage);
@@ -165,13 +214,13 @@ internal static class CareerTickSuites
     };
 
     // A director over the mission with every aircraft it asks for in the tree, none of them stepped: only the test moves one.
-    private static void Fly(TestContext ctx, MissionSpec mission, int wingmen, Action<CareerDirector, FlightController> flown)
+    private static void Fly(TestContext ctx, MissionSpec mission, int wingmen, Action<CareerDirector, FlightController> flown, int? guestSeat = null)
     {
         var contract = new Contract(0, mission.Job, EmployerKind.Corporation, mission.Threat, 1000, 0, 0, mission.Seed, "C2");
         var build = new CustomPlaneDef { Name = "Tick", Airframe = 5, Engine = 1 };
         var sortie = CareerSorties.SortieOf(contract, 1) with
         {
-            Seats = Enumerable.Range(0, 1 + wingmen).Select(i => new CareerSeatSpec(i, build, new int[9], 0, null)).ToList(),
+            Seats = Enumerable.Range(0, 1 + wingmen).Select(i => new CareerSeatSpec(i, build, new int[9], 0, null, Guest: i == guestSeat ? i : null)).ToList(),
         };
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), "C2", sortie, new[] { ctx.PlaneName });
         var livery = new LiveryResolver(spec.Aircraft, ctx.DataRoot);
@@ -206,6 +255,8 @@ internal static class CareerTickSuites
             var captain = Spawn(new AiSpawn(ctx.PlaneName, mission.PlayerStart, ahead, AiPilot.HoldingCourse(mission.PlayerStart, ahead), Team: AimAssist.PlayerTeam));
             var career = new CareerDirector(spec.World, new ProbeSpec(), contract, mission with { WingmanSeats = wingmen },
                 SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
+            var guest = guestSeat == null ? null : Spawn(new AiSpawn(ctx.PlaneName, mission.PlayerStart, ahead, AiPilot.HoldingCourse(mission.PlayerStart, ahead), Team: AimAssist.PlayerTeam));
+            career.SeatAircraft = seat => seat == 0 ? captain : seat == guestSeat ? guest : null;
             career.BuildActors(new InstantActionDirector.ActorBuildInputs
             {
                 Rigs = new List<PlayerRig> { new() { Controller = captain } },
