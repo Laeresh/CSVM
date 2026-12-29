@@ -391,6 +391,35 @@ public static class ZeppelinRigger
     internal static Aabb Box(Node3D part, Node3D hull) => part.FindChildren("*", nameof(MeshInstance3D), true, false).Append(part).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
         .Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
 
+    // One canvas's text with the burn in it, off the text the canvas wears. Null when that takes no fade.
+    internal static string? BurningCode(string code)
+    {
+        string front = $$"""
+                vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{SceneBuilder.OpacityTerm}}) * 1.15;
+                if (csky_front < 0.0) {
+                    discard;
+                }
+                float csky_lit = 1.0 - step(0.999, csky_opacity);
+                float csky_glow = smoothstep(0.05, 0.0, csky_front) * csky_lit;
+                ALBEDO = mix(ALBEDO * mix(1.0, smoothstep(0.0, 0.14, csky_front), csky_lit), vec3(1.0, 0.45, 0.08), csky_glow);
+                EMISSION += vec3(3.0, 1.1, 0.15) * csky_glow;
+
+            """;
+        // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
+        bool sheer = code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal);
+        string alpha = $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n";
+        if ((sheer ? code : ShaderTwins.FadeCode(code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
+            return null;
+        string own = sheer ? "    ALPHA = col.a;\n" : string.Empty;
+        // ⚠ The front discards, so a covered cutout takes it behind its edge (Utils.ShaderOrder).
+        fading = fading.Contains(CutoutCoverage.Discard, StringComparison.Ordinal)
+            ? fading.Replace(alpha, own, StringComparison.Ordinal).Replace(CutoutCoverage.Discard, front + CutoutCoverage.Discard, StringComparison.Ordinal)
+            : fading.Replace(alpha, own + front, StringComparison.Ordinal);
+        return Regex.Replace(fading, @"void vertex\(\) \{\r?\n",
+            m => SagUniforms + m.Value + SagVertex.Replace("STRINGERS", $"{Stringers}.0", StringComparison.Ordinal).Replace("BAYS", $"{FrameBays}.0", StringComparison.Ordinal), RegexOptions.None, TimeSpan.FromSeconds(1));
+    }
+
     // A bag's own copies of its canvas materials, so the dip shows on it alone: the built hulls of one class share their meshes.
     // Each copy holds the section's axis and ends in its mesh's frame. The ends are where the sections' frames meet.
     private static List<ShaderMaterial> OwnCanvas(Node3D section, Node3D body, Node3D hull, List<MeshInstance3D> meshes)
@@ -740,18 +769,6 @@ public static class ZeppelinRigger
     // shortcut: the shader keeps the graphics mode it was built in. Remake it on a mode switch if the canvas then looks wrong.
     private static void Burning(Node3D hull)
     {
-        string front = $$"""
-                vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{SceneBuilder.OpacityTerm}}) * 1.15;
-                if (csky_front < 0.0) {
-                    discard;
-                }
-                float csky_lit = 1.0 - step(0.999, csky_opacity);
-                float csky_glow = smoothstep(0.05, 0.0, csky_front) * csky_lit;
-                ALBEDO = mix(ALBEDO * mix(1.0, smoothstep(0.0, 0.14, csky_front), csky_lit), vec3(1.0, 0.45, 0.08), csky_glow);
-                EMISSION += vec3(3.0, 1.1, 0.15) * csky_glow;
-
-            """;
         foreach (var section in hull.GetChildren().Where(p => p.Name.ToString().StartsWith("envelope", StringComparison.Ordinal)))
         {
             Heated(section.FindChild("frame" + section.Name.ToString()["envelope".Length..], recursive: false, owned: false));
@@ -764,15 +781,11 @@ public static class ZeppelinRigger
                         || shader.Code.Contains("csky_front", StringComparison.Ordinal))
                         continue;
 
-                    // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
-                    bool sheer = shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal);
-                    string alpha = $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n";
-                    if ((sheer ? shader.Code : ShaderTwins.FadeCode(shader.Code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
+                    if (BurningCode(shader.Code) is not { } code)
                         continue;
                     var burning = (ShaderMaterial)canvas.Duplicate();
-                    string sags = Regex.Replace(fading.Replace(alpha, (sheer ? "    ALPHA = col.a;\n" : string.Empty) + front, StringComparison.Ordinal), @"void vertex\(\) \{\r?\n",
-                        m => SagUniforms + m.Value + SagVertex.Replace("STRINGERS", $"{Stringers}.0", StringComparison.Ordinal).Replace("BAYS", $"{FrameBays}.0", StringComparison.Ordinal), RegexOptions.None, TimeSpan.FromSeconds(1));
-                    burning.Shader = new Shader { Code = sags };
+                    Utils.ShaderCensus.Note(code);
+                    burning.Shader = new Shader { Code = code };
                     mesh.Mesh.SurfaceSetMaterial(surface, burning);
                 }
             }

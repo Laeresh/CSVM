@@ -475,6 +475,10 @@ internal static class ShaderTwins
             return null;
         int light = code.IndexOf("\nvoid light()", StringComparison.Ordinal);
         int close = light < 0 ? code.LastIndexOf('}') : code.LastIndexOf('}', light);
+        // ⚠ Never write ALPHA behind a covered cut. Its edge goes on over the constant the cut leaves there.
+        int cut = code.IndexOf(CutoutCoverage.CutStart, StringComparison.Ordinal);
+        if (cut >= 0)
+            close = cut;
         if (close < 0)
             return null;
         // A blended source's veil multiplies the ALPHA written last, so it follows this line too.

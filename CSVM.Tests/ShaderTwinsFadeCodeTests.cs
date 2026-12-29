@@ -1,4 +1,5 @@
 using CSVM.Mech3;
+using CSVM.Utils;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -27,5 +28,16 @@ public class ShaderTwinsFadeCodeTests
         string fragment = "void fragment() {\n    vec4 col = vec4(1.0);\n    ALPHA = col.a;\n" + SceneBuilder.SlabVeilLine + "\n}\n";
         string faded = ShaderTwins.FadeCode(Head + SceneBuilder.SlabVeilDecl + "\n" + fragment)!;
         Assert.EndsWith("    ALPHA = col.a" + SceneBuilder.OpacityTerm + ";\n" + SceneBuilder.SlabVeilLine + "\n}\n", faded);
+    }
+
+    [Fact]
+    public void ACoveredCutoutsAlphaLineGoesBeforeItsCut()
+    {
+        // Behind the cut it would overwrite the constant the engine's coverage edge needs after a discard.
+        string code = Head + "void fragment() {\n    vec4 col = vec4(1.0);\n" + CutoutCoverage.Cut(covered: true) + "\n" + CutoutCoverage.Discard + "\n}\n";
+        string faded = ShaderTwins.FadeCode(code)!;
+        Assert.Contains("    ALPHA = col.a" + SceneBuilder.OpacityTerm + ";\n" + CutoutCoverage.CutStart, faded);
+        Assert.EndsWith(CutoutCoverage.Discard + "\n}\n", faded);
+        Assert.Null(ShaderOrder.DerivativeAfterDiscard(faded, _ => "float csky_cutout_edge(float a, float b, vec2 c) { return fwidth(a); }"));
     }
 }

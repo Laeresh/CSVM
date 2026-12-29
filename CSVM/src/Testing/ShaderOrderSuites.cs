@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using CSVM.Effects;
+using CSVM.Mech3;
+using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
 
@@ -16,7 +18,8 @@ internal static class ShaderOrderSuites
 
     [Suite("shader-discard-order",
         "no shader a generator writes takes a derivative or a mip-mapped read after it discards, nor has the engine take "
-        + "one for its coverage edge, under either graphics mode, shadowed or not: found by calling every static text generator in the assembly over its switches")]
+        + "one for its coverage edge, under either graphics mode, shadowed or not: found by calling every static text generator in the assembly over its switches, "
+        + "and the fade copy, the burning canvas and the driven car made off each text")]
     internal static void DiscardOrder(TestContext ctx)
     {
         bool enhanced = GraphicsMode.Enhanced;
@@ -54,6 +57,14 @@ internal static class ShaderOrderSuites
             ShadowQualitySetting.Resolve(shadows, null, null);
         }
 
+        // The texts a runtime edits out of a finished one.
+        foreach (var (text, by) in texts.ToList())
+        {
+            Take($"{by} faded", ShaderTwins.FadeCode(text));
+            Take($"{by} burning", ZeppelinRigger.BurningCode(text));
+            Take($"{by} driven", CityTraffic.DrivingCode(text, paint: false));
+        }
+
         var discarding = texts.Where(t => t.Key.Contains("discard", StringComparison.Ordinal) || t.Key.Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal)).ToList();
         var broken = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var (text, by) in discarding)
@@ -67,6 +78,8 @@ internal static class ShaderOrderSuites
         ctx.Note($"{texts.Count} texts, {discarding.Count} of them discarding, by {string.Join(", ", writers)}; not asked: {string.Join(", ", unasked)}");
         ctx.Check(writers.Contains("SceneBuilder.BiasShaderCode") && writers.Contains("ClutterBuilder.ShaderCode") && writers.Contains("OceanShader.Code"),
             $"the world, clutter and ocean generators were asked for a text that discards");
+        ctx.Check(discarding.Any(t => t.Value.EndsWith(" faded", StringComparison.Ordinal) && t.Key.Contains(CutoutCoverage.Discard, StringComparison.Ordinal)),
+            $"a covered cutout was asked for its fade copy");
 
         void Take(string by, string? text)
         {

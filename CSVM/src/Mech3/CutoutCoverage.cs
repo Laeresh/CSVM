@@ -20,13 +20,16 @@ internal static class CutoutCoverage
     /// <summary>A covered shader's last step: the scissor itself, behind every texture read and derivative.</summary>
     internal const string Discard = "    if (cut_out) {\n        discard;\n    }";
 
+    /// <summary>How a covered <see cref="Cut"/> starts. An <c>ALPHA</c> line put into a finished text goes before it.</summary>
+    internal const string CutStart = "    bool cut_out = ALPHA < ";
+
     /// <summary>The lines after the last write to <c>ALPHA</c>. <paramref name="covered"/> puts the edge's half
     /// coverage on <paramref name="cut"/>, the scissor's own value, which keeps the faithful silhouette. Without these
     /// lines <see cref="Mode"/> changes no pixel.
     /// ⚠ Never write <c>ALPHA_SCISSOR_THRESHOLD</c> beside the edge: Godot then discards before it takes the edge's
     /// derivatives (<c>csky_cutout_edge.gdshaderinc</c>).</summary>
     internal static string Cut(bool covered, string cut = "0.5", string uv = "UV", string texture = "albedo_tex") => covered
-        ? $"    bool cut_out = ALPHA < {cut};\n"
+        ? $"{CutStart}{cut};\n"
             + $"    ALPHA_ANTIALIASING_EDGE = csky_cutout_edge(ALPHA, {cut}, {uv} * vec2(textureSize({texture}, 0)));\n"
             + "    ALPHA = 0.0;"
         : $"    ALPHA_SCISSOR_THRESHOLD = {cut};";
