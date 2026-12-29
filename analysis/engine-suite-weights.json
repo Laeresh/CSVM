@@ -270,6 +270,7 @@
     "cockpit-reseat": 0.693,
     "cockpit-sun-bearing": 0.071,
     "cockpit-surface-hinges": 0.37,
+    "config-template": 0.1,
     "course-hud": 6.598,
     "course-launch": 3.147,
     "course-pane-cues": 0.048,

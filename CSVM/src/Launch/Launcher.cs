@@ -1076,15 +1076,15 @@ public partial class Launcher : Node3D
         AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
         // Logged on every launch, not only when a flag moved it, so a run's record says what reach
         // it played at. The flag wins over config.json's key.
-        float configScale = Config.GetFloat("sound.rangeScale", float.NaN);
+        float? configScale = Config.FloatOverride("sound.rangeScale", Mech3.SoundFalloff.DefaultRangeScale);
         bool configUsable = configScale > 0f;
-        if (_spec.Host.SoundRangeScale == null && !float.IsNaN(configScale) && !configUsable)
+        if (_spec.Host.SoundRangeScale == null && configScale != null && !configUsable)
         {
             Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
         }
 
         Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
-            ?? (configUsable ? configScale : Mech3.SoundFalloff.DefaultRangeScale));
+            ?? (configUsable ? configScale : null) ?? Mech3.SoundFalloff.DefaultRangeScale);
         string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
             : configUsable ? "config.json sound.rangeScale" : "default";
         Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");

@@ -75,6 +75,7 @@ public static class SuiteCatalog
         "cockpit-overlay-pass",
         "cockpit-panel-staging",
         "cockpit-sun-bearing",
+        "config-template",
         "course-pane-cues",
         "course-shared-cuts",
         "damage-stage-slots",

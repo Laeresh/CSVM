@@ -378,7 +378,8 @@ Dev-facing tuning-override layer: static `Config` parses an optional sparse `res
 a present key, else the caller's in-code `const` default, read through at the point of use. Keys
 are `moduleCamelCase.fieldCamelCase`, grouped one nesting level in the JSON and flattened to
 dot-keys. Nothing writes the file and `config.json` is git-ignored, so the consts stay canonical;
-querying a key is also what registers it for `--dump-config`. `Config` names none of the modules
+querying a key is also what registers it for `--dump-config`, with the default the caller passed.
+`FloatOverride` answers null where the file names no value. `Config` names none of the modules
 that read it: the startup read of every key is `Launch/TuningWarmup.cs`.
 
 ## src/Utils/EffectsLevel.cs
