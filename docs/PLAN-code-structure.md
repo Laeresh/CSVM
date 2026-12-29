@@ -1220,6 +1220,7 @@ forwards the entries that others call.
 | `CampaignSeatStrip` | `OriginalShell` | the network session, the seat count, the focused seat | 3,031 to 2,885 |
 | `AirframeSwaps` | `GameSession` | the roster, the wire, the cockpit pass's replacement | 4,286 to 4,192 |
 | `GameDataBinding` | `Launcher` | the paths, the launch's spec, a chapter's textures | 2,844 to 2,793 |
+| `GameFileScreen` | `Launcher` | the binding of a pick, the quit, the way into the menu | 2,793 to 2,699 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

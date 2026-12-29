@@ -65,6 +65,7 @@ public partial class Launcher : Node3D
     // The process's one menu. Its host is built on the first show of the menu (a no-content-arg
     // launch) and hands every typed exit to OnMenuExit.
     private readonly ProcessMenu _menu;
+    private readonly GameFileScreen _gameFiles;
 
     // Everything the command line settled, parsed and resolved once (see SessionSpec). _cli is what
     // the user typed; _spec is what the LIVE session was built from, the launchscreen's pick
@@ -223,7 +224,6 @@ public partial class Launcher : Node3D
     // --destroy= probe wrapper delegates to it (see src/Tooling/ProbeRunner.cs).
     private Tooling.ProbeRunner _probeRunner = null!;
     // The screen a menu launch stops at over missing or stale data, null once it hands back.
-    private UI.Screens.SourceScreen? _sourceScreen;
 
     // The flight's two exits are this node's, so the network state is built over them here. The
     // sound is built with the node, since a focus change can arrive before _Ready settles anything.
@@ -231,6 +231,7 @@ public partial class Launcher : Node3D
     {
         _net = new NetFlight(ReturnToMenu, ExitSession);
         _audio = new LaunchAudio(this);
+        _gameFiles = new GameFileScreen(this, TakeGameFiles, BlankAndQuit, LeaveGameFiles);
         LoadGate.Changed += _audio.FollowLoadGate;
         _menu = new ProcessMenu(this, _audio, _net, () => _paths, OnMenuExit)
         {
@@ -979,7 +980,7 @@ public partial class Launcher : Node3D
         // ⚠ Keep this ahead of the music's build. A copy may replace the data root's copy, which an
         // open sound archive would hold. The source-notes aid asks the questions in a scripted run.
         if (_spec.ShowsMenu && _spec.Kind.MovieName == null
-            && ShowSourceScreen(ask: (!_spec.Det && !_spec.IsScripted) || _cli.Kind.MenuStartScreen == "source-notes"))
+            && _gameFiles.Show(_paths, _spec, _cli.Kind.MenuStartScreen, ask: (!_spec.Det && !_spec.IsScripted) || _cli.Kind.MenuStartScreen == "source-notes"))
         {
             return;
         }
@@ -1232,7 +1233,7 @@ public partial class Launcher : Node3D
         // The main menu only: deeper screens have plaques along the bottom edge that the stamp
         // overlaps at a Steam Deck's aspect. The
         // extraction screen too, since a player whose extraction failed needs the logs icon most.
-        _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _sourceScreen != null);
+        _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _gameFiles.Standing);
         TickNetReadout(delta);
         _instruments.EndFrame(frameMs, ClockNow);
         // The battle hold counts on the objectives' clock. A pause, a cutscene hold and the player's
@@ -1240,7 +1241,7 @@ public partial class Launcher : Node3D
         _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true || _painting != null,
+            _session?.Plane, _menu.Host is { Shown: true } || _gameFiles.Standing || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true || _painting != null,
             _session?.Freecam);
         _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
@@ -1991,88 +1992,17 @@ public partial class Launcher : Node3D
         ShowMenu(MenuReturnDestination.TopLevel);
     }
 
-    // The screen a menu launch stops at, before any sound archive opens. It is the picker when no
-    // game files were found or the menus cannot read them. Otherwise it is the photosensitivity warning
-    // and the question, each owed once.
-    // False when there is nothing to show. Esc leaves through _UnhandledInput, which quits.
-    // ⚠ Only a player at the controls is asked a question; a scripted run never saves an answer.
-    private bool ShowSourceScreen(bool ask)
+    // The game files the player picked. Nothing rebinds itself.
+    private BasePaths TakeGameFiles(IGameFileSource source)
     {
-        // --menu=flash-warning shows the photosensitivity warning alone, every time, and saves nothing.
-        bool warningAid = _cli.Kind.MenuStartScreen == "flash-warning";
-        bool readable = UI.Menu.Original.OriginalAvailability.Load(_paths.DataRoot, out string? fault) != null;
-        if (_spec.Host.SyntheticData && readable)
-        {
-            return false;
-        }
-
-        string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.Host.SyntheticData ? fault : null;
-        var store = _spec.IsScripted || warningAid ? null : OptionsStore.UserOptions();
-        string? remembered = _spec.Det ? null : Extraction.RememberedInstall.Get();
-        var roots = Extraction.InstallSearchRoots.ForThisMachine() with { Beside = _paths.RepoRoot };
-        var candidates = Extraction.InstallLocator.Candidates(roots, remembered);
-        string preFill = candidates.Count > 0 ? candidates[0] : remembered ?? string.Empty;
-        var flow = new UI.Screens.SourceFlow(_paths.DataRoot, readable ? _paths.Game : null, preFill, store, ask && !warningAid,
-            warn: warningAid || _spec.WarnsOfFlashing)
-        { Refused = refused };
-        if (flow.View == UI.Screens.SourceView.Done)
-        {
-            return false;
-        }
-
-        if (flow.View == UI.Screens.SourceView.Asking)
-        {
-            // The picker leaves only through a pick, which loads new game data. Its copy may replace
-            // the folder this data's sound archive holds open, which Windows refuses to rename.
-            _paths.Data.Sounds?.Dispose();
-            Log.Error("core", $"no game files: {(refused == null ? "none found" : "the menus cannot read " + refused)}, showing the picker remembered={remembered ?? "none"} candidates={candidates.Count} prefill={(preFill.Length == 0 ? "none" : preFill)}");
-        }
-        else
-        {
-            Log.Info("core", $"game files: {_paths.Game?.Location}, asking {flow.View} once");
-        }
-
-        _sourceScreen = UI.Screens.SourceScreen.Build(flow, LeaveSourceScreen, BlankAndQuit);
-        AddChild(_sourceScreen);
-        Callable.From(() => ApplySourceAid(_cli.Kind.MenuStartScreen)).CallDeferred();
-        return true;
+        _paths = _paths with { Game = source, Data = GameData.Load(source, _paths.Data.ModFolder) };
+        BindGameData();
+        _probeRunner = new Tooling.ProbeRunner(_paths);
+        return _paths;
     }
 
-    // The screen's hand-back. A pick or a copy rebinds the game files, their models and the UI
-    // archive's view, as the launch bound them after BasePaths.Resolve. Nothing rebinds itself.
-    private void LeaveSourceScreen()
+    private void LeaveGameFiles()
     {
-        var flow = _sourceScreen!.Flow;
-        RemoveChild(_sourceScreen);
-        _sourceScreen.QueueFree();
-        _sourceScreen = null;
-        if (flow.Warned)
-        {
-            // The warning's Reduce Flashing choice, from the screen itself: the options file may not have taken it.
-            ReduceFlashingSetting.Lookup.ResolveFrom(_spec.WordFlags[ReduceFlashingSetting.Lookup],
-                flow.FlashingPicked ? flow.ReduceFlashing : WordSettings.ReadSaved(_spec.Det)[ReduceFlashingSetting.Lookup],
-                new SettingContext(_spec.Det, GraphicsMode.Enhanced, WordSettings.Panes));
-        }
-
-        if (flow.Picked && flow.Source is { } source)
-        {
-            foreach (string missing in flow.Missing)
-            {
-                Log.Warn("core", $"game files: the copy found no {missing} in the source");
-            }
-
-            Log.Info("core", $"game files: {source.Location}, picked");
-            _paths = _paths with { Game = source, Data = GameData.Load(source, _paths.Data.ModFolder) };
-            BindGameData();
-            _probeRunner = new Tooling.ProbeRunner(_paths);
-
-            // The pick's own menus may not read either, which asks again with the fault named.
-            if (ShowSourceScreen(ask: false))
-            {
-                return;
-            }
-        }
-
         _audio.Build(_paths, _masterSeed);
         EnterMenu();
     }
@@ -2081,30 +2011,6 @@ public partial class Launcher : Node3D
     // read on the next idle frame, when a seeded race has settled that chapter.
     private void BindGameData() =>
         GameDataBinding.Bind(_paths, _spec, this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures);
-
-    // The screen's screenshot doors, through --menu= like the menu's own: source-picker[:<folder>]
-    // opens the picker, and source-pick:<path> fills the field and presses Use these files.
-    private void ApplySourceAid(string aid)
-    {
-        if (_sourceScreen is not { } screen)
-        {
-            return;
-        }
-
-        int colon = aid.IndexOf(':');
-        string name = colon < 0 ? aid : aid[..colon];
-        string? argument = colon < 0 ? null : aid[(colon + 1)..];
-        switch (name)
-        {
-            case "source-picker":
-                screen.OpenPicker(argument);
-                break;
-            case "source-pick" when argument != null && screen.Flow.View == UI.Screens.SourceView.Asking:
-                screen.Flow.InstallPath = argument;
-                screen.Press(screen.DefaultButton.Text);
-                break;
-        }
-    }
 
     // Whether the window's viewport draws the 3D world. The flat menu's world is empty under the
     // black backdrop, yet drawing it ran TAA and the Enhanced passes each frame. Their first frame

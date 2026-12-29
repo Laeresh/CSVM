@@ -1016,13 +1016,12 @@ second from `Launcher.TickNetReadout`, which logs the same line. Hidden while no
 wire. Drawn on `HudLayers.Debug`, unscaled, in the top-left corner.
 
 ## src/UI/Screens/SourceScreen.cs
-Shown instead of the menu (`Launcher.ShowSourceScreen`) when `BasePaths.Game` is null, when
+Shown instead of the menu (`Launch/GameFileScreen.cs`) when `BasePaths.Game` is null, when
 `OriginalAvailability.Load` refuses the located files (`SourceFlow.Refused`), or when the
 photosensitivity warning or a question is owed. It lays out `SourceFlow`'s title, body and buttons per view, the first focused and Quit last
 except while a worker runs; the field shows in the asking view, the bar in the copy and delete.
-Esc cancels a copy, waits out a delete, quits otherwise. `Launcher.LeaveSourceScreen` rebinds
-`BasePaths.Game`, `GameData` and `RofFiles` after a pick or a copy, asks again if its menus do
-not read, and resolves the warning's Reduce Flashing choice. A pad's A or a tap on the field raises `Utils/ScreenKeyboard.cs`.
+Esc cancels a copy, waits out a delete, quits otherwise. `GameFileScreen` takes the
+hand-back. A pad's A or a tap on the field raises `Utils/ScreenKeyboard.cs`.
 
 ## src/UI/Screens/SourceFlow.cs
 The game-file screen's engine-free state. `Validate` opens a pick through `GameFileSource.Open` or
