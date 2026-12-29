@@ -7,6 +7,13 @@ namespace CSVM.Utils;
 /// before it joins the tree.</summary>
 public class GodotRayQuery : IRayQuery
 {
+    // The keys of a space query's answer, each made once. A string indexes the dictionary through a
+    // new finalisable Variant per read, and these queries run per aircraft, gun and round on each tick.
+    internal static readonly Variant HitPosition = "position";
+    internal static readonly Variant HitNormal = "normal";
+    internal static readonly Variant HitCollider = "collider";
+    internal static readonly Variant HitShape = "shape";
+
     // The empty exclusion assigned when a caller passes none, so clearing costs no wrapper either.
     private protected readonly Godot.Collections.Array<Rid> NoExclude = new();
 
@@ -39,7 +46,7 @@ public class GodotRayQuery : IRayQuery
         if (hit.Count == 0)
             return false;
         report = new RayReport(
-            (Vector3)hit["position"], (Vector3)hit["normal"], hit["collider"].Obj as Node);
+            (Vector3)hit[HitPosition], (Vector3)hit[HitNormal], hit[HitCollider].Obj as Node);
         return true;
     }
 }

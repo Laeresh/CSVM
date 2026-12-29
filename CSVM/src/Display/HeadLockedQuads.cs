@@ -70,6 +70,10 @@ public sealed partial class HeadLockedQuads : Node3D
 
     private static readonly Color Clear = new(0f, 0f, 0f, 0f);
 
+    // Written every frame a quad's colour moves or its sun shows (Refresh).
+    private static readonly StringName TintParam = "tint";
+    private static readonly StringName SunDirParam = "sun_dir";
+
     private readonly Dictionary<Tier, Quad> _quads = new();
 
     /// <summary>The layers a stereo session draws over its world, bottom first.</summary>
@@ -179,12 +183,12 @@ public sealed partial class HeadLockedQuads : Node3D
             {
                 // A Vector4, not the Color: Godot linearises a Color on a 3D material before the
                 // shader's own sRGB conversion would run a second time (SHOT-47).
-                quad.Material.SetShaderParameter("tint", new Vector4(c.R, c.G, c.B, c.A));
+                quad.Material.SetShaderParameter(TintParam, new Vector4(c.R, c.G, c.B, c.A));
             }
 
             if (shows && quad.SunDir != null)
             {
-                quad.Material.SetShaderParameter("sun_dir", quad.SunDir());
+                quad.Material.SetShaderParameter(SunDirParam, quad.SunDir());
             }
 
             quad.Shown = c;

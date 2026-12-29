@@ -52,6 +52,11 @@ public sealed partial class XrMarkers : Node3D
     // After the XR origin is placed (2000), the flight rigs and every HUD feed.
     private const int AfterXrOrigin = 2100;
 
+    // Written for every ring card on every frame (PlaceRing).
+    private static readonly StringName ViewCentreParam = "view_centre";
+    private static readonly StringName AxisParam = "axis";
+    private static readonly StringName UnitsParam = "units";
+
     private readonly List<Card> _world = new();
     private readonly List<Card> _ring = new();
     private readonly List<WorldMark> _marks = new();
@@ -479,9 +484,9 @@ public sealed partial class XrMarkers : Node3D
     {
         float metresPerRef = perRef * RingDistanceM;
         var centre = RingCentre(dir, offsetRef, metresPerRef);
-        card.Material.SetShaderParameter("view_centre", centre);
-        card.Material.SetShaderParameter("axis", axis);
-        card.Material.SetShaderParameter("units", metresPerRef);
+        card.Material.SetShaderParameter(ViewCentreParam, centre);
+        card.Material.SetShaderParameter(AxisParam, axis);
+        card.Material.SetShaderParameter(UnitsParam, metresPerRef);
         card.Quad.Visible = true;
         _placed.Add(new Placed(card.Key, true, Transform3D.Identity, centre, axis, metresPerRef, card.SizeRef));
     }

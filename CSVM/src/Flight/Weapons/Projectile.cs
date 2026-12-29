@@ -1535,10 +1535,10 @@ public sealed partial class ProjectilePool : Node3D
                     _ray.Exclude = NoExclude;
                     if (hit.Count > 0)
                     {
-                        hitPoint = (Vector3)hit["position"];
-                        hitCollider = hit["collider"].Obj as Node;
-                        hitNormal = (Vector3)hit["normal"];
-                        hitShape = hit["shape"].AsInt32();
+                        hitPoint = (Vector3)hit[GodotRayQuery.HitPosition];
+                        hitCollider = hit[GodotRayQuery.HitCollider].Obj as Node;
+                        hitNormal = (Vector3)hit[GodotRayQuery.HitNormal];
+                        hitShape = hit[GodotRayQuery.HitShape].AsInt32();
                         hitDistSq = prev.DistanceSquaredTo(hitPoint);
                     }
                 }

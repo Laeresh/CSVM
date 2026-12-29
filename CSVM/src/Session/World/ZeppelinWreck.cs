@@ -18,6 +18,10 @@ namespace CSVM.Session.World;
 /// </summary>
 internal sealed class ZeppelinWreck
 {
+    /// <summary>The tint as every charring or glowing mesh takes it on every step (<see cref="Step"/>,
+    /// <see cref="ZeppelinRigger"/>'s cooling frames).</summary>
+    internal static readonly StringName TintName = SceneBuilder.TintParam;
+
     // TUNE. The fall's gain a second and its top speed (m/s2, m/s).
     private const float FallAccel = 1.2f, FallSpeed = 22f;
 
@@ -142,7 +146,7 @@ internal sealed class ZeppelinWreck
         if (_seconds < CharSeconds)
         {
             foreach (var mesh in _charred.Where(GodotObject.IsInstanceValid))
-                mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(0.03f, 0.027f, 0.025f, CharShade * _seconds / CharSeconds));
+                mesh.SetInstanceShaderParameter(TintName, new Color(0.03f, 0.027f, 0.025f, CharShade * _seconds / CharSeconds));
         }
 
         _seconds += dt;

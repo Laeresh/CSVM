@@ -483,17 +483,13 @@ None of these ran in the measured scenarios, so their cost is unknown. "Conversi
 
 | Site | What it allocates | Reached from |
 |---|---|---|
-| `Effects/Ocean.cs:503` to `:506` (`PublishShips`) | 5 conversions, unconditional | `Ocean._Process` |
-| `Session/World/WorldFlareRig.cs:321` | 6 conversions | `SkyStage.TickFlares` |
-| `Effects/WindStreaks.cs:154` | 4 conversions | `FlightController._Process` |
-| `Session/World/WeatherRig.cs:1686`, `:2147`, `:2200`, `:1387` | 5, 4, 6 and 4 conversions | `WeatherRig.Tick` |
-| `Session/World/VolumetricClouds.cs:1910` | 4 conversions | `VolumetricClouds._Process` |
-| `Flight/Modes/CourseVisuals.cs:820` | 7 conversions | `CourseVisuals._Process` |
-| `Flight/Hud/XrSpyglassDisc.cs:132`, `XrMarkers.cs:332`, `:484` | 6, 4 and 3 conversions | `XrMarkers._Process` |
-| `Mech3/CanopyClumps.cs:400`, `:851`, `:894` | 8, 7 and 4 conversions, and 37 LINQ calls in `Build` (`:351`) | `VegetationStage.FollowCanopyClumps` |
-| `Mech3/GeneratedForest.cs:1094`, `:1104` | 4 and 6 conversions, and LINQ in `Read` (`:1251`) | `GeneratedForest._Process` |
-| `Mech3/WorldLights.cs:417` | 3 conversions | `ProjectilePool.CommitAircraftFlashes` |
-| `Display/TheaterScreen.cs:263`, `:418`, `HeadLockedQuads.cs:187`, `UI/Boards/ComfortQuads.cs:168` | 3, 2, 2 and 2 conversions | their `_Process` |
+| `Effects/Ocean.cs` (`PublishShips`), `Effects/WindStreaks.cs` (`Update`), `Session/World/WorldFlareRig.cs` (`Tick`) | 4, 4 and 6 conversions; A4, landed | their frame, unconditional while they draw |
+| `Session/World/WeatherRig.cs` (`WriteGlobals`, `TickSkyLight`, `ShowVolumeDome`) | 4, 5 and 1 conversions; A4, landed | `WeatherRig.Tick`, while a light or a fog moves |
+| `Session/World/VolumetricClouds.cs` (`FollowCamera`, `SlabFloat`, `SlabColour`, `StepTemporal`) | 2, 9, 2 and 5 conversions; A4, landed | `RenderingServer.FramePreDraw` |
+| `Flight/Modes/CourseVisuals.cs` (`CutPylon.Show`), `Mech3/WorldLights.cs` (`Commit`) | 7 and 3 conversions; A4, landed | their frame, while a pylon moves or a count changes |
+| `Flight/Hud/XrSpyglassDisc.cs` (`Show`), `XrMarkers.cs` (`PlaceRing`), `Display/HeadLockedQuads.cs`, `UI/Boards/ComfortQuads.cs` | 4, 3, 2 and 2 conversions; A4, landed | their `_Process`, headset only |
+| `WeatherRig` (`ApplyZone` and its two lighting arms), `VolumetricClouds.FollowKnobs`, `Display/TheaterScreen.cs`, `XrMarkers.cs` (a new card) | conversions on a change alone, no work for A4 | a zone's edge, a lab's edit, a screen change |
+| `Mech3/CanopyClumps.cs`, `Mech3/GeneratedForest.cs` (`Band`, `Dress`) | conversions and LINQ on a build or a changed setting alone, no work for A4 | `VegetationStage.FollowCanopyClumps`, `GeneratedForest.Show` |
 | `Session/Career/CareerDirector.cs:1260` | 19 LINQ calls in `Step` | each simulation tick |
 | `Session/Career/Opposition.cs:417` to `:425` | 9 LINQ calls and two lists in `StepWaves` | each simulation tick |
 | `Session/World/ZeppelinRigger.cs:310` (`Sag`) | `FindChildren`, LINQ and 3 conversions, only when a gas bag's stage changes | `ZeppelinRuntime.SimStep` |
@@ -530,7 +526,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 1. ☑ A1 Drop five per-frame allocations in flight and on the career chart
 2. ☑ A2 Separate the logbook's standing board from its moving pictures
 3. ◐ A3 Remove the remaining measured flight allocations
-4. ☐ A4 Hold the per-frame `StringName`s as constants
+4. ◐ A4 Hold the per-frame `StringName`s as constants
 5. ☐ A5 Take LINQ out of the career's simulation tick
 6. ☑ A6 Build a menu screen's rows only when they can have changed
 
@@ -702,7 +698,31 @@ The last `[perf] alloc` row has `Projectiles` at 3,021 and 3,005 bytes per tick,
 is exact. A longer buffer draws its stale tail. `Pads.Listed` must also be right before the first signal
 arrives.
 
-## A4 ☐ Hold the per-frame `StringName`s as constants
+## A4 ◐ Hold the per-frame `StringName`s as constants
+
+**Landed.** Every name a frame or a tick writes is a `static readonly StringName` beside its user. `WeatherRig` and
+`WorldFlareRig` keep theirs in a nested class, since unit tests read those types' other statics with no engine.
+`VolumetricClouds` asks for its slab's uniforms by names that the dictionary `SlabNames` converts once.
+
+The table was a list of candidates. A list of every converted `string` that a `_Process`, `_Draw` or `SimStep` can
+reach showed which of them convert on a change alone, and those stay as they are; the table names them. It also
+showed sites that the table did not have:
+
+- The keys that read a ray's answer. `hit["position"]` makes a `Variant` with a finaliser per read, for every ray
+  that hits. `GodotRayQuery` holds the keys, and the contact sweep, the rounds, the guns' part sight, the bomb ring,
+  the ground shadow and falling wreckage read by them.
+- `CockpitOverlay.Sync`, `CockpitGauges` (`Retexture`), `FlagBanner.Rebuild`, `Precipitation.Follow`,
+  `LightningBolt.Light`, and a zeppelin's charring and cooling meshes.
+
+**Verified.** The same list has 95 conversions fewer and none of the sites above. The units, `tier:ci` and
+`tier:quick` pass. 86 more suites on clouds, weather, water, cockpits, zeppelins, turrets and the headset report the
+same with and without A3 and A4 over the synthetic data: 32 pass, 43 skip and 11 fail. The gate over the game's files
+decides those 54. A3's two scripted flights draw byte-identical pictures with A4 too.
+
+**Open.** The two flights below on the Steam Deck for the figures after. `GeneratedForest` still converts one name per
+frame while its lab holds a haze.
+
+**Original item.**
 
 **Goal.** No converted `string` per frame in the sites listed under "Per-frame allocations found by reading
 only".

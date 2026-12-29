@@ -134,6 +134,9 @@ public sealed partial class Precipitation : Node3D
     // as the head turns. The stereo text faces each flake toward the eye instead.
     private const string FlatFlake = "offset = (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * sz;";
 
+    // Written every frame a sandstorm blows (Follow).
+    private static readonly StringName EyeVelParam = "eye_vel";
+
     private MultiMesh _mm = null!;
     private ShaderMaterial _material = null!;
     private int _priority;
@@ -168,7 +171,7 @@ public sealed partial class Precipitation : Node3D
         if (_eye is { } last)
         {
             _eyeVel = EyeVelocity(_eyeVel, (eye - last) / dt, dt);
-            _material.SetShaderParameter("eye_vel", _eyeVel);
+            _material.SetShaderParameter(EyeVelParam, _eyeVel);
         }
         _eye = eye;
     }

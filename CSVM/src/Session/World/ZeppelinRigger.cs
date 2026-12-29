@@ -314,7 +314,7 @@ public static class ZeppelinRigger
         foreach (var material in canvas)
             material.SetShaderParameter(SagParam, depth);
         foreach (var mesh in meshes)
-            mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(0f, 0f, 0f, dark));
+            mesh.SetInstanceShaderParameter(ZeppelinWreck.TintName, new Color(0f, 0f, 0f, dark));
         shown[bag] = (stage, canvas);
     }
 
@@ -349,7 +349,7 @@ public static class ZeppelinRigger
         hot[bag] = (was.Seconds + dt, was.Frame);
         float left = 1f - Mathf.Clamp(was.Seconds / GlowSeconds, 0f, 1f);
         foreach (var mesh in was.Frame)
-            mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(HeatRed, 0.5f, 0.1f, left * left));
+            mesh.SetInstanceShaderParameter(ZeppelinWreck.TintName, new Color(HeatRed, 0.5f, 0.1f, left * left));
     }
 
     /// <summary>Each section of <paramref name="hull"/> from bow to stern, with where it starts and ends along the hull. The

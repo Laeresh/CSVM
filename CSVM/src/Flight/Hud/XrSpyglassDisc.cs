@@ -74,6 +74,12 @@ public sealed partial class XrSpyglassDisc : MeshInstance3D
         }
         """;
 
+    // Written every shown frame (Show).
+    private static readonly StringName ViewCentreParam = "view_centre";
+    private static readonly StringName UnitsParam = "units";
+    private static readonly StringName RadiusRefParam = "radius_ref";
+    private static readonly StringName HalfRefParam = "half_ref";
+
     private ShaderMaterial _material = null!;
     private Texture2D? _picture;
     private Color? _rim;
@@ -126,10 +132,10 @@ public sealed partial class XrSpyglassDisc : MeshInstance3D
             _rim = rim;
         }
 
-        _material.SetShaderParameter("view_centre", viewCentre);
-        _material.SetShaderParameter("units", metresPerRef);
-        _material.SetShaderParameter("radius_ref", radiusRef);
-        _material.SetShaderParameter("half_ref", radiusRef + PadRef);
+        _material.SetShaderParameter(ViewCentreParam, viewCentre);
+        _material.SetShaderParameter(UnitsParam, metresPerRef);
+        _material.SetShaderParameter(RadiusRefParam, radiusRef);
+        _material.SetShaderParameter(HalfRefParam, radiusRef + PadRef);
         Visible = true;
     }
 }

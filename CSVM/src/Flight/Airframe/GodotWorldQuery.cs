@@ -8,6 +8,10 @@ namespace CSVM.Flight.Airframe;
 /// <see cref="GodotRayQuery"/>'s, which also resolves the live space at each call.</summary>
 public sealed class GodotWorldQuery : GodotRayQuery, IWorldQuery
 {
+    // GetRestInfo's own keys beside the ray's (GodotRayQuery).
+    private static readonly Variant RestPoint = "point";
+    private static readonly Variant RestColliderId = "collider_id";
+
     // One query object, reused across calls rather than made fresh at each one. It is a finalizable Godot
     // wrapper, and the per-part sweep every physics tick sets that rate (docs/verification.md PERF-20).
     // ⚠ Every field a call reads must be assigned on that call. A value left from the previous one is
@@ -64,9 +68,9 @@ public sealed class GodotWorldQuery : GodotRayQuery, IWorldQuery
             using var rest = space.GetRestInfo(query);
             if (rest.Count > 0)
             {
-                contact = (Vector3)rest["point"];
-                normal = (Vector3)rest["normal"];
-                hitBody = GodotObject.InstanceFromId((ulong)rest["collider_id"]) as Node;
+                contact = (Vector3)rest[RestPoint];
+                normal = (Vector3)rest[HitNormal];
+                hitBody = GodotObject.InstanceFromId((ulong)rest[RestColliderId]) as Node;
                 hitName = hitBody != null ? $"{hitBody.GetParent()?.Name}/{hitBody.Name}" : "world";
             }
             else

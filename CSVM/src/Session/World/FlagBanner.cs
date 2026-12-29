@@ -64,6 +64,9 @@ public sealed partial class FlagBanner : Node3D
 
     private const int Points = TowSegments + BannerSegments + 1;
 
+    // Written every frame the banner flies (Rebuild).
+    private static readonly StringName PhaseParam = "phase";
+
     private readonly Node3D _billboard;
     private readonly Texture2D? _art;
     private readonly Vector3[] _points = new Vector3[Points];
@@ -351,7 +354,7 @@ public sealed partial class FlagBanner : Node3D
         _mesh!.ClearSurfaces();
         Strip(0, TowSegments, RopeHalfWidth, rope: true);
         Strip(TowSegments, Points - 1, BannerHeight * 0.5f, rope: false);
-        _material!.SetShaderParameter("phase", Phase);
+        _material!.SetShaderParameter(PhaseParam, Phase);
     }
 
     // One strip across the chain, its width square to the point's side. The normal is the side, the

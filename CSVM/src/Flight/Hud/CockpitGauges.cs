@@ -357,7 +357,7 @@ public sealed class CockpitGauges
             {
                 if (match(texture))
                 {
-                    material.SetShaderParameter("albedo_tex", replacement);
+                    material.SetShaderParameter(SceneBuilder.AlbedoTexParam, replacement);
                 }
             }
         }

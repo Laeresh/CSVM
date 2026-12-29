@@ -222,7 +222,7 @@ public sealed partial class GroundShadowPass : Node3D
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0)
             return false;
-        groundY = ((Vector3)hit["position"]).Y;
+        groundY = ((Vector3)hit[GodotRayQuery.HitPosition]).Y;
         return true;
     }
 

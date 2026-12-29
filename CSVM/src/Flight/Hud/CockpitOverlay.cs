@@ -25,6 +25,9 @@ public sealed partial class CockpitOverlay : CanvasLayer
     /// the shell walls the eye stands against, as the main world does.</summary>
     public const float NearPlane = 0.05f;
 
+    // Written every shown frame (Sync), as a string would convert on each.
+    private static readonly StringName LightOriginName = LightOriginParam;
+
     private readonly SubViewport _view;
     private readonly Camera3D _camera;
     private readonly Node3D _interior;
@@ -187,7 +190,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         _camera.Fov = CameraController.FirstPersonFovDeg(camera.ViewMode) + camera.FovWidenDeg;
         // The world's point lights sit at world positions; the panel sits at the eye's offset.
         foreach (var material in _materials)
-            material.SetShaderParameter(LightOriginParam, camera.EyePosition);
+            material.SetShaderParameter(LightOriginName, camera.EyePosition);
         if (_light != null && _sun != null && GodotObject.IsInstanceValid(_sun))
         {
             _light.Basis = _sun.GlobalBasis;

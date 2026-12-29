@@ -44,6 +44,10 @@ public sealed partial class ComfortQuads : Node3D
     // How far past the view axis a quad reaches, as a tangent: 83 degrees, past any eye's edge.
     private const float Spread = 8f;
 
+    // Written every frame a fade or the vignette moves.
+    private static readonly StringName OpacityParam = "opacity";
+    private static readonly StringName InnerDegParam = "inner_deg";
+
     private XrFade _fade = null!;
     private Func<Transform3D> _origin = null!;
     private Func<bool> _flightLive = null!;
@@ -94,9 +98,9 @@ public sealed partial class ComfortQuads : Node3D
         (quads._fadeQuad, quads._fadeMaterial) = Quad("comfort_fade", shader, FadePriority);
         (quads._vignetteQuad, quads._vignetteMaterial) = Quad("comfort_vignette", shader, VignettePriority);
         // The fade darkens the whole view; only the vignette's edge has a clear middle.
-        quads._fadeMaterial.SetShaderParameter("inner_deg", -90f);
+        quads._fadeMaterial.SetShaderParameter(InnerDegParam, -90f);
         quads._fadeMaterial.SetShaderParameter("feather_deg", 1f);
-        quads._vignetteMaterial.SetShaderParameter("opacity", 1f);
+        quads._vignetteMaterial.SetShaderParameter(OpacityParam, 1f);
         quads._vignetteMaterial.SetShaderParameter("feather_deg", XrVignette.FeatherDeg);
         quads.AddChild(quads._fadeQuad);
         quads.AddChild(quads._vignetteQuad);
@@ -150,7 +154,7 @@ public sealed partial class ComfortQuads : Node3D
         if (fade != _shownFade)
         {
             _shownFade = fade;
-            _fadeMaterial.SetShaderParameter("opacity", fade);
+            _fadeMaterial.SetShaderParameter(OpacityParam, fade);
         }
 
         int priority = _boardShown() ? FadeUnderBoardPriority : FadePriority;
@@ -165,7 +169,7 @@ public sealed partial class ComfortQuads : Node3D
         if (_vignetteQuad.Visible && Mathf.Abs(VignetteHalfAngleDeg - _shownHalfAngle) > 0.01f)
         {
             _shownHalfAngle = VignetteHalfAngleDeg;
-            _vignetteMaterial.SetShaderParameter("inner_deg", VignetteHalfAngleDeg);
+            _vignetteMaterial.SetShaderParameter(InnerDegParam, VignetteHalfAngleDeg);
         }
     }
 

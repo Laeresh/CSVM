@@ -533,14 +533,14 @@ internal sealed class MotionRuntime : IAnimMotion
         if (hit == null || hit.Count == 0)
             return Watchdog(dt, next);
 
-        float surfaceY = hit["position"].AsVector3().Y;
+        float surfaceY = hit[Utils.GodotRayQuery.HitPosition].AsVector3().Y;
         if (to.Y >= surfaceY)
             return false;
 
         // The body keeps the step's horizontal travel and gives up only its descent, as the
         // original does: it rewrites the step's Y component alone and leaves X and Z be.
         return Land(next, parent.AffineInverse() * new Vector3(to.X, surfaceY, to.Z),
-            hit["collider"].As<GodotObject>(), byContact: true, arrivalSq, dt, to.Y - from.Y);
+            hit[Utils.GodotRayQuery.HitCollider].As<GodotObject>(), byContact: true, arrivalSq, dt, to.Y - from.Y);
     }
 
     // The shared ray, every field Create would set assigned here, so nothing from the previous
@@ -605,13 +605,13 @@ internal sealed class MotionRuntime : IAnimMotion
         if (hit.Count == 0)
             return Watchdog(dt, next);
 
-        var point = hit["position"].AsVector3();
+        var point = hit[Utils.GodotRayQuery.HitPosition].AsVector3();
         // Where in the step the contact happened, so the tumble and scale freeze at the moment of
         // impact rather than snapping to the end of the frame.
         float span = from.DistanceTo(to);
         float fraction = span > 0f ? Mathf.Clamp(from.DistanceTo(point) / span, 0f, 1f) : 0f;
         return Land(_t + (next - _t) * fraction, parent.AffineInverse() * point,
-            hit["collider"].As<GodotObject>(), byContact: true, arrivalSq, dt, to.Y - from.Y);
+            hit[Utils.GodotRayQuery.HitCollider].As<GodotObject>(), byContact: true, arrivalSq, dt, to.Y - from.Y);
     }
 
     // The original's watchdog, charged only by a contact query that ran and found nothing, a

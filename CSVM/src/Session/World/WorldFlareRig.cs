@@ -299,8 +299,8 @@ public sealed class WorldFlareRig
             {
                 inst.WashRect.Color = inst.Wash;
                 var washMaterial = (ShaderMaterial)inst.WashRect.Material;
-                washMaterial.SetShaderParameter("eye", view.Origin);
-                washMaterial.SetShaderParameter("sun_dir", sunDir);
+                washMaterial.SetShaderParameter(Params.Eye, view.Origin);
+                washMaterial.SetShaderParameter(Params.SunDir, sunDir);
             }
 
             bool shown = inst.Overlay.Visible;
@@ -315,10 +315,10 @@ public sealed class WorldFlareRig
                     continue;
                 }
 
-                e.Material.SetShaderParameter("sun_dir", sunDir);
-                e.Material.SetShaderParameter("depth_m", depth);
-                e.Material.SetShaderParameter("half_size", HalfSize(Elements[e.Index].DiaPx, tanHalfV));
-                e.Material.SetShaderParameter("gain", Elements[e.Index].Intensity * fade * Glare * LookGain(e.Index, enhanced));
+                e.Material.SetShaderParameter(Params.SunDir, sunDir);
+                e.Material.SetShaderParameter(Params.Depth, depth);
+                e.Material.SetShaderParameter(Params.HalfSize, HalfSize(Elements[e.Index].DiaPx, tanHalfV));
+                e.Material.SetShaderParameter(Params.Gain, Elements[e.Index].Intensity * fade * Glare * LookGain(e.Index, enhanced));
             }
         }
     }
@@ -459,6 +459,17 @@ public sealed class WorldFlareRig
 
     /// <summary>The sun in one view, as <see cref="Place"/> reads it.</summary>
     public readonly record struct SunInView(bool InFrame, Vector2 Tangent, float Depth, float Wash);
+
+    // The parameters Tick writes every frame. Apart from the rig's own statics, which unit tests read
+    // with no engine to make a StringName in.
+    private static class Params
+    {
+        public static readonly StringName Eye = "eye";
+        public static readonly StringName SunDir = "sun_dir";
+        public static readonly StringName Depth = "depth_m";
+        public static readonly StringName HalfSize = "half_size";
+        public static readonly StringName Gain = "gain";
+    }
 
     private sealed record Element(int Index, MeshInstance3D Mesh, ShaderMaterial Material);
 

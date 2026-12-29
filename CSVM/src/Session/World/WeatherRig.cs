@@ -535,9 +535,9 @@ public sealed class WeatherRig
         NightOff = false;
         Effects.MultiMeshEmitterRenderer.NightLit = false;
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, Vector3.Zero);
-        RenderingServer.GlobalShaderParameterSet(VegetationLightParam, Vector3.One);
+        RenderingServer.GlobalShaderParameterSet(Globals.VegetationLight, Vector3.One);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(1f, 0f));
-        RenderingServer.GlobalShaderParameterSet(FlashParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(Globals.Flash, Vector4.Zero);
         RenderingServer.GlobalShaderParameterSet(DustParam, Vector4.Zero);
         RenderingServer.GlobalShaderParameterSet(DustClearParam, Vector4.Zero);
         Effects.TerrainShadow.Strength = 1f;
@@ -1335,7 +1335,7 @@ public sealed class WeatherRig
         bool live = Effects.GlobalIllumination.SkyLightLive;
         var linear = ambientColor.SrgbToLinear();
         var fill = new Vector3(linear.R, linear.G, linear.B) * (live ? ambientEnergy * tune.AmbientFloor : 0f);
-        RenderingServer.GlobalShaderParameterSet(GiAmbientFillParam, fill);
+        RenderingServer.GlobalShaderParameterSet(Globals.GiAmbientFill, fill);
         RenderingServer.GlobalShaderParameterSet(GiSelfLitParam, live ? tune.SelfLitEmission : 0f);
         return fill;
     }
@@ -1369,13 +1369,13 @@ public sealed class WeatherRig
     private static void WriteGlobals(FogWritten fog, FogField fields)
     {
         if ((fields & FogField.Color) != 0)
-            RenderingServer.GlobalShaderParameterSet("csky_fog_color", fog.ColorLinear);
+            RenderingServer.GlobalShaderParameterSet(Globals.FogColor, fog.ColorLinear);
         if ((fields & FogField.Range) != 0)
-            RenderingServer.GlobalShaderParameterSet("csky_fog_range", fog.Range);
+            RenderingServer.GlobalShaderParameterSet(Globals.FogRange, fog.Range);
         if ((fields & FogField.Altitude) != 0)
-            RenderingServer.GlobalShaderParameterSet("csky_fog_alt", fog.Altitude);
+            RenderingServer.GlobalShaderParameterSet(Globals.FogAltitude, fog.Altitude);
         if ((fields & FogField.WorldLight) != 0)
-            RenderingServer.GlobalShaderParameterSet("csky_world_light", fog.WorldLight);
+            RenderingServer.GlobalShaderParameterSet(Globals.WorldLight, fog.WorldLight);
     }
 
     // One rig's camera zone, re-applied only at its state edge, never per frame, since the deck rim
@@ -1541,7 +1541,7 @@ public sealed class WeatherRig
         void Veil(Node node)
         {
             if (node is GeometryInstance3D geometry)
-                geometry.SetInstanceShaderParameter(SceneBuilder.TintParam, veil);
+                geometry.SetInstanceShaderParameter(Globals.Tint, veil);
             foreach (var child in node.GetChildren())
                 Veil(child);
         }
@@ -1663,18 +1663,18 @@ public sealed class WeatherRig
         if (glow == 0f && !_flashLit)
             return;
         _flashLit = glow > 0f;
-        RenderingServer.GlobalShaderParameterSet(FlashParam, new Vector4(_flashAt.X, _flashAt.Y, _flashAt.Z, glow));
+        RenderingServer.GlobalShaderParameterSet(Globals.Flash, new Vector4(_flashAt.X, _flashAt.Y, _flashAt.Z, glow));
         if (GraphicsMode.Enhanced)
         {
             // The lit world adds the fill as emission times its albedo, and the unshaded vegetation multiplies its light in.
-            RenderingServer.GlobalShaderParameterSet(GiAmbientFillParam, _giFill + (light * FlashGroundGain));
-            RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight + (light * FlashGroundGain));
+            RenderingServer.GlobalShaderParameterSet(Globals.GiAmbientFill, _giFill + (light * FlashGroundGain));
+            RenderingServer.GlobalShaderParameterSet(Globals.VegetationLight, VegetationLight + (light * FlashGroundGain));
             return;
         }
         // The faithful aircraft and lit cloud cards take the ambient half of the vertex light.
         var sun = ZoneSun(applied);
-        RenderingServer.GlobalShaderParameterSet("csky_sun_light", sun.Light + new Vector2(light.Y * FlashWorldLightGain, 0f));
-        RenderingServer.GlobalShaderParameterSet("csky_sun_ambient_rgb", sun.AmbientRgb + (light * FlashWorldLightGain));
+        RenderingServer.GlobalShaderParameterSet(Globals.SunLight, sun.Light + new Vector2(light.Y * FlashWorldLightGain, 0f));
+        RenderingServer.GlobalShaderParameterSet(Globals.SunAmbient, sun.AmbientRgb + (light * FlashWorldLightGain));
     }
 
     // Hangs the flash's bolt from where it stands in the cloud (`at`) down to the surface under it. A flash past
@@ -1802,7 +1802,7 @@ public sealed class WeatherRig
         LitFogColor = null;
         SunThroughDust = null;
         _flashLit = false;
-        RenderingServer.GlobalShaderParameterSet(FlashParam, Vector4.Zero);
+        RenderingServer.GlobalShaderParameterSet(Globals.Flash, Vector4.Zero);
         // No zone apply follows a world with no weather, so a previous session's tune is put back here.
         if (_weather == null && GraphicsMode.Enhanced)
             ApplySunTune(ZoneLighting.Default);
@@ -2063,8 +2063,8 @@ public sealed class WeatherRig
         // views disagree. The direction points toward the light.
         WriteSunDirection(_sun);
         var sun = ZoneSun(fog);
-        RenderingServer.GlobalShaderParameterSet("csky_sun_light", sun.Light);
-        RenderingServer.GlobalShaderParameterSet("csky_sun_ambient_rgb", sun.AmbientRgb);
+        RenderingServer.GlobalShaderParameterSet(Globals.SunLight, sun.Light);
+        RenderingServer.GlobalShaderParameterSet(Globals.SunAmbient, sun.AmbientRgb);
         RenderingServer.GlobalShaderParameterSet("csky_sun_diffuse_rgb", sun.DiffuseRgb);
         RenderingServer.GlobalShaderParameterSet("csky_sun_fill_rgb", sun.FillRgb);
         // The authored pair itself, published for the ground shadow, which derives its darkness
@@ -2118,7 +2118,7 @@ public sealed class WeatherRig
         InteriorLiftWritten = InteriorLift(ambientColor, ambientEnergy);
         RenderingServer.GlobalShaderParameterSet(SceneBuilder.InteriorLiftParam, InteriorLiftWritten);
         VegetationLight = VegetationLightOf(fog, tune);
-        RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
+        RenderingServer.GlobalShaderParameterSet(Globals.VegetationLight, VegetationLight);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, VegetationSunOf(fog, tune, Effects.GlobalIllumination.SkyLightLive));
         ApplyEnhancedSunAndEnv(_sun, _env, sunEnergy, sunSpecular, sunColor, ambientEnergy, ambientColor, skyColor);
         foreach (var (sun, env) in _extraLighting)
@@ -2182,7 +2182,7 @@ public sealed class WeatherRig
         (float sunEnergy, float ambientEnergy) = FaithfulEnergies(fog);
         _giFill = WriteGiGlobals(ZoneLighting.Default, Colors.Black, 0f);
         VegetationLight = Vector3.One;
-        RenderingServer.GlobalShaderParameterSet(VegetationLightParam, VegetationLight);
+        RenderingServer.GlobalShaderParameterSet(Globals.VegetationLight, VegetationLight);
         RenderingServer.GlobalShaderParameterSet(VegetationSunParam, new Vector2(fog.SunAmbient, fog.SunDiffuse));
         _sun.LightEnergy = sunEnergy;
         WriteColorAmbient(_env, fog.SunColorAmbient, ambientEnergy);
@@ -2407,6 +2407,22 @@ public sealed class WeatherRig
         }
 
         private static float RandomDriftSpeed(Random rng) => 0.2f + ((float)rng.NextDouble() * 0.8f);
+    }
+
+    // The parameters a frame may write (WriteGlobals, TickSkyLight, ShowVolumeDome). Apart from the rig's
+    // own statics, which unit tests read with no engine to make a StringName in.
+    private static class Globals
+    {
+        public static readonly StringName FogColor = "csky_fog_color";
+        public static readonly StringName FogRange = "csky_fog_range";
+        public static readonly StringName FogAltitude = "csky_fog_alt";
+        public static readonly StringName WorldLight = "csky_world_light";
+        public static readonly StringName SunLight = "csky_sun_light";
+        public static readonly StringName SunAmbient = "csky_sun_ambient_rgb";
+        public static readonly StringName Flash = FlashParam;
+        public static readonly StringName GiAmbientFill = GiAmbientFillParam;
+        public static readonly StringName VegetationLight = VegetationLightParam;
+        public static readonly StringName Tint = SceneBuilder.TintParam;
     }
 
     // One view's fog: the zone its own camera-state edge last applied, null with no weather.json.

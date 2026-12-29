@@ -766,6 +766,14 @@ public sealed partial class CourseVisuals : Node3D
     // The top tips outward from the gate, away from the aperture the plane flies through.
     private sealed class CutPylon(CourseGate gate, int side, ShaderMaterial stump, ShaderMaterial falling, MeshInstance3D top)
     {
+        // Written every frame a cut pylon moves (Show).
+        private static readonly StringName ClipHiParam = "clip_hi_m";
+        private static readonly StringName ClipLoParam = "clip_lo_m";
+        private static readonly StringName SagParam = "sag_m";
+        private static readonly StringName DropParam = "drop_m";
+        private static readonly StringName TiltParam = "tilt_rad";
+        private static readonly StringName TiltPivotParam = "tilt_pivot";
+
         private double _at = double.NaN;
         private float _cut;
         private float _top;
@@ -790,13 +798,13 @@ public sealed partial class CourseVisuals : Node3D
             _drawn = look;
             float outward = side == 0 ? -1f : 1f;
             float cutRadius = Mathf.Lerp(CourseGateShape.PylonBaseRadius(gate), CourseGateShape.PylonTopRadius(gate), look.CutM / gate.Height);
-            stump.SetShaderParameter("clip_hi_m", look.StumpTopM);
-            stump.SetShaderParameter("sag_m", look.SagM);
-            falling.SetShaderParameter("clip_lo_m", look.CutM);
-            falling.SetShaderParameter("clip_hi_m", look.TopM);
-            falling.SetShaderParameter("drop_m", look.DropM);
-            falling.SetShaderParameter("tilt_rad", -outward * look.TiltRad);
-            falling.SetShaderParameter("tilt_pivot", new Vector3(outward * cutRadius, look.CutM - (0.5f * gate.Height), 0f));
+            stump.SetShaderParameter(ClipHiParam, look.StumpTopM);
+            stump.SetShaderParameter(SagParam, look.SagM);
+            falling.SetShaderParameter(ClipLoParam, look.CutM);
+            falling.SetShaderParameter(ClipHiParam, look.TopM);
+            falling.SetShaderParameter(DropParam, look.DropM);
+            falling.SetShaderParameter(TiltParam, -outward * look.TiltRad);
+            falling.SetShaderParameter(TiltPivotParam, new Vector3(outward * cutRadius, look.CutM - (0.5f * gate.Height), 0f));
             top.Visible = look.TopShown;
         }
 

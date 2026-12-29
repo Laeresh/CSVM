@@ -1024,7 +1024,7 @@ public sealed class TurretController
             query.To = at;
             query.Exclude = BodiesHiddenFor(part, SiteColliderRids());
             using var hit = space.IntersectRay(query);
-            blocked = hit.Count > 0 && (Weapon.IsCannon || registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true });
+            blocked = hit.Count > 0 && (Weapon.IsCannon || registry.Resolve(hit[GodotRayQuery.HitCollider].As<Node>()) is { Gasbag: true });
         }
         _partSight[part] = (now + PartSightRecheckS, blocked);
         return blocked;

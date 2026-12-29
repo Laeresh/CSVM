@@ -52,7 +52,7 @@ DefaultBindings.BuildFlight -
 DogfightLobby 1753
 FlightController 4265
 FlightController.ApplyFireOutcome 117
-FlightController.SimStep 383
+FlightController.SimStep 382
 FlightController._Process 211
 FlightController._Ready 104
 FlightHud 1149
@@ -196,11 +196,11 @@ TileSolver.TrySolve 150
 TurretController 1126
 TurretController.SimStep 113
 VersusDirector 1181
-VolumetricClouds 1086
+VolumetricClouds 1102
 WeaponDefs.Parse 105
 WeaponLab 1174
 WeaponLab.BuildUi 144
-WeatherRig 2392
+WeatherRig 2408
 WeatherRig.Tick 172
 WorldBuilder 1404
 WorldSession 1108

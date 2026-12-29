@@ -70,8 +70,8 @@ public sealed partial class BombRing : MeshInstance3D
                 using var hit = space.IntersectRay(_ray);
                 if (hit.Count == 0)
                     return null;
-                normal = (Vector3)hit["normal"];
-                return (Vector3)hit["position"];
+                normal = (Vector3)hit[GodotRayQuery.HitNormal];
+                return (Vector3)hit[GodotRayQuery.HitPosition];
             }, Stride, MaxSteps);
             if (Point is { } at)
             {
