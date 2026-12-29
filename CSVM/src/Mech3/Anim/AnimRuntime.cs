@@ -564,6 +564,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     // constructor over the registry above.
     private readonly DestructibleDamage _damage;
 
+    private readonly AnimConditions _conditions;
+
     // The call-site node an input-governed instance was invoked WITH, the callee's INPUT_NODE.
     // Only a copy-anchored instance needs one: PlayEffectAt's staged root, or a local call's
     // library or repeat copy. A site-anchored call falls back to its anchor, which is the site.
@@ -589,19 +591,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     // the program is fixed at Bind and gun hits check a slot out many times a second.
     private readonly Dictionary<string, List<AnimDefinition>> _checkoutClosure =
         new(StringComparer.OrdinalIgnoreCase);
-
-    // ---- IF/ELSEIF conditions ----
-    // Per condition kind: how often it evaluated true / false. Reported after the bootstrap
-    // passes, which is the headless proof that (say) the refinery's AnimationLod branch is
-    // now TAKEN rather than skipped.
-    private readonly Dictionary<string, (int True, int False)> _conditions = new(StringComparer.Ordinal);
-
-    private readonly Dictionary<(string Kind, Node3D? Anchor), bool> _condLast = new();
-
-    // Per host: the collider RIDs a NODE_UNDERCOVER probe from inside that host ignores. Keyed by
-    // instance id rather than by the node, so a freed host is never dereferenced as a dictionary
-    // key long after the subtree it named is gone.
-    private readonly Dictionary<ulong, Godot.Collections.Array<Rid>> _undercoverExclude = new();
 
     private readonly HashSet<string> _retargetsLogged = new(StringComparer.Ordinal);
 
@@ -815,6 +804,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
             s => IndexWorld(s, indexByPointer: false),
             ApplyResetStatesWithin);
         _damage = new DestructibleDamage(this, _destructibles, Targets, ResetInstance, DamageNodeOf);
+        _conditions = new AnimConditions(this, _destructibles, Resolve, InputNodeOf, PlayerInRange, PlayerPos);
     }
 
     /// <summary>Raised the first time a name query hands a node out, this runtime's own or a caller's
@@ -1554,7 +1544,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         Dispatch(ev, def, anchor, instant, out duration);
 
     bool ISequenceHost.EvaluateCondition(AnimData? condition, AnimDefinition def, Node3D? anchor) =>
-        EvaluateCondition(condition, def, anchor);
+        _conditions.Evaluate(condition, def, anchor);
 
     public override void _Process(double delta)
     {
@@ -1772,12 +1762,10 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         return started ? 3 : 0;
     }
 
-    /// <summary>How often one IF/ELSEIF condition kind has evaluated true and false so far, the
-    /// same census <c>ReportConditions</c> logs. A suite reads it to say whether a gate has
-    /// opened at all, which no node pose can distinguish from a gate that opened and did
-    /// nothing.</summary>
-    public (int True, int False) ConditionTally(string kind) =>
-        _conditions.TryGetValue(kind, out var c) ? c : (0, 0);
+    /// <summary>How often one IF/ELSEIF condition kind has evaluated true and false so far, the same census the
+    /// bootstrap logs. A suite reads it to say whether a gate has opened at all. No node pose tells that apart from a
+    /// gate that opened and did nothing.</summary>
+    public (int True, int False) ConditionTally(string kind) => _conditions.Tally(kind);
 
     /// <summary>The definitions carrying one ANIMATION_NAME, the same lookup
     /// <c>CALL_ANIMATION</c> dispatch uses, exposed so the zeppelin damage runtime can register
@@ -1989,6 +1977,27 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         Mathf.Abs(s.X) < MinPoseScale ? (s.X < 0f ? -MinPoseScale : MinPoseScale) : s.X,
         Mathf.Abs(s.Y) < MinPoseScale ? (s.Y < 0f ? -MinPoseScale : MinPoseScale) : s.Y,
         Mathf.Abs(s.Z) < MinPoseScale ? (s.Z < 0f ? -MinPoseScale : MinPoseScale) : s.Z);
+
+    internal static string Describe(object? value) => value switch
+    {
+        null => "",
+        Dictionary<string, object?> d => string.Join(",", d.Select(kv => $"{kv.Key}={kv.Value}")),
+        _ => value.ToString() ?? "",
+    };
+
+    // A node's world position, valid DURING the bootstrap too. The world subtree is still detached while the
+    // bootstrap passes run (GameSession parents it after the build). For a node outside the tree Godot's
+    // GlobalPosition returns identity and logs an error, one line per evaluation, which is thousands. Accumulate the
+    // local transforms instead; the world node itself rests at the origin, so the result is the same number either
+    // way.
+    internal static Vector3 WorldPos(Node3D node) => WorldTransform(node, out _).Origin;
+
+    // The AT_NODE and condition-node sentinels for "the node this definition was invoked on"; both
+    // resolve to the anchor. The compiled u32 form and why it is matched by magnitude rather than
+    // equality: docs/formats/anim-definitions.md.
+    internal static bool IsSelfNodeRef(string name) =>
+        string.Equals(name, "INPUT_NODE", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, "MAIN_ROOT_NODE", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Where a world node visually IS, for effect siting and puffer emission. ⚠ Do not
     /// use <c>GlobalPosition</c> for this: an absolute-modelled gamez subtree holds its vertices in
@@ -2216,20 +2225,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     internal List<(string Name, bool Active, float RangeMin, float RangeMax, Color Color)> LightSnapshot() =>
         Light.Snapshot();
 
-    private static string Describe(object? value) => value switch
-    {
-        null => "",
-        Dictionary<string, object?> d => string.Join(",", d.Select(kv => $"{kv.Key}={kv.Value}")),
-        _ => value.ToString() ?? "",
-    };
-
-    // A node's world position, valid DURING the bootstrap too. The world subtree is still detached
-    // while the bootstrap passes run (GameSession parents it after the build), and Godot's
-    // GlobalPosition both returns identity and logs an error for a node outside the tree, one line
-    // per evaluation, which is thousands. Accumulate the local transforms instead; the world node
-    // itself rests at the origin, so the result is the same number either way.
-    private static Vector3 WorldPos(Node3D node) => WorldTransform(node, out _).Origin;
-
     private static Vector3I CheckCellOf(Vector3 pos) => new(
         Mathf.FloorToInt(pos.X / RangeCheckCellSize),
         Mathf.FloorToInt(pos.Y / RangeCheckCellSize),
@@ -2251,13 +2246,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         }
         return nearest;
     }
-
-    // The AT_NODE and condition-node sentinels for "the node this definition was invoked on"; both
-    // resolve to the anchor. The compiled u32 form and why it is matched by magnitude rather than
-    // equality: docs/formats/anim-definitions.md.
-    private static bool IsSelfNodeRef(string name) =>
-        string.Equals(name, "INPUT_NODE", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, "MAIN_ROOT_NODE", StringComparison.OrdinalIgnoreCase);
 
     // The stage's raw slot walk (the engine half of TemplateStage.SlotOf, which memoizes
     // it): the nearest ancestor carrying PoolSlotMeta, or -1.
@@ -2470,7 +2458,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         Sound.MarkCensusPrinted();
         if (netHidden.Count > 0)
             Log.Info("anim", $"anim: safety net hid {netHidden.Count} uncovered destroyed subtree(s): {string.Join(", ", netHidden.Take(10))}{(netHidden.Count > 10 ? ", …" : "")}");
-        ReportConditions();
+        _conditions.Report();
         ReportRetargets();
         ReportWaits();
         ReportUnhandled();
@@ -4163,148 +4151,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         }
     }
 
-    // Evaluates one IF/ELSEIF condition; every kind the data uses is answerable, and semantics per
-    // kind are in docs/formats/anim-definitions.md.
-    // ⚠ Two units bite: compiled PlayerRange is metres SQUARED, and compiled AnimHealth is a
-    // "damaged down to" threshold, so an undamaged object fails it.
-    // ⚠ An unparseable or unknown condition returns false. Skipping a branch is the safe
-    // direction; a branch that should not have run poses objects wrongly.
-    private bool EvaluateCondition(AnimData? condition, AnimDefinition def, Node3D? anchor)
-    {
-        if (condition?.Union() is not { } union)
-        {
-            CountCondition("<absent>", false);
-            return false;
-        }
-        var (kind, value) = union;
-        var obj = value is Dictionary<string, object?> fields ? new AnimData(fields) : null;
-        float num = AnimData.AsNum(value) ?? 0f;
-        bool result = kind switch
-        {
-            // The exe's roll is inclusive (`draw <= threshold`); NextDouble() is [0,1) so <=
-            // matches it exactly (a strict < would silently exclude the num==0 case's draw==0.0).
-            "RandomWeight" => _rng.NextDouble() <= num,
-            "AnimationLod" => QualityLod >= (int)num,
-            // The 4-byte value slot is unused for these two: the reader form takes no
-            // argument (`IF HW_RENDER`) and every compiled instance stores 0, so the
-            // condition is the runtime flag itself.
-            "HwRender" => true,
-            "PlayerFirstPerson" => FirstPersonView?.Invoke() ?? false,
-            "PlayerRange" => anchor != null && PlayerInRange(def, anchor, num),
-            // ANIM_HEALTH gates damage effects: "if this object has been worn down to N".
-            // Read against the LIVE per-instance HP, not the def's authored value, so a
-            // tower damaged to 30 smokes while its undamaged siblings do not.
-            "AnimHealth" => HealthOf(def, anchor) <= num,
-            "AnimHealthRange" => obj != null
-                                 && HealthOf(def, anchor) >= (obj.Num("min") ?? 0f)
-                                 && HealthOf(def, anchor) <= (obj.Num("max") ?? 0f),
-            "NodeActive" => ConditionNode(value, def, anchor) is { } n && n.Visible,
-            "NodeBelowAlt" => obj != null
-                              && ConditionNode(obj.Get("node_index") ?? obj.Get("node"), def, anchor)
-                                 is { } n2
-                              && WorldPos(n2).Y < (obj.Num("altitude") ?? 0f),
-            // NODE_UNDERCOVER (the reader spells it NODE_NEAR_GROUND): a vertical probe of the
-            // authored signed length from the node, true when it meets world geometry. The
-            // operand needs decoding first, and the probe is the surface read.
-            "NodeUndercover" => obj != null
-                                && ConditionNode(obj.Get("node_index") ?? obj.Get("node"), def, anchor)
-                                   is { } n3
-                                && NodeUndercover(n3, def, anchor, UndercoverReach(obj.Num("distance") ?? 0f)),
-            _ => false,
-        };
-        CountCondition(kind, result);
-        // --debug-anim: each condition on first evaluation and thereafter only when its verdict
-        // flips. The poll idiom re-evaluates every frame, so logging each one buries the log.
-        if (DebugMotions && Flipped(kind, anchor, result))
-        {
-            var at = anchor == null ? "<global>"
-                : $"{BuiltNode.NameOf(anchor)} {WorldPos(anchor).Snapped(Vector3.One)}";
-            Log.Debug("anim", $"anim/debug: cond {kind}({Describe(value)}) on {at} [player {PlayerPos().Snapped(Vector3.One)}] → {(result ? "TRUE" : "false")}");
-        }
-        return result;
-    }
-
-    // The live HP an ANIM_HEALTH threshold tests against: the registered destructible instance for
-    // this (def, anchor) pair, falling back to the def's authored value when the pair is not a
-    // registered destructible (an unanchored evaluation, or a def whose NAME resolved nothing at
-    // bootstrap). The fallback is the def's own authored constant, so anything the registry does
-    // not cover reads a fixed value.
-    private float HealthOf(AnimDefinition def, Node3D? anchor) =>
-        _destructibles.Get(def, anchor)?.Health ?? def.Health;
-
-    // NODE_UNDERCOVER's operand is the compiled record's raw 4-byte slot, which the extraction
-    // types as u32 while it holds the IEEE-754 bit pattern of a SIGNED length in metres; the
-    // reader form spells the same argument as a plain number. Reinterpreting only above 2^24
-    // separates them, since no authored probe is 16.7 million metres long. Census and the sign
-    // convention: docs/formats/anim-definitions.md.
-    private float UndercoverReach(float raw) =>
-        raw >= 16777216f && raw <= uint.MaxValue && raw == Mathf.Floor(raw)
-            ? BitConverter.Int32BitsToSingle(unchecked((int)(uint)raw))
-            : raw;
-
-    // The condition's probe: a vertical segment of `reach` metres from the node, positive up and
-    // negative down, true when it meets world geometry. No mask wired means no collision world,
-    // which the original answers false the same way (docs/org/sequences.md).
-    private bool NodeUndercover(Node3D node, AnimDefinition def, Node3D? anchor, float reach)
-    {
-        if (ContactMask == 0 || Mathf.IsZeroApprox(reach) || !IsInstanceValid(node))
-            return false;
-        if (node.GetWorld3D()?.DirectSpaceState is not { } space)
-            return false;
-        // The node's ORIGIN is what the original casts from, but an absolute-modelled subtree
-        // holds its vertices in world space under an identity transform, so its origin is the map
-        // corner; VisualOriginOf is that same point corrected, and needs the node in the tree.
-        var from = node.IsInsideTree() ? VisualOriginOf(node) : WorldPos(node);
-        using var query = PhysicsRayQueryParameters3D.Create(
-            from, from + new Vector3(0f, reach, 0f), ContactMask);
-        query.Exclude = UndercoverExclusion(UndercoverHost(node, def, anchor));
-        using var hit = space.IntersectRay(query);
-        return hit.Count > 0;
-    }
-
-    // The body the probe must not see: the definition's own root above the probed node, else the
-    // anchor. ⚠ Never the anchor alone. A callee runs on its CALL SITE's anchor here
-    // (docs/org/sequences.md, CALL_ANIMATION). cargozep1_crash, called by a hydrogen tank's death,
-    // is anchored on the tank. An exclusion read off that anchor leaves the hull's own gasbags
-    // under the 65 m probe. The wreck then holds in the air, main_altitude_check having opened at
-    // cruise altitude.
-    private Node3D UndercoverHost(Node3D node, AnimDefinition def, Node3D? anchor)
-    {
-        if (def.RootName is { } root)
-        {
-            for (Node? n = node; n is Node3D n3; n = n.GetParent())
-            {
-                if (string.Equals(BuiltNode.NameOf(n3), root, StringComparison.OrdinalIgnoreCase))
-                    return n3;
-            }
-        }
-        return anchor != null && IsInstanceValid(anchor) ? anchor : node;
-    }
-
-    // The original clears the probed node's own collidable bit for the duration of the cast, so a
-    // body cannot detect itself. One gamez node is a whole subtree of collider bodies here, and
-    // the probe is authored on a PART of a vehicle (killpzep casts from a gasbag down through the
-    // hull it hangs under), so the exclusion has to cover the host, not the part. Cached per host:
-    // the poll idiom re-evaluates every frame and a zeppelin carries hundreds of bodies.
-    private Godot.Collections.Array<Rid> UndercoverExclusion(Node3D host)
-    {
-        ulong key = host.GetInstanceId();
-        if (_undercoverExclude.TryGetValue(key, out var cached))
-            return cached;
-        var rids = new Godot.Collections.Array<Rid>();
-        var stack = new Stack<Node>();
-        stack.Push(host);
-        while (stack.Count > 0)
-        {
-            var n = stack.Pop();
-            if (n is CollisionObject3D body)
-                rids.Add(body.GetRid());
-            for (int i = 0, count = n.GetChildCount(); i < count; i++)
-                stack.Push(n.GetChild(i));
-        }
-        return _undercoverExclude[key] = rids;
-    }
-
     // Records a whole pooled copy's authored pose while it is still as-built. RestOf captures a
     // node the first time something MOVES it, which on a reused copy is a play that already
     // displaced it, so the pool's restore needs the spawn pose banked before anything runs.
@@ -4337,15 +4183,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
                 }
             }
         }
-    }
-
-    private bool Flipped(string kind, Node3D? anchor, bool result)
-    {
-        var key = (kind, anchor);
-        if (_condLast.TryGetValue(key, out bool prev) && prev == result)
-            return false;
-        _condLast[key] = result;
-        return true;
     }
 
     /// <summary>Where a range gate reads the players from, which is not where a cutscene's own
@@ -4433,26 +4270,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
         return passed;
     }
 
-    private Node3D? ConditionNode(object? reference, AnimDefinition def, Node3D? anchor)
-    {
-        if (reference is string name)
-            return IsSelfNodeRef(name) ? anchor : Resolve(name, def, anchor);
-        if (AnimData.AsNum(reference) is not { } idx)
-            return null;
-        if (idx > 1e9f)
-            return InputNodeOf(def, anchor) ?? anchor; // negative sentinel = INPUT_NODE
-        int i = (int)idx;
-        if (i < 1 || i > def.NodeList.Count)
-            return null;
-        return Resolve(def.NodeList[i - 1], def, anchor);
-    }
-
-    private void CountCondition(string kind, bool result)
-    {
-        var (t, f) = _conditions.TryGetValue(kind, out var c) ? c : (0, 0);
-        _conditions[kind] = result ? (t + 1, f) : (t, f + 1);
-    }
-
     private void ReportRetargets()
     {
         if (_retargeted == 0 && _retargetUnresolved == 0)
@@ -4469,15 +4286,6 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
             return;
         var parts = _waitsByCallee.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} ×{kv.Value}");
         Log.Info("anim", $"anim: {_waitsInstalled} WAIT_FOR_COMPLETION hold(s) armed during bootstrap: {string.Join(", ", parts)}");
-    }
-
-    private void ReportConditions()
-    {
-        if (_conditions.Count == 0)
-            return;
-        var parts = _conditions.OrderByDescending(kv => kv.Value.True + kv.Value.False)
-            .Select(kv => $"{kv.Key} {kv.Value.True}✓/{kv.Value.False}✗");
-        Log.Info("anim", $"anim: conditions evaluated (lod {QualityLod}): {string.Join(", ", parts)}");
     }
 
     // The original's one ACTIVATION_PREREQUISITE gate and its call-site split are decoded in

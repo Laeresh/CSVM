@@ -1070,15 +1070,15 @@ in cell space and the two axes run opposite ways; both are in [../formats/interp
 
 ## src/Mech3/Anim/AnimRuntime.cs
 The animation engine: bootstrap passes (mission setup, anchored RESET_STATEs, ON_STARTUP, startanims, a safety net), then dispatch-table
-event playback; an unhandled event kind is counted, never fatal. It owns the live definition instances and their condition evaluation, the
+event playback; an unhandled event kind is counted, never fatal. It owns the live definition instances, the
 destructible-damage entries and the sinks callers configure (`DamageAt`, `ApplyDamageStages`, `CarryState`, `ResetDestructible`, `ApplyReplicatedHealth`; `DestructibleKilled`, `DestructibleDamaged`, `DestructibleChipped`, `DamageReplicated`; `OperandCall` for a call aimed at a node another owner answers for), which forward to `Anim/DestructibleDamage.cs`, the world-effects runtime (`PlayEffectAt` over a hidden template stage), the emitter prewarm (`PrewarmEmitters` in one call, `PrewarmSlice` resumable for a caller
 with a frame budget, which never splits one def), the range-deferred start sweep (a range start,
 from that sweep or from a call made inside the band, names its episode owner's seat to `RangeTriggerOwner`, as does a code-raising `PLAYER_RANGE` pass for its first code-raising callee) and the vehicle/library-root index, and hands every construction site a sealed `TemplateStage`. A mission trigger called while every player is outside its `EXECUTION_BY_RANGE` band waits in that sweep and then starts as the trigger itself would have. Once started, a ranged definition runs at any distance. Its
 range gates read the players through `RangePositions`: the last pose they flew, while
 `PlayerRangeHeld` says a cutscene is posing their aeroplanes, and `RangeGates` says which machine answers each gate (`Anim/RangeGateAuthority.cs`). `FastForward` is the per-definition
 rate a held key raises a cutscene to (`Anim/CutsceneFastForward.cs`), which `Advance` spends as repeated passes of the instance walk. `CollectLateStarts` and `CatchUp` step only the instances started in between, with their motions, for a guest's late director event. `SuppressedMotionAnims` names the definitions whose `OBJECT_MOTION` events this runtime drops, for a pose another writer owns, which also ends a definition that motion was sustaining (docs/verification.md, INSTR-74). `PufferMove` names one definition whose `PUFFER_STATE` offset a generated world's volcano vent replaces (`GeneratedWorld.Grid.Volcano`). `EndsDefinitions`, set on the mission world's runtime, runs the original's end of a definition: its `RESET_STATE` after `RESET_TIME`, the hide of a library copy a call placed in the world, and at an end by running out the switch-off of its lights, puffers and dynamic sounds and the stop of its `LOCAL_NAME` callees; a runtime without it still stops those callees at an end by running out. What binds a member is on that member:
-the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, the undercover
-probe's decode, the death call's site follow. Each dispatch axis is a sibling module; the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
+the pool-slot checkout reset, the prewarm's scope, the mission-trigger closure, the death call's site
+follow. Each dispatch axis, and each group of members with fields of its own, is a sibling module (docs/adr/0002); the router keeps the case labels and the public fields callers configure: `SequenceRunner.cs`, `Anim/MotionSet.cs`, `Anim/NameResolver.cs`, `Anim/EmitterDirector.cs`, `Anim/SoundChannel.cs`, `Anim/LightChannel.cs`, `Anim/PoseChannel.cs`, `Anim/DestructibleDamage.cs`, `Anim/AnimConditions.cs`, `Anim/TemplateStage.cs`, `Anim/DefinitionEnds.cs`. `ClaimedNodes` and `NodeClaimed` say which nodes a name query has handed out, the set `WorldMerge` leaves alone. Decode: docs/org/sequences.md.
 
 ## src/Mech3/Anim/
 The animation runtime (`Anim/AnimRuntime.cs`), its dispatch-axis modules, and what sets up or feeds its node
@@ -1158,6 +1158,13 @@ below zero, the `CALL_ANIMATION` kill and the pool sync an `OBJECT_ACTIVE_STATE`
 drives. It owns the death bracket (`InDeathCall`, `Dying`) the dispatch reads to relocate and
 record a death's calls. The registry and `_rest` stay on `AnimRuntime`, which keeps the public
 entries and sinks as forwards. Decode: docs/formats/destructibles.md.
+
+## src/Mech3/Anim/AnimConditions.cs
+One runtime's `IF` and `ELSEIF` conditions as a module. `Evaluate` gives the verdict on one compiled or
+reader-form condition, false for a kind it does not know. The module owns the `NODE_UNDERCOVER` probe with its
+cached exclusions, the resolution of a condition's node operand, and the census `AnimRuntime.ConditionTally`
+answers and the bootstrap logs. `ContactMask`, `FirstPersonView` and `QualityLod` stay on `AnimRuntime`, where
+callers set them, and so do the range gates it asks. Decode: docs/formats/anim-definitions.md.
 
 ## src/Mech3/Anim/OpacityWriter.cs
 Writes a subtree's opacity per instance: the `csky_opacity` instance shader parameter on every

@@ -212,11 +212,10 @@ public sealed class AnimDefinition
     /// cannot.</summary>
     public readonly Dictionary<string, int> NodeRefs = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The <c>nodes</c> support array's names in container order. Separate from
-    /// <see cref="NodeRefs"/> because IF/ELSEIF conditions reference a node by its **1-based
-    /// position** in this array rather than by name (mech3ax resolves the index→name mapping
-    /// for every other event kind, but leaves condition node indices raw), see
-    /// <c>AnimRuntime.ConditionNode</c>.</summary>
+    /// <summary>The <c>nodes</c> support array's names in container order. Separate from <see cref="NodeRefs"/>
+    /// because IF/ELSEIF conditions reference a node by its **1-based position** in this array, not by name. The
+    /// extraction resolves the index→name mapping for every other event kind, but leaves condition node indices raw.
+    /// See <c>AnimConditions.NodeOf</c>.</summary>
     public readonly List<string> NodeList = new();
 
     /// <summary>The reader <c>NAME1</c> multi-target form: (animation-name pattern, anchor node
