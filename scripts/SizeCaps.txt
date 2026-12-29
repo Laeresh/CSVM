@@ -18,7 +18,7 @@ AssistedFlight.Steer 144
 AudioSubbandSynthesis.Transform 267
 BiomeProfile 1663
 CameraController 1085
-CampaignDirector 2543
+CampaignDirector 2443
 CampaignDirector.BuildRoster 145
 CampaignDirector.TravelersMet 115
 CampaignFeature 1526

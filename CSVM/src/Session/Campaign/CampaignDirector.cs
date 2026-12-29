@@ -54,13 +54,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     /// frame the ending landed on.</summary>
     public const float LeavingHoldS = 2f;
 
-    // The other roster code of the mission-script host, and its literal, the way `cargozep1` is
-    // 800's: the docking film raises it to take the escorting wingman out of the world, and its very
-    // next event is her own "down" line. One occurrence in the install
-    // (docs/formats/anim-definitions/cutscenes.md).
-    private const int CodeRemoveWingman = 968;
-    private const string RemovedWingman = "bswingman_1";
-
     private readonly CampaignProfileDef _profile;
     private readonly CampaignProfileStore? _store;
     private readonly CampaignMission _mission;
@@ -86,6 +79,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     // Roster aircraft a DELETE_ON_SUCCESS has taken out of the world. The original unlinks the
     // vehicle, so no later name lookup finds it; this latch is that unlinking here.
     private readonly HashSet<string> _removed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CampaignCallbackHost _callbacks;
 
     // A guest's two WARP_VEHICLE halves, keyed by the vehicle's name hash: the directive its graph
     // replayed and the host's drawn index. Either can arrive first, so each waits for the other.
@@ -147,11 +141,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     private ProjectilePool? _projectiles;
     private FlightController? _scoredShooterWiredTo;
 
-    // This director's link in the anim runtime's CALLBACK host chain, and whatever held the slot
-    // before it. Kept so a re-bind neither chains to itself nor drops the rest of the chain.
-    private Func<int, string?, string?, bool>? _callbackHost;
-    private Func<int, string?, string?, bool>? _innerCallbackHost;
-
     // TraceObjectives' own state: its step count and whether the reference lines went out.
     private int _traceTick;
     private bool _traceRefsDone;
@@ -167,6 +156,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         _store = store;
         _missionZrdr = missionZrdr;
         _carryThroughSeq = carryThroughSeq;
+        _callbacks = new CampaignCallbackHost(_rosterPlans.Keys, Commanded, ActivateDormantRoster);
     }
 
     /// <summary>The authored-aircraft spawner, handed in as a delegate for the same reason
@@ -755,15 +745,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     /// <summary>Takes the anim runtime's <c>CALLBACK</c> host slot, chaining to whatever held it.
     /// A launch definition places no aircraft itself: it flies its hook, raises one code, and the
     /// code is what puts the next aircraft of that block family into the air.</summary>
-    internal void BindCallbackHost(AnimRuntime runtime)
-    {
-        _callbackHost ??= LaunchHookCallback;
-        if (runtime.CallbackHost != _callbackHost)
-        {
-            _innerCallbackHost = runtime.CallbackHost;
-            runtime.CallbackHost = _callbackHost;
-        }
-    }
+    internal void BindCallbackHost(AnimRuntime runtime) => _callbacks.Bind(runtime);
 
     /// <summary>One sim step of the objectives graph, the scripted-path vehicles and the music
     /// channel's own battle detector. ⚠ Called from BOTH of <c>GameSession</c>'s drive paths, like
@@ -997,17 +979,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
 
         return null;
     }
-
-    // The block family a launch-hook CALLBACK reactivates. The three codes and their families are
-    // the original host's own literals, the way `cargozep1` is 800's
-    // (docs/formats/anim-definitions/cutscenes.md). Any other code belongs further down the chain.
-    private static string? LaunchHookFamily(int code) => code switch
-    {
-        801 => "bhatwarhawk",
-        802 => "bhatbrigand",
-        803 => "bhatgyro",
-        _ => null,
-    };
 
     // Every human's death, subscribed on the first step that finds that seat's aircraft: the flight
     // rigs are built after Attach has run, the same reason the music channel's damage ping waits.
@@ -1552,77 +1523,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         }
 
         CampaignProgression.SaveAwards(_profile, recorded, CustomPlaneStore.UserPlanes());
-    }
-
-    // This director's place in the CALLBACK host chain. Owning a code means answering it here even
-    // when the family is spent, or the declined code would fall through to a seam that never meant
-    // it.
-    private bool LaunchHookCallback(int code, string? animName, string? rootName)
-    {
-        if (code == CodeRemoveWingman)
-        {
-            RemoveNamedWingman();
-            return true;
-        }
-
-        if (LaunchHookFamily(code) is not { } family)
-        {
-            return _innerCallbackHost?.Invoke(code, animName, rootName) ?? false;
-        }
-
-        if (FirstDormantOf(family) is { } launched && ActivateDormantRoster(launched))
-        {
-            Log.Info("core", $"campaign: CALLBACK {code} launched '{launched}' off the hook");
-        }
-        else
-        {
-            Log.Info("core", $"campaign: CALLBACK {code} has no deactivated '{family}_n' left to launch");
-        }
-
-        return true;
-    }
-
-    // Callback 968's whole body: the named wingman leaves the world unless she is already out of it,
-    // the test the original makes on her own out-of-flight byte before hiding her. The hide is the
-    // deactivate, not the cutscene park, so an objective walk stops counting her from here.
-    private void RemoveNamedWingman()
-    {
-        if (Commanded(RemovedWingman) is not { InPlay: true } rig)
-        {
-            Log.Info("core", $"campaign: CALLBACK {CodeRemoveWingman} leaves '{RemovedWingman}' alone: not in play");
-            return;
-        }
-
-        rig.Inert = true;
-        Log.Info("core", $"campaign: CALLBACK {CodeRemoveWingman} took '{RemovedWingman}' out of the world");
-    }
-
-    // The lowest-numbered member of the family still deactivated, so a hook called six times
-    // launches _1 through _6 in order. Read off the block's own suffix rather than off the spawn
-    // dictionary, whose enumeration order is not part of its contract.
-    private string? FirstDormantOf(string family)
-    {
-        string? first = null;
-        int lowest = int.MaxValue;
-        foreach (var name in _rosterPlans.Keys)
-        {
-            if (name.Length <= family.Length + 1
-                || !name.StartsWith(family, StringComparison.OrdinalIgnoreCase)
-                || name[family.Length] != '_'
-                || !int.TryParse(name[(family.Length + 1)..], out int ordinal)
-                || ordinal >= lowest
-                || _removed.Contains(name)
-                || !_roster.TryGetValue(name, out var rig)
-                || !rig.Inert)
-            {
-                continue;
-            }
-
-            lowest = ordinal;
-            first = name;
-        }
-
-        return first;
     }
 
     // The one un-dormanting of a roster aircraft, shared by WAKEUP_ENEMIES and the launch hook: a

@@ -1122,6 +1122,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 **`Session.Campaign`**, the campaign director, the profile and what a mission leaves in it.
 
 - `src/Session/Campaign/CampaignDirector.cs`, the engine side of a campaign mission: the graph armed against the built world, the roster spawned and launched off its hooks, the attempt recorded.
+- `src/Session/Campaign/CampaignCallbackHost.cs`, a campaign mission's link in the anim runtime's `CALLBACK` chain: the launch-hook codes and the wingman's removal.
 - `src/Session/Campaign/CampaignRoster.cs`, the engine-free plan of a campaign mission's `aiv` roster: each block's airframe, and its net or its netless escort.
 - `src/Session/Campaign/CampaignHumanField.cs`, the human field's rules, engine-free: what a condition naming one aeroplane asks once two to four humans fly.
 - `src/Session/Campaign/CampaignDangerZones.cs`, a campaign mission's own danger zones: the `dzpathN` gates its script arms, tracked per human by the stunt gate rule, each carrying its mission's objective number.
