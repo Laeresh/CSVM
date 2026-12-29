@@ -1205,6 +1205,7 @@ forwards the entries that others call.
 | Type | Out of | Takes from the class | The class, lines |
 |---|---|---|---|
 | `FlyoutAnims` | `ProjectilePool` | the pool's node, the anim program, the textures, the wind, sound and effect calls | 4,236 to 3,717 |
+| `ShotLights` | `ProjectilePool` | the pool's node, its random stream, the players' positions | 3,717 to 3,379 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

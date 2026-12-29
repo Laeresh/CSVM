@@ -553,12 +553,11 @@ the two fuses and the three end conditions), the swept hit ray over world and ai
 impact that follows, the struck material's `IMPACT` row for a ray hit and the `default` row for a
 self-ended round or a judged landing ([../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Which row a burst reads").
 Visuals: tracers and tip discs, the flash triad (none from the firing pilot's Cockpit view), the
-muzzle light (via `BindPointLights`, original mode puts both branches into the `WorldLights` point term, and Enhanced
-the third-person flash into the pool's own `WorldLights.ForAircraft` set, which it commits itself; none under `Utils/ReduceFlashingSetting`), the `IMPACT` effect, sound ([../formats/sounds.md](../formats/sounds.md#a-weapons-own-sounds)), stand-in burst (none on an aircraft or for a judged landing) and water splash. Damage and presentation
+lights of the shots (`ShotLights.cs`), the `IMPACT` effect, sound ([../formats/sounds.md](../formats/sounds.md#a-weapons-own-sounds)), stand-in burst (none on an aircraft or for a judged landing) and water splash. Damage and presentation
 leave through the sinks (`DamageSink` behind `WorldDamageGate`, `StrikeSink`, told of each direct hit and the gate's answer just before it, and of a burst in the air at the nearest part that counts, `EffectSink` and its `EffectStop`, `FlyoutHitRouter`, which gives a hit on a torpedo to another machine, `WashSink`, `BeeperTags`, and
 `TurretAcquiredPlayer`, the seam both turret families report an acquired player through); a burst's damage is
 `Blast.cs`'s, which holds the damage sinks. Remake-own rules: the velocity decay
-ignores the held target (`InheritedFraction`); the tracer's pixel floor ([../org/tracers.md](../org/tracers.md)); Enhanced's astern burst ring; Enhanced's light on each round in flight (`SubmitInFlight`), a gun round's only from `TracerGlowStart` ahead of its shooter, a rocket's fading in over `RocketGlowFar` ahead of its launcher (a flak rocket leaves its gun slowly), and none under Reduce Flashing. The sprite pools (tracers, tips, muzzle and impact flashes, gun smoke) are `StandardMaterial3D` MultiMeshes. While the volumetric slab stands, each wears a `ShaderMaterial` twin of that material at `Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is; with no slab it wears its own again.
+ignores the held target (`InheritedFraction`); the tracer's pixel floor ([../org/tracers.md](../org/tracers.md)); Enhanced's astern burst ring. The sprite pools (tracers, tips, muzzle and impact flashes, gun smoke) are `StandardMaterial3D` MultiMeshes. While the volumetric slab stands, each wears a `ShaderMaterial` twin of that material at `Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is; with no slab it wears its own again.
 
 ## src/Flight/Weapons/Blast.cs
 What a burst does to the bodies round it, built and called by `ProjectilePool` alone. `Deal` gives the struck
@@ -566,6 +565,15 @@ body the full figure and every aircraft and world body in the radius its falloff
 cover-tested, one share per world object, 32 at most, never the firing plane. `Disable` is the SONIC and FLASH
 pass over the same aircraft gather, which keeps the shooter in. `CoverCensus` runs the gather and the cover ray
 without damage, for the suites. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Half two, the splash".
+
+## src/Flight/Weapons/ShotLights.cs
+The light a shot throws, for the `ProjectilePool` that owns it. `Flash` takes `muzzle_burst`'s first- or third-person
+lights: pooled omnis with no point set bound. After `Bind`, original mode puts both branches into the `WorldLights`
+point term. Enhanced puts the third-person flash into a `WorldLights.ForAircraft` set of its own, committed by
+`CommitAircraft`. A light rides the muzzle that fired it on every drawn frame, and a point term holds it for one frame.
+`AddRound` is Enhanced's light on a round in flight: a gun round's only from `TracerGlowStart` ahead of its shooter, a
+rocket's fading in over `RocketGlowFar`, since a flak rocket leaves its gun slowly. None of it shows under
+`Utils/ReduceFlashingSetting`.
 
 ## src/Flight/Weapons/FlyoutAnims.cs
 The `FLYOUT` `MODEL_ANIMATION` of the rounds, owned by `ProjectilePool`. Every ordnance round runs its own

@@ -1220,12 +1220,12 @@ internal static class CombatSuites
             ctx.Same(0, Committed(false, 10, rocket).Count, $"Original: a rocket in flight submits no light");
 
             float reach = VolumetricClouds.UniformDefaults["point_reach"];
-            ctx.Check(ProjectilePool.TracerGlowStart >= ProjectilePool.TracerGlowFar * reach,
-                $"the start distance {ProjectilePool.TracerGlowStart} m is past a round's glow in a cloud, {ProjectilePool.TracerGlowFar} m far times point_reach {reach}");
+            ctx.Check(ShotLights.TracerGlowStart >= ShotLights.TracerGlowFar * reach,
+                $"the start distance {ShotLights.TracerGlowStart} m is past a round's glow in a cloud, {ShotLights.TracerGlowFar} m far times point_reach {reach}");
             var burst = BurstLights(ctx, textures, pools, gun, muzzle, enhanced: true);
             ctx.Note($"Enhanced burst: {burst.Lit} round light(s) over its frames, the nearest {burst.Nearest:0.#} m from the shooter");
             ctx.Check(burst.Lit > 0, $"Enhanced: the burst's rounds light the set once they are out ({burst.Lit})");
-            ctx.Check(burst.Nearest >= ProjectilePool.TracerGlowStart - 0.5f,
+            ctx.Check(burst.Nearest >= ShotLights.TracerGlowStart - 0.5f,
                 $"Enhanced: no round light stands nearer the moving shooter than the start distance ({burst.Nearest:0.##} m)");
         }
         finally

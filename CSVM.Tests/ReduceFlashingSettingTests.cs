@@ -126,7 +126,7 @@ public class ReduceFlashingSettingTests
     [Fact]
     public void ARoundLightsOutsideItsOwnCloudGlow()
     {
-        Assert.InRange(ProjectilePool.TracerGlowStart, ProjectilePool.TracerGlowFar * 3f, 100f);
+        Assert.InRange(ShotLights.TracerGlowStart, ShotLights.TracerGlowFar * 3f, 100f);
     }
 
     private static float Length(params AnimEvent[] events)

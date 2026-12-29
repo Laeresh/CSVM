@@ -336,6 +336,7 @@ holds both rules).
 - `src/Flight/Weapons/ImpactOutcome.cs`, what a weapon×surface hit should do (effect, sound, stand-in, damage) as a value; `Resolve` is pure and engine-free.
 - `src/Flight/Weapons/Projectile.cs`, `ProjectilePool`, the weapon-fire subsystem: ballistics, guidance, fuses, the hit ray, tracers and impacts.
 - `src/Flight/Weapons/Blast.cs`, what a burst does to the bodies round it, for `ProjectilePool`: the splash gather, falloff and cover, and the SONIC and FLASH pass.
+- `src/Flight/Weapons/ShotLights.cs`, the light a shot throws: the muzzle flash's omnis or point-term lights, and Enhanced's light on a round in flight.
 - `src/Flight/Weapons/FlyoutAnims.cs`, the rounds' `FLYOUT MODEL_ANIMATION`: every ordnance round runs its own def on the sequence interpreter.
 - `src/Flight/Weapons/ScreenSize.cs`, screen-space sizing for world sprites: the pixel-floor inversion, and the nearest-viewer floor one shared mesh takes.
 - `src/Flight/Weapons/IncomingFire.cs`, `--incoming`: the incoming-fire test rig, a phantom shooter on each player's six, so the cues are reachable without an AI gunner.

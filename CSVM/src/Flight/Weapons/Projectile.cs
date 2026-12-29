@@ -45,14 +45,6 @@ public sealed partial class ProjectilePool : Node3D
     /// <c>DETONATION_TIME</c> ends it long before.</summary>
     public const float DefaultRange = 500f;
 
-    /// <summary>The far range of a gun round's Enhanced light in flight, m. A TUNE.</summary>
-    public const float TracerGlowFar = 14f;
-
-    /// <summary>How far, m, a gun round flies ahead of its shooter before its Enhanced light switches on.
-    /// ⚠ Keep it past <see cref="TracerGlowFar"/> times the clouds' <c>point_reach</c> (42 m). Nearer,
-    /// the round lights the cloud round the shooter, which then flickers at the gun's rate.</summary>
-    public const float TracerGlowStart = 45f;
-
     /// <summary>The impact burst's upper ring's disc normal in its own node's frame. The
     /// <c>he_ringer1</c> model's box is 8.48 m square in X and Y and 1 m deep in Z. Its disc
     /// therefore stands in the XY plane and faces along Z, where the ground ring's lies in
@@ -153,7 +145,6 @@ public sealed partial class ProjectilePool : Node3D
     // docs/formats/weapon-effects.md for the per-ammo emission windows.
     internal const float GunEffectTtl = 0.3f;
 
-
     // Minimum sim seconds between two plays of one gun's impact effect. The effect templates are
     // shared and relocated, not copied, so two plays inside one emission window move one emitter.
     // Below this the extra plays buy nothing and only restart sequences. Sits at
@@ -226,28 +217,6 @@ public sealed partial class ProjectilePool : Node3D
     // shared anchor under AnimRuntime's already-live gate would swallow all but one per RUN_TIME.
     private const int MaxCasings = 128;
 
-    // The muzzle light flash (muzzle_burst's `testfp`) as pooled OmniLight3Ds: the first-person
-    // pair in enhanced mode, and every flash with no point term bound. The data deactivates them on
-    // the next event tick, so a flash lives ~2 frames here.
-    private const int MaxMuzzleLights = 8;
-    private const float MuzzleLightLife = 0.03f;   // s
-    private const float MuzzleLightEnergy = 2.5f;  // TUNE: no def carries energy; Godot's omni needs one
-
-    // ---- the Enhanced in-flight lights (SubmitInFlight, #368), one TUNE block ----
-
-    // Near and far ranges in metres, the scalar on the colour, and the rank in the set. Each rank
-    // sits under an authored lamp's 1, so a burst of fire never takes a beacon's slot.
-    private const float TracerGlowNear = 2f;
-    private const float TracerGlowScalar = 0.6f;
-    private const float TracerGlowRank = 0.3f;
-    private const float RocketGlowNear = 4f;
-    private const float RocketGlowFar = 30f;
-    private const float RocketGlowScalar = 1.2f;
-    private const float RocketGlowRank = 0.5f;
-
-    // An ordnance round at or under this speed has no motor to light: the rear flash, released at 1 m/s.
-    private const float RocketGlowMinSpeed = 1f;
-
     // The authored water-splash playback, verbatim from splash1.flt/bsplsh.flt (identical shapes).
     // See docs/formats/weapon-effects/ordnance.md "Water splash playback" for the source events.
     private const float SplashRunTime = 2.0f;      // s, the def's sequence length
@@ -269,24 +238,6 @@ public sealed partial class ProjectilePool : Node3D
     private static readonly string[] SplashFlipbookTextures = { "splash01", "splash02", "splash03" };
 
     private static readonly Color MuzzleSmokeTint = new(0.85f, 0.85f, 0.85f);
-
-    // muzzle_burst's 1stperson_lts pair, bigmuzzle_lt then muzzle_lt, verbatim: the AT_NODE offset
-    // on the effects root, the near/far range and the colour. Neither authors ambient or diffuse, so
-    // each adds its colour at weight 1 (docs/org/vertexLighting.md, "Point lights").
-    private static readonly (Vector3 At, float Near, float Far, Color Color)[] FirstPersonLights =
-    {
-        (new Vector3(11f, -1f, -5f), 13.5f, 21.25f, new Color(0.88f, 0.78f, 0.36f)),
-        (new Vector3(-11f, -1f, -5f), 12.9f, 18.25f, new Color(0.93f, 0.78f, 0.36f)),
-    };
-
-    // muzzle_burst's 3rdperson_lts variants, verbatim, at the effects root itself. ⚠ Do not roll the far
-    // range inside the pair. A LIGHT_STATE RANGE is a falloff, and a roll cuts the reach by up to a third.
-    private static readonly (float Near, float Far, Color Color)[] ThirdPersonLights =
-    {
-        (1.0f, 2.0f, new Color(0.88f, 0.78f, 0.36f)),
-        (1.25f, 3.25f, new Color(0.93f, 0.78f, 0.36f)),
-        (2.0f, 3.75f, new Color(0.93f, 0.78f, 0.36f)),
-    };
 
     // Where a gun shot's three secondaries sit, in the firing muzzle node's own frame, -Z forward.
     // The casing, the muzzlepuffer smoke and the muzzle lights hang off the muzzleburst_effects
@@ -322,16 +273,6 @@ public sealed partial class ProjectilePool : Node3D
     private static readonly string[] TipTextures =
         { "slugtip", "dumdumtip", "armourpiercetip", "magnesiumtip" };
 
-    // Enhanced only (#368): each gun round's light in flight, index-parallel to TracerTextures. Each
-    // is the bright core of that ammo's streak texture, measured in C1, so light and streak match.
-    private static readonly Color[] TracerGlow =
-    {
-        new(1f, 1f, 0.57f), new(0.84f, 0.54f, 0.9f), new(1f, 0.49f, 0.49f), new(1f, 1f, 0.92f),
-    };
-
-    // TUNE (#368): a rocket motor's light in flight, a deep red-orange.
-    private static readonly Color RocketGlow = new(1f, 0.35f, 0.15f);
-
     // The reset value for _ray.Exclude between shots, shared and never mutated.
     private static readonly Godot.Collections.Array<Rid> NoExclude = new();
 
@@ -360,12 +301,11 @@ public sealed partial class ProjectilePool : Node3D
     private readonly SceneBuilder? _flyoutScene;
     private readonly Dictionary<string, GameZNode?> _flyoutNodes = new(); // model name → prototype (cached)
 
-    // The FLYOUT MODEL_ANIMATION defs (`he_rocket`, `sonic`, `torpedo_trail`, …, compiled in
-    // cam_anim): each live round runs its own instance of its weapon's def, which is where its
-    // trail puffers, its launch look and its sounds come from (ProjectileFlyoutAnim.cs). The
-    // emitters those instances switch on are pooled here and reused once their smoke has decayed.
+    // The program the FLYOUT MODEL_ANIMATION defs (`he_rocket`, `sonic`, `torpedo_trail`, …, compiled
+    // in cam_anim) come from. Each live round runs its own instance of its weapon's (FlyoutAnims).
     private readonly AnimProgram? _flyoutAnims;
     private readonly FlyoutAnims _flyouts;
+    private readonly ShotLights _shotLights;
 
     // Casing ejection: each gun shot ejects the authored `gunshell` casing, the chapter-gamez
     // mesh (its child `g1` carries model 60, the shell1/shell2-textured shell) flying the gunshell
@@ -373,19 +313,6 @@ public sealed partial class ProjectilePool : Node3D
     // tumble over RUN_TIME 2 s). Instances are pooled and reused once a casing expires; the spec is
     // read once from the anim program the way the rocket trails are (see BuildCasingSpec).
     private readonly List<CasingSlot> _casings = new();
-
-    // Pooled muzzle-light flashes: real OmniLight3Ds, reused round-robin.
-    private readonly List<LightFlash> _lights = new();
-
-    // The shot lights waiting for, or inside, their one drawn frame of the world set's point term
-    // (SubmitPointFlashes). Empty unless BindPointLights was called.
-    private readonly List<PointFlash> _pointFlashes = new();
-
-    // The Enhanced third-person shot lights, the same way, for the aircraft's own set.
-    private readonly List<PointFlash> _aircraftFlashes = new();
-
-    // The aircraft set's stand-in viewers when the pool has no PlayerPositions seam.
-    private readonly List<Vector3> _flashViewers = new();
 
     // The session's wind, read by the rocket-trail puffers this pool builds. Rocket trails
     // carry FRICTION and no WIND_FACTOR, so they take the engine default of 1, fully carried.
@@ -443,9 +370,6 @@ public sealed partial class ProjectilePool : Node3D
     // cleared and refilled per round (distance is per round), so the floor allocates nothing
     // after the first frame.
     private readonly List<ScreenSize.ViewerSample> _viewerScratch = new();
-
-    private WorldLights? _pointLights;         // the session's point set, null until BindPointLights
-    private WorldLights? _aircraftLights;      // the Enhanced aircraft's set, made by BindPointLights
     private int _projHigh;                     // highest slot ever used (bounds the scan)
     private Node3D _flyoutModels = null!;   // container for the live rocket-body instances
     private Node3D _impactFxModels = null!;  // container for the short-lived impact-effect instances
@@ -455,7 +379,6 @@ public sealed partial class ProjectilePool : Node3D
     private int _sfxNext;
     private bool _flyoutPoseLogged;
     private int _muzzleBasisLogs;
-    private int _muzzleLightLogs;
     private int _impactsLogged;
     private int _soundGainsLogged;               // D31 one-shot gain breadcrumb, first 8
     private int _decaysLogged;                   // launch-velocity decay breadcrumb, first 4
@@ -488,6 +411,7 @@ public sealed partial class ProjectilePool : Node3D
         _flyouts = new FlyoutAnims(this, flyoutAnims, textures, _ambience, PlaySound,
             (effect, at) => EffectSink?.Invoke(effect, at, Basis.Identity, null, 0f));
         Blast = new Blast(this, _aircraft);
+        _shotLights = new ShotLights(this, _rng);
         Name = "projectiles";
         ProcessPriority = DrawPriority;
     }
@@ -580,11 +504,15 @@ public sealed partial class ProjectilePool : Node3D
     /// cycle key changes it mid-burst. It picks <c>muzzle_burst</c>'s <c>testfp</c> branch: the two
     /// big first-person lights that light the cockpit, or the small third-person one. Null outside a
     /// session (the weapon bench, suite labs), where the third-person light is the answer.</summary>
-    public Func<bool>? FirstPersonView { get; set; }
+    public Func<bool>? FirstPersonView
+    {
+        get => _shotLights.FirstPersonView;
+        set => _shotLights.FirstPersonView = value;
+    }
 
     /// <summary>The aircraft set this pool commits each drawn frame; null until
     /// <see cref="BindPointLights"/>. Diagnostics for the suite.</summary>
-    public WorldLights? AircraftLights => _aircraftLights;
+    public WorldLights? AircraftLights => _shotLights.AircraftLights;
 
     /// <summary>Whether the pilot with this shooter id has the full Cockpit view (mode 6) on
     /// screen. That view draws no muzzle flash quads for that pilot's own guns. Per shooter, not
@@ -1097,48 +1025,26 @@ public sealed partial class ProjectilePool : Node3D
     public void RegisterWorldTurrets(IReadOnlyList<TurretController> turrets) =>
         _worldTurrets.AddRange(turrets);
 
-    /// <summary>The muzzle flashes lit this frame, as world position, range, colour and energy.
-    /// A second world drawing the cockpit interior (<see cref="CockpitOverlay"/>) has no view of
-    /// these nodes and mirrors them from this list instead. The position is resolved off the firing
-    /// muzzle at the moment of the call, never read back off the pooled light. The caller is a
-    /// pilot's own frame callback, which runs before this pool places them.</summary>
-    public IEnumerable<(Vector3 Position, float Range, Color Color, float Energy)> ActiveMuzzleLights()
-    {
-        foreach (var l in _lights)
-        {
-            if (l.InUse && l.Light.Visible)
-            {
-                var at = MuzzleFrame(l, out var world) ? world : l.Light.GlobalPosition;
-                yield return (at, l.Light.OmniRange, l.Light.LightColor, l.Light.LightEnergy);
-            }
-        }
-    }
+    /// <summary><see cref="ShotLights.Active"/>, for the second world that draws the cockpit interior
+    /// (<see cref="CockpitOverlay"/>).</summary>
+    public IEnumerable<(Vector3 Position, float Range, Color Color, float Energy)> ActiveMuzzleLights() => _shotLights.Active();
 
-    /// <summary>Routes the shot lights into the per-vertex point term rather than an
-    /// <see cref="OmniLight3D"/>. In original mode both muzzle_burst branches join
-    /// <paramref name="lights"/>, the session's set. In Enhanced mode the third-person flash joins
-    /// the pool's own <see cref="WorldLights.ForAircraft"/> set, which only the aircraft read.</summary>
+    /// <summary><see cref="ShotLights.Bind"/>, and the Enhanced light of every round in flight on the same set.</summary>
     public void BindPointLights(WorldLights lights)
     {
-        _pointLights = lights;
-        _aircraftLights ??= WorldLights.ForAircraft();
-        lights.AddSource(SubmitWorldFlashes);
+        _shotLights.Bind(lights);
         lights.AddSource(SubmitInFlight);
     }
 
-    /// <summary>The shot lights the world set's point term holds now: world position, near and far
-    /// range and colour. Diagnostics for the suite; the shaders read the packed set.</summary>
-    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingPointFlashes() =>
-        Pending(_pointFlashes);
+    /// <summary><see cref="ShotLights.PendingWorld"/>.</summary>
+    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingPointFlashes() => _shotLights.PendingWorld();
 
-    /// <summary>The same for the Enhanced aircraft's own set.</summary>
-    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingAircraftFlashes() =>
-        Pending(_aircraftFlashes);
+    /// <summary><see cref="ShotLights.PendingAircraft"/>.</summary>
+    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingAircraftFlashes() => _shotLights.PendingAircraft();
 
     public override void _ExitTree()
     {
-        // Zeroes the aircraft set's count, so the next world draws none of this one's flashes.
-        _aircraftLights?.Dispose();
+        _shotLights.Close();
     }
 
     public override void _Ready()
@@ -1375,7 +1281,7 @@ public sealed partial class ProjectilePool : Node3D
         {
             SpawnCasing(muzzle);
             SpawnMuzzleSmoke(muzzle);
-            FlashMuzzleLight(muzzle, muzzleAnchor);
+            _shotLights.Flash(muzzle, muzzleAnchor, MuzzleSecondaryOffset);
         }
     }
 
@@ -1591,7 +1497,7 @@ public sealed partial class ProjectilePool : Node3D
         AgeSprites(_impact, dt);
         AgeSprites(_smoke, dt);
         AgeCasings(dt);
-        AgeLights(dt);
+        _shotLights.Age(dt);
         for (int i = _impactFx.Count - 1; i >= 0; i--)
         {
             var f = _impactFx[i];
@@ -1617,8 +1523,8 @@ public sealed partial class ProjectilePool : Node3D
             RenderSprites(_muzzleMm[i], _muzzle[i]);
         RenderSprites(_impactMm, _impact);
         RenderSprites(_smokeMm, _smoke);
-        PlaceAnchoredLights();
-        CommitAircraftFlashes();
+        _shotLights.PlaceAnchored();
+        _shotLights.CommitAircraft(PlayerPositions);
     }
 
     /// <summary>Deactivates every live round (R / respawn: no tracers hang in the air).</summary>
@@ -1642,14 +1548,7 @@ public sealed partial class ProjectilePool : Node3D
             c.InUse = false;
             c.Node.Visible = false;
         }
-        foreach (var l in _lights)
-        {
-            l.InUse = false;
-            l.Light.Visible = false;
-            l.Anchor = null;
-        }
-        _pointFlashes.Clear();
-        _aircraftFlashes.Clear();
+        _shotLights.Clear();
         foreach (var f in _impactFx)
             f.Model.QueueFree();
         _impactFx.Clear();
@@ -2018,22 +1917,6 @@ public sealed partial class ProjectilePool : Node3D
         var x = b.X * c + b.Y * s;
         var y = b.Y * c - b.X * s;
         return new Basis(x, y, b.Z);
-    }
-
-    // Where a flash's anchor puts it right now. False when it carries no anchor, or when the node
-    // that fired it has been freed or unparented mid-flash. The light then stays where it last
-    // stood for its remaining frames, rather than snapping to the world origin.
-    private static bool MuzzleFrame(LightFlash flash, out Vector3 world) =>
-        AnchorPoint(flash.Anchor, flash.Local, out world);
-
-    private static bool AnchorPoint(Node3D? anchor, Vector3 local, out Vector3 world)
-    {
-        world = Vector3.Zero;
-        if (anchor is null || !GodotObject.IsInstanceValid(anchor) || !anchor.IsInsideTree())
-            return false;
-        var xf = anchor.GlobalTransform;
-        world = xf.Origin + (xf.Basis.Orthonormalized() * local);
-        return true;
     }
 
     private void RenderSprites(BandedPool pool, List<Sprite> sprites)
@@ -2639,7 +2522,6 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-
     // ⚠ Do not re-add a world fuse: it detonates rockets short and locks hardpoint weapons out of
     // their per-surface IMPACT entry. Candidates are VehicleList's aircraft and hulls, never world
     // bodies or zeppelins. Both walks skip the round's whole side by plain id equality
@@ -2888,107 +2770,6 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    // The dynamic muzzle-light flash, the muzzle_burst def's testfp branch. A first-person view
-    // takes the two big 1stperson_lts lights, otherwise one of the three small 3rdperson_lts
-    // variants. Both branches sit at MuzzleSecondaryOffset, the displaced effects root.
-    // ⚠ Do not send the third-person flash to an omni when a point set is bound. Its N.L leaves a
-    // plane whose guns sit behind edge-on surfaces unlit (docs/formats/weapon-effects.md).
-    private void FlashMuzzleLight(Transform3D muzzle, Node3D? anchor)
-    {
-        // A pre-tree volley (the weapon lab engages while still building) has no world transform
-        // to place a light in, skip the flash rather than set GlobalPosition out of tree.
-        if (!IsInsideTree() || ReduceFlashingSetting.Active)
-            return;
-        if (FirstPersonView?.Invoke() == true)
-        {
-            // In original mode the pair is the point term, which is what lights the unshaded
-            // cockpit interior; an omni reaches nothing there (docs/formats/weapon-effects.md).
-            bool pointTerm = _pointLights != null && !GraphicsMode.Enhanced;
-            foreach (var (at, near, far, tint) in FirstPersonLights)
-            {
-                if (pointTerm)
-                    QueuePointFlash(_pointFlashes, muzzle, anchor, MuzzleSecondaryOffset + at, near, far, tint);
-                else
-                    EmitLight(muzzle, anchor, MuzzleSecondaryOffset + at, near, far, tint);
-            }
-            return;
-        }
-        // The def's 3rdperson_lts variants: RANDOM_WEIGHT 0.333 / 0.333 / else, each its own pair.
-        float roll = _rng.Randf();
-        var pick = roll < 0.333f ? ThirdPersonLights[0]
-            : roll < 0.667f ? ThirdPersonLights[1] : ThirdPersonLights[2];
-        // The original adds it to every lit vertex in reach with no N.L, which an omni cannot do.
-        if (_pointLights == null)
-            EmitLight(muzzle, anchor, MuzzleSecondaryOffset, pick.Near, pick.Far, pick.Color);
-        else
-            QueuePointFlash(GraphicsMode.Enhanced ? _aircraftFlashes : _pointFlashes, muzzle, anchor,
-                MuzzleSecondaryOffset, pick.Near, pick.Far, pick.Color);
-    }
-
-    // Lights one pooled OmniLight3D at the given offset in the muzzle frame for MuzzleLightLife.
-    // It takes the near/far pair the way every world lamp does (WorldLights.OmniRange). An anchor
-    // keeps it in place while the flash lives. A volley past MaxMuzzleLights drops the flash.
-    private void EmitLight(Transform3D muzzle, Node3D? anchor, Vector3 local, float near, float far, Color color)
-    {
-        LightFlash? slot = null;
-        foreach (var l in _lights)
-        {
-            if (!l.InUse)
-            {
-                slot = l;
-                break;
-            }
-        }
-        if (slot == null)
-        {
-            if (_lights.Count >= MaxMuzzleLights)
-                return;
-            slot = new LightFlash
-            {
-                Light = new OmniLight3D
-                {
-                    ShadowEnabled = false,
-                    LightEnergy = MuzzleLightEnergy,
-                    OmniAttenuation = WorldLights.OmniAttenuation,
-                    Visible = false,
-                },
-            };
-            AddChild(slot.Light);
-            _lights.Add(slot);
-        }
-        slot.Light.OmniRange = WorldLights.OmniRange(near, far);
-        slot.Light.LightColor = color;
-        slot.Light.GlobalPosition = muzzle.Origin + (muzzle.Basis.Orthonormalized() * local);
-        slot.Light.Visible = true;
-        slot.Age = 0f;
-        slot.InUse = true;
-        slot.Anchor = anchor;
-        slot.Local = local;
-        slot.LitAt = slot.Light.GlobalPosition;
-        slot.Frames = 0;
-    }
-
-    // Holds one shot light for a point term. Drops it when the list is already full, which is more
-    // than the shader can draw in one frame anyway.
-    private void QueuePointFlash(List<PointFlash> flashes, Transform3D muzzle, Node3D? anchor, Vector3 local,
-        float near, float far, Color color)
-    {
-        if (flashes.Count >= WorldLights.MaxActive)
-            return;
-        flashes.Add(new PointFlash
-        {
-            Anchor = anchor,
-            Local = local,
-            At = muzzle.Origin + (muzzle.Basis.Orthonormalized() * local),
-            Near = near,
-            Far = far,
-            Color = color,
-        });
-    }
-
-    // The world set's per-commit call (BindPointLights registers it as a source).
-    private void SubmitWorldFlashes(WorldLights lights) => SubmitPointFlashes(_pointFlashes, lights);
-
     // Enhanced only (#368): a light on every round in flight, which the world, the aircraft and the
     // volumetric clouds all take. The original lights no round, so the faithful path submits none.
     private void SubmitInFlight(WorldLights lights)
@@ -2998,66 +2779,11 @@ public sealed partial class ProjectilePool : Node3D
         for (int i = 0; i < _projHigh; i++)
         {
             ref var p = ref _proj[i];
-            if (!p.Alive || p.Weapon.IsBomb || (p.Weapon.IsRocket && p.Weapon.Velocity is <= RocketGlowMinSpeed))
-                continue;
             // Its own speed over its age is how far it is ahead of a shooter holding the launch velocity.
             // The launcher's share rides in Inherited, and a gun round neither accelerates nor steers.
-            float ahead = p.Vel.Length() * p.Age;
-            if (p.Weapon.IsRocket)
-            {
-                // Fades in over the light's own reach, so a slow flak rocket does not flood the gun it leaves.
-                if (ahead > 0f)
-                    lights.Add(p.Pos, RocketGlow, RocketGlowNear, RocketGlowFar, RocketGlowScalar * Math.Min(ahead / RocketGlowFar, 1f), RocketGlowRank);
-            }
-            else if (ahead >= TracerGlowStart)
-                lights.Add(p.Pos, TracerGlow[p.TracerIdx], TracerGlowNear, TracerGlowFar, TracerGlowScalar, TracerGlowRank);
+            if (p.Alive && ShotLights.Glows(p.Weapon))
+                ShotLights.AddRound(lights, p.Weapon, p.TracerIdx, p.Pos, p.Vel.Length() * p.Age);
         }
-    }
-
-    // The aircraft set has no world runtime to commit it, so the pool does, once it has placed its
-    // anchored lights. Committed in either mode, so a switch to original zeroes its count.
-    private void CommitAircraftFlashes()
-    {
-        if (_aircraftLights == null)
-            return;
-        _aircraftLights.Begin();
-        SubmitPointFlashes(_aircraftFlashes, _aircraftLights);
-        var viewers = PlayerPositions?.Invoke();
-        if (viewers is not { Count: > 0 })
-        {
-            // With no viewer seam (a suite's pool) each flash is its own viewer, so none fades.
-            _flashViewers.Clear();
-            foreach (var f in Pending(_aircraftFlashes))
-                _flashViewers.Add(f.Position);
-            viewers = _flashViewers;
-        }
-        _aircraftLights.Commit(viewers);
-    }
-
-    // A point set's per-commit call. Each light is submitted through the one rendered frame of its
-    // first commit, then dropped. The def's INACTIVE on the next event tick leaves it lit for one
-    // drawn frame. It rides its firing node the way the omni flashes do. The frame is the sim
-    // clock's step count where a session runs one, so a paused frame's re-commit keeps it lit.
-    private void SubmitPointFlashes(List<PointFlash> flashes, WorldLights lights)
-    {
-        ulong frame = GameClock.Current is { } clock ? (ulong)clock.Frame : Engine.GetProcessFrames();
-        for (int i = flashes.Count - 1; i >= 0; i--)
-        {
-            var f = flashes[i];
-            if (f.Frame is { } lit && lit != frame)
-            {
-                flashes.RemoveAt(i);
-                continue;
-            }
-            f.Frame = frame;
-            lights.Add(AnchorPoint(f.Anchor, f.Local, out var at) ? at : f.At, f.Color, f.Near, f.Far);
-        }
-    }
-
-    private IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> Pending(List<PointFlash> flashes)
-    {
-        foreach (var f in flashes)
-            yield return (AnchorPoint(f.Anchor, f.Local, out var at) ? at : f.At, f.Near, f.Far, f.Color);
     }
 
     private void AgeCasings(float dt)
@@ -3085,45 +2811,6 @@ public sealed partial class ProjectilePool : Node3D
                 c.TumbleAxis * Mech3.Anim.MotionRuntime.TumbleAngle(spec.TumbleRate, spec.TumbleAccel, t),
                 EulerOrder.Yxz);
             c.Node.GlobalTransform = new Transform3D(basis, origin);
-        }
-    }
-
-    private void AgeLights(float dt)
-    {
-        foreach (var l in _lights)
-        {
-            if (!l.InUse)
-                continue;
-            l.Age += dt;
-            if (l.Age >= MuzzleLightLife)
-            {
-                l.InUse = false;
-                l.Light.Visible = false;
-                // ⚠ Never difference the light against the muzzle here. This runs on the simulation
-                // step and the light was placed on the drawn pose (docs/verification.md). Two
-                // breadcrumbs per session give the metres the expiring light rode with the muzzle.
-                if (_muzzleLightLogs < 2 && l.Frames > 0 && (GameClock.Current?.Time ?? 0.0) >= 2.0
-                    && MuzzleFrame(l, out var at))
-                {
-                    _muzzleLightLogs++;
-                    Log.Info("weapons", $"muzzle light: {l.Frames} drawn frame(s), rode the muzzle over {l.LitAt.DistanceTo(at):0.00} m of flight");
-                }
-                l.Anchor = null;
-            }
-        }
-    }
-
-    // Re-places every anchored muzzle light on the DRAWN pose of the node that fired it, the same
-    // per-frame resolve RenderSprites makes for the flash quads. A light left where it was lit
-    // hangs in world space, and at 100 m/s the aeroplane is metres past it before it goes out.
-    private void PlaceAnchoredLights()
-    {
-        foreach (var l in _lights)
-        {
-            if (!l.InUse || !MuzzleFrame(l, out var want))
-                continue;
-            l.Frames++;
-            l.Light.GlobalPosition = want;
         }
     }
 
@@ -3734,30 +3421,5 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 TumbleAxis;  // this draw's own perpendicular, MotionRuntime.TumbleAxis
         public float Age;
         public bool InUse;
-    }
-
-    // One pooled muzzle-light flash: a real OmniLight3D shown for a couple of frames per shot.
-    private sealed class LightFlash
-    {
-        public OmniLight3D Light = null!;
-        public float Age;
-        public bool InUse;
-        public Node3D? Anchor;  // the node that fired: Local resolves against it every drawn frame,
-                                // so the flash rides the aeroplane. Null leaves the light in world
-                                // space, which is right only for a muzzle with no node behind it
-        public Vector3 Local;   // the light's placement in the anchor's own frame
-        public Vector3 LitAt;   // where the muzzle stood when it was lit, for the placement breadcrumb
-        public int Frames;      // drawn frames this flash has lived, for the placement breadcrumb
-    }
-
-    // One first-person muzzle light held for the point term (SubmitPointFlashes).
-    private sealed class PointFlash
-    {
-        public Node3D? Anchor;  // the node that fired, resolved at each commit like LightFlash's
-        public Vector3 Local;   // the light's placement in the anchor's own frame
-        public Vector3 At;      // where it was lit, used when the anchor is gone
-        public float Near, Far; // the authored range pair, weight 1 inside Near and 0 past Far
-        public Color Color;
-        public ulong? Frame;    // the frame of its first commit (SubmitPointFlashes); null until then
     }
 }
