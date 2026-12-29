@@ -298,6 +298,8 @@ holds both rules).
 - `src/Flight/Airframe/AircraftFiring.cs`, performs what one step of `FireControl` decides: the rounds, the launch, the gun loop and the dry cues.
 - `src/Flight/Airframe/FiringContext.cs`, what the rounds of one step are aimed by.
 - `src/Flight/Airframe/IGunnerAim.cs`, an AI gunner as the aircraft that carries it fires its rounds: the trigger and one round's direction.
+- `src/Flight/Airframe/AircraftHits.cs`, what a round, a ram or an owner's ledger does to one aircraft: the spend, its stages, the shake, the shield and the glass.
+- `src/Flight/Airframe/SpentHit.cs`, what one round spent on an aircraft, for the kill, the event and the pilot's line.
 - `src/Flight/Airframe/IOwnShipAudio.cs`, what the pilot at this machine hears of their own aircraft, as the aircraft drives it.
 - `src/Flight/Airframe/IEngineVoice.cs`, an aircraft's engine and nitro loops as others hear them.
 - `src/Flight/Airframe/IWeaponVoice.cs`, an aircraft's gun loop, its lease and the dry cue as others hear them.

@@ -528,6 +528,17 @@ to `AircraftFiring.Perform` for one step.
 What `AircraftFiring` reads off an AI gunner, so that the airframe names no type of `Flight.Ai`. `Flight/Ai/AiGunner.cs`
 implements it. Each `ShotDirection` is one draw of the gunner's scatter.
 
+## src/Flight/Airframe/AircraftHits.cs
+The intake of everything that hurts one aircraft, owned by `FlightController`, which forwards `Damage` and `NoDamage` to it.
+`TakeRound` runs a hit in its fixed order: the crash rig built, the attacker recorded, the shield asked, the shake, the pad,
+the spend. `TakeRam` is a ram's struck half, `ShowRemote` plays a mirrored ledger's stages, and `Spend` is the core a graze
+shares. It owns the `PlaneDamage` ledger, the warning-shot shield (`WarningShotCue`) and the canopy holes (`CanopyHoleCue`).
+⚠ It ends no aircraft and tells no AI. It answers what was spent, and `FlightController` runs `Destroy`, raises
+`DamageApplied` and rolls the AI's steady hand.
+
+## src/Flight/Airframe/SpentHit.cs
+`AircraftHits.TakeRound`'s answer: the struck part, the pools as the round arrived and whether it was the last.
+
 ## src/Flight/Airframe/IOwnShipAudio.cs
 What the pilot at this machine hears of their own aircraft, as the aircraft drives it: the flight loops, the gun and nitro
 sustains, the incoming-fire cues, the crash and the film engine. `Flight/Audio/FlightAudio.cs` implements it and keeps its
@@ -650,7 +661,7 @@ has its damage discarded and rings `bullet_warning_sg` instead of the ricochet. 
 shipped interval and answers with the hit count the interval closed with, charging the accumulator
 by the interval's own elapsed length and dropping the shield at the max, or draining and re-arming
 on a quiet one. That answer also drives `CanopyHoleCue`, since the original runs both off this tick.
-Decode: [../org/weaponFire.md](../org/weaponFire.md). Read `FlightController.cs` for the hit path.
+Decode: [../org/weaponFire.md](../org/weaponFire.md). Read `AircraftHits.cs` for the hit path.
 
 ## src/Flight/Airframe/CanopyHoleCue.cs
 The decoded cadence behind the canopy-glass cue, engine-free like `WarningShotCue`, whose tick hands
@@ -659,7 +670,7 @@ opens one of the five `bullethole_anims` holes when the airframe's health fracti
 closed-hole share and the shipped 0.3 draw comes up. A hole opens once per sortie, and `Reset` is
 what the `reset_bulletholes` spawn anim does to the ledger. `WindowHitSound` is the group the opened
 hole's def sounds, and `ForceOpen` is `--canopy-holes=`'s way into the same ledger, past the gate and
-the draw. `FlightController.OpenCanopyHole` runs the def an opened number names.
+the draw. `AircraftHits.OpenCanopyHole` runs the def an opened number names.
 Decode: [../org/weaponFire.md](../org/weaponFire.md). Read `FlightAudio.cs` for what it plays.
 
 ## src/Flight/Airframe/AiNetFollower.cs
@@ -1817,7 +1828,7 @@ a `RailPose`, the danger-zone ribbon's pose in place of the model step, the swee
 the weapon triggers and the crash and respawn paths (a stunt run's `StuntRunControl` splits the respawn control by hold length into `ReturnToLastZone` and `Rerun`, which opens on `RerunCount` through `BeginStartCount`, the `StartCount` walk that holds the controls and the run clock until GO; `Respawn` takes what its rule's `ReturnPlacement.Rotation` answers, `RespawnAt` a pose handed to it instead, and a `ReturnPlacement.AskHost` withholds the return altogether for a seat whose placement is somebody else's to grant, while `Respawned` runs after every return for what the seat's assembler owes a fresh airframe), and `Rearm`, a rearm base's in-flight restore of parts, damage stages and every slot. It keeps no rule it
 can delegate: the camera is `CameraController`'s, the pilot HUD `FlightHud`'s, this frame's stick
 one `IFlightInputSource`, the states an aircraft moves between `AircraftLifecycle`'s, and what a
-contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), its presence (`AircraftPresence`), its firing (`AircraftFiring`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
+contact costs `AircraftContactResolver`'s. The seat's rendered-frame parts are modules it composes and steps, none reaching back into it: `Mouse` (`SeatMouse`), `Look` (`SeatLook`), `Pause` (`SeatPause`), `Dressing` (`FirstPersonDressing`), `Targeting` (`SeatTargeting`), `Modes` (`SeatModes`), `Weapons` (`AircraftWeapons`), `Presentation` (`AircraftPresentation`), its presence (`AircraftPresence`), its firing (`AircraftFiring`), its hits (`AircraftHits`), `Seat` (`SeatWiring`), the crash rig `CrashRig` and the propeller slot `Propellers` (`PropellerSlot`); the AI gunner's acquisition is `Acquisition` (`GunnerAcquisition`) and the AI's weapons tick `AiWeaponsDrive`. The seat's keymap and device readers are `SeatControls`; this node performs what each of those
 reports, and holds the state the engine can only hold as state. A person's seat on the Assisted scheme passes the keyboard arm's summed stick, and a wholly held seat's centred one, through `AssistedFlight.Steer` at one seam (`Steered`), with the mouse read before the autogyro exchange; the law's `AssistedState` is reset on a respawn, a held step and a scheme switch ([../assisted-flight.md](../assisted-flight.md)). Every physics query runs through the
 one `IWorldQuery` bound in `Bind`, and contact detection is `AircraftContactSweep`'s: one `ContactReport` from the hull
 sweep, the AI probe rays, the anti-tunnelling centre ray or the AI probes against a moving zeppelin (`MovingHull`). An AI aircraft is this SAME node with

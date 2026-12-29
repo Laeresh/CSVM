@@ -58,14 +58,6 @@ public partial class FlightController : Node3D
     /// back to the center-ray-only test.</summary>
     public PlaneCollider? Collider;
 
-    /// <summary>Per-part hit points from the vehicle def's destroyable_parts.
-    /// When set, collisions below the crash threshold damage the struck
-    /// part and the plane flies on; null means any hit crashes.</summary>
-    public PlaneDamage? Damage;
-
-    /// <summary><c>--no-damage</c> on a human seat: a hit still lands and shakes the airframe, but spends nothing from <see cref="Damage"/>. A crash still crashes.</summary>
-    public bool NoDamage;
-
     /// <summary>Applies a plane collision's health damage to the struck world node, returning true
     /// iff it was a <c>WeaponOrCollideHit</c> destructible (the 44 facades/windows/agyrobus), in
     /// which case the object breaks and the plane flies THROUGH it. EVERY destructible takes the
@@ -229,8 +221,6 @@ public partial class FlightController : Node3D
     // How often the under-map backstop may write a line. Not a tuned quantity: it exists only so a
     // stuck aircraft's per-frame resets read as a rate and a count rather than a flood of lines.
     private const float UnderMapReportInterval = 1f;
-    // ANIM_STATE's RUNNING, the value AnimRuntime.AnimStateOf reports while an instance is live.
-    private const int AnimRunning = 2;
     private const float DebugFinishStagger = 1.5f; // s between players' forced finishes (--debug-scoreboard in a race)
 
     private const float GrazeReactionInterval = 1.5f; // s between graze reactions, NOT a tuned value:
@@ -247,6 +237,7 @@ public partial class FlightController : Node3D
     private readonly AircraftLifecycle _lifecycle = new();
     private readonly AircraftPresence _presence;     // the airframe drawn, its body's layer and its loops
     private readonly AircraftFiring _firing;         // performs what the fire control decides
+    private readonly AircraftHits _hits;             // what a round or a ram does to the airframe
     private readonly SweepCadence _sweep = new();    // the original's alternate-step sweep and its carried motion
     private readonly AiWeaponsDrive _aiWeapons;    // the AI gunner and rocketeer's per-tick drive
     // A stunt run's respawn split, start count and tap return; this aircraft performs its answers.
@@ -303,9 +294,6 @@ public partial class FlightController : Node3D
     private double _sinceTelemetry;
     private float _sinceUnderMapReport;          // s since the under-map backstop last reported
     private int _underMapResets;                 // its running count, which is how a loop reads
-    private WarningShotCue? _warningShots;       // the incoming-fire shield's shipped accumulator
-    private CanopyHoleCue? _canopyHoles;         // the canopy-glass cue's decoded cadence
-    private System.Random? _canopyRng;           // built on the first round that lands, not at Setup
     private FlightInput _lastInput;              // this physics frame's stick input (drives the surfaces)
     // s until auto-rematch on a finished race (scripted hold runs only). Not the lifecycle's
     // respawn timer: this one belongs to a results board, which no aircraft state reaches.
@@ -334,8 +322,6 @@ public partial class FlightController : Node3D
     private IFlightInputSource? _inputSource;     // which stick flies this aircraft; bound in Bind, lazy for bare test rigs
     private AssistedState _assisted;             // the Assisted law's carry; default on spawn, hold and a scheme switch
     private float _grazeReactionCooldown;        // s left before the next touchdown_* reaction
-    private int _projectileHitsLogged;           // verification breadcrumb: the first few hits log
-    private int _cannonHitsLogged;               // the same for the cannon cues; see LogsCannonHit
     private bool _groundBlowLoggedFirst;         // verification breadcrumb: ground blow's first repelling hit
     private bool _aiNitroArmed;                  // the current AI nitro maneuver already engaged
     private bool _nitroLoopOn;                   // NitroLoop's backing field, set only by a step that ran the nitro
@@ -392,6 +378,7 @@ public partial class FlightController : Node3D
         Dressing = new FirstPersonDressing(_pilotHud);
         Targeting = new SeatTargeting(this, _controls.Seat, _controls.KeyHalf, _controls.PadHalf);
         _firing = new AircraftFiring(this, Presentation, _presence, Targeting, _rumble);
+        _hits = new AircraftHits(this, Presentation, _presence, CrashRig, Modes, Targeting, _rumble, _pilotHud.OnPartDamage);
         Acquisition = new GunnerAcquisition(this, () => new AcquiringShooter(
             ShooterId: PlayerIndex,
             Team: Team,
@@ -603,6 +590,22 @@ public partial class FlightController : Node3D
     /// plane's sweep strikes. This plane's own queries exclude it (<see cref="AircraftBody.ExcludeSelf"/>).
     /// Null when no collider boxes could be derived, the plane is then unhittable.</summary>
     public AircraftBody? Body => _presence.Body;
+
+    /// <summary>Per-part hit points from the vehicle def's destroyable_parts.
+    /// When set, collisions below the crash threshold damage the struck
+    /// part and the plane flies on; null means any hit crashes.</summary>
+    public PlaneDamage? Damage
+    {
+        get => _hits.Ledger;
+        set => _hits.Ledger = value;
+    }
+
+    /// <summary><c>--no-damage</c> on a human seat: a hit still lands and shakes the airframe, but spends nothing from <see cref="Damage"/>. A crash still crashes.</summary>
+    public bool NoDamage
+    {
+        get => _hits.SpendsNothing;
+        set => _hits.SpendsNothing = value;
+    }
 
     /// <summary>What this aircraft shows and sounds like beyond its model: audio, wobble, animated
     /// parts, smoke and speed cues, livery and damage visuals.</summary>
@@ -948,9 +951,7 @@ public partial class FlightController : Node3D
         _spawnAttitude = AimAttitude(spawnPos, spawnLookAt, Basis.Identity);
         _spawnThrottle = spawnThrottle;
         _spawnSpeed = spawnSpeed;
-        _warningShots = new WarningShotCue(model.Stats.WarningShotMax,
-            model.Stats.WarningShotDissipation, model.Stats.WarningShotInterval);
-        _canopyHoles = new CanopyHoleCue();
+        _hits.Bind(model.Stats);
         Respawn();
     }
 
@@ -1079,9 +1080,7 @@ public partial class FlightController : Node3D
         _model.ClearChoke(); // nor with the last airframe's engine still choked
         Presentation.WingLights?.Reset(); // flares off; the cycle restarts from this spawn
         Presentation.Surfaces?.Reset();   // control surfaces back to neutral
-        Damage?.Reset();     // every part back to full HP
-        _canopyHoles?.Reset(); // pristine glass, which is what reset_bulletholes does at spawn
-        _warningShots?.Reset(); // and a fresh airframe's shield, which the constructor arms
+        _hits.Reset();       // every part whole, the glass pristine, the shield armed
         _pilotHud.Reset();   // damage-dial blink timers cleared, no impact line pending
         Presentation.Visuals?.Reset();    // torn panels off, healthy twins back, smoke trail cleared
         Presentation.Shake?.Reset();      // the crash's wobble stops with the airframe it rocked
@@ -1198,30 +1197,15 @@ public partial class FlightController : Node3D
     /// ⚠ Only the own ship's rig binds them, and their <c>Sound</c> events are silent there. Its runtime
     /// carries <c>SoundHandledElsewhere</c>, so <c>FlightAudio.OnWindowHit</c> stays the one source and the
     /// cue is not doubled.</summary>
-    public int OpenCanopyHole(int hole)
-    {
-        if (PlaneModel is not { } model || CrashRig.Runtime is not { } rig)
-            return 0;
-        // applyReset: false, the same rule every rig play follows. A RESET_STATE here would put the
-        // already-open holes back behind the glass, which is reset_bulletholes' job at spawn.
-        return rig.Play($"bullet{hole}", model, applyReset: false).Count;
-    }
+    public int OpenCanopyHole(int hole) =>
+        _hits.OpenCanopyHole(hole);
 
     /// <summary><c>--canopy-holes=</c>: opens the first <paramref name="count"/> glass holes as the
     /// aircraft spawns. It goes through the cue's own ledger and the same defs a landed round opens
     /// them with, so a scripted shot catches struck glass. Answers the anim instances
     /// started.</summary>
-    public int PresetCanopyHoles(int count)
-    {
-        if (!IsHumanPiloted || _canopyHoles == null)
-            return 0;
-        int drew = 0;
-        for (int hole = 1; hole <= count && hole <= CanopyHoleCue.HoleCount; hole++)
-            if (_canopyHoles.ForceOpen(hole))
-                drew += OpenCanopyHole(hole);
-        Log.Info("weapons", $"canopy holes preset P{PlayerIndex + 1} open={count} closed={_canopyHoles.ClosedCount} drew={drew}");
-        return drew;
-    }
+    public int PresetCanopyHoles(int count) =>
+        _hits.PresetCanopyHoles(count);
 
     /// <summary>The inverse of building inert, the original's teleport-then-reactivate. It re-homes
     /// this aircraft at <paramref name="pos"/>, facing <paramref name="lookAt"/>, and respawns it.
@@ -1532,87 +1516,26 @@ public partial class FlightController : Node3D
     public void TakeProjectileHit(WeaponDef weapon, Vector3 impact, string colliderPart, int shooter,
         float damageScale = 1f)
     {
-        if (!InPlay)
+        if (_hits.TakeRound(weapon, impact, colliderPart, shooter, damageScale) is not { } spent)
             return;
-        // An armed rig is built before the first round lands, not on the kill: the damage stages
-        // this hit may cross play out of it, and its wreck is what the hull becomes.
-        CrashRig.Ensure();
-        // The attacker queue (FUN_004b9770): whoever just shot this pilot goes to the END of the
-        // queue `Next Enemy/Objective` walks backwards. The gate is a shooter on a DIFFERENT,
-        // non-zero team, so a friendly-fire round records nothing.
-        if (Targeting.Selection != null && Weapons.Projectiles?.RigOfShooter(shooter) is { } attacker
-            && attacker.Team != Team && attacker.Team != AimAssist.NeutralTeam
-            && Team != AimAssist.NeutralTeam)
+        int? by = shooter != ProjectilePool.NoShooter ? shooter : null;
+        if (spent.Destroyed)
         {
-            Targeting.Selection.RecordAttacker(attacker);
-        }
-        // The incoming-fire cues, gated as the original gates them: a CANNON round (0x004b9e7e) on
-        // the pilot's own aeroplane. ⚠ Never dispatch these from the contact path, where a scrape
-        // is "I hit something" rather than "I was shot" and would make both readings wrong.
-        bool absorbed = weapon.IsCannon && IsHumanPiloted && OnCannonHit();
-        // Runs even with no damage data, so a plane nothing tracks HP for still visibly takes fire.
-        // ⚠ Ahead of the absorb return on purpose: the original's own shake kick (0x004b9d26) sits
-        // ahead of the arm, so an absorbed round still rocks the airframe.
-        RoundTakenShake(weapon, impact, damageScale);
-        // The pad's half of the same event. Two effects, not one: the original splits a gun round
-        // from everything else and gives each its own damage edge (docs/org/input.md).
-        if (IsHumanPiloted)
-        {
-            float took = (weapon.ArmorDamage ?? 0f) * damageScale;
-            _rumble.Play(weapon.Caliber.HasValue
-                ? PadRumble.CannonHit(took)
-                : PadRumble.OrdnanceHit(took));
-        }
-        // The shield took it: the damage pair is discarded where the original zeroes it
-        // (0x004b9ea4) and returns, so nothing below this line runs, no armour spend, no hit
-        // marker, no kill test.
-        if (absorbed)
-            return;
-        if (Damage == null)
-            return;
-        // The sim pose, not GlobalTransform: the render half may hold an interpolated frame.
-        var pose = new Transform3D(_model.Attitude, _model.Position);
-        var localImpact = pose.AffineInverse() * impact;
-        string dataPart = PlaneDamage.MapStruckPart(colliderPart, localImpact);
-        // The steady-hand roll reads the pools the hit arrives at, so they are taken before the
-        // spend moves them (docs/org/aiControlLaw.md, "The roll itself").
-        float poolArmorBefore = Damage.WholeArmor, poolHealthBefore = Damage.WholeHealth;
-        // Apply's answer is the struck zone, not the geometric guess: it may redirect a dead-zone
-        // hit to a survivor (docs/org/vehicleDamage.md).
-        var state = SpendDamage(dataPart,
-            (weapon.HealthDamage ?? 0f) * damageScale, (weapon.ArmorDamage ?? 0f) * damageScale);
-        string struckPart = state?.Def.Name ?? dataPart;
-
-        if (_projectileHitsLogged < 6)
-        {
-            _projectileHitsLogged++;
-            string zone = state != null
-                ? Log.Format($"armor={state.Armor:0.0}/{state.Def.MaxArmor:0} hp={state.Hp:0.0}/{state.Def.MaxHp:0} ")
-                : string.Empty;
-            Log.Info("weapons", $"shot hit P{PlayerIndex + 1} ({colliderPart}→{struckPart}): {weapon.Id} {zone}hull={Damage.WholeHealth:0.0}/{Damage.WholeHealthMax:0}");
-        }
-
-        // The decoded kill rule: whole-vehicle health current at or below zero (never a part
-        // flag), reachable through the zone-less overflow, so it is tested on every hit.
-        if (Damage.IsDestroyed)
-        {
-            Log.Info("weapons", $"vehicle health exhausted ({struckPart} last), shot down by {weapon.Id}");
-            Destroy(impact, $"gunfire ({weapon.Id})", colliderPart,
-                killer: shooter != ProjectilePool.NoShooter ? shooter : null, weapon);
+            Destroy(impact, $"gunfire ({weapon.Id})", colliderPart, by, weapon);
             return;
         }
-        DamageApplied?.Invoke(this, shooter != ProjectilePool.NoShooter ? shooter : null);
+        DamageApplied?.Invoke(this, by);
         if (!IsHumanPiloted && Pilot?.Machine is { } machine)
         {
             machine.NotifyDamage((weapon.ArmorDamage ?? 0f) * damageScale,
-                (weapon.HealthDamage ?? 0f) * damageScale, poolArmorBefore, poolHealthBefore);
+                (weapon.HealthDamage ?? 0f) * damageScale, spent.ArmorBefore, spent.HealthBefore);
         }
         // Only a pilot reads the impact line, so an AI hit builds no string for it.
         if (IsHumanPiloted)
         {
-            _pilotHud.Flash(state != null
-                ? $"⚠ HIT {struckPart.ToUpperInvariant()} {state.Fraction * 100f:0}%"
-                : $"⚠ HIT HULL {Damage.SummaryHealthFraction * 100f:0}%");
+            _pilotHud.Flash(spent.State is { } state
+                ? $"⚠ HIT {spent.Part.ToUpperInvariant()} {state.Fraction * 100f:0}%"
+                : $"⚠ HIT HULL {Damage!.SummaryHealthFraction * 100f:0}%");
         }
     }
 
@@ -1640,29 +1563,8 @@ public partial class FlightController : Node3D
     /// <paramref name="wasFull"/> false is a restore, which takes the stages off. With
     /// <paramref name="zonesMirrored"/> false, the zones' stages stand where they are. Answers
     /// whether this was a restore.</summary>
-    public bool ShowRemoteDamage(bool wasFull, bool zonesMirrored)
-    {
-        if (Damage is not { } damage || !InPlay)
-            return false;
-        // A stage crossed while the rig is still pending is marked done with nothing played.
-        CrashRig.Ensure();
-        if (damage.IsFull)
-        {
-            if (wasFull)
-                return false;
-            Presentation.Visuals?.Reset();
-            return true;
-        }
-
-        if (zonesMirrored)
-        {
-            foreach (var zone in damage.Zones)
-                Presentation.Visuals?.OnPartDamage(zone.Def.Name, zone.HealthFraction);
-        }
-
-        Presentation.Visuals?.OnHullDamage(damage.SummaryHealthFraction);
-        return false;
-    }
+    public bool ShowRemoteDamage(bool wasFull, bool zonesMirrored) =>
+        _hits.ShowRemote(wasFull, zonesMirrored);
 
     /// <summary>Reports one round fired by something this aircraft carries, a turret's gun, whose
     /// spawn this node does not perform. The turret spawns as it always did; this is only how the
@@ -1727,20 +1629,8 @@ public partial class FlightController : Node3D
     /// takes nothing here, because its owner's own sweep resolves its half.</summary>
     public void TakeCollisionHit(float armorDamage, float healthDamage, Vector3 impact, int striker)
     {
-        if (!InPlay || Damage == null || RemoteOwned)
-            return;
-        CrashRig.Ensure();
-        var pose = new Transform3D(_model.Attitude, _model.Position);
-        string dataPart = PlaneDamage.MapStruckPart("center", pose.AffineInverse() * impact);
-        var state = SpendDamage(dataPart, healthDamage, armorDamage);
-        string struckPart = state?.Def.Name ?? dataPart;
-        Log.Info("flight",
-            $"rammed P{PlayerIndex + 1} by P{striker + 1} ({struckPart}): a={armorDamage:0.0} h={healthDamage:0.0} hull={Damage.WholeHealth:0.0}/{Damage.WholeHealthMax:0}");
-        if (Damage.IsDestroyed)
-        {
-            Log.Info("flight", $"vehicle health exhausted ({struckPart} last), rammed by P{striker + 1}");
+        if (_hits.TakeRam(armorDamage, healthDamage, impact, striker))
             Destroy(impact, "collision", "center", null);
-        }
     }
 
     /// <summary>Arms this plane's own collision-free window, one half of a ram's grace pair. The
@@ -1784,9 +1674,9 @@ public partial class FlightController : Node3D
         // spends frozen. A start count holds it at zero.
         _run.StepClock(Modes.Stunt, Crashed, RemoteOwned, dt);
 
-        // The incoming-fire block's own tick, one interval feeding both cues: the shield charges or
-        // drains on the sim clock, and an interval that closed with a hit is what may open a hole.
-        TickIncomingFire(dt);
+        // The incoming-fire block's own tick, on the sim clock. The gate is the original's: the player's aeroplane.
+        if (IsHumanPiloted && !Crashed)
+            _hits.TickIncomingFire(dt);
 
         // Race players finish STAGGERED by index, exercising the real one-finishes-while-others-fly
         // path instead of four identical totals landing on frame one.
@@ -2053,7 +1943,7 @@ public partial class FlightController : Node3D
         // The original's per-frame update drives the camera block for the player alone. Anyone
         // else rocks to the middle aishake def, past its own higher gate (0x0048d1e9).
         if (!IsHumanPiloted && speedRatio > EffectCatalogue.AiOverspeedShakeRatio)
-            PlayAiShake(EffectCatalogue.AiShakeAnim);
+            _hits.PlayAiShake(EffectCatalogue.AiShakeAnim);
         if (Presentation.Shake != null)
         {
             Presentation.Shake.SetSpeedRatio(IsHumanPiloted ? speedRatio : 0f,
@@ -2513,7 +2403,7 @@ public partial class FlightController : Node3D
             }
             else
             {
-                PlayAiShake(EffectCatalogue.AiShakeAnim);
+                _hits.PlayAiShake(EffectCatalogue.AiShakeAnim);
             }
             // Play, not PlayWithin. The def's anchor NAME ("warhawk") never resolves in this
             // per-plane index, as with spinprops/stopprops. Play falls back to PlaneModel; PlayWithin does not.
@@ -2535,7 +2425,7 @@ public partial class FlightController : Node3D
         // the def says. Never on the releasing tick: nothing completes before it has started.
         else if (Nitro.DecayAnimPlaying
                  && (CrashRig.Runtime is not { } decayRig
-                     || decayRig.AnimStateOf("nitro_decay") != AnimRunning))
+                     || decayRig.AnimStateOf("nitro_decay") != AircraftHits.AnimRunning))
         {
             Nitro.DecayFinished();
         }
@@ -2551,45 +2441,6 @@ public partial class FlightController : Node3D
         // on the ticks something calls it, which is the engage and the releases after the maneuver.
         else if (!IsHumanPiloted)
             Presentation.EngineAudio?.RefreshNitroLoop(Nitro.LoopRefreshedThisTick, dt);
-    }
-
-    // The AI half of a shake: one of the three `*_aishake` defs on the aircraft's own node. A
-    // person at the controls gets the camera block instead.
-    // ⚠ Refuse while ANY of the three runs, not just this one. The original keeps one handle per
-    // vehicle for all three (FUN_00473430's `+0x6ec`), so a rocking aircraft ignores every request.
-    private void PlayAiShake(string anim)
-    {
-        if (PlaneModel == null || CrashRig.Runtime is not { } rig)
-            return;
-        foreach (var running in EffectCatalogue.AiShakeAnims)
-        {
-            if (rig.AnimStateOf(running) == AnimRunning)
-                return;
-        }
-        rig.Play(anim, PlaneModel, applyReset: false);
-    }
-
-    // The shake one round taken kicks (FUN_004b9bc0, docs/org/shakes.md "What a round taken
-    // kicks"). A person gets a camera block sized by the round, anyone else an aishake def. The
-    // camera half reads the flags in the original's order: CANNON, HIGH_EXPLOSIVE, SHAKES_CAMERA.
-    // A splash share's burst distance is the falloff inverted.
-    private void RoundTakenShake(WeaponDef weapon, Vector3 impact, float damageScale)
-    {
-        if (!IsHumanPiloted)
-        {
-            float distanceSq = damageScale < 1f
-                ? (1f - damageScale) * (weapon.ImpactProximitySqM ?? 0f)
-                : (impact - _model.Position).LengthSquared();
-            PlayAiShake(EffectCatalogue.AiShakeForHit(weapon.HighExplosive, distanceSq));
-            return;
-        }
-        if (weapon.IsCannon)
-            Presentation.Shake?.BulletHit(weapon.Caliber ?? 0, weapon.HighExplosive);
-        else if (weapon.ShakesCamera && !weapon.HighExplosive)
-            Presentation.Shake?.ExplosionAt(damageScale);
-        else
-            Presentation.Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale,
-                (weapon.HealthDamage ?? 0f) * damageScale, weapon.HighExplosive);
     }
 
     // The slot's engine-out edges, off the model's own state, so the choke, its extension and its
@@ -2777,24 +2628,6 @@ public partial class FlightController : Node3D
     {
         Weapons.Restock();
         _firing.StopGunLoop();
-    }
-
-    // One spend through the ledger, the core every hit shares. A struck zone plays its stage and
-    // blinks its dial; the hull's stages run always, even for a zone-less spend.
-    // Answers the zone Apply settled on, which may be a redirect (docs/org/vehicleDamage.md).
-    private PlaneDamage.PartState? SpendDamage(string zone, float healthDamage, float armorDamage)
-    {
-        if (NoDamage)
-            return null;
-        var state = Damage!.Apply(zone, healthDamage, armorDamage);
-        if (state != null)
-        {
-            Presentation.Visuals?.OnPartDamage(state.Def.Name, state.HealthFraction);
-            _pilotHud.OnPartDamage(state.Def.Name); // damage dial: hit zone blinks 5 s
-        }
-
-        Presentation.Visuals?.OnHullDamage(Damage.SummaryHealthFraction);
-        return state;
     }
 
     // Ground blow's probe (docs/org/flightModel.md "Ground blow"): a ray along the nose
@@ -3636,70 +3469,13 @@ public partial class FlightController : Node3D
         if (outcome.ShakeMagnitude > 0f)
             Presentation.Shake?.ContactHit(outcome.ShakeMagnitude);
         if (outcome.AiShake)
-            PlayAiShake(EffectCatalogue.LargeAiShakeAnim);
+            _hits.PlayAiShake(EffectCatalogue.LargeAiShakeAnim);
         // The pad takes the larger of the damage pair, the quantity the original's contact path
         // hands its own effect. The 50.5 edge picks the heavy effect over the light one.
         if (IsHumanPiloted)
             _rumble.Play(PadRumble.Contact(outcome.ArmorDamage, outcome.HealthDamage));
         if (outcome.DamageFlashText is { } flash)
             _pilotHud.Flash(flash);
-    }
-
-    // One gun round landed on this pilot. It always counts toward the block's interval, and the
-    // shield decides which of the two cues answers it: while the shield is armed the round is
-    // absorbed and the pass cue rings, otherwise the ricochet does and the damage goes on to be
-    // spent. The draw stream is built here rather than at Setup so a pilot nobody shoots at
-    // consumes none of it. Answers whether the round was absorbed.
-    private bool OnCannonHit()
-    {
-        _canopyRng ??= Rng.NewSystemRandom(Rng.Weapons);
-        _warningShots?.RegisterHit();
-        // ⚠ A Dogfight pane carries no shield, which is the original's own networked-session rule:
-        // one that ate the other pilot's gunfire would decide the fight. Co-op keeps it on every
-        // human pane, the AI's warning shots being what it exists for. docs/org/weaponFire.md.
-        if (Modes.Match == null && _warningShots is { Absorbs: true })
-        {
-            string? pass = Presentation.Audio?.OnWarningShot();
-            // The breadcrumb the cue otherwise leaves only in the speakers: which pilot, how full
-            // the shield is, and which of the three pass samples drew.
-            if (LogsCannonHit())
-                Log.Info("weapons", $"warning shot P{PlayerIndex + 1} intensity={_warningShots.Intensity:0.00} snd={pass ?? "none"}");
-            return true;
-        }
-        if (Presentation.Audio?.OnBulletHit() is { } variant && LogsCannonHit())
-            Log.Info("weapons", $"bullet hit P{PlayerIndex + 1} snd={variant}");
-        return false;
-    }
-
-    // The first few cannon hits always log. Past that a hit logs only under weapons debug, because a
-    // sustained volley would flood the file. The cue suite turns debug on to count every one.
-    private bool LogsCannonHit()
-    {
-        if (_cannonHitsLogged >= 6)
-            return Log.ConsoleShows("weapons", Log.Level.Debug);
-        _cannonHitsLogged++;
-        return true;
-    }
-
-    // The incoming-fire block's tick (FUN_004b1340), which the original runs for the PLAYER's own
-    // aeroplane alone (0x0048985f). The shield charges on an interval that closed with a hit and
-    // drains on a quiet one; the same closed interval may open one of the five canopy hole defs,
-    // which draws the hole and sounds the glass. The health fraction is the whole-vehicle pool.
-    private void TickIncomingFire(float dt)
-    {
-        if (!IsHumanPiloted || Crashed)
-            return;
-        int hits = _warningShots?.Tick(dt) ?? 0;
-        if (hits == 0 || _canopyHoles == null || _canopyRng == null || Damage == null)
-            return;
-        if (_canopyHoles.TryOpenHole(Damage.SummaryHealthFraction, _canopyRng) is not { } hole)
-            return;
-        string? variant = Presentation.Audio?.OnWindowHit();
-        int drew = OpenCanopyHole(hole);
-        // The breadcrumb the cue otherwise leaves only in the speakers and on the glass. It names
-        // which pilot, which hole of the five and which of the three glass samples drew. It also
-        // gives how many anim instances the def left running.
-        Log.Info("weapons", $"canopy hole P{PlayerIndex + 1} bullet{hole} closed={_canopyHoles.ClosedCount} snd={variant ?? "none"} drew={drew}");
     }
 
     // The rig-local `camera1` follows the eye. The exterior overlay's AT_NODE pose then lands in
@@ -3801,7 +3577,7 @@ public partial class FlightController : Node3D
             _rig.GrazeReaction(_contact.Impact, _contact.ColliderName, _struck);
 
         public PlaneDamage.PartState? SpendDamage(string zone, float healthDamage, float armorDamage) =>
-            _rig.SpendDamage(zone, healthDamage, armorDamage);
+            _rig._hits.Spend(zone, healthDamage, armorDamage);
 
         // Placement and the decoded impulse, on the plant whose fields they write. An airframe
         // already crashed is off the player path, so its gate rides the impulse's argument.
