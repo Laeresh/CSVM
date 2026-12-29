@@ -1092,6 +1092,8 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 - `src/Launch/ProcessMenu.cs`, the process's one menu: its host with the presentation and the shared features, seat 0's pointer, the menu's audio, the Original layout and the pause Preferences leaf.
 - `src/Launch/GameSession.cs`, the per-launch session node: ordered build steps over one `BuildState`, composing the step modules and mode directors and owning the clock, world root, panes and tick order.
 - `src/Launch/BuildState.cs`, the per-build state the session's ordered steps share: paths, archives, the world build's outputs and the running counts.
+- `src/Launch/FlightBuild.cs`, what the steps of the flight's build hand on: the arms, the run or match, the bindings and the roster.
+- `src/Launch/AirframeStats.cs`, one flight's stats and camera tuning per airframe, each read once and logged as it appears.
 - `src/Launch/SkyStage.cs`, the sky build step: the weather rig with each rig's domes and deck, the cloud field and banks, and the lens flare (screen rig or world rig).
 - `src/Launch/VegetationStage.cs`, the vegetation build step: the clutter, canopy clumps and ground cover, and the one follow every vegetation setting and the graphics switch take.
 - `src/Launch/OceanStage.cs`, the wave ocean build step: the chapter's sea and the ocean built or dropped with the graphics mode and Water Quality.
