@@ -117,6 +117,13 @@ public sealed class CareerDirector
     // The co-op guests the host granted their one relaunch.
     private readonly HashSet<int> _guestsRelaunched = new();
 
+    // Refilled where a step reads them, so it allocates none (Rigged, Guests, Seated).
+    private readonly List<FlightController> _rigged = new();
+    private readonly List<FlightController> _guests = new();
+    private readonly List<FlightController> _humans = new();
+    private readonly List<FlightController> _gang = new();
+    private readonly List<FlightController> _seated = new();
+
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     private float _elapsed;
@@ -170,7 +177,7 @@ public sealed class CareerDirector
         Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, Tunes, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
         GangFlight = new GangFlight(this, worldSpec, probes, () => _elapsed, Post, () => _rigs);
         Opposition = new Opposition(this, worldSpec, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, GangFlight.Score);
-        Site = new Site(this, worldSpec, Opposition.Down, () => _elapsed, line => Post(line));
+        Site = new Site(this, worldSpec, () => _elapsed, line => Post(line));
         Pickup = new Pickup(this, () => _elapsed, line => Post(line));
     }
 
@@ -1033,12 +1040,13 @@ public sealed class CareerDirector
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
 
-            var humans = _rigs.Select(r => r.Controller).OfType<FlightController>()
-                .Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>());
-            Mooring.StepCargoBay(dt, humans);
+            _humans.Clear();
+            _humans.AddRange(Rigged());
+            _humans.AddRange(Guests());
+            Mooring.StepCargoBay(dt, _humans);
 
             // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
-            if (HookOpen && Mooring.StepHookup(humans))
+            if (HookOpen && Mooring.StepHookup(_humans))
             {
                 HookUp();
             }
@@ -1109,7 +1117,7 @@ public sealed class CareerDirector
             Site.StepDocking(dt);
             if (Smuggling)
             {
-                Site.StepCeiling(dt, _rigs.Select(r => r.Controller).OfType<FlightController>());
+                Site.StepCeiling(dt, Rigged());
             }
 
             SendReports(force: false);
@@ -1128,47 +1136,46 @@ public sealed class CareerDirector
         GangFlight.StepTraitor();
         if (Raid || TrainDefence)
         {
-            Opposition.StepRaiders(GangFlight.Flying);
+            Opposition.StepRaiders(GangFlight.CollectFlying(_gang));
         }
 
-        var dumps = Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
-        int down = dumps.Count(t => t.Destroyed);
+        var (dumps, down) = Site.CountBuildings();
         if (down > _dumpsDown)
         {
             _dumpsDown = down;
-            Post(GroundDefence ? Lines.Format("career_flight.the_site_loses_a", dumps.Count - down, dumps.Count)
-                : down < dumps.Count ? Lines.Format("career_flight.target_destroyed_of_left", dumps.Count - down, dumps.Count) : Lines.Text("career_flight.last_target_destroyed"));
+            Post(GroundDefence ? Lines.Format("career_flight.the_site_loses_a", dumps - down, dumps)
+                : down < dumps ? Lines.Format("career_flight.target_destroyed_of_left", dumps - down, dumps) : Lines.Text("career_flight.last_target_destroyed"));
         }
 
         // B19: the site is lost past the loss share, checked beside the client hull's loss.
-        if (GroundDefence && CareerSorties.SiteLost(dumps.Count, down, Tunes))
+        if (GroundDefence && CareerSorties.SiteLost(dumps, down, Tunes))
         {
-            Log.Info("core", $"career: the site loses {down} of {dumps.Count} buildings after {_elapsed:0.0} s, the ground defence is lost");
+            Log.Info("core", $"career: the site loses {down} of {dumps} buildings after {_elapsed:0.0} s, the ground defence is lost");
             Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
         // A waypoint reached releases the group on the leg after it (Opposition.StepWaves), so the route steps first.
-        var gang = GangFlight.Flying.Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>()).ToList();
-        Site.StepRoute(gang);
+        int own = GangFlight.CollectFlying(_gang).Count;
+        _gang.AddRange(Guests());
+        Site.StepRoute(_gang);
         Site.MarkWaypoint(_rigs);
         Site.MarkTrain(_rigs);
         // B12: an alert before the waves, so the first releases the patrol this step; none once the drop is made. Only seated
         // planes are watched, since a wingman's AI flies its own height.
         bool running = Smuggling && Site.Reached < Mission.Waypoints.Count;
-        var seated = gang.Where(p => !GangFlight.Flying.Contains(p) || _rigs.Any(r => r.Controller == p));
-        var alerter = running ? Site.StepCeiling(dt, seated) : null;
+        var alerter = running ? Site.StepCeiling(dt, Seated(own)) : null;
         if (alerter != null)
         {
             Post(Lines.Format("career_flight.spotted_over_the_ceiling", Site.Alerts));
         }
 
         Opposition.StepWaves();
-        Opposition.StepLeashes(gang);
+        Opposition.StepLeashes(_gang);
         Opposition.StepRings();
         if (Mission.Job == JobType.Recon)
         {
-            Opposition.StepNets(gang);
+            Opposition.StepNets(_gang);
         }
 
         if (alerter != null)
@@ -1234,7 +1241,7 @@ public sealed class CareerDirector
             return;
         }
 
-        Site.StepBroadside(GangFlight.Aircraft);
+        Site.StepBroadside();
         Site.StepDocking(dt);
 
         Site.StepPrize(_rigs);
@@ -1254,11 +1261,11 @@ public sealed class CareerDirector
             }
         }
 
-        Opposition.StepCross(Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)));
+        Opposition.StepCross(PrimariesMet());
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
         // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone. D31: the crate never holds the ending.
-        if (((Enumerable.Range(0, Mission.Objectives.Count).All(i => _met.Contains(i) || Mission.Objectives[i].Kind == ObjectiveKind.HookCrate) && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
+        if (((Count(static o => o.Kind != ObjectiveKind.HookCrate) is var (all, met) && met == all && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && Count(static o => o.Primary).Met > 0)) && Opposition.CrossSettled())
         {
             // E48: with no zeppelin to hook up on, the captain flies out past the map's edge to end a win.
             if (MapArea is { } area && !Mooring.HookArmed && Relaunch.Offered == null && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
@@ -1440,8 +1447,13 @@ public sealed class CareerDirector
         _exitMarked = _exitMarked || captain.Targeting.Selection?.Select(ExitSite) == true;
 
         // G60: the first human across ends it on every machine, the captain or a guest's copy here.
-        var guests = Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).Where(p => p is { InPlay: true });
-        if (guests.Prepend(captain).FirstOrDefault(p => PastEdge(area, p!.WorldPosition, ExitInsetM, ExitEdge)) is { } across)
+        var across = PastEdge(area, captain.WorldPosition, ExitInsetM, ExitEdge) ? captain : null;
+        foreach (var guest in Guests())
+        {
+            across ??= guest.InPlay && PastEdge(area, guest.WorldPosition, ExitInsetM, ExitEdge) ? guest : null;
+        }
+
+        if (across != null)
         {
             Log.Info("core", $"career: {across.Name} flies out at ({across.WorldPosition.X:0},{across.WorldPosition.Z:0}) after {_elapsed:0.0} s");
             Finish(captainDown: _captainOut);
@@ -1486,7 +1498,7 @@ public sealed class CareerDirector
 
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         // Every primary: a base defence has two, one per raider wave.
-        bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
+        bool primary = !hullLost && PrimariesMet();
         int alive = GangHull != null ? Site.Zeppelins?.SurvivorsOf(GangHull.Node) ?? -1 : -1;
         int gunShots = _projectiles?.CannonRoundsFired ?? 0;
         int gunHits = _projectiles?.CannonHits ?? 0;
@@ -1949,7 +1961,68 @@ public sealed class CareerDirector
     }
 
     // Whether a co-op guest's plane is still in play on this machine, its own or a copy.
-    private bool GuestsUp() => Seats.Any(s => s.Guest is { } guest && SeatAircraft?.Invoke(guest) is { InPlay: true });
+    private bool GuestsUp() => Guests().Exists(static p => p.InPlay);
+
+    // The co-op guests' aircraft on this machine in seat order. The list is the same one each call.
+    private List<FlightController> Guests()
+    {
+        _guests.Clear();
+        for (int i = 0; i < Seats.Count; i++)
+        {
+            if (Seats[i].Guest is { } guest && SeatAircraft?.Invoke(guest) is { } plane)
+            {
+                _guests.Add(plane);
+            }
+        }
+
+        return _guests;
+    }
+
+    // The planes flown on this machine. The list is the same one each call.
+    private List<FlightController> Rigged()
+    {
+        _rigged.Clear();
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { } plane)
+            {
+                _rigged.Add(plane);
+            }
+        }
+
+        return _rigged;
+    }
+
+    // Of the gang, whose first own planes are the flight's (GangFlight.Flying): those flown here, and those outside the flight.
+    private List<FlightController> Seated(int own)
+    {
+        _seated.Clear();
+        var rigged = Rigged();
+        foreach (var plane in _gang)
+        {
+            if (_gang.IndexOf(plane, 0, own) < 0 || rigged.Contains(plane))
+            {
+                _seated.Add(plane);
+            }
+        }
+
+        return _seated;
+    }
+
+    // The objectives a test picks, and how many of them are met. A static lambda costs a step nothing.
+    private (int All, int Met) Count(Func<MissionObjective, bool> picks)
+    {
+        int all = 0, met = 0;
+        for (int i = 0; i < Mission.Objectives.Count; i++)
+        {
+            all += picks(Mission.Objectives[i]) ? 1 : 0;
+            met += picks(Mission.Objectives[i]) && _met.Contains(i) ? 1 : 0;
+        }
+
+        return (all, met);
+    }
+
+    private bool PrimariesMet() => Count(static o => o.Primary) is var (all, met) && met == all;
 
     // A human's last down: its wreck stays held, its pane watches the planes still up, and a guest's host hears the final report.
     private void HoldDown()

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
@@ -30,22 +31,31 @@ internal sealed class ExhibitionShow
     {
         int rose = flown & ~Flown;
         Flown = flown;
-        return Zones.Where((_, k) => (rose & (1 << k)) != 0).ToList();
+        return rose == 0 ? Array.Empty<StuntZone>() : ZonesOf(rose);
     }
 
     /// <summary>One step of <paramref name="gang"/>'s people over the gates; answers the zones it completed. A plane out of play
     /// loses its run, so a relaunch neither keeps half a zone nor crosses a gate on the jump.</summary>
-    internal IReadOnlyList<StuntZone> Step(IEnumerable<FlightController> gang)
+    internal IReadOnlyList<StuntZone> Step(IReadOnlyList<FlightController> gang)
     {
-        var people = gang.Where(p => p.InPlay && p.IsHumanPiloted).ToList();
-        foreach (var gone in _runs.Keys.Except(people).ToList())
+        // Removing a key while a dictionary is enumerated is allowed, and spares the step a copy of them.
+        foreach (var plane in _runs.Keys)
         {
-            _runs.Remove(gone);
+            if (!Flies(plane) || !Among(gang, plane))
+            {
+                _runs.Remove(plane);
+            }
         }
 
         int flown = Flown;
-        foreach (var plane in people)
+        for (int i = 0; i < gang.Count; i++)
         {
+            var plane = gang[i];
+            if (!Flies(plane))
+            {
+                continue;
+            }
+
             if (!_runs.TryGetValue(plane, out var run))
             {
                 _runs[plane] = run = _zones.ForAnotherPlayer();
@@ -60,4 +70,22 @@ internal sealed class ExhibitionShow
 
         return Follow(flown);
     }
+
+    private static bool Flies(FlightController plane) => plane.InPlay && plane.IsHumanPiloted;
+
+    private static bool Among(IReadOnlyList<FlightController> gang, FlightController plane)
+    {
+        for (int i = 0; i < gang.Count; i++)
+        {
+            if (gang[i] == plane)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Apart from Follow, since a method whose lambda takes a local makes that lambda's object on every call.
+    private List<StuntZone> ZonesOf(int bits) => Zones.Where((_, k) => (bits & (1 << k)) != 0).ToList();
 }

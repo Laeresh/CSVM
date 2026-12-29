@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Camera;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Utils;
@@ -67,9 +67,9 @@ internal sealed class CrateHook
     internal static Dictionary<GoodsKind, int> Cargo(ulong contractSeed) =>
         new() { [(GoodsKind)CareerDice.For(contractSeed, MissionGenerator.CrateStream).Range(1, 0, LastGoods)] = 1 };
 
-    /// <summary>One step over the humans' <paramref name="planes"/>: the hook out or in to match, and the crate hooked by the
+    /// <summary>One step over the humans' planes in <paramref name="rigs"/>: the hook out or in to match, and the crate hooked by the
     /// first plane that qualifies. A carrier down loses the crate, and the step answers the HUD line saying so; else null.</summary>
-    internal string? Step(IEnumerable<FlightController> planes)
+    internal string? Step(IReadOnlyList<PlayerRig> rigs)
     {
         if (Carrier != null)
         {
@@ -84,8 +84,12 @@ internal sealed class CrateHook
             return Lines.Text("career_flight.the_crate_is_lost");
         }
 
-        var flying = planes.Where(p => p.InPlay).ToList();
-        bool wanted = flying.Any(p => HookWanted(p.WorldPosition, p.Attitude, Sensor, _tunes));
+        bool wanted = false;
+        for (int i = 0; i < rigs.Count && !wanted; i++)
+        {
+            wanted = rigs[i].Controller is { InPlay: true } p && HookWanted(p.WorldPosition, p.Attitude, Sensor, _tunes);
+        }
+
         if (wanted != _hookOut)
         {
             _hookOut = wanted;
@@ -93,7 +97,13 @@ internal sealed class CrateHook
             Log.Info("core", $"career: the crate hook swings {(wanted ? "out" : "in")} ({played} definition(s))");
         }
 
-        if (flying.FirstOrDefault(p => Hooks(_hookOut, p.WorldPosition, p.Attitude, Sensor, _tunes)) is not { } plane)
+        FlightController? plane = null;
+        for (int i = 0; i < rigs.Count && plane == null; i++)
+        {
+            plane = rigs[i].Controller is { InPlay: true } p && Hooks(_hookOut, p.WorldPosition, p.Attitude, Sensor, _tunes) ? p : null;
+        }
+
+        if (plane == null)
         {
             return null;
         }

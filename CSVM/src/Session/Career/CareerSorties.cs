@@ -787,11 +787,21 @@ public static class CareerSorties
     {
         (int Count, int Down) Wave(int s)
         {
-            var wave = enemies.Where(e => s < 0 ? e.Flight.Wave == EnemyWave.Initial : e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == s).ToList();
-            return (wave.Count, wave.Count(e => e.Down));
+            int count = 0, down = 0;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                var (flight, isDown) = enemies[i];
+                if (s < 0 ? flight.Wave == EnemyWave.Initial : flight.Wave == EnemyWave.Reserve && flight.Stage == s)
+                {
+                    count++;
+                    down += isDown ? 1 : 0;
+                }
+            }
+
+            return (count, down);
         }
 
-        if (mission.StageJoins.ElementAtOrDefault(stage) is { } own)
+        if (stage < mission.StageJoins.Count && mission.StageJoins[stage] is { } own)
         {
             var (count, down) = Wave(own.AfterStage);
             bool joinedYet = own.AfterStage < 0 || joined.ContainsKey(own.AfterStage);

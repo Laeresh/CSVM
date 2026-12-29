@@ -626,9 +626,9 @@ public sealed partial class ZeppelinRuntime : Node
             }
         }
 
-        foreach (var turret in Turrets()?.Emplacements ?? Array.Empty<TurretController>())
+        for (int i = 0; Turrets()?.Emplacements is { } turrets && i < turrets.Count; i++)
         {
-            if (turret.Site is { } site && GodotObject.IsInstanceValid(site) && (site == zep.Host || zep.Host.IsAncestorOf(site)))
+            if (turrets[i] is { Site: { } site } turret && GodotObject.IsInstanceValid(site) && (site == zep.Host || zep.Host.IsAncestorOf(site)))
             {
                 into.Add(new HullPart(turret, HullPartKind.Turret, turret.Alive ? turret.Centre : default, turret.Alive));
             }

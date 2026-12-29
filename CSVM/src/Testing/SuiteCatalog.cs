@@ -66,6 +66,8 @@ public static class SuiteCatalog
         "burst-light-envelope",
         "camera-zoom-keep",
         "campaign-coop-cutscene-fullscreen",
+        "career-idle-tick",
+        "career-wave-order",
         "carried-state-silent",
         "carried-turrets",
         "chase-trail",

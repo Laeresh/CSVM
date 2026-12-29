@@ -143,9 +143,9 @@ public class ZoneGateTests
     {
         // The deck chapters show zone 2's dome under the slab. C5 ships zone1 + zone3, and zone 3
         // is the fog volumes' grey interior: held, it must still show the zone-1 night sky.
-        Assert.Equal(2, ZoneGate.HeldDomeZone(new[] { 2, 1 }, 1));
-        Assert.Equal(1, ZoneGate.HeldDomeZone(new[] { 3, 1 }, 1));
-        Assert.Equal(3, ZoneGate.HeldDomeZone(new[] { 3 }, 3));
+        Assert.Equal(2, ZoneGate.HeldDomeZone(new[] { 2, 1 }, z => z, 1));
+        Assert.Equal(1, ZoneGate.HeldDomeZone(new[] { 3, 1 }, z => z, 1));
+        Assert.Equal(3, ZoneGate.HeldDomeZone(new[] { 3 }, z => z, 3));
     }
 
     [Fact]

@@ -61,8 +61,10 @@ public static class ZvzBotObjective
             return pressed;
         }
 
-        foreach (var enemy in enemies)
+        // By index: every bot and every raider picks each step, and an interface's enumerator is a heap object.
+        for (int i = 0; i < enemies.Count; i++)
         {
+            var enemy = enemies[i];
             Closer(enemy.AttacksOwnHull, enemy.Source, enemy.Position);
         }
 
@@ -72,8 +74,9 @@ public static class ZvzBotObjective
             return best;
         }
 
-        foreach (var enemy in enemies)
+        for (int i = 0; i < enemies.Count; i++)
         {
+            var enemy = enemies[i];
             float reach = WeatherSight.Range(attackRange, position.Y, enemy.Position.Y);
             Closer(position.DistanceSquaredTo(enemy.Position) <= reach * reach
                 && AiModeMachine.IsPursuedBy(nose, position, enemy.Position, enemy.Velocity), enemy.Source, enemy.Position);
@@ -105,8 +108,9 @@ public static class ZvzBotObjective
 
         object? Nearest(HullPartKind kind)
         {
-            foreach (var part in enemyHull)
+            for (int i = 0; i < enemyHull.Count; i++)
             {
+                var part = enemyHull[i];
                 Closer(part.Live && part.Kind == kind, part.Source, part.Position);
             }
 

@@ -74,8 +74,8 @@ Nothing in this table is open.
 | Confidence | Items | What that means for you |
 |---|---|---|
 | **Traced to an exact mechanism in code** | A1, A2, A6, B11, B12 | Confirm the trace, then implement. |
-| **Direction sound, magnitude a judgement call** | A3, B13, B14, C21, C22, C23, C24, C25, C26, C27, D31, D32, D33 | The counts are measured. The size of the gain is not. |
-| **Leads only** | A4, A5 | The allocating calls are read out of the source and were not measured. |
+| **Direction sound, magnitude a judgement call** | A3, A5, B13, B14, C21, C22, C23, C24, C25, C26, C27, D31, D32, D33 | The counts are measured. The size of the gain is not. |
+| **Leads only** | A4 | The allocating calls are read out of the source and were not measured. |
 
 ## What the audit measured
 
@@ -530,7 +530,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ A2 Separate the logbook's standing board from its moving pictures
 3. ◐ A3 Remove the remaining measured flight allocations
 4. ◐ A4 Hold the per-frame `StringName`s as constants
-5. ☐ A5 Take LINQ out of the career's simulation tick
+5. ◐ A5 Take LINQ out of the career's simulation tick
 6. ☑ A6 Build a menu screen's rows only when they can have changed
 
 ### Wave B, dependencies
@@ -761,7 +761,40 @@ flight, means without the first `gc` window. This is A3's second scenario too.
 
 The last `[perf] alloc` row has `HumanAircraft` at 1,215 bytes per tick and `AnimAdvance` at 373 and 368.
 
-## A5 ☐ Take LINQ out of the career's simulation tick
+## A5 ◐ Take LINQ out of the career's simulation tick
+
+**Landed.** A career step in which nothing happens allocates no managed memory on the host. `CareerDirector.Step`,
+`Opposition`, `Site`, `GangFlight`, `Mooring`, `CrateHook` and `ExhibitionShow` walk their lists by index. What a step
+collects goes into lists that the instance keeps and refills. The step that releases a wave, meets an objective or
+boards a prize still uses LINQ, since it runs once. `StepWaves` still judges every reserve stage before it releases any.
+A step still writes a HUD line, and allocates it, while a plane is over a smuggling run's ceiling or a relaunch offer is
+open. `ZoneGate.HeldDomeZone` walks the domes the same way.
+
+The step reaches further than the item's list, so these changed with it:
+
+- `TargetSelection.Select`, `ZvzBotObjective.Pick`, `ZeppelinRuntime.CollectHullParts`,
+  `FlightOrders.Due`, `MissionGenerator.SmuggleClock` and the path `ModelAnimations.Of` looks a hull up by.
+- `WorldGroundProbe.Sample`, which a smuggling run asks for each seated plane every step. A recon now asks for the
+  ground under a plane only when it is near enough to wake the net, so most of its steps cast no ray.
+
+**Verified.** `career-wave-order` was written against the old code and passes on both. It makes two legs, two stages,
+the ambush and a third party due on one step and holds their order, then a stage that has to come a step after the one
+it waits for. `career-idle-tick` holds the zero on five jobs, one of them with a recon net asleep. Both run in
+`tier:ci`.
+
+A temporary comparison flew 450 random sorties, 30 of each of the 15 jobs, on the old code and on the new, over
+synthetic aircraft and hulls built by hand. Every plane's state, HUD line and log line was the same after every step.
+It reached each release, the double-cross, leashes, recon nets, raiders, the ceiling, the crate, the hookup, the way
+out, the traitor and the prize's boarding, some of them only a few times. An idle host step of 75 such sorties cost
+6,088 to 13,856 bytes before and 0 after. A co-op guest's costs 80 bytes on every 30th step, its report.
+
+Units `Tier!=Release` 10,560 passed and 417 skipped for want of game data; `tier:ci` 195 of 195; `tier:quick` 7 passed
+and 6 skipped. 86 more suites report the same as before D33 over the synthetic data.
+
+**Open.** The six suites under "Verify" and the `[perf] alloc` row over the game's files. The ray that a ground sample
+casts goes through the engine and was not measured.
+
+**Original item.**
 
 **Goal.** `CareerDirector.Step` and `Opposition.StepWaves` allocate nothing on a tick in which nothing
 happens.

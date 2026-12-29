@@ -60,6 +60,10 @@ internal sealed class Opposition
     // Each released reserve stage's sim second, targets destroyed and alerts at its join, from which a stage after it counts (StageDue).
     private readonly Dictionary<int, (float At, int Targets, int Alerts)> _stageJoined = new();
 
+    // Refilled each step: every enemy with whether it is down, and the reserve stages due.
+    private readonly List<(EnemyFlight Flight, bool Down)> _downs = new();
+    private readonly List<int> _dueStages = new();
+
     // B13: the sim second the double-cross turned, null until then.
     private float? _crossAt;
 
@@ -161,9 +165,15 @@ internal sealed class Opposition
     internal static float OffNet(AiNet net, Vector3 at)
     {
         var p = new Vector2(at.X, at.Z);
-        float best = net.Nodes.Count == 0 ? 0f : net.Nodes.Min(n => (new Vector2(n.Position.X, n.Position.Z) - p).Length());
-        foreach (var (i, j) in net.Edges)
+        float best = net.Nodes.Count == 0 ? 0f : float.MaxValue;
+        for (int n = 0; n < net.Nodes.Count; n++)
         {
+            best = Math.Min(best, (new Vector2(net.Nodes[n].Position.X, net.Nodes[n].Position.Z) - p).Length());
+        }
+
+        for (int e = 0; e < net.Edges.Count; e++)
+        {
+            var (i, j) = net.Edges[e];
             var a = new Vector2(net.Nodes[i].Position.X, net.Nodes[i].Position.Z);
             var ab = new Vector2(net.Nodes[j].Position.X, net.Nodes[j].Position.Z) - a;
             float t = ab.LengthSquared() > 0f ? Math.Clamp((p - a).Dot(ab) / ab.LengthSquared(), 0f, 1f) : 0f;
@@ -232,8 +242,17 @@ internal sealed class Opposition
     {
         if (!_netCentres.TryGetValue(net, out var at))
         {
-            var points = _director.Mission.Enemies.Where(e => e.Net == net).Select(e => e.Position).ToList();
-            _netCentres[net] = at = points.Aggregate(Vector3.Zero, (sum, p) => sum + p) / Math.Max(1, points.Count);
+            int planes = 0;
+            foreach (var enemy in _director.Mission.Enemies)
+            {
+                if (enemy.Net == net)
+                {
+                    at += enemy.Position;
+                    planes++;
+                }
+            }
+
+            _netCentres[net] = at /= Math.Max(1, planes);
         }
 
         return at;
@@ -244,39 +263,15 @@ internal sealed class Opposition
     /// <see cref="SortieTunes.ReconNetWakeLow"/> under <see cref="CareerTunes.CheckpointCeiling"/>, with SPOTTED! on the HUD.</summary>
     internal void StepNets(IReadOnlyList<FlightController> gang)
     {
-        var tunes = _director.Tunes;
-        foreach (var net in _enemies.Where(e => e.Flight.Net >= 0 && e.Aircraft.InPlay && e.Aircraft.Pilot != null).GroupBy(e => e.Flight.Net))
+        for (int i = 0; i < _enemies.Count; i++)
         {
-            var centre = NetCentre(net.Key);
-            foreach (var (_, plane) in net)
+            // Each net once, at the first of its planes still flying.
+            int net = _enemies[i].Flight.Net;
+            if (net >= 0 && OnNet(i, net) && !OnNetBefore(i, net))
             {
-                if (plane.Pilot!.Tether is { Radius: > 0f } && AiPilot.BeyondTether(plane.WorldPosition, plane.Pilot.Tether))
-                {
-                    plane.Pilot.Tether = (centre, 0f);
-                    Log.Info("core", $"career: {plane.Name} breaks off {tunes.Sortie.ReconNetLeash:0} m from recon net {net.Key + 1} after {_elapsed():0.0} s and flies back to it");
-                }
+                StepNet(net, gang);
             }
-
-            var asleep = net.Where(e => e.Aircraft.Pilot!.Tether is { Radius: 0f }).ToList();
-            var spotter = asleep.Count == 0 ? null : gang.FirstOrDefault(a => a.InPlay && Flat(a.WorldPosition - centre) <= (Low(a) ? tunes.Sortie.ReconNetWakeLow : tunes.Sortie.ReconNetWake));
-            if (spotter == null)
-            {
-                continue;
-            }
-
-            foreach (var (_, plane) in asleep)
-            {
-                plane.Pilot!.Tether = (centre, tunes.Sortie.ReconNetLeash);
-            }
-
-            NetsWoken++;
-            Log.Info("core", $"career: {spotter.Name} {Flat(spotter.WorldPosition - centre):0} m off wakes recon net {net.Key + 1} ({asleep.Count} aircraft) at {spotter.WorldPosition.Y:0} m{(Low(spotter) ? ", flying low" : "")} after {_elapsed():0.0} s");
-            _post(Lines.Text("career_flight.spotted"));
         }
-
-        static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
-
-        bool Low(FlightController a) => a.WorldPosition.Y <= (_director.Site.Ground?.Sample(a.WorldPosition.X, a.WorldPosition.Z)?.Height ?? 0f) + tunes.CheckpointCeiling;
     }
 
     /// <summary>A scenario's leashed planes. An asleep plane wakes once a plane of <paramref name="gang"/> comes within its engage range of it.
@@ -307,17 +302,13 @@ internal sealed class Opposition
                 continue;
             }
 
-            var spotter = gang.FirstOrDefault(a => a.InPlay && !leash.Homing && Flat(a.WorldPosition - at) <= leash.Sees(at, a))
-                ?? (off <= leash.Engage ? gang.FirstOrDefault(a => a.InPlay && OffNet(leash.Patrol, a.WorldPosition) <= leash.Sees(at, a)) : null);
-            if (spotter != null)
+            if (Spotter(gang, leash, at, off) is { } spotter)
             {
                 pilot.Tether = null;
                 leash.Anchor = off > leash.Range ? at : null;
                 Log.Info("core", $"career: {plane.Name} engages {spotter.Name} {Flat(spotter.WorldPosition - at):0} m off, {off:0} m off its patrol, after {_elapsed():0.0} s");
             }
         }
-
-        static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
     }
 
     /// <summary>The hostile planes without a patrol. Each flies its spawn course at the fight, or the pursuit of its target. With no
@@ -355,13 +346,14 @@ internal sealed class Opposition
     /// Left to the ranking alone they dogfight the gang and never launch a torpedo. On a client's hull a ready torpedo
     /// presses its run past any pursuer, so drawing the raiders off cannot hold the escort's clock. A train defence's
     /// raiders take a pursuer, else the nearest live car. Three at most go for one target, so a wave spreads.</summary>
-    internal void StepRaiders(IEnumerable<FlightController> gang)
+    internal void StepRaiders(IReadOnlyList<FlightController> gang)
     {
         _raidParts.Clear();
         if (_director.Site.ClientTrain is { } train)
         {
-            foreach (var car in train.Cars)
+            for (int i = 0; i < train.Cars.Count; i++)
             {
+                var car = train.Cars[i];
                 _raidParts.Add(new HullPart(car.Pool, HullPartKind.Engine, car.Root.GlobalPosition, car.Pool.Status != DestructibleRegistry.State.Destroyed));
             }
         }
@@ -369,9 +361,13 @@ internal sealed class Opposition
         {
             string? node = _director.Defence ? _director.GangHull?.Node : _director.ClientHull?.Node;
             var zeppelins = _director.Site.Zeppelins;
-            int hull = zeppelins == null || node == null ? -1
-                : Enumerable.Range(0, zeppelins.LiveCount).FirstOrDefault(i => zeppelins.NodeAt(i) == node, -1);
-            if (hull < 0)
+            int hull = 0, live = zeppelins == null || node == null ? 0 : zeppelins.LiveCount;
+            while (hull < live && zeppelins!.NodeAt(hull) != node)
+            {
+                hull++;
+            }
+
+            if (hull >= live)
             {
                 return;
             }
@@ -380,9 +376,13 @@ internal sealed class Opposition
         }
 
         _raidPursuers.Clear();
-        foreach (var plane in gang.Where(a => a.InPlay && a.Team == AimAssist.PlayerTeam))
+        for (int i = 0; i < gang.Count; i++)
         {
-            _raidPursuers.Add(new EnemyPilot(plane, plane.WorldPosition, plane.WorldVelocity, false));
+            var plane = gang[i];
+            if (plane.InPlay && plane.Team == AimAssist.PlayerTeam)
+            {
+                _raidPursuers.Add(new EnemyPilot(plane, plane.WorldPosition, plane.WorldVelocity, false));
+            }
         }
 
         foreach (var (_, raider) in _enemies)
@@ -413,13 +413,27 @@ internal sealed class Opposition
         }
 
         // Stage 0 is released even with no plane in it, as the one reserve always was; a later stage exists only with planes.
-        int stages = 1 + _enemies.Where(e => e.Flight.Wave == EnemyWave.Reserve).Select(e => e.Flight.Stage).DefaultIfEmpty().Max();
-        var downs = _enemies.Select(e => (e.Flight, _down.Contains(e.Aircraft))).ToList();
+        int stages = 1;
+        _downs.Clear();
+        foreach (var (flight, aircraft) in _enemies)
+        {
+            stages = flight.Wave == EnemyWave.Reserve ? Math.Max(stages, 1 + flight.Stage) : stages;
+            _downs.Add((flight, _down.Contains(aircraft)));
+        }
+
         float elapsed = _elapsed();
         int targets = TargetsDown(), alerts = _director.Site.Alerts;
         // Judged before any release, so a stage waiting on the one before still joins a step after it.
-        foreach (int stage in Enumerable.Range(0, stages).Where(s => !_stageJoined.ContainsKey(s)
-            && CareerSorties.StageDue(_director.Mission, s, downs, _stageJoined, elapsed, targets, alerts)).ToList())
+        _dueStages.Clear();
+        for (int stage = 0; stage < stages; stage++)
+        {
+            if (!_stageJoined.ContainsKey(stage) && CareerSorties.StageDue(_director.Mission, stage, _downs, _stageJoined, elapsed, targets, alerts))
+            {
+                _dueStages.Add(stage);
+            }
+        }
+
+        foreach (int stage in _dueStages)
         {
             ReleaseReserve(stage);
         }
@@ -473,7 +487,7 @@ internal sealed class Opposition
     /// <summary>B13: the employer turns on the gang once <paramref name="primariesMet"/>, every primary met.</summary>
     internal void StepCross(bool primariesMet)
     {
-        if (_crossAt == null && _third.Any(t => t.Flight.Wave == EnemyWave.DoubleCross) && primariesMet)
+        if (_crossAt == null && primariesMet && Count(_third, EnemyWave.DoubleCross).All > 0)
         {
             ReleaseCross();
         }
@@ -491,13 +505,21 @@ internal sealed class Opposition
     }
 
     /// <summary>A released ambush holds the ending until it is down; one never released holds nothing.</summary>
-    internal bool AmbushSettled() =>
-        !AmbushReleased || _enemies.Where(e => e.Flight.Wave == EnemyWave.Ambush).All(e => _down.Contains(e.Aircraft));
+    internal bool AmbushSettled() => !AmbushReleased || WaveDown(EnemyWave.Ambush);
+
+    /// <summary>Whether every enemy of <paramref name="wave"/> is down, which a wave with no enemy is.</summary>
+    internal bool WaveDown(EnemyWave wave) => Count(_enemies, wave) is var (all, down) && down == all;
+
+    /// <summary>Whether the sortie has an ace among its enemies and every one is down.</summary>
+    internal bool AcesDown() => Count(_enemies, picks: static f => f.Ace) is { All: > 0 } aces && aces.Down == aces.All;
+
+    /// <summary>How many enemies of any wave are down, a reserve not yet released among those that are not.</summary>
+    internal int DownCount() => Count(_enemies, picks: static _ => true).Down;
 
     /// <summary>A released double-cross holds the ending until its flight is down, or on a far sortie until its escape
     /// window has run. A near one gets home on the hookup (<c>HookUp</c>).</summary>
     internal bool CrossSettled() => _crossAt is not { } at
-        || _third.Where(t => t.Flight.Wave == EnemyWave.DoubleCross).All(t => _down.Contains(t.Aircraft))
+        || (Count(_third, EnemyWave.DoubleCross) is var (all, down) && down == all)
         || (!_director.Mooring.HookArmed && _elapsed() - at >= CareerTunes.Default.Sortie.DoubleCrossEscapeSeconds);
 
     /// <summary>B12: each roster ace still up escapes; one whose party never joined never flew.</summary>
@@ -525,6 +547,30 @@ internal sealed class Opposition
 
     // The target gang's ally, by the party the generator named (MissionGenerator.WithThirdParties).
     private static bool IsAlly(EnemyFlight flight) => flight.Wave == EnemyWave.Third && flight.Party == ThirdParty.Ally;
+
+    private static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length();
+
+    // The gang plane that wakes a leashed one at at, off metres off its patrol. The first in its engage range does, else the first as close to the patrol.
+    private static FlightController? Spotter(IReadOnlyList<FlightController> gang, Leash leash, Vector3 at, float off)
+    {
+        for (int i = 0; i < gang.Count && !leash.Homing; i++)
+        {
+            if (gang[i].InPlay && Flat(gang[i].WorldPosition - at) <= leash.Sees(at, gang[i]))
+            {
+                return gang[i];
+            }
+        }
+
+        for (int i = 0; i < gang.Count && off <= leash.Engage; i++)
+        {
+            if (gang[i].InPlay && OffNet(leash.Patrol, gang[i].WorldPosition) <= leash.Sees(at, gang[i]))
+            {
+                return gang[i];
+            }
+        }
+
+        return null;
+    }
 
     // A recon or scenario plane's holding circle about a point, at its height, carried by its trailer where one is given.
     private static AiNet Orbit(Vector3 at, float radius, AiNetTrailer? trailer = null, int id = -1)
@@ -871,9 +917,95 @@ internal sealed class Opposition
         return down;
     }
 
+    // The planes of a wave, or those picks takes, and how many of them are down. A static lambda costs a step nothing.
+    private (int All, int Down) Count(List<(EnemyFlight Flight, FlightController Aircraft)> planes, EnemyWave wave = default, Func<EnemyFlight, bool>? picks = null)
+    {
+        int all = 0, down = 0;
+        foreach (var (flight, aircraft) in planes)
+        {
+            if (picks?.Invoke(flight) ?? flight.Wave == wave)
+            {
+                all++;
+                down += _down.Contains(aircraft) ? 1 : 0;
+            }
+        }
+
+        return (all, down);
+    }
+
+    // Whether enemy i flies recon net's watch, with a pilot at its controls.
+    private bool OnNet(int i, int net) => _enemies[i] is var (flight, plane) && flight.Net == net && plane.InPlay && plane.Pilot != null;
+
+    private bool OnNetBefore(int i, int net)
+    {
+        for (int j = 0; j < i; j++)
+        {
+            if (OnNet(j, net))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // One recon net's step (StepNets): the leash first, so a plane it sends home counts among those asleep.
+    private void StepNet(int net, IReadOnlyList<FlightController> gang)
+    {
+        var tunes = _director.Tunes;
+        var centre = NetCentre(net);
+        int asleep = 0;
+        for (int i = 0; i < _enemies.Count; i++)
+        {
+            if (!OnNet(i, net))
+            {
+                continue;
+            }
+
+            var plane = _enemies[i].Aircraft;
+            var pilot = plane.Pilot!;
+            if (pilot.Tether is { Radius: > 0f } && AiPilot.BeyondTether(plane.WorldPosition, pilot.Tether))
+            {
+                pilot.Tether = (centre, 0f);
+                Log.Info("core", $"career: {plane.Name} breaks off {tunes.Sortie.ReconNetLeash:0} m from recon net {net + 1} after {_elapsed():0.0} s and flies back to it");
+            }
+
+            asleep += pilot.Tether is { Radius: 0f } ? 1 : 0;
+        }
+
+        // The ground under a plane is a ray through the world, so only a plane near enough at some height asks for it.
+        FlightController? spotter = null;
+        float reach = Math.Max(tunes.Sortie.ReconNetWakeLow, tunes.Sortie.ReconNetWake);
+        for (int i = 0; i < gang.Count && asleep > 0 && spotter == null; i++)
+        {
+            var a = gang[i];
+            float off = Flat(a.WorldPosition - centre);
+            spotter = a.InPlay && off <= reach && off <= (Low(a) ? tunes.Sortie.ReconNetWakeLow : tunes.Sortie.ReconNetWake) ? a : null;
+        }
+
+        if (spotter == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _enemies.Count; i++)
+        {
+            if (OnNet(i, net) && _enemies[i].Aircraft.Pilot!.Tether is { Radius: 0f })
+            {
+                _enemies[i].Aircraft.Pilot!.Tether = (centre, tunes.Sortie.ReconNetLeash);
+            }
+        }
+
+        NetsWoken++;
+        Log.Info("core", $"career: {spotter.Name} {Flat(spotter.WorldPosition - centre):0} m off wakes recon net {net + 1} ({asleep} aircraft) at {spotter.WorldPosition.Y:0} m{(Low(spotter) ? ", flying low" : "")} after {_elapsed():0.0} s");
+        _post(Lines.Text("career_flight.spotted"));
+
+        bool Low(FlightController a) => a.WorldPosition.Y <= (_director.Site.Ground?.Sample(a.WorldPosition.X, a.WorldPosition.Z)?.Height ?? 0f) + tunes.CheckpointCeiling;
+    }
+
     // A ground defence's site is the client's: a building of it down is no strike target's.
     private int TargetsDown() =>
-        _director.GroundDefence ? 0 : _director.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
+        _director.GroundDefence ? 0 : _director.Site.CountBuildings().Down;
 
     // A reserve stage is built inert at its spec position. Activation brings it in from there, the
     // way Instant Action brings in a parked wave.
@@ -917,9 +1049,8 @@ internal sealed class Opposition
     // B17: the ambush comes once half the first wave is down, whatever the job's reserve trigger.
     private bool AmbushDue()
     {
-        var first = _enemies.Where(e => e.Flight.Wave == EnemyWave.Initial).ToList();
-        return _enemies.Any(e => e.Flight.Wave == EnemyWave.Ambush)
-            && first.Count > 0 && first.Count(e => _down.Contains(e.Aircraft)) * 2 >= first.Count;
+        var (first, down) = Count(_enemies, EnemyWave.Initial);
+        return first > 0 && down * 2 >= first && Count(_enemies, EnemyWave.Ambush).All > 0;
     }
 
     private void ReleaseAmbush()
@@ -958,7 +1089,19 @@ internal sealed class Opposition
     // B11: the third parties joining at their time, each party announced once as it comes in.
     private void ReleaseThirdParties()
     {
-        foreach (var party in _third.Where(t => t.Aircraft.Inert && t.Flight.Arrives > 0f && _elapsed() >= t.Flight.Arrives).GroupBy(t => (t.Flight.Team, Ally: IsAlly(t.Flight))).ToList())
+        // The grouping is for the step one is due on, so it does not run on every other.
+        bool due = false;
+        foreach (var (flight, aircraft) in _third)
+        {
+            due |= Due(flight, aircraft);
+        }
+
+        if (!due)
+        {
+            return;
+        }
+
+        foreach (var party in _third.Where(t => Due(t.Flight, t.Aircraft)).GroupBy(t => (t.Flight.Team, Ally: IsAlly(t.Flight))).ToList())
         {
             foreach (var (flight, aircraft) in party)
             {
@@ -969,6 +1112,8 @@ internal sealed class Opposition
             _post(party.Key.Ally ? Lines.Text("career_flight.allied_gang_inbound") : party.Key.Team == AimAssist.PlayerTeam ? Lines.Text("career_flight.friendly_flight_inbound")
                 : party.Key.Team == MissionGenerator.ThirdTeam ? Lines.Text("career_flight.rival_gang_inbound_hostile") : Lines.Text("career_flight.bounty_hunters_inbound"));
         }
+
+        bool Due(EnemyFlight flight, FlightController aircraft) => aircraft.Inert && flight.Arrives > 0f && _elapsed() >= flight.Arrives;
     }
 
     // A leashed plane's patrol and ranges, and where it engaged past its leash, or whether it is flying home from a break-off.

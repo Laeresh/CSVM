@@ -30,6 +30,9 @@ public sealed class WorldGroundProbe : IGroundProbe
     private readonly Func<RayReport, bool> _ground;
     private readonly Func<RayReport, bool> _water;
 
+    // One Down's answer, kept for the next: a recon and a smuggling run sample every step.
+    private readonly List<RayReport> _hits = new();
+
     // The bodies one Down has passed. Made on the first real collider, so a stub world needs no engine.
     private Godot.Collections.Array<Rid>? _passed;
 
@@ -66,9 +69,13 @@ public sealed class WorldGroundProbe : IGroundProbe
             return null;
         }
 
-        return hits.Any(h => !_water(h))
-            ? new GroundSample(hits.Where(h => !_water(h)).Max(h => h.Position.Y), false)
-            : new GroundSample(hits[0].Position.Y, true);
+        float? land = null;
+        foreach (var hit in hits)
+        {
+            land = _water(hit) || land >= hit.Position.Y ? land : hit.Position.Y;
+        }
+
+        return land is { } height ? new GroundSample(height, false) : new GroundSample(hits[0].Position.Y, true);
     }
 
     /// <summary>Whether a ray stops on something that is neither ground nor water, with no ground or
@@ -95,7 +102,8 @@ public sealed class WorldGroundProbe : IGroundProbe
     // to the space reshuffles (#427), so each answer reads the whole set.
     private List<RayReport> Down(float x, float z)
     {
-        var hits = new List<RayReport>();
+        var hits = _hits;
+        hits.Clear();
         _passed?.Clear();
         while (_world.Ray(new Vector3(x, Ceiling, z), new Vector3(x, Floor, z), CollisionLayers.World, _passed, out var hit)
             && (hits.Count == 0 || hits[0].Position.Y - hit.Position.Y <= SheetTie))

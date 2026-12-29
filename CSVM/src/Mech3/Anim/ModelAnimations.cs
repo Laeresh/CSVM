@@ -18,6 +18,9 @@ public sealed partial class ModelAnimations : Node
     /// <summary>This node's name under its hull.</summary>
     public const string NodeName = "pm_animations";
 
+    // The name as the path a lookup takes, built once: Of runs per hook and step.
+    private static readonly NodePath OwnPath = NodeName;
+
     // Kept in ordinal order of the names, so an index names the same animation on every machine that read the file.
     private readonly SortedDictionary<string, AnimationPlayer> _players = new(StringComparer.Ordinal);
 
@@ -45,7 +48,7 @@ public sealed partial class ModelAnimations : Node
     {
         for (Node? node = scope; node != null; node = node.GetParent())
         {
-            if (node.GetNodeOrNull<ModelAnimations>(NodeName) is { } own)
+            if (node.GetNodeOrNull<ModelAnimations>(OwnPath) is { } own)
                 return own;
         }
         return null;

@@ -24,7 +24,7 @@ CampaignDirector.TravelersMet 115
 CampaignFeature 1526
 CampaignRosterPlan.Build 160
 CareerBriefing.Lines 116
-CareerDirector 1943
+CareerDirector 2016
 CareerDirector.Finish 124
 CareerDirector.Step 267
 CareerDirector.TryCreate 191
@@ -117,7 +117,7 @@ OceanMask.Read 113
 OceanMaskRaster 1269
 OceanMaskRaster.Raster 105
 OceanMaskRaster.SpraySites 111
-Opposition 1010
+Opposition 1155
 Opposition.SpawnEnemy 143
 OppositionStage.BuildGenerators 139
 OppositionStage.BuildZeppelins 106
@@ -171,7 +171,7 @@ SceneBuilder.FillSubtree 174
 SceneShaders.BiasShaderCode 457
 SequenceRunner.Advance 149
 SessionNet 1437
-Site 1527
+Site 1604
 Site.Start 115
 StuntMission 1009
 StuntMission.FitLine 114

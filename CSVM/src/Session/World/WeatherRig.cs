@@ -1125,7 +1125,7 @@ public sealed class WeatherRig
             bool gateDomes = !_look.NoZoneCull && rig.HorizonDomes.Count > 1;
             // Held under the volumetric clouds, the sky is the upper band zone's dome. The slab stands in
             // for the overcast, and its rifts open onto that sky. The cull mask draws both band zones.
-            int domeGate = HoldZone && gateDomes ? ZoneGate.HeldDomeZone(rig.HorizonDomes.Select(d => d.ZoneId), gate) : gate;
+            int domeGate = HoldZone && gateDomes ? ZoneGate.HeldDomeZone(rig.HorizonDomes, static d => d.ZoneId, gate) : gate;
             foreach (var dome in rig.HorizonDomes)
                 dome.Node.Visible = !gateDomes || ZoneGate.Draws(dome.ZoneId, domeGate);
         }

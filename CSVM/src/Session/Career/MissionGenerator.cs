@@ -162,10 +162,10 @@ public static class MissionGenerator
         ArgumentNullException.ThrowIfNull(tunes);
         float length = 0f;
         var from = spec.Zeppelin?.Position ?? spec.PlayerStart;
-        foreach (var p in spec.Waypoints)
+        for (int i = 0; i < spec.Waypoints.Count; i++)
         {
-            length += Flat(p - from).Length();
-            from = p;
+            length += Flat(spec.Waypoints[i] - from).Length();
+            from = spec.Waypoints[i];
         }
 
         return (length / tunes.Contracts.SmuggleCruise) + tunes.Contracts.SmuggleSlack;

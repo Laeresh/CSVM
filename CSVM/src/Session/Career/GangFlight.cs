@@ -86,9 +86,6 @@ internal sealed class GangFlight
     /// <summary>The wingman turning traitor once its warning is posted, null before it or with none. Read by the suites.</summary>
     internal FlightController? Turncoat => _traitor?.Aircraft;
 
-    /// <summary>Every gang plane's aircraft, the captain's relaunched planes included.</summary>
-    internal IEnumerable<FlightController> Aircraft => _gang.Select(g => g.Aircraft);
-
     /// <summary>The gang's aircraft still flown, a settled wreck's left out: the relaunch's swap frees it.</summary>
     internal IEnumerable<FlightController> Flying => _gang.Where(g => !g.IsSettled).Select(g => g.Aircraft);
 
@@ -195,9 +192,10 @@ internal sealed class GangFlight
     /// <summary>Each order come due, then every wingman's standing order. The director steps the clock first.</summary>
     internal void StepOrders()
     {
-        foreach (var obeyed in _orders.Due(_elapsed()))
+        var due = _orders.Due(_elapsed());
+        for (int i = 0; i < due.Count; i++)
         {
-            Obey(obeyed);
+            Obey(due[i]);
         }
 
         for (int i = 0; i < _wingmen.Count; i++)
@@ -429,6 +427,35 @@ internal sealed class GangFlight
         return true;
     }
 
+    /// <summary>Refills <paramref name="into"/>, a list the caller keeps, with <see cref="Flying"/>, so a step allocates none.</summary>
+    internal List<FlightController> CollectFlying(List<FlightController> into)
+    {
+        into.Clear();
+        foreach (var plane in _gang)
+        {
+            if (!plane.IsSettled)
+            {
+                into.Add(plane.Aircraft);
+            }
+        }
+
+        return into;
+    }
+
+    /// <summary>Whether a gang plane in play, the captain's relaunched ones included, is within <paramref name="metres"/> of <paramref name="at"/>.</summary>
+    internal bool AnyWithin(Vector3 at, float metres)
+    {
+        foreach (var plane in _gang)
+        {
+            if (plane.Aircraft.InPlay && plane.Aircraft.WorldPosition.DistanceTo(at) <= metres)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The spec's traitor wingman, still flying at the warning's second, is named on the radio. After the gap it
     /// leaves the escort and the orders for the enemy team, after the captain. Its down meets no objective.</summary>
     internal void StepTraitor()
@@ -436,7 +463,7 @@ internal sealed class GangFlight
         var tunes = CareerTunes.Default;
         if (_traitor == null && _worldSpec.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.Sortie.TraitorWarnSeconds)
         {
-            _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
+            _traitor = StillFlying(id);
             if (_traitor != null)
             {
                 _post(Lines.Text("career_flight.radio_wingman_on_a"), HudMessages.Side.Enemy);
@@ -735,9 +762,41 @@ internal sealed class GangFlight
         target is FlightController { InPlay: true } enemy && enemy.Team != AimAssist.PlayerTeam
         && enemy.Pilot?.Gunner?.Target is { } held && (held is not FlightController plane || plane.Team == AimAssist.PlayerTeam);
 
-    private FlightController? NearestAttacker(Vector3 from) =>
-        _director.Opposition.Enemies.Concat(_director.Opposition.ThirdParties).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(Attacks)
-            .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
+    // Each cover wingman without an attacker asks this every step, so it walks the lists by index. The first of two as near wins.
+    private FlightController? NearestAttacker(Vector3 from)
+    {
+        FlightController? nearest = null;
+        float least = 0f;
+        var enemies = _director.Opposition.Enemies;
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            Nearer(enemies[i].Aircraft);
+        }
+
+        var third = _director.Opposition.ThirdParties;
+        for (int i = 0; i < third.Count; i++)
+        {
+            Nearer(third[i].Aircraft);
+        }
+
+        if (_turned)
+        {
+            Nearer(_traitor!.Aircraft);
+        }
+
+        return nearest;
+
+        void Nearer(FlightController plane)
+        {
+            if (Attacks(plane) && plane.WorldPosition.DistanceSquaredTo(from) is var off && (nearest == null || off < least))
+            {
+                (nearest, least) = (plane, off);
+            }
+        }
+    }
+
+    // The wingman of crew id while it still flies.
+    private GangPlane? StillFlying(int id) => _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
 
     // One seated gang plane in the air, and what it has taken, spent and scored since Begin.
     private sealed class GangPlane
