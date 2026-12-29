@@ -191,7 +191,6 @@ public sealed partial class ProjectilePool : Node3D
     private const int MuzzleFlashCount = 3;
     private const float ImpactSize = 3.0f;    // m
     private const float ImpactLife = 0.14f;   // s
-    private const float ImpactModelLife = 0.4f; // s the instanced IMPACT model shows before it is freed
     // The stand-in explosion burst a hardpoint weapon shows when no world-effects runtime is present
     // to render its real fireball (a scene-less pool: the weapon lab, a chapter with no world scene).
     private const int ExplosionSprites = 7;
@@ -211,26 +210,6 @@ public sealed partial class ProjectilePool : Node3D
     private const float MuzzleSmokeLifeMin = 0.1f, MuzzleSmokeLifeMax = 0.2f;   // s
 
     private const int MaxSmoke = 256;   // cap on live muzzlepuffer sprites across every gun (a cap, not a tuned size)
-
-    // The authored water-splash playback, verbatim from splash1.flt/bsplsh.flt (identical shapes).
-    // See docs/formats/weapon-effects/ordnance.md "Water splash playback" for the source events.
-    private const float SplashRunTime = 2.0f;      // s, the def's sequence length
-    private const float SplashBaseGrowTime = 0.2f; // s, base 1→2
-    private const float SplashBaseEaseStart = 1.0f; // s (0.2 + EVENT_OFFSET 0.8), 2→1.8 over 1 s
-    private const float SplashBaseMax = 2.0f, SplashBaseEnd = 1.8f;
-    private const float SplashColumnScale = 100f;  // the column's authored initial Y scale
-    private const float SplashFadeInTime = 0.05f;   // s
-    private const float SplashFadeOutStart = 1.0f;  // s (0.05 + EVENT_OFFSET 0.95)
-    private const float SplashFadeOutTime = 1.0f;   // s
-    // The column's authored flipbook rate; docs/formats/weapon-effects/ordnance.md as above.
-    private const float SplashFlipbookFps = 4f;
-    // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
-    // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
-    private static readonly float SplashColumnWidthScale = 8f;
-    // The column's authored flipbook frames, reusing TextureCycler's frame-swap machinery: not
-    // reached by SceneBuilder's automatic registration, since splash1_splash's polygon binds a
-    // sibling material with no cycle block, so EnsureSplashFlipbook registers it lazily instead.
-    private static readonly string[] SplashFlipbookTextures = { "splash01", "splash02", "splash03" };
 
     private static readonly Color MuzzleSmokeTint = new(0.85f, 0.85f, 0.85f);
 
@@ -300,27 +279,12 @@ public sealed partial class ProjectilePool : Node3D
     // in cam_anim) come from. Each live round runs its own instance of its weapon's (FlyoutAnims).
     private readonly FlyoutAnims _flyouts;
     private readonly ShotLights _shotLights;
+    private readonly ImpactModels _impactModels;
     private readonly GunCasings _casings;
 
     // The session's wind, read by the rocket-trail puffers this pool builds. Rocket trails
     // carry FRICTION and no WIND_FACTOR, so they take the engine default of 1, fully carried.
     private readonly Effects.EffectAmbience _ambience = Effects.EffectAmbience.Still;
-    // A per-surface IMPACT `ANIMATION` naming a chapter gamez node (the water splash prototypes)
-    // is instanced at the hit point via the flyout GameZ/SceneBuilder. Everything else, a
-    // reader/control def or an unresolved name, stays on the stand-in spark instead.
-    private readonly Dictionary<string, GameZNode?> _impactNodes = new(); // impact anim name → prototype (cached)
-    private readonly HashSet<string> _impactFxLogged = new();
-    private readonly List<ImpactFx> _impactFx = new();
-    // The splash fade's per-instance translucent twin, cached per SOURCE material,
-    // installed as a surface override on every splash instance that shares it (never edited in
-    // place, the same rule AnimRuntime's own fade-twin cache follows), each instance then driven
-    // independently through its own SetInstanceShaderParameter. Null once cached means the source
-    // shader had no alpha path to twin (logged, not swallowed, see EnsureSplashFade).
-    private readonly Dictionary<ShaderMaterial, ShaderMaterial?> _splashFadeTwins = new();
-    // The splash column's flipbook material, once registered with the shared TextureCycler, a
-    // set rather than a bool since the gun and HE splash defs build different underlying
-    // materials (see SplashFlipbookTextures).
-    private readonly HashSet<Material> _splashFlipbookRegistered = new();
     // Gun-impact effect throttle: effect name → the sim time it last played. Keyed by name,
     // which is exactly "per firing group", a group's rounds all carry one weapon and one
     // `<caliber><ammo>_gunhit`. Advanced by SimStep, so it follows the sim clock like everything
@@ -358,7 +322,6 @@ public sealed partial class ProjectilePool : Node3D
     private readonly List<ScreenSize.ViewerSample> _viewerScratch = new();
     private int _projHigh;                     // highest slot ever used (bounds the scan)
     private Node3D _flyoutModels = null!;   // container for the live rocket-body instances
-    private Node3D _impactFxModels = null!;  // container for the short-lived impact-effect instances
     private BandedPool _impactMm = null!;
     private BandedPool _smokeMm = null!;
     private int _sfxNext;
@@ -391,6 +354,7 @@ public sealed partial class ProjectilePool : Node3D
             (effect, at) => EffectSink?.Invoke(effect, at, Basis.Identity, null, 0f));
         Blast = new Blast(this, _aircraft);
         _shotLights = new ShotLights(this, _rng);
+        _impactModels = new ImpactModels(flyoutGamez, flyoutScene, textures);
         _casings = new GunCasings(flyoutGamez, flyoutScene, flyoutAnims, _rng);
         _chokerClouds = new ChokerClouds(_aircraft);
         Name = "projectiles";
@@ -1043,8 +1007,7 @@ public sealed partial class ProjectilePool : Node3D
         _smokeMm = AddBandedPool("smoke101", MaxSmoke, additive: false);
         _flyoutModels = new Node3D { Name = "flyout" };
         AddChild(_flyoutModels);
-        _impactFxModels = new Node3D { Name = "impact_fx" };
-        AddChild(_impactFxModels);
+        AddChild(_impactModels.Build());
         AddChild(_casings.Build());
         for (int i = 0; i < 8; i++)
         {
@@ -1473,21 +1436,7 @@ public sealed partial class ProjectilePool : Node3D
         AgeSprites(_smoke, dt);
         _casings.Age(dt);
         _shotLights.Age(dt);
-        for (int i = _impactFx.Count - 1; i >= 0; i--)
-        {
-            var f = _impactFx[i];
-            f.Age += dt;
-            if (f.Age >= f.Life)
-            {
-                f.Model.QueueFree();
-                _impactFx.RemoveAt(i);
-            }
-            else
-            {
-                AdvanceSplash(f);
-                _impactFx[i] = f;
-            }
-        }
+        _impactModels.Step(dt);
     }
 
     public override void _Process(double delta)
@@ -1520,9 +1469,7 @@ public sealed partial class ProjectilePool : Node3D
         _smoke.Clear();
         _casings.Clear();
         _shotLights.Clear();
-        foreach (var f in _impactFx)
-            f.Model.QueueFree();
-        _impactFx.Clear();
+        _impactModels.Clear();
     }
 
     /// <summary>The mesh instances under a built model, for the log lines that say what a prototype became.</summary>
@@ -1590,61 +1537,6 @@ public sealed partial class ProjectilePool : Node3D
         if (p.Rig is { } rig)
             FlyoutAnims.Release(rig);
         (p.Trail, p.Rig) = (null, null);
-    }
-
-    // Poses one live splash instance at its age along the authored curves (see the Splash*
-    // constants): the base disc's xz ramp and the column's collapsing Y scale. Same scale
-    // application as PoseChannel.PoseScale (rest basis orthonormalized, then scaled). A model
-    // with neither child (not a splash) has nothing to drive and its Life stayed the short
-    // static one.
-    private static void AdvanceSplash(ImpactFx f)
-    {
-        float t = f.Age;
-        if (f.Base != null)
-        {
-            float s = t < SplashBaseGrowTime
-                ? Mathf.Lerp(1f, SplashBaseMax, t / SplashBaseGrowTime)
-                : t < SplashBaseEaseStart
-                    ? SplashBaseMax
-                    : Mathf.Lerp(SplashBaseMax, SplashBaseEnd,
-                        Mathf.Min((t - SplashBaseEaseStart) / (SplashRunTime - SplashBaseEaseStart), 1f));
-            f.Base.Transform = new Transform3D(
-                f.BaseRest.Basis.Orthonormalized().Scaled(new Vector3(s, 1f, s)), f.BaseRest.Origin);
-        }
-        if (f.Splash != null)
-        {
-            // OBJECT_MOTION SCALE (1,100,1) + (0,-100,0)·u over the 2 s run: the column pops to
-            // its full authored height and collapses to nothing.
-            float y = Mathf.Max(SplashColumnScale * (1f - t / SplashRunTime), 0.001f);
-            f.Splash.Transform = new Transform3D(
-                f.SplashRest.Basis.Orthonormalized().Scaled(
-                    new Vector3(SplashColumnWidthScale, y, SplashColumnWidthScale)), f.SplashRest.Origin);
-        }
-        // Applied to base and column through separate per-instance shader params, so concurrent
-        // splashes fade independently even when sharing one twinned material (EnsureSplashFade).
-        float alpha = SplashOpacity(t);
-        f.BaseMesh?.SetInstanceShaderParameter(SceneBuilder.OpacityParam, alpha);
-        f.SplashMesh?.SetInstanceShaderParameter(SceneBuilder.OpacityParam, alpha);
-    }
-
-    private static float SplashOpacity(float t) =>
-        t < SplashFadeInTime ? Mathf.Lerp(0f, 1f, t / SplashFadeInTime)
-        : t < SplashFadeOutStart ? 1f
-        : Mathf.Lerp(1f, 0f, Mathf.Min((t - SplashFadeOutStart) / SplashFadeOutTime, 1f));
-
-    // The built subtree's nodes carry their gamez cs_name as NameMeta (Godot renames duplicate
-    // siblings), resolve the splash children by that, never by Godot node name.
-    private static Node3D? FindChildByMetaSuffix(Node node, string suffix)
-    {
-        if (node is Node3D n3d && node.HasMeta(BuiltNode.NameMeta)
-            && node.GetMeta(BuiltNode.NameMeta).AsString().EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase))
-            return n3d;
-        for (int i = 0, count = node.GetChildCount(); i < count; i++)
-        {
-            if (FindChildByMetaSuffix(node.GetChild(i), suffix) is { } found)
-                return found;
-        }
-        return null;
     }
 
     // The flyout body's world pose: its geometry is authored nose-along-(-Z) (uniform across all 15
@@ -2066,137 +1958,9 @@ public sealed partial class ProjectilePool : Node3D
         return node;
     }
 
-    /// <summary>Instances a named IMPACT effect's gamez MODEL prototype at the hit point (the water
-    /// splash <c>splash1.flt</c>/<c>bsplsh.flt</c>), collision-exempt, tracked for a short life and
-    /// freed. Returns false, leaving the stand-in spark to show, when there is no world scene, the
-    /// name resolves to nothing, or the node built no mesh.</summary>
-    // Installs this instance's own translucent twin as each surface's override, so a model pack's
-    // multi-surface splash fades whole. Its own per-instance uniform then drives the fade without editing
-    // the shared cached material. Cached per source material (ShaderTwins.FadeCopy).
-    // A source with no alpha path is counted, not swallowed: the splash plays its scale curves
-    // without a fade rather than throwing.
-    private void EnsureSplashFade(MeshInstance3D mi)
-    {
-        if (mi.Mesh is not { } mesh)
-            return;
-        for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
-        {
-            if (mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader: not null } sm)
-                continue;
-            if (!_splashFadeTwins.TryGetValue(sm, out var twin))
-            {
-                twin = ShaderTwins.FadeCopy(sm);
-                _splashFadeTwins[sm] = twin;
-                if (twin == null)
-                    Log.Info("weapons", $"splash fade: source shader has no alpha path, fade skipped, curves unaffected");
-            }
-            if (twin != null)
-                mi.SetSurfaceOverrideMaterial(surface, twin);
-        }
-    }
-
-    // Registers the column's built material with the shared TextureCycler the first time it is
-    // seen (see SplashFlipbookTextures above).
-    // ⚠ Register the RENDERED material, the fade twin from EnsureSplashFade, not the mesh's source:
-    // the cycler swaps albedo_tex on exactly the material it is handed.
-    private void EnsureSplashFlipbook(MeshInstance3D mi)
-    {
-        if (_flyoutScene?.Cycler is not { } cycler)
-            return;
-        if (mi.Mesh is not { } mesh || mesh.GetSurfaceCount() == 0)
-            return;
-        var rendered = mi.GetSurfaceOverrideMaterial(0) ?? mesh.SurfaceGetMaterial(0);
-        if (rendered is not ShaderMaterial mat || !_splashFlipbookRegistered.Add(mat))
-            return;
-        var frames = new List<ImageTexture>(SplashFlipbookTextures.Length);
-        foreach (var name in SplashFlipbookTextures)
-        {
-            if (_textures.Find(name) is not { } frame)
-                return; // an incomplete flipbook would strobe a hole; leave it static (TextureCycler's own rule)
-            frames.Add(frame);
-        }
-        cycler.Add(mat, frames, SplashFlipbookFps, looping: true, "splash01");
-    }
-
-    // One impact model built through the real spawn and dropped at once, which leaves the caches warm.
-    private int PrewarmImpact(string? animName, HashSet<string> seen)
-    {
-        if (animName == null || !seen.Add(animName) || (EffectHandles?.Invoke(animName) ?? false)
-            || !SpawnImpactModel(animName, Vector3.Zero, Basis.Identity))
-            return 0;
-        var fx = _impactFx[^1];
-        _impactFx.RemoveAt(_impactFx.Count - 1);
-        fx.Model.Free();
-        return 1;
-    }
-
-    private bool SpawnImpactModel(string animName, Vector3 point, Basis orient)
-    {
-        if (_flyoutScene == null || _flyoutGamez == null)
-            return false;
-        if (!_impactNodes.TryGetValue(animName, out var node))
-        {
-            node = _flyoutGamez.FindByName(animName);
-            _impactNodes[animName] = node;
-        }
-        if (node == null)
-            return false;
-        int replacedBefore = _flyoutScene.ReplacedMeshCount;
-        var inst = _flyoutScene.BuildSubtree(node, skip: null, collisionSkip: _ => true);
-        if (inst == null)
-            return false;
-        int meshes = CountMeshes(inst);
-        int replaced = _flyoutScene.ReplacedMeshCount - replacedBefore;
-        if (meshes == 0)
-        {
-            // A geometry-less host (e.g. the `gunhit` puffer root): nothing would render, drop it
-            // and keep the spark. Logged once so the data fact is visible, not silently swallowed.
-            if (_impactFxLogged.Add(animName))
-                Log.Info("weapons", $"impact effect '{animName}' is a geometry-less node, spark stands in");
-            inst.QueueFree();
-            return false;
-        }
-        _impactFxModels.AddChild(inst);
-        // Identity for an ANIMATION row (the splash geometry stands upright), the surface rotation
-        // for a SURFACE_ANIMATION one.
-        inst.GlobalTransform = new Transform3D(orient, point);
-        // A splash prototype (splash1.flt / bsplsh.flt) carries a `*_base` disc and a `*_splash`
-        // column child; when either resolves, the instance plays the authored 2 s scale curves
-        // (AdvanceSplash) instead of standing statically for the short stand-in life.
-        var baseNode = FindChildByMetaSuffix(inst, "_base");
-        var splashNode = FindChildByMetaSuffix(inst, "_splash");
-        bool animated = baseNode != null || splashNode != null;
-        // Authored `lighting: false`/`fog: false`; SceneBuilder honours both, so no hand-rolled
-        // unshaded override is needed here.
-        var baseMesh = baseNode?.GetNodeOrNull<MeshInstance3D>("mesh");
-        var splashMesh = splashNode?.GetNodeOrNull<MeshInstance3D>("mesh");
-        // The fade targets base AND column; the flipbook only the column, per the defs.
-        if (baseMesh != null)
-            EnsureSplashFade(baseMesh);
-        if (splashMesh != null)
-        {
-            EnsureSplashFade(splashMesh);
-            EnsureSplashFlipbook(splashMesh);
-        }
-        var fx = new ImpactFx
-        {
-            Model = inst,
-            Age = 0f,
-            Life = animated ? SplashRunTime : ImpactModelLife,
-            Base = baseNode,
-            Splash = splashNode,
-            BaseRest = baseNode?.Transform ?? Transform3D.Identity,
-            SplashRest = splashNode?.Transform ?? Transform3D.Identity,
-            BaseMesh = baseMesh,
-            SplashMesh = splashMesh,
-        };
-        if (animated)
-            AdvanceSplash(fx); // pose t=0 (the column at full authored scale) before the first tick
-        _impactFx.Add(fx);
-        if (_impactFxLogged.Add(animName))
-            Log.Info("weapons", $"impact effect '{animName}' instanced: {meshes} mesh(es), {replaced} from the model pack{(animated ? $", splash curves driven (base {(baseNode != null ? "✓" : "–")}, column {(splashNode != null ? "✓" : "–")})" : "")}");
-        return true;
-    }
+    private int PrewarmImpact(string? animName, HashSet<string> seen) =>
+        animName != null && seen.Add(animName) && !(EffectHandles?.Invoke(animName) ?? false)
+            && _impactModels.Prewarm(animName) ? 1 : 0;
 
     // A judged hit reaches the target wherever it has flown since, and nothing once it is gone. An aircraft's
     // struck part is the hull nearest the lead point (FUN_004b3aa0's nearest-part rule). The stored record's
@@ -2246,7 +2010,7 @@ public sealed partial class ProjectilePool : Node3D
         // there instead (Apply's sink), even when a same-named gamez template exists (ballflare.flt).
         bool effectBound = outcome.EffectName is { } bound && (EffectHandles?.Invoke(bound) ?? false);
         bool modelled = !effectBound && outcome.EffectName is { } fxName
-            && SpawnImpactModel(fxName, point, EffectOrient(outcome, normal));
+            && _impactModels.Spawn(fxName, point, EffectOrient(outcome, normal));
         // The second resolve now also carries whether the runtime renders the row's own name. That
         // is what separates `wep_02`'s bound `buildings` row from the guns' unbound one.
         if (modelled || effectBound)
@@ -2921,26 +2685,6 @@ public sealed partial class ProjectilePool : Node3D
         public Node3D? Anchor;  // when set, Pos/Orient are LOCAL to this node and resolve to world
                                 // per frame, the muzzle flash rides the firing plane; null keeps
                                 // the sprite world-fixed (impacts, smoke, debris)
-    }
-
-    // A named IMPACT effect that resolved to a chapter-gamez MODEL prototype (the authored water
-    // splash `splash1.flt`/`bsplsh.flt`), instanced at the hit point. A splash model's
-    // `*_base`/`*_splash` children are driven along the authored scale curves for the def's 2 s
-    // run; a model with neither child just shows briefly.
-    private struct ImpactFx
-    {
-        public Node3D Model;
-        public float Age;
-        public float Life;
-        public Node3D? Base;        // the `*_base` disc child (null: not a splash model)
-        public Node3D? Splash;      // the `*_splash` column child
-        public Transform3D BaseRest;
-        public Transform3D SplashRest;
-        // The children's own mesh instances, resolved once at spawn so the fade
-        // drives SetInstanceShaderParameter directly each tick instead of re-walking the tree.
-        // Null exactly when the corresponding Base/Splash is null, or its fade twin failed.
-        public MeshInstance3D? BaseMesh;
-        public MeshInstance3D? SplashMesh;
     }
 
     /// <summary>One round's shootable-flyout state: the armour/health pair the spawn seeds at round

@@ -572,6 +572,14 @@ The clouds the choker leaves, for the `ProjectilePool` that owns them. The `TANG
 lies inside the `RADIUS`, the shooter's own among them, for `TanglerChoke.cs`'s duration. `Collect` is a suite's view.
 Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
+## src/Flight/Weapons/ImpactModels.cs
+The gamez models an `IMPACT` row's `ANIMATION` names, for the `ProjectilePool` that owns them. `Spawn` instances the
+named node at the hit point and answers false where the chapter has none or it holds no mesh, so the pool's spark stands
+in. A model with `*_base` and `*_splash` children is a water splash: `Step` drives its scale and fade for 2 s, each
+instance through its own shader parameter, and the column's flipbook runs on the shared `TextureCycler`. Any other model
+stands for 0.4 s. `Prewarm` builds one and drops it. Decode:
+[../formats/weapon-effects/ordnance.md](../formats/weapon-effects/ordnance.md), "Water splash playback".
+
 ## src/Flight/Weapons/GunCasings.cs
 The shell casings, for the `ProjectilePool` that owns them. `Eject` lends one pooled instance of the chapter gamez's
 `gunshell` to each gun shot, launched at the muzzle's effects root with the def's own `OBJECT_MOTION`, which `Age` flies

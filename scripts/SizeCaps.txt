@@ -163,8 +163,8 @@ Probes.DebrisShading 108
 Probes.FlightEnvelope 312
 Probes.Loadouts 112
 Probes.SustainedClimb 117
-ProjectilePool 3130
-ProjectilePool.SimStep 174
+ProjectilePool 2874
+ProjectilePool.SimStep 160
 ProjectilePool.Spawn 173
 Puffer 1087
 Puffer.Advance 146

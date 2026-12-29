@@ -337,6 +337,7 @@ holds both rules).
 - `src/Flight/Weapons/Projectile.cs`, `ProjectilePool`, the weapon-fire subsystem: ballistics, guidance, fuses, the hit ray, tracers and impacts.
 - `src/Flight/Weapons/Blast.cs`, what a burst does to the bodies round it, for `ProjectilePool`: the splash gather, falloff and cover, and the SONIC and FLASH pass.
 - `src/Flight/Weapons/ChokerClouds.cs`, the choker's clouds: left at a burst, they choke every aircraft whose origin lies inside, for their `TIME`.
+- `src/Flight/Weapons/ImpactModels.cs`, the gamez models an `IMPACT` row names, instanced at the hit, and the water splash's scale, fade and flipbook.
 - `src/Flight/Weapons/GunCasings.cs`, the shell casings: one pooled `gunshell` instance per gun shot on its def's own ballistic launch and tumble.
 - `src/Flight/Weapons/ShotLights.cs`, the light a shot throws: the muzzle flash's omnis or point-term lights, and Enhanced's light on a round in flight.
 - `src/Flight/Weapons/FlyoutAnims.cs`, the rounds' `FLYOUT MODEL_ANIMATION`: every ordnance round runs its own def on the sequence interpreter.

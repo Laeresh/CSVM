@@ -1208,6 +1208,7 @@ forwards the entries that others call.
 | `ShotLights` | `ProjectilePool` | the pool's node, its random stream, the players' positions | 3,717 to 3,379 |
 | `ChokerClouds` | `ProjectilePool` | the aircraft list, the engine-dead bounds | 3,379 to 3,318 |
 | `GunCasings` | `ProjectilePool` | the gamez, its scene builder, the anim program, the random stream | 3,318 to 3,130 |
+| `ImpactModels` | `ProjectilePool` | the gamez, its scene builder, the textures | 3,130 to 2,874 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 
