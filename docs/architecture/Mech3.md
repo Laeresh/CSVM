@@ -1178,7 +1178,7 @@ Writes a subtree's opacity per instance: the `csky_opacity` instance shader para
 geometry node, and a translucent twin of a material with no alpha path, installed as that
 instance's surface override while the opacity is partial and removed at 1. It owns the twin caches.
 `PoseChannel.SetSubtreeOpacity` writes through one (adding the dedup and the faded-collider rule),
-and so do the projectile pool's flyout fades (`ProjectileFlyoutAnim.cs`), so a round's fade never
+and so do the projectile pool's flyout fades (`FlyoutAnims.cs`), so a round's fade never
 edits the prototype material the rack copies share. The fade shader itself is
 `SceneBuilder.FadeShaderFor`.
 

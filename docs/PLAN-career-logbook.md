@@ -4885,7 +4885,7 @@ and hidden after, and the burst within 3 m of the ring's point (measured inside 
 each stage. Captures in `.scratchKeep\g87\`: `bug-c2-falling-before.png` and `bug-c2-falling-after.png`
 (C2, the incendiary path before and after the root fix), `hung.png`, `ring.png`, `ring-above.png`,
 `unfold.png`, `glide.png`, `falling.png`, `burst.png`, `montage.png`. Files:
-`Flight/Weapons/Projectile.cs`, `Flight/Weapons/ProjectileFlyoutAnim.cs`, `Flight/Weapons/Ballistics.cs`,
+`Flight/Weapons/Projectile.cs`, `Flight/Weapons/FlyoutAnims.cs`, `Flight/Weapons/Ballistics.cs`,
 `Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/SceneBuilder.cs`
 (`OwnModelMaterial`), `Session/Roster/HumanFlightAdapter.cs`, `Testing/CareerSuites.cs`,
 `CSVM.Tests/CareerBombTests.cs`, `data/ordnance_models/`, `scripts/MakeVegetationModel.ps1`,

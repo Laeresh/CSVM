@@ -52,7 +52,7 @@ over 5 s, the prop comes on and spins, `atpayload` grows, `snd_propstart` and fo
 
 **Engine wiring.** `ProjectilePool` resolves each rocket's `MODEL_ANIMATION` name through the
 world `AnimProgram` and runs the def as a per-round `AnimInstance` on the sequence interpreter
-(`ProjectileFlyoutAnim.cs`), the pool being the host: every `PUFFER_STATE` the timeline switches
+(`FlyoutAnims.cs`), which is the host: every `PUFFER_STATE` the timeline switches
 on becomes a pooled `Puffer` fed each step (`DISTANCE_INTERVAL` and `TIME_INTERVAL` alike), the
 spinner rate rolls the FLYOUT body, node visibility, from-to tweens and `ObjectOpacityFromTo` fades
 drive the round's own model instance, and the def's sounds play at the round. A fade is written per

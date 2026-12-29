@@ -9,45 +9,176 @@ using Godot;
 namespace CSVM.Flight.Weapons;
 
 /// <summary>
-/// The <c>FLYOUT</c> <c>MODEL_ANIMATION</c> half of the pool. Every ordnance round runs its own
-/// instance of the weapon's def (<c>he_rocket</c>, <c>sonic</c>, <c>torpedo_trail</c>, …) on the
-/// real sequence interpreter. The pool is the <see cref="ISequenceHost"/> for the event kinds those
-/// defs author, all against the round's own model instance. Those are node visibility, from-to
-/// tweens and fades, spins, puffers, sounds and sequence calls. The original starts the def at spawn
-/// (<c>FUN_005aef40</c> hands weapon <c>+0x110</c> to <c>FUN_004edda0</c>). Its timeline runs on the
-/// anim clock alone and is never gated on distance (docs/org/ordnanceTypes.md, "The launch look is
-/// the def's timeline").
+/// The <c>FLYOUT</c> <c>MODEL_ANIMATION</c> of the rounds of the <see cref="ProjectilePool"/> that owns it. Every
+/// ordnance round runs its own instance of the weapon's def (<c>he_rocket</c>, <c>sonic</c>, <c>torpedo_trail</c>, …)
+/// on the real sequence interpreter. This is the <see cref="ISequenceHost"/> for the event kinds those defs author, all
+/// against the round's own model instance. Those are node visibility, from-to tweens and fades, spins, puffers, sounds
+/// and sequence calls. The original starts the def at spawn (<c>FUN_005aef40</c> hands weapon <c>+0x110</c> to
+/// <c>FUN_004edda0</c>). Its timeline runs on the anim clock alone and is never gated on distance
+/// (docs/org/ordnanceTypes.md, "The launch look is the def's timeline").
 /// </summary>
-public sealed partial class ProjectilePool : ISequenceHost
+internal sealed class FlyoutAnims : ISequenceHost
 {
+    private readonly Node _pool;
+    private readonly AnimProgram? _program;
+    private readonly TextureArchive _textures;
+    private readonly EffectAmbience _ambience;
+    // The pool's sound at a place, and its world effect at one.
+    private readonly Action<string, Vector3> _playSound;
+    private readonly Action<string, Vector3> _playEffect;
+    private readonly List<TrailEmitter> _trailEmitters = new();          // reusable emitters, all states
     // The def each weapon's MODEL_ANIMATION names, resolved once from the world program (misses
     // cached as null and logged once).
-    private readonly Dictionary<string, AnimDefinition?> _flyoutDefs = new();
+    private readonly Dictionary<string, AnimDefinition?> _defs = new();
     // One PufferState per authored PUFFER_STATE event, so every round built from the same event
     // shares the object and TrailEmitter reuse can match on identity.
     private readonly Dictionary<AnimEvent, PufferState> _pufferStates = new();
-    private readonly HashSet<string> _flyoutAnimLogged = new();
+    private readonly HashSet<string> _logged = new();
     // The world runtime's per-instance opacity path. A round's fade never edits the prototype's
     // shared material, which the pylon-mounted copies also draw with.
     private readonly OpacityWriter _opacityWriter = new();
     // The round whose instance is being advanced, and its pose for anything the dispatch places:
     // the interpreter's host seam carries no round identity, so the caller pins it around Advance.
-    private int _animSlot = -1;
-    private Vector3 _animPos;
-    private Basis _animBasis = Basis.Identity;
+    private Rig? _running;
+    private Vector3 _pos;
+    private Basis _basis = Basis.Identity;
+
+    /// <summary>Runs the defs of <paramref name="program"/>, and builds their emitters under <paramref name="pool"/>.
+    /// Without a program no round has a def, and a bomb still has its trail.</summary>
+    public FlyoutAnims(Node pool, AnimProgram? program, TextureArchive textures, EffectAmbience ambience,
+        Action<string, Vector3> playSound, Action<string, Vector3> playEffect)
+    {
+        _pool = pool;
+        _program = program;
+        _textures = textures;
+        _ambience = ambience;
+        _playSound = playSound;
+        _playEffect = playEffect;
+    }
 
     Action<EventDispatch>? ISequenceHost.OnEventDispatched => null;
 
     Func<bool>? ISequenceHost.PendingWait => null;
+
+    /// <summary>Lets the round's emitters go, live smoke decaying where it was left, and drops its motions.</summary>
+    public static void Release(Rig rig)
+    {
+        foreach (var e in rig.Emitters)
+            Release(e);
+        rig.Emitters.Clear();
+        rig.Motions?.Clear();
+    }
+
+    /// <summary>Lets one emitter go, its live smoke decaying where it was left.</summary>
+    public static void Release(TrailEmitter emitter)
+    {
+        emitter.Puffer.Stop();
+        emitter.InUse = false;
+    }
+
+    /// <summary>Starts the <c>MODEL_ANIMATION</c> def of a round that shows <paramref name="model"/>, the way the
+    /// original's spawn does. It poses <c>RESET_STATE</c>, adds the initial sequences and fires their t=0 events in the
+    /// same call. Null for a weapon without a def.</summary>
+    public Rig? Start(WeaponDef weapon, Node3D? model, Vector3 origin, Basis basis)
+    {
+        if (DefFor(weapon) is not { } def)
+            return null;
+        var rig = new Rig { Def = def, Inst = new AnimInstance(def, model), Model = model, Weapon = weapon };
+        if (model != null)
+            IndexRigNodes(rig, model);
+        _running = rig;
+        _pos = origin;
+        _basis = basis;
+        try
+        {
+            if (def.ResetState != null)
+            {
+                foreach (var ev in def.ResetState.Events)
+                    ((ISequenceHost)this).Dispatch(ev, def, model, instant: true, out _);
+            }
+            foreach (var seq in def.Sequences)
+            {
+                if (!seq.OnCallOnly)
+                    rig.Inst.AddRunner(seq);
+            }
+            rig.Inst.Advance(this, 0f);
+        }
+        finally
+        {
+            _running = null;
+        }
+        return rig;
+    }
+
+    /// <summary>One sim step of the round's def: the interpreter, then the live motions, then every emitter it has
+    /// running follows the round's new pose.</summary>
+    public void Advance(Rig rig, float dt, Vector3 pos, Basis basis)
+    {
+        _running = rig;
+        _pos = pos;
+        _basis = basis;
+        try
+        {
+            rig.Inst.Advance(this, dt);
+        }
+        finally
+        {
+            _running = null;
+        }
+        if (rig.Motions != null)
+        {
+            for (int i = rig.Motions.Count - 1; i >= 0; i--)
+            {
+                rig.Motions[i].Tick(dt);
+                if (rig.Motions[i].Finished)
+                    rig.Motions.RemoveAt(i);
+            }
+        }
+        foreach (var e in rig.Emitters)
+            e.Puffer.Emit(pos, basis, dt);
+    }
+
+    /// <summary>Poses a fresh body at its def's <c>RESET_STATE</c>, the pose before any spawn starts the def. A mounted
+    /// round then hides the nodes only the flight turns on (the flare's star, the torpedo's wings). The caller owns the
+    /// root's visibility. Other event kinds are skipped.</summary>
+    public void PoseAtResetState(Node3D body, WeaponDef weapon)
+    {
+        if (DefFor(weapon) is not { ResetState: { } reset } def)
+            return;
+        var rig = new Rig { Def = def };
+        IndexRigNodes(rig, body);
+        foreach (var ev in reset.Events)
+        {
+            if (!ApplyNodeState(rig, def, ev))
+                Unsupported(def, ev.Kind);
+        }
+    }
+
+    /// <summary>A bomb's trail emitter, lent as a def's is and homed at the release point. Null where this chapter has
+    /// no texture for it.</summary>
+    public TrailEmitter? BombTrail(Vector3 origin, Basis basis)
+    {
+        var emitter = _trailEmitters.Find(e => !e.InUse && e.State == GlidebombModel.Trail && e.Puffer.LiveCount == 0);
+        if (emitter == null)
+        {
+            if (Puffer.Create(GlidebombModel.Trail, _textures, sustained: true, ambience: _ambience) is not { } puffer)
+                return null;
+            _pool.AddChild(puffer);
+            emitter = new TrailEmitter { Puffer = puffer, State = GlidebombModel.Trail };
+            _trailEmitters.Add(emitter);
+        }
+        emitter.InUse = true;
+        emitter.Puffer.Emit(origin, basis, 0f);
+        return emitter;
+    }
 
     bool ISequenceHost.EvaluateCondition(AnimData? condition, AnimDefinition def, Node3D? anchor) => false;
 
     bool ISequenceHost.Dispatch(AnimEvent ev, AnimDefinition def, Node3D? anchor, bool instant, out float duration)
     {
         duration = 0f;
-        if (_animSlot < 0 || _proj[_animSlot].Rig is not { } rig)
+        if (_running is not { } rig)
             return true;
-        ref var p = ref _proj[_animSlot];
         switch (ev.Kind)
         {
             case "ObjectActiveState":
@@ -106,10 +237,10 @@ public sealed partial class ProjectilePool : ISequenceHost
                     float runTime = ev.Data.Num("run_time") ?? 0f;
                     if (rate.IsZeroApprox() || TargetOf(rig, def, ev) is not { } spun)
                         return true;
-                    if (spun == p.Model)
+                    if (spun == rig.Model)
                     {
                         // The root's roll rides the flight pose, which is rewritten every frame.
-                        p.RollRate = rate.Z;
+                        rig.RollRate = rate.Z;
                     }
                     else if (!HasSpinOn(rig, spun, rate, runTime))
                     {
@@ -125,14 +256,14 @@ public sealed partial class ProjectilePool : ISequenceHost
 
             case "PufferState":
                 if ((ev.Data.Num("active_state") ?? 0f) > 0f)
-                    AcquireEmitter(rig, PufferStateFor(ev), p.Weapon);
+                    AcquireEmitter(rig, PufferStateFor(ev));
                 else if (ev.Data.Str("name") is { } stopped)
                     StopEmitter(rig, stopped);
                 return true;
 
             case "Sound":
                 if (!instant && ev.Data.Str("name") is { } sound)
-                    PlaySound(sound, p.Pos);
+                    _playSound(sound, _pos);
                 return true;
 
             case "CallSequence":
@@ -148,7 +279,7 @@ public sealed partial class ProjectilePool : ISequenceHost
             case "CallAnimation":
                 // A world effect the def calls at the round; placed where the round is now.
                 if (!instant && ev.Data.Str("name") is { } effect)
-                    EffectSink?.Invoke(effect, p.Pos, Basis.Identity, null, 0f);
+                    _playEffect(effect, _pos);
                 return true;
 
             case "Loop":
@@ -166,7 +297,7 @@ public sealed partial class ProjectilePool : ISequenceHost
 
     // The two node-state kinds every shipped FLYOUT def's RESET_STATE is made of. False for any
     // other kind, which the caller decides what to do with.
-    private static bool ApplyNodeState(FlyoutRig rig, AnimDefinition def, AnimEvent ev)
+    private static bool ApplyNodeState(Rig rig, AnimDefinition def, AnimEvent ev)
     {
         switch (ev.Kind)
         {
@@ -190,28 +321,7 @@ public sealed partial class ProjectilePool : ISequenceHost
         }
     }
 
-    // Lets the round's emitters go, live smoke decaying where it was left, and drops the instance.
-    private static void ReleaseRig(ref Proj p)
-    {
-        if (p.Trail is { } trail)
-        {
-            trail.Puffer.Stop();
-            trail.InUse = false;
-            p.Trail = null;
-        }
-        if (p.Rig is not { } rig)
-            return;
-        foreach (var e in rig.Emitters)
-        {
-            e.Puffer.Stop();
-            e.InUse = false;
-        }
-        rig.Emitters.Clear();
-        rig.Motions?.Clear();
-        p.Rig = null;
-    }
-
-    private static void IndexRigNodes(FlyoutRig rig, Node3D node)
+    private static void IndexRigNodes(Rig rig, Node3D node)
     {
         if (node.HasMeta(BuiltNode.IndexMeta))
             rig.ByIndex.TryAdd(node.GetMeta(BuiltNode.IndexMeta).AsInt32(), node);
@@ -226,7 +336,7 @@ public sealed partial class ProjectilePool : ISequenceHost
 
     // The event's target inside this round's model: the def's symbol table binds the name to a
     // gamez index first, the original name second. Null when the model lacks it (or is absent).
-    private static Node3D? TargetOf(FlyoutRig rig, AnimDefinition def, AnimEvent ev)
+    private static Node3D? TargetOf(Rig rig, AnimDefinition def, AnimEvent ev)
     {
         if ((ev.Data.Str("node") ?? ev.Data.Str("name")) is not { } name)
             return null;
@@ -235,7 +345,7 @@ public sealed partial class ProjectilePool : ISequenceHost
         return rig.ByName.TryGetValue(name, out var named) ? named : null;
     }
 
-    private static void StopEmitter(FlyoutRig rig, string name)
+    private static void StopEmitter(Rig rig, string name)
     {
         for (int i = rig.Emitters.Count - 1; i >= 0; i--)
         {
@@ -250,7 +360,7 @@ public sealed partial class ProjectilePool : ISequenceHost
 
     // A later motion on the same node and channel replaces the earlier one, the runtime's own
     // eviction rule. ⚠ Keep the channel in the test: the flare's star scales and fades at once.
-    private static void AddMotion(FlyoutRig rig, IAnimMotion motion)
+    private static void AddMotion(Rig rig, IAnimMotion motion)
     {
         rig.Motions ??= new List<IAnimMotion>();
         for (int i = rig.Motions.Count - 1; i >= 0; i--)
@@ -261,7 +371,7 @@ public sealed partial class ProjectilePool : ISequenceHost
         rig.Motions.Add(motion);
     }
 
-    private static bool HasSpinOn(FlyoutRig rig, Node3D target, Vector3 rate, float runTime)
+    private static bool HasSpinOn(Rig rig, Node3D target, Vector3 rate, float runTime)
     {
         if (rig.Motions == null)
             return false;
@@ -273,97 +383,18 @@ public sealed partial class ProjectilePool : ISequenceHost
         return false;
     }
 
-    // Starts the round's MODEL_ANIMATION def the way the original's spawn does: RESET_STATE
-    // posed, the initial sequences added, and their t=0 events fired in the same call.
-    private void StartFlyoutAnim(int slot, Vector3 origin, Basis basis)
+    private AnimDefinition? DefFor(WeaponDef weapon)
     {
-        ref var p = ref _proj[slot];
-        if (FlyoutDefFor(p.Weapon) is not { } def)
-            return;
-        var rig = new FlyoutRig { Def = def, Inst = new AnimInstance(def, p.Model) };
-        if (p.Model != null)
-            IndexRigNodes(rig, p.Model);
-        p.Rig = rig;
-        _animSlot = slot;
-        _animPos = origin;
-        _animBasis = basis;
-        try
-        {
-            if (def.ResetState != null)
-            {
-                foreach (var ev in def.ResetState.Events)
-                    ((ISequenceHost)this).Dispatch(ev, def, p.Model, instant: true, out _);
-            }
-            foreach (var seq in def.Sequences)
-            {
-                if (!seq.OnCallOnly)
-                    rig.Inst.AddRunner(seq);
-            }
-            rig.Inst.Advance(this, 0f);
-        }
-        finally
-        {
-            _animSlot = -1;
-        }
-    }
-
-    // One sim step of the round's def: the interpreter, then the live motions, then every emitter
-    // it has running follows the round's new pose.
-    private void AdvanceFlyoutAnim(int slot, ref Proj p, float dt, Vector3 pos, Basis basis)
-    {
-        var rig = p.Rig!;
-        _animSlot = slot;
-        _animPos = pos;
-        _animBasis = basis;
-        try
-        {
-            rig.Inst.Advance(this, dt);
-        }
-        finally
-        {
-            _animSlot = -1;
-        }
-        if (rig.Motions != null)
-        {
-            for (int i = rig.Motions.Count - 1; i >= 0; i--)
-            {
-                rig.Motions[i].Tick(dt);
-                if (rig.Motions[i].Finished)
-                    rig.Motions.RemoveAt(i);
-            }
-        }
-        foreach (var e in rig.Emitters)
-            e.Puffer.Emit(pos, basis, dt);
-    }
-
-    // Poses a fresh body at its def's RESET_STATE, the pose before any spawn starts the def. A
-    // mounted round then hides the nodes only the flight turns on (the flare's star, the torpedo's
-    // wings). The caller owns the root's visibility. Other event kinds are skipped.
-    private void PoseAtResetState(Node3D body, WeaponDef weapon)
-    {
-        if (FlyoutDefFor(weapon) is not { ResetState: { } reset } def)
-            return;
-        var rig = new FlyoutRig { Def = def };
-        IndexRigNodes(rig, body);
-        foreach (var ev in reset.Events)
-        {
-            if (!ApplyNodeState(rig, def, ev))
-                Unsupported(def, ev.Kind);
-        }
-    }
-
-    private AnimDefinition? FlyoutDefFor(WeaponDef weapon)
-    {
-        if (_flyoutAnims == null || weapon.Flyout?.ModelAnimation is not { } animName)
+        if (_program == null || weapon.Flyout?.ModelAnimation is not { } animName)
             return null;
-        if (_flyoutDefs.TryGetValue(animName, out var def))
+        if (_defs.TryGetValue(animName, out var def))
             return def;
-        foreach (var candidate in _flyoutAnims.ByAnimName(animName))
+        foreach (var candidate in _program.ByAnimName(animName))
         {
             def = candidate;
             break;
         }
-        _flyoutDefs[animName] = def;
+        _defs[animName] = def;
         if (def != null)
             Log.Info("weapons", $"flyout anim '{animName}' ({weapon.Id}): {def.Sequences.Count} sequence(s), reset {(def.ResetState?.Events.Count ?? 0)} event(s)");
         else
@@ -383,7 +414,7 @@ public sealed partial class ProjectilePool : ISequenceHost
 
     // Lends the round an emitter for one authored PUFFER_STATE, reused from an earlier round's
     // once its smoke has decayed, else freshly built; homed at the round's current pose.
-    private void AcquireEmitter(FlyoutRig rig, PufferState state, WeaponDef weapon)
+    private void AcquireEmitter(Rig rig, PufferState state)
     {
         TrailEmitter? emitter = null;
         foreach (var e in _trailEmitters)
@@ -399,52 +430,47 @@ public sealed partial class ProjectilePool : ISequenceHost
             var puffer = Puffer.Create(state, _textures, sustained: true, ambience: _ambience);
             if (puffer == null)
             {
-                if (_flyoutAnimLogged.Add("trail:" + state.Name))
-                    Log.Info("weapons", $"flyout puffer '{state.Name}' ({weapon.Id}) has no textures in this chapter, skipped");
+                if (_logged.Add("trail:" + state.Name))
+                    Log.Info("weapons", $"flyout puffer '{state.Name}' ({rig.Weapon.Id}) has no textures in this chapter, skipped");
                 return;
             }
-            AddChild(puffer);
+            _pool.AddChild(puffer);
             emitter = new TrailEmitter { Puffer = puffer, State = state };
             _trailEmitters.Add(emitter);
         }
         emitter.InUse = true;
-        emitter.Puffer.Emit(_animPos, _animBasis, 0f);
+        emitter.Puffer.Emit(_pos, _basis, 0f);
         rig.Emitters.Add(emitter);
-    }
-
-    // A bomb's trail emitter, lent as AcquireEmitter lends a def's, homed at the release point.
-    private TrailEmitter? AcquireBombTrail(Vector3 origin, Basis basis)
-    {
-        var emitter = _trailEmitters.Find(e => !e.InUse && e.State == GlidebombModel.Trail && e.Puffer.LiveCount == 0);
-        if (emitter == null)
-        {
-            if (Puffer.Create(GlidebombModel.Trail, _textures, sustained: true, ambience: _ambience) is not { } puffer)
-                return null;
-            AddChild(puffer);
-            emitter = new TrailEmitter { Puffer = puffer, State = GlidebombModel.Trail };
-            _trailEmitters.Add(emitter);
-        }
-        emitter.InUse = true;
-        emitter.Puffer.Emit(origin, basis, 0f);
-        return emitter;
     }
 
     private void Unsupported(AnimDefinition def, string kind)
     {
-        if (_flyoutAnimLogged.Add(def.AnimName + ":" + kind))
+        if (_logged.Add(def.AnimName + ":" + kind))
             Log.Info("weapons", $"flyout anim '{def.AnimName}': {kind} is not run on a round, event skipped");
     }
 
-    // One round's running def: the instance, the model's nodes by gamez index and name, the
-    // emitters it has on, and the tweens and spins it drives.
-    private sealed class FlyoutRig
+    /// <summary>One round's running def: the instance and the model's nodes, by gamez index and by name. It also holds
+    /// the emitters that are on, the tweens and the spins.</summary>
+    internal sealed class Rig
     {
         public readonly Dictionary<int, Node3D> ByIndex = new();
         public readonly Dictionary<string, Node3D> ByName = new(StringComparer.OrdinalIgnoreCase);
         public readonly List<TrailEmitter> Emitters = new();
         public AnimDefinition Def = null!;
         public AnimInstance Inst = null!;
+        public WeaponDef Weapon = null!;
+        public Node3D? Model;   // the round's body; null for a def that runs without one
+        public float RollRate;   // rad/s about the nose axis (the sonic spinner); 0 = no roll
         public List<IAnimMotion>? Motions;
+    }
+
+    /// <summary>One reusable trail emitter: a puffer built for one authored <c>PUFFER_STATE</c>, lent to one live round
+    /// at a time.</summary>
+    internal sealed class TrailEmitter
+    {
+        public Puffer Puffer = null!;
+        public PufferState State = null!;
+        public bool InUse;
     }
 
     // An OBJECT_OPACITY_FROM_TO on a flyout node: OpacityFade's rule without the world runtime. It

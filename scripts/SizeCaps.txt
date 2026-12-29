@@ -57,6 +57,7 @@ FlightController._Process 211
 FlightController._Ready 104
 FlightHud 1149
 FlightModel.Step 242
+FlyoutAnims.Dispatch 120
 ForestCover 1060
 ForestCover.Clear 125
 FrameInstruments.ReportPerf 112
@@ -162,8 +163,7 @@ Probes.DebrisShading 108
 Probes.FlightEnvelope 312
 Probes.Loadouts 112
 Probes.SustainedClimb 117
-ProjectilePool 4236
-ProjectilePool.Dispatch 121
+ProjectilePool 3717
 ProjectilePool.SimStep 174
 ProjectilePool.Spawn 173
 Puffer 1087

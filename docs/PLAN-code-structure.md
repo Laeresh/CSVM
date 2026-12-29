@@ -540,7 +540,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave C, god classes
 
 21. ☑ C21 Extract the clusters that share no field
-22. ☐ C22 Extract the clusters that share one to three fields
+22. ◐ C22 Extract the clusters that share one to three fields
 23. ☐ C23 Cut the long build methods into named steps
 24. ☐ C24 Take the presence out of `FlightController`
 25. ☑ C25 Cap type and method sizes at today's values
@@ -1197,7 +1197,14 @@ for a fresh caller census before it is reopened. The census: 69 types use 147 me
 **⚠ Traps.** The clusters were computed from field use. Methods they call on the class, and the order of
 the calls within a simulation step, are not in that count.
 
-## C22 ☐ Extract the clusters that share one to three fields
+## C22 ◐ Extract the clusters that share one to three fields
+
+**Landing.** One commit per cluster, as C21. Each type stands beside the class it came from, which builds it and
+forwards the entries that others call.
+
+| Type | Out of | Takes from the class | The class, lines |
+|---|---|---|---|
+| `FlyoutAnims` | `ProjectilePool` | the pool's node, the anim program, the textures, the wind, sound and effect calls | 4,236 to 3,717 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

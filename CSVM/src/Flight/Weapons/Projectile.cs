@@ -365,7 +365,7 @@ public sealed partial class ProjectilePool : Node3D
     // trail puffers, its launch look and its sounds come from (ProjectileFlyoutAnim.cs). The
     // emitters those instances switch on are pooled here and reused once their smoke has decayed.
     private readonly AnimProgram? _flyoutAnims;
-    private readonly List<TrailEmitter> _trailEmitters = new();          // reusable emitters, all states
+    private readonly FlyoutAnims _flyouts;
 
     // Casing ejection: each gun shot ejects the authored `gunshell` casing, the chapter-gamez
     // mesh (its child `g1` carries model 60, the shell1/shell2-textured shell) flying the gunshell
@@ -485,6 +485,8 @@ public sealed partial class ProjectilePool : Node3D
         _flyoutGamez = flyoutGamez;
         _flyoutScene = flyoutScene;
         _flyoutAnims = flyoutAnims;
+        _flyouts = new FlyoutAnims(this, flyoutAnims, textures, _ambience, PlaySound,
+            (effect, at) => EffectSink?.Invoke(effect, at, Basis.Identity, null, 0f));
         Blast = new Blast(this, _aircraft);
         Name = "projectiles";
         ProcessPriority = DrawPriority;
@@ -1317,9 +1319,9 @@ public sealed partial class ProjectilePool : Node3D
             // The def runs from the spawn frame on every ordnance round: its RESET_STATE is the
             // launch look and its t=0 events start the trail at the muzzle.
             if (weapon.IsRocket)
-                StartFlyoutAnim(slot, muzzle.Origin, muzzle.Basis);
+                _proj[slot].Rig = _flyouts.Start(weapon, model, muzzle.Origin, muzzle.Basis);
             else if (weapon.IsBomb)
-                _proj[slot].Trail = AcquireBombTrail(muzzle.Origin, muzzle.Basis);
+                _proj[slot].Trail = _flyouts.BombTrail(muzzle.Origin, muzzle.Basis);
         }
 
         int ammoIdx = MuzzleAmmoIndex(weapon);
@@ -1578,7 +1580,7 @@ public sealed partial class ProjectilePool : Node3D
             // The round's def ticks on the moved round: its trail puffs are laid along this step
             // and anything it switches on now homes at the new pose.
             if (p.Rig != null)
-                AdvanceFlyoutAnim(i, ref p, dt, next, FlyoutPose(next, vel).Basis);
+                _flyouts.Advance(p.Rig, dt, next, FlyoutPose(next, vel).Basis);
             p.Trail?.Puffer.Emit(next, FlyoutPose(next, vel).Basis, dt);
         }
 
@@ -1699,6 +1701,16 @@ public sealed partial class ProjectilePool : Node3D
                 }
             }
         }
+    }
+
+    // Lets the round's emitters go and drops its def's instance.
+    private static void ReleaseRig(ref Proj p)
+    {
+        if (p.Trail is { } trail)
+            FlyoutAnims.Release(trail);
+        if (p.Rig is { } rig)
+            FlyoutAnims.Release(rig);
+        (p.Trail, p.Rig) = (null, null);
     }
 
     private static int CountMeshes(Node n)
@@ -2178,7 +2190,7 @@ public sealed partial class ProjectilePool : Node3D
         int replacedBefore = scene.ReplacedMeshCount;
         var inst = InstanceBody(scene, node);
         if (inst != null)
-            PoseAtResetState(inst, weapon);
+            _flyouts.PoseAtResetState(inst, weapon);
         // Verification breadcrumb (once per model name): confirms the named prototype resolved and
         // instanced real geometry, without needing a lucky screenshot; then it goes quiet.
         if (inst != null && _flyoutLogged.Add(modelName))
@@ -3323,8 +3335,8 @@ public sealed partial class ProjectilePool : Node3D
                 var pose = FlyoutPose(drawPos, worldVel);
                 // The def's spinner (the sonic's ObjectMotion XYZ_ROTATION, 8.73 rad/s): a steady
                 // roll about the round's own nose axis, pure roll, so the nose stays on velocity.
-                if (p.RollRate != 0f)
-                    pose = new Transform3D(pose.Basis * new Basis(Vector3.Back, p.RollRate * p.Age), pose.Origin);
+                if (p.Rig is { RollRate: not 0f } rolling)
+                    pose = new Transform3D(pose.Basis * new Basis(Vector3.Back, rolling.RollRate * p.Age), pose.Origin);
                 if (p.Weapon.IsBomb)
                 {
                     pose = new Transform3D(pose.Basis * GlidebombModel.Wobble(p.Age), pose.Origin);
@@ -3409,9 +3421,8 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 HitCentre; // the hittable box, in the round's own flyout pose: the FLYOUT
         public Vector3 HitHalf;   // MODEL's AABB. Zero when nothing is hittable (no body to strike)
         public Node3D? Model;    // the FLYOUT MODEL body (rockets only; null for gun tracers)
-        public FlyoutRig? Rig;   // the running FLYOUT MODEL_ANIMATION instance and what it drives
-        public TrailEmitter? Trail; // a bomb's own smoke trail (GlidebombModel.Trail); a rocket's is its rig's
-        public float RollRate;   // rad/s about the nose axis (the sonic spinner); 0 = no roll
+        public FlyoutAnims.Rig? Rig;   // the running FLYOUT MODEL_ANIMATION instance and what it drives
+        public FlyoutAnims.TrailEmitter? Trail; // a bomb's own smoke trail (GlidebombModel.Trail); a rocket's is its rig's
         public float Age;        // s since launch, drives the roll angle
         public int Shooter;      // who fired it (PlayerIndex); NoShooter when nobody owns it
         public int Team;         // stamped at spawn from the shooter's own Team (B7), not re-derived
@@ -3689,15 +3700,6 @@ public sealed partial class ProjectilePool : Node3D
             }
             mmi.MaterialOverride = _priority == 0 ? null : _veiled;
         }
-    }
-
-    // One reusable trail emitter: a Puffer built for one authored PUFFER_STATE, owned by the pool
-    // and lent to one live round at a time (see AcquireEmitter).
-    private sealed class TrailEmitter
-    {
-        public Puffer Puffer = null!;
-        public PufferState State = null!;
-        public bool InUse;
     }
 
     // One choker cloud (FUN_004b94e0's 0x1c-byte object): the burst it was left at, its RADIUS both

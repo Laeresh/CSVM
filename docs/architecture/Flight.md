@@ -567,15 +567,14 @@ cover-tested, one share per world object, 32 at most, never the firing plane. `D
 pass over the same aircraft gather, which keeps the shooter in. `CoverCensus` runs the gather and the cover ray
 without damage, for the suites. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md), "Half two, the splash".
 
-## src/Flight/Weapons/ProjectileFlyoutAnim.cs
-The `FLYOUT` `MODEL_ANIMATION` half of `ProjectilePool`, a partial-class file. Every ordnance round
-runs its own `AnimInstance` of the weapon's def (`he_rocket`, `sonic`, `torpedo_trail`) on the real
-sequence interpreter with the pool standing in as the `ISequenceHost`: `StartFlyoutAnim` poses
-`RESET_STATE` and fires the t=0 events inside `Spawn`, and `AdvanceFlyoutAnim` runs the instance
-each sim step once the round has moved. `Dispatch` covers the kinds these defs author (node
-visibility and scale, from-to tweens, opacity fades through `OpacityWriter`, spins, puffer trails, sounds, sequence and animation calls)
-and logs anything else once. The trail puffers, the sonic's body roll and the torpedo's launch look
-all come off this instance; `PoseAtResetState` gives every `BuildFlyoutBody` and `BuildPylonBody` body the reset pose. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
+## src/Flight/Weapons/FlyoutAnims.cs
+The `FLYOUT` `MODEL_ANIMATION` of the rounds, owned by `ProjectilePool`. Every ordnance round runs its own
+`AnimInstance` of the weapon's def (`he_rocket`, `sonic`, `torpedo_trail`) on the real sequence interpreter, with this
+type standing in as the `ISequenceHost`: `Start` poses `RESET_STATE` and fires the t=0 events inside `Spawn`, and
+`Advance` runs the instance each sim step once the round has moved. `Dispatch` covers the kinds these defs author and
+logs anything else once: node visibility and scale, from-to tweens, opacity fades through `OpacityWriter`, spins, puffer
+trails, sounds, sequence and animation calls. `BombTrail` lends a bomb its smoke, and `PoseAtResetState` gives every
+`BuildFlyoutBody` and `BuildPylonBody` body the reset pose. Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
 ## src/Flight/Airframe/WarningShotCue.cs
 The incoming-fire shield's shipped accumulator (player.json `warning_shot_max` / `_dissipation` /
