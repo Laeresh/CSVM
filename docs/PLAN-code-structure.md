@@ -541,7 +541,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 21. ☑ C21 Extract the clusters that share no field
 22. ☑ C22 Extract the clusters that share one to three fields
-23. ☐ C23 Cut the long build methods into named steps
+23. ☑ C23 Cut the long build methods into named steps
 24. ☐ C24 Take the presence out of `FlightController`
 25. ☑ C25 Cap type and method sizes at today's values
 
@@ -1273,7 +1273,38 @@ the relaunch in `CareerDirector` (242, 2), and lights and muzzle flashes in `Pro
 
 **Verify.** As C21.
 
-## C23 ☐ Cut the long build methods into named steps
+## C23 ☑ Cut the long build methods into named steps
+
+**Landed.** Four commits, one per method. Each method is a list of calls, in the order its code had. A step is a method
+of the same class and takes the context, so no order moved to another file.
+
+| Method | Lines before | Lines now | Steps | Longest step, lines | Context |
+|---|---|---|---|---|---|
+| `GameSession.StartSession` | 448 | 77 | 17 | `HostCutscenes`, 51 | `BuildState` |
+| `GameSession.BuildFlightRigs` | 770 | 34 | 30 | `BuildActors`, 65 | `BuildState`, `FlightBuild` |
+| `HumanFlightAdapter.Assemble` | 494 | 25 | 19 | `BindController`, 74 | `SeatAssembly` |
+| `Launcher._Ready` | 787 | 83 | 35 | `RunsDataProbe`, 65 | `LaunchRoots` |
+
+Two types came out on the way: `AirframeStats` with a flight's numbers per airframe, and `ShaderGlobals` with the
+registration of the global shader parameters. The classes grew by the steps' signatures: `GameSession` 4,192 to 4,405,
+`HumanFlightAdapter` 1,018 to 1,147 and `Launcher` 2,699 to 2,833.
+
+A step of `Launcher._Ready` that can end the launch answers true for it, and carries a name in the third person
+(`PacksTextures`, `RefusesToRun`). A step whose closure outlives the build reads the context into locals first, so
+nothing keeps a context alive after the build.
+
+**What stays.** `GameSession.BuildWorldStage` (307 lines) and the roster build of `CampaignDirector` (230) are sequences
+too and are not among the four. The other methods over 150 lines are under "Methods of 150 lines and more".
+
+**Verified.** A check over the syntax trees puts the steps back into each method and compares it with the old one token
+by token, 15,700 tokens in all; each commit names the few places that differ. Nineteen headless starts of the old and
+the new launcher give the same exit codes and log lines, eleven of them launches that end early. `Tier!=Release`,
+`tier:ci` and `tier:quick` pass on each commit.
+
+**Open** until the complete gate runs on a machine with the game's files: the goldens and every suite over a full
+session, since each session start runs through the four methods, and one start in a headset.
+
+**Original item (kept for reference).**
 
 **Goal.** `Launcher._Ready` (787 lines), `GameSession.BuildFlightRigs` (770), `GameSession.StartSession`
 (448) and `HumanFlightAdapter.Assemble` (495) read as a list of named steps over one context object.
