@@ -2077,61 +2077,10 @@ public partial class Launcher : Node3D
         EnterMenu();
     }
 
-    // The game data's UI archive view, bound to the data root for the consumers that hold only a
-    // root, and planes.zbd's shipped polygon patches. A synthetic tree bound its own view while it
-    // was built, and has no game files to patch.
-    private void BindGameData()
-    {
-        if (!_spec.Host.SyntheticData)
-        {
-            Extraction.RofFiles.Bind(_paths.DataRoot, _paths.Data.Rof);
-            _paths.Data.Planes?.ApplyShippedPolygonPatches("planes");
-        }
-
-        // With no game files only the source screen shows, in the player's own language. A scripted
-        // run reads English there on every machine.
-        Lines.Use(_paths.Game != null || _spec.Host.SyntheticData ? Lines.OfResource(UiStrings.TryLoad(_paths.DataRoot)?.Language ?? 0)
-            : _spec.Det || _spec.IsScripted ? Lines.English : OS.GetLocaleLanguage());
-        Log.Info("ui", $"lines: language={Lines.Language}");
-        BindModPlanes();
-    }
-
-    // Each plane mod's airframe into the game data's planes.zbd, and its id into the airframe registry
-    // once. A mod whose model or id fails here is skipped as a load skip is.
-    private void BindModPlanes()
-    {
-        if (_paths.Data.Planes is not { } planes)
-        {
-            return;
-        }
-
-        foreach (var mod in Flight.Hangar.ModPlanes.Current.Planes)
-        {
-            try
-            {
-                byte[] model = mod.Read(Flight.Hangar.ModPlanes.ModelFile) ?? throw new InvalidDataException($"{Flight.Hangar.ModPlanes.ModelFile} is unreadable");
-                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, model, mod.Livery());
-                if (AirframeRegistry.Shared.Find(mod.Id) == null)
-                {
-                    AirframeRegistry.Shared.Register(mod.Id, mod.Name, mod.KindOf);
-                }
-            }
-            catch (System.Exception e) when (e is InvalidDataException or System.ArgumentException)
-            {
-                Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Current.Skip(mod, e.Message);
-            }
-        }
-
-        var missions = CampaignSequence.Load(_paths.Data.Zrdr);
-        foreach (var mod in Flight.Hangar.ModPlanes.Current.Planes)
-        {
-            mod.BindCampaign(missions);
-        }
-
-        UI.Hangar.ModPlaneArt.Bind(planes, Flight.Hangar.ModPlanes.Current, Path.Combine(OS.GetUserDataDir(), UI.Hangar.ModPlaneArt.CacheFolder));
-        // The launch's own chapter's textures, which its first session then holds already.
-        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures)).CallDeferred();
-    }
+    // The textures are the launch's own chapter's, which its first session then holds already. They are
+    // read on the next idle frame, when a seeded race has settled that chapter.
+    private void BindGameData() =>
+        GameDataBinding.Bind(_paths, _spec, this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures);
 
     // The screen's screenshot doors, through --menu= like the menu's own: source-picker[:<folder>]
     // opens the picker, and source-pick:<path> fills the field and presses Use these files.

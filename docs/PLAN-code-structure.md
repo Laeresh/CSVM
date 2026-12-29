@@ -1219,6 +1219,7 @@ forwards the entries that others call.
 | `RosterObjectiveMarkers` | `CampaignDirector` | the script, the live roster, the graph | 2,257 to 2,179 |
 | `CampaignSeatStrip` | `OriginalShell` | the network session, the seat count, the focused seat | 3,031 to 2,885 |
 | `AirframeSwaps` | `GameSession` | the roster, the wire, the cockpit pass's replacement | 4,286 to 4,192 |
+| `GameDataBinding` | `Launcher` | the paths, the launch's spec, a chapter's textures | 2,844 to 2,793 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 
