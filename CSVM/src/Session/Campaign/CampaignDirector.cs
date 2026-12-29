@@ -87,12 +87,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     private readonly Dictionary<int, Queue<(string Vehicle, IReadOnlyList<WarpPoint> Points)>> _warpsAwaitingPick = new();
     private readonly Dictionary<int, Queue<int>> _warpPicksAwaitingDirective = new();
 
-    // Roster blocks authoring their own objectiveTarget flag (aiv slot 37), keyed by block name,
-    // with the MSG_OBJ_* label their own slot 39 carries. The mission authors this ON the
-    // vehicle, not through a targets.zrd entry, which is why the marker is stamped onto the
-    // spawned aeroplane and this stays the record of which blocks carry one.
-    private readonly Dictionary<string, string> _rosterObjectiveMarkers =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly RosterObjectiveMarkers _markers;
 
     // The two per-airframe kill tallies (docs/org/debrief.md#what-the-tallies-count),
     // credited as the roster's own aircraft go down. Read into the mission-end attempt; never
@@ -114,7 +109,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     private Action? _dangerZoneSpoken;
     private Action? _dangerZoneCamera;
     private DangerZoneRibbons? _ribbons;
-    private Messages? _strings;
     private bool _cutsceneHold;
     private bool _outOfFlight;
 
@@ -149,6 +143,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         _callbacks = new CampaignCallbackHost(_rosterPlans.Keys, Commanded, ActivateDormantRoster);
         _fieldLoss = new CampaignFieldLoss(() => _world?.HumanRigs(), () => Graph);
         _trace = new ObjectiveTrace(script);
+        _markers = new RosterObjectiveMarkers(script, _roster, () => Graph);
     }
 
     /// <summary>The authored-aircraft spawner, handed in as a delegate for the same reason
@@ -227,7 +222,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     /// blocks carry a marker, for the sortie log and the suites. ⚠ Not what draws one. That is
     /// <see cref="FlightController.Objective"/>, stamped onto the block's own aircraft at the spawn, so a
     /// bay-launched block gets one too.</summary>
-    public IReadOnlyDictionary<string, string> RosterObjectiveMarkers => _rosterObjectiveMarkers;
+    public IReadOnlyDictionary<string, string> RosterObjectiveMarkers => _markers.Booked;
 
     /// <summary>The directive kinds this session has declined for want of a consumer, one entry per
     /// kind, which is the set behind the <c>Gap</c> line. A suite asserts an arm exists by a
@@ -625,7 +620,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
             }
             _roster[spawn.Name] = rig;
             _rosterPlans[spawn.Name] = spawn;
-            RegisterObjectiveMarker(spawn.Name, spawn);
+            _markers.Register(spawn.Name, spawn);
             rig.Group = spawn.Group;
             rig.Downed += (_, killer) => CreditKill(spawn, killer);
             // The chapter's own copy of this vehicle is never placed, so anything it authors past
@@ -713,11 +708,11 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         _paths ??= inputs.Runtime is { } animRuntime
             ? new ScriptedPathVehicles(name => animRuntime.FindNodes(name))
             : null;
-        _strings = inputs.Strings;
+        _markers.Strings = inputs.Strings;
         Graph = new ObjectiveGraph(Script, _world);
         Graph.MissionEnded += OnMissionEnded;
         Graph.Transitioned += OnObjectiveTransition;
-        Graph.TargetsChanged += ApplyHelpLabels;
+        Graph.TargetsChanged += _markers.ApplyLabels;
         _dangerZones = inputs.Gamez is { } gamez
             ? CampaignDangerZones.Load(Script, gamez, _missionZrdr)
             : null;
@@ -868,7 +863,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         {
             return;
         }
-        RegisterObjectiveMarker(launchName, template);
+        _markers.Register(launchName, template);
         Log.Info("core", $"campaign: launch '{launchName}' ({template.Name}) booked into the roster team={template.Team?.ToString() ?? "-"} group={template.Group}");
     }
 
@@ -974,61 +969,12 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         }
         _vessels[spawn.Name] = vessel;
         _rosterPlans[spawn.Name] = spawn;
-        RegisterObjectiveMarker(spawn.Name, spawn);
+        _markers.Register(spawn.Name, spawn);
         if (spawn.Net is { } net)
         {
             vessel.Patrol(net);
         }
         Log.Info("core", $"campaign: roster '{spawn.Name}' ({spawn.Def} hull, {spawn.Mode}) team={spawn.Team?.ToString() ?? "-"} group={spawn.Group} {(spawn.Net is { } n ? $"net='{n.Name}#{n.Id}'" : spawn.MissingNetId is { } missing ? $"net #{missing} MISSING from this chapter" : "no net")}{(spawn.Inert ? " DEACTIVATED" : "")} spawn=({vessel.Position.X:0},{vessel.Position.Y:0.##},{vessel.Position.Z:0})");
-    }
-
-    // Books a spawned block's own objective-target flag and label under its roster name, the way
-    // targets.zrd's own objective-flagged entries are already known by their target key.
-    private void RegisterObjectiveMarker(string name, RosterSpawnPlan spawn)
-    {
-        if (spawn.ObjectiveTarget && spawn.HelpLabel != null)
-        {
-            _rosterObjectiveMarkers[name] = spawn.HelpLabel;
-        }
-
-        // A bay launch can arrive AFTER the script wrote its label: C5/M04 sets Miles's to Destroy
-        // and only then credits the generator that builds him, and the launch is booked under the
-        // very name the write used (block 'stihellhound_5_7' launches as 'stihellhound_5_eg0').
-        ApplyHelpLabel(name);
-    }
-
-    // SET_HELP_LABEL over an aircraft that carries its own marker: the script's category outranks
-    // the block's slot 39, and the aeroplane owns the resolved string, so the write lands on the
-    // rig once here rather than being re-read against the graph on every frame of every pane.
-    private void ApplyHelpLabels()
-    {
-        if (Graph is not { } graph)
-        {
-            return;
-        }
-
-        foreach (var key in graph.HelpLabels.Keys)
-        {
-            ApplyHelpLabel(key);
-        }
-    }
-
-    private void ApplyHelpLabel(string name)
-    {
-        if (Graph is not { } graph
-            || !graph.HelpLabels.TryGetValue(name, out var key)
-            || !_roster.TryGetValue(name, out var rig)
-            || !GodotObject.IsInstanceValid(rig)
-            || !rig.Objective.Stands)
-        {
-            return;
-        }
-
-        // A blank write is how a mission clears a label, and an unresolved key printed verbatim is
-        // right for a readout and wrong for a marker: both read as no label at all.
-        string text = _strings == null || string.IsNullOrWhiteSpace(key) ? "" : _strings.Get(key).Trim();
-        string? label = text.Length == 0 || text.StartsWith("MSG_", StringComparison.Ordinal) ? null : text;
-        rig.Objective = rig.Objective with { Category = label, CategoryId = TargetRef.CategoryOf(key) };
     }
 
     // The wingman's aircraft and fit off the profile, for the mission that has one. Resolved here
@@ -1157,31 +1103,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
         Log.Info("core", $"objective {t.Number} {kind}{by}{nap} at {t.Elapsed:0.0}s{gated}");
         if (t.Kind == ObjectiveTransitionKind.Completed)
         {
-            RetireObjectiveMarkers(t.Number);
-        }
-    }
-
-    // A completing objective's own REMOVE_OBJECTIVE_TARGET retires a roster block's marker the way
-    // it retires a targets.zrd site: CM11's OBJECTIVE1 does this to both stunt planes when the
-    // follow ends. The stamp lives on the aeroplane, so it is cleared once here rather than
-    // re-tested against the script on every frame of every pane.
-    private void RetireObjectiveMarkers(int number)
-    {
-        foreach (var def in Script.Objectives)
-        {
-            if (def.Number != number)
-            {
-                continue;
-            }
-
-            foreach (var target in def.RemoveObjectiveTarget)
-            {
-                _rosterObjectiveMarkers.Remove(target.Key);
-                if (_roster.TryGetValue(target.Key, out var rig) && GodotObject.IsInstanceValid(rig))
-                {
-                    rig.Objective = rig.Objective with { Stands = false };
-                }
-            }
+            _markers.Retire(t.Number);
         }
     }
 

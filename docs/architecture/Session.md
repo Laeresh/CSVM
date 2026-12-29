@@ -200,6 +200,12 @@ The sortie log's `DIAG` lines for `CampaignDirector`'s `TRAVELERS` objectives, o
 clock. Each reference is resolved and logged once, then every objective's state and the player's distance to it go out
 every 60 steps.
 
+## src/Session/Campaign/RosterObjectiveMarkers.cs
+The objective markers a mission authors on its `aiv` blocks, for `CampaignDirector`. `Register` books a spawned block's
+flag and label, bay launches included. `ApplyLabels` lands a `SET_HELP_LABEL` on the aeroplane's own
+`FlightController.Objective`, and `Retire` clears it when the completing objective names it in
+`REMOVE_OBJECTIVE_TARGET`.
+
 ## src/Session/Campaign/CampaignFieldLoss.cs
 The loss of a campaign mission by its humans' deaths, `CampaignDirector`'s own, in the original's two stages. `Wire`
 subscribes each seat's aircraft as it appears, a 967 swap's new one too. A death pins that aircraft `CrashIsFinal`, so
