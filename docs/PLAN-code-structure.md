@@ -1207,6 +1207,7 @@ forwards the entries that others call.
 | `FlyoutAnims` | `ProjectilePool` | the pool's node, the anim program, the textures, the wind, sound and effect calls | 4,236 to 3,717 |
 | `ShotLights` | `ProjectilePool` | the pool's node, its random stream, the players' positions | 3,717 to 3,379 |
 | `ChokerClouds` | `ProjectilePool` | the aircraft list, the engine-dead bounds | 3,379 to 3,318 |
+| `GunCasings` | `ProjectilePool` | the gamez, its scene builder, the anim program, the random stream | 3,318 to 3,130 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

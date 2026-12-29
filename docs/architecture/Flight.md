@@ -572,6 +572,12 @@ The clouds the choker leaves, for the `ProjectilePool` that owns them. The `TANG
 lies inside the `RADIUS`, the shooter's own among them, for `TanglerChoke.cs`'s duration. `Collect` is a suite's view.
 Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
 
+## src/Flight/Weapons/GunCasings.cs
+The shell casings, for the `ProjectilePool` that owns them. `Eject` lends one pooled instance of the chapter gamez's
+`gunshell` to each gun shot, launched at the muzzle's effects root with the def's own `OBJECT_MOTION`, which `Age` flies
+in closed form by `Mech3/Anim/MotionRuntime.cs`'s rules until its `RUN_TIME` is over. Without a world scene, an anim
+program or the def it ejects nothing. `Build` makes the container the instances hang under.
+
 ## src/Flight/Weapons/ShotLights.cs
 The light a shot throws, for the `ProjectilePool` that owns it. `Flash` takes `muzzle_burst`'s first- or third-person
 lights: pooled omnis with no point set bound. After `Bind`, original mode puts both branches into the `WorldLights`

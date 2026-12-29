@@ -212,11 +212,6 @@ public sealed partial class ProjectilePool : Node3D
 
     private const int MaxSmoke = 256;   // cap on live muzzlepuffer sprites across every gun (a cap, not a tuned size)
 
-    // The ejected shell casing (gunshell): one pooled chapter-gamez instance per shot, flying the
-    // def's own OBJECT_MOTION. Per-shot instances so sustained fire never drops an ejection, a
-    // shared anchor under AnimRuntime's already-live gate would swallow all but one per RUN_TIME.
-    private const int MaxCasings = 128;
-
     // The authored water-splash playback, verbatim from splash1.flt/bsplsh.flt (identical shapes).
     // See docs/formats/weapon-effects/ordnance.md "Water splash playback" for the source events.
     private const float SplashRunTime = 2.0f;      // s, the def's sequence length
@@ -303,16 +298,9 @@ public sealed partial class ProjectilePool : Node3D
 
     // The program the FLYOUT MODEL_ANIMATION defs (`he_rocket`, `sonic`, `torpedo_trail`, …, compiled
     // in cam_anim) come from. Each live round runs its own instance of its weapon's (FlyoutAnims).
-    private readonly AnimProgram? _flyoutAnims;
     private readonly FlyoutAnims _flyouts;
     private readonly ShotLights _shotLights;
-
-    // Casing ejection: each gun shot ejects the authored `gunshell` casing, the chapter-gamez
-    // mesh (its child `g1` carries model 60, the shell1/shell2-textured shell) flying the gunshell
-    // def's own OBJECT_MOTION verbatim (LOCAL gravity, ranged ballistic launch, forward-rotation
-    // tumble over RUN_TIME 2 s). Instances are pooled and reused once a casing expires; the spec is
-    // read once from the anim program the way the rocket trails are (see BuildCasingSpec).
-    private readonly List<CasingSlot> _casings = new();
+    private readonly GunCasings _casings;
 
     // The session's wind, read by the rocket-trail puffers this pool builds. Rocket trails
     // carry FRICTION and no WIND_FACTOR, so they take the engine default of 1, fully carried.
@@ -371,7 +359,6 @@ public sealed partial class ProjectilePool : Node3D
     private int _projHigh;                     // highest slot ever used (bounds the scan)
     private Node3D _flyoutModels = null!;   // container for the live rocket-body instances
     private Node3D _impactFxModels = null!;  // container for the short-lived impact-effect instances
-    private Node3D _casingModels = null!;    // container for the pooled shell-casing instances
     private BandedPool _impactMm = null!;
     private BandedPool _smokeMm = null!;
     private int _sfxNext;
@@ -383,11 +370,6 @@ public sealed partial class ProjectilePool : Node3D
     private int _armedLogged;                    // RANGE_MINIMUM intersect-bit breadcrumb, first 2
     private int _flyoutDestroysLogged;           // shot-down flyout breadcrumb, first 2
     private float _simClock;                   // sim seconds since the pool started (the gun-effect throttle)
-    private CasingSpec? _casingSpec;           // the gunshell OBJECT_MOTION, resolved once
-    private bool _casingSpecResolved;
-    private GameZNode? _casingProto;           // the gunshell gamez prototype, resolved once
-    private bool _casingProtoResolved;
-    private bool _casingLogged;
     // The pylon bodies' builders, flat and stereo-interior, each built on the first store that needs it.
     private SceneBuilder? _pylonScene;
     private SceneBuilder? _stereoPylonScene;
@@ -405,11 +387,11 @@ public sealed partial class ProjectilePool : Node3D
         _soundGroups = soundGroups;
         _flyoutGamez = flyoutGamez;
         _flyoutScene = flyoutScene;
-        _flyoutAnims = flyoutAnims;
         _flyouts = new FlyoutAnims(this, flyoutAnims, textures, _ambience, PlaySound,
             (effect, at) => EffectSink?.Invoke(effect, at, Basis.Identity, null, 0f));
         Blast = new Blast(this, _aircraft);
         _shotLights = new ShotLights(this, _rng);
+        _casings = new GunCasings(flyoutGamez, flyoutScene, flyoutAnims, _rng);
         _chokerClouds = new ChokerClouds(_aircraft);
         Name = "projectiles";
         ProcessPriority = DrawPriority;
@@ -1063,8 +1045,7 @@ public sealed partial class ProjectilePool : Node3D
         AddChild(_flyoutModels);
         _impactFxModels = new Node3D { Name = "impact_fx" };
         AddChild(_impactFxModels);
-        _casingModels = new Node3D { Name = "casings" };
-        AddChild(_casingModels);
+        AddChild(_casings.Build());
         for (int i = 0; i < 8; i++)
         {
             // The bus is set once here: every player is reused, so a per-shot write repeats it.
@@ -1273,7 +1254,7 @@ public sealed partial class ProjectilePool : Node3D
         // guns; rockets carry their own FIRE effects.
         if (weapon.IsGun)
         {
-            SpawnCasing(muzzle);
+            _casings.Eject(muzzle, MuzzleSecondaryOffset);
             SpawnMuzzleSmoke(muzzle);
             _shotLights.Flash(muzzle, muzzleAnchor, MuzzleSecondaryOffset);
         }
@@ -1490,7 +1471,7 @@ public sealed partial class ProjectilePool : Node3D
             AgeSprites(m, dt);
         AgeSprites(_impact, dt);
         AgeSprites(_smoke, dt);
-        AgeCasings(dt);
+        _casings.Age(dt);
         _shotLights.Age(dt);
         for (int i = _impactFx.Count - 1; i >= 0; i--)
         {
@@ -1537,15 +1518,20 @@ public sealed partial class ProjectilePool : Node3D
             m.Clear();
         _impact.Clear();
         _smoke.Clear();
-        foreach (var c in _casings)
-        {
-            c.InUse = false;
-            c.Node.Visible = false;
-        }
+        _casings.Clear();
         _shotLights.Clear();
         foreach (var f in _impactFx)
             f.Model.QueueFree();
         _impactFx.Clear();
+    }
+
+    /// <summary>The mesh instances under a built model, for the log lines that say what a prototype became.</summary>
+    internal static int CountMeshes(Node n)
+    {
+        int c = n is MeshInstance3D ? 1 : 0;
+        for (int i = 0, count = n.GetChildCount(); i < count; i++)
+            c += CountMeshes(n.GetChild(i));
+        return c;
     }
 
     /// <summary>Raises <see cref="TurretAcquiredPlayer"/>. Internal, and called from
@@ -1604,14 +1590,6 @@ public sealed partial class ProjectilePool : Node3D
         if (p.Rig is { } rig)
             FlyoutAnims.Release(rig);
         (p.Trail, p.Rig) = (null, null);
-    }
-
-    private static int CountMeshes(Node n)
-    {
-        int c = n is MeshInstance3D ? 1 : 0;
-        for (int i = 0, count = n.GetChildCount(); i < count; i++)
-            c += CountMeshes(n.GetChild(i));
-        return c;
     }
 
     // Poses one live splash instance at its age along the authored curves (see the Splash*
@@ -2664,34 +2642,6 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    // Ejects one shell casing: a pooled instance of the `gunshell` prototype, launched with its
-    // def's own OBJECT_MOTION (MotionRuntime semantics). Each casing rides its own transient node,
-    // so sustained fire ejects at gun rate. No-op without a world scene/anim program.
-    private void SpawnCasing(Transform3D muzzle)
-    {
-        var spec = CasingSpecResolve();
-        if (spec == null)
-            return;
-        var slot = AcquireCasing();
-        if (slot != null)
-        {
-            // Direction is drawn in the MUZZLE's frame, not the world's, so a rolling plane throws
-            // its brass out sideways rather than at the ground.
-            slot.Basis = muzzle.Basis.Orthonormalized();
-            slot.Start = muzzle.Origin + (slot.Basis * MuzzleSecondaryOffset);
-            var dir = Mech3.Anim.MotionRuntime.RangeLaunchDirection(
-                RandRange(spec.XzMin, spec.XzMax), RandRange(spec.YMin, spec.YMax));
-            // The tumble turns about THIS draw's horizontal perpendicular, in the same muzzle frame
-            // the direction was drawn in, MotionRuntime.TumbleAxis, so the two cannot drift.
-            slot.TumbleAxis = Mech3.Anim.MotionRuntime.TumbleAxis(dir);
-            slot.V0 = slot.Basis * (dir * RandRange(spec.SpeedMin, spec.SpeedMax));
-            slot.Age = 0f;
-            slot.InUse = true;
-            slot.Node.Visible = true;
-            slot.Node.GlobalTransform = new Transform3D(slot.Basis, slot.Start);
-        }
-    }
-
     // The authored muzzlepuffer smoke. A few short-lived puffs sit at the effects root ahead of the
     // muzzle, with the def's aft velocity, size, lifetime and deviation. The aircraft flies out of
     // them, so they read as the smoke the shot leaves behind.
@@ -2733,120 +2683,6 @@ public sealed partial class ProjectilePool : Node3D
             if (p.Alive && ShotLights.Glows(p.Weapon))
                 ShotLights.AddRound(lights, p.Weapon, p.TracerIdx, p.Pos, p.Vel.Length() * p.Age);
         }
-    }
-
-    private void AgeCasings(float dt)
-    {
-        var spec = _casingSpec;
-        if (spec == null)
-            return;
-        foreach (var c in _casings)
-        {
-            if (!c.InUse)
-                continue;
-            c.Age += dt;
-            if (c.Age >= spec.RunTime)
-            {
-                c.InUse = false;
-                c.Node.Visible = false;
-                continue;
-            }
-            // Closed-form ballistic + tumble, exactly MotionRuntime's Seek: origin = start + v0·t
-            // + ½·g·t², and the euler tumble composed onto the muzzle frame the launch was drawn
-            // in, about that draw's own horizontal perpendicular.
-            float t = c.Age;
-            var origin = c.Start + c.V0 * t + new Vector3(0f, 0.5f * spec.Gravity * t * t, 0f);
-            var basis = c.Basis * Basis.FromEuler(
-                c.TumbleAxis * Mech3.Anim.MotionRuntime.TumbleAngle(spec.TumbleRate, spec.TumbleAccel, t),
-                EulerOrder.Yxz);
-            c.Node.GlobalTransform = new Transform3D(basis, origin);
-        }
-    }
-
-    // A free (or freshly built) pooled casing instance, or null when the pool is at cap
-    // or the chapter gamez lacks the `gunshell` prototype.
-    private CasingSlot? AcquireCasing()
-    {
-        foreach (var c in _casings)
-        {
-            if (!c.InUse)
-                return c;
-        }
-        if (_casings.Count >= MaxCasings)
-            return null;
-        if (!_casingProtoResolved)
-        {
-            _casingProtoResolved = true;
-            _casingProto = _flyoutGamez!.FindByName("gunshell");
-            if (_casingProto == null)
-                Log.Info("weapons", $"gun casing 'gunshell' absent from this chapter gamez, no ejection");
-        }
-        if (_casingProto == null)
-            return null;
-        int replacedBefore = _flyoutScene!.ReplacedMeshCount;
-        var inst = _flyoutScene.BuildSubtree(_casingProto, skip: null, collisionSkip: _ => true);
-        if (inst == null)
-            return null;
-        _casingModels.AddChild(inst);
-        inst.Visible = false;
-        // Verification breadcrumb (once): confirms the prototype's child mesh actually instanced,
-        // the root itself is meshless (model_index -1); the shell rides one level below.
-        if (!_casingLogged)
-        {
-            _casingLogged = true;
-            Log.Info("weapons", $"gun casing 'gunshell' instanced: {CountMeshes(inst)} mesh(es), {_flyoutScene.ReplacedMeshCount - replacedBefore} from the model pack");
-        }
-        var slot = new CasingSlot { Node = inst };
-        _casings.Add(slot);
-        // Verification breadcrumb (once): sustained fire keeps this many casings alive at once,
-        // per-shot pooled anchors, so nothing is dropped by a shared-anchor already-live gate.
-        if (_casings.Count == 12)
-            Log.Info("weapons", $"gun casings: 12 live simultaneously (gun-rate ejection, no shared-anchor gate)");
-        return slot;
-    }
-
-    // Resolves the gunshell def's OBJECT_MOTION out of the anim program, once, gravity,
-    // the ranged launch, the tumble (its `Time` value is a RATE, the MotionRuntime decode:
-    // 20.94 rad/s about the launch's own perpendicular, whose length at gunshell's −75…−85° of
-    // elevation is 0.06–0.17, so the casing turns at 1.3–3.6 rad/s) and the run time. Null without a program
-    // or when the def is absent; the miss is cached and logged once.
-    private CasingSpec? CasingSpecResolve()
-    {
-        if (_casingSpecResolved)
-            return _casingSpec;
-        _casingSpecResolved = true;
-        if (_flyoutAnims == null || _flyoutGamez == null || _flyoutScene == null)
-            return null;
-        foreach (var def in _flyoutAnims.ByAnimName("gunshell"))
-        {
-            foreach (var seq in def.Sequences)
-            {
-                foreach (var ev in seq.Events)
-                {
-                    if (ev.Kind != "ObjectMotion" || ev.Data.Obj("translation_range") is not { } range)
-                        continue;
-                    float runTime = ev.Data.Num("run_time") ?? 2f;
-                    var fwd = ev.Data.Obj("forward_rotation")?.Obj("Time");
-                    _casingSpec = new CasingSpec
-                    {
-                        Gravity = ev.Data.Obj("gravity")?.Num("value") ?? 0f,
-                        XzMin = range.Obj("xz")?.Num("min") ?? 0f,
-                        XzMax = range.Obj("xz")?.Num("max") ?? 0f,
-                        YMin = range.Obj("y")?.Num("min") ?? 0f,
-                        YMax = range.Obj("y")?.Num("max") ?? 0f,
-                        SpeedMin = range.Obj("initial")?.Num("min") ?? 0f,
-                        SpeedMax = range.Obj("initial")?.Num("max") ?? 0f,
-                        RunTime = runTime,
-                        TumbleRate = fwd?.Num("initial") ?? 0f,
-                        TumbleAccel = fwd?.Num("delta") ?? 0f,
-                    };
-                    Log.Info("weapons", $"gun casing spec: gravity {_casingSpec.Gravity}, azimuth [{_casingSpec.XzMin},{_casingSpec.XzMax}]deg, elevation [{_casingSpec.YMin},{_casingSpec.YMax}]deg, speed [{_casingSpec.SpeedMin},{_casingSpec.SpeedMax}] m/s, tumble {_casingSpec.TumbleRate:0.##} rad/s (+{_casingSpec.TumbleAccel:0.##} rad/s²) over {runTime} s");
-                    return _casingSpec;
-                }
-            }
-        }
-        Log.Info("weapons", $"gun casing 'gunshell' def not in the anim program, no ejection");
-        return null;
     }
 
     // The exclusion list a round's hit ray carries: its shooter's own registered body,
@@ -3336,29 +3172,5 @@ public sealed partial class ProjectilePool : Node3D
             }
             mmi.MaterialOverride = _priority == 0 ? null : _veiled;
         }
-    }
-
-    // The gunshell def's OBJECT_MOTION, read once from the anim program: the authored
-    // ranged ballistic launch + tumble every ejected casing flies.
-    private sealed class CasingSpec
-    {
-        public float Gravity;     // m/s², negative (LOCAL -3.0)
-        public float XzMin, XzMax; // launch AZIMUTH range, degrees (translation_range)
-        public float YMin, YMax;   // launch ELEVATION range, degrees (negative = downward)
-        public float SpeedMin, SpeedMax; // launch speed range, m/s (translation_range.initial)
-        public float RunTime;     // s the casing lives
-        public float TumbleRate, TumbleAccel;  // forward_rotation.Time, rad/s and rad/s²
-    }
-
-    // One pooled casing: a gunshell subtree instance lent to one ejection at a time.
-    private sealed class CasingSlot
-    {
-        public Node3D Node = null!;
-        public Vector3 Start;   // launch position (world)
-        public Vector3 V0;      // launch velocity (world), m/s
-        public Basis Basis;     // launch orientation (the muzzle frame the direction was drawn in)
-        public Vector3 TumbleAxis;  // this draw's own perpendicular, MotionRuntime.TumbleAxis
-        public float Age;
-        public bool InUse;
     }
 }
