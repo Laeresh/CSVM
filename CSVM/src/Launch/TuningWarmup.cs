@@ -33,10 +33,10 @@ public static class TuningWarmup
             Config.GetFloat("weapons.rocketSpeedScale", ProjectilePool.RocketSpeedScale);
             // Tracer look reads only from a live Spawn/RenderTracers, which the warmup never
             // drives (no ProjectilePool here), register them here so --dump-config documents them.
-            Config.GetFloat("weapons.tracerLength", ProjectilePool.TracerLength);
-            Config.GetFloat("weapons.tracerWidth", ProjectilePool.TracerWidth);
+            Config.GetFloat("weapons.tracerLength", TracerStreaks.TracerLength);
+            Config.GetFloat("weapons.tracerWidth", TracerStreaks.TracerWidth);
             Config.GetFloat("weapons.tracerBrightness", ProjectilePool.TracerBrightness);
-            Config.GetFloat("weapons.tracerMinPixels", ProjectilePool.TracerMinPixels);
+            Config.GetFloat("weapons.tracerMinPixels", TracerStreaks.TracerMinPixels);
             // The gun-ammo / ordnance testing caps are read only when a plane binds its loadout.
             // The warmup never does, so they are registered here for --dump-config.
             Config.GetInt("weapons.gunAmmoCap", AircraftWeapons.GunAmmoCapDefault);

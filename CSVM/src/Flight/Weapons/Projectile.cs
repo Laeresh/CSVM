@@ -116,29 +116,15 @@ public sealed partial class ProjectilePool : Node3D
     /// the straight round the table describes. It only retires a bomb that met nothing.</summary>
     internal const float BombRangeM = 20000f;
 
-    internal const float RocketSpeedScale = 1f; // rocket launch speed/accel scale (weapons.rocketSpeedScale);
-                                                // 1 = neutral. Scales both together, pending playtest A/B.
-                                                // ⚠ The four tracer constants below are measured off the original's `rabbit_blur` geometry, not
-                                                // tuned by eye (docs/org/tracers.md). Retune only with that decode open.
-    internal const float TracerLength = 4.5f;   // streak length, m, the authored quad spans z -4.5..0
-    internal const float TracerWidth = 0.2f;    // m, both crossed quads are 0.2 m wide
-    // The streak's geometry runs FORWARD from the round's simulated position: the position is the
-    // streak's TAIL, and the bright head sits at the far end. (The engine attaches the model with its
-    // origin at the round and its geometry along -Z, the flight direction.)
-    internal const float TracerTipOffset = 4.5647f; // m ahead of the round, the tip node's own transform
-    internal const float TracerTipSize = 0.2891f;   // m across, the tip disc, radius 0.1445 doubled
+    // Rocket launch speed/accel scale (weapons.rocketSpeedScale). 1 = neutral. Scales both together,
+    // pending playtest A/B.
+    internal const float RocketSpeedScale = 1f;
+
     // The authored streak carries white vertex colours and its texture unmodified, so neutral is the
     // authored value: the separate tip disc (the actual bright head) and the second crossed quad
     // supply the brightness an overbright multiplier would otherwise fake. The config key stays so a
     // bloom-less display can still be pushed.
     internal const float TracerBrightness = 1.0f; // default; user tunes via weapons.tracerBrightness
-    // Distance-visibility floor: the minimum screen footprint (px) a tracer's drawn width/length
-    // are allowed to shrink below at range, so a round many hundred metres out still reads as a
-    // fleck instead of vanishing into sub-pixel geometry (the original screenshots show distant fire
-    // as visible streaks). 0 disables the floor outright. Off the default screenshots/goldens (none
-    // fire a weapon) so this never moves a golden hash, magnitude is TUNE, owed the
-    // cockpit A/B via weapons.tracerMinPixels.
-    internal const float TracerMinPixels = 2.0f;
 
     // How long a gun hit's `<caliber><ammo>_gunhit` instance may run: the family's longest authored
     // stop (mag's +0.3 s), bounding the slug defs that ship no stop at all. See
@@ -232,21 +218,6 @@ public sealed partial class ProjectilePool : Node3D
     // heavy-mount `muzzle_burst2` carry no ammo suffix and default to slug, the common case.
     private static readonly string[] MuzzleAmmoTextures = { "slug_muzzle1", "dum_muzzle1", "ap_muzzle1", "mag_muzzle1" };
 
-    // The tracer ammo-type axis (weapon-effects.md "Muzzle & tracer textures"): each chapter's
-    // texture archive also carries a per-ammo tracer streak (`tracer_slug`/`_dumdum`/`_armorpierce`/
-    // `_magnesium`), same four-way axis as the muzzle flash, TracerIdx reuses MuzzleAmmoIndex.
-    // ⚠ There is deliberately no fifth entry for the generic `tracer1`: no gun prototype binds it,
-    // and ordnance draws no streak at all (see the rocket note above), so the array is exactly the
-    // four the data binds.
-    private static readonly string[] TracerTextures =
-        { "tracer_slug", "tracer_dumdum", "tracer_armorpierce", "tracer_magnesium" };
-
-    // The tip disc's texture axis, index-parallel to TracerTextures (docs/org/tracers.md).
-    // ⚠ Keep the spelling as shipped: the AP entry is `armourpiercetip` (British) while its
-    // streak is `tracer_armorpierce` (American).
-    private static readonly string[] TipTextures =
-        { "slugtip", "dumdumtip", "armourpiercetip", "magnesiumtip" };
-
     // The reset value for _ray.Exclude between shots, shared and never mutated.
     private static readonly Godot.Collections.Array<Rid> NoExclude = new();
 
@@ -311,17 +282,9 @@ public sealed partial class ProjectilePool : Node3D
     private readonly HashSet<string> _flyoutLogged = new();
     // One pool per muzzle-flash ammo texture (MuzzleAmmoTextures), built in _Ready.
     private readonly BandedPool[] _muzzleMm = new BandedPool[MuzzleAmmoTextures.Length];
-    // One pool per tracer texture (TracerTextures), built in _Ready, refilled every frame in
-    // RenderTracers.
-    private readonly BandedPool[] _tracerMm = new BandedPool[TracerTextures.Length];
-    // The tip discs, index-parallel to the streak pools above: one instance per round.
-    private readonly BandedPool[] _tipMm = new BandedPool[TipTextures.Length];
-    // The per-round working set behind the TracerMinPixels floor: one sample per bound viewer,
-    // cleared and refilled per round (distance is per round), so the floor allocates nothing
-    // after the first frame.
-    private readonly List<ScreenSize.ViewerSample> _viewerScratch = new();
     private int _projHigh;                     // highest slot ever used (bounds the scan)
     private Node3D _flyoutModels = null!;   // container for the live rocket-body instances
+    private TracerStreaks _tracers = null!;
     private BandedPool _impactMm = null!;
     private BandedPool _smokeMm = null!;
     private int _sfxNext;
@@ -423,12 +386,11 @@ public sealed partial class ProjectilePool : Node3D
         set => Blast.WashSink = value;
     }
 
-    /// <summary>Every camera that can see this pool's tracers, feeding the
-    /// <see cref="TracerMinPixels"/> distance floor, a screen-space rule applied to one shared
-    /// world-space mesh, so it takes the NEAREST bound viewer. Unbound (weapon bench, suite
-    /// labs) means no floor.
-    /// ⚠ Bind every pane, never player 1 alone: that floored every round against P1's distance and
-    /// inflated it in every other pane too. See <see cref="TracerFloor"/>.</summary>
+    /// <summary>Every camera that can see this pool's tracers, for the <see cref="TracerStreaks.TracerMinPixels"/>
+    /// distance floor. That screen-space rule applies to one shared world-space mesh, so it takes the NEAREST bound
+    /// viewer. Unbound (weapon bench, suite labs) means no floor.
+    /// ⚠ Bind every pane, never player 1 alone: that floored every round against P1's distance and inflated it in every
+    /// other pane too.</summary>
     public ViewerSet Viewers { get; set; } = new();
 
     /// <summary>Splitscreen's overall gain for this pool's one-shots, the same equal-power figure
@@ -989,22 +951,13 @@ public sealed partial class ProjectilePool : Node3D
 
     public override void _Ready()
     {
-        // Tracers are velocity-aligned streaks, not billboarded, or a long streak would collapse
-        // into a screen-vertical bar. One MultiMesh per texture; the streak mesh is the authored
-        // crossed pair (docs/org/tracers.md), so it reads solid without consulting the camera.
-        for (int i = 0; i < TracerTextures.Length; i++)
-            _tracerMm[i] = AddBandedPool(TracerTextures[i], MaxProjectiles, additive: true, crossed: true);
-        // The tip discs. Carried on a plain quad rather than the authored octagon: the texture is a
-        // radial disc with its own alpha, so the carrier's corners only matter if the art's corners
-        // are opaque, swap in a real 8-gon here if they turn out to be.
-        for (int i = 0; i < TipTextures.Length; i++)
-            _tipMm[i] = AddBandedPool(TipTextures[i], MaxProjectiles, additive: true);
+        _tracers = new TracerStreaks(this, _textures, MaxProjectiles);
         for (int i = 0; i < MuzzleAmmoTextures.Length; i++)
-            _muzzleMm[i] = AddBandedPool(MuzzleAmmoTextures[i], MaxFlashes, additive: true);
-        _impactMm = AddBandedPool("slug_muzzle2", MaxFlashes, additive: true);
+            _muzzleMm[i] = BandedPool.Build(this, _textures, MuzzleAmmoTextures[i], MaxFlashes, additive: true);
+        _impactMm = BandedPool.Build(this, _textures, "slug_muzzle2", MaxFlashes, additive: true);
         // Smoke (the muzzlepuffer puffs): the authored puffer textures (smoke101), alpha-blended
         // rather than additive so the puffs read as smoke.
-        _smokeMm = AddBandedPool("smoke101", MaxSmoke, additive: false);
+        _smokeMm = BandedPool.Build(this, _textures, "smoke101", MaxSmoke, additive: false);
         _flyoutModels = new Node3D { Name = "flyout" };
         AddChild(_flyoutModels);
         AddChild(_impactModels.Build());
@@ -1489,26 +1442,12 @@ public sealed partial class ProjectilePool : Node3D
 
     internal void UnregisterAircraft(IAircraftBody body) => _aircraft.Remove(body);
 
-    /// <summary>The tracer streaks drawn this frame each side of the cloud band's midpoint, summed
-    /// over the ammo textures, and the visual layers each side carries.</summary>
-    internal (int Below, uint BelowLayers, int Above, uint AboveLayers) TracerSides()
-    {
-        int below = 0, above = 0;
-        uint belowLayers = 0u, aboveLayers = 0u;
-        foreach (var pool in _tracerMm)
-        {
-            var sides = pool.Sides;
-            below += sides.Below;
-            above += sides.Above;
-            belowLayers |= sides.BelowLayers;
-            aboveLayers |= sides.AboveLayers;
-        }
-        return (below, belowLayers, above, aboveLayers);
-    }
+    /// <summary><see cref="TracerStreaks.Sides"/>.</summary>
+    internal (int Below, uint BelowLayers, int Above, uint AboveLayers) TracerSides() => _tracers.Sides();
 
     /// <summary>The materials the first tracer pool and the gun smoke draw with now: their own, or
     /// the veiled twins while the volumetric slab stands.</summary>
-    internal (Material Tracer, Material Smoke) WornMaterials() => (_tracerMm[0].Worn, _smokeMm.Worn);
+    internal (Material Tracer, Material Smoke) WornMaterials() => (_tracers.Worn, _smokeMm.Worn);
 
     /// <summary>Where each muzzle-flash quad drawn this frame is pinned, in world space: the
     /// texture's left edge, which <see cref="RenderSprites"/> keeps on the muzzle as the quad
@@ -1814,100 +1753,6 @@ public sealed partial class ProjectilePool : Node3D
             pool.Add(new Transform3D(basis, pos), c, Mech3.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
         }
         pool.End(midpoint != null);
-    }
-
-    // A BandedPool of `cap` instances a side. `crossed` takes the authored tracer streak's mesh
-    // instead of the unit quad. The above-band side is built on its first instance.
-    private BandedPool AddBandedPool(string texture, int cap, bool additive, bool crossed = false)
-    {
-        var below = AddMultiMesh(texture, cap, additive, billboard: false, out var belowMmi, crossed ? CrossedStreakMesh() : null);
-        return new BandedPool(below, belowMmi, () =>
-        {
-            var above = AddMultiMesh(texture, cap, additive, billboard: false, out var aboveMmi, crossed ? CrossedStreakMesh() : null);
-            return (above, aboveMmi);
-        });
-    }
-
-    // Builds one pooled sprite/streak pool: a MultiMesh of `cap`
-    // instances over a single shared material. `crossed` supplies a mesh other
-    // than the default unit quad, the tracer pools pass CrossedStreakMesh; everything
-    // else takes the quad.
-    private MultiMesh AddMultiMesh(string texture, int cap, bool additive, bool billboard, out MultiMeshInstance3D mmi, ArrayMesh? crossed = null)
-    {
-        var mat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            AlbedoTexture = _textures.Find(texture),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = additive ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-            BillboardMode = billboard ? BaseMaterial3D.BillboardModeEnum.Enabled : BaseMaterial3D.BillboardModeEnum.Disabled,
-            BillboardKeepScale = true,
-            VertexColorUseAsAlbedo = true,
-            // ⚠ Do not add a `Uv1Scale.x=-1` mirror here. Without a matching `Uv1Offset` it clamps
-            // every sample to one texture column, flattening every sprite this pool draws.
-            TextureRepeat = false,
-        };
-        Mesh drawn;
-        if (crossed != null)
-        {
-            crossed.SurfaceSetMaterial(0, mat);
-            drawn = crossed;
-        }
-        else
-        {
-            drawn = new QuadMesh { Size = Vector2.One, Material = mat };
-        }
-        var mm = new MultiMesh
-        {
-            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            UseColors = true,
-            Mesh = drawn,
-            InstanceCount = cap,
-            VisibleInstanceCount = 0,
-        };
-        mmi = new MultiMeshInstance3D
-        {
-            Multimesh = mm,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-        AddChild(mmi);
-        return mm;
-    }
-
-    // The authored tracer streak's shape: two perpendicular quads sharing the length axis,
-    // in one mesh (the original's `rabbit_blur` is one model with two polys, so one instance draws
-    // both). Unit-sized, local +Y is the FRONT and spans [-0.5, +0.5]; X and Z are the two width
-    // axes, so RenderTracers scaling X and Z by the width and Y by the length yields
-    // two width x length quads. U runs along the length, 0 at the front to 1 at the tail: the
-    // authored UV convention, measured off the model (u tracks length, v tracks width).
-    private ArrayMesh CrossedStreakMesh()
-    {
-        var verts = new Vector3[]
-        {
-            // quad A, the XY plane
-            new(-0.5f, 0.5f, 0f), new(0.5f, 0.5f, 0f), new(0.5f, -0.5f, 0f), new(-0.5f, -0.5f, 0f),
-            // quad B, the ZY plane, perpendicular to A
-            new(0f, 0.5f, -0.5f), new(0f, 0.5f, 0.5f), new(0f, -0.5f, 0.5f), new(0f, -0.5f, -0.5f),
-        };
-        var uvs = new Vector2[]
-        {
-            new(0f, 0f), new(0f, 1f), new(1f, 1f), new(1f, 0f),
-            new(0f, 0f), new(0f, 1f), new(1f, 1f), new(1f, 0f),
-        };
-        // Winding is irrelevant here and deliberately not fussed over: the shared material runs
-        // CullMode.Disabled, which is the authored `show_backface` on both polys.
-        var indices = new int[] { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Index] = indices;
-        // No normals: the material is Unshaded, so nothing consumes them.
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return mesh;
     }
 
     // The in-flight rocket body: a BuildFlyoutBody instance parented under the
@@ -2519,39 +2364,9 @@ public sealed partial class ProjectilePool : Node3D
         return nearest;
     }
 
-    // The floor for one round across every bound viewer: the SMALLEST size that satisfies `pixels` for
-    // any one of them, i.e. the nearest viewer's. One world-space mesh is drawn in every pane, so no
-    // single size can satisfy them all. The minimum never INFLATES a round for a pane whose camera is
-    // closer than the one it was sized against, the splitscreen failure this avoids. Each viewer is
-    // measured with its own pane height and FOV. 0 with none bound (the weapon lab, the headless dumps).
-    private float TracerFloor(Vector3 worldPos, float pixels)
-    {
-        _viewerScratch.Clear();
-        // Indexed: a foreach over the interface allocates its enumerator, once per drawn round.
-        for (int i = 0; i < Viewers.Cameras.Count; i++)
-        {
-            if (Viewers.Cameras[i] is not { } cam || !GodotObject.IsInstanceValid(cam))
-                continue;
-            float height = cam.GetViewport()?.GetVisibleRect().Size.Y ?? 0f;
-            _viewerScratch.Add(new ScreenSize.ViewerSample((cam.GlobalPosition - worldPos).Length(), cam.Fov, height));
-        }
-        return ScreenSize.NearestFloor(pixels, _viewerScratch);
-    }
-
     private void RenderTracers()
     {
-        // The authored tracer (docs/org/tracers.md): a crossed pair, not billboarded or
-        // camera-aligned. Config-driven look, read once per frame, a session-wide setting.
-        float cfgLength = Config.GetFloat("weapons.tracerLength", TracerLength);
-        float cfgWidth = Config.GetFloat("weapons.tracerWidth", TracerWidth);
-        float minPixels = Config.GetFloat("weapons.tracerMinPixels", TracerMinPixels);
-        var toWorld = GlobalTransform;
-        float? midpoint = _ambience.BandMidpoint;
-        for (int i = 0; i < _tracerMm.Length; i++)
-        {
-            _tracerMm[i].Begin();
-            _tipMm[i].Begin();
-        }
+        _tracers.Begin(GlobalTransform, _ambience.BandMidpoint, Viewers);
         // Rounds step at 60 Hz and this draws every frame, so a raw sim position is held then
         // jumped while the camera moves smoothly. Draw part way through the current step instead
         // (CSVM.Utils.RenderPoses). The fraction is 1 outside a realtime clock.
@@ -2594,34 +2409,9 @@ public sealed partial class ProjectilePool : Node3D
             // trail is the MODEL_ANIMATION puffer smoke its def instance runs.
             if (p.Weapon.IsRocket || p.Weapon.IsBomb)
                 continue;
-            var yAxis = worldVel.Normalized();
-            // The two width axes. Any pair ⟂ to the flight direction will do, the crossed mesh
-            // reads the same from every angle, which is exactly why the original consults no camera
-            // here and why nothing in this basis depends on the eye any more.
-            var zAxis = yAxis.Cross(Mathf.Abs(yAxis.Dot(Vector3.Up)) > 0.99f ? Vector3.Right : Vector3.Up).Normalized();
-            var xAxis = yAxis.Cross(zAxis).Normalized();
-            // ⚠ This is the one place this pool knowingly contradicts the decode: the authored LOD
-            // stops drawing past 600 m, while this floor keeps inflating it. See docs/org/tracers.md.
-            float floorSize = TracerFloor(drawPos, minPixels);
-            float width = Mathf.Max(cfgWidth, floorSize);
-            float len = Mathf.Max(cfgLength, floorSize);
-            // The mesh's local +Y is its front; the round's position is the streak's TAIL, hence
-            // the +half-length origin offset below.
-            var basis = new Basis(xAxis * width, yAxis * len, zAxis * width);
-            // The round's own position decides the side, so its streak and tip never split.
-            int zone = Mech3.ZoneGate.PointZone((toWorld * drawPos).Y, midpoint);
-            _tracerMm[p.TracerIdx].Add(new Transform3D(basis, drawPos + yAxis * (len * 0.5f)), p.Tint, zone);
-            // The tip disc: perpendicular to flight (its quad spans the two width axes, its normal
-            // is the flight direction), TracerTipOffset ahead of the round.
-            _tipMm[p.TracerIdx].Add(
-                new Transform3D(new Basis(xAxis * TracerTipSize, zAxis * TracerTipSize, yAxis), drawPos + yAxis * TracerTipOffset),
-                p.Tint, zone);
+            _tracers.Add(drawPos, worldVel, p.TracerIdx, p.Tint);
         }
-        for (int i = 0; i < _tracerMm.Length; i++)
-        {
-            _tracerMm[i].End(midpoint != null);
-            _tipMm[i].End(midpoint != null);
-        }
+        _tracers.End();
     }
 
     private struct Proj
@@ -2779,142 +2569,6 @@ public sealed partial class ProjectilePool : Node3D
             {
                 Health = Mathf.Max(0f, Health - healthDamage);
             }
-        }
-    }
-
-    // One pooled sprite list drawn as two MultiMeshes, one each side of the cloud band's midpoint.
-    // A round or a flash draws only for cameras on its own side (Mech3.ZoneGate.PointZone).
-    // Without a band every instance takes the lower list, on the world's layer. The upper list is
-    // built on its first instance, so a session with nothing above a band adds no node.
-    // While the volumetric slab stands, both sides wear a veiled twin and draw after it with the puffers
-    // (MultiMeshEmitterRenderer.DrawPriority). With no slab they wear the pool's own StandardMaterial3D.
-    private sealed class BandedPool
-    {
-        // The text Godot generates for AddMultiMesh's StandardMaterial3D. Its alpha takes the slab's
-        // transmittance from the eye to the instance, as a puffer's does.
-        private const string VeiledCode = """
-            shader_type spatial;
-            render_mode BLEND_MODE, depth_draw_never, cull_disabled, unshaded;
-            uniform sampler2D texture_albedo : source_color, filter_linear_mipmap, repeat_disable;
-            VEIL_DECL
-
-            void vertex() {
-                VEIL_SET
-            }
-
-            void fragment() {
-                vec4 albedo_tex = texture(texture_albedo, UV) * COLOR;
-                ALBEDO = albedo_tex.rgb;
-                ALPHA = albedo_tex.a * v_veil;
-            }
-            """;
-
-        // One veiled shader per blend, keyed by additive, shared by every pool in the process.
-        private static readonly Dictionary<bool, Shader> VeiledShaders = new();
-
-        private readonly MultiMesh _below;
-        private readonly MultiMeshInstance3D _belowMmi;
-        private readonly System.Func<(MultiMesh, MultiMeshInstance3D)> _makeAbove;
-        private MultiMesh? _above;
-        private MultiMeshInstance3D? _aboveMmi;
-        private int _belowCount;
-        private int _aboveCount;
-
-        // The twin, built the first time a slab stands, and the priority both sides last took.
-        private ShaderMaterial? _veiled;
-        private int _priority;
-
-        public BandedPool(MultiMesh below, MultiMeshInstance3D belowMmi, System.Func<(MultiMesh, MultiMeshInstance3D)> makeAbove)
-        {
-            _below = below;
-            _belowMmi = belowMmi;
-            _makeAbove = makeAbove;
-        }
-
-        public IEnumerable<MultiMesh> Meshes
-        {
-            get
-            {
-                yield return _below;
-                if (_above != null)
-                    yield return _above;
-            }
-        }
-
-        // This frame's counts on each side, and the layers each side carries.
-        public (int Below, uint BelowLayers, int Above, uint AboveLayers) Sides =>
-            (_below.VisibleInstanceCount, _belowMmi.Layers, _above?.VisibleInstanceCount ?? 0, _aboveMmi?.Layers ?? 0u);
-
-        // The material the lower side draws with now.
-        public Material Worn => _belowMmi.MaterialOverride ?? _below.Mesh.SurfaceGetMaterial(0);
-
-        public void Begin()
-        {
-            _belowCount = 0;
-            _aboveCount = 0;
-        }
-
-        public void Add(Transform3D xf, Color color, int zone)
-        {
-            bool above = zone == 2;
-            if (above && _above == null)
-            {
-                (_above, _aboveMmi) = _makeAbove();
-                Dress(_aboveMmi);
-            }
-            var mm = above ? _above! : _below;
-            int n = above ? _aboveCount++ : _belowCount++;
-            if (n >= mm.InstanceCount)
-                return;
-            mm.SetInstanceTransform(n, xf);
-            mm.SetInstanceColor(n, color);
-        }
-
-        public void End(bool banded)
-        {
-            if (_priority != MultiMeshEmitterRenderer.DrawPriority)
-            {
-                _priority = MultiMeshEmitterRenderer.DrawPriority;
-                Dress(_belowMmi);
-                if (_aboveMmi != null)
-                    Dress(_aboveMmi);
-            }
-            _below.VisibleInstanceCount = Mathf.Min(_belowCount, _below.InstanceCount);
-            uint below = Mech3.ZoneGate.PointLayers(banded ? 1 : -1);
-            if (_belowMmi.Layers != below)
-                _belowMmi.Layers = below;
-            if (_above == null || _aboveMmi == null)
-                return;
-            _above.VisibleInstanceCount = Mathf.Min(_aboveCount, _above.InstanceCount);
-            uint above = Mech3.ZoneGate.PointLayers(2);
-            if (_aboveMmi.Layers != above)
-                _aboveMmi.Layers = above;
-        }
-
-        private static ShaderMaterial Veiled(StandardMaterial3D source)
-        {
-            bool additive = source.BlendMode == BaseMaterial3D.BlendModeEnum.Add;
-            string code = VeiledCode.Replace("BLEND_MODE", additive ? "blend_add" : "blend_mix")
-                .Replace("VEIL_DECL", MultiMeshEmitterRenderer.VeilDecl)
-                .Replace("VEIL_SET", MultiMeshEmitterRenderer.VeilSet);
-            ShaderCensus.Note(code);
-            if (!VeiledShaders.TryGetValue(additive, out var shader))
-                VeiledShaders[additive] = shader = new Shader { Code = code };
-            var mat = new ShaderMaterial { Shader = shader };
-            mat.SetShaderParameter("texture_albedo", source.AlbedoTexture);
-            return mat;
-        }
-
-        // ⚠ Keep the StandardMaterial3D with no slab: the faithful path and Enhanced with the clouds off
-        // must draw exactly what they drew before.
-        private void Dress(MultiMeshInstance3D mmi)
-        {
-            if (_priority != 0)
-            {
-                _veiled ??= Veiled((StandardMaterial3D)_below.Mesh.SurfaceGetMaterial(0));
-                _veiled.RenderPriority = _priority;
-            }
-            mmi.MaterialOverride = _priority == 0 ? null : _veiled;
         }
     }
 }

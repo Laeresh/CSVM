@@ -557,7 +557,7 @@ lights of the shots (`ShotLights.cs`), the `IMPACT` effect, sound ([../formats/s
 leave through the sinks (`DamageSink` behind `WorldDamageGate`, `StrikeSink`, told of each direct hit and the gate's answer just before it, and of a burst in the air at the nearest part that counts, `EffectSink` and its `EffectStop`, `FlyoutHitRouter`, which gives a hit on a torpedo to another machine, `WashSink`, `BeeperTags`, and
 `TurretAcquiredPlayer`, the seam both turret families report an acquired player through); a burst's damage is
 `Blast.cs`'s, which holds the damage sinks. Remake-own rules: the velocity decay
-ignores the held target (`InheritedFraction`); the tracer's pixel floor ([../org/tracers.md](../org/tracers.md)); Enhanced's astern burst ring. The sprite pools (tracers, tips, muzzle and impact flashes, gun smoke) are `StandardMaterial3D` MultiMeshes. While the volumetric slab stands, each wears a `ShaderMaterial` twin of that material at `Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is; with no slab it wears its own again.
+ignores the held target (`InheritedFraction`); Enhanced's astern burst ring.
 
 ## src/Flight/Weapons/Blast.cs
 What a burst does to the bodies round it, built and called by `ProjectilePool` alone. `Deal` gives the struck
@@ -571,6 +571,20 @@ The clouds the choker leaves, for the `ProjectilePool` that owns them. The `TANG
 `Step`, after the rounds of each sim step, runs each cloud's `TIME` down. It chokes every in-play aircraft whose origin
 lies inside the `RADIUS`, the shooter's own among them, for `TanglerChoke.cs`'s duration. `Collect` is a suite's view.
 Decode: [../org/ordnanceTypes.md](../org/ordnanceTypes.md).
+
+## src/Flight/Weapons/TracerStreaks.cs
+The tracers of the gun rounds in flight, for the `ProjectilePool` that owns them: a crossed streak ahead of each round
+and a tip disc at its head, in one `BandedPool` per ammo texture. The pool's draw loop calls `Begin`, `Add` with each
+round's drawn position and velocity, and `End`. A remake-own rule keeps a distant round visible: its width and length
+never fall under `TracerMinPixels` for the nearest of `ProjectilePool.Viewers`. Decode:
+[../org/tracers.md](../org/tracers.md).
+
+## src/Flight/Weapons/BandedPool.cs
+One sprite list of the weapons, two `MultiMesh`es split at the cloud band's midpoint so that each side draws for the
+cameras on it: the tracers, their tips, the muzzle and impact flashes and the gun smoke. `Build` makes it with a
+`StandardMaterial3D`. While the volumetric slab stands, it wears a `ShaderMaterial` twin of that material at
+`Effects/EmitterRenderer.cs`'s `DrawPriority`, its alpha dimmed by `csky_pc_veil_at` as a puffer's is. With no slab it
+wears its own again.
 
 ## src/Flight/Weapons/ImpactModels.cs
 The gamez models an `IMPACT` row's `ANIMATION` names, for the `ProjectilePool` that owns them. `Spawn` instances the
