@@ -31,7 +31,7 @@ public class XrUnderInteriorShaderTests
     // An opaque, textured, lit, fogged stereo-interior surface, the store copies' common case.
     private static string Text(bool underInterior)
     {
-        var method = typeof(SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name is "textured" or "lit" or "fogged" or "xrInterior" || (p.Name == "underInterior" && underInterior))
             : Activator.CreateInstance(p.ParameterType)!).ToArray();

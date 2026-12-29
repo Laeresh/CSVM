@@ -1212,6 +1212,7 @@ forwards the entries that others call.
 | `TracerStreaks`, `BandedPool` | `ProjectilePool` | the pool's node, the textures, the cameras, the cloud band | 2,874 to 2,543 |
 | `CampaignFieldLoss` | `CampaignDirector` | the human field, the objectives, the spectate call | 2,443 to 2,317 |
 | `ShaderText` | `SceneBuilder` | nothing | 3,642 to 3,512 |
+| `SceneShaders` | `SceneBuilder` | the arms and the tint | 3,512 to 2,699 |
 
 **Goal.** The same for the clusters with one to three shared fields in the table.
 

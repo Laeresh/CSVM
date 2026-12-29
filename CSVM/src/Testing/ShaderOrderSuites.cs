@@ -76,7 +76,7 @@ internal static class ShaderOrderSuites
             ctx.Check(false, $"{by} discards a pixel before it reads {found}");
         var writers = discarding.Select(t => t.Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         ctx.Note($"{texts.Count} texts, {discarding.Count} of them discarding, by {string.Join(", ", writers)}; not asked: {string.Join(", ", unasked)}");
-        ctx.Check(writers.Contains("SceneBuilder.BiasShaderCode") && writers.Contains("ClutterBuilder.ShaderCode") && writers.Contains("OceanShader.Code"),
+        ctx.Check(writers.Contains("SceneShaders.BiasShaderCode") && writers.Contains("ClutterBuilder.ShaderCode") && writers.Contains("OceanShader.Code"),
             $"the world, clutter and ocean generators were asked for a text that discards");
         ctx.Check(discarding.Any(t => t.Value.EndsWith(" faded", StringComparison.Ordinal) && t.Key.Contains(CutoutCoverage.Discard, StringComparison.Ordinal)),
             $"a covered cutout was asked for its fade copy");

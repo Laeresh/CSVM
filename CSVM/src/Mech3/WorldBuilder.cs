@@ -601,7 +601,7 @@ public sealed class WorldBuilder
     /// so an absent zone falls back to the horizon's first zone child. Never collidable, never
     /// casts shadows. Dome geometry and colour: docs/formats/weather.md.
     /// ⚠ Do not add a colour-grading stage: the dome's colour is wholly authored and matches the original ungraded.
-    /// Under a weather kind's deck (<paramref name="decked"/>) it greys with the fog (<see cref="SceneBuilder.DeckSkyLines"/>).</summary>
+    /// Under a weather kind's deck (<paramref name="decked"/>) it greys with the fog (<see cref="SceneShaders.DeckSkyLines"/>).</summary>
     public Node3D? BuildHorizon(string zone = "zone2", bool decked = false)
     {
         var horizon = _gamez.FindByName("horizon");

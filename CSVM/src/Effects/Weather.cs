@@ -886,7 +886,7 @@ public sealed class WeatherState
         /// <summary>A painted sky's <paramref name="texel"/> (sRGB) under this kind's cloud, in a zone whose fog colour is
         /// <paramref name="fog"/>. It is greyed by <see cref="FogGrey"/> and dimmed by <see cref="SkyDim"/> of that fog. So sky
         /// painted in the fog's colour stays in it, and no texel gets brighter. The dome's shader twin is
-        /// <c>SceneBuilder.DeckSkyLines</c>.</summary>
+        /// <c>SceneShaders.DeckSkyLines</c>.</summary>
         public Color CloudedSky(Color texel, Color fog)
         {
             float lum = Luminance(texel), dim = SkyDim(fog);

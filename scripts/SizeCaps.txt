@@ -172,10 +172,10 @@ Scenario.Scenario 149
 ScenarioEditorScreen 1979
 ScenarioEditorScreen.BuildOrders 157
 ScenarioEditorScreen.ComposeNets 111
-SceneBuilder 3512
-SceneBuilder.BiasShaderCode 457
+SceneBuilder 2699
 SceneBuilder.BuildMesh 180
 SceneBuilder.FillSubtree 174
+SceneShaders.BiasShaderCode 457
 SequenceRunner.Advance 149
 SessionNet 1437
 Site 1527

@@ -1512,7 +1512,7 @@ internal static class GraphicsSwitchSuites
         bool wasEnhanced = GraphicsMode.Enhanced;
         static string World(bool shaded = false, bool blend = false, bool scissor = false, bool scroll = false,
             bool clampUv = false, bool lit = true, bool fogged = true) =>
-            SceneBuilder.WorldShaderCode(shaded, blend, scissor, scroll, clampUv, lit, fogged);
+            SceneShaders.WorldShaderCode(shaded, blend, scissor, scroll, clampUv, lit, fogged);
         var pairs = new (string Bit, Func<bool, string> Code)[]
         {
             ("fog on a fullbright surface", on => World(lit: false, fogged: on)),

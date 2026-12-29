@@ -279,7 +279,7 @@ public class GraphicsModeTests
             Assert.Contains("uniform float coast_swash = 0.0;", coast);
             Assert.Contains("    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;", coast);
             // A ramp's film fades out past the coastline instead of stopping on it, so no cut runs along the line.
-            Assert.Equal(4f, CSVM.Mech3.SceneBuilder.CoastSwashCarry);
+            Assert.Equal(4f, CSVM.Mech3.SceneShaders.CoastSwashCarry);
             string footprint = "max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001)";
             Assert.Contains("    ALBEDO = col.rgb;\n"
                 + $"    if (csky_ocean_on > 0.5 && coast_swash > 0.5 && !{CSVM.Mech3.ShaderText.FlatSeaEye}) {{\n"
@@ -336,12 +336,12 @@ public class GraphicsModeTests
             Assert.DoesNotContain("csky_ocean_swash", plain);
             Assert.Contains("NORMAL = normalize(gn_n", relief);
             Assert.Contains("ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);", relief);
-            Assert.Equal(plain, relief.Replace(CSVM.Mech3.SceneBuilder.GroundNormalDeclaration + Environment.NewLine, "")
-                .Replace(CSVM.Mech3.SceneBuilder.GroundNormalLines + Environment.NewLine, "")
+            Assert.Equal(plain, relief.Replace(CSVM.Mech3.SceneShaders.GroundNormalDeclaration + Environment.NewLine, "")
+                .Replace(CSVM.Mech3.SceneShaders.GroundNormalLines + Environment.NewLine, "")
                 .Replace(CSVM.Mech3.ShaderText.OceanInclude + Environment.NewLine, "")
                 .Replace("varying vec3 v_ocean_pos;" + Environment.NewLine, "")
                 .Replace("    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n", "")
-                .Replace(CSVM.Mech3.SceneBuilder.GroundSwashLines + Environment.NewLine, ""));
+                .Replace(CSVM.Mech3.SceneShaders.GroundSwashLines + Environment.NewLine, ""));
         }
         finally
         {
@@ -471,7 +471,7 @@ public class GraphicsModeTests
     // An aircraft's surface: shaded, lit, fogged and textured, with the original's per-vertex sun.
     private static string PlaneText(bool xrInterior)
     {
-        var method = typeof(CSVM.Mech3.SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(CSVM.Mech3.SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name is "shaded" or "textured" or "lit" or "fogged" or "sunVertexLit" || (p.Name == "xrInterior" && xrInterior))
             : Activator.CreateInstance(p.ParameterType)!).ToArray();
@@ -481,7 +481,7 @@ public class GraphicsModeTests
     // A lit, fogged, textured world surface, the painted coasts' case.
     private static string WorldText(bool blend, bool scissor, bool paintedCoast, bool water = false, bool groundNormal = false)
     {
-        var method = typeof(CSVM.Mech3.SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(CSVM.Mech3.SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name switch
             {
