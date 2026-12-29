@@ -61,10 +61,9 @@ FlyoutAnims.Dispatch 120
 ForestCover 1060
 ForestCover.Clear 125
 FrameInstruments.ReportPerf 112
-GameSession 4192
+GameSession 4290
 GameSession.BuildFlightRigs 770
 GameSession.BuildWorldStage 307
-GameSession.StartSession 448
 GameSession._Process 104
 GameZ.ParseMeshes 133
 GameZ.ParseNodes 104
