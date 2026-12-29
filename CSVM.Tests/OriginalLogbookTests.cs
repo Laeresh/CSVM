@@ -7148,7 +7148,7 @@ public class OriginalLogbookTests
         var classes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.ClassRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerZeppelinContent.ClassRows(career, state).Select(c => c.Text), classes.Select(r => r.Label));
         Assert.All(classes, r => Assert.True(OnPage(r, right: true), r.Key));
-        Assert.Equal(state.Tunes.ShipyardClasses + 1, classes.Count);
+        Assert.Equal(state.Tunes.Travel.ShipyardClasses + 1, classes.Count);
         Assert.Contains("ZEPPELIN CLASSES", Lines(shell));
 
         int cash = state.Ledger.Cash;
@@ -7175,7 +7175,7 @@ public class OriginalLogbookTests
         int cash = state.Ledger.Cash;
         Press(shell, key);
         Assert.True(state.Zeppelin.Wires);
-        Assert.Equal(cash - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+        Assert.Equal(cash - state.Tunes.Travel.ZeppelinWiresPrice, state.Ledger.Cash);
         Assert.Equal("\tStrafe wires\tOwned", Row(shell, key).Label);
         Assert.False(Row(shell, key).Enabled);
     }

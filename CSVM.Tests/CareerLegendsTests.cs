@@ -273,7 +273,7 @@ public class CareerLegendsTests
     [Fact]
     public void AnActAndAnEventOnOneDay_TheActFirst_TheEventDueAtItsEnd()
     {
-        var gang = Gang(CareerTunes.Quiet with { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Payday] = 1.0 }, Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2 } });
+        var gang = Gang(CareerTunes.Quiet with { Travel = CareerTunes.Quiet.Travel with { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Payday] = 1.0 } }, Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2 } });
 
         // A grievance holds on a sullen crew, so the payday's event fires.
         foreach (var member in gang.Hands.Crew.Skip(1))

@@ -59,7 +59,7 @@ public class CareerTraitorTests
     [Fact]
     public void ATraitorGroundHand_TipsOffAnAmbush_WhichAnHonestCrewNeverDraws()
     {
-        var tunes = new CareerTunes { EventChances = CareerTunes.Quiet.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0, Crew = new() { TipOffChance = 1, TipOffAmbushRise = 1 } };
+        var tunes = new CareerTunes { Travel = new() { EventChances = CareerTunes.Quiet.Travel.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 }, Crew = new() { TipOffChance = 1, TipOffAmbushRise = 1 } };
         var honest = NewCareer(tunes);
         honest.Hands.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0 });
         Assert.False(honest.Travel(Away(honest)).Ambush);
@@ -76,7 +76,7 @@ public class CareerTraitorTests
     [Fact]
     public void ARadioOperator_CatchesTheTipOff_SoTheTripKeepsItsOwnChance()
     {
-        var tunes = new CareerTunes { EventChances = CareerTunes.Quiet.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0, Crew = new() { TipOffChance = 1, TipOffAmbushRise = 1, RadioCatchPerSkill = 1 } };
+        var tunes = new CareerTunes { Travel = new() { EventChances = CareerTunes.Quiet.Travel.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 }, Crew = new() { TipOffChance = 1, TipOffAmbushRise = 1, RadioCatchPerSkill = 1 } };
         var state = NewCareer(tunes);
         var hand = state.Hands.Enlist(new CrewMember("Pat Quill", CrewRole.Navigator) { Skill = 0, Traitor = true });
         state.Hands.Enlist(new CrewMember("Ears Malone", CrewRole.RadioOperator) { Skill = 1 });

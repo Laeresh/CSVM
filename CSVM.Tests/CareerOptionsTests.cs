@@ -47,9 +47,9 @@ public class CareerOptionsTests
         var d = CareerTunes.Default;
         var t = d.For(CareerOptions.Default);
         Assert.Equal((d.StartingCash, d.StartingDebt, d.Heat.HeatDecayPerWeek, 1.0, 1.0), (t.StartingCash, t.StartingDebt, t.Heat.HeatDecayPerWeek, t.FeeScale, t.CostScale));
-        Assert.Equal((d.WeeklyUpkeep, d.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.FuelPerDay, d.FerryFeePerThreat, d.Heat.LawFeePerHeat),
-            (t.WeeklyUpkeep, t.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.FuelPerDay, t.FerryFeePerThreat, t.Heat.LawFeePerHeat));
-        Assert.Equal(d.UpgradeCosts, t.UpgradeCosts);
+        Assert.Equal((d.Travel.WeeklyUpkeep, d.Travel.UpkeepPerModuleLevel, d.GasCellsRepairCost, d.Travel.FuelPerDay, d.FerryFeePerThreat, d.Heat.LawFeePerHeat),
+            (t.Travel.WeeklyUpkeep, t.Travel.UpkeepPerModuleLevel, t.GasCellsRepairCost, t.Travel.FuelPerDay, t.FerryFeePerThreat, t.Heat.LawFeePerHeat));
+        Assert.Equal(d.Travel.UpgradeCosts, t.Travel.UpgradeCosts);
         Assert.Equal((d.Crew.BailedInjuryOdds, d.Crew.BailedHeavyInjuryOdds, d.Crew.RodeDownInjuryOdds, d.Crew.RodeDownHeavyInjuryOdds),
             (t.Crew.BailedInjuryOdds, t.Crew.BailedHeavyInjuryOdds, t.Crew.RodeDownInjuryOdds, t.Crew.RodeDownHeavyInjuryOdds));
     }

@@ -289,8 +289,8 @@ public class CareerZeppelinTests
     public void Level3Cells_SealBetweenSpacedTorpedoes_NotQuickOnes(float gap, bool bursts)
     {
         var tunes = CareerTunes.Default;
-        float max = 120f * (float)CareerTunes.AtLevel(tunes.GasCellsHullFactors, 3);
-        float rate = (float)CareerTunes.AtLevel(tunes.GasCellsSealRates, 3);
+        float max = 120f * (float)CareerTunes.AtLevel(tunes.Travel.GasCellsHullFactors, 3);
+        float rate = (float)CareerTunes.AtLevel(tunes.Travel.GasCellsSealRates, 3);
         const float torpedo = 200f;
         const float dt = 1f / 60f;
         float health = max - torpedo;

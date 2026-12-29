@@ -21,10 +21,13 @@ public class CareerEventsTests
     private static readonly CareerTunes Eventful = new()
     {
         StartingCash = 100_000,
-        EventChances = Enum.GetValues<EventTrigger>().ToDictionary(t => t, _ => 1.0),
+        Travel = new()
+        {
+            EventChances = Enum.GetValues<EventTrigger>().ToDictionary(t => t, _ => 1.0),
+            AmbushChance = 0,
+            AmbushChancePerThreatFloor = 0,
+        },
         EventCooldownDays = 0,
-        AmbushChance = 0,
-        AmbushChancePerThreatFloor = 0,
     };
 
     [Fact]
@@ -129,7 +132,7 @@ public class CareerEventsTests
         Assert.Null(state.Travel(CareerPorts.All[1].Id).Refusal);
         Assert.Equal(EventTrigger.Trip, state.Jobs.PendingEventDef!.Trigger);
 
-        var arrival = Gang(new CareerTunes { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Arrival] = 1 }, AmbushChance = 0, AmbushChancePerThreatFloor = 0 });
+        var arrival = Gang(new CareerTunes { Travel = new() { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Arrival] = 1 }, AmbushChance = 0, AmbushChancePerThreatFloor = 0 } });
         Assert.Null(arrival.Travel(CareerPorts.All[1].Id).Refusal);
         Assert.Equal(EventTrigger.Arrival, arrival.Jobs.PendingEventDef!.Trigger);
     }
@@ -157,7 +160,7 @@ public class CareerEventsTests
     [Fact]
     public void TheCooldown_HoldsTheNextEvent()
     {
-        var tunes = new CareerTunes { EventChances = Eventful.EventChances, EventCooldownDays = 30, AmbushChance = 0, AmbushChancePerThreatFloor = 0 };
+        var tunes = new CareerTunes { Travel = new() { EventChances = Eventful.Travel.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 }, EventCooldownDays = 30 };
         var state = Gang(tunes);
         state.Travel(CareerPorts.All[1].Id);
         Assert.NotNull(state.Jobs.PendingEvent);
