@@ -88,6 +88,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     private readonly Dictionary<int, Queue<int>> _warpPicksAwaitingDirective = new();
 
     private readonly RosterObjectiveMarkers _markers;
+    private readonly ObjectiveTrace _trace;
 
     // The two per-airframe kill tallies (docs/org/debrief.md#what-the-tallies-count),
     // credited as the roster's own aircraft go down. Read into the mission-end attempt; never
@@ -126,8 +127,6 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
     // the scripted player's aircraft is also built after Attach runs.
     private ProjectilePool? _projectiles;
     private FlightController? _scoredShooterWiredTo;
-
-    private readonly ObjectiveTrace _trace;
 
     private CampaignDirector(
         ObjectiveScript script, CampaignMission mission,

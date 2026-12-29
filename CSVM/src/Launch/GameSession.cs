@@ -89,6 +89,7 @@ public partial class GameSession : Node3D
     // Its link is null outside a network match. It is stepped before each simulation step, so a
     // payload is applied on the step after it arrived.
     private readonly SessionNet _wire;
+    private readonly AirframeSwaps _swaps;
     // Every pane's camera, bound once right after BuildRigs, the session-owned "what do the
     // cameras see" registry draw rules read instead of `_rigs[0]`/`GetViewport().GetCamera3D()`.
     // ProjectilePool.Viewers takes this same instance; B11/B13 are its next consumers.
@@ -380,6 +381,7 @@ public partial class GameSession : Node3D
         {
             TraceSteps = _spec.Labs.DebugNetTrace,
         };
+        _swaps = new AirframeSwaps(() => _flightRoster, _wire, ReseatCockpitPass);
         _camera = ctx.Camera;
         _xrRig = ctx.Xr;
         _xrHead = _xrRig?.Head;
@@ -546,7 +548,11 @@ public partial class GameSession : Node3D
 
     /// <summary>A suite's control: an airframe swap leaves the replacement off the wire, which is
     /// how a swapped pilot's reports stop crossing.</summary>
-    internal bool SkipSwapRewire { get; set; }
+    internal bool SkipSwapRewire
+    {
+        get => _swaps.SkipRewire;
+        set => _swaps.SkipRewire = value;
+    }
 
     /// <summary>The mission's enemy generators, null on a stage without them. The harness suites
     /// credit them and read their launch counters.</summary>
@@ -687,7 +693,7 @@ public partial class GameSession : Node3D
             _rigs[0].ChromeParent = panel.Surface;
             if (_spec.Placement.XrTune)
             {
-                _worldRoot!.AddChild(Flight.Hud.XrCockpitTuner.Build(panel.Surface, TunedSeat, SwapTunedAirframe));
+                _worldRoot!.AddChild(Flight.Hud.XrCockpitTuner.Build(panel.Surface, TunedSeat, plane => _swaps.Tuned(RigAt(_rigs, 0), plane)));
             }
         }
         else if (_spec.Placement.XrTune)
@@ -750,7 +756,7 @@ public partial class GameSession : Node3D
             _career.Mooring.EndLaunchFilm = () => _cutscene?.EndScripted();
             _career.Site.BeginDockingFilm = () => _cutscene?.BeginScripted(Site.DockingFilm, skippable: false) == true;
             _career.Site.EndDockingFilm = () => _cutscene?.EndScripted();
-            _career.Relaunch.SwapCaptain = SwapCareerCaptain;
+            _career.Relaunch.SwapCaptain = spare => _swaps.Relaunch(RigAt(_rigs, 0), spare, string.Empty);
             _career.MissionAnim = _paths.Data.LoadMissionAnim;
             // A co-op career sortie: the host's director decides, a guest's flies its own seat and follows.
             if (_wire.Link is { } careerNet)
@@ -758,7 +764,7 @@ public partial class GameSession : Node3D
                 _career.Replicated = !careerNet.IsHost;
                 _career.LocalSeat = careerNet.LocalSeat;
                 _career.SeatAircraft = seat => seat >= 0 && seat < _seatRigs.Count ? _seatRigs[seat].Controller : null;
-                _career.SwapSeat = SwapCareerSeat;
+                _career.SwapSeat = (seat, spare) => _swaps.Relaunch(RigAt(_seatRigs, seat), spare, $" of seat {seat}");
                 _career.BeginSpectate = BeginCampaignSpectate;
                 _career.SendWord = word => _wire.World?.SendCareerWord(word);
             }
@@ -1464,6 +1470,8 @@ public partial class GameSession : Node3D
         if (_worldScene?.FollowShadowDecals(hidden) == true)
             _ocean?.Rebuild();
     }
+
+    private static PlayerRig? RigAt(IReadOnlyList<PlayerRig> rigs, int seat) => seat >= 0 && seat < rigs.Count ? rigs[seat] : null;
 
     // The --campaign= zeppelin/generator peek's plumbing: true when the loader's list is
     // non-empty, false on an empty (authored [null]) or altogether missing mission file. Both
@@ -3890,44 +3898,19 @@ public partial class GameSession : Node3D
         _orbit.Frame(aabb, _spec.Placement.CamPos, pivot);
     }
 
-    // The mission-script host's airframe swap (callback codes 965 to 967). The episode owner's rig,
-    // which is the human whose trigger started the episode: the original has one player vehicle and
-    // the codes name it, and with a field the aeroplane it names is the one that earned the swap.
-    // An episode nobody claimed is the scripted player's, so a 1P mission swaps exactly what it
-    // swapped before. A failed swap is reported rather than thrown: the player keeps the aircraft
-    // the exception left them without, and the mission goes on.
+    // The mission-script host's airframe swap (callback codes 965 to 967), on the episode owner's rig,
+    // the human whose trigger started the episode. The original has one player vehicle and the codes
+    // name it. With a field, the aeroplane they name is the one that earned the swap. An episode
+    // nobody claimed is the scripted player's.
     private AirframeSwapResult SwapPlayerAirframe(AirframeSwapOrder order)
     {
         if (_flightRoster == null || _rigs.Count == 0)
-        {
             return default;
-        }
-
         var owner = order.Owner ?? _rigs[0];
-        var outgoingPass = owner.Controller?.Dressing.Pass;
+        // Before the rebuild frees the gang plane's aircraft.
         if (ReferenceEquals(owner, _rigs[0]))
-        {
-            // Before the rebuild frees the gang plane's aircraft.
             _legends?.Swapped(order.Airframe.Code);
-        }
-
-        try
-        {
-            var result = _flightRoster.RunSwap(owner, order,
-                AirframeHandover.Resolves(_spec.World.Chapter, _spec.World.Mission));
-            _wire.RewireSeat(owner, SkipSwapRewire);
-
-            return result;
-        }
-        catch (Exception e)
-        {
-            Log.Warn("flight", $"airframe swap to '{order.Airframe.PlaneNode}' failed: {e.Message}");
-            return default;
-        }
-        finally
-        {
-            ReseatCockpitPass(owner, outgoingPass);
-        }
+        return _swaps.Mission(owner, order, AirframeHandover.Resolves(_spec.World.Chapter, _spec.World.Mission));
     }
 
     // --xr-tune's seat: the headset's pane's stereo interior and the airframe the roster built it as.
@@ -3936,83 +3919,6 @@ public partial class GameSession : Node3D
             && pilot.Dressing.Stereo is { } stereo && _flightRoster?.FlyingAirframeOf(0)?.PlaneNode is { } plane
             ? new Flight.Hud.XrTuneSeat(stereo, plane, pilot.Pause.Silenced || pilot.Pause.SheetOverFlight)
             : null;
-
-    // --xr-tune's plane step: the mission swap's rebuild of the flown seat on another airframe. It
-    // keeps the pose it was flying and the pilot's own paint, and hands nothing over.
-    private void SwapTunedAirframe(string planeNode)
-    {
-        if (_flightRoster == null || _rigs.Count == 0 || _rigs[0].Controller == null)
-        {
-            return;
-        }
-
-        var outgoingPass = _rigs[0].Controller?.Dressing.Pass;
-        try
-        {
-            var order = new AirframeSwapOrder(new AirframeSwapCode(0, string.Empty, planeNode), null, _rigs[0]);
-            _flightRoster.RunSwap(_rigs[0], order, handsOver: false);
-            _wire.RewireSeat(_rigs[0], SkipSwapRewire);
-        }
-        catch (Exception e)
-        {
-            Log.Warn("flight", $"xr tune: swap to '{planeNode}' failed: {e.Message}");
-        }
-        finally
-        {
-            ReseatCockpitPass(_rigs[0], outgoingPass);
-        }
-    }
-
-    // A career relaunch (Relaunch.SwapCaptain): the mission swap's rebuild of the captain's
-    // seat at the wreck, on the spare's own build, paint and fit. Null when it fails.
-    private FlightController? SwapCareerCaptain(CareerSeatSpec seat)
-    {
-        if (_flightRoster == null || _rigs.Count == 0 || _rigs[0].Controller == null)
-        {
-            return null;
-        }
-
-        var outgoingPass = _rigs[0].Controller?.Dressing.Pass;
-        try
-        {
-            var plane = _flightRoster.SwapPlayerAirframe(_rigs[0], Flight.Hangar.StockAirframes.Node(seat.Build.Airframe),
-                shippedSkins: seat.ShippedSkins, build: seat.Build, fit: seat.Fit);
-            _wire.RewireSeat(_rigs[0], SkipSwapRewire);
-            return plane;
-        }
-        catch (Exception e)
-        {
-            Log.Warn("flight", $"career relaunch in '{seat.Build.Name}' failed: {e.Message}");
-            return null;
-        }
-        finally
-        {
-            ReseatCockpitPass(_rigs[0], outgoingPass);
-        }
-    }
-
-    // A co-op career relaunch on any network seat, this machine's own or a copy (CareerDirector.SwapSeat). The seat is
-    // rebuilt at its wreck on the spare's build, paint and fit, then put back on the wire. Null when it fails.
-    private FlightController? SwapCareerSeat(int seat, CareerSeatSpec spare)
-    {
-        if (_flightRoster == null || seat < 0 || seat >= _seatRigs.Count || _seatRigs[seat].Controller == null)
-        {
-            return null;
-        }
-
-        try
-        {
-            var plane = _flightRoster.SwapPlayerAirframe(_seatRigs[seat], Flight.Hangar.StockAirframes.Node(spare.Build.Airframe),
-                shippedSkins: spare.ShippedSkins, build: spare.Build, fit: spare.Fit);
-            _wire.RewireSeat(_seatRigs[seat], SkipSwapRewire);
-            return plane;
-        }
-        catch (Exception e)
-        {
-            Log.Warn("flight", $"career relaunch of seat {seat} in '{spare.Build.Name}' failed: {e.Message}");
-            return null;
-        }
-    }
 
     // --debug-spectate: build the whole session as it would be flown, then take every human out of
     // it, so the AI can be watched with nobody provoking it. Each human aircraft goes Held and

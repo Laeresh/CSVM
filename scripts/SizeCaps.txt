@@ -18,7 +18,7 @@ AssistedFlight.Steer 144
 AudioSubbandSynthesis.Transform 267
 BiomeProfile 1663
 CameraController 1085
-CampaignDirector 2179
+CampaignDirector 2178
 CampaignDirector.BuildRoster 145
 CampaignDirector.TravelersMet 115
 CampaignFeature 1526
@@ -61,7 +61,7 @@ FlyoutAnims.Dispatch 120
 ForestCover 1060
 ForestCover.Clear 125
 FrameInstruments.ReportPerf 112
-GameSession 4286
+GameSession 4192
 GameSession.BuildFlightRigs 770
 GameSession.BuildWorldStage 307
 GameSession.StartSession 448

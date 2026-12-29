@@ -1100,6 +1100,7 @@ The process and the per-launch session: the top family bar `Testing`, so nothing
 - `src/Launch/SessionNet.cs`, the session's end of the wire: the join, the seat list, the state relay, combat, chat, the clock and start gate, and the world links.
 - `src/Launch/ProjectileStage.cs`, the flight's shared projectile pool build step and its world, crater, scorch and wash sinks.
 - `src/Launch/SessionVoices.cs`, the mission radio and combat voice build step, with the AI skills table the voice and the activation floor read.
+- `src/Launch/AirframeSwaps.cs`, a flown seat rebuilt on another airframe: a mission script's swap, the headset tuner's and a career relaunch's.
 - `src/Launch/KillLines.cs`, the kill and crash lines each pane's message stack posts, the roster's AI included.
 - `src/Launch/OppositionStage.cs`, the opposition build steps: the `--ai` squadrons, zeppelins, enemy generators and world AA emplacements.
 - `src/Launch/ObjectiveReadouts.cs`, the objectives readouts and the objective-site feed on the target cycles, campaign or mission table.
