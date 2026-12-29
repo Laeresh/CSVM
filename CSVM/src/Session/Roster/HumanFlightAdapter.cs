@@ -168,106 +168,176 @@ internal sealed class HumanFlightAdapter
     public void Assemble(int pi, PlayerRig rig, Action<FlightController> onCreated,
         AirframeSwapRequest? swap = null)
     {
-        bool verbose = pi == 0; // the per-plane detail lines are identical for every player
-        string tag = TagOf(pi);
+        // ⚠ Do not reorder the steps: a later one reads what an earlier one built or hung on the controller.
+        var build = new SeatAssembly { Index = pi, Rig = rig, OnCreated = onCreated, Swap = swap };
+        IdentifySeat(build);
+        PickPlane(build);
+        BuildModel(build);
+        BuildController(build);
+        DressCockpit(build);
+        FitSeatActions(build);
+        BindController(build);
+        ArmAndReport(build);
+        BuildHudAndDamage(build);
+        BuildOwnSound(build);
+        JoinModes(build);
+        BuildTargeting(build);
+        PlaceAtStart(build);
+        ArmBotPilot(build);
+        OpenRun(build);
+        BuildAirEffects(build);
+        EnterWorld(build);
+        BuildCrashRig(build);
+        LayerAirframe(build);
+    }
+
+    public AssemblyState CaptureState() =>
+        new(MeshInstances, WhatSuffix, _aircraft.PaintRng.State, _starts);
+
+    public void RestoreState(AssemblyState state)
+    {
+        MeshInstances = state.MeshInstances;
+        WhatSuffix = state.WhatSuffix;
+        _aircraft.PaintRng.State = state.PaintRngState;
+        _starts = state.Starts;
+    }
+
+    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie or air race only the
+    /// launching machine's first player takes it: every other seat flies its own career fit.</summary>
+    internal static string? LoadoutOverrideFor(string? loadout, bool career, int menuSeat) => career && menuSeat != 0 ? null : loadout;
+
+    // The original builds another player's plane from the airframe's r* def. A copy flown elsewhere
+    // takes that def's engine zones while it mirrors the owner's pools zone by zone.
+    private static PlaneDamage RemoteCopyEngine(PlaneDamage damage, PlaneStats stats, bool flownElsewhere)
+    {
+        if (flownElsewhere && stats.RemoteEngineZones is { } zones)
+            damage.UseEngineZones(zones);
+        return damage;
+    }
+
+    // Which seat this is, and who sits in it.
+    private void IdentifySeat(SeatAssembly build)
+    {
+        var pi = build.Index;
+        build.Verbose = pi == 0; // the per-plane detail lines are identical for every player
+        build.Tag = TagOf(pi);
         // A seat with no pane here: one flown on another machine, or a bot this host flies.
         // Everything hung on a camera, a pad or this window is skipped. The aeroplane, its paint,
         // its loadout, its damage and its spawn are built exactly as a local seat's.
-        var seat = pi < _human.NetSeats.Count ? _human.NetSeats[pi] : null;
-        bool paneless = seat is { HasPane: false };
-        bool flownElsewhere = seat is { FlownHere: false };
+        build.Seat = pi < _human.NetSeats.Count ? _human.NetSeats[pi] : null;
+        build.Paneless = build.Seat is { HasPane: false };
+        build.FlownElsewhere = build.Seat is { FlownHere: false };
         // A bot is AI-piloted on every machine, so each plays its hits, shakes and wreck alike.
         // Only the host, which flies it, gives it a pilot to steer it. Its contacts take a
         // person's rule, since its hull is a person's (FlightController.IsBotSeat).
-        bool bot = seat is { IsBot: true };
-        var botPilot = bot && !flownElsewhere ? new AiPilot() : null;
+        build.Bot = build.Seat is { IsBot: true };
+        build.BotPilot = build.Bot && !build.FlownElsewhere ? new AiPilot() : null;
+    }
+
+    // The airframe the seat flies, and the build, the militia and the engine it flies it with.
+    private void PickPlane(SeatAssembly build)
+    {
+        var seat = build.Seat;
+        var swap = build.Swap;
         // Each player flies their own pick; an Instant Action mission overrides it for every human
         // alike (HumanFieldPlanes.InstantActionOverride settles which do). A mission's own swap outranks
         // both. In a network match the roster's pick comes first: every peer builds the same field.
-        string planeName = swap?.PlaneNode
+        build.PlaneName = swap?.PlaneNode
             ?? (seat is { PlaneNode.Length: > 0 } ? seat.PlaneNode : null)
             ?? _human.InstantActionPlayerPlaneNode
             ?? (_policy.PlaneNames.Count == 0
                 ? _policy.PlaneName
-                : _policy.PlaneNames[Math.Min(pi, _policy.PlaneNames.Count - 1)]);
-        var stats = _aircraft.StatsFor(planeName);
+                : _policy.PlaneNames[Math.Min(build.Index, _policy.PlaneNames.Count - 1)]);
+        build.Stats = _aircraft.StatsFor(build.PlaneName);
         // A bot's militia paints and arms it on every machine; its airframe is still a person's.
-        var militia = bot ? Mech3.InstantAction.MilitiaAt(seat!.Militia) : null;
-        string? militiaPattern = militia is { } painted ? Militias().PatternFor(painted.Name) : null;
-        string? militiaDef = militia is { } armed ? Militias().DefFor(armed.Name, planeName) : null;
+        build.Militia = build.Bot ? Mech3.InstantAction.MilitiaAt(seat!.Militia) : null;
+        build.MilitiaPattern = build.Militia is { } painted ? Militias().PatternFor(painted.Name) : null;
+        build.MilitiaDef = build.Militia is { } armed ? Militias().DefFor(armed.Name, build.PlaneName) : null;
 
-        // The plane this pilot BUILT, when they picked one: its guns, pylons, paint and armour
-        // replace the airframe's stock ones below. Null on a stock pick, empty outside a
+        // The plane this pilot BUILT, when they picked one. Its guns, pylons, paint and armour
+        // replace the airframe's stock ones. Null on a stock pick, empty outside a
         // launchscreen launch; a swap brings its own or none (see AirframeSwapRequest).
-        var custom = swap != null ? swap.Build : CustomPlaneFor(pi);
-        string planeDisplay = custom?.Name is { Length: > 0 } customName
+        build.Custom = swap != null ? swap.Build : CustomPlaneFor(build.Index);
+        build.PlaneDisplay = build.Custom?.Name is { Length: > 0 } customName
             ? customName
-            : PlaneRoster.PlaneDisplayName(stats);
+            : PlaneRoster.PlaneDisplayName(build.Stats);
 
         // The engine pick, the original's registry override: the authored engines.json tier row
         // replaces the airframe's stock EnginePower on a COPY (the stats object is the shared
         // per-airframe cache). Stock pick (id 6) keeps the airframe's own row.
-        if (custom != null
-            && Flight.Hangar.CustomPlaneBuild.EnginePowerFor(_aircraft.Zrdr, custom) is { } enginePower)
+        if (build.Custom != null
+            && Flight.Hangar.CustomPlaneBuild.EnginePowerFor(_aircraft.Zrdr, build.Custom) is { } enginePower)
         {
-            stats = stats.WithEnginePower(enginePower);
+            build.Stats = build.Stats.WithEnginePower(enginePower);
         }
+    }
 
+    // The painted aeroplane, with the cockpit a pane looks out of.
+    private void BuildModel(SeatAssembly build)
+    {
+        var custom = build.Custom;
+        var paneless = build.Paneless;
+        var pi = build.Index;
+        var planeName = build.PlaneName;
         // Every player flies the Fortune Hunters livery unless --paint says otherwise, as the
         // original's stock planes do. A custom plane wears the paint it was built with, and a bot its
         // militia's. A swap's ShippedSkins reading wins over all of them, null included.
         long mark = StartupProfile.Mark();
         // cockpitInterior: a human rig is the only one whose pilot can look out of a cockpit
         // FlightRoster's AI builder deliberately does not ask for one.
-        var scheme = swap is { ShippedSkins: true } capturedSwap
+        build.Scheme = build.Swap is { ShippedSkins: true } capturedSwap
             ? capturedSwap.Scheme
-            : swap?.Scheme
-                ?? (militia is { Name: not Mech3.InstantAction.PlayerMilitia } && !_liveries.PaintRequested
-                    ? (militiaPattern == null ? null : _liveries.CatalogScheme(_aircraft.Zrdr, militiaPattern))
+            : build.Swap?.Scheme
+                ?? (build.Militia is { Name: not Mech3.InstantAction.PlayerMilitia } && !_liveries.PaintRequested
+                    ? (build.MilitiaPattern == null ? null : _liveries.CatalogScheme(_aircraft.Zrdr, build.MilitiaPattern))
                     : custom != null && !_liveries.PaintRequested
                     ? Flight.Hangar.CustomPlaneBuild.PaintOn(custom, planeName)
                     : _liveries.SchemeFor(pi, _aircraft.Zrdr, _aircraft.PaintRng,
                         _liveries.PatternsForPlane(_aircraft.PlanesGamez, planeName), plane: planeName));
-        _flying[pi] = new FlyingAirframe(planeName, scheme);
+        _flying[pi] = new FlyingAirframe(planeName, build.Scheme);
         // The stereo interior's per-plane scale goes on the mount before XrCockpit captures it.
-        bool xrInterior = _policy.XrInterior && !paneless;
-        var vrCockpit = xrInterior ? _policy.XrCockpits.For(planeName) : VrCockpit.Default;
+        build.XrInterior = _policy.XrInterior && !paneless;
+        build.VrCockpit = build.XrInterior ? _policy.XrCockpits.For(planeName) : VrCockpit.Default;
         bool ghostSelf = _policy.DebugRaceGhost && !paneless;
-        bool paintOwed = custom?.PaintHash is { } hash && !_liveries.PaintRequested && !ReceivedPaint.Current.Has(hash);
-        var planeBuilder = new PlaneBuilder(_aircraft.PlanesGamez, _aircraft.Textures, spinningProps: true,
-            scheme: scheme, patterns: _liveries.Patterns, cockpitInterior: true, dockingHook: true,
-            raceGhost: _world.Racing || ghostSelf, xrInterior: xrInterior, interiorScaleFactor: vrCockpit.InteriorScaleFactor)
+        build.PaintOwed = custom?.PaintHash is { } hash && !_liveries.PaintRequested && !ReceivedPaint.Current.Has(hash);
+        build.PlaneBuilder = new PlaneBuilder(_aircraft.PlanesGamez, _aircraft.Textures, spinningProps: true,
+            scheme: build.Scheme, patterns: _liveries.Patterns, cockpitInterior: true, dockingHook: true,
+            raceGhost: _world.Racing || ghostSelf, xrInterior: build.XrInterior, interiorScaleFactor: build.VrCockpit.InteriorScaleFactor)
         {
-            ReserveCopies = paintOwed,
-            SeatOffset = vrCockpit.EyeOffsetInAircraft,
+            ReserveCopies = build.PaintOwed,
+            SeatOffset = build.VrCockpit.EyeOffsetInAircraft,
         };
-        var planeModel = planeBuilder.Build(planeName);
-        var bodyCockpit = planeBuilder.Cockpit;
+        build.PlaneModel = build.PlaneBuilder.Build(planeName);
+        build.BodyCockpit = build.PlaneBuilder.Cockpit;
         // ponytail: none under the stereo path, whose lift draws the copies' flat shaders at the world
         // origin. None in a body cockpit, whose outside parts are the real ones in view. Bound before
         // the ghost stamp, so the copies wear their originals' stamp.
-        var reseat = xrInterior || bodyCockpit is { FromBody: true } ? null
-            : CockpitReseat.Bind(planeModel, planeBuilder.CockpitInterior, planeName, _finPeaks);
+        build.Reseat = build.XrInterior || build.BodyCockpit is { FromBody: true } ? null
+            : CockpitReseat.Bind(build.PlaneModel, build.PlaneBuilder.CockpitInterior, planeName, _finPeaks);
 
         // A race pilot draws as a ghost to every camera but its own pilot's, the cameras that drop
         // its first-person layer. A seat flown elsewhere has no camera here, so it names a layer
         // every camera keeps; the four-wide band then serves this machine's seats alone.
         if (ghostSelf)
-            RaceGhost.Stamp(planeModel, CullLayers.EveryCameraLayer);
+            RaceGhost.Stamp(build.PlaneModel, CullLayers.EveryCameraLayer);
         else if (_world.Racing)
-            RaceGhost.Stamp(planeModel, paneless ? CullLayers.EveryCameraLayer : SplitScreen.FirstPersonLayer(pi));
+            RaceGhost.Stamp(build.PlaneModel, paneless ? CullLayers.EveryCameraLayer : SplitScreen.FirstPersonLayer(pi));
         StartupProfile.Record("plane", mark);
-        MeshInstances += planeBuilder.MeshInstanceCount;
+        MeshInstances += build.PlaneBuilder.MeshInstanceCount;
         // A flat body cockpit's pass draws twins of the body. Made after the ghost stamp and before the
         // stores hang, so neither reaches them; they stay hidden unless a pass mirrors them.
-        FlatBodyTwins? flatBody = null;
-        if (!xrInterior && !paneless && planeBuilder.CockpitPanel is { } flatPanel)
-            flatBody = new(planeBuilder.CockpitCameraOffset, planeBuilder.FlatBody(planeModel, flatPanel, bodyCockpit!.Hide));
+        if (!build.XrInterior && !paneless && build.PlaneBuilder.CockpitPanel is { } flatPanel)
+            build.FlatBody = new(build.PlaneBuilder.CockpitCameraOffset, build.PlaneBuilder.FlatBody(build.PlaneModel, flatPanel, build.BodyCockpit!.Hide));
+    }
 
-        var controller = new FlightController
+    private void BuildController(SeatAssembly build)
+    {
+        var planeBuilder = build.PlaneBuilder;
+        var vrCockpit = build.VrCockpit;
+        build.Controller = new FlightController
         {
             DebugCollision = _world.DebugCollision,
-            Seat = { PinnedViewMode = _policy.ViewMode, HudParent = paneless ? null : rig.ChromeParent ?? rig.Viewport },
+            Seat = { PinnedViewMode = _policy.ViewMode, HudParent = build.Paneless ? null : build.Rig.ChromeParent ?? build.Rig.Viewport },
             Look =
             {
                 PinnedView = _policy.View,
@@ -277,15 +347,15 @@ internal sealed class HumanFlightAdapter
             // Each part is null when the airframe ships no cockpit1, and the rig then dresses nothing.
             Dressing =
             {
-                Visibility = CockpitVisibility.Bind(planeModel, planeBuilder.CockpitInterior, pi, reseat?.Hidden, bodyCockpit,
+                Visibility = CockpitVisibility.Bind(build.PlaneModel, planeBuilder.CockpitInterior, build.Index, build.Reseat?.Hidden, build.BodyCockpit,
                     planeBuilder.CockpitPanel),
-                Interior = flatBody != null ? planeBuilder.CockpitPanel : planeBuilder.CockpitInterior,
-                Body = flatBody,
+                Interior = build.FlatBody != null ? planeBuilder.CockpitPanel : planeBuilder.CockpitInterior,
+                Body = build.FlatBody,
                 Eye = planeBuilder.CockpitCameraOffset,
-                Reseat = reseat,
+                Reseat = build.Reseat,
                 Panel = CockpitGauges.Bind(planeBuilder),
                 // A body cockpit lifts its panel, at real scale; the per-plane eye offset still seats the eye.
-                Stereo = !xrInterior ? null
+                Stereo = !build.XrInterior ? null
                     : planeBuilder.CockpitPanel is { } panel
                     ? XrCockpit.Body(panel, vrCockpit.EyeOffsetInAircraft, planeBuilder.CockpitCameraOffset)
                     : planeBuilder.CockpitInterior is { } interior
@@ -293,12 +363,20 @@ internal sealed class HumanFlightAdapter
                         vrCockpit.StoreOffsetInAircraft, vrCockpit.StoreSpread)
                     : null,
             },
-            Presentation = { Scheme = scheme, Painter = planeBuilder.Painter, ShippedSkins = swap is { ShippedSkins: true } },
+            Presentation = { Scheme = build.Scheme, Painter = planeBuilder.Painter, ShippedSkins = build.Swap is { ShippedSkins: true } },
             Modes = { Racing = _world.Racing },
         };
-        if (verbose && controller.Dressing.Visibility is { BodyCockpit: true })
-            Log.Info("flight", $"cockpit: '{planeName}' body cockpit, the model pack's airframe seen from the cockpit_camera marker, {bodyCockpit!.Hide.Count} hide name(s), {bodyCockpit.Gauges.Count} gauge table entr(ies), {flatBody?.Twins.Count ?? 0} airframe mesh(es) twinned for the cockpit pass{(controller.Dressing.Panel == null ? ", the screen-space dials kept" : string.Empty)}");
-        else if (verbose && controller.Dressing.Visibility != null)
+    }
+
+    private void DressCockpit(SeatAssembly build)
+    {
+        var controller = build.Controller;
+        var planeBuilder = build.PlaneBuilder;
+        var planeName = build.PlaneName;
+        var vrCockpit = build.VrCockpit;
+        if (build.Verbose && controller.Dressing.Visibility is { BodyCockpit: true })
+            Log.Info("flight", $"cockpit: '{planeName}' body cockpit, the model pack's airframe seen from the cockpit_camera marker, {build.BodyCockpit!.Hide.Count} hide name(s), {build.BodyCockpit.Gauges.Count} gauge table entr(ies), {build.FlatBody?.Twins.Count ?? 0} airframe mesh(es) twinned for the cockpit pass{(controller.Dressing.Panel == null ? ", the screen-space dials kept" : string.Empty)}");
+        else if (build.Verbose && controller.Dressing.Visibility != null)
             Log.Info("flight", $"cockpit: '{planeName}' interior built hidden at the cockpit_camera marker");
         // A twinned body mesh leaves the pilot's pane while its stereo twin draws in its place.
         if (controller.Dressing is { Stereo: { } stereoBody, Visibility: { } seen } && planeBuilder.StereoBody.Count > 0)
@@ -313,16 +391,35 @@ internal sealed class HumanFlightAdapter
         }
         else if (controller.Dressing.Stereo != null)
             Log.Info("flight", $"cockpit: '{planeName}' stereo interior at {vrCockpit.InteriorScale:0.####} m per unit, eye {vrCockpit.EyeOffsetZ:0.###} m aft and {vrCockpit.EyeOffsetY:0.###} m up of the marker, head plate left out ({planeBuilder.InteriorOmittedPolygons} polygons), gunsight reticle collimated ({planeBuilder.GunsightReticles})");
+    }
+
+    // What the session and the build give the seat: the headset's views, the injector, the actions.
+    private void FitSeatActions(SeatAssembly build)
+    {
+        var controller = build.Controller;
+        var paneless = build.Paneless;
         // The recenter action, for the seat the headset flies.
         controller.Seat.RecenterHeadset = paneless ? null : _human.RecenterHeadset;
         // The headset's own views, for the seat the headset flies.
-        controller.Headset = xrInterior ? _policy.XrChase : null;
+        controller.Headset = build.XrInterior ? _policy.XrChase : null;
         // The engine pick's nitrous bit (ids 3-5) installs the injector, the original's veh+0x946.
-        controller.Nitro.Installed = custom != null && Flight.Hangar.CustomPlaneBuild.HasNitrous(custom);
-        // The graphics-mode action and the HUD mode step, for a seat somebody sits at here, like the pause key below.
+        controller.Nitro.Installed = build.Custom != null && Flight.Hangar.CustomPlaneBuild.HasNitrous(build.Custom);
+        // The graphics-mode action and the HUD mode step, for a seat somebody sits at here, like the pause key.
         controller.Seat.ToggleGraphicsMode = paneless ? null : _human.ToggleGraphicsMode;
         controller.Seat.CycleHudMode = paneless ? null : _human.CycleHudMode;
         controller.Seat.EditHudLayout = paneless ? null : _human.EditHudLayout;
+    }
+
+    // The controller bound to its seat, its plane and the session, and handed to the roster.
+    private void BindController(SeatAssembly build)
+    {
+        var bot = build.Bot;
+        var controller = build.Controller;
+        var flownElsewhere = build.FlownElsewhere;
+        var paneless = build.Paneless;
+        var pi = build.Index;
+        var planeModel = build.PlaneModel;
+        var stats = build.Stats;
         // Every human joins team 1 in an Instant Action mission, splitscreen included, the
         // per-pilot team fallback would otherwise collide with an enemy's. --coop asks the same
         // in plain flight; SessionSpec.Resolve already drops Coop when --vs is set.
@@ -344,22 +441,22 @@ internal sealed class HumanFlightAdapter
             LeverSteps = _policy.LeverSteps,
             PlaneModel = planeModel,
             Props = PropAnimator.Build(planeModel),
-            WingLights = WingLightBlinker.Build(planeBuilder.WingFlares, _policy.AnimLod),
+            WingLights = WingLightBlinker.Build(build.PlaneBuilder.WingFlares, _policy.AnimLod),
             Surfaces = ControlSurfaceAnimator.Build(planeModel),
             // A seat's model is built with a cockpit and a hook, so it keeps its own entry beside the AI's.
-            Collider = _botPilots.HullsFor($"seat {planeName} xr={xrInterior}", planeModel),
-            SphereHalfBox = bot ? AiFlightAssembler.AiModelBoxesOf(_aircraft.PlanesGamez, planeName).SphereHalfBox : Vector3.Zero,
+            Collider = _botPilots.HullsFor($"seat {build.PlaneName} xr={build.XrInterior}", planeModel),
+            SphereHalfBox = bot ? AiFlightAssembler.AiModelBoxesOf(_aircraft.PlanesGamez, build.PlaneName).SphereHalfBox : Vector3.Zero,
             // A custom plane's four bought zones stand in for the airframe's stock ARMOUR pools,
             // on those pools' own scale; structure stays the def's and the vehicle totals stay
             // the sum over zones. Nothing scales a human rig's pools, so the player never is.
             Damage = stats.DestroyableParts.Count == 0 ? null
-                : RemoteCopyEngine(custom != null ? Flight.Hangar.CustomPlaneBuild.DamageFor(stats, custom)
+                : RemoteCopyEngine(build.Custom != null ? Flight.Hangar.CustomPlaneBuild.DamageFor(stats, build.Custom)
                     : PlaneDamage.For(stats), stats, flownElsewhere),
             CollideDamageSink = _world.WorldRuntime != null ? _world.WorldRuntime.CollideDamageAt : null,
             GrazeEffectSink = _world.WorldEffects is { } fx ? (name, pt) => fx.PlayEffectAt(name, pt) : null,
             TouchdownDefs = _world.TouchdownDefs,
             Projectiles = _world.Projectiles,
-            HumanPositions = botPilot != null ? _botPilots.PersonPositions : _world.HumanPositions,
+            HumanPositions = build.BotPilot != null ? _botPilots.PersonPositions : _world.HumanPositions,
             MovingHulls = _world.MovingHulls,
             // ⚠ Pass the null through. Null and empty are DIFFERENT bindings to Pads.For: null
             // reads every connected pad (what AssignPads returns for one player), empty reads none.
@@ -376,9 +473,9 @@ internal sealed class HumanFlightAdapter
             AllowPause = !paneless,
             // A team Dogfight's seat flies its lobby team, banded clear of every authored id.
             Team = _human.InstantActionActive || _human.Coop ? AimAssist.PlayerTeam
-                : AimAssist.LobbyTeam(seat?.TeamId ?? 0),
+                : AimAssist.LobbyTeam(build.Seat?.TeamId ?? 0),
             Shake = new PlaneShake(_aircraft.Shakes),
-        }, botPilot);
+        }, build.BotPilot);
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
         controller.Targeting.AimAssistLevel = _policy.AimAssistLevel;
         controller.Targeting.LeadMarker = _policy.LeadMarker;
@@ -386,9 +483,17 @@ internal sealed class HumanFlightAdapter
         controller.NoDamage = _policy.NoDamage && !bot && !flownElsewhere;
         if (controller.NoDamage)
             Log.Info("flight", $"{TagOf(pi)}--no-damage: hits spend nothing from this seat's damage pools");
-        onCreated(controller);
+        build.OnCreated(controller);
+    }
 
-        var arms = FitWeapons(pi, controller, planeName, planeModel, stats, custom, militia?.Name, militiaDef, swap);
+    // The weapons on the airframe, and what the finished aeroplane carries, logged for the first seat.
+    private void ArmAndReport(SeatAssembly build)
+    {
+        var controller = build.Controller;
+        var custom = build.Custom;
+        var stats = build.Stats;
+        var verbose = build.Verbose;
+        build.Arms = FitWeapons(build.Index, controller, build.PlaneName, build.PlaneModel, stats, custom, build.Militia?.Name, build.MilitiaDef, build.Swap);
         if (verbose && controller.Presentation.Props != null)
             Log.Info("flight", $"props: {controller.Presentation.Props.Count} spinning blur nodes");
         if (verbose && controller.Presentation.WingLights != null)
@@ -414,16 +519,19 @@ internal sealed class HumanFlightAdapter
         if (custom != null)
         {
             // Names what the build reached.
-            Log.Info("flight", $"{tag}custom plane: '{custom.Name}' on {planeName}, armour {custom.ArmourNose}/{custom.ArmourTail}/{custom.ArmourLeftWing}/{custom.ArmourRightWing} units x{Flight.Hangar.CustomPlaneBuild.ArmourUnitScale}, hardpoints {custom.LeftHardpoints}+{custom.RightHardpoints}, engine {custom.Engine} thrust={stats.EnginePower:0.###}{(controller.Nitro.Installed ? " (nitrous injector)" : "")}");
+            Log.Info("flight", $"{build.Tag}custom plane: '{custom.Name}' on {build.PlaneName}, armour {custom.ArmourNose}/{custom.ArmourTail}/{custom.ArmourLeftWing}/{custom.ArmourRightWing} units x{Flight.Hangar.CustomPlaneBuild.ArmourUnitScale}, hardpoints {custom.LeftHardpoints}+{custom.RightHardpoints}, engine {custom.Engine} thrust={stats.EnginePower:0.###}{(controller.Nitro.Installed ? " (nitrous injector)" : "")}");
         }
+    }
 
+    private void BuildHudAndDamage(SeatAssembly build)
+    {
+        var controller = build.Controller;
         // Every readout this pane draws for its pilot belongs to the controller's own FlightHud,
         // which owns the per-frame feed; nothing here writes one after assembly. None of it is
         // built for a remote seat: there is no pane to draw it in and no camera to aim it by.
-        var pilotHud = controller.PilotHud;
-        if (!paneless)
+        if (!build.Paneless)
         {
-            BuildPaneReadouts(rig, controller, planeName, stats, verbose);
+            BuildPaneReadouts(build.Rig, controller, build.PlaneName, build.Stats, build.Verbose);
         }
 
         // Visible damage, phase 1: the object, unconditionally. Phase 2 (the sink and the stops)
@@ -431,58 +539,68 @@ internal sealed class HumanFlightAdapter
         // live rig runtime.
         if (controller.Damage != null)
         {
-            controller.Presentation.Visuals = BuildDamageVisuals(planeBuilder, planeModel, stats, _world.CrashProgram);
-            if (verbose)
+            controller.Presentation.Visuals = BuildDamageVisuals(build.PlaneBuilder, build.PlaneModel, build.Stats, _world.CrashProgram);
+            if (build.Verbose)
                 Log.Info("flight",
                     $"damage visuals: {controller.Presentation.Visuals.PanelCount} panels, authored stage anims via the rig runtime");
         }
+    }
 
-        // The data-driven crash rig is built AFTER the controller enters the tree
-        // (below), so the crash def's reset states read valid global transforms.
-
+    private void BuildOwnSound(SeatAssembly build)
+    {
+        var stats = build.Stats;
         // Never on a remote seat. This stack is the sound of the aeroplane you are sitting in, and
         // that pilot is sitting in theirs, on their own machine.
-        if (!paneless && _world.Sounds != null && _world.SoundDefs != null)
+        if (!build.Paneless && _world.Sounds != null && _world.SoundDefs != null)
         {
             var audio = new FlightAudio { MixGain = _human.MixGain, VoiceDuck = _world.VoiceDuck };
             audio.Setup(_world.Sounds, _world.SoundDefs, stats, _aircraft.WeaponDefs, _world.SoundGroups);
-            controller.Presentation.Audio = audio;
-            controller.AddChild(audio);
-            if (verbose)
+            build.Controller.Presentation.Audio = audio;
+            build.Controller.AddChild(audio);
+            if (build.Verbose)
                 Log.Info("flight", $"audio: engine={stats.EngineSound} damaged={stats.DamagedEngineSound ?? "none"} whine={stats.WhineSound ?? "none (no def names prop_sound)"} rattle={stats.RattleSound}{(_human.MixGain < 1f ? $" (per-player mix gain {_human.MixGain:0.00})" : "")}");
         }
-        if (swap == null)
+    }
+
+    private void JoinModes(SeatAssembly build)
+    {
+        var controller = build.Controller;
+        if (build.Swap == null)
         {
-            JoinCourse(pi, rig, controller, planeName, planeDisplay, custom, seat);
+            JoinCourse(build.Index, build.Rig, controller, build.PlaneName, build.PlaneDisplay, build.Custom, build.Seat);
         }
 
         // Every versus mode (--vs): the per-pane match timer/K-D/leader line, bound to the match
         // GameSession built before this loop ran.
-        if (!paneless && _human.VersusMatch is { } versus)
+        if (!build.Paneless && _human.VersusMatch is { } versus)
         {
-            controller.Modes.VersusStatusLine = VersusStatusLine.Build(versus, pi);
+            controller.Modes.VersusStatusLine = VersusStatusLine.Build(versus, build.Index);
             controller.Modes.VersusStatusLine.StatusHiddenWhile = () => controller.ScoresShown;
             var seats = _human.NetSeats;
             controller.Modes.VersusStatusLine.SeatName = s => Net.NetSeats.SeatName(seats, s);
-            if (verbose)
+            if (build.Verbose)
                 Log.Info("flight", $"versus HUD: match timer/K-D/leader line");
         }
+    }
 
+    private void BuildTargeting(SeatAssembly build)
+    {
+        var controller = build.Controller;
         // One per human pane, in EVERY flight session: built unconditionally because generators
         // spawn hostiles mid-session, and it draws nothing with an empty pool.
         // A remote seat picks its own targets on its own machine, so it takes neither.
-        if (!paneless)
+        if (!build.Paneless)
         {
-            var targetHud = TargetHud.Build(pi, rig.Camera, _world.Projectiles);
-            pilotHud.TargetHud = targetHud;
+            var targetHud = TargetHud.Build(build.Index, build.Rig.Camera, _world.Projectiles);
+            controller.PilotHud.TargetHud = targetHud;
             targetHud.SpyglassOn = _policy.SpyglassOn;
             // The spyglass's range gate reads this pane's own fog band; null on a bare rig.
             var fogRange = _world.FogRange;
-            int paneIndex = rig.Index;
+            int paneIndex = build.Rig.Index;
             targetHud.FogRange = fogRange == null ? null : () => fogRange(paneIndex);
             var washWeight = _world.WashWeight;
             targetHud.WashWeight = washWeight == null ? null : () => washWeight(paneIndex);
-            if (verbose)
+            if (build.Verbose)
                 Log.Info("flight", $"targeting HUD: selected-target marker (brackets + label, edge arrow off screen)");
 
             // The player's target selection: one per human pane, each with its own pool. The
@@ -507,38 +625,50 @@ internal sealed class HumanFlightAdapter
             if (_policy.DebugMarkers)
             {
                 targetHud.MarkAll = true;
-                if (verbose)
+                if (build.Verbose)
                     Log.Info("flight", $"--debug-markers: marking EVERY live aircraft (red hostile / blue own side)");
             }
         }
+    }
 
+    private void PlaceAtStart(SeatAssembly build)
+    {
+        var controller = build.Controller;
         // Every player's start comes from ONE call: a grid start is not decomposable, since no
         // single pilot's answer exists until every slot is known. Resolved lazily on the first rig,
         // so the caller can construct the assembler first. A swap brings its own instead.
-        var start = swap?.Start ?? (_starts ??= _spawns.ChooseStarts(
-            _human.SpawnList, _world.MissionZrdr, _human.SpawnBase, _human.RigCount))[pi];
+        build.Start = build.Swap?.Start ?? (_starts ??= _spawns.ChooseStarts(
+            _human.SpawnList, _world.MissionZrdr, _human.SpawnBase, _human.RigCount))[build.Index];
         // The plant's force path is chosen once, here, off who is flying: a person takes the player
         // path and a bot the AI one. FlightModel.UsesAiForcePath carries why this is a construction
         // argument rather than the original's own pointer-compare-against-the-player test.
-        var camParams = _aircraft.CamParamsFor(planeName);
+        build.CamParams = _aircraft.CamParamsFor(build.PlaneName);
         // A remote seat passes no camera, the same null an AI rig passes. The chase rig, the head
         // look and every camera write inside Setup are then not built at all.
-        controller.Setup(new FlightModel(stats, aiForcePath: !controller.IsHumanPiloted),
-            paneless ? null : rig.Camera, camParams, start.Pos, start.LookAt,
-            start.ThrottleFrac, start.SpeedMps, cockpitCameraOffset: planeBuilder.CockpitCameraOffset);
-        controller.OpeningCircle = start.Opening;
+        controller.Setup(new FlightModel(build.Stats, aiForcePath: !controller.IsHumanPiloted),
+            build.Paneless ? null : build.Rig.Camera, build.CamParams, build.Start.Pos, build.Start.LookAt,
+            build.Start.ThrottleFrac, build.Start.SpeedMps, cockpitCameraOffset: build.PlaneBuilder.CockpitCameraOffset);
+        controller.OpeningCircle = build.Start.Opening;
+    }
+
+    private void ArmBotPilot(SeatAssembly build)
+    {
+        var botPilot = build.BotPilot;
+        var controller = build.Controller;
+        var pi = build.Index;
+        var start = build.Start;
         // A bot holds the course it spawned on until its gunner finds a quarry. Armed before the
         // tree takes it, since its first step reads the gunner and the mode machine.
         if (botPilot != null)
         {
             botPilot.TargetHeadingDeg = AiPilot.HeadingDegOf(start.LookAt - start.Pos);
             botPilot.TargetAltitude = start.Pos.Y;
-            _botPilots.ArmSeatPilot(botPilot, stats, planeName, controller.Team, pi, seat!.Skill, arms);
+            _botPilots.ArmSeatPilot(botPilot, build.Stats, build.PlaneName, controller.Team, pi, build.Seat!.Skill, build.Arms);
             // A world AI's roster logs every mode change and a bot's logs none. The lay-off assist
             // is logged alone, the one change a sortie's log is read for: whether bots ease off people.
             if (botPilot.Machine is { } modes)
             {
-                string callsign = seat.Callsign;
+                string callsign = build.Seat.Callsign;
                 modes.ModeChanged += (from, to, why) =>
                 {
                     if (from == AiMode.LayOff || to == AiMode.LayOff)
@@ -558,15 +688,20 @@ internal sealed class HumanFlightAdapter
                 controller.ArmSpawnTimers();
             };
         }
+    }
+
+    private void OpenRun(SeatAssembly build)
+    {
+        var controller = build.Controller;
         if (controller.Modes.RerunCount != null && _human.FirstStartCount is { } firstCount)
             controller.BeginStartCount(firstCount, onCircle: true); // a run's first start is a start like any other
         // The Danger Zone eye, framed off the airframe's own chase distance and aimed at the pose
         // the controller draws, which is the controller node's own transform.
-        if (!paneless)
+        if (!build.Paneless)
         {
             var scatter = Rng.Stream(Rng.Photograph);
-            controller.Modes.Photograph = DangerZonePhotograph.Build(rig.Camera,
-                () => controller.GlobalTransform, camParams.Dist, CameraController.ExternalFovDeg, scatter.Randf, airframe: controller);
+            controller.Modes.Photograph = DangerZonePhotograph.Build(build.Rig.Camera,
+                () => controller.GlobalTransform, build.CamParams.Dist, CameraController.ExternalFovDeg, scatter.Randf, airframe: controller);
             controller.AddChild(controller.Modes.Photograph);
             if (controller.Modes.StuntShots != null)
                 controller.Modes.Photograph.Warm();
@@ -576,17 +711,23 @@ internal sealed class HumanFlightAdapter
         if (_policy.WeaponLab)
         {
             controller.Held = true;
-            if (verbose)
-                Log.Info("flight", $"weapon lab: P{pi + 1} held at the spawn pose (world sim running)");
+            if (build.Verbose)
+                Log.Info("flight", $"weapon lab: P{build.Index + 1} held at the spawn pose (world sim running)");
         }
+    }
+
+    private void BuildAirEffects(SeatAssembly build)
+    {
+        var controller = build.Controller;
+        var rig = build.Rig;
         // The exhaust smoke hangs off the plane's own exhaust marker nodes, one trail per marker.
-        controller.Presentation.ExhaustSmoke = ExhaustSmoke.Build(planeModel, _aircraft.Textures, controller,
+        controller.Presentation.ExhaustSmoke = ExhaustSmoke.Build(build.PlaneModel, _aircraft.Textures, controller,
             _world.Ambience);
 
         // The ambient speed cue is chapter data, not an aircraft-model effect. One private copy
         // per player, so splitscreen panes do not see another pilot's ahead-of-plane wisps. It is
         // drawn ahead of a camera, so a remote seat, which has none, takes no copy.
-        if (!paneless && !_policy.EmptyStage)
+        if (!build.Paneless && !_policy.EmptyStage)
         {
             controller.Presentation.SpeedCue = SpeedCue.Build(_world.ChapterZrdr, _aircraft.Textures, _worldRoot,
                 _world.Ambience,
@@ -603,7 +744,13 @@ internal sealed class HumanFlightAdapter
             _worldRoot.AddChild(streaks);
             controller.Presentation.WindStreaks = streaks;
         }
+    }
 
+    private void EnterWorld(SeatAssembly build)
+    {
+        var controller = build.Controller;
+        var pi = build.Index;
+        var seat = build.Seat;
         controller.Name = $"player{pi + 1}";
         // The original names a peer's aircraft by its callsign (FUN_00497990), and co-op follows it.
         // A nameless player reads the record's starting "Unknown", not the roster's stand-in.
@@ -611,77 +758,59 @@ internal sealed class HumanFlightAdapter
             : seat.Unnamed ? _aircraft.WeaponMessages?.Get(HudMessages.UnknownKey) ?? HudMessages.UnknownKey
             : seat.Callsign;
         _late.Remove(pi);
-        if (paintOwed)
+        if (build.PaintOwed)
         {
-            _late[pi] = (planeBuilder, controller, custom!, planeName);
+            _late[pi] = (build.PlaneBuilder, controller, build.Custom!, build.PlaneName);
         }
 
-        rig.Controller = controller;
+        build.Rig.Controller = controller;
         _worldRoot.AddChild(controller);
         // ⚠ Hide a remote seat's pilot HUD the frame it enters the tree. A human-piloted rig
         // builds its own canvases in _Ready, and an empty one still carries the telemetry line
         // and the message stack. A seat with no pane would paint those over the local view.
-        if (paneless)
+        if (build.Paneless)
         {
             controller.SetPilotHudVisible(false);
             // Heard from outside, as a roster AI aircraft is. The original builds a peer's aeroplane
             // as a vehicle, and its engine routine runs for every vehicle but the player's.
             // A bot seat comes only through here, so it carries these voices and no second set.
             controller.Presentation.EngineAudio = AiEngineAudio.Attach(controller, _world.Sounds,
-                _world.SoundDefs, stats, _world.HumanPositions, _world.VoiceDuck);
+                _world.SoundDefs, build.Stats, _world.HumanPositions, _world.VoiceDuck);
             controller.Presentation.WeaponAudio = AiWeaponAudio.Attach(controller, _world.Sounds,
                 _world.SoundDefs, _aircraft.WeaponDefs, _world.HumanPositions);
         }
+    }
 
-        // Data-driven crash: a per-player crash AnimRuntime playing the compiled def. Built here,
-        // once the controller (and its plane model) are in the tree, so the crash def's reset
-        // states resolve valid global transforms.
+    // Data-driven crash: a per-player crash AnimRuntime playing the compiled def. Built here,
+    // once the controller (and its plane model) are in the tree, so the crash def's reset
+    // states resolve valid global transforms.
+    private void BuildCrashRig(SeatAssembly build)
+    {
         if (_world.CrashProgram != null && _world.WorldScene != null)
         {
             // WorldSounds goes in on every rig alike; BuildFlightCrashRuntime drops it for the own
             // ship, so that asymmetry is stated once, there. The planes gamez goes in on every rig
             // too, or a kill would drop a parachute for one spawner and not the other.
-            _rigFactory.BuildFlightCrashRuntime(controller, planeBuilder, planeName, _world.Gamez,
-                _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose,
+            _rigFactory.BuildFlightCrashRuntime(build.Controller, build.PlaneBuilder, build.PlaneName, _world.Gamez,
+                _world.WorldScene, _aircraft.Textures, _world.CrashProgram, build.Verbose,
                 worldSounds: _world.WorldRuntime?.Sounds, planesGamez: _aircraft.PlanesGamez);
             // The very first spawn's propellers: Respawn() spins them on every later respawn, but
-            // Setup() above called Respawn() before this runtime existed.
-            controller.SpinPropsAtSpawn();
+            // PlaceAtStart's Setup() called Respawn() before this runtime existed.
+            build.Controller.SpinPropsAtSpawn();
         }
+    }
 
-        // This pilot's own airframe onto its own visual layer, LAST, so everything the lines above
-        // hung on the model travels with it. This pane's spyglass drops that layer; the pane drops
-        // the one a first-person view moves the body onto (docs/architecture/Session.md).
-        if (!paneless)
+    // This pilot's own airframe onto its own visual layer, LAST, so everything the other steps
+    // hung on the model travels with it. This pane's spyglass drops that layer. The pane drops
+    // the one a first-person view moves the body onto (docs/architecture/Session.md).
+    private void LayerAirframe(SeatAssembly build)
+    {
+        if (!build.Paneless)
         {
             // Never a remote seat: no camera here looks out of that aeroplane. The band is four
             // layers wide, so a seat past the fourth would wrap onto a pane's own.
-            SplitScreen.SeatAirframe(planeModel, rig.Camera, pi);
+            SplitScreen.SeatAirframe(build.PlaneModel, build.Rig.Camera, build.Index);
         }
-    }
-
-    public AssemblyState CaptureState() =>
-        new(MeshInstances, WhatSuffix, _aircraft.PaintRng.State, _starts);
-
-    public void RestoreState(AssemblyState state)
-    {
-        MeshInstances = state.MeshInstances;
-        WhatSuffix = state.WhatSuffix;
-        _aircraft.PaintRng.State = state.PaintRngState;
-        _starts = state.Starts;
-    }
-
-    /// <summary>The <c>--loadout=</c> def seat <paramref name="menuSeat"/> (<see cref="MenuSeatOf"/>) binds. In a career sortie or air race only the
-    /// launching machine's first player takes it: every other seat flies its own career fit.</summary>
-    internal static string? LoadoutOverrideFor(string? loadout, bool career, int menuSeat) => career && menuSeat != 0 ? null : loadout;
-
-    // The original builds another player's plane from the airframe's r* def. A copy flown elsewhere
-    // takes that def's engine zones while it mirrors the owner's pools zone by zone.
-    private static PlaneDamage RemoteCopyEngine(PlaneDamage damage, PlaneStats stats, bool flownElsewhere)
-    {
-        if (flownElsewhere && stats.RemoteEngineZones is { } zones)
-            damage.UseEngineZones(zones);
-        return damage;
     }
 
     // A log line's player prefix, "" when one player flies.

@@ -87,8 +87,7 @@ GeneratedWorld.Bare 100
 GeneratedWorld.BuildChunk 477
 GeneratedWorld.Grid 358
 HangarFeature 1365
-HumanFlightAdapter 1018
-HumanFlightAdapter.Assemble 494
+HumanFlightAdapter 1147
 HumanFlightAdapter.FitWeapons 124
 InstantActionDirector.BuildActors 239
 InstantActionDirector.WireEndConditions 183

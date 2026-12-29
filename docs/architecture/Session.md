@@ -732,6 +732,12 @@ It reads only the roster's copied policy plus the grouped aircraft, world and hu
 that assembly, the one path a bought plane takes. A racer, in Instant Action too, joins the `Race` with its run followed, its solo score key and its network seat's callsign; a seat with no pane here runs no course and joins no local race, and every stunt seat outside `--det` carries the rerun count and opens on its first count; `BuildDamageVisuals` opens AI damage too. Under the race flag a seat is built with no loadout, ordnance or carried turret, a ghost-keyed airframe stamped by `RaceGhost` with its own first-person layer (a pane-less seat with `CullLayers.EveryCameraLayer`), and `TargetHud.RaceMarks` on. `--debug-race-ghost` (`FlightRosterPolicy.DebugRaceGhost`) builds every local seat ghost-keyed and stamps it with `EveryCameraLayer`, so its own cameras draw it as a ghost, race or no race. A plane built before its received paint job is there wears the stand-in over divided meshes, and `WearArrivedPaint` repaints it behind the load screen (`Launch/SessionNet.cs`). Read `FlightRoster.cs` next.
 
 
+## src/Session/Roster/SeatAssembly.cs
+What the steps of `HumanFlightAdapter.Assemble` hand on to each other: who sits in the seat, the airframe with its
+build, militia and engine, the painted model with its cockpit parts, the controller, and the start it is placed at.
+`Assemble` makes one per call and drops it at its end. A step that builds a closure takes what the closure reads into
+locals first, so an aeroplane in flight keeps none of it alive. Read `HumanFlightAdapter.cs` next.
+
 ## src/Session/World/WorldSession.cs
 Builds one chapter world and binds its `AnimProgram`, the world+anim half of a session build:
 `Build` returns Root, Runtime, Program, Builder, Clutter, CloudDeck and Lights, and stops before
