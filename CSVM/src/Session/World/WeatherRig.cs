@@ -4,7 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using CSVM.Effects;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Objectives;

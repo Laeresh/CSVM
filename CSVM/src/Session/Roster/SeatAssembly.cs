@@ -5,6 +5,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Net;
 using Godot;

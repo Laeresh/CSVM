@@ -10,6 +10,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.UI.Boards;

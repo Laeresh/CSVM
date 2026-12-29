@@ -1,9 +1,10 @@
 using System;
 using CSVM.Bindings;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Rigs;
 
 /// <summary>What a session wires into the seat that flies one aircraft. That is the devices that
 /// fly it, where its HUD draws, its pause key and the shared pause, and the view it starts in. It

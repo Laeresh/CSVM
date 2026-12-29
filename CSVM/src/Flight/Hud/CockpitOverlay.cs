@@ -14,7 +14,7 @@ namespace CSVM.Flight.Hud;
 /// A flat body cockpit's pass takes its transplanted panel and twins of the body instead (<see cref="BuildBody"/>).
 /// The flat game's path; <c>--no-cockpit-pass</c> leaves the interior in the main world instead,
 /// as the stereo path always does (<see cref="InteriorInPass"/>).
-/// One per player, built on that player's own HUD parent (<see cref="PlayerRig.HudParent"/>).
+/// One per player, built on that player's own HUD parent (<c>PlayerRig.HudParent</c>).
 /// </summary>
 public sealed partial class CockpitOverlay : CanvasLayer
 {

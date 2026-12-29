@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Net;
 using CSVM.Spec;

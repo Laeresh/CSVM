@@ -285,13 +285,13 @@ public sealed class CameraController
         }
     }
 
-    /// <summary>The headset's comfort fade, which <see cref="XrRig"/> hands over each frame. Under a
+    /// <summary>The headset's comfort fade, which <c>XrRig</c> hands over each frame. Under a
     /// headset a view key waits on it, so the switch lands on a black frame. Null switches at once.
     /// </summary>
     public Display.XrFade? Fade { get; set; }
 
     /// <summary>How many cuts this camera has made. A cut is a view change, a respawn, a static
-    /// camera's new spot or a new aircraft to watch. <see cref="XrRig"/> raises its own on a change.
+    /// camera's new spot or a new aircraft to watch. <c>XrRig</c> raises its own on a change.
     /// </summary>
     public int Shot { get; private set; }
 
@@ -418,7 +418,7 @@ public sealed class CameraController
         _headset == null && (_held(InputAction.LookBack) || _pinnedView == PinnedBackView);
 
     /// <summary>The anchor the latest camera write asks of the headset, or null when none wrote since
-    /// the last call. The VR seat (<see cref="XrRig"/>) takes it once a frame, after every writer.</summary>
+    /// the last call. The VR seat (<c>XrRig</c>) takes it once a frame, after every writer.</summary>
     public XrAnchor? TakeXrWrite()
     {
         var write = _xrWrite;

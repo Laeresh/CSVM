@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;

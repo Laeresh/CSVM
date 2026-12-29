@@ -1,8 +1,9 @@
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Hud;
 using Godot;
 
-namespace CSVM.Flight.Camera;
+namespace CSVM.Flight.Rigs;
 
 /// <summary>One built skydome and the gamez <c>zone_id</c> of the <c>horizon/zone*</c> node it was
 /// built from, the pair <c>Mech3.ZoneGate.Draws</c> needs to decide whether it is this camera's
@@ -103,5 +104,17 @@ public sealed class PlayerRig : IFlightPane
 
     uint IFlightPane.VisualLayer => VisualLayer;
 
-    FlightController? IFlightPane.Controller => Controller;
+    IFlownAircraft? IFlightPane.Controller => Controller;
+
+    /// <summary>This pane's chat panel over <paramref name="chat"/>: the entry where its seat reads the
+    /// keyboard, and out of the way while that seat holds Display Scores. Every pane's chat is built here.
+    /// </summary>
+    public ChatPanel BuildChat(FlightChat chat) => new()
+    {
+        Chat = chat,
+        ShowsEntry = Controller is { Seat.UseKeyboard: true },
+        HiddenWhile = () => Controller is { ScoresShown: true },
+        MouseFilter = Control.MouseFilterEnum.Ignore,
+        FocusMode = Control.FocusModeEnum.None,
+    };
 }

@@ -82,7 +82,7 @@ public sealed class AiWeaponsDrive
     // Whether the rounds at a line-tested target are decided as they are fired, or left to meet its hull.
     private static bool IsJudged(object target) => target switch
     {
-        FlightController plane => !plane.IsHumanPiloted && plane.SphereHalfBox != Vector3.Zero,
+        IFlownAircraft plane => !plane.IsHumanPiloted && plane.SphereHalfBox != Vector3.Zero,
         TurretController gun => gun.Site != null,
         _ => target is DestructibleRegistry.Instance or SurfaceVehicle,
     };

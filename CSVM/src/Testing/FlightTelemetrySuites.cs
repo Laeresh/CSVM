@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;

@@ -10,7 +10,7 @@ namespace CSVM.Flight.Hud;
 
 /// <summary>
 /// The cockpit-locked HUD panel of a stereo session, which draws no canvas layer. The pane's
-/// <see cref="Camera.PlayerRig.ChromeParent"/> is its <see cref="Surface"/>, which holds the HUD,
+/// <c>Rigs.PlayerRig.ChromeParent</c> is its <see cref="Surface"/>, which holds the HUD,
 /// messages, scores and chat. The HUD lays out there as on a 1440p screen, since
 /// <see cref="HudMetrics"/> takes the surface for its window. A quad in the XR origin's frame
 /// shows it, placed from the eye feed as the stereo cockpit is. It rides the seat or the chase pose,

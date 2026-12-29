@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.World;

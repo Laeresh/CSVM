@@ -1,5 +1,5 @@
 using System.Text;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Objectives;
 using CSVM.Utils;

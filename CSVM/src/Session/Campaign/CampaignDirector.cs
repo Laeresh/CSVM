@@ -4,6 +4,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
@@ -508,7 +509,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
             {
                 if (reported.Add(name))
                 {
-                    Log.Info("core", $"campaign: '{name}' lost its leader '{leader.Name}', which flies no net: it holds its course");
+                    Log.Info("core", $"campaign: '{name}' lost its leader '{leader.NodeName}', which flies no net: it holds its course");
                 }
 
                 continue;
@@ -516,7 +517,7 @@ public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
 
             SeatOnNet(rig, pilot, net, trailers, minAiActiveDist);
             moved++;
-            Log.Info("core", $"campaign: '{name}' lost its leader '{leader.Name}' and takes its net '{net.Name}#{net.Id}'");
+            Log.Info("core", $"campaign: '{name}' lost its leader '{leader.NodeName}' and takes its net '{net.Name}#{net.Id}'");
         }
 
         return moved;

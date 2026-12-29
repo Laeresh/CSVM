@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;

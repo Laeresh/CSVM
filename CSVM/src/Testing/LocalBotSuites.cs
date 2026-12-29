@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Net;

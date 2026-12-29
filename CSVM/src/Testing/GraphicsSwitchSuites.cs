@@ -1643,7 +1643,7 @@ internal static class GraphicsSwitchSuites
         try
         {
             EnhancedLook.ApplySun(sun, true);
-            var rigs = new List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = root } };
+            var rigs = new List<Flight.Rigs.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = root } };
             var rigSpec = SessionSpec.Parse(new[] { "--chapter=C2", "--mission=MP2" });
             var weather = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
             weather.Build(zrdr, rigs, Array.Empty<Mech3.HorizonZone>(), _ => { });
@@ -1667,7 +1667,7 @@ internal static class GraphicsSwitchSuites
     // One crossing as a frame makes it: the rig resolves the camera's state and lights the zone,
     // then the copy takes its own frame.
     private static (Vector3 Beam, bool Matches, int State) Crossed(WeatherRig weather,
-        List<Flight.Camera.PlayerRig> rigs, Vector3 at, SpyglassSun copy, DirectionalLight3D sun)
+        List<Flight.Rigs.PlayerRig> rigs, Vector3 at, SpyglassSun copy, DirectionalLight3D sun)
     {
         rigs[0].Camera.Position = at;
         weather.Tick(rigs);

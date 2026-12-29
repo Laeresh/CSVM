@@ -1,4 +1,5 @@
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using Xunit;
 
 namespace CSVM.Tests;

@@ -211,7 +211,7 @@ public sealed partial class HudMessages : Control
     /// entity <c>+0x14</c> string the original reads; where no title is authored the original
     /// prints nothing at all, and this falls back to the airframe rather than leaving the line
     /// headless.</summary>
-    public static string KillLine(Messages? strings, FlightController victim, int viewerTeam,
+    public static string KillLine(Messages? strings, IFlownAircraft victim, int viewerTeam,
         bool victimIsViewer, string? viewerName) =>
         KillLine(strings, VehicleDefs.IsAeroplane(victim.Stats?.VehicleMode), NameOf(victim), victimIsViewer, viewerName,
             victim.Team == viewerTeam);
@@ -219,7 +219,7 @@ public sealed partial class HudMessages : Control
     /// <summary>Posts one victim's death into one pane's stack: the decoded wording as that pane
     /// reads it, in the colour its team takes. The session and the suite go through this, so there
     /// is one composition of a kill rather than two that can drift.</summary>
-    public static void PostKill(HudMessages stack, Messages? strings, FlightController victim,
+    public static void PostKill(HudMessages stack, Messages? strings, IFlownAircraft victim,
         int viewerTeam, bool victimIsViewer, string? viewerName) =>
         stack.Post(KillLine(strings, victim, viewerTeam, victimIsViewer, viewerName),
             SideOf(victim.Team, viewerTeam));
@@ -229,7 +229,7 @@ public sealed partial class HudMessages : Control
     /// line, so an aircraft flown into the world is reported to the score and the mission without
     /// one. The remake carries both deaths on a single report, which is why the fork is here.
     /// </summary>
-    public static bool WordsKillLine(FlightController victim) =>
+    public static bool WordsKillLine(IFlownAircraft victim) =>
         !victim.Crashed || victim.Destroyed;
 
     /// <summary>Posts the crash notice into the crashing pilot's own pane, in that player's own
@@ -472,7 +472,7 @@ public sealed partial class HudMessages : Control
     // writes, since the empty name is a string it formats with, not a case it skips.
     private static string Named(string? name, string message) => $"{name ?? string.Empty} {message}";
 
-    private static string NameOf(FlightController victim) =>
+    private static string NameOf(IFlownAircraft victim) =>
         victim.Stats is { } stats ? PlaneRoster.PlaneDisplayName(stats) : string.Empty;
 
     private static Color ColorOf(Side side) => side switch

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
@@ -314,7 +315,7 @@ public sealed partial class AiVoiceRuntime : Node
     // beeper paint gate's own pair, and the original's combat driver never runs for a downed aircraft.
     // A replicated AI's target is the host's to know, and its raises arrive from there.
     private static FlightController? HumanQuarryOf(FlightController ai) =>
-        ai.InPlay && !ai.RemoteOwned && ai.Pilot?.Gunner?.AircraftTarget is { IsHumanPiloted: true } quarry
+        ai.InPlay && !ai.RemoteOwned && ai.Pilot?.Gunner?.Target is FlightController { IsHumanPiloted: true } quarry
             && AimAssist.Hostile(ai.Team, quarry.Team)
             ? quarry
             : null;

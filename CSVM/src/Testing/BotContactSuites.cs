@@ -5,6 +5,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Utils;

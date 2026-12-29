@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Bindings;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Utils;
 using Godot;
 

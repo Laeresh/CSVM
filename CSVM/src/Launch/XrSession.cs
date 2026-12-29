@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;

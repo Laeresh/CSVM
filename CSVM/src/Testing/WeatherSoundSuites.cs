@@ -32,7 +32,7 @@ internal static class WeatherSoundSuites
         try
         {
             var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.FixedStep };
-            var rigs = new List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
+            var rigs = new List<Flight.Rigs.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
             (WeatherRig Rig, WeatherAudio? Audio) Fly(string biome, string? kind)
             {
                 Rng.Rewind();

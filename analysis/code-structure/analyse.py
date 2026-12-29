@@ -23,7 +23,7 @@ TEST = (REPO / "CSVM.Tests" / "FamilyOrderTests.cs").read_text(encoding="utf-8-s
 # What a searched order must keep, lower first: the camera reads the airframe alone, the lab and the
 # custom plane are read by nobody beside them, and the hangar's tables read the shared menu.
 HELD = {
-    "Flight": [("Airframe", "Camera")] + [(n, "Hangar") for n in ("Weapons", "Modes", "Airframe", "Camera", "Audio", "Ai", "Hud")],
+    "Flight": [("Airframe", "Camera")] + [(n, "Hangar") for n in ("Weapons", "Modes", "Airframe", "Camera", "Audio", "Ai", "Hud", "Rigs")],
     "UI": [("Menu", "Hangar")] + [(n, "Labs") for n in ("Menu", "Hangar", "Campaign", "Paint", "Screens", "Menu.Original", "Overlays")],
 }
 

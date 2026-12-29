@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using CSVM.Display;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Flight.Rigs;
 
 /// <summary>
 /// The flight HUD's world markers in a stereo session: the gun pipper, the selection's box and label,

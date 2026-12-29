@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
@@ -71,7 +70,7 @@ public sealed class GunnerAcquisition
     public Func<object, bool> IsFull { get; }
 
     /// <summary>The last sweep's ranked pool, one source per candidate in the order ranked: a
-    /// <see cref="FlightController"/>, a <see cref="SurfaceVehicle"/>, a
+    /// <c>FlightController</c>, a <see cref="SurfaceVehicle"/>, a
     /// <see cref="TurretController"/>, a <see cref="DestructibleRegistry.Instance"/> or a
     /// <see cref="ProjectilePool.Flyout"/>.</summary>
     public IReadOnlyList<object?> RankedSources => _sources;
@@ -248,7 +247,7 @@ public sealed class GunnerAcquisition
         _othersTargets.Clear();
         foreach (var c in scan.Vehicles)
         {
-            if (c.Live && c.Source is FlightController { IsHumanPiloted: false, Held: false } fc && !ReferenceEquals(fc, _self)
+            if (c.Live && c.Source is IPilotedAircraft { IsHumanPiloted: false, Held: false } fc && !ReferenceEquals(fc, _self)
                 && fc.Pilot?.Gunner?.Target is { } theirs)
                 _othersTargets.Add(theirs);
         }
@@ -303,7 +302,7 @@ public sealed class GunnerAcquisition
         foreach (var c in scan.Vehicles)
         {
             if (!c.Live || c.Source == null || ReferenceEquals(c.Source, _self) || !AimAssist.Hostile(shooter.Team, c.Team)
-                || !(role ? c.Source is FlightController { IsHumanPiloted: true } : ReferenceEquals(c.Source, _assigned)))
+                || !(role ? c.Source is ICombatAircraft { IsHumanPiloted: true } : ReferenceEquals(c.Source, _assigned)))
                 continue;
             float d = shooter.Position.DistanceSquaredTo(c.Position);
             if (d <= MathF.Min(nearestSq, Sq(WeatherSight.Range(shooter.AttackRange, shooter.Position.Y, c.Position.Y))) && !HasNoPlace(c.Source))
@@ -325,7 +324,7 @@ public sealed class GunnerAcquisition
         var ownPos = shooter.Position;
         foreach (var c in _rescoreScan.Vehicles)
         {
-            if (!c.Live || c.Source is not FlightController fc || ReferenceEquals(fc, _self))
+            if (!c.Live || c.Source is not ICombatAircraft fc || ReferenceEquals(fc, _self))
                 continue;
             if (!AimAssist.Hostile(shooter.Team, c.Team)
                 || ownPos.DistanceSquaredTo(c.Position) > Sq(WeatherSight.Range(attack, ownPos.Y, c.Position.Y))
@@ -377,8 +376,8 @@ public sealed class GunnerAcquisition
             if (c.Team == AimAssist.NeutralTeam || ownTeam == AimAssist.NeutralTeam || c.Team == ownTeam)
                 continue;
             // ⚠ Read the source's TYPE, never gate on it. A hull is on this list as no
-            // FlightController, so the terms that belong to an aeroplane do not apply to it.
-            var fc = c.Source as FlightController;
+            // aircraft, so the terms that belong to an aeroplane do not apply to it.
+            var fc = c.Source as ICombatAircraft;
             // Wingman mode is the netless escort: a net demotes the mode to jet at spawn
             // (docs/org/aiPilot.md "Net assignment"). A hull flies neither, so both flags read false.
             bool human = fc is { IsHumanPiloted: true };
@@ -388,10 +387,10 @@ public sealed class GunnerAcquisition
                 Velocity = c.Velocity,
                 IsPlayer = human,
                 IsAircraft = fc != null,
-                IsWingman = fc?.Pilot?.Escort != null,
+                IsWingman = fc is { IsWingman: true },
                 // target_bias is the CANDIDATE's own field on the vehicle arm. A hull carries no def
                 // of its own here and spends nothing, as the shipped hull defs do.
-                ClassBias = fc?.Stats?.AiTargetBias ?? 0f,
+                ClassBias = fc?.TargetBias ?? 0f,
                 ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(
                     human ? AiTargetRanking.PlayerRole : BiasNameOf(c.Source, gunner),
                     gunner.RatingBiases),

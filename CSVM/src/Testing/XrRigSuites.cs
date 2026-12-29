@@ -3,6 +3,7 @@ using System.Globalization;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.World;

@@ -285,10 +285,10 @@ public sealed class FlightModel
     public Vector3 PhysicalBodyRates => BodyRates * 2f;
 
     /// <summary>Whether this plant flows the original's AI force path rather than its player one,
-    /// chosen once at construction from <c>IsHumanPiloted</c> because the original's own selection
-    /// presumes a single player and this engine flies four. The four divergences it drives are all
+    /// chosen once at construction from <c>IsHumanPiloted</c>. The original's own selection
+    /// presumes a single player, and this engine flies four. The four divergences it drives are all
     /// in <see cref="Step"/> and are listed in this module's docs/architecture.md entry.
-    /// ⚠ Named for the PATH, not for the pilot; <see cref="FlightController.IsHumanPiloted"/>
+    /// ⚠ Named for the PATH, not for the pilot; <c>FlightController.IsHumanPiloted</c>
     /// answers who is flying. ⚠ Immutable, a mid-flight switch breaks reproducibility.</summary>
     public bool UsesAiForcePath { get; }
 
@@ -844,7 +844,7 @@ public sealed class FlightModel
     /// no tangential or vertical speed and adds no friction, so a scrape bleeds speed only through
     /// repeated impulses. ⚠ The impulse is PLAYER-only, as the original is; an AI rests exactly at
     /// the stop with no push-out. A bot seat takes the player's arm, minus the AI ground blow's
-    /// rates (<see cref="FlightController.TakesPersonsContactRule"/>).</summary>
+    /// rates (<c>FlightController.TakesPersonsContactRule</c>).</summary>
     public void Collide(Vector3 prev, Vector3 step, float stopFrac, Vector3 impact, Vector3 normal,
         bool personsRule)
     {

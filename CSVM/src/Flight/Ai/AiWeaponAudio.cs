@@ -67,7 +67,7 @@ public sealed partial class AiWeaponAudio : Node3D, IWeaponVoice
     /// call it after the controller has joined the tree, since the cull reads a world position.
     /// <paramref name="weapons"/> carries the dry cue's <c>NO_AMMO_WARNING</c> name;
     /// <paramref name="listeners"/> left null falls back to the node's own viewport camera.</summary>
-    public static AiWeaponAudio? Attach(FlightController controller, SoundArchive? archive,
+    public static AiWeaponAudio? Attach(Node3D controller, SoundArchive? archive,
         IReadOnlyDictionary<string, SoundDef>? defs, WeaponDefs? weapons,
         Func<IReadOnlyList<Vector3>>? listeners = null)
     {

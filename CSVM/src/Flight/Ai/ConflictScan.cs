@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 
 namespace CSVM.Flight.Ai;
@@ -12,16 +11,16 @@ internal static class ConflictScan
     /// <paramref name="except"/>, a pursuer's own quarry, and a racing aircraft, which nothing collides with.
     /// ⚠ Do not drop the same-net skip: aircraft walking one net fly it as a formation, inside the
     /// bubble, and the rule scatters them (docs/org/aiPilot.md).</summary>
-    public static FlightController? Deepest(IReadOnlyList<IAircraftBody> aircraft, FlightController self, object? except)
+    public static IPilotedAircraft? Deepest(IReadOnlyList<IAircraftBody> aircraft, IPilotedAircraft self, object? except)
     {
-        FlightController? deepest = null;
+        IPilotedAircraft? deepest = null;
         float worst = 0f;
         var pos = self.WorldPosition;
         var velocity = self.WorldVelocity;
         int? net = self.Pilot?.Patrol?.Net.Id;
         for (int i = 0; i < aircraft.Count; i++)
         {
-            if (aircraft[i].Rig is not FlightController rig || ReferenceEquals(rig, self) || ReferenceEquals(rig, except)
+            if (aircraft[i].Rig is not IPilotedAircraft rig || ReferenceEquals(rig, self) || ReferenceEquals(rig, except)
                 || !rig.Shootable)
             {
                 continue;

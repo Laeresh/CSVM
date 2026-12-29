@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Spec;
 using CSVM.Tooling;

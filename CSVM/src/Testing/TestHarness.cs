@@ -1354,7 +1354,7 @@ public sealed class TestContext
         // ClearMembership drops a roster but not its nodes, and the next suite's spawn would ram one.
         foreach (var child in Host.GetChildren())
         {
-            if (child.IsQueuedForDeletion() || child is Flight.Airframe.FlightController)
+            if (child.IsQueuedForDeletion() || child is Flight.Rigs.FlightController)
             {
                 child.Free();
             }

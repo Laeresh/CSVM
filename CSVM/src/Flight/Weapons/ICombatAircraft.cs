@@ -3,7 +3,7 @@ using Godot;
 namespace CSVM.Flight.Weapons;
 
 /// <summary>An aircraft as the weapons see it: what rounds, gunners, scans and target markers read off it and do to it.
-/// <c>Airframe.FlightController</c> is the one implementation. A scan holds an aircraft as
+/// <c>Rigs.FlightController</c> is the one implementation. A scan holds an aircraft as
 /// its candidate's source, so two references to one aircraft are always the same object.</summary>
 public interface ICombatAircraft : IBeeperSubject
 {

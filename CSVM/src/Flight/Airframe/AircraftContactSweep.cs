@@ -10,7 +10,7 @@ namespace CSVM.Flight.Airframe;
 /// def's collision probes, the anti-tunnelling centre ray and the probes against a moving zeppelin
 /// each fill one <see cref="ContactReport"/>. A person's rule sweeps the hulls; world AI sweeps its probes. It
 /// decides nothing about a contact. <see cref="AircraftContactResolver"/> does that, and
-/// <see cref="FlightController"/> performs the outcome. It also answers the world ray a falling
+/// <c>FlightController</c> performs the outcome. It also answers the world ray a falling
 /// wreck lands on, and draws the <c>--debug-collision</c> probe.</summary>
 internal sealed class AircraftContactSweep
 {

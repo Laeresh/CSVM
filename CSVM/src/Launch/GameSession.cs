@@ -13,6 +13,7 @@ using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
@@ -1405,7 +1406,7 @@ public partial class GameSession : Node3D
         {
             BuildHeadQuads();
             // The flight markers in the world and on the head ring, read off the flown pane's HUD.
-            _worldRoot!.AddChild(Flight.Hud.XrMarkers.Build(_xrRig));
+            _worldRoot!.AddChild(Flight.Rigs.XrMarkers.Build(_xrRig));
             Log.Info("flight", $"stereo: flight markers drawn in the world, off-view ones on a ring on the head");
             // The flown pane's chrome on a panel in the XR origin's frame. Built before any seat's
             // HUD, so every chrome layer is parented there from the start.

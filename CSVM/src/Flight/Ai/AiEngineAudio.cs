@@ -63,7 +63,7 @@ public sealed partial class AiEngineAudio : Node3D, IEngineVoice
     /// or returns null when the session found no sound archive. The spawner's whole share of the
     /// job; call it after the controller has joined the tree, since the cull reads a world position.
     /// <paramref name="listeners"/> left null falls back to the node's own viewport camera.</summary>
-    public static AiEngineAudio? Attach(FlightController controller, SoundArchive? archive,
+    public static AiEngineAudio? Attach(Node3D controller, SoundArchive? archive,
         IReadOnlyDictionary<string, SoundDef>? defs, PlaneStats stats,
         Func<IReadOnlyList<Vector3>>? listeners = null, EngineVoiceDuck? voiceDuck = null)
     {

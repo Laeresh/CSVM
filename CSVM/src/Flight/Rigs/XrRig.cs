@@ -1,25 +1,11 @@
 using System;
 using CSVM.Display;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Camera;
+using CSVM.Flight.Hud;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Camera;
-
-/// <summary>
-/// What the VR seat needs of a stereo cockpit interior (<c>Flight/Hud/XrCockpit.cs</c>). It needs
-/// the seated eye's offset in the aircraft's frame, and a placement under the XR origin each frame.
-/// An interface because this namespace names nothing in Flight but the airframe.
-/// </summary>
-public interface IXrInterior
-{
-    /// <summary>The seated eye's offset from the interior's mount, in the aircraft's frame.</summary>
-    Vector3 EyeOffset { get; }
-
-    /// <summary>Places the interior for an origin standing at the eye on <paramref name="aircraft"/>
-    /// with its attitude.</summary>
-    void Follow(in Transform3D origin, Node3D aircraft);
-}
+namespace CSVM.Flight.Rigs;
 
 /// <summary>
 /// The stereo flavour of a <see cref="PlayerRig"/>: the one VR seat's <see cref="XROrigin3D"/> and
@@ -33,7 +19,7 @@ public interface IXrInterior
 public sealed class XrRig
 {
     private readonly Camera3D _fallback;
-    private readonly Func<FlightController, IXrInterior?> _interiorOf;
+    private readonly Func<FlightController, XrCockpit?> _interiorOf;
     private PlayerRig? _pane;
 
     // The anchor the pilot's camera last asked for, which a frame nothing wrote keeps.
@@ -48,7 +34,7 @@ public sealed class XrRig
     /// <summary>The rig over <paramref name="origin"/> and its child <paramref name="head"/>. The
     /// origin stands at <paramref name="fallback"/>, the persistent flat camera, while no pane is
     /// bound; <paramref name="interiorOf"/> finds a pilot's stereo interior, or null.</summary>
-    public XrRig(XROrigin3D origin, XRCamera3D head, Camera3D fallback, Func<FlightController, IXrInterior?> interiorOf)
+    public XrRig(XROrigin3D origin, XRCamera3D head, Camera3D fallback, Func<FlightController, XrCockpit?> interiorOf)
     {
         Origin = origin;
         Head = head;
@@ -173,8 +159,8 @@ public sealed class XrRig
     /// <summary>The placement with its inputs given: the flat camera's <paramref name="eye"/>, the
     /// flown <paramref name="aircraft"/> and its <paramref name="attitude"/> in a first-person view
     /// (null otherwise), and its stereo <paramref name="interior"/>. A first-person origin stands at
-    /// the cockpit marker plus the interior's <see cref="IXrInterior.EyeOffset"/>.</summary>
-    public Transform3D Place(in Transform3D eye, Node3D? aircraft, Basis? attitude, IXrInterior? interior)
+    /// the cockpit marker plus the interior's <see cref="XrCockpit.EyeOffset"/>.</summary>
+    public Transform3D Place(in Transform3D eye, Node3D? aircraft, Basis? attitude, XrCockpit? interior)
     {
         var mount = XrMount.For(eye, attitude, interior?.EyeOffset ?? Vector3.Zero);
         Origin.GlobalTransform = mount;

@@ -297,12 +297,10 @@ public sealed class CockpitGauges
     /// in the data on some airframes (docs/formats/hud.md). The card stays pointed at true north
     /// while its parent (the cockpit, riding the plane) yaws, so the local write must cancel the
     /// parent's yaw. ⚠ That cancelling angle is <c>+heading</c> here, not the <c>-heading</c> the
-    /// engine passes to <c>FUN_004d1a30(node, 0, -heading, 0)</c>: <see cref="Airframe.FlightController"/>
-    /// derives heading as <c>Atan2(nose.X, -nose.Z)</c>, under which the aircraft node's own yaw is
-    /// already <c>-heading</c>, so a second negation turns the drum the wrong way at the right rate
-    ///, a fault that hides at rest, where both signs read north. Do not "restore" the decode's
-    /// sign without redoing that derivation; the engine's value is right in the engine's Euler
-    /// frame, and the flip is the frame conversion, not a correction to the decode.</summary>
+    /// engine passes to <c>FUN_004d1a30(node, 0, -heading, 0)</c>. <c>Rigs.FlightController</c>
+    /// derives heading as <c>Atan2(nose.X, -nose.Z)</c>, so the aircraft node's own yaw is already
+    /// <c>-heading</c>. A second negation turns the drum the wrong way at the right rate, and hides
+    /// at rest, where both signs read north.</summary>
     private readonly struct CompassDrum
     {
         private readonly Node3D? _node;

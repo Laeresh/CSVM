@@ -1,6 +1,5 @@
 using System;
 using CSVM.Display;
-using CSVM.Flight.Camera;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -52,18 +51,6 @@ public sealed partial class ChatPanel : Control
 
     /// <summary>Whether the held lines draw this frame: the chat is up and nothing hides it.</summary>
     public bool LinesShown => _chat is { Shown: true } && HiddenWhile?.Invoke() != true;
-
-    /// <summary>The panel for <paramref name="pane"/>: the entry where its seat reads the keyboard,
-    /// and out of the way while that seat holds Display Scores. Every pane's chat is built here.
-    /// </summary>
-    public static ChatPanel ForPane(FlightChat chat, PlayerRig pane) => new()
-    {
-        Chat = chat,
-        ShowsEntry = pane.Controller is { Seat.UseKeyboard: true },
-        HiddenWhile = () => pane.Controller is { ScoresShown: true },
-        MouseFilter = MouseFilterEnum.Ignore,
-        FocusMode = FocusModeEnum.None,
-    };
 
     public override void _Process(double delta)
     {

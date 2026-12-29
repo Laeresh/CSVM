@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using System.IO;
 using CSVM.Display;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -268,7 +268,7 @@ internal static class RacePresenceSuites
             }
         }
 
-        var pilots = new List<FlightController>();
+        var pilots = new List<ICombatAircraft>();
         TargetHud.CollectRacePilots(flown, scan, pilots);
         bool marks = flown.PilotHud.TargetHud is { RaceMarks: true };
         r.Labelled = marks && pilots.Contains(parked);

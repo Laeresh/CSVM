@@ -10,9 +10,9 @@ namespace CSVM.Tests;
 /// The family order, enforced over compiled metadata and the source. Every <c>CSVM.*</c> namespace
 /// belongs to one ranked family, and the namespaces of a family stand in an order of their own. A
 /// type may name only types in its own namespace or a lower one. The two tables below are the only
-/// copy of the order; <c>docs/architecture.md</c> points here. The pairs that break it, all inside a
-/// family, are in <see cref="FamilyOrderExceptions"/>. The source is read because the compiler
-/// inlines a <c>const</c> (<see cref="SourceReferenceScan"/>).
+/// copy of the order. The source is read because the compiler inlines a <c>const</c>
+/// (<see cref="SourceReferenceScan"/>).
+/// ⚠ Keep no list of exceptions: move the type down, or give the lower namespace an interface.
 /// </summary>
 [Trait("Tier", "Quick")]
 public sealed class FamilyOrderTests
@@ -47,7 +47,7 @@ public sealed class FamilyOrderTests
         new[]
         {
             "CSVM.Flight.Weapons", "CSVM.Flight.Modes", "CSVM.Flight.Airframe", "CSVM.Flight.Camera",
-            "CSVM.Flight.Audio", "CSVM.Flight.Ai", "CSVM.Flight.Hud", "CSVM.Flight.Hangar",
+            "CSVM.Flight.Audio", "CSVM.Flight.Ai", "CSVM.Flight.Hud", "CSVM.Flight.Rigs", "CSVM.Flight.Hangar",
         },
         new[]
         {
@@ -92,15 +92,10 @@ public sealed class FamilyOrderTests
         var upward = AllPairs.Value
             .Where(p => Above(Namespace(p.From), Namespace(p.To)))
             .Select(p => $"{p.From} -> {p.To}")
-            .ToHashSet(StringComparer.Ordinal);
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
 
-        var allowed = FamilyOrderExceptions.Pairs;
-        var added = upward.Except(allowed).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        var stale = allowed.Where(p => !upward.Contains(p)).ToList();
-
-        Assert.True(added.Count == 0, "New upward references inside a family:" + Lines(added));
-        Assert.True(stale.Count == 0, "FamilyOrderExceptions entries the code no longer produces, take them out:" + Lines(stale));
-        Assert.Equal(allowed.OrderBy(p => p, StringComparer.Ordinal), allowed);
+        Assert.True(upward.Count == 0, "Upward references inside a family:" + Lines(upward));
     }
 
     /// <summary>A constant read bare through a <c>using static</c> is in neither the metadata nor the

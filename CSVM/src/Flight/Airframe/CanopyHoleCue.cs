@@ -20,7 +20,7 @@ public sealed class CanopyHoleCue
 
     /// <summary>The gamez node the hole defs pose AT_NODE, the view camera the cutscene definitions
     /// pose as well. A human rig stands its own copy up under this name
-    /// (<see cref="Airframe.FlightController.EnsureViewCameraProxy"/>).</summary>
+    /// (<c>Rigs.FlightController.EnsureViewCameraProxy</c>).</summary>
     public const string ViewCameraNode = "camera1";
 
     /// <summary>Holes a player def's <c>bullethole_anims</c> names, <c>bullet1</c>..<c>bullet5</c>,

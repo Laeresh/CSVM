@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 
 namespace CSVM.Session.Roster;
 

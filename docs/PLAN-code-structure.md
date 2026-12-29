@@ -199,24 +199,17 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 | Family | Order | Exceptions |
 |---|---|---|
 | `Mech3` | `Mech3` < `Mech3.Anim`, until D31 adds the other parts | 0 |
-| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Hangar` | 26 |
+| `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Rigs` < `Hangar` | 0 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
 
 `Flight.Airframe` below `Flight.Weapons` would cost 135 exceptions in `Flight`. `UI.Menu` stands below
 `UI.Hangar` because `FamilyOrderTests` lets `UI.Hangar` read `UI.Menu`; the reverse cost the same 15 at `aedb2ad`.
 
-At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 of those below, and
+At `aedb2ad`, 168 of 9,138 references between namespaces pointed upward in the source: 163 inside a family, and
 the five constants of B11, which crossed between families. B13's test counted 165, because it also sees a type
-that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. B14's
-first five stages took 139 of them away, so 26 are left, and the counts here and in the table are those. All of
-them start in `FlightController`.
-
-| From, to | Count | Types |
-|---|---|---|
-| `Flight.Airframe` to `Flight.Ai` | 10 | FlightController: AcquiringShooter, AiGunner, AiModeMachine, AiPilot, AiRocketeer, AiWeaponsDrive, AiWeaponsShooter, BreakOffTurn, GunnerAcquisition, ManeuverExecutor |
-| `Flight.Airframe` to `Flight.Hud` | 9 | FlightController: CompassTape, FirstPersonDressing, FlightHud, FlightHudState, HudLayoutEditor, HudMessages, OrderPad, OrderPadHud, TargetHud |
-| `Flight.Airframe` to `Flight.Camera` | 7 | FlightController: CamParams, CameraController, CameraView, HeadLook, HeadLookInput, SeatLook, XrChase |
+that the code uses without its name: `PlaneStats` in `TargetPool` and `RayReport` in `TurretController`. B14 took
+all of them away, and the table above counts what is left. The pairs of each stage are in the commits of B14.
 
 ### Cycles between types
 
@@ -226,8 +219,9 @@ and B14's second stage took the 65 to 60, without `CampaignDirector`, `CampaignR
 `NetWorldLink` and `CutsceneController`. Its third stage split the 125 into 73 (the generated world), 33 (the
 painting), 10 (`AnimRuntime` and its modules) and 2. Its fourth stage split the 42 of `Flight` into 31, which
 `FlightController` holds, and 9 inside `Flight.Weapons`. The fifth took the 31 to 27, without
-`AircraftPresentation`, `FlightControllerBuild`, `AiEngineAudio` and `AiWeaponAudio`. What the largest ones hung on at
-`aedb2ad`:
+`AircraftPresentation`, `FlightControllerBuild`, `AiEngineAudio` and `AiWeaponAudio`. C26 and C27 cut
+`FlightController` into more types and brought it to 30, and the sixth stage ended it: 7 types round `AiPilot` are what
+is left. What the largest ones hung on at `aedb2ad`:
 
 | Types | Where | Verdict | The types most referenced inside it |
 |---|---|---|---|
@@ -538,7 +532,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 11. ☑ B11 Remove the five upward reads through a `const`
 12. ☑ B12 Let the order test see a `const`
 13. ☑ B13 Hold the order inside the families, with exceptions that only shrink
-14. ◐ B14 Bring the list of exceptions to zero, in stages (stage 5 of 6)
+14. ☑ B14 Bring the list of exceptions to zero, in stages
 
 ### Wave C, god classes
 
@@ -578,7 +572,7 @@ B14, which works off its list. C25 before C21. C21 to C23 before D31, since `Gen
 
 File contention: C21, C22 and A3 all edit `Flight/Weapons/Projectile.cs`. C21, C22 and D31 edit
 `Mech3/Anim/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23, C24, C26 and C27 edit
-`Flight/Airframe/FlightController.cs` or its builders. D31 touches every file that reads `Mech3`, 966 of them.
+`Flight/Rigs/FlightController.cs` or its builders. D31 touches every file that reads `Mech3`, 966 of them.
 None of these runs beside another. A4, A5, B11 and D32 touch files no other item needs.
 
 ---
@@ -985,8 +979,8 @@ A trial of the scan took 1.5 s and found the same eight lines as Roslyn, which t
 ## B13 ☑ Hold the order inside the families, with exceptions that only shrink
 
 **Landed.** `FamilyOrderTests` holds the order of the namespaces beside the family ranks, and
-`CSVM.Tests/FamilyOrderExceptions.cs` lists the type pairs that break it, 165 of them before B14. An unlisted pair fails, and so
-does a listed pair the code no longer has. A `using static` may not point upward inside a family either. The
+`CSVM.Tests/FamilyOrderExceptions.cs` listed the type pairs that broke it, 165 of them. B14 emptied the list and took the
+file away, so any pair fails now. Until then an unlisted pair failed, and so did a listed pair the code no longer had. A `using static` may not point upward inside a family either. The
 list between families was empty and is gone, so nothing can be excepted there. A namespace new to a family needs
 a place in the order. `Flight.Camera` keeps its narrower rule as a test of its own. `analyse.py` reads the order
 from the test, so there is one copy.
@@ -1016,7 +1010,7 @@ test produces has the 163 pairs of the table, or the difference is explained.
 **⚠ Traps.** The 163 were counted in the source. The test reads the metadata and B12's scan, so a pair that
 exists only through `nameof` is missing from its list.
 
-## B14 ◐ Bring the list of exceptions to zero, in stages
+## B14 ☑ Bring the list of exceptions to zero, in stages
 
 **Landed, stage 1.** 17 pairs are gone and none came in, so 148 are left. Each type went to the lowest place
 its readers and its own references allow:
@@ -1163,11 +1157,47 @@ AI aircraft each on its own side with a firing player, and 6 against 6 on a patr
 and `danger-zone-photograph-fill` among them. The goldens and the suites that need the game data have not run on it:
 `net-seats`, the airframe swaps, the wingmen and `course-visuals` are the ones nearest to the change.
 
+**Landed, stage 6.** The last 26 pairs are gone, all of them from `FlightController`. The list and its file are gone too:
+`FamilyOrderTests` fails on any upward pair inside a family. Behaviour is unchanged.
+
+`FlightController` hands out `AiPilot`, `CameraController`, `FlightHud` and others as what they are, and dozens of types
+in `Session` and `Launch` read them. An interface for each would have been a second copy of 26 types. The types below it
+read little of it, so the node went up instead, to the new `Flight.Rigs`, and what stood below reads it through interfaces.
+
+| What | From | To `Flight.Rigs` |
+|---|---|---|
+| `FlightController`, `FlightControllerBuild`, `SeatWiring` | `Flight.Airframe` | whole files |
+| `PilotInputSource`, `KeyboardInputSource` | `IFlightInputSource.cs` | `AircraftInputSources.cs` |
+| `PlayerRig` with `HorizonDome`, `XrRig` | `Flight.Camera` | whole files |
+| `XrMarkers`, `CourseSeats` | `Flight.Hud` | whole files |
+
+Each interface extends the one before, except the last, and `FlightController` implements them all:
+
+| Interface | Adds | Read by |
+|---|---|---|
+| `Flight.Weapons.ICombatAircraft`, there since stage 4 | position, side, marker name | also `AiGunner`, `AiEscort`, `SurfaceGunner`, `GunnerAcquisition` now |
+| `Flight.Airframe.IFlownAircraft` | stats, model, presentation, wreck state, the hit it takes | `AircraftBody`, `IFlightPane`, `GroundShadowPass`, `HudMessages` |
+| `Flight.Ai.IPilotedAircraft` | its AI pilot, the break-off claim, whether it is held | `ConflictScan`, `AiPilot`, `PursuitQuarry`, `GunnerAcquisition` |
+| `Flight.Hud.IMarkedAircraft` | selection, pilot name, gun reach and lead | `TargetHud` |
+| `Flight.Hud.IHudEditorSeat` | the seat's HUD, pads and held keys | `HudLayoutEditor` |
+
+`IXrInterior` is gone: `XrRig` stands above `Flight.Hud` now and names `XrCockpit`, its one implementation.
+`ChatPanel.ForPane` is `PlayerRig.BuildChat`, and `AiGunner.AircraftTarget` had no reader left. `FlightController` grew by
+the 13 lines of the new interface members, so its size cap rose to 3,726.
+
+**Verified, stage 6.** `FamilyOrderTests` passes without a list, and `analyse.py upward` counts 0 of 9,602. The `Flight`
+cycle of 30 types is gone, and the 7 left are `AiPilot`, `AiEscort`, `AiModeMachine`, `ConflictScan`, `IPilotedAircraft`,
+`ManeuverExecutor` and `PursuitQuarry`. 66 types use `FlightController` instead of 81.
+Two deterministic flights of 3,600 frames on the synthetic data write the same debug log before and after, timings aside.
+They are 12 armed AI aircraft each on its own side with a firing player, and 6 against 6 on a patrol net with `--incoming`.
+Units outside `Tier=Release`, `tier:ci` and `tier:quick` pass. The goldens and the suites that need the game data have not
+run on it, and neither has a session in a headset, whose rig and markers moved.
+
 **Goal.** B13's list is empty.
 
 **Evidence (confidence: direction-sound).** The table under "The order inside the families".
 
-**Approach.** Each stage merges on its own. Stage 6 holds the 26 that are left.
+**Approach.** Each stage merges on its own.
 
 | Stage | Pairs | What it takes |
 |---|---|---|
@@ -1176,11 +1206,11 @@ and `danger-zone-photograph-fill` among them. The goldens and the suites that ne
 | 3. `Mech3`, landed | 22 | `AnimRuntime` makes 18, `WorldSession` 3 and `MissionSetup` 1. They stand above the other types of `Mech3` |
 | 4. `Flight.Weapons`, landed | 42 | moves down, seven interfaces at the lower side and one callback. One of the 42 started in `FlightController` |
 | 5. The rest of `Flight`, landed | 35 | moves down, four interfaces at the lower side and three arguments. 14 of the 35 started in `FlightController` |
-| 6. `FlightController` | 26 | last, after C26 and C27 |
+| 6. `FlightController`, landed | 26 | moves up into `Flight.Rigs`, four interfaces at the lower side. Last, after C26 and C27 |
 
 **Model recommendation.** Medium for the moves, high for stage 6.
 
-**Verify.** `CSVM.Tests/FamilyOrderExceptions.cs` is shorter by the pairs named in the commit, and `tier:ci`
+**Verify.** `FamilyOrderTests` passes with a list shorter by the pairs named in the commit, and `tier:ci`
 passes.
 
 **⚠ Traps.** A moved type can bring its own references up with it. Count again after each move with

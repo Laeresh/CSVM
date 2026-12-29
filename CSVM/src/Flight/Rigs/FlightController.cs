@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Effects;
 using CSVM.Flight.Ai;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
@@ -15,7 +16,7 @@ using CSVM.Sticks;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Rigs;
 
 /// <summary>How far a seat's controls are held back while the world flies on around an ending the
 /// player watches out. The two settings differ only in the stick. Both swallow the discrete
@@ -201,7 +202,6 @@ public partial class FlightController : Node3D
     /// player watches out, never from here; an aircraft nobody holds is unaffected.</summary>
     public FlightControlHold ControlHold;
 
-    internal const float ThrottleRate = 0.5f;    // full sweep in 2 s, the commanded and the live lever alike
     internal const float CarrierDropThrottle = 0.1f;    // the lever a zeppelin's hangar launch leaves on (enemy-generators.md)
     // Spawn throttle/speed come from the mission's PLAYER_INIT via Setup (docs/formats/spawns.md).
     // ⚠ These two are only the no-mission fallback (labs, tests, AI rigs), and they are the OLD
@@ -3223,7 +3223,7 @@ public partial class FlightController : Node3D
         if (edit && !_hudEditPrev)
             Seat.EditHudLayout!(this);
         _hudEditPrev = edit;
-        _pilotHud.SetHudLayout(Hud.HudLayoutEditor.Active());
+        _pilotHud.SetHudLayout(HudLayoutEditor.Active());
         _pilotHud.FollowInstruments();
     }
 
@@ -3309,7 +3309,7 @@ public partial class FlightController : Node3D
         var input = Pilot!.Next(_model, dt);
         _throttleSetting = input.Throttle;
         _leverGap = _throttleSetting - _throttle;
-        _throttle = Mathf.MoveToward(_throttle, _throttleSetting, ThrottleRate * dt);
+        _throttle = Mathf.MoveToward(_throttle, _throttleSetting, SeatControls.ThrottleRate * dt);
         input.Throttle = _throttle;
         return input;
     }
@@ -3355,7 +3355,7 @@ public partial class FlightController : Node3D
         // closing; a crashed airframe still moves it (the original's crashed-flag arm).
         _leverGap = _throttleSetting - _throttle; // ahead of the fuel test, as FUN_0048e580 reads it
         if (Crashed || Fuel.Step(dt, _throttle))
-            _throttle = Mathf.MoveToward(_throttle, _throttleSetting, ThrottleRate * dt);
+            _throttle = Mathf.MoveToward(_throttle, _throttleSetting, SeatControls.ThrottleRate * dt);
 
         var mouse = MouseFlightRead();
         return Steered(
@@ -3455,7 +3455,7 @@ public partial class FlightController : Node3D
         _model.Position += outcome.PushOut;
 
         // The node the report deliberately does not carry, read here for the applying alone.
-        var struckRig = (hitBody as AircraftBody)?.Rig;
+        var struckRig = (hitBody as AircraftBody)?.Rig as FlightController;
         if (outcome.DamageStruckAircraft)
             struckRig?.TakeCollisionHit(outcome.ArmorDamage, outcome.HealthDamage, contact.Impact, PlayerIndex);
         if (outcome.ArmsGrace && struckRig != null)

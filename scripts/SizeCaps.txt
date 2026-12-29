@@ -26,7 +26,7 @@ CampaignRosterPlan.Build 160
 CareerBriefing.Lines 116
 CareerDirector 2016
 CareerDirector.Finish 124
-CareerDirector.Step 267
+CareerDirector.Step 266
 CareerDirector.TryCreate 191
 CareerPoseAid.Pose 373
 CareerRefitPage 1034
@@ -49,7 +49,7 @@ CustomPlaneStore.Serialize 103
 CutsceneController 1576
 DefaultBindings.BuildFlight -
 DogfightLobby 1753
-FlightController 3713
+FlightController 3726
 FlightController.SimStep 374
 FlightController._Process 211
 FlightHud 1149

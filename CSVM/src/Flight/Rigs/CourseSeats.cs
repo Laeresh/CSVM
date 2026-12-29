@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 
-namespace CSVM.Flight.Hud;
+namespace CSVM.Flight.Rigs;
 
 /// <summary>Hands a course's visuals the runs of the session's seats and panes, which
 /// <see cref="CourseVisuals"/> itself knows only as runs and layers.</summary>

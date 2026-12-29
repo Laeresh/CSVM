@@ -10,7 +10,7 @@ namespace CSVM.Flight.Hud;
 /// rendered once, on a quad on the head ring beside the selection's arrow. Its shader places it in
 /// the head's frame as the ring cards are, so both eyes see one mono picture at the ring's depth.
 /// It masks the picture to a circle with the flat rim and drop shadow in the marker's colour.
-/// It mixes in gamma space as the canvas mixes the flat disc. <see cref="XrMarkers"/> places it.
+/// It mixes in gamma space as the canvas mixes the flat disc. <c>XrMarkers</c> places it.
 /// Module entry: docs/architecture/Flight.md.
 /// </summary>
 public sealed partial class XrSpyglassDisc : MeshInstance3D

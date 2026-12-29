@@ -4,6 +4,7 @@ using System.Text;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Spec;
 using CSVM.UI.Boards;

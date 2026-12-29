@@ -2344,7 +2344,7 @@ internal static class PufferSuites
             {
                 var rigSpec = Spec.SessionSpec.Parse(args.Split(' '));
                 var rig = new Session.World.WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
-                rig.Build(Session.World.BiomeSky.Weather("islands", sky), System.Array.Empty<Flight.Camera.PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
+                rig.Build(Session.World.BiomeSky.Weather("islands", sky), System.Array.Empty<Flight.Rigs.PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
                 ctx.Check(MultiMeshEmitterRenderer.NightLit == want && (want || sky == "day" || rig.NightSkyApplied),
                     $"{args} over the {sky} sky: smoke takes the night's light {MultiMeshEmitterRenderer.NightLit}, expected {want}");
             }

@@ -5,7 +5,7 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// The firing half of <see cref="Flight.Airframe.FlightController"/>, which is <see cref="FireControl"/>: trigger
+/// The firing half of <see cref="Flight.Rigs.FlightController"/>, which is <see cref="FireControl"/>: trigger
 /// edges, fire-rate accumulators, muzzle rotation, ammo draw-down, both selectors, the launch gate and the
 /// dry-clip cues. Engine-free: fakes for <see cref="IGunSlot"/>/<see cref="IPylonSlot"/>, tick-by-tick
 /// <see cref="FireControl.Step"/>, decisions read off the reused <see cref="FireOutcome"/>.

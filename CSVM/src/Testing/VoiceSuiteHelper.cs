@@ -1,6 +1,6 @@
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
+using CSVM.Flight.Rigs;
 
 namespace CSVM.Testing;
 

@@ -3,7 +3,7 @@ using System.Linq;
 using System.Text;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Effects;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Spec;
 using CSVM.UI.Boards;

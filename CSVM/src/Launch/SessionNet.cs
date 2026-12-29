@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
@@ -549,7 +549,7 @@ internal sealed class SessionNet
         Chat = NetChatLink.Open(net, strings);
         foreach (var pane in _rigs)
         {
-            var panel = ChatPanel.ForPane(Chat.Chat, pane);
+            var panel = pane.BuildChat(Chat.Chat);
             var layer = new CanvasLayer { Name = "chat", Layer = HudLayers.Hud };
             layer.AddChild(panel);
             (pane.ChromeParent ?? pane.HudParent).AddChild(layer);

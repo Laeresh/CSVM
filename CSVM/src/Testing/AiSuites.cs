@@ -7,6 +7,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -3346,7 +3347,7 @@ internal static class AiSuites
 
             // …and the same pursuer downed, its gunner still on the human, raises nothing for 30 s.
             sixLow.DebugForceCrash();
-            ctx.Check(!sixLow.InPlay && ReferenceEquals(sixLow.Pilot!.Gunner!.AircraftTarget, homebound),
+            ctx.Check(!sixLow.InPlay && ReferenceEquals(sixLow.Pilot!.Gunner!.Target, homebound),
                 $"the pursuer is out of play with its gunner still holding the human inPlay={sixLow.InPlay}");
             for (int i = 0; i < 30; i++)
             {

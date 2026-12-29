@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Ai;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
 
-namespace CSVM.Flight.Airframe;
+namespace CSVM.Flight.Rigs;
 
 /// <summary>The resolved construction state one assembly module gives a flight controller before
 /// it joins the tree. It is internal so callers cannot configure a live controller piecemeal.</summary>

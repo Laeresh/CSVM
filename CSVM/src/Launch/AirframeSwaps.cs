@@ -1,8 +1,7 @@
 using System;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.Utils;

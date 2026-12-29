@@ -7,8 +7,8 @@ using Godot;
 namespace CSVM.Flight.Ai;
 
 /// <summary>The non-player <see cref="FlightModel"/> driver: standing orders in, one
-/// <see cref="FlightInput"/> per sim step out. A <see cref="FlightController"/> with
-/// <see cref="FlightController.Pilot"/> set reads this instead of the keyboard/pad. An AI aircraft
+/// <see cref="FlightInput"/> per sim step out. A <c>FlightController</c> with
+/// <c>FlightController.Pilot</c> set reads this instead of the keyboard/pad. An AI aircraft
 /// therefore flies the exact same flight model, collision sweep and damage path a player does.
 /// Orders are plain mutable fields, never read once at spawn: the mission script retargets an AI
 /// at runtime (<c>SET_AI_NET</c>, <c>ADD_OTHER_TARGET</c>, …).
@@ -67,8 +67,8 @@ public sealed class AiPilot
 
     /// <summary>The forward-gun gunnery, or null for an unarmed pilot. When its target is live and
     /// there is no <see cref="Machine"/>, each <see cref="Next"/> re-derives orders from the
-    /// target's position, a plain pursuit through <see cref="AiControlLaw"/> that takes precedence
-    /// over <see cref="Patrol"/>. The host <see cref="FlightController"/> decides fire; this only
+    /// target's position. That plain pursuit through <see cref="AiControlLaw"/> takes precedence
+    /// over <see cref="Patrol"/>. The host <c>FlightController</c> decides fire; this only
     /// steers.</summary>
     public AiGunner? Gunner;
 
@@ -479,7 +479,7 @@ public sealed class AiPilot
     /// <summary>Sets <see cref="Intruder"/> for this step from the aircraft of <paramref name="pool"/>
     /// (<see cref="ConflictScan"/>), <paramref name="host"/> being the one this pilot flies. No pool is no traffic, which
     /// is what a racing aircraft reads: it collides with nothing, so it avoids nothing.</summary>
-    public void SeekIntruder(ProjectilePool? pool, FlightController host)
+    public void SeekIntruder(ProjectilePool? pool, IPilotedAircraft host)
     {
         var other = pool == null ? null : ConflictScan.Deepest(pool.Aircraft, host, Gunner?.Target);
         Intruder = other == null ? null : (other.WorldPosition, other.WorldVelocity);

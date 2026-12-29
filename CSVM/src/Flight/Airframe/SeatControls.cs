@@ -14,9 +14,13 @@ namespace CSVM.Flight.Airframe;
 /// re-entry latch, the weapon selectors and the attitude axes. So are the commanded lever, its
 /// takeover and its <c>--lever=</c> schedule, and the weapon lab's orbit swing. It polls at most once
 /// per rendered frame. It holds no aircraft state: the live lever, the respawn and the director's hold stay with
-/// <see cref="FlightController"/>, which passes what it decides per call.</summary>
+/// <c>FlightController</c>, which passes what it decides per call.</summary>
 internal sealed class SeatControls
 {
+    /// <summary>How fast a throttle key moves the commanded lever, and the live lever follows it, per second: a full
+    /// sweep in 2 s.</summary>
+    internal const float ThrottleRate = 0.5f;
+
     /// <summary>How fast a full trigger moves the commanded lever, per second. A remake rule: the
     /// original has no pad, and at the keys' 0.5/s the live lever keeps pace and the exhaust smoke
     /// never charges. A hard squeeze runs ahead of the 0.5/s slew, as a digit press does.</summary>
@@ -223,7 +227,7 @@ internal sealed class SeatControls
         float keyRate = _keyActions.Axis(InputAction.ThrottleUp, InputAction.ThrottleDown) + stick.ThrottleRate;
         float rate = keyRate + pad.ThrottleRate;
         leverSetting = Mathf.Clamp(
-            leverSetting + (((keyRate * FlightController.ThrottleRate) + (pad.ThrottleRate * PadLeverRate)) * dt), 0f, 1f);
+            leverSetting + (((keyRate * ThrottleRate) + (pad.ThrottleRate * PadLeverRate)) * dt), 0f, 1f);
         float? scheduled = ScheduledThrottle(dt);
         float? requested = RequestedThrottle();
         // An absolute lever writes over the rate step and under the schedule and the digits. That is

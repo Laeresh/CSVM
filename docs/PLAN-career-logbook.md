@@ -4709,7 +4709,7 @@ HUD, so the frozen frame shows that line instead of the list. The stall's own co
 `FlightRoster.SwapPlayerAirframe` off the main thread is a larger change, left until the user's own
 log with the new timing line shows where the 3 s goes. Captures: `.scratchKeep\g83\pick-list-before.png`,
 `.scratchKeep\g83\pick-list-after.png`. Files: `Session/Career/Relaunch.cs`, `Session/Career/CareerDirector.cs`,
-`Flight/Hud/RelaunchHud.cs`, `Flight/Airframe/FlightController.cs`, `Flight/Airframe/SeatControls.cs`,
+`Flight/Hud/RelaunchHud.cs`, `Flight/Rigs/FlightController.cs`, `Flight/Airframe/SeatControls.cs`,
 `Testing/CareerSuites.cs` (career-relaunch: A picks, three spares reached under a drifting stick, the
 late-opened list's whole countdown), `CSVM.Tests/CareerRelaunchTests.cs`, `docs/career-mode.md`,
 `docs/architecture/Flight.md`, `docs/architecture/Session.md`.

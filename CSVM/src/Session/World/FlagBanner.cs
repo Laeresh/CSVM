@@ -1,5 +1,5 @@
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;

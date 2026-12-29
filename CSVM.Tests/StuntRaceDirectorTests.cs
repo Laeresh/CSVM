@@ -1,5 +1,5 @@
 using System.Linq;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;

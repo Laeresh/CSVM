@@ -861,7 +861,7 @@ horizon holds the head at level. The VR views keep the aircraft's axes.
 
 A headset turns the view with the player's own head, so a stereo session (`--xr-mode on` or
 `--xr-sim`) gives the seat the headset flies a VR form of each camera (`FlightController.Headset`,
-`CameraController.Headset`). `Flight/Camera/XrRig.cs` places the XR origin from the pose each camera
+`CameraController.Headset`). `Flight/Rigs/XrRig.cs` places the XR origin from the pose each camera
 write leaves and the `XrAnchor` it names (`XrMount.cs`). The flat camera holds that same pose, so
 every reader of it agrees with the headset. No flat pane takes any of this.
 

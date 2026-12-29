@@ -24,8 +24,7 @@ and landed-work stories go in the commit message.
 `Extraction`, `Mech3`, `Video`, `Bindings`, `Sticks`, `Effects`, `Net`, `Display` and `UI.Boards`, `Flight`,
 `Spec`, `Session`, `Tooling`, `UI`, `Launch`, `Testing`. A type names only types in its own family
 or a lower one; `Tooling` naming `Testing` is the one standing exception. The namespaces inside
-`Mech3`, `Flight`, `Session` and `UI` are ordered the same way, and the type pairs that still break
-that inner order are listed in `CSVM.Tests/FamilyOrderExceptions.cs`, which only shrinks.
+`Mech3`, `Flight`, `Session` and `UI` are ordered the same way, with no exception.
 `CSVM.Tests/FamilyOrderTests.cs` holds both orders and is the authority where this paragraph and it
 differ.
 
@@ -245,12 +244,12 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 ### `src/Flight/`, the flying aircraft
 
 The plane as a flying, shooting, damageable thing, plus its HUD and stunt mode. Reads plane stats
-from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Eight
-sub-namespaces, one folder each. `Airframe`, `Weapons` and `Ai` name each other; `Camera` names
-only `Airframe`, and nothing else in `Flight` names `Hangar` (`CSVM.Tests/FamilyOrderTests.cs`
-holds both rules).
+from the extracted zrdr; owns the arcade physics and everything drawn over the pilot's view. Nine
+sub-namespaces, one folder each, and each names only those below it. `Rigs` holds the flying node
+and the panes, above the parts they are composed of, which reach the node through the interfaces it
+implements. `Camera` names only `Airframe` (`CSVM.Tests/FamilyOrderTests.cs` holds both rules).
 
-**`Flight.Airframe`**, the flying node, its physics, collision, damage and the weapon-effect registries it carries.
+**`Flight.Airframe`**, the aircraft's physics, collision, damage and the weapon-effect registries it carries.
 
 - `src/Flight/Airframe/PlaneStats.cs`, typed per-plane stats from vehicle/engines/player.json: dynamics, engine sound, destroyable parts.
 - `src/Flight/Airframe/PlaneRoster.cs`, pure display-name lookups: an aircraft's readable name from its stats, and a humanized scenario name.
@@ -278,6 +277,7 @@ holds both rules).
 - `src/Flight/Airframe/ConvexHull.cs`, an engine-free convex hull over a point cloud: vertices, faces, thickness padding and the point-distance query.
 - `src/Flight/Airframe/CollisionDamage.cs`, the original's collision arithmetic: the severity cosine, the damage pair's terms, the camera kick, and the grace windows.
 - `src/Flight/Airframe/AircraftBody.cs`, the flying plane's physics body: the shared `PlaneCollider` hulls on the aircraft layer; struck shape → part name.
+- `src/Flight/Airframe/IFlownAircraft.cs`, an aircraft as the airframe's own types read it: stats, model, presentation, sphere, wreck state and the hit it takes.
 - `src/Flight/Airframe/IWorldQuery.cs`, the one seam onto the live physics world: a shape swept along a motion, a ray, and a standing overlap test.
 - `src/Flight/Airframe/GodotWorldQuery.cs`, the only adapter over `DirectSpaceState` that sweeps an airframe's parts; implements `IWorldQuery` over `GodotRayQuery`.
 - `src/Flight/Airframe/GroundShadowLaw.cs`, the aircraft ground shadow as a pure rule: direction, both fades, footprint scale, derived colour, spread and ramp.
@@ -312,12 +312,8 @@ holds both rules).
 - `src/Flight/Airframe/CrashRig.cs`, one aircraft's crash rig: the runtime its crash and destroy defs play on, its deferred build, and a respawn's undo.
 - `src/Flight/Airframe/EffectCatalogue.cs`, the name tables saying which authored anims are playable effects, and the anchor roots both effect binds stage from.
 - `src/Flight/Airframe/SurfaceDefTable.cs`, one of the original's per-surface anim-def vectors and the cascade that indexes it with a struck material's surface id.
-- `src/Flight/Airframe/FlightController.cs`, the flying-aircraft node: input → FlightModel → transform, weapons, collision, crash and respawn.
-- `src/Flight/Airframe/FlightControllerBuild.cs`, FlightRoster's internal, write-once construction handoff for a controller before tree attachment.
-- `src/Flight/Airframe/FlightControllerCombat.cs`, `FlightController` as `ICombatAircraft`: the members it does not carry under the contract's own names.
 - `src/Flight/Airframe/PropellerSlot.cs`, one aircraft's propeller slot: the spinning discs or the stopped blade, and the engine-out, hookup film, death and spawn edges that move it.
 - `src/Flight/Airframe/IFlightInputSource.cs`, the seam a sim step reads this frame's pilot intent through; `Bind` resolves one of its three adapters once per aircraft.
-- `src/Flight/Airframe/SeatWiring.cs`, what a session wires into a seat: its devices, HUD parent, pause, starting view and four process-wide controls.
 - `src/Flight/Airframe/SeatControls.cs`, one seat's keymap and device readers: the latched commands, selectors, attitude axes, commanded lever and lab orbit.
 - `src/Flight/Airframe/MouseCapture.cs`, the mouse a flying seat captures: relative motion into a virtual cursor confined to the pane, the capture guard and what a board restores.
 - `src/Flight/Airframe/SeatMouse.cs`, the desktop mouse one flight seat holds: the mode write and release, the stick's cursor offset and head-look's pan travel.
@@ -384,6 +380,7 @@ holds both rules).
 - `src/Flight/Ai/SurfaceVehicle.cs`, one built hull: the scripted-path follower over its patrol net, the wake and injure anims, and the pool a hit reaches.
 - `src/Flight/Ai/SurfaceGunner.cs`, a hull's own gun: the non-jet acquisition, the 20 s target hold, the mount, and the fire decision on the def's authored tuple.
 - `src/Flight/Ai/AiPilot.cs`, the non-player `FlightModel` driver: standing orders, patrol, gunner, escort and mode machine into one `FlightInput` per sim step.
+- `src/Flight/Ai/IPilotedAircraft.cs`, an aircraft as another one's AI pilot reads it: `IFlownAircraft` with its pilot, its break-off claim and whether it is held.
 - `src/Flight/Ai/ConflictScan.cs`, which other aircraft a pilot is about to collide with: the deepest predicted conflict among the pool's aircraft.
 - `src/Flight/Ai/AiRearmOrder.cs`, a bot's rearm standing order: the rockets-out and hull trigger, the bay's open side, the gate and the final leg through a base, and the hand-back.
 - `src/Flight/Ai/AiControlLaw.cs`, the original's own AI steering law: an aim point, its velocity and one of four decoded tables into stick and throttle lever.
@@ -406,7 +403,7 @@ holds both rules).
 - `src/Flight/Ai/AiWeaponAudio.cs`, an AI aircraft's positional gun loop and dry cue, culled at the margin the sound manager leaves over each cue's authored audible distance.
 - `src/Flight/Ai/PathFollower.cs`, the second movement law: a placed vehicle driven along an authored waypoint path instead of through the flight model.
 
-**`Flight.Camera`**, the views, the pane rig and the observation cameras.
+**`Flight.Camera`**, the views and the observation cameras.
 
 - `src/Flight/Camera/CamParams.cs`, one aircraft's camera tuning from `camparam.json`: `default` plus its own block, keyed by DISPLAY name. Only `Dist` is applied.
 - `src/Flight/Camera/CameraController.cs`, the flown plane's camera: chase, numpad fixed views, look-behind, the selected view mode and the lab's held-airframe orbit.
@@ -419,16 +416,15 @@ holds both rules).
 - `src/Flight/Camera/SpyglassSun.cs`, the spyglass discs' shadowless copy of the sun under Enhanced, on a layer only the disc cameras draw.
 - `src/Flight/Camera/SpectatorCamera.cs`, the `--freecam`/`--anim-lab` observation camera: RMB-look plus WASD/QE, no roll; `Frame`/`FollowNode` track an object, `LookFrom` aims it from a point.
 - `src/Flight/Camera/OrbitLock.cs`, the re-lock rule behind that key: nearest first, then outward, engine-free.
-- `src/Flight/Camera/PlayerRig.cs`, one rendered view's state: camera, SubViewport, HUD parent, visual layer, controller, own sky/deck/puffs.
 - `src/Flight/Camera/XrMount.cs`, where a headset's tracking origin sits per view: the seat in first person, the rigid chase, a static camera's held heading, heading only for any other camera.
 - `src/Flight/Camera/LevelChase.cs`, the flat Assisted views' level frame (chase and cockpit): the aircraft's forward without bank, over the top of a loop, rolling to the other level past knife-edge at a capped rate.
-- `src/Flight/Camera/XrRig.cs`, the VR seat: the XR origin and tracked head, the pane they fly, the per-frame placement and the recenter.
 - `src/Flight/Camera/XrSimEyes.cs`, the `--xr-sim` stand-in's eyes: the pinned head, each eye's view transform and its symmetric projection.
 - `src/Flight/Camera/OrbitCamera.cs`, the static inspection view's orbit camera: orbit, zoom and AABB framing over a camera it does not own.
 
 **`Flight.Hud`**, everything drawn over the pilot's view, and the cockpit.
 
 - `src/Flight/Hud/TargetHud.cs`, the per-pane targeting HUD: the selected target's bracket and label, the spyglass disc and its gates, the nearest-hostile fallback, the F16 / `--debug-markers` every-aircraft overlay.
+- `src/Flight/Hud/IMarkedAircraft.cs`, an aircraft as `TargetHud` reads it: `IPilotedAircraft` with its selection, its pilot's name and the gun's reach and lead.
 - `src/Flight/Hud/CockpitVisibility.cs`, the per-mode hiding of the pilot's OWN plane in first person, from that pilot's pane alone; `Rules` is pure, `Bind`/`Apply` write it onto a built model.
 - `src/Flight/Hud/CockpitReseat.cs`, the Cockpit view's copies of the wingtip lights and prop discs, seated on the interior's own fins and nacelles, and the open-air lights it hides (remake-only).
 - `src/Flight/Hud/FirstPersonDressing.cs`, what a pilot's own aircraft wears in first person, frame by frame: the body hide, the interior pass and the panel needles.
@@ -437,7 +433,6 @@ holds both rules).
 - `src/Flight/Hud/VrCockpits.cs`, the `vr_cockpits.json` reader: per plane, a factor on the interior's mount scale and the seated eye's offset.
 - `src/Flight/Hud/XrCockpitTuner.cs`, the `--xr-tune` lab: live nudges of the flown plane's VR interior scale and eye offset, a readout on the HUD panel, a save into `vr_cockpits.json`.
 - `src/Flight/Hud/VrCockpitTuning.cs`, the tuning lab's engine-free step arithmetic, readout text and `vr_cockpits.json` writer.
-- `src/Flight/Hud/XrMarkers.cs`, the flight markers in a stereo session: the flat HUD's drawings on cards at their world points, and off-view ones on a ring on the head.
 - `src/Flight/Hud/XrMarkerLaw.cs`, the stereo markers' geometry, engine-free: a reference pixel's angle, the ring's cone and bearing, a card's facing, the ring's spyglass disc.
 - `src/Flight/Hud/XrSpyglassDisc.cs`, the spyglass picture in a stereo session: one mono picture on a disc on the head ring inside the selection's arrow.
 - `src/Flight/Hud/XrHudPanel.cs`, the cockpit-locked HUD panel in a stereo session: the pane's flight chrome laid out on a 1440p surface, shown on a quad in the XR origin's frame.
@@ -449,7 +444,6 @@ holds both rules).
 - `src/Flight/Hud/ImpactReticle.cs`, the gun aiming pipper: 0.5 s of the selected group's flight along the nose (the original's own rule), projected each frame.
 - `src/Flight/Hud/EdgeMarker.cs`, the off-screen marker's placement rules, engine-free: on-screen test, behind-mirror, edge clamp, and the o'clock bearing.
 - `src/Flight/Hud/HudMessages.cs`, the centred HUD message stack a kill, a crash and the mission clock post into: four slots, one colour and five seconds each.
-- `src/Flight/Hud/CourseSeats.cs`, hands a course's visuals the runs of the session's seats and one cue set per pane.
 - `src/Flight/Hud/OrderPad.cs`, what the career captain's order d-pad shows: up or not, the standing order's glow, a given order's flash, the direction pressed.
 - `src/Flight/Hud/OrderPadHud.cs`, the order d-pad drawn in the lower left beside the left dial column, its labels at the arms the pad binds.
 - `src/Flight/Hud/RelaunchHud.cs`, a downed career captain's relaunch offer and spare plane list, on the message layer the crash camera leaves up.
@@ -465,7 +459,20 @@ holds both rules).
 - `src/Flight/Hud/ThrottlePlate.cs`, the optional throttle plate beside the speedometer, drawn from two SVGs at the pane's own size.
 - `src/Flight/Hud/HudLayoutPlacement.cs`, where a HUD layout puts the dial columns, heading tape, throttle plate and horizon gauge on a pane: the original's own rectangles, the Sides preset, and the editor's drop.
 - `src/Flight/Hud/HudLayoutEditor.cs`, the HUD layout editor (Shift+F2): the halted view with the HUD over it, each element dragged or nudged, Enter saving the Custom layout.
+- `src/Flight/Hud/IHudEditorSeat.cs`, a seat as `HudLayoutEditor` takes it: its HUD, its pads and the keys it holds meanwhile.
 - `src/Flight/Hud/FlightHud.cs`, everything one pane draws for its pilot, fed one per-frame state struct; the controller's seven HUD collaborators live here.
+
+**`Flight.Rigs`**, the flying node, what a session wires into its seat, and the panes that show it.
+
+- `src/Flight/Rigs/FlightController.cs`, the flying-aircraft node: input → FlightModel → transform, weapons, collision, crash and respawn.
+- `src/Flight/Rigs/FlightControllerBuild.cs`, FlightRoster's internal, write-once construction handoff for a controller before tree attachment.
+- `src/Flight/Rigs/FlightControllerContracts.cs`, `FlightController` as the interfaces the namespaces below read it through: the members it does not carry under their names.
+- `src/Flight/Rigs/AircraftInputSources.cs`, the two `IFlightInputSource` adapters over the node itself: the AI pilot's decision and the keyboard and pad.
+- `src/Flight/Rigs/SeatWiring.cs`, what a session wires into a seat: its devices, HUD parent, pause, starting view and four process-wide controls.
+- `src/Flight/Rigs/PlayerRig.cs`, one rendered view's state: camera, SubViewport, HUD parent, visual layer, controller, own sky/deck/puffs.
+- `src/Flight/Rigs/CourseSeats.cs`, hands a course's visuals the runs of the session's seats and one cue set per pane.
+- `src/Flight/Rigs/XrRig.cs`, the VR seat: the XR origin and tracked head, the pane they fly, the per-frame placement and the recenter.
+- `src/Flight/Rigs/XrMarkers.cs`, the flight markers in a stereo session: the flat HUD's drawings on cards at their world points, and off-view ones on a ring on the head.
 
 **`Flight.Modes`**, stunt flying, Dogfight and the pause state.
 

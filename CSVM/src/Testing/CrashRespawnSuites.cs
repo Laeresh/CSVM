@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Net;

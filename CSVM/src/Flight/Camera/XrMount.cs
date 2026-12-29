@@ -3,7 +3,7 @@ using Godot;
 namespace CSVM.Flight.Camera;
 
 /// <summary>How the headset's origin takes the pane's flat camera this frame. Each camera write in
-/// <see cref="CameraController"/> names one, and <see cref="XrRig.Place()"/> reads it once a frame.
+/// <see cref="CameraController"/> names one, and <c>XrRig.Place</c> reads it once a frame.
 /// </summary>
 public enum XrAnchor
 {

@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Net;

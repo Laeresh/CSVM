@@ -129,7 +129,7 @@ public sealed class SpeedCue
 
     /// <summary>Takes the three puffers out of the scene. With <paramref name="freeNow"/> set, they
     /// are freed in place rather than at the frame's end, which a session's own teardown needs
-    /// (<see cref="Flight.Airframe.FlightController.DetachRosterBindings"/>).</summary>
+    /// (<c>Flight.Rigs.FlightController.DetachRosterBindings</c>).</summary>
     internal void Dispose(bool freeNow)
     {
         foreach (var puffer in _puffers)

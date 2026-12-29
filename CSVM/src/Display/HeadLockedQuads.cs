@@ -34,7 +34,7 @@ public sealed partial class HeadLockedQuads : Node3D
     /// toward the sun alone.</summary>
     public const int FlareRingPriority = RainOverSlabPriority + 1;
 
-    /// <summary>The flight markers' world cards (<c>Flight.Hud.XrMarkers</c>). They draw over the
+    /// <summary>The flight markers' world cards (<c>Flight.Rigs.XrMarkers</c>). They draw over the
     /// flash, as the flat HUD is over the world overlay, and under the nearer HUD panel.</summary>
     public const int WorldMarkerPriority = 112;
 

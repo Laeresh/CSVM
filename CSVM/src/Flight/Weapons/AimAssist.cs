@@ -65,7 +65,7 @@ public struct AimCandidate
 
     /// <summary>Team id (the engine's <c>+0x08</c>). Matching the shooter's rejects the pair, and
     /// so does <see cref="AimAssist.NeutralTeam"/> on EITHER side, read off
-    /// <see cref="Airframe.FlightController.Team"/> for a live aircraft, or
+    /// <c>Rigs.FlightController.Team</c> for a live aircraft, or
     /// <see cref="AimAssist.TeamOfPilot"/> for that field's own default.</summary>
     public int Team;
 
@@ -149,11 +149,11 @@ public struct AimScanResult
     public object? Source;
 }
 
-/// <summary>The per-muzzle gun aim assist: slot state (above), the per-frame forget + catch-up
-/// pass, the constant-velocity intercept solver (docs/org/aim-assist.md "The lead
-/// solver, <c>FUN_00460e30</c>") and the candidate scan with its rejection gates and scorer
-/// ("Scoring one candidate"), so the whole assist is one testable unit that
-/// <see cref="Airframe.FlightController"/> calls into.</summary>
+/// <summary>The per-muzzle gun aim assist as one testable unit that <c>Rigs.FlightController</c>
+/// calls into. It holds the slot state (above), the per-frame forget + catch-up pass and the
+/// constant-velocity intercept solver, <c>FUN_00460e30</c>. The candidate scan adds its rejection
+/// gates and scorer. docs/org/aim-assist.md has both, under "The lead solver" and "Scoring one
+/// candidate".</summary>
 public static class AimAssist
 {
     /// <summary>A candidate advertising no cone of its own (the engine's <c>+0x50 = −1.0f</c>, what
@@ -469,7 +469,7 @@ public static class AimAssist
 public sealed class AimCandidateSet
 {
     /// <summary>Aircraft, and the AI ground/sea vehicles M4 adds. CSVM's live
-    /// <see cref="Airframe.FlightController"/>s.</summary>
+    /// <c>Rigs.FlightController</c>s.</summary>
     public List<AimCandidate> Vehicles { get; } = new();
 
     /// <summary>Turrets, fed since M4 C9a/C9b by <see cref="ProjectilePool.CollectTurrets"/>: every

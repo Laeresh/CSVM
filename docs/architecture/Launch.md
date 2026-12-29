@@ -200,7 +200,7 @@ The stereo path of a process, built once by `Launcher._Ready` when Godot brought
 (`--xr-mode on` before `--`), else for `--xr-sim` through `XrSimInterface.cs` when the launch carries
 its feature tag; otherwise `Boot` logs why not and builds nothing. It turns the main viewport's
 `UseXR` on, paces by `Utils/VSyncSetting.cs`'s `Headset` under OpenXR alone, adds `XrEyeFeed.cs`,
-and builds the VR seat's `Flight/Camera/XrRig.cs` (`Rig`), which it has place itself each frame. It
+and builds the VR seat's `Flight/Rigs/XrRig.cs` (`Rig`), which it has place itself each frame. It
 recenters on the head's first tracked pose after the session gains focus and after the runtime's
 own recenter. It logs the boot, the session states and an `xr frames` Debug line per wall second
 (`XrFrameWindow.cs`) with the seat's position and speed; `XrLaunch` reads `--xr-mode`. Its boot sets `Bindings/XrControllers.cs`'s `SessionLive`. `ApplyRenderScale` sets the interface's eye-size multiplier (`Utils/VrRenderScaleSetting.cs`), live under OpenXR. `WillBoot` answers ahead of the boot whether it will start, which the VR quality profile (`Utils/VrQuality.cs`) resolves from.
