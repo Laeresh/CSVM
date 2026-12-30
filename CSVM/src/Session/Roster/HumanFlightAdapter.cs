@@ -494,6 +494,7 @@ internal sealed class HumanFlightAdapter
             {
                 NearestAfterKill = _policy.NearestAfterKill,
                 ZoneFirst = _human.Race != null && controller.Modes.Stunt != null,
+                LogSeat = pi,
             };
             controller.Targeting.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
 

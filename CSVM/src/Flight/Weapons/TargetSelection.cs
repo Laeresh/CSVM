@@ -6,10 +6,10 @@ namespace CSVM.Flight.Weapons;
 
 /// <summary>One pilot's target selection: the sticky choice, the three cycles, the nearest queries
 /// and the lifecycle (decoded in docs/org/targeting.md). One instance per pane; it OWNS its
-/// <see cref="TargetPool"/>. The shape follows the original's exactly: an action handler only
-/// mutates state and steps the list that ALREADY exists, while <see cref="Resolve"/> is the
-/// per-frame pass that re-sorts and re-finds. No node dependency and no engine call (the one
-/// breadcrumb logs at DEBUG), so a plain unit test drives the whole lifecycle with no tree.
+/// <see cref="TargetPool"/>. As in the original, an action handler only mutates state and
+/// steps the list that ALREADY exists; <see cref="Resolve"/> is the per-frame pass, which
+/// re-sorts and re-finds. No node dependency and no engine call but the log,
+/// so a plain unit test drives the whole lifecycle with no tree.
 /// ⚠ Nothing but death, an explicit clear and the pilot's own input ever changes the selection.
 /// There is no range, line-of-sight or field-of-view gate in the decoded path; adding one would be
 /// a port invention.</summary>
@@ -55,6 +55,11 @@ public sealed class TargetSelection
 
     private bool _zoneDue; // ZoneFirst: the next Resolve selects the first zone
 
+    // The change log: what the action since the last Resolve was, and the target last written.
+    private string? _cause;
+    private object? _loggedSource;
+    private string _loggedName = "nothing";
+
     /// <summary>The pool this selector cycles over, rebuilt by <see cref="Rebuild"/>.</summary>
     public TargetPool Pool { get; } = new();
 
@@ -73,6 +78,10 @@ public sealed class TargetSelection
     /// ⚠ Never set it outside a race run: the decoded cycle and attacker queue are the original's
     /// rules (docs/org/targeting.md), and every other mode keeps them.</summary>
     public bool ZoneFirst { get; set; }
+
+    /// <summary>The player index a change of target is logged under, or null to log none: a
+    /// selector no pilot flies stays quiet.</summary>
+    public int? LogSeat { get; set; }
 
     /// <summary>Which cycle Next/Previous currently step, or <b>null for cleared</b>. Null is not
     /// "no target yet", it is `Target Nothing`, and it is why the clear STAYS cleared: with every
@@ -158,6 +167,7 @@ public sealed class TargetSelection
             _lostToDeath = false;
             _zones.Clear();
             _zoneDue = false;
+            LogChange();
             return;
         }
 
@@ -165,6 +175,7 @@ public sealed class TargetSelection
         {
             ActiveClass = cls = TargetClass.Enemy;
             _zoneDue = true;
+            _cause ??= "zone passed";
         }
 
         var live = Pool.Of(cls);
@@ -194,6 +205,7 @@ public sealed class TargetSelection
         _selected = Current?.Source;
         _resolvedClass = cls;
         _lostToDeath = false;
+        LogChange();
     }
 
     /// <summary>Next Enemy/Objective (<c>0x24</c>), the one action that consults the attacker
@@ -203,6 +215,7 @@ public sealed class TargetSelection
     /// shipped asset, so wiring <c>snd_select</c> to it would be an invention.</summary>
     public void NextEnemy()
     {
+        _cause = "next";
         // A cleared selection holds an empty pool, so it cannot see the zone; the next Resolve can.
         if (ZoneFirst && (ActiveClass == null || ZoneToTake()))
         {
@@ -224,12 +237,14 @@ public sealed class TargetSelection
             int idx = _selected == null ? -1 : _attackers.LastIndexOf(_selected);
             if (idx < 0)
             {
+                _cause = "next, attacker";
                 _selected = _attackers[_attackers.Count - 1];
                 return;
             }
 
             if (idx > 0)
             {
+                _cause = "next, attacker";
                 _selected = _attackers[idx - 1];
                 return;
             }
@@ -252,6 +267,7 @@ public sealed class TargetSelection
     /// one 900 m ahead.</summary>
     public void Nearest(TargetClass cls)
     {
+        _cause = "nearest";
         ActiveClass = cls;
         _selected = null;
         Step(0);
@@ -302,6 +318,7 @@ public sealed class TargetSelection
             return false;
         }
 
+        _cause = "nearest crosshairs";
         ActiveClass = pick.Class;
         _selected = pick.Source;
         return true;
@@ -314,6 +331,7 @@ public sealed class TargetSelection
     /// break this action.</summary>
     public void Clear()
     {
+        _cause = "clear";
         ActiveClass = null;
         _selected = null;
         Current = null;
@@ -344,6 +362,7 @@ public sealed class TargetSelection
                     continue;
                 }
 
+                _cause = "named";
                 ActiveClass = t.Class;
                 _selected = t.Source;
                 return true;
@@ -384,6 +403,11 @@ public sealed class TargetSelection
                 break;
         }
 
+        if (ok)
+        {
+            _cause = "--target";
+        }
+
         // Re-resolve in the SAME frame rather than leaving the one-frame lag a keypress has: the
         // caller logs what was picked, and a --frames=N --screenshot run should not need one more
         // frame than it asked for to have the flag's target on screen.
@@ -422,11 +446,38 @@ public sealed class TargetSelection
         }
     }
 
+    // The node name a script and --target= use, with the marker's own name where that differs.
+    private static string LogName(in TargetRef target) =>
+        target.DisplayName == target.Name ? $"'{target.Name}'" : $"'{target.Name}' ({target.DisplayName})";
+
     // Whether this pass LOST a selection rather than never having had one: the entity it held is
     // gone from the cycle, or the death hook dropped it, under the same class the last pass ran.
     // A class change and the mission-start acquire both read as "never had one".
     private bool LostSelection(TargetClass cls) =>
         (_selected != null || _lostToDeath) && cls == _resolvedClass;
+
+    // One line per change of target. An action that moved nothing spends its cause here too, so a
+    // later loss cannot be read as that key.
+    private void LogChange()
+    {
+        object? source = Current?.Source;
+        string? cause = _cause;
+        _cause = null;
+        if (ReferenceEquals(source, _loggedSource))
+        {
+            return;
+        }
+
+        cause ??= _loggedSource == null ? "acquired" : "old target left the list";
+        string name = Current is { } t ? LogName(t) : "nothing";
+        if (LogSeat is { } seat)
+        {
+            Log.Info("flight", $"target: P{seat + 1} {_loggedName} -> {name} class={ActiveClass?.ToString() ?? "cleared"} cause={cause}");
+        }
+
+        _loggedSource = source;
+        _loggedName = name;
+    }
 
     // The nearest entry of the sorted cycle by distance from the plane, the one thing
     // NearestAfterKill reads. A tie takes the earlier entry, so the cycle's own order breaks it.
@@ -511,6 +562,7 @@ public sealed class TargetSelection
 
     private void StepIn(TargetClass cls, int dir)
     {
+        _cause = dir > 0 ? "next" : "previous";
         if (ActiveClass != cls)
         {
             // Clearing on a real class change makes the step land on a head. ⚠ The list this steps
