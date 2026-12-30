@@ -36,7 +36,7 @@ public static class GameFileSource
     public const string DataRootFolder = "CrimsonSkiesGame";
 
     /// <summary>The localized string table's file at the install root, which
-    /// <c>Mech3/Messages.cs</c> reads.</summary>
+    /// <c>Mech3/Files/Messages.cs</c> reads.</summary>
     public const string StringsFile = "strings.dll";
 
     /// <summary>A source over <paramref name="root"/>, or null when it is not an install

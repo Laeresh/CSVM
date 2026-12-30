@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Rigs;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 

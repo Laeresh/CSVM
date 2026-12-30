@@ -6,6 +6,7 @@ using CSVM.Bindings;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;

@@ -8,7 +8,7 @@ Traps do not live here; the rule is in `docs/architecture.md`.
 
 ## src/Effects/Puffer.cs
 The engine's billboard-particle emitter, read from `PUFFER_STATE` blocks by `PufferState.Load` or
-`FromAnimEvent` (`Mech3/PufferState.cs`): `Puffer.Create` bakes the frame atlas and each frame's blend (the texture's additive
+`FromAnimEvent` (`Mech3/Files/PufferState.cs`): `Puffer.Create` bakes the frame atlas and each frame's blend (the texture's additive
 bit) into an `IEmitterRenderer` (`EmitterRenderer.cs`); this class owns only the CPU integration.
 The authored state picks burst, distance-trail or sustained mode; callers drive it through
 `Emit`/`Stop`, `Burst` and the hard-kill `Clear`, and `CreateWith` reaches all three with no atlas,

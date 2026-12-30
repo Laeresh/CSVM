@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using Godot;
 using Xunit;

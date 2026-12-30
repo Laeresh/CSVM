@@ -676,7 +676,7 @@ Despite its name the runtime binds every def that plays ON one aircraft: the cra
 destroy def, the panel damage shims, the prop choreography, and on the own ship the canopy holes, whose `PLAYER_1ST_PERSON` branch this rig's own pilot answers. The own ship's family and mute: [vehicleDamage.md](../org/vehicleDamage.md#a-remote-players-aircraft).
 The wreck step builds the airframe's `destroyed` subtree, and for a plane mod also runs `Flight/Airframe/AutoWreck.cs` before the bind indexes the rig: its pieces when the model ships no wreck, and its fire anchors for each stock anchor name the model lacks.
 The bind step snapshots the built parent, pose and visibility of the airframe, the wreck and every template a bound def adopts (`OBJECT_ADD_CHILD`'s child, the eject's `cpilot`), which is what a respawn restores.
-The names it binds are `Flight/Airframe/EffectCatalogue.cs`; the slot mechanism is `Mech3/TemplateStage.cs`.
+The names it binds are `Flight/Airframe/EffectCatalogue.cs`; the slot mechanism is `Mech3/Anim/TemplateStage.cs`.
 
 ## src/Session/Roster/EffectTemplates.cs
 Staging effect templates out of a gamez, for a crash rig and for the world effects alike.

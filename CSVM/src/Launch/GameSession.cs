@@ -17,6 +17,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
@@ -3514,7 +3515,7 @@ public partial class GameSession : Node3D
         if (tex.AuthoredMipsAvailable > 0)
         {
             string refused = tex.AuthoredMipsRefused > 0 ? $", {tex.AuthoredMipsRefused} REFUSED" : "";
-            Log.Info("world", $"[textures] authored mip levels: {(Mech3.TextureArchive.Mips == Mech3.TextureArchive.MipSource.Authored ? $"{tex.AuthoredMipsInstalled} installed on {tex.AuthoredMipTextures} texture(s), of {tex.AuthoredMipsAvailable} this archive ships{refused}" : $"off (--mips=generated); this archive ships {tex.AuthoredMipsAvailable}")}");
+            Log.Info("world", $"[textures] authored mip levels: {(Mech3.Files.TextureArchive.Mips == Mech3.Files.TextureArchive.MipSource.Authored ? $"{tex.AuthoredMipsInstalled} installed on {tex.AuthoredMipTextures} texture(s), of {tex.AuthoredMipsAvailable} this archive ships{refused}" : $"off (--mips=generated); this archive ships {tex.AuthoredMipsAvailable}")}");
         }
         if (state.Textures.MissingTextures.Count > 0)
             Log.Info("world", $"[textures] {state.Textures.MissingTextures.Count} referenced texture(s) absent from this install: {string.Join(", ", state.Textures.MissingTextures)}");

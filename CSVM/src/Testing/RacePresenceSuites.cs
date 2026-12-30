@@ -9,6 +9,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.UI.Boards;

@@ -4,6 +4,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Tooling;
 using CSVM.UI.Menu.Original;
 using Godot;

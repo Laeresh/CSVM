@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -30,7 +30,7 @@ public sealed partial class OriginalRaceBoard : Control
     private PauseState _state = null!;
     private Func<int, MenuInput> _inputFor = null!;
     private string _dataRoot = "";
-    private Mech3.TextureSet _rimage = Mech3.TextureSet.Empty;
+    private Mech3.Files.TextureSet _rimage = Mech3.Files.TextureSet.Empty;
     private UiStrings _strings = UiStrings.Empty;
     private ComposedBoardView? _view;
     private RaceResultsSheet? _sheet;
@@ -89,7 +89,7 @@ public sealed partial class OriginalRaceBoard : Control
     /// above the panes. <paramref name="zoneNames"/> names the course's zones in course order.
     /// <paramref name="exitLabel"/> is the exit row's words.</summary>
     public static OriginalRaceBoard Build(StuntRace race, IReadOnlyList<string> zoneNames, string context,
-        string exitLabel, PauseState state, Func<int, MenuInput> inputFor, string dataRoot, Mech3.TextureSet rimage, UiStrings strings)
+        string exitLabel, PauseState state, Func<int, MenuInput> inputFor, string dataRoot, Mech3.Files.TextureSet rimage, UiStrings strings)
     {
         ArgumentNullException.ThrowIfNull(race);
         var board = new OriginalRaceBoard

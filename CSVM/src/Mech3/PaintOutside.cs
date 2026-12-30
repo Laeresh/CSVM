@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Extraction;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 
 namespace CSVM.Mech3;

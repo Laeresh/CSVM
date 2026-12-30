@@ -754,8 +754,8 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     private OriginalStand Stand => new(_screen, _box.Standing, NetInfo.IsOpen, _focus[(int)_screen]);
 
-    private CSVM.Mech3.UiStrings MenuStrings =>
-        Campaign.Strings ?? Hangar?.Strings ?? CSVM.Mech3.UiStrings.Empty;
+    private CSVM.Mech3.Files.UiStrings MenuStrings =>
+        Campaign.Strings ?? Hangar?.Strings ?? CSVM.Mech3.Files.UiStrings.Empty;
 
     // The open drop-down list on the screen showing, campaign, loadout or per-seat, or null. The
     // axis walks its entries, and the pointer takes its rows as one of the screen's lists.
@@ -2201,7 +2201,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
 
     CSVM.Flight.Hangar.CustomPlaneStore? IOriginalScreenHost.CampaignPlanes => Campaign.Planes;
 
-    CSVM.Mech3.UiStrings IOriginalScreenHost.MenuStrings => MenuStrings;
+    CSVM.Mech3.Files.UiStrings IOriginalScreenHost.MenuStrings => MenuStrings;
 
     bool IOriginalScreenHost.CanBuildPlane => Hangar != null && _planes != null;
 

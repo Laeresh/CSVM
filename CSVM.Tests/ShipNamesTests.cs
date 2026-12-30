@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.Session.World;
 using CSVM.Spec;

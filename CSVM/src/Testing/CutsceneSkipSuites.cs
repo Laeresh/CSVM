@@ -9,7 +9,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;

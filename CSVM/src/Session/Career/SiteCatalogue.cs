@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -208,7 +209,7 @@ public sealed class SiteCatalogue
 
             try
             {
-                zeppelins.AddRange(Mech3.Zeppelins.Load(mission).Select(z => new ZeppelinSite(z.Position, z.YawDeg, z.Net, z.Node, name, z.Team)));
+                zeppelins.AddRange(Mech3.Files.Zeppelins.Load(mission).Select(z => new ZeppelinSite(z.Position, z.YawDeg, z.Net, z.Node, name, z.Team)));
             }
             catch (IOException)
             {

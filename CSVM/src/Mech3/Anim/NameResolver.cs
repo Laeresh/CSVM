@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Mech3.Anim;
 

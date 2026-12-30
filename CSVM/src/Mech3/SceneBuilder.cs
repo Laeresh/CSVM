@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using CSVM.Display;
 using CSVM.Extraction;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 using WorldArms = CSVM.Mech3.SceneShaders.WorldArms;

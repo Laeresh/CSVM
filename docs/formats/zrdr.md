@@ -3,7 +3,7 @@
 Part of the [format documentation](README.md). `zrdr.zbd` archives hold the engine's
 "reader" files, config/definition lists (flight stats, spawns, weather, sounds, anims,
 effects) that mech3ax (`unzbd cs reader`) extracts to JSON files of nested arrays, and that
-`CSVM/src/Mech3/ZrdrZbd.cs` reads in place. The
+`CSVM/src/Mech3/Files/ZrdrZbd.cs` reads in place. The
 shared list-shape conventions (alternating key/list dicts, bare-scalar blocks, dual
 colour encoding, `kind_of` inheritance, wildcards, everything-is-float) are in the
 [README](README.md#shared-conventions-zrdr-readers).

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu;

@@ -135,7 +135,7 @@ Beside the effect/UI sets (`COMMON`, the per-mission `c<x>m<nn>` sets, the `brie
 sets), 35 sets named `id<N>` carry the combat-voice clips: `snd_id<N>_<TYPE>` →
 `VO_id<N>_<TYPE>.wav`, 1,414 defs. Their runtime chain and caveats (defs without WAVs, the
 announcer id without defs) are [combat-voice.md](combat-voice.md); the reader is
-`CSVM/src/Mech3/CombatVoice.cs`.
+`CSVM/src/Mech3/Files/CombatVoice.cs`.
 
 ⚠ **A positional voice is silenced past 1.1 x its `RANGE` audible distance, whichever path plays
 it.** The `RANGE` pair is the attenuation curve alone; the cull sits outside it, in the sound
@@ -172,7 +172,7 @@ decibels per doubling is steeper per doubling than inverse distance's six, but t
 counted from the shelf, so the level holds far longer in absolute distance: a `RANGE [200, 1200]`
 siren is unattenuated to 325 m, 10 dB down at 450 m, 20 at 700 m and 30 at its audible radius,
 where the curve is continuous into the tail and reaches the floor at 1320 m. No engine attenuation
-model expresses that shape, so `CSVM/src/Mech3/SoundFalloff.cs` computes it and drives the player's
+model expresses that shape, so `CSVM/src/Mech3/Files/SoundFalloff.cs` computes it and drives the player's
 level itself, on every positional path alike: the world's ambient emitters and one-shots, a
 weapon's launch and impact one-shots, an aircraft's gun loop and dry cue, a mount's gun voice, and
 another aircraft's engine, whine and nitro loops all carry a player with no attenuation
@@ -671,7 +671,7 @@ captioned.
 ## The sound archives
 
 `soundsh.zbd` and `soundsl.zbd` are [zbd-archive.md](zbd-archive.md) containers of whole `.wav`
-files, stored raw. `CSVM/src/Mech3/SoundZbd.cs` reads one in place: it opens the table and reads
+files, stored raw. `CSVM/src/Mech3/Files/SoundZbd.cs` reads one in place: it opens the table and reads
 each WAV on demand.
 
 - **Contents.** `soundsh.zbd` holds 2,521 entries; `soundsl.zbd` holds the same names except

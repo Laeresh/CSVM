@@ -47,7 +47,7 @@ public sealed class OriginalShellDialog
 
     private readonly CampaignLayout _layout;
     private readonly Func<string, (int Width, int Height)?> _measure;
-    private readonly Func<CSVM.Mech3.UiStrings> _strings;
+    private readonly Func<CSVM.Mech3.Files.UiStrings> _strings;
     private readonly Func<OriginalRow, float, BoardFill> _mark;
 
     /// <summary>The box over <paramref name="layout"/>'s messagebox chrome. Its answer plaques are
@@ -56,7 +56,7 @@ public sealed class OriginalShellDialog
     public OriginalShellDialog(
         CampaignLayout layout,
         Func<string, (int Width, int Height)?> measure,
-        Func<CSVM.Mech3.UiStrings> strings,
+        Func<CSVM.Mech3.Files.UiStrings> strings,
         Func<OriginalRow, float, BoardFill> mark)
     {
         _layout = layout ?? throw new ArgumentNullException(nameof(layout));

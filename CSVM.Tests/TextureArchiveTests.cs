@@ -1,6 +1,6 @@
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
-using AlphaClass = CSVM.Mech3.TextureArchive.AlphaClass;
+using AlphaClass = CSVM.Mech3.Files.TextureArchive.AlphaClass;
 
 namespace CSVM.Tests;
 

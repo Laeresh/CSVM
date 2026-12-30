@@ -16,7 +16,7 @@ mechanisms this page decoded but does not repeat the decode: every address, stru
 handler trace for the animation runtime belongs here. Our
 implementation is `CSVM/src/Mech3/SequenceRunner.cs` (the interpreter, engine-free behind a
 3-member host seam), `CSVM/src/Mech3/Anim/AnimRuntime.cs` (the host: event dispatch, condition
-evaluation, instance lifetime) and `CSVM/src/Mech3/AnimDefs.cs` (the reader-form normalizer). The
+evaluation, instance lifetime) and `CSVM/src/Mech3/Files/AnimDefs.cs` (the reader-form normalizer). The
 headless charter that pins every rule on this page is `CSVM.Tests/SequenceRunnerTests.cs`. This
 page is the original's runtime: what the engine does with an authored sequence once it is running.
 

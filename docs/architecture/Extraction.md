@@ -140,7 +140,7 @@ PNGs are for inspection.
 as a PNG: signature, `IHDR`, one deflated `IDAT` of unfiltered rows,
 `IEND`, each chunk with its CRC. `Crc32` is public so a test can check a chunk. It replaces
 `System.Drawing`, which is Windows-only, and Godot's `Image`, which needs a running engine.
-`Mech3/PngImage.cs` is the decoder the tests read its output back with.
+`Mech3/Files/PngImage.cs` is the decoder the tests read its output back with.
 
 ## src/Extraction/PeStringTable.cs
 `Read` walks a PE file's resource directory (type, block id, language) to each `STRINGTABLE`
@@ -148,14 +148,14 @@ block and returns every used slot by id, ascending, and the first block's langua
 parsing over the section table's RVA map, so the original's DLLs read the same on every platform.
 A file that is not a PE throws.
 `Section` returns one named section's bytes and its load address (image base included), which
-`Mech3/Messages.cs` needs to follow the pointers in `strings.dll`'s key table.
+`Mech3/Files/Messages.cs` needs to follow the pointers in `strings.dll`'s key table.
 
 ## src/Extraction/UiStringTable.cs
 `ParseSymbols` reads `RESOURCE.H`'s `#define IDS_...` lines (first definition of an id wins),
 `Rows` turns one DLL's table into `UiStringRow` values with the symbol joined and a single-line
 `[FONTID]` tag split into `Font` and the DLL's language ID on each row, and `ToJson` writes the
 array without a BOM. `TextById` is the first-row-wins text map `MenuLayoutDecoder` joins widget
-strings against. The runtime reader is `Mech3/UiStrings.cs`.
+strings against. The runtime reader is `Mech3/Files/UiStrings.cs`.
 
 ## src/Extraction/MenuLayoutDecoder.cs
 `ReadTree` gathers the decode's inputs from a `RofFiles` view, and `Decode` and `ToJson` are the
@@ -200,7 +200,7 @@ that texture of that archive (`ForWorld` by the `TextureSet.Archive` name, `ForR
 extension, and a bare name replaces that world texture in every archive. `C3/rtexture12/cliff01.png` therefore beats `cliff01.png` in C3 alone,
 the way a pack carries a chapter's own version of a name chapters share. A pack file carrying the
 original's own extension beats one that does not (`PackIndex.ReadPath`), so a pack can ship both
-`SB_03_01_BASE.png` (the scrapbook page) and `SB_03_01_BASE.jpg` (its zoom). Engine-free; `Mech3/HdArt.cs` decodes and sizes what it returns. Coverage: `CSVM.Tests/HdTexturesTests.cs`.
+`SB_03_01_BASE.png` (the scrapbook page) and `SB_03_01_BASE.jpg` (its zoom). Engine-free; `Mech3/Files/HdArt.cs` decodes and sizes what it returns. Coverage: `CSVM.Tests/HdTexturesTests.cs`.
 
 ## src/Extraction/HdModels.cs
 The HD model packs in `<dataRoot>/Mods/HDModels` (`models.hd`, `--hd-models=`, off with
@@ -218,7 +218,7 @@ that a `--det` run reads none unless the flag names one), over `PackIndex.cs`. A
 keys by its file name's stem alone, so it replaces the original WAV of that name from any folder,
 and `Sniff` reads the container from the bytes. A pack's top-level `enhanced_sound.json` is the
 override, the last pack's winning, and `OverridePath` is null when it sits in a zip. Only
-`Mech3/SoundArchive.cs` (`Find`, under Enhanced Sound), `Mech3/SoundDefs.cs` (`EnhancedBlocks`, its
+`Mech3/Files/SoundArchive.cs` (`Find`, under Enhanced Sound), `Mech3/Files/SoundDefs.cs` (`EnhancedBlocks`, its
 volume, range and swap blocks) and `Flight/Audio/EnhancedSoundTuning.cs` (`Reload`, `WithPack`) read it. Engine-free. Coverage: `CSVM.Tests/HdSoundsTests.cs`.
 
 ## src/Extraction/Subtitles.cs

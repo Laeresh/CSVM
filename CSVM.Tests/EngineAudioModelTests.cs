@@ -3,7 +3,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 
 namespace CSVM.Tests;

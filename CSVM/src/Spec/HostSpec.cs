@@ -49,7 +49,7 @@ public sealed record HostSpec
     public float? Volume { get; private set; }
 
     /// <summary><c>--sound-range-scale=</c>: the multiplier on every positional sound's <c>RANGE</c>
-    /// radii, read into <see cref="Mech3.SoundFalloff.RangeScale"/> over config.json's
+    /// radii, read into <see cref="Mech3.Files.SoundFalloff.RangeScale"/> over config.json's
     /// <c>sound.rangeScale</c>. Null when absent. A value that is not a positive number is ignored
     /// with a warning.</summary>
     public float? SoundRangeScale { get; private set; }

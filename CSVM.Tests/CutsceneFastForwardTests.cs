@@ -105,6 +105,6 @@ public class CutsceneFastForwardTests
     }
 
     // Identity is the object, so two bare definitions are enough to tell inside from outside.
-    private static CSVM.Mech3.AnimDefinition Def(string name) =>
-        new CSVM.Mech3.AnimDefinition { Name = name, AnimName = name };
+    private static CSVM.Mech3.Files.AnimDefinition Def(string name) =>
+        new CSVM.Mech3.Files.AnimDefinition { Name = name, AnimName = name };
 }

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.UI.Hangar;

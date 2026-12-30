@@ -12,7 +12,7 @@ the addresses are given so any claim can be re-checked at source.
 [`formats/clutter.md`](../formats/clutter.md); the per-decoration properties file `templates.zrd`,
 its schema, its offsets and the per-chapter census of what the retail data actually authors, is
 [`formats/templates.md`](../formats/templates.md). Our implementation is
-`CSVM/src/Mech3/Clutter.cs` and `CSVM/src/Mech3/ClutterTemplates.cs`, whose entries in
+`CSVM/src/Mech3/Clutter.cs` and `CSVM/src/Mech3/Files/ClutterTemplates.cs`, whose entries in
 [`architecture.md`](../architecture.md) carry the plumbing and the remake-only rules;
 `CSVM/src/Effects/FogVolumeClutter.cs` is a *second* consumer of the same template-root lookup
 (the `fogvol.zrd` cloud field) and shares nothing else. The measurements this page leans on are

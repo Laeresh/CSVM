@@ -4,7 +4,7 @@ using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Rigs;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.Utils;

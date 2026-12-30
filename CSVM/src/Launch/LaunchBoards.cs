@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -206,7 +206,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     private CampaignMission? CampaignMissionAt(int seq)
     {
         CampaignMission? found = null;
-        foreach (var mission in Mech3.CampaignSequence.Load(paths.Data.Zrdr))
+        foreach (var mission in Mech3.Files.CampaignSequence.Load(paths.Data.Zrdr))
         {
             if (mission.Seq == seq)
             {
@@ -223,7 +223,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
     // the zeppelin icon is absent (docs/org/pause-screen.md).
     private void ShowPauseSheet(Node parent, int ordinal, int completed)
     {
-        int last = System.Math.Max(0, Mech3.CampaignSequence.Load(paths.Data.Zrdr).Count - 1);
+        int last = System.Math.Max(0, Mech3.Files.CampaignSequence.Load(paths.Data.Zrdr).Count - 1);
         int seq = System.Math.Clamp(ordinal - 1, 0, last);
         if (CampaignMissionAt(seq) is not { } named)
         {
@@ -259,7 +259,7 @@ internal sealed class LaunchBoards(SessionSpec spec, BasePaths paths)
         }
 
         string key = UI.Menu.EscapeDialog.InstantActionKey(
-            Mech3.CampaignSequence.ChapterNumber(chapter), letter);
+            Mech3.Files.CampaignSequence.ChapterNumber(chapter), letter);
         var sheet = UI.Screens.PauseSheet.Load(paths.Data.Zrdr, paths.Data.Messages, key, instantAction: true);
         if (sheet == null)
         {

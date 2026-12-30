@@ -464,7 +464,7 @@ tables in the list are text and need no split.
 | `Mech3.ClutterBuilder.PlaceAdded` | 163 | 14 | `Mech3/Clutter.cs:1583` |
 | `Session.Campaign.CampaignRosterPlan.Build` | 160 | 34 | `Session/Campaign/CampaignRoster.cs:231` |
 | `Tooling.Probes.Ai` | 160 | 25 | `Tooling/Probes.cs:426` |
-| `Mech3.AnimDefs.ToEvent` | 159 | 56 | `Mech3/AnimDefs.cs:256` |
+| `Mech3.AnimDefs.ToEvent` | 159 | 56 | `Mech3/Files/AnimDefs.cs:256` |
 | `Extraction.MenuLayoutDecoder.Decode` | 159 | 23 | `Extraction/MenuLayoutDecoder.cs:68` |
 | `UI.Menu.Original.ScenarioEditorScreen.BuildOrders` | 157 | 32 | `UI/Menu/Original/ScenarioEditorScreen.cs:1070` |
 | `Spec.LabSpec.Take` | 155 | 103 | `Spec/LabSpec.cs:351` |

@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Testing;
 using CSVM.UI.Boards;

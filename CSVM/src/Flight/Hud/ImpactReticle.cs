@@ -36,9 +36,9 @@ public sealed partial class ImpactReticle : Control
     /// <summary>Loads one picture of the <c>rimage</c> UI set as a texture (the reticle pipper);
     /// null (with one log line) when the set lacks it. These images carry their own alpha, so no
     /// colour-keying is needed, unlike the HUD font atlas.</summary>
-    public static Texture2D? LoadTexture(Mech3.TextureSet rimage, string name)
+    public static Texture2D? LoadTexture(Mech3.Files.TextureSet rimage, string name)
     {
-        var texture = Mech3.HdArt.Rimage(rimage, name);
+        var texture = Mech3.Files.HdArt.Rimage(rimage, name);
         if (texture == null)
         {
             Log.Info("flight", $"[reticle] no {name} in rimage, gun reticle off (no game install found, or it lacks rimage.zbd)");

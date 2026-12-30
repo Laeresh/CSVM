@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -341,7 +342,7 @@ public sealed class WorldSession
         {
             s.Landings = LandingApproaches.Resolve(
                 chapterZrdr, gamez, name => animProgram.ByAnimName(name).Count > 0);
-            s.Pickups = CSVM.Mech3.Pickups.Load(o.MissionZrdr);
+            s.Pickups = CSVM.Mech3.Files.Pickups.Load(o.MissionZrdr);
             s.MissionCutsceneAnims = MissionCutscenes.AnimNames(o.MissionZrdr);
             s.LandingCutsceneAnims = CutsceneAnimsOf(animProgram, s.Landings, s.MissionCutsceneAnims);
         }

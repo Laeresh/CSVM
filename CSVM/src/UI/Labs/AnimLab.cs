@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.UI.Overlays;
 using CSVM.UI.Screens;
 using CSVM.Utils;

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using Xunit;
 

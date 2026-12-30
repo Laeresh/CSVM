@@ -1,5 +1,6 @@
 using CSVM.Bindings;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -30,8 +31,8 @@ internal sealed class LaunchAudio(Node host)
     private UI.Screens.CinemaScreen? _cinemaShown;
     // The data root the films are read from, settled by Build.
     private string _dataRoot = string.Empty;
-    private Mech3.Messages _messages = new();
-    private Mech3.TextureSet _rimage = Mech3.TextureSet.Empty;
+    private Mech3.Files.Messages _messages = new();
+    private Mech3.Files.TextureSet _rimage = Mech3.Files.TextureSet.Empty;
     // The master gain ApplyMasterVolume resolved, which a cinema warns against when it is zero.
     private float _masterVolume = MasterVolume.Unattenuated;
 

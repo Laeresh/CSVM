@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -380,8 +381,8 @@ public class EffectCatalogueTests
     public void PanelPairingSetsDeriveFromTheAuthoredDefs()
     {
         var zrdr = SharedZrdr;
-        var defs = CSVM.Mech3.AnimDefs.LoadFileDefs(zrdr, "player_destruct_reset.json")
-            .Concat(CSVM.Mech3.AnimDefs.LoadFileDefs(zrdr, "player-1.json"))
+        var defs = CSVM.Mech3.Files.AnimDefs.LoadFileDefs(zrdr, "player_destruct_reset.json")
+            .Concat(CSVM.Mech3.Files.AnimDefs.LoadFileDefs(zrdr, "player-1.json"))
             .ToList();
         Assert.True(defs.Count > 0, "the two reader files loaded no defs, the check ran on nothing");
 

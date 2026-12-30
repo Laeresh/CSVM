@@ -294,13 +294,13 @@ public class CareerThirdPartyTests
     // CareerAmbushTests' three nets.
     private static SiteCatalogue Catalogue()
     {
-        var nets = new List<Mech3.AiNet>();
+        var nets = new List<Mech3.Files.AiNet>();
         for (int n = 0; n < 3; n++)
         {
             var nodes = Enumerable.Range(0, 6)
-                .Select(i => new Mech3.AiNetNode(new Vector3((n * 3000f) + (i * 500f), 400f, -i * 500f), new float[0]))
+                .Select(i => new Mech3.Files.AiNetNode(new Vector3((n * 3000f) + (i * 500f), 400f, -i * 500f), new float[0]))
                 .ToList();
-            nets.Add(new Mech3.AiNet
+            nets.Add(new Mech3.Files.AiNet
             {
                 Id = n + 1,
                 Name = $"Route{n}",

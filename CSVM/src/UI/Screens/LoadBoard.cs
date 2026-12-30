@@ -3,7 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using CSVM.Display;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -54,7 +54,7 @@ public sealed partial class LoadBoard : Control
     private LoadMotion _motion = LoadScreens.MotionFor(false, null);
     private BoardPalette _palette = BoardPalette.Paper;
     private string _dataRoot = string.Empty;
-    private Mech3.TextureSet _rimage = Mech3.TextureSet.Empty;
+    private Mech3.Files.TextureSet _rimage = Mech3.Files.TextureSet.Empty;
     private ComposedBoardView? _view;
     private LoadProgress? _progress;
     private int _shots;
@@ -94,7 +94,7 @@ public sealed partial class LoadBoard : Control
     /// content, null where the extraction could not answer for it. The briefing is a Dogfight's multiplayer dialog key.
     /// A career sortie's <paramref name="orders"/> stand in for all of these (<see cref="LoadScreens.Orders"/>).</summary>
     public static LoadBoard Build(
-        string dataRoot, Mech3.TextureSet rimage, ZrdrSet zrdr, Messages messages, bool campaign, string subject,
+        string dataRoot, Mech3.Files.TextureSet rimage, ZrdrSet zrdr, Messages messages, bool campaign, string subject,
         string? missionType, LoadSheet? sheet = null, string? briefing = null, string? note = null,
         (ComposedBoard Board, (float X, float Y) Propeller)? orders = null)
     {

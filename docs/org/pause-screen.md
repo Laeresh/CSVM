@@ -381,7 +381,7 @@ drawer this screen shares with the campaign briefing and the load screen, which 
 window and the pin placement live.
 
 **An Instant Action sortie pauses on its own blackboard.** `Launch/SessionBoards.cs` keys the sheet on
-the sortie's chapter, through `Mech3/CampaignSequence.cs`'s `ChapterNumber`, and its mission type's
+the sortie's chapter, through `Mech3/Files/CampaignSequence.cs`'s `ChapterNumber`, and its mission type's
 own letter, reads it out of `ia_escape.zrd`, and hands `UI/Menu/Original/OriginalPauseBoard.cs` a board written
 in `UI/Boards/BoardPalette.cs`'s `EscapeBlackboard`, the load screen's chalk with the near-black label inks
 the strips' light plates need. The four texts are composed through `UI/Screens/LoadScreens.cs`'s

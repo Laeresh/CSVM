@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -436,7 +436,7 @@ public sealed class PlaneStats
         // ⚠ Do not widen this to the wingman class. A downward draw leaves an escort slower than the
         // leader it shares an airframe with, and the station is unreachable for the rest of the run.
         bool takes = VehicleMode == null
-            || VehicleMode.Equals(Mech3.VehicleDefs.JetMode, StringComparison.OrdinalIgnoreCase)
+            || VehicleMode.Equals(Mech3.Files.VehicleDefs.JetMode, StringComparison.OrdinalIgnoreCase)
             || VehicleMode.Equals("heli", StringComparison.OrdinalIgnoreCase);
         jittered.VehicleHealth = (VehicleHealth ?? SumParts(static p => p.MaxHp)) * (takes ? Factor(rng) : 1f);
         jittered.VehicleArmor = (VehicleArmor ?? SumParts(static p => p.MaxArmor)) * (takes ? Factor(rng) : 1f);

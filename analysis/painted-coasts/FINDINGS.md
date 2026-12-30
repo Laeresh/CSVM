@@ -4,7 +4,7 @@ The measurements PLAN-painted-coasts Wave A rests on: the coasts whose shoreline
 flat texture at y = 0 in C1, C2 and C3. The scripts in this folder take the unpacked gamez directory
 (and, where pixels are read, the chapter's texture PNG directory) as arguments and follow the
 `analysis/shore-water/` pattern. Extraction coordinates are the game's world coordinates with no axis
-change (`GameZ.ParseVec3`, `CSVM/src/Mech3/GameZ.cs:295`). Node rotations compose in YXZ order or come
+change (`GameZ.ParseVec3`, `CSVM/src/Mech3/Files/GameZ.cs:295`). Node rotations compose in YXZ order or come
 from the stored matrix (`GameZ.ParseTransform`, `GameZ.cs:263`), not the Rz·Ry·Rx order of the
 shore-water scripts; a script that meets a rotated node must use the engine's order.
 

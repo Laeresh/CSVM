@@ -2,7 +2,7 @@
 
 Part of the [format documentation](README.md). The chapter-scoped patrol graphs the
 original's AI flies: waypoint sets with an **explicit edge list**, referenced by every
-AI-consuming reader family. Engine reader: `CSVM/src/Mech3/AiNets.cs`; the
+AI-consuming reader family. Engine reader: `CSVM/src/Mech3/Files/AiNets.cs`; the
 `--debug-ainets` overlay (F13) renders them, and `CSVM/src/Flight/Airframe/AiNetFollower.cs`
 flies them as a patrol behaviour (`--ai=<plane>:<net>`), traversal along the edge list, an anchored
 trailer ridden (`BL-377`), stop points held and released. `CSVM/src/Session/World/ZeppelinRuntime.cs`
