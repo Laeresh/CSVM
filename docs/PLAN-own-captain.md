@@ -11,7 +11,7 @@ makes every stat improve the plane a player flies. Waves A and B close #739 and 
 own. Waves C to E close #740.
 
 Both issues were filed with this plan, and the code was read at `2f669e9a5`: neither is built. Out
-of scope are stronger enemies (decided after E15), qualities and perks on loot (#629), the second
+of scope are stronger enemies (decision 27), qualities and perks on loot (#629), the second
 article at retirement (#487) and texts in other languages than English, which the rest of the career
 does not have either (#615).
 
@@ -60,6 +60,7 @@ pilot and every golden stays as it is.
 | 24 | The captain page's layout | **The newspaper on the table**: the front page with the photo on the left, where each answer adds its sentence, a name card and a question card on the right |
 | 25 | Themes after the Discord round | **DeadEye is eyes and aim, SteadyHand shake and accuracy, Constitution the body**: flash to DeadEye, aim assist to SteadyHand, sonic to Constitution |
 | 26 | SixthSense and the marker | **From 5, the target marker shows an enemy's damage, finer each point**, on top of the dodge |
+| 27 | Do enemies grow with the captain | **No**: enemies that rise by the same level would make the levels pointless |
 
 Assumed, told to the user and not objected to: the switch is on by default, the host's switch counts
 for guests, and a running career's captain has 1 in every stat until the first edit.
@@ -118,7 +119,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave E, flown (#740)
 
-15. ☐ The user flies it: strength, balance, and whether enemies follow
+15. ◐ The user flies it: strength and balance
 
 ## Dependency and parallelism notes
 
@@ -669,7 +670,13 @@ switch on and one with it off.
 
 # Wave E, flown
 
-## E15 ☐ The user flies it
+## E15 ◐ The user flies it
+
+**Flown so far.** The threat 3 ace duel at `--career-seed=129`: the stats feel good, the AP and HP line is
+readable, and its rough steps are fine as they are. Enemies stay as they are (decision 27). The
+threat 5 patrol with ten enemies at `--career-seed=301`, at 1 and at 9: the weapon stats and the turn rate
+are clearly noticeable and not too strong, so the numbers stay. The air race, at 1 and at 9: good. The
+switch off and co-op with a guest are open.
 
 **Goal.** The strength is right, and it is settled whether enemies grow with the captain.
 
