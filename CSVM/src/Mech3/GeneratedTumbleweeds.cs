@@ -56,7 +56,7 @@ public sealed partial class GeneratedTumbleweeds : Node3D
     /// <summary>The tumbleweeds over a generated world whose profile rolls any, else null. A missing model rolls none.</summary>
     public static GeneratedTumbleweeds? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { Profile.Tumbleweeds: { Count: > 0 } t } grid)
+        if (gamez.Generated() is not { Profile.Tumbleweeds: { Count: > 0 } t } grid)
             return null;
         if (VegetationModels.ForMean(t.Folder, t.Model, null) is { } model)
             return new GeneratedTumbleweeds(grid, model);

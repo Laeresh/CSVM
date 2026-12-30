@@ -152,7 +152,7 @@ public sealed partial class GeneratedForest : Node3D
     /// <summary>The forest over a generated world whose profile lays one, else null.</summary>
     public static GeneratedForest? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { } grid)
+        if (gamez.Generated() is not { } grid)
             return null;
         long start = Stopwatch.GetTimestamp();
         if (ForestCover.Of(grid) is not { } cover)

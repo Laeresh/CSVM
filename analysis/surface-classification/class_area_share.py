@@ -1,6 +1,6 @@
 """How much of a chapter's collidable surface belongs to each IMPACT surface class.
 
-Replicates SceneBuilder.ClassifySurface per polygon (the shipped rule: each polygon's own
+Replicates SurfaceClass.Of per polygon (the shipped rule: each polygon's own
 texture decides its bucket) and reports polygon counts, triangulated area share, and which
 building textures were matched. Read-only over extracted/*/gamez; run from the repo root:
 

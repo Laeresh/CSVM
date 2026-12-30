@@ -902,34 +902,6 @@ void fragment() {
         return (false, edgeClamp);
     }
 
-    /// <summary>The surface class one texture name names, <c>"water"</c>, <c>"buildings"</c>, or
-    /// null for the untagged default. The collision buckets are built from this
-    /// (<see cref="MeshColliders"/>). <c>MapEdgeExtender</c>'s <c>--dump-tilegrid</c> census reports
-    /// it for every tile candidate it rejected. What the dropped geometry IS, not how big it was,
-    /// says whether the continuation owed it a copy.</summary>
-    internal static string? ClassifySurface(string? texture)
-    {
-        if (string.IsNullOrEmpty(texture))
-            return null;
-        var t = texture.ToLowerInvariant();
-        // 'bldgshadow'/'bld_shadow' are baked ground shadow decals, not building geometry.
-        if (t.Contains("shadow"))
-            return Starts(t, "water") || t.Contains("splash") ? "water" : null;
-        if (Starts(t, "water") || Starts(t, "wtr") || Starts(t, "srf")
-            || t.Contains("wakefront") || t.Contains("watersquirt"))
-            return "water";
-        // 'empire'/'chrysler' are the C2/C5 film-set skyscraper walls (empire1, chrysler1/2,
-        // the only 3 matching textures install-wide, measured before widening the classifier).
-        if (t.Contains("build") || Starts(t, "hangar") || Starts(t, "bld")
-            || t.Contains("cblock") || t.Contains("warehouse") || t.Contains("roof")
-            || t.Contains("filmblock") || Starts(t, "empire") || Starts(t, "chrysler"))
-            return "buildings";
-        return null;
-
-        // Ordinal: the culture compare goes through ICU, which cost the world and clutter builds ~0.1 s each.
-        static bool Starts(string t, string prefix) => t.StartsWith(prefix, StringComparison.Ordinal);
-    }
-
     /// <summary>Whether a water texture is the open-sea base sheet the Enhanced wave ocean
     /// (<c>Effects.Ocean</c>) replaces. A coastline blend, surf ring or wake drawn over it is not.
     /// ⚠ Match C1's <c>water1</c> exactly: its <c>water1_trans1/2</c> coast tiles are opaque land.</summary>
@@ -951,7 +923,7 @@ void fragment() {
     /// <summary>Whether a texture is a flat painted coast that gives way to the waves. The ocean mask
     /// splits these at their waterline (<see cref="TextureArchive.PaintedCoasts"/>,
     /// <see cref="TextureArchive.IsPaintedSeaTile"/>); <see cref="TextureArchive.IsPaintedShallows"/> joins
-    /// them. Land or water as <see cref="ClassifySurface"/> calls it.</summary>
+    /// them. Land or water as <see cref="SurfaceClass.Of"/> calls it.</summary>
     internal static bool IsPaintedCoastTexture(string texName) =>
         TextureArchive.IsPaintedSeaTile(texName) || TextureArchive.IsPaintedShallows(texName)
         || TextureArchive.PaintedCoasts.Contains(System.IO.Path.GetFileNameWithoutExtension(texName), StringComparer.OrdinalIgnoreCase);
@@ -1806,7 +1778,7 @@ void fragment() {
 
     private void ReadGroundRanges()
     {
-        if (_farMetres >= 0f || _gamez.Generated?.Profile.GroundEdges is not { } tune)
+        if (_farMetres >= 0f || _gamez.Generated()?.Profile.GroundEdges is not { } tune)
             return;
         int word = Math.Max(VegetationModelsSetting.Words.ToList().IndexOf(VegetationModelsSetting.Forest.Word), 0);
         _edgeMetres = tune.EdgeMetres.Count > 0 ? tune.EdgeMetres[Math.Min(word, tune.EdgeMetres.Count - 1)] : 0f;
@@ -1996,7 +1968,7 @@ void fragment() {
                 continue;
             // A clutter decoration's copy has no decal instance to carry one, so it keeps its own.
             bool decal = SplitsShadowDecals && !clutterFade && !glowSprite && cylAxis == SceneShaders.CylAxis.None && IsShadowDecal(materialIndex);
-            bool edge = !decal && _gamez.Generated?.EdgeMaterials?.Contains(materialIndex) == true;
+            bool edge = !decal && _gamez.Generated()?.EdgeMaterials?.Contains(materialIndex) == true;
             var target = decal ? decalMesh ??= new ArrayMesh() : edge ? edgeMesh ??= new ArrayMesh() : arrayMesh;
             target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             target.SurfaceSetMaterial(target.GetSurfaceCount() - 1, surfaceMaterial);
@@ -2307,7 +2279,7 @@ void fragment() {
                     DrawPool(pooled);
                 return billboard;
             }
-            bool water = ClassifySurface(texName) == "water";
+            bool water = SurfaceClass.Of(texName) == "water";
             bool oceanBase = water && !blend && !scissor && IsOceanBaseTexture(texName);
             bool oceanSurf = water && IsSurfTexture(texName);
             bool paintedCoast = IsPaintedCoastTexture(texName);

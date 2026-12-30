@@ -278,7 +278,7 @@ the reverse of what this page said until then. The `IMPACT` block's names are th
 surface registry, the block is an array indexed by surface id, and the struck material's `soil` id
 picks the row (`analysis/surface-classification/FINDINGS.md`; the
 `weapons.md` `IMPACT` section has the shipped per-id counts). The polygon's **texture name**
-(`SceneBuilder.ClassifySurface`) decides nothing about a weapon impact any more. The "MechWarrior-3 leftover" gloss on the field is not used; the same field
+(`SurfaceClass.Of`) decides nothing about a weapon impact any more. The "MechWarrior-3 leftover" gloss on the field is not used; the same field
 turned out to drive the crash/touchdown choreography vectors; it drives both families.
 
 ⚠ **An id no weapon NAMES plays the `default` row** ([weapons.md](weapons.md#an-id-the-weapon-never-names-inherits-the-default-row)).

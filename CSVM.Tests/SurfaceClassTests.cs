@@ -3,7 +3,7 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary><see cref="SceneBuilder.ClassifySurface"/>, which the world and clutter builds call per surface.</summary>
+/// <summary><see cref="SurfaceClass.Of"/>, which the world and clutter builds call per surface.</summary>
 [Trait("Tier", "Quick")]
 public class SurfaceClassTests
 {
@@ -25,5 +25,5 @@ public class SurfaceClassTests
     [InlineData("", null)]
     [InlineData(null, null)]
     public void ClassifiesByTextureName(string? texture, string? expected) =>
-        Assert.Equal(expected, SceneBuilder.ClassifySurface(texture));
+        Assert.Equal(expected, SurfaceClass.Of(texture));
 }

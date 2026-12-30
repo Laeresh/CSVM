@@ -905,13 +905,13 @@ public sealed class TextureArchive : IDisposable
         PaintedSeaTiles.Contains(Path.GetFileNameWithoutExtension(materialTextureName));
 
     /// <summary>True for a blended decal of painted shallows and foam laid flat on the sea: C3's
-    /// <c>shore2</c>. It paints water, though <c>ClassifySurface</c> calls it land.</summary>
+    /// <c>shore2</c>. It paints water, though <c>SurfaceClass.Of</c> calls it land.</summary>
     public static bool IsPaintedShallows(string materialTextureName) =>
         Path.GetFileNameWithoutExtension(materialTextureName).Equals("shore2", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>True for the sea: a water surface (<see cref="SceneBuilder.ClassifySurface"/>) or the painted shallows laid on it.</summary>
+    /// <summary>True for the sea: a water surface (<see cref="SurfaceClass.Of"/>) or the painted shallows laid on it.</summary>
     public static bool IsSea(string materialTextureName) =>
-        SceneBuilder.ClassifySurface(materialTextureName) == "water" || IsPaintedShallows(materialTextureName);
+        SurfaceClass.Of(materialTextureName) == "water" || IsPaintedShallows(materialTextureName);
 
     /// <summary>True for natural cliff rock: C1's and C2's <c>cliff01</c>, C3's <c>cliff1</c>. C2's
     /// breakwaters are <c>stacktop</c>, so they throw no cliff spray where they cross the beach.</summary>

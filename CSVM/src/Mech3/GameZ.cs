@@ -81,15 +81,16 @@ public sealed class GameZ
     public List<GameZMesh> Meshes { get; } = new();
     public List<GameZMaterial> Materials { get; } = new();
 
-    /// <summary>The ground <see cref="GeneratedWorld.Apply"/> laid in place of the chapter's, null on a chapter's own world.</summary>
-    public GeneratedWorld.Grid? Generated { get; set; }
-
     /// <summary>The nodes the chapter shipped, the count its program's pointers are laid out against
     /// (<c>AircraftStage.PointerBaseOf</c>). Appended nodes (<see cref="GameZNode.Appended"/>) all follow them.</summary>
     public int ShippedNodeCount => Nodes.Count - Nodes.Count(n => n.Appended);
 
     /// <summary>The material texture table, filled by <see cref="GameZZbd"/>.</summary>
     internal List<string> TextureNames => _textureNames;
+
+    /// <summary>What a generator laid in place of the chapter's ground, null on a chapter's own world. The reader stands
+    /// below its generators and does not know the type: <see cref="GeneratedWorld.Generated"/> reads it.</summary>
+    internal object? LaidGround { get; set; }
 
     /// <summary>The mission's own number inside its chapter, which is what indexes a node's
     /// ownership slots: the digits ending the mission folder name (<c>m05</c>, <c>mp3</c>,

@@ -226,7 +226,7 @@ public sealed class HangarFootprints
             points.Add(new List<Vector2>());
             Own(node, points.Count - 1);
         }
-        var stood = gamez.Generated?.ObjectNodes;
+        var stood = gamez.Generated()?.ObjectNodes;
         if (isBuilding != null || stood != null)
         {
             foreach (var node in gamez.Nodes)
@@ -235,7 +235,7 @@ public sealed class HangarFootprints
                     Own(node, -1);
             }
         }
-        var pieces = gamez.Generated?.AirfieldClearing().ToList() ?? new List<Vector2[]>();
+        var pieces = gamez.Generated()?.AirfieldClearing().ToList() ?? new List<Vector2[]>();
         if (owner.Count == 0 && pieces.Count == 0)
             return None;
         var groups = new Dictionary<GameZMesh, int[][]>(ReferenceEqualityComparer.Instance);

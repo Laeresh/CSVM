@@ -516,7 +516,7 @@ public sealed class FogVolumeSpec
         var volumes = new List<FogVolumeBox>();
         foreach (var node in gamez.Nodes)
         {
-            if (!WorldBuilder.IsFogVolumeNode(node))
+            if (!IsFogVolumeNode(node))
             {
                 continue;
             }
@@ -530,6 +530,13 @@ public sealed class FogVolumeSpec
         }
         return volumes;
     }
+
+    /// <summary>A <c>fvol1</c>…<c>fvol34</c> fog-volume node: an invisible box the world walk
+    /// skips (<see cref="WorldBuilder.SkipWorldNode"/>) and <see cref="VolumesOf"/> measures. One predicate for both,
+    /// so the set left out of the render and the set filled with cloud clutter
+    /// can never drift apart.</summary>
+    public static bool IsFogVolumeNode(GameZNode n) =>
+        n.Name.StartsWith("fvol", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The chapter's map-spanning cloud slab, if it has one, data-driven, never a
     /// chapter name or an <c>fvol1..9</c> convention. Qualifies: axis-aligned

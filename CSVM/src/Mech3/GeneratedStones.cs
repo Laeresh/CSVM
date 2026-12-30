@@ -57,7 +57,7 @@ public sealed class GeneratedStones
 
     /// <summary>The stones over a generated world, null over a chapter's own world or one built with no stone meshes.</summary>
     public static GeneratedStones? Create(GameZ gamez, SceneBuilder scene) =>
-        gamez.Generated is { StoneMeshes.Count: Variants } grid ? new GeneratedStones(scene, grid, grid.StoneMeshes.ToArray()) : null;
+        gamez.Generated() is { StoneMeshes.Count: Variants } grid ? new GeneratedStones(scene, grid, grid.StoneMeshes.ToArray()) : null;
 
     /// <summary>Adds the stone shapes to <paramref name="gamez"/> on <paramref name="material"/>, the biome's rock,
     /// and returns their mesh indices. No node draws them; <see cref="Follow"/> instances them.</summary>

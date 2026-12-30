@@ -1166,7 +1166,7 @@ public sealed partial class MapEdgeExtender : Node3D
                     continue;
                 }
                 textures.Add(tex);
-                surfaces.Add(SceneBuilder.ClassifySurface(tex) ?? "default");
+                surfaces.Add(SurfaceClass.Of(tex) ?? "default");
             }
         }
         _census!.Add(new CensusCandidate
@@ -1352,7 +1352,7 @@ public sealed partial class MapEdgeExtender : Node3D
         /// <summary>Distinct texture names on its polygons, space-separated.</summary>
         public string Textures { get; init; } = string.Empty;
 
-        /// <summary>Distinct <c>SceneBuilder.ClassifySurface</c> results, space-separated, the
+        /// <summary>Distinct <c>SurfaceClass.Of</c> results, space-separated, the
         /// field that decides whether a rejected candidate is terrain that SHOULD be copied or a
         /// prop that must not be.</summary>
         public string Surfaces { get; init; } = string.Empty;

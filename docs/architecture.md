@@ -41,6 +41,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
 - `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
 - `src/Mech3/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
+- `src/Mech3/SurfaceClass.cs`, the surface class a texture's name gives: water, buildings or none.
 - `src/Mech3/MeshColliders.cs`, a gamez mesh's collision: one trimesh body per surface class and soil, solid from the side each polygon is seen from.
 - `src/Mech3/SceneShaders.cs`, the scene's three shader families, one shader per key and graphics mode: the depth-biased surface, the sprite and the one-axis card.
 - `src/Mech3/ShaderText.cs`, the shader source several generators share: the includes, the common lines and terms, and the globals' names.

@@ -95,7 +95,7 @@ screenshot whose frame centre fell on the strip:
 its alpha fading out at both U edges, drawn blended over the base sheet seaward of the strips. Of its
 1,035 triangles in C3, 1,033 are flat at y -0.17 to 0.00 m; 2 rise to 7.64 m. 1,015 of the flat ones lie
 outside every painted-coast triangle over the sheet, in 15 runs along the islands, a median 24 to 51 m off
-the mask's land (18,744 texels of 8 m, about 1.2 km²). `ClassifySurface` calls it land, so the mask read
+the mask's land (18,744 texels of 8 m, about 1.2 km²). `SurfaceClass.Of` calls it land, so the mask read
 those runs as solid with zero shore distance, a calm band off the coasts. Neither C1 nor C2 lays it.
 Measured from an `OceanMask` triangle log against the `--dump-ocean-mask` texels.
 

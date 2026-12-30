@@ -70,7 +70,7 @@ public sealed class GeneratedTrees
 
     /// <summary>The trees over a generated world whose profile stands any, else null.</summary>
     public static GeneratedTrees? Create(GameZ gamez) =>
-        gamez.Generated is { } grid && Stands(grid.Profile.Trees) ? new GeneratedTrees(grid) : null;
+        gamez.Generated() is { } grid && Stands(grid.Profile.Trees) ? new GeneratedTrees(grid) : null;
 
     /// <summary>Places and builds the trees the first time, then shows the near models exactly while Rich is on. The
     /// materials take the standing 3D Scenery band, none with Rich off, so the stand-in draws at every distance.</summary>

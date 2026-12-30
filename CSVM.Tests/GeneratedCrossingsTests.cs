@@ -107,7 +107,7 @@ public class GeneratedCrossingsTests
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 3, Plains());
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         // A road that carries the town road draws its picture, and so does a side street.
         var track = new[] { "dirt_track_edge.tif", "gravel_road.tif", "gravel_road_street.tif" }.Select(n => gz.Materials.FindIndex(m => m.TextureName == n)).ToList();
         var drawn = new Dictionary<(int, int), List<(Vector2[] At, float[] V)>>();

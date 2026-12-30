@@ -78,8 +78,8 @@ GeneratedRail.PlanOpen 106
 GeneratedSettlements.Lay 121
 GeneratedSites.Build 146
 GeneratedWater.AddRibbon 202
-GeneratedWorld 5567
-GeneratedWorld.Apply 257
+GeneratedWorld 5566
+GeneratedWorld.Apply 253
 GeneratedWorld.Bare 100
 GeneratedWorld.BuildChunk 477
 GeneratedWorld.Grid 358
@@ -165,7 +165,7 @@ Scenario.Scenario 149
 ScenarioEditorScreen 1979
 ScenarioEditorScreen.BuildOrders 157
 ScenarioEditorScreen.ComposeNets 111
-SceneBuilder 2497
+SceneBuilder 2469
 SceneBuilder.BuildMesh 180
 SceneBuilder.FillSubtree 174
 SceneShaders.BiasShaderCode 457
@@ -195,7 +195,7 @@ WeaponLab 1174
 WeaponLab.BuildUi 144
 WeatherRig 2271
 WeatherRig.Tick 172
-WorldBuilder 1404
+WorldBuilder 1397
 WorldSession 1108
 WorldSession.Build 489
 WorldSpec.Take 116

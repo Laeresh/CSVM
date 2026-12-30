@@ -100,7 +100,7 @@ public sealed partial class GeneratedTrack : Node3D
     /// <summary>The rail line of a generated world, null over a world with none or a profile that names no track picture.</summary>
     public static GeneratedTrack? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { Lines.Rail: { } rail } grid || grid.Profile.Lines.RailTexture.Length == 0)
+        if (gamez.Generated() is not { Lines.Rail: { } rail } grid || grid.Profile.Lines.RailTexture.Length == 0)
             return null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var pieces = Build(grid);

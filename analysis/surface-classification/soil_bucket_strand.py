@@ -40,7 +40,7 @@ DEF_FOR_ID = {0: "_default", 1: "_water", 5: "_default", 8: "_default",
 
 
 def classify(t):
-    """SceneBuilder.ClassifySurface -- the TEXTURE-NAME classifier that decides bucketing.
+    """SurfaceClass.Of -- the TEXTURE-NAME classifier that decides bucketing.
 
     Not the surface id. Copied from class_area_share.py so the buckets here are the shipped
     ones; if that rule changes, this copy must be updated with it.

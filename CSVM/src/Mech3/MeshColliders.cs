@@ -170,7 +170,7 @@ public sealed class MeshColliders
         {
             bool hasMaterial = poly.MaterialIndex >= 0 && poly.MaterialIndex < _gamez.Materials.Count;
             var material = hasMaterial ? _gamez.Materials[poly.MaterialIndex] : null;
-            string tag = SceneBuilder.ClassifySurface(material?.TextureName) ?? defaultTag;
+            string tag = SurfaceClass.Of(material?.TextureName) ?? defaultTag;
             var key = (tag, material?.SoilId ?? 0);
             if (!buckets.TryGetValue(key, out var faces))
                 faces = (new List<Vector3>(), new List<Vector3>(), 0);

@@ -121,7 +121,7 @@ internal static class SupplyDump
         }
 
         int chapter = world.IndexSpawnedCopy(holder).Count;
-        var models = GeneratedModels.Wire(world, holder, parts, gamez.Generated?.Seed ?? 0);
+        var models = GeneratedModels.Wire(world, holder, parts, gamez.Generated()?.Seed ?? 0);
         holder.AddChild(Fence(holder, ground, (int)((uint)seed % 4)));
         Log.Info("core", $"career: supply dump {number} of {parts.Count} generated model(s), {models?.Models.Count ?? 0} wired{(chapter > 0 ? Log.Format($", {chapter} chapter pool(s) on them") : "")}");
         return models?.Models.FirstOrDefault(m => m.Pool.Anchor == parts[0].Item2)?.Pool;
@@ -145,7 +145,7 @@ internal static class SupplyDump
         copy.Transform = GeneratedModels.StandAt(model, Vector3.Zero, 0f);
         holder.AddChild(copy);
         world.IndexNames(holder);
-        var models = GeneratedModels.Wire(world, holder, new[] { (new GeneratedModels.Placed(model, copy.Name, BatteryBase + number), (Node3D)copy) }, gamez.Generated?.Seed ?? 0);
+        var models = GeneratedModels.Wire(world, holder, new[] { (new GeneratedModels.Placed(model, copy.Name, BatteryBase + number), (Node3D)copy) }, gamez.Generated()?.Seed ?? 0);
         Log.Info("core", $"career: flak battery {number} of generated '{model}', {models?.Models.Count ?? 0} wired");
         return (copy, models?.Models.FirstOrDefault()?.Pool);
     }
@@ -279,7 +279,7 @@ internal static class SupplyDump
     }
 
     // The model a dump's shared part is built from on gamez: the generated biome's own (BiomeProfile.Sortie), else the part.
-    private static string PartOf(GameZ gamez, string part) => gamez.Generated?.Profile.Sortie.DumpPart(part) ?? part;
+    private static string PartOf(GameZ gamez, string part) => gamez.Generated()?.Profile.Sortie.DumpPart(part) ?? part;
 
     // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
     // part in the chain or the count. Its posts stand on the ground probe.
