@@ -1448,13 +1448,18 @@ internal static class MenuHangarSuites
         Click(host, seat, Pointer(fit, airframeTab.X + 5f, airframeTab.Y + 5f, pressed: true, clicked: true));
         ctx.Check(shell.Hangar!.OpenHangarDropdownOn(OriginalHangarScreen.AirframeDropKey) && shell.Screen == OriginalScreen.HangarAirframe,
             $"the airframe list opens over the overweight build ({shell.Screen}, {shell.Hangar!.OpenHangarDropdown})");
+        // Three missions flown offer the airframes available up to the fourth. The build stands on the
+        // Hoplite, which is not one of them, so the list opens on its first row, the Balmoral.
+        string offered = string.Join("/", new[] { 2, 5, 8, 9 }.Select(hangar.AirframeName));
+        string listed = string.Join("/", shell.Rows.Where(r => r.Kind == OriginalRowKind.ListRow).Select(r => r.Label));
+        ctx.Check(listed == offered, $"the campaign's airframe list holds only what its progress has unlocked ({listed})");
         var board = shell.Compose();
         var weight = HubFigure(layout, board, "PX_T_CURRENTWEIGHT");
         ctx.Check(word.Length > 0 && weight?.Text.EndsWith(word, StringComparison.Ordinal) == true
             && !weight.Text.Any(char.IsDigit) && weight.Ink == BoardInk.Dialog,
             $"the previewed airframe row weighs against nothing and never reddens ({weight?.Text}, {weight?.Ink})");
         ctx.Check(HubFigure(layout, board, "PX_T_PLANECOST")?.Text.Contains(
-            hangar.BillWithAirframe(0).Total.Cost.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) == true,
+            hangar.BillWithAirframe(2).Total.Cost.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal) == true,
             $"while the cost line beside it still prices the row ({HubFigure(layout, board, "PX_T_PLANECOST")?.Text})");
         Press(host, seat, Back);
 

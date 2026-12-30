@@ -83,8 +83,8 @@ GeneratedWorld.Apply 257
 GeneratedWorld.Bare 100
 GeneratedWorld.BuildChunk 477
 GeneratedWorld.Grid 358
-HangarFeature 1365
-HumanFlightAdapter 1147
+HangarFeature 1371
+HumanFlightAdapter 1148
 HumanFlightAdapter.FitWeapons 124
 InstantActionDirector.BuildActors 239
 InstantActionDirector.WireEndConditions 183
@@ -125,7 +125,7 @@ OriginalCampaignScreen 1825
 OriginalGameOptionsPage 1073
 OriginalHangarScreen 2650
 OriginalHangarScreen.ComposeOpenList 117
-OriginalHangarScreen.HangarListFor 117
+OriginalHangarScreen.HangarListFor 114
 OriginalInstantActionScreen 1899
 OriginalInstantActionScreen.ActivateInstantAction 139
 OriginalInstantActionScreen.ComposeInstantAction 111

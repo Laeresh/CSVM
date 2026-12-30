@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Session.Campaign;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Menu;
@@ -214,6 +215,106 @@ public class OriginalHangarTests : IDisposable
         Assert.Equal(2, hangar.Scratch.Airframe);
         Assert.Equal(1, hangar.Scratch.Engine);
         Assert.Equal("Airframe 2", Row(host, OriginalHangarScreen.AirframeDropKey).Label);
+    }
+
+    [Fact]
+    public void ANewPilotsAirframeListHoldsTheDevastatorAlone()
+    {
+        var host = Host(out var hangar);
+        OpenCampaignHub(host, CampaignProfileDef.NewProfile("Zachary"));
+
+        // Nothing is picked yet, so the page previews the first airframe offered, never a locked one.
+        Assert.False(hangar.AirframeChosen);
+        Assert.Contains(Compose(host).Pictures, p => p.Art.Name == "PX_5_BLUEPRINT.TGA");
+        Click(host, OriginalHangarScreen.AirframeDropKey);
+        AssertListed(host, 5);
+        Click(host, OriginalHangarScreen.AirframeDropKey + ":0");
+        Assert.True(hangar.AirframeChosen);
+        Assert.Equal(5, hangar.Scratch.Airframe);
+    }
+
+    [Theory]
+    [InlineData(1, new[] { 5, 8 })]
+    [InlineData(2, new[] { 2, 5, 8, 9 })]
+    [InlineData(18, new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 })]
+    public void EveryRowOfACampaignsAirframeListShowsAndPicksItsOwnAirframe(int completed, int[] airframes)
+    {
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        profile.MissionsCompleted = completed;
+        for (int i = 0; i < airframes.Length; i++)
+        {
+            var host = Host(out var hangar);
+            OpenCampaignList(host, profile);
+            AssertListed(host, airframes);
+
+            host.FocusKey(OriginalHangarScreen.AirframeDropKey + ":" + i.ToString(CultureInfo.InvariantCulture));
+            var board = Compose(host);
+            string name = "Airframe " + airframes[i].ToString(CultureInfo.InvariantCulture);
+            string cost = hangar.BillWithAirframe(airframes[i]).Total.Cost.ToString(CultureInfo.InvariantCulture);
+            Assert.Contains(board.Pictures, p => p.Art.Name == $"PX_{airframes[i]}_BLUEPRINT.TGA");
+            Assert.Contains(board.Lines, l => l.Text.EndsWith(": " + name, StringComparison.Ordinal));
+            Assert.Contains(board.Lines, l => l.Text == name);
+            Assert.Contains(board.Lines, l => l.Text.EndsWith("$" + cost, StringComparison.Ordinal));
+
+            Accept(host);
+            Assert.Equal(airframes[i], hangar.Scratch.Airframe);
+            Assert.Equal(name, Row(host, OriginalHangarScreen.AirframeDropKey).Label);
+
+            // The list opens again on the pick's own row.
+            Click(host, OriginalHangarScreen.AirframeDropKey);
+            Assert.Equal(OriginalHangarScreen.AirframeDropKey + ":" + i.ToString(CultureInfo.InvariantCulture), host.FocusedKey);
+        }
+    }
+
+    [Fact]
+    public void ABuildStandingOnALockedAirframeKeepsItsNameAndIsStillRefused()
+    {
+        var host = Host(out var hangar);
+        host.Module.OpenHangar(Campaign(CampaignProfileDef.NewProfile("Zachary")), 2);
+        Type(host, "Ace");
+        Click(host, OriginalHangarScreen.NameOkKey);
+
+        Assert.Equal(2, hangar.Scratch.Airframe);
+        Assert.Equal("Airframe 2", Row(host, OriginalHangarScreen.AirframeDropKey).Label);
+        Assert.Contains("not available yet", hangar.Refusal(), StringComparison.Ordinal);
+        Click(host, OriginalHangarScreen.AirframeDropKey);
+        AssertListed(host, 5);
+    }
+
+    [Fact]
+    public void TheUnlockingPilotNameListsEveryAirframe()
+    {
+        var cheats = new CampaignCheats();
+        cheats.AllowEverything();
+        var host = Host(out _);
+        OpenCampaignList(host, CampaignProfileDef.NewProfile("Zachary"), cheats);
+
+        AssertListed(host, Enumerable.Range(0, HangarEconomy.Airframes.Length).ToArray());
+    }
+
+    [Fact]
+    public void AModsRowIsListedFromItsOwnUnlockAndPicksTheMod()
+    {
+        string root = TestData.TempDir();
+        foreach (var (id, unlock) in new[] { ("early", "start"), ("late", "with_parent") })
+        {
+            string folder = Path.Combine(ModPlanes.FolderIn(root), id);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, ModPlanes.DefinitionFile), $$"""{ "kind_of": "player_brigand", "unlock": "{{unlock}}" }""");
+            File.WriteAllText(Path.Combine(folder, ModPlanes.ModelFile), "glb");
+        }
+
+        var profile = CampaignProfileDef.NewProfile("Zachary");
+        var host = Host(out var hangar, mods: ModPlanes.Open(root));
+        OpenCampaignList(host, profile);
+        Assert.Equal(new[] { "Airframe 5", "early" }, Listed(host));
+        Click(host, OriginalHangarScreen.AirframeDropKey + ":1");
+        Assert.Equal((4, "early"), (hangar.Scratch.Airframe, hangar.Scratch.ModAirframe));
+
+        // The Brigand, and with it the mod that follows its parent, is offered from the sixth mission.
+        profile.MissionsCompleted = 5;
+        Click(host, OriginalHangarScreen.AirframeDropKey);
+        Assert.Contains("late", Listed(host));
     }
 
     [Fact]
@@ -1165,6 +1266,30 @@ public class OriginalHangarTests : IDisposable
         Click(host, key + ":" + row.ToString(CultureInfo.InvariantCulture));
     }
 
+    private static CampaignWallet Campaign(CampaignProfileDef profile, CampaignCheats? cheats = null) =>
+        new(new CampaignProfileStore(TestData.TempDir()), profile, new CustomPlaneStore(TestData.TempDir()), UiStrings.Empty, cheats);
+
+    // The cabin's door over a profile, on the airframe tab with nothing picked.
+    private static void OpenCampaignHub(HangarHost host, CampaignProfileDef profile, CampaignCheats? cheats = null)
+    {
+        host.Module.OpenHangar(Campaign(profile, cheats), HangarFeature.DefaultAirframe);
+        Type(host, "Ace");
+        Click(host, OriginalHangarScreen.NameDefaultsKey);
+        Click(host, OriginalHangarScreen.NameOkKey);
+    }
+
+    private static void OpenCampaignList(HangarHost host, CampaignProfileDef profile, CampaignCheats? cheats = null)
+    {
+        OpenCampaignHub(host, profile, cheats);
+        Click(host, OriginalHangarScreen.AirframeDropKey);
+    }
+
+    private static string[] Listed(HangarHost host) =>
+        host.Rows.Where(r => r.Kind == OriginalRowKind.ListRow).Select(r => r.Label).ToArray();
+
+    private static void AssertListed(HangarHost host, params int[] airframes) =>
+        Assert.Equal(airframes.Select(a => "Airframe " + a.ToString(CultureInfo.InvariantCulture)), Listed(host));
+
     // The way in: the wallet-free door from the Instant Action screen, which is where CANCEL and
     // a commit return to, over the airframe the door names.
     private static void OpenName(HangarHost host, string name, int doorAirframe = HangarFeature.DefaultAirframe)
@@ -1207,10 +1332,11 @@ public class OriginalHangarTests : IDisposable
 
     // The module over a fresh feature, the suite's scratch store and the layout fixture, standing
     // on the Instant Action screen, which is the wallet-free door's own.
-    private HangarHost Host(out HangarFeature hangar, UiStrings? strings = null, string? install = null)
+    private HangarHost Host(out HangarFeature hangar, UiStrings? strings = null, string? install = null, ModPlanes? mods = null)
     {
         hangar = new HangarFeature(strings ?? UiStrings.Empty, StockAirframes.Node)
         {
+            Mods = mods,
             OriginalSaves = () => install == null ? Array.Empty<IReadOnlyList<string>>() : new[] { CustomPlaneRecord.SaveFolders(install, null) },
         };
         var host = new HangarHost();
