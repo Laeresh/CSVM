@@ -235,6 +235,7 @@ public static class SuiteCatalog
         "world-lights-nearest-viewer",
         "world-query-reuse",
         "world-sound-falloff",
+        "zeppelin-shaders-shared",
     };
 
     // The suites the landing gate leaves to `RunTests.ps1 -Release`: long scenarios, Enhanced

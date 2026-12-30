@@ -87,7 +87,7 @@ graphics mode, so keys whose texts agree in a mode share one and Godot compiles 
 material wears, `Copy` and `FadeCopy` the key a duplicate wears, and `Regenerate` moves each onto its key's shader for
 the standing mode with no text changed. `WarmOtherMode` compiles the other mode ahead; before an Enhanced frame has drawn
 (`EnhancedDrawn`) a first switch to Enhanced rewrites in place through `Rewrite` (the ocean's too) and pins each rewritten shader on a material until two frames have drawn (LOG-26). `Pooled` also serves
-per-instance constant texts (plane flare, light sprites, ground shadow). A test harness names the world it builds
+per-instance constant texts (plane flare, light sprites, ground shadow, a zeppelin's burn fronts). A test harness names the world it builds
 (`BuildingWorld`) and drops its materials when it destroys it (`Untrack`); a test or probe drops unworn shaders (`ReleaseUnworn`). Read `Launch/EnhancedLook.cs`.
 
 ## src/Mech3/StereoFacing.cs

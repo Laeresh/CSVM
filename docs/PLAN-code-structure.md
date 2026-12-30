@@ -840,15 +840,16 @@ and `CareerTrainDefenceTests` cover the ending. The user runs this before and af
 .\scripts\RunProbe.ps1 -TimeoutSec 120 --career-contract-seed=1 --career-job=strike --perf
 ```
 
-**No figure before the change.** The Steam Deck's 16 GB do not hold this load. The process reaches 9.0 to 9.7 GB
-within 50 s and no `[perf]` row comes, on `main` (`6beb7d2`) as on this branch, without the job and with another
-contract seed too. The
-managed heap was 428 MB in A4's flight, so most of the memory is outside it. Whether the load levels off just above
-that or leaks is not known. Measure on a machine with more memory, or find what the load holds first.
+**No figure before the change yet.** The load fits the Steam Deck's 16 GB. In Enhanced graphics, which the Deck's saved
+options use, the career flight peaks at 8,619 MB with the 144-shader warm list and at 6,685 to 7,344 MB without one, where
+it flies at 60 fps. In Original the two peaks are 3,522 and 3,027 MB.
 
-Compiled shaders are the first suspect. A C1 flight under Original graphics on the Steam Deck reaches 4,050 MB with 55
-shaders and no warm list, 4,629 MB with 73, and 6,598 MB with the 154 that a full warm list makes. That is 26 to 32 MB
-per shader, held after the load.
+Compiled shaders hold most of what the flights differ in. A C1 flight in Enhanced peaks at 3,794 to 3,905 MB without a
+warm list and at 5,805 to 5,858 MB with it, which is 21 to 22 MB per shader. Godot holds that memory, not the driver:
+4.9 of 5.8 GB is live `malloc` memory. Enhanced loads 28 variants per scene shader and Original 8. `ShaderTwins`' warm
+list therefore keeps one list per graphics mode and drops an entry after three loads that do not wear it, and the
+zeppelin rigger takes its shaders from `ShaderTwins.Pooled`. A trial of both on the Deck, with a 58-shader list, brought
+the career flight from 8,619 to 5,944 MB.
 
 **⚠ Traps.** No unit test calls `StepWaves`; only `StageDue` has one. Write units for the order of the
 releases first, against the code as it is.

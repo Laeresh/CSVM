@@ -784,8 +784,7 @@ public static class ZeppelinRigger
                     if (BurningCode(shader.Code) is not { } code)
                         continue;
                     var burning = (ShaderMaterial)canvas.Duplicate();
-                    Utils.ShaderCensus.Note(code);
-                    burning.Shader = new Shader { Code = code };
+                    burning.Shader = ShaderTwins.Pooled(code, "zeppelin-canvas");
                     mesh.Mesh.SurfaceSetMaterial(surface, burning);
                 }
             }
@@ -802,10 +801,9 @@ public static class ZeppelinRigger
                 if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } iron || !code.Contains(ShaderText.TintLine, StringComparison.Ordinal) || code.Contains("csky_heat", StringComparison.Ordinal))
                     continue;
                 var glowing = (ShaderMaterial)iron.Duplicate();
-                glowing.Shader = new Shader
-                {
-                    Code = code.Replace(ShaderText.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + ShaderText.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
-                };
+                glowing.Shader = ShaderTwins.Pooled(
+                    code.Replace(ShaderText.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + ShaderText.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
+                    "zeppelin-frame");
                 mesh.Mesh.SurfaceSetMaterial(surface, glowing);
             }
         }
