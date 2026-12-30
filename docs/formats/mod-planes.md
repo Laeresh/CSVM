@@ -350,7 +350,7 @@ refused.
 - The folder, id, `plane.json` and hash rules are `Flight/Hangar/ModPlanes.cs`, covered by
   `CSVM.Tests/ModPlanesTests.cs`. The overrides and the turret rule are `ModPlane.Stats`,
   `ModPlane.StockLoadout` and `PlaneStats.OverrideDefField`, covered by
-  `CSVM.Tests/ModPlaneStatsTests.cs`. The `plane.glb` rules are `Mech3/ModAirframes.cs`, covered by
+  `CSVM.Tests/ModPlaneStatsTests.cs`. The `plane.glb` rules are `Mech3/Files/ModAirframes.cs`, covered by
   `CSVM.Tests/ModAirframesTests.cs` and the `mod-plane-build` suite: a Brigand flight build exported
   and wrapped as a mod builds with every drawn mesh from the file and the Brigand's 1315 visible
   triangles, 15 collider hulls, 8 control surfaces, 2 spinning props, 17 weapon markers, reference
@@ -365,14 +365,14 @@ refused.
 - `sound` is `ModPlane.Stats` through `PlaneStats.TakeEngineSounds`, covered by
   `CSVM.Tests/ModPlaneStatsTests.cs`. The Enhanced sound mode's tuning is one set of curves for every
   airframe and a sound pack replaces a sound by its file name, so both follow the defs `sound` picks.
-- The `tint` field is `ModPlanes`' and the composite `Mech3/ModTint.cs`, which `Mech3/PlanePainter.cs`
+- The `tint` field is `ModPlanes`' and the composite `Mech3/Paint/ModTint.cs`, which `Mech3/Paint/PlanePainter.cs`
   applies to the materials `SceneBuilder` hands it from the mod's file. Covered by
   `CSVM.Tests/ModTintTests.cs`, `CSVM.Tests/ModPlanesTests.cs` and the `mod-plane-paint` suite: a
   hand-made mod's half-masked body takes each of two schemes' colour 1 on the masked half and keeps its
   base texture on the other, in a flown build, an AI build's shared painter and a livery lab repaint, no
   livery leaves the base texture, and its `suite_noselogo` surface wears each scheme's nose decal. Its
   `paint/FORTUNE/` `.BM` paints the whole body under that pattern alone. The `paint/` folder is
-  `Mech3/AirframeLivery.cs`, shared with model packs; the precedence chain and the part masks are
+  `Mech3/Paint/AirframeLivery.cs`, shared with model packs; the precedence chain and the part masks are
   covered by the `hd-model-livery` suite over a pack, which reads the same class.
 - The two hangar fields, the economy over a mod's row, the custom plane file's `modAirframe` and
   the missing-mod fallback are covered by `CSVM.Tests/ModPlaneHangarTests.cs`, and the builder with

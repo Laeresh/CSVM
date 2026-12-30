@@ -1,5 +1,5 @@
 using CSVM.Effects;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using Godot;
 
 namespace CSVM.Flight.Airframe;

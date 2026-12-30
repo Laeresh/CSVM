@@ -233,7 +233,7 @@ public sealed class GroundShadowSilhouette
         string airframe = Mech3.BuiltNode.NameOf(model);
         string key = $"planes/{airframe.ToLowerInvariant()}/{PackShadowNode}";
         if (Extraction.HdModels.Current.KeyFor(PackShadowNode, null, airframe) != key
-            || Mech3.HdModelMeshes.Current.For(PackShadowNode, airframe: airframe) is not { } mesh)
+            || Mech3.Files.HdModelMeshes.Current.For(PackShadowNode, airframe: airframe) is not { } mesh)
         {
             return null;
         }
@@ -257,7 +257,7 @@ public sealed class GroundShadowSilhouette
     {
         drawn = drawn && node is not Node3D { Visible: false };
         if (node is Node3D turning
-            && Mech3.PropParts.IsDynamic(Mech3.PropParts.Classify(turning.Name.ToString())))
+            && Mech3.Files.PropParts.IsDynamic(Mech3.Files.PropParts.Classify(turning.Name.ToString())))
         {
             group = new Group(turning);
             groups.Add(group);

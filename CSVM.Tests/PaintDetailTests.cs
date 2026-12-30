@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using Godot;
 using Xunit;
 using static CSVM.Tests.PaintProjectionTests;

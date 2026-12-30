@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 
 namespace CSVM.UI.Menu;
@@ -139,13 +139,13 @@ public static class HangarPaint
         return true;
     }
 
-    /// <summary>Puts a player's own picture (<see cref="Mech3.DecalPixels"/>) on a decal slot of <paramref name="plane"/>, over
+    /// <summary>Puts a player's own picture (<see cref="Mech3.Paint.DecalPixels"/>) on a decal slot of <paramref name="plane"/>, over
     /// its index.</summary>
     public static bool SetCustomDecal(CustomPlaneDef plane, int slot, byte[] pixels)
     {
         ArgumentNullException.ThrowIfNull(plane);
         ArgumentNullException.ThrowIfNull(pixels);
-        pixels = Mech3.DecalPixels.Shared(pixels);
+        pixels = Mech3.Paint.DecalPixels.Shared(pixels);
         if (slot is < 0 or >= HangarPaintTables.Slots || ReferenceEquals(plane.CustomDecals[slot], pixels))
         {
             return false;

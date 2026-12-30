@@ -15,6 +15,7 @@ using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
@@ -1218,11 +1219,11 @@ internal static class CareerSuites
     {
         var picture = session.SessionTextures is { } decals && decals.FindByDecalIndex(index) is { } name ? decals.FindImage(name) : null;
         picture?.FlipY();
-        picture?.Resize(Mech3.DecalPixels.Side, Mech3.DecalPixels.Side, Image.Interpolation.Cubic);
+        picture?.Resize(Mech3.Paint.DecalPixels.Side, Mech3.Paint.DecalPixels.Side, Image.Interpolation.Cubic);
         return picture;
     }
 
-    internal static Image PictureOf(byte[] pixels) => Image.CreateFromData(Mech3.DecalPixels.Side, Mech3.DecalPixels.Side, false, Image.Format.Rgba8, pixels);
+    internal static Image PictureOf(byte[] pixels) => Image.CreateFromData(Mech3.Paint.DecalPixels.Side, Mech3.Paint.DecalPixels.Side, false, Image.Format.Rgba8, pixels);
 
     [Suite("career-collectors",
         "the debt collectors' base defence flown the menu's way on C3 (phase 5 B15): a scratch gang with a missed instalment standing takes "

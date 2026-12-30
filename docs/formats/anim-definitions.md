@@ -279,7 +279,7 @@ under `GRAVITY [COMPLEX, DO_INTERSECTIONS]`; a falling wreck with a fixed pose i
 and the sequences are named `spin_rotor`. Verified in flight: the rendered prop advances
 −40.5°/−81.0° at 1 s/2 s, i.e. exactly the authored −40°/s.
 
-**The player aircraft's own prop/rotor discs (`Mech3.PropParts`) go through the same
+**The player aircraft's own prop/rotor discs (`Mech3.Files.PropParts`) go through the same
 conversion.** Their rates are the authored `spin_rotorN`/`spin_rotorNb` values from
 `plane_props.json` (`spinprops`) and `autogyro.json` (`agyro_rotors`), settled fact, not a
 tuned guess: `PropAnimator` converts them via the identical `Mathf.DegToRad` +

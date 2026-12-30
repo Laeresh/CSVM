@@ -215,7 +215,7 @@ surface nodes with one by-name search of the whole plane tree, `cockpit1` includ
 of the six lists at the first missing index (decode: `docs/org/flightModel.md`, "The original's
 control-surface animation"). An interior surface therefore moves only when every lower index of its
 name exists somewhere in the plane. CSVM applies the same stop
-(`Mech3.ControlSurfaces.InNumbering`, used by `Flight.Airframe.ControlSurfaceAnimator.Build`), so
+(`Mech3.Files.ControlSurfaces.InNumbering`, used by `Flight.Airframe.ControlSurfaceAnimator.Build`), so
 the table holds for both.
 
 | Airframe (node) | Interior surface nodes | Moves |

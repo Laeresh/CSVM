@@ -3,7 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using Xunit;
 

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Display;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;

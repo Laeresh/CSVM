@@ -144,7 +144,7 @@ public sealed class CustomPlaneStore
                 {
                     if (pixels != null && picture == null)
                     {
-                        w.WriteBase64StringValue(Mech3.DecalPixels.Deflate(pixels));
+                        w.WriteBase64StringValue(Mech3.Paint.DecalPixels.Deflate(pixels));
                     }
                     else
                     {
@@ -264,7 +264,7 @@ public sealed class CustomPlaneStore
                     ReadInts(paint, "colours", def.PaintColours);
                     ReadInts(paint, "shades", def.PaintShades);
                     ReadDecals(def, paint);
-                    ReadCustomDecals(def, paint, picture ?? Mech3.DecalPixels.FromText);
+                    ReadCustomDecals(def, paint, picture ?? Mech3.Paint.DecalPixels.FromText);
                     def.PaintJob = paint.TryGetProperty("job", out var job) && job.ValueKind == JsonValueKind.String ? job.GetString() : null;
                 }
             }

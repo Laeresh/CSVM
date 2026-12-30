@@ -33,14 +33,14 @@ differ.
 ### `src/Mech3/`, extraction readers, world and scene building
 
 Everything that turns the player's install into a live scene: the game-file readers (`Files/`), the
-GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`).
+painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`).
 
 - `src/Mech3/Files/GameZ.cs`, the GameZ model and its reader of unzbd's output (zip or dir, the fork's shape): nodes/models/materials/textures JSON → C# objects.
 - `src/Mech3/Files/TextureArchive.cs`, texture lookup over one decoded archive: resolves the name quirks, classifies each texture's alpha (soft vs hard).
 - `src/Mech3/TexturePack.cs`, the release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures, and the packed file form the loaders read.
 - `src/Mech3/Files/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
 - `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
-- `src/Mech3/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
+- `src/Mech3/Files/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
 - `src/Mech3/Files/SurfaceClass.cs`, the surface class a texture's name gives: water, buildings or none.
 - `src/Mech3/MeshColliders.cs`, a gamez mesh's collision: one trimesh body per surface class and soil, solid from the side each polygon is seen from.
 - `src/Mech3/SceneShaders.cs`, the scene's three shader families, one shader per key and graphics mode: the depth-biased surface, the sprite and the one-axis card.
@@ -63,49 +63,49 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/CockpitPlate.cs`, the head-and-shoulders plate behind the cockpit eye, selected by polygon, which the stereo interior leaves out.
 - `src/Mech3/GunsightReticle.cs`, the stereo interior's gunsight as a reflex sight: the reticle lifted off the glass and drawn at infinity on the guns' line, the glass enlarged for the head's movement.
 - `src/Mech3/RaceGhost.cs`, the race ghost's distance law, its shader line and the per-instance stamp that arms a race pilot's airframe.
-- `src/Mech3/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
-- `src/Mech3/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.
-- `src/Mech3/PlanePainter.cs`, applies a `PaintScheme` to one aircraft: composites skins from the pattern's region masks, tints a mod's surfaces, swaps decals.
-- `src/Mech3/PaintJob.cs`, a new paint job in memory: its planes, skins, surface copies, placed items and pictures.
-- `src/Mech3/PaintJobFile.cs`, reads, checks and writes a paint job as a folder or zip, and hashes one plane's part.
-- `src/Mech3/PaintJobSkins.cs`, the finished skin of a paint job: the base `.BM` scaled up with the job's layers over it.
-- `src/Mech3/PaintDocument.cs`, one plane of a paint job while it is painted: strokes, eraser, fill, colour picker, undo, and its finished skins kept up to date.
-- `src/Mech3/PaintPlacing.cs`, how an editor's placed item lies on a view of the plane or on a skin, and its fields in the file.
-- `src/Mech3/PaintStamp.cs`, the texels a placed item covers, and a picture sampled at any size.
-- `src/Mech3/PaintTools.cs`, the values a paint document takes and answers with: target, area, mask, brush, pick.
-- `src/Mech3/PaintJobStore.cs`, adds, replaces, renames and removes the jobs in a paint folder: safe folder names, and nothing written or deleted outside a job.
-- `src/Mech3/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
-- `src/Mech3/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
-- `src/Mech3/PaintLayout.cs`, where on a plane a skin's texels show, as 64 points, and whether a model shows them there.
-- `src/Mech3/PaintModel.cs`, the textures of a plane that a model pack or a mod draws: size, surfaces, layout and what lies under the paint.
-- `src/Mech3/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
-- `src/Mech3/PaintOutside.cs`, a skin's layers in a folder for another paint program, and which texels of them came back changed.
-- `src/Mech3/PaintCoat.cs`, the least paint that turns one texel into another, so that a job holds no original texels.
-- `src/Mech3/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and those the game ships, what a plane in one wears, and the ones left out, with reasons.
-- `src/Mech3/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
-- `src/Mech3/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
-- `src/Mech3/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
-- `src/Mech3/PaintPast.cs`, what the earlier pieces of a stroke have settled.
-- `src/Mech3/PaintDetail.cs`, how rivets, panel lines, wear and smoothing cover a place on the plane, in metres.
-- `src/Mech3/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
-- `src/Mech3/PaintClip.cs`, an outline in a view of the plane that paint stays inside of, and the texels it holds.
-- `src/Mech3/PaintParts.cs`, divides a plane into what a player calls a part: the body, one wing, one fin.
-- `src/Mech3/PaintShapes.cs`, rectangles, ellipses and lines as masks for a paint document.
-- `src/Mech3/PaintOutline.cs`, the outlines of a plane's surfaces, on one skin and on the plane.
-- `src/Mech3/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
-- `src/Mech3/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
+- `src/Mech3/Paint/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
+- `src/Mech3/Paint/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.
+- `src/Mech3/Paint/PlanePainter.cs`, applies a `PaintScheme` to one aircraft: composites skins from the pattern's region masks, tints a mod's surfaces, swaps decals.
+- `src/Mech3/Paint/PaintJob.cs`, a new paint job in memory: its planes, skins, surface copies, placed items and pictures.
+- `src/Mech3/Paint/PaintJobFile.cs`, reads, checks and writes a paint job as a folder or zip, and hashes one plane's part.
+- `src/Mech3/Paint/PaintJobSkins.cs`, the finished skin of a paint job: the base `.BM` scaled up with the job's layers over it.
+- `src/Mech3/Paint/PaintDocument.cs`, one plane of a paint job while it is painted: strokes, eraser, fill, colour picker, undo, and its finished skins kept up to date.
+- `src/Mech3/Paint/PaintPlacing.cs`, how an editor's placed item lies on a view of the plane or on a skin, and its fields in the file.
+- `src/Mech3/Paint/PaintStamp.cs`, the texels a placed item covers, and a picture sampled at any size.
+- `src/Mech3/Paint/PaintTools.cs`, the values a paint document takes and answers with: target, area, mask, brush, pick.
+- `src/Mech3/Paint/PaintJobStore.cs`, adds, replaces, renames and removes the jobs in a paint folder: safe folder names, and nothing written or deleted outside a job.
+- `src/Mech3/Paint/PaintRecovery.cs`, the copies of paint jobs with unsaved work in user data, written off the calling thread.
+- `src/Mech3/Paint/PaintSession.cs`, one paint job open in the editor: the plane being painted, what is unsaved, the save and the recovery copy's timing.
+- `src/Mech3/Paint/PaintLayout.cs`, where on a plane a skin's texels show, as 64 points, and whether a model shows them there.
+- `src/Mech3/Paint/PaintModel.cs`, the textures of a plane that a model pack or a mod draws: size, surfaces, layout and what lies under the paint.
+- `src/Mech3/Paint/PaintExport.cs`, a paint job's finished skins as a model pack of `.BM`s or as PNGs, in a new folder outside any git working tree.
+- `src/Mech3/Paint/PaintOutside.cs`, a skin's layers in a folder for another paint program, and which texels of them came back changed.
+- `src/Mech3/Paint/PaintCoat.cs`, the least paint that turns one texel into another, so that a job holds no original texels.
+- `src/Mech3/Paint/PaintJobs.cs`, the paint jobs under `<dataRoot>/Mods/Paint` and those the game ships, what a plane in one wears, and the ones left out, with reasons.
+- `src/Mech3/Paint/ShippedPaintCheck.cs`, what keeps original art out of the paint jobs the game ships.
+- `src/Mech3/Paint/PaintedPlane.cs`, a built plane as the 3D painter sees it: its drawn triangles with their skins and surfaces, what a point of the view shows, and where else a texel shows.
+- `src/Mech3/Paint/PaintProjection.cs`, the texels a brush stroke or an outline on the 3D view covers, per skin or surface copy.
+- `src/Mech3/Paint/PaintPast.cs`, what the earlier pieces of a stroke have settled.
+- `src/Mech3/Paint/PaintDetail.cs`, how rivets, panel lines, wear and smoothing cover a place on the plane, in metres.
+- `src/Mech3/Paint/PaintPicture.cs`, a painted skin as a texture on screen that takes changed areas, mipmaps included.
+- `src/Mech3/Paint/PaintClip.cs`, an outline in a view of the plane that paint stays inside of, and the texels it holds.
+- `src/Mech3/Paint/PaintParts.cs`, divides a plane into what a player calls a part: the body, one wing, one fin.
+- `src/Mech3/Paint/PaintShapes.cs`, rectangles, ellipses and lines as masks for a paint document.
+- `src/Mech3/Paint/PaintOutline.cs`, the outlines of a plane's surfaces, on one skin and on the plane.
+- `src/Mech3/Paint/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
+- `src/Mech3/Paint/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
 - `src/Mech3/PaintModels.cs`, the `PaintModel` of each plane that a pack or a mod draws, read off a bare build of it once per archive and pack.
-- `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
-- `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
-- `src/Mech3/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
-- `src/Mech3/PaintWire.cs`, a paint job zip as it crosses a link: its pictures as lossless WebP, written back to their exact PNGs on arrival.
+- `src/Mech3/Paint/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
+- `src/Mech3/Paint/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
+- `src/Mech3/Paint/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
+- `src/Mech3/Paint/PaintWire.cs`, a paint job zip as it crosses a link: its pictures as lossless WebP, written back to their exact PNGs on arrival.
 - `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
-- `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
+- `src/Mech3/Paint/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
-- `src/Mech3/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
-- `src/Mech3/AirframeParts.cs`, the node names that are not an aircraft's undamaged outside: interiors, wreck, damage panels, skyhook.
-- `src/Mech3/PropParts.cs`, classifies prop/rotor nodes by name; spin axis + rate from the original anims (props Z, rotor Y).
-- `src/Mech3/ControlSurfaces.cs`, classifies left/right aileron, elevator and rudder mesh nodes and their hinge axes (X ailerons/elevators, Y rudders).
+- `src/Mech3/Paint/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
+- `src/Mech3/Files/AirframeParts.cs`, the node names that are not an aircraft's undamaged outside: interiors, wreck, damage panels, skyhook.
+- `src/Mech3/Files/PropParts.cs`, classifies prop/rotor nodes by name; spin axis + rate from the original anims (props Z, rotor Y).
+- `src/Mech3/Files/ControlSurfaces.cs`, classifies left/right aileron, elevator and rudder mesh nodes and their hinge axes (X ailerons/elevators, Y rudders).
 - `src/Mech3/WingLights.cs`, the one source for wingtip nav lights: flare node names, glow texture, warm-amber colour, blink period.
 - `src/Mech3/WorldBuilder.cs`, builds a chapter world: placed + partition subtrees, cloud deck, camera-anchored skydome, edge extender.
 - `src/Mech3/BuiltNode.cs`, the metadata keys every node built from a gamez record carries, and the original name read back from them.
@@ -184,12 +184,12 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/Files/UiStrings.cs`, the original's UI string table by id: `langui` rows, with its placeholders converted for composite format.
 - `src/Mech3/Files/TgaImage.cs`, the engine-free TGA decoder behind the hangar's art, and the decoded-image type the art seam uses.
 - `src/Mech3/Files/PngImage.cs`, the engine-free PNG decoder behind the menus' `rimage` art, returning a `TgaImage` into the same seam.
-- `src/Mech3/ArtImage.cs`, the one door menu art is loaded through: a path in, a decoded image or null out, decoder by extension.
+- `src/Mech3/Paint/ArtImage.cs`, the one door menu art is loaded through: a path in, a decoded image or null out, decoder by extension.
 - `src/Mech3/Files/AirframeRegistry.cs`, every player airframe: the eleven stock ones in id order, then mods registered by string id with a stock parent.
-- `src/Mech3/ModAirframes.cs`, a plane mod's `plane.glb` grafted into planes.zbd as an airframe of its own, drawn from the file.
-- `src/Mech3/ModTint.cs`, a plane mod's livery tint: mask and detail map, and the per-texel composite of the scheme's three colours over its base texture.
+- `src/Mech3/Files/ModAirframes.cs`, a plane mod's `plane.glb` grafted into planes.zbd as an airframe of its own, drawn from the file.
+- `src/Mech3/Paint/ModTint.cs`, a plane mod's livery tint: mask and detail map, and the per-texel composite of the scheme's three colours over its base texture.
 - `src/Mech3/MarkerRig.cs`, a plane's firepoint/pylon/target rig from planes.zbd: plane-frame positions + co-located mounts; feeds `--dump-markers` and its `rig.json` template, body cockpit included.
-- `src/Mech3/PlaneRig.cs`, one airframe's `rig.json`: moved markers, prop, surface and flare overrides and the cockpit section, validated loudly at load.
+- `src/Mech3/Files/PlaneRig.cs`, one airframe's `rig.json`: moved markers, prop, surface and flare overrides and the cockpit section, validated loudly at load.
 - `src/Mech3/PlaneRigPatch.cs`, applies a `PlaneRig` to the built plane before any marker read: moves and adds markers, stamps prop/surface overrides, picks flares.
 - `src/Mech3/Files/CompiledAnim.cs`, reader for the compiled `cam_anim`/`mis_anim` archives: anim defs, sequences/events, lazy SI-script pool.
 - `src/Mech3/Files/AnimDefs.cs`, the zrdr front-end: ANIMATION_DEFINITIONS reader files, normalized into one `AnimDefinition` model.

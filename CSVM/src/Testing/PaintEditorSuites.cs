@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;

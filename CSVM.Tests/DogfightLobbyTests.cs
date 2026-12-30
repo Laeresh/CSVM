@@ -196,7 +196,7 @@ public sealed class DogfightLobbyTests
         var (host, guests, _) = Lobbies(2);
         var guest = guests[0];
         var build = new NetPlaneBuild { Name = "Bee", Airframe = 2, Engine = 1 };
-        build.CustomDecals[1] = new byte[CSVM.Mech3.DecalPixels.Bytes];
+        build.CustomDecals[1] = new byte[CSVM.Mech3.Paint.DecalPixels.Bytes];
         Assert.True(host.SetAllowCustomPlanes(true));
         Assert.True(guest.PickCustom(build, default));
         Settle(host, guests);

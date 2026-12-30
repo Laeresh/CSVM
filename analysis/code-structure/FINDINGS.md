@@ -3,7 +3,7 @@
 **Question.** Which types and namespaces of `CSVM/src` depend on each other in a circle, which references
 point against the family order, and which parts of the largest classes share no state with the rest?
 
-**Verdict.** 59 type cycles, the largest of 87 net messages and 64 types in `Mech3`. None of the 9,826 references
+**Verdict.** 60 type cycles, the largest of 87 net messages and 64 types in `Mech3`. None of the 9,872 references
 between namespaces points upward. The clusters, the tables and what follows from them are in
 [`docs/PLAN-code-structure.md`](../../docs/PLAN-code-structure.md).
 

@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;

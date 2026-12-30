@@ -12,6 +12,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Menu;

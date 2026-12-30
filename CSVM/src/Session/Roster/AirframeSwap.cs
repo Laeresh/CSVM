@@ -40,7 +40,7 @@ public readonly record struct AirframeSwapResult(bool Swapped, Flight.Rigs.Fligh
 /// rather than the pilot's default livery. <c>Build</c> replaces the airframe's stock fit (965's Blue
 /// Streak, a relaunch's spare), and <c>Fit</c> is the spare's loads over it; null keeps the base.</summary>
 internal sealed record AirframeSwapRequest(
-    string PlaneNode, FlightStart Start, Mech3.PaintScheme? Scheme = null, bool ShippedSkins = false,
+    string PlaneNode, FlightStart Start, Mech3.Paint.PaintScheme? Scheme = null, bool ShippedSkins = false,
     Flight.Hangar.CustomPlaneDef? Build = null, Flight.Weapons.LoadoutChoice? Fit = null);
 
 /// <summary>

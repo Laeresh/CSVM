@@ -1185,7 +1185,7 @@ public sealed class TextureArchive : IDisposable
         Build(Path.GetFileNameWithoutExtension(materialTextureName), out _, out authoredLevels);
 
     /// <summary>The texture as a fresh, un-mipmapped <see cref="Image"/>, the source
-    /// <see cref="PlanePainter"/> recolours. Deliberately NOT the ImageTexture cache, which every
+    /// <c>PlanePainter</c> recolours. Deliberately NOT the ImageTexture cache, which every
     /// plane and world instance shares and must never be mutated. Its images also carry mipmaps
     /// already. Each call returns a new Image. <paramref name="authored"/> skips an HD replacement
     /// for a reader that measures the original itself, such as a cloud mask's tint.</summary>

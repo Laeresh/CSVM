@@ -449,13 +449,13 @@ part. `PaintHash` turns the 32 raw bytes of a content hash into text and back. L
 
 ## src/Net/NetPaintShare.cs
 Moves paint jobs between the machines of one `NetLobby`, which owns it as `Paint` and steps it in the lobby and in flight.
-Machines offer what they fly, and the receiver asks for what `Mech3/ReceivedPaint.cs` lacks. ⚠ Every peer is a
+Machines offer what they fly, and the receiver asks for what `Mech3/Paint/ReceivedPaint.cs` lacks. ⚠ Every peer is a
 stranger: nothing is taken that was not asked for, and each limit bounds what one peer costs the others. A host names
 jobs only to a guest that said it wants them, so an older build hears no message it does not know. `Launch/SeatFields.cs`
 strips the job where the rules, co-op or Hide Others' Decals say so. `Coming` says whether a missing job can still arrive,
 which the start waits on, and `InFlight` (set by `Launch/SessionNet.cs`, cleared by each bind) picks the rate. Protocol:
 [../org/multiplayer-messages.md](../org/multiplayer-messages.md). Tests: `CSVM.Tests/NetPaintShareTests.cs`, where
-jobs cross unshrunk, and the `net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites, which run `Mech3/PaintWire.cs`.
+jobs cross unshrunk, and the `net-paint-jobs`, `net-paint-start` and `net-paint-pace` suites, which run `Mech3/Paint/PaintWire.cs`.
 
 ## src/Net/NetPlaneMessages.cs
 Custom planes on the wire. `NetPlaneBuild` is one plane's airframe, engine, armour, hardpoints, guns

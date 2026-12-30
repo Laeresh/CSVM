@@ -25,7 +25,7 @@ mementos.
 A plane's three decal slots (nose, tail, wing) take one of 50 numbered textures every chapter
 ships, 64x64 with alpha. The models carry only 16x16 placeholders, which the painter swaps for the
 chosen decal at load, looking the decal's name up in the HD packs first
-(`Mech3/PlanePainter.cs`). The numbering and where each slot lands are in
+(`Mech3/Paint/PlanePainter.cs`). The numbering and where each slot lands are in
 [formats/paint.md](../formats/paint.md), "The decal set".
 
 | Index | Names |

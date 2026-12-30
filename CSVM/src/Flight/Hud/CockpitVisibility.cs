@@ -4,6 +4,7 @@ using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using Godot;
 

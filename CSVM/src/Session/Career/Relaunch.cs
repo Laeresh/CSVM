@@ -6,7 +6,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Rigs;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Spec;
 using CSVM.Utils;
 
