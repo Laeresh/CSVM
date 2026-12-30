@@ -94,7 +94,7 @@ public sealed class PlaneSurfaces
                 Read(gamez.Meshes[node.MeshIndex], at, path);
             foreach (var child in gamez.ChildrenOf(node))
             {
-                if (!PlaneBuilder.LeavesOutside(child.Name))
+                if (!AirframeParts.LeavesOutside(child.Name))
                     Walk(child, at * (child.Local ?? Transform3D.Identity), path + "/" + child.Name);
             }
         }

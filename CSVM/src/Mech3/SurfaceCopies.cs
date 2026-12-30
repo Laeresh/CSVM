@@ -12,7 +12,7 @@ namespace CSVM.Mech3;
 /// Gives the surfaces of one built plane that have a paint of their own (<see cref="PlanePainter.CopyFor"/>)
 /// a material each. It moves their triangles into mesh surfaces of their own once the plane is built, so
 /// a paint without copies changes nothing. Any mesh drawn in the plane's place takes the names of the
-/// surfaces it stands for (<see cref="PaintModel.SurfacesOf"/>). Those are wreck pieces, torn panels and the cockpit's body.
+/// surfaces it stands for (<see cref="PaintModels.SurfacesOf"/>). Those are wreck pieces, torn panels and the cockpit's body.
 /// </summary>
 internal sealed class SurfaceCopies
 {

@@ -335,7 +335,8 @@ internal static class ModPlaneSuites
             return;
         }
 
-        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!, mod.Livery());
+        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!);
+        AirframeLivery.Bring(mod.Id, mod.Livery());
         var a = new PaintScheme { Pattern = "hughes", Color1 = Color.Color8(243, 194, 0), NoseDecal = 21 };
         var b = new PaintScheme { Pattern = "blackhat", Color1 = Color.Color8(177, 130, 66), NoseDecal = 36 };
         var masked = new PaintScheme { Pattern = "player_fortune", Color1 = Color.Color8(0, 255, 0) };
@@ -345,7 +346,7 @@ internal static class ModPlaneSuites
         var flownB = new PlaneBuilder(planes, textures, scheme: b);
         var modelB = flownB.Build(PaintId);
         var ai = new PlaneBuilder(planes, textures, scheme: a,
-            painter: new PlanePainter(textures, PatternLibrary.Empty, a, PlanePainter.PrefixFor(planes, planes.FindByName(PaintId)!)!, ModAirframes.LiveryFor(PaintId)));
+            painter: new PlanePainter(textures, PatternLibrary.Empty, a, PlanePainter.PrefixFor(planes, planes.FindByName(PaintId)!)!, AirframeLivery.OfMod(PaintId)));
         var modelAi = ai.Build(PaintId);
         var modelMasked = new PlaneBuilder(planes, textures, scheme: masked).Build(PaintId);
         try

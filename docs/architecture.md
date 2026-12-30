@@ -94,6 +94,7 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/PaintOutline.cs`, the outlines of a plane's surfaces, on one skin and on the plane.
 - `src/Mech3/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
 - `src/Mech3/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
+- `src/Mech3/PaintModels.cs`, the `PaintModel` of each plane that a pack or a mod draws, read off a bare build of it once per archive and pack.
 - `src/Mech3/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
 - `src/Mech3/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
 - `src/Mech3/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
@@ -102,6 +103,7 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
 - `src/Mech3/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
+- `src/Mech3/AirframeParts.cs`, the node names that are not an aircraft's undamaged outside: interiors, wreck, damage panels, skyhook.
 - `src/Mech3/PropParts.cs`, classifies prop/rotor nodes by name; spin axis + rate from the original anims (props Z, rotor Y).
 - `src/Mech3/ControlSurfaces.cs`, classifies left/right aileron, elevator and rudder mesh nodes and their hinge axes (X ailerons/elevators, Y rudders).
 - `src/Mech3/WingLights.cs`, the one source for wingtip nav lights: flare node names, glow texture, warm-amber colour, blink period.

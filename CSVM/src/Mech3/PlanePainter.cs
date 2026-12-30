@@ -70,7 +70,7 @@ public sealed class PlanePainter
     /// <param name="skinPrefix">The aircraft's skin-texture prefix without the underscore
     /// ("blo", "kes", …). <see cref="PrefixFor"/> derives it from the model's own materials.</param>
     /// <param name="livery">The airframe's own paint (<see cref="AirframeLivery.For"/>), null for none.</param>
-    /// <param name="model">The model that draws the plane (<see cref="PaintModel.Under"/>), null for the original's.</param>
+    /// <param name="model">The model that draws the plane (<see cref="PaintModels.Under"/>), null for the original's.</param>
     public PlanePainter(TextureArchive textures, PatternLibrary library, PaintScheme scheme, string skinPrefix, AirframeLivery? livery = null, PaintModel? model = null)
     {
         _model = model;

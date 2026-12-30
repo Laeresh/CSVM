@@ -23,6 +23,9 @@ public sealed class AirframeLivery
     // Each model pack's liveries by airframe node, read once per pack: a tint decodes two PNGs.
     private static readonly ConditionalWeakTable<HdModels, Dictionary<string, AirframeLivery?>> Packs = new();
 
+    // The paint each plane mod brings, by the file its graft draws from, so grafting an id anew drops it.
+    private static readonly ConditionalWeakTable<HdModelMeshes, AirframeLivery> Brought = new();
+
     // Every file path, slashes, matched without case, to the path the reader takes.
     private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PaintBitmap?> _masks = new(StringComparer.OrdinalIgnoreCase);
@@ -50,7 +53,15 @@ public sealed class AirframeLivery
 
     /// <summary>The livery of the airframe whose model node is <paramref name="node"/>: a plane mod's own,
     /// else the current model pack's, else null.</summary>
-    public static AirframeLivery? For(string node) => ModAirframes.LiveryFor(node) ?? FromPack(HdModels.Current, node);
+    public static AirframeLivery? For(string node) => OfMod(node) ?? FromPack(HdModels.Current, node);
+
+    /// <summary>The paint the plane mod grafted as <paramref name="node"/> brings, or null.</summary>
+    public static AirframeLivery? OfMod(string node) =>
+        ModAirframes.MeshesFor(node) is { } file && Brought.TryGetValue(file, out var livery) ? livery : null;
+
+    /// <summary>Gives the plane mod <see cref="ModAirframes.Add"/> grafted as <paramref name="id"/> its paint.</summary>
+    public static void Bring(string id, AirframeLivery livery) =>
+        Brought.AddOrUpdate(ModAirframes.MeshesFor(id) ?? throw new ArgumentException($"no plane mod is grafted as {id}", nameof(id)), livery);
 
     /// <summary>The pack's livery for <paramref name="node"/>: its <c>paint/</c> files and its rig.json
     /// tint. Null when it has neither. A tint that does not load is logged and left out.</summary>
@@ -125,7 +136,7 @@ public sealed class AirframeLivery
         AirframeLivery livery;
         try
         {
-            livery = new AirframeLivery(PlaneRigPatch.Load(pack, node)?.Tint, files, path => pack.PaintFile(node, path));
+            livery = new AirframeLivery(PlaneRig.Load(pack, node)?.Tint, files, path => pack.PaintFile(node, path));
         }
         catch (InvalidDataException e)
         {

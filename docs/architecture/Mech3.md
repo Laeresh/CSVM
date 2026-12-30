@@ -384,8 +384,8 @@ triangles, `Fits` asks another model's. Engine-free, any thread. ⚠ Saved jobs 
 [../formats/paint-jobs.md](../formats/paint-jobs.md), "The layout of a skin". Tests: `CSVM.Tests/PaintLayoutTests.cs`.
 
 ## src/Mech3/PaintModel.cs
-What paint needs of a plane that a model pack or a mod draws. `For` builds the plane bare once per archive and pack, on the
-main thread, and is null for a stock plane. The painter, the editor and the export then ask it per skin: `Fits`, `LayoutOf`,
+What paint needs of a plane that a model pack or a mod draws, which `PaintModels.cs` reads off a build of it. The painter, the
+editor and the export ask it per skin: `Fits`, `LayoutOf`,
 `Base` and `Surfaces`. `PaintScheme.Fits` and `OnModel` carry it to a build, and `Instead` is the scheme a misfit skin wears. ⚠ `Base`
 may be the pack's own picture, which never goes into a job. Rules: [../formats/paint-jobs.md](../formats/paint-jobs.md),
 "Planes drawn by a pack or a mod". Tests: `CSVM.Tests/PaintLayoutTests.cs`, the `paint-own-layout` suite.
@@ -453,6 +453,11 @@ multiple of the original's size keeps the original's alpha (suite `paint-skin-al
 scheme's paint into the texture that is worn, as the paint editor does each frame. `CopyFor` composites the copy one surface wears, off the scheme's
 `SurfacePaint`, which also answers for the shared skin ahead of every pattern (`SurfaceCopies.cs`). Read [../formats/paint.md](../formats/paint.md), [../formats/rof.md](../formats/rof.md) and [../org/paint.md](../org/paint.md) before changing a composite step.
 
+## src/Mech3/PaintModels.cs
+The `PaintModel` of each plane that a model pack or a mod draws. `For` builds the plane bare once per archive and pack, on the
+main thread, and is null for a stock plane. `Under` is the same for a paint that asks for it, and `SurfacesOf` the surfaces of a
+plane as it is drawn. Tests: the `paint-own-layout` suite.
+
 ## src/Mech3/PlaneSurfaces.cs
 The surfaces of one stock plane by texture: it collects the undamaged outside's triangles (`PaintTriangle`) off
 the gamez model, in the model root's rest frame, and has `SkinSurfaces.cs` divide each texture on first use.
@@ -491,6 +496,10 @@ it, so no militia ever selects a vehicle def there. The pattern is read off whic
 militia names one, since every def of a militia wears the same one. `PatternForWave` answers for a
 single wave's `enemy_name` and `PatternFor` for a militia by its table name, or null where that militia names no pattern. Read `PaintScheme.cs`
 next. Decode: [../formats/instant-action.md](../formats/instant-action.md), [../formats/paint.md](../formats/paint.md).
+
+## src/Mech3/AirframeParts.cs
+Which nodes of an aircraft are not its undamaged outside, by name: interiors, the wreck, damage panels and their healthy twins,
+the skyhook. `PlaneBuilder.cs` skips by it and `PlaneSurfaces.cs` divides what it leaves (`LeavesOutside`).
 
 ## src/Mech3/PropParts.cs
 Classifies a plane's propeller and rotor subnodes by name (`staticpropN`/`staticrotorN`,
@@ -1555,7 +1564,7 @@ vertices, each scaled by the drawn ground's shade over the tile picture's baked 
 `MapPixel(extent, x, z, pixels)` is a world point's pixel on a map over a grid's `ExtentOf`, which is the grid's own square about `GeneratedWorld.CentreOf(profile)`: -16384..0 for the islands (C3's area), -14336..2048 for the rest. Not drawn: the bare patches (same pictures), the hills' runtime rock and an overlay across a tile seam. `GeneratedMapTests` pins the keys, the turn, the layout, the briefing's window and the laid grounds', tracks' and yards' separation on a plains seed.
 
 ## src/Mech3/AirframeLivery.cs
-The paint a replacement airframe brings from its `paint/` folder and tint block: per-pattern `.BM` files (`Mask`), and per material and pattern the `ModTint.cs` it paints through (`TintFor`: the pattern's part mask, the all-pattern part mask, then the tint block). `For` answers a plane mod's (`ModAirframes.LiveryFor`, built by `Flight/Hangar/ModPlanes.cs`'s `Livery`) or else the model pack's (`FromPack`: `Extraction/HdModels.PaintFiles` and `rig.json`'s `tint`), cached per pack.
+The paint a replacement airframe brings from its `paint/` folder and tint block: per-pattern `.BM` files (`Mask`), and per material and pattern the `ModTint.cs` it paints through (`TintFor`: the pattern's part mask, the all-pattern part mask, then the tint block). `For` answers a plane mod's (`OfMod`, given by `Bring` once `ModAirframes.cs` has grafted the mod, built by `Flight/Hangar/ModPlanes.cs`'s `Livery`) or else the model pack's (`FromPack`: `Extraction/HdModels.PaintFiles` and `rig.json`'s `tint`), cached per pack.
 `PlanePainter.cs` consults it before `PatternLibrary.cs`. Format: [../formats/model-packs.md](../formats/model-packs.md), "Liveries". Coverage: the `hd-model-livery` and `mod-plane-paint` suites.
 
 ## src/Mech3/Files/AirframeRegistry.cs
@@ -1571,7 +1580,7 @@ that needs data a mod does not supply (camera block, destroy def) falls back to 
 A plane mod's `plane.glb` grafted into the aircraft archive. `Add` parses it through `HdModelMeshes.cs` (held under `planes/<id>/<id>`, `Extraction/HdModels.Holding`) and appends, under a root named the id, one gamez node per glTF node at its own transform, a meshed one carrying its triangles in the original's winding under one untextured material.
 An export's lone airframe root (`player_brigand`) stands for the mod root, and a file holding no `cockpit1` under its root gets a copy of a stock airframe's interior, meshes shared. `HasOwnInterior` says which: `PlaneBuilder.cs` draws a file's own `cockpit1` from the file and a copied one from the archive alone, since the copy's generic node names (`gauges`, `horiz`) would otherwise take same-named nodes anywhere in the file.
 Every planes.zbd reader then reads the mod as a stock airframe: markers, `PlaneCollider`, the hit body, gauges and the crash rig.
-`MeshesFor` hands `PlaneBuilder.cs` the file the build draws from, so drawn surfaces follow the model pack's material rules while gameplay readers take the gamez twins. `LiveryFor` is the mod's `AirframeLivery.cs` and `DonorOf` the airframe its interior came from, whose skin prefix `PlanePainter.PrefixFor` falls back to. `Graft` is the engine-free half.
+`MeshesFor` hands `PlaneBuilder.cs` the file the build draws from, so drawn surfaces follow the model pack's material rules while gameplay readers take the gamez twins. `DonorOf` is the airframe its interior came from, whose skin prefix `PlanePainter.PrefixFor` falls back to. `Graft` is the engine-free half.
 `Launch/Launcher.cs` calls `Add` for each mod as it binds the game data. Format: [../formats/mod-planes.md](../formats/mod-planes.md). Coverage: `CSVM.Tests/ModAirframesTests.cs`, the `mod-plane-build` and `mod-plane-cockpit` suites.
 
 ## src/Mech3/ModTint.cs

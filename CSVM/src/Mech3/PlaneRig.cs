@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using CSVM.Extraction;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -100,6 +102,19 @@ public sealed class PlaneRig
 
     /// <summary>Reads and validates <paramref name="path"/>; the path names every error.</summary>
     public static PlaneRig Load(string path) => Parse(File.ReadAllText(path), path);
+
+    /// <summary>The pack's rig for the airframe whose model node is <paramref name="airframe"/>,
+    /// parsed and load-checked; null when the pack has none.</summary>
+    public static PlaneRig? Load(HdModels models, string airframe)
+    {
+        if (models.RigFor(airframe) is not { } file)
+        {
+            return null;
+        }
+
+        using var reader = new StreamReader(new MemoryStream(file.Bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return Parse(reader.ReadToEnd(), file.Source);
+    }
 
     /// <summary>Parses and validates one rig. Throws <see cref="InvalidDataException"/> naming
     /// <paramref name="sourceName"/> and the entry for any key, value or pylon side it rejects.</summary>

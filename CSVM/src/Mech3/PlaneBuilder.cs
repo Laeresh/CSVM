@@ -73,11 +73,6 @@ public sealed class PlaneBuilder
     // player_damage_on already provides as pdpN_h, the original engine shows exactly
     // one of the two groups (its vehicle-damage detail toggle); we model "damage on".
     // `cockpit2` is defensive: no shipped tree carries one.
-    private static readonly HashSet<string> SkipNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "cockpit1", "cockpit2", "destroyed", "shadow", "player_damage_off",
-    };
-
     private readonly GameZ _gamez;
     private readonly TextureArchive _textures;
     private readonly SceneBuilder _scene;
@@ -270,12 +265,6 @@ public sealed class PlaneBuilder
         return true;
     }
 
-    /// <summary>The airframe's skyhook group node (<c>bal_hook</c>, <c>blood_hook</c>, …), the
-    /// subtree a zeppelin hookup cutscene extends through that airframe's own
-    /// <c>&lt;x&gt;_hook_extend</c> definition.</summary>
-    public static bool IsDockingHook(string name) =>
-        name.EndsWith("_hook", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>The interior's mount, flat and stereo alike: untilted, at <paramref name="metresPerUnit"/>,
     /// with the interior's point at the marker's numbers standing on the marker. The original draws
     /// <c>cockpit1</c> unscaled under the plane root with the first-person camera. Its eye in the
@@ -328,7 +317,7 @@ public sealed class PlaneBuilder
         {
             // ⚠ Patch before anything reads a marker or classifies a part. The camera read, the
             // interior mount, the flare walk and every caller's animators and loadout bind follow it.
-            if (PlaneRigPatch.Load(HdModels.Current, rootName) is { } rig)
+            if (PlaneRig.Load(HdModels.Current, rootName) is { } rig)
             {
                 flares = PlaneRigPatch.Apply(rig, built, _gamez, root);
                 Cockpit = rig.Cockpit;
@@ -419,7 +408,7 @@ public sealed class PlaneBuilder
     {
         _scheme = scheme;
         _painter = scheme != null && _skinPrefix != null
-            ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery, _node == null ? null : PaintModel.Under(scheme, _gamez, _textures, _node))
+            ? new PlanePainter(_textures, _patterns, scheme, _skinPrefix, _livery, _node == null ? null : PaintModels.Under(scheme, _gamez, _textures, _node))
             : null;
         _scene.Repaint();
         _interiorScene?.Repaint();
@@ -457,10 +446,6 @@ public sealed class PlaneBuilder
     /// null. Paint follows on what is left. ⚠ For the paint editor's still plane alone: it changes the meshes.</summary>
     public void Hide(bool[]? triangles) => _copies?.Hide(triangles, _painter);
 
-    // The nodes no undamaged exterior draws, whatever a build asks for: PlaneSurfaces divides the rest.
-    internal static bool LeavesOutside(string name) =>
-        SkipNames.Contains(name) || IsDamagePanel(name, out _) || IsDockingHook(name) || PropParts.IsDynamic(PropParts.Classify(name));
-
     /// <summary>The triangles of the undamaged outside where a pack or a mod draws any of it, else null. It builds without a
     /// rig, a cockpit or paint, for <see cref="PaintModel"/>, on a builder used for nothing else.</summary>
     internal IReadOnlyList<DrawnTriangle>? Bare(GameZNode root)
@@ -492,27 +477,6 @@ public sealed class PlaneBuilder
         || tex.StartsWith("compasstxt", StringComparison.OrdinalIgnoreCase)
         || tex.StartsWith("horizonindicator", StringComparison.OrdinalIgnoreCase);
 
-    // ⚠ pdpN_h (the healthy twin, see IsHealthyPanel) must always render: skipping all of
-    // player_damage_on amputates real airframe sections, not just the torn-skin state.
-    private static bool IsDamagePanel(string name, out bool cockpit)
-    {
-        cockpit = name.StartsWith("pcdp", StringComparison.OrdinalIgnoreCase);
-        int start = cockpit ? 4
-            : name.StartsWith("pdp", StringComparison.OrdinalIgnoreCase) ? 3 : -1;
-        if (start < 0 || start == name.Length)
-            return false;
-        for (int i = start; i < name.Length; i++)
-            if (!char.IsDigit(name[i]))
-                return false;
-        return true;
-    }
-
-    // pdpN_h, the healthy twin of an exterior damage panel.
-    private static bool IsHealthyPanel(string name) =>
-        name.EndsWith("_h", StringComparison.OrdinalIgnoreCase)
-        && IsDamagePanel(name[..^2], out bool cockpit) && !cockpit;
-
-
     // The painter can only be built once the aircraft's root is known, its skin prefix is
     // read off the model's own material names. Built on the first Build/BuildDestroyed call
     // and reused, so both share one painted-texture cache.
@@ -528,11 +492,11 @@ public sealed class PlaneBuilder
             Log.Info("world", $"[paint] {root.Name}: no <prefix>_noselogo/_taillogo/_winglogo material, building unpainted");
             return;
         }
-        _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _livery, PaintModel.Under(_scheme, _gamez, _textures, root.Name));
+        _painter = new PlanePainter(_textures, _patterns, _scheme, _skinPrefix, _livery, PaintModels.Under(_scheme, _gamez, _textures, root.Name));
         Log.Info("world", $"[paint] {root.Name} ({_skinPrefix}): {_scheme}{(_painter.PatternMissesAircraft ? $", pattern '{_scheme.FolderName}' ships no {_skinPrefix} skins, decals only" : "")}");
     }
 
-    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root, () => PaintModel.SurfacesOf(_gamez, _textures, root)) { Reserved = ReserveCopies };
+    private SurfaceCopies CopiesOf(GameZNode root) => _copies ??= new SurfaceCopies(_gamez, root, () => PaintModels.SurfacesOf(_gamez, _textures, root)) { Reserved = ReserveCopies };
 
     // The airframe's builder, and a stereo body cockpit's second one, whose twins the stereo interior lifts.
     private SceneBuilder AirframeScene(bool raceGhost, bool stereo) =>
@@ -570,7 +534,7 @@ public sealed class PlaneBuilder
             {
                 n3d.Visible = false; // the nitro disc waits for the nitro_boost def to activate it
             }
-            else if (IsDamagePanel(n3d.Name, out bool cockpit))
+            else if (AirframeParts.IsDamagePanel(n3d.Name, out bool cockpit))
             {
                 n3d.Visible = false; // torn skin waits for DamageVisuals to flip it on
                 // pcdpN is kept off DamagePanels, that list is the exterior set the pairing walk
@@ -578,11 +542,11 @@ public sealed class PlaneBuilder
                 // DamageVisuals flips both off the same pdpanelN injure entries.
                 (cockpit ? _cockpitDamagePanels : _damagePanels).Add(n3d);
             }
-            else if (IsHealthyPanel(n3d.Name))
+            else if (AirframeParts.IsHealthyPanel(n3d.Name))
             {
                 _damagePanels.Add(n3d);
             }
-            else if (IsDockingHook(BuiltNode.NameOf(n3d)))
+            else if (AirframeParts.IsDockingHook(BuiltNode.NameOf(n3d)))
             {
                 // Retracted until the hookup cutscene calls <x>_hook_extend, whose own first
                 // sequence is what activates the group. The archive ships the bit that way.
@@ -807,17 +771,17 @@ public sealed class PlaneBuilder
     {
         // ⚠ `cockpit1` is skipped here even when the caller asked for an interior: that subtree is
         // built by its own pass, on its own builder (MountCockpitInterior).
-        if (SkipNames.Contains(node.Name))
+        if (AirframeParts.IsNeverDrawn(node.Name))
             return true;
         // Cockpit damage panels (pcdpN) come with the interior and nothing else; exterior pdpN skip
         // only in the plain static viewer, flight and damage-lab builds construct them hidden for
         // DamageVisuals (10c). Both stay hidden until something flips them.
-        if (IsDamagePanel(node.Name, out bool cockpit)
+        if (AirframeParts.IsDamagePanel(node.Name, out bool cockpit)
             && (cockpit ? !_withCockpitInterior : !_withDamagePanels))
             return true;
         // Skyhook arms: built only where a docking cutscene can call the airframe's own
         // <x>_hook_extend, since that definition ACTIVATES the group rather than creating it.
-        if (!_withDockingHook && IsDockingHook(node.Name))
+        if (!_withDockingHook && AirframeParts.IsDockingHook(node.Name))
             return true;
         var kind = PropParts.Classify(node.Name);
         // Exterior shows only the static disc.

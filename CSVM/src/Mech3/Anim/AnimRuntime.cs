@@ -1422,8 +1422,8 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     }
 
     /// <summary>Parks a flown airframe's docking hook where its own <c>&lt;x&gt;_hook_retract</c>
-    /// RESET_STATE puts it, scoped to a <see cref="PlaneBuilder.IsDockingHook"/> group inside this
-    /// model since the general pass skips a rebased aircraft (<see cref="IndexRebasedStage"/>). A
+    /// RESET_STATE puts it. Only a <see cref="AirframeParts.IsDockingHook"/> group inside this model is
+    /// parked, since the general pass skips a rebased aircraft (<see cref="IndexRebasedStage"/>). A
     /// RESET_STATE alone can leave a node unparked or on the wrong axis; <see cref="SeedFromExtend"/>
     /// closes that gap from the matching extend definition's own FROM pose.
     /// Decode: docs/formats/anim-definitions/cutscenes.md. Returns the definitions applied.</summary>
@@ -3206,7 +3206,7 @@ public sealed partial class AnimRuntime : Node, ISequenceHost, IDestructibleHost
     {
         foreach (var a in Anchors(def))
         {
-            if (a != null && planeModel.IsAncestorOf(a) && PlaneBuilder.IsDockingHook(BuiltNode.NameOf(a)))
+            if (a != null && planeModel.IsAncestorOf(a) && AirframeParts.IsDockingHook(BuiltNode.NameOf(a)))
                 yield return a;
         }
     }

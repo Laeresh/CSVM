@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using CSVM.Extraction;
 using CSVM.Mech3.Files;
 using CSVM.Utils;
@@ -48,19 +47,6 @@ public static class PlaneRigPatch
     /// Null keeps the loud throw, for labs, probes, suites and command-line runs. The launcher sets
     /// it on entering the menu (<c>PlaneBuilder.Build</c> reads it).</summary>
     public static Action<string>? PlayerNotice { get; set; }
-
-    /// <summary>The pack's rig for the airframe whose model node is <paramref name="airframe"/>,
-    /// parsed and load-checked; null when the pack has none.</summary>
-    public static PlaneRig? Load(HdModels models, string airframe)
-    {
-        if (models.RigFor(airframe) is not { } file)
-        {
-            return null;
-        }
-
-        using var reader = new StreamReader(new MemoryStream(file.Bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return PlaneRig.Parse(reader.ReadToEnd(), file.Source);
-    }
 
     /// <summary>The rig's plane-frame position for <paramref name="marker"/>, matched without case,
     /// or null where the original's stands.</summary>

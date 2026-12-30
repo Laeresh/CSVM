@@ -50,7 +50,9 @@ internal static class GameDataBinding
             try
             {
                 byte[] model = mod.Read(ModPlanes.ModelFile) ?? throw new InvalidDataException($"{ModPlanes.ModelFile} is unreadable");
-                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, model, mod.Livery());
+                var livery = mod.Livery();
+                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, model);
+                AirframeLivery.Bring(mod.Id, livery);
                 if (AirframeRegistry.Shared.Find(mod.Id) == null)
                 {
                     AirframeRegistry.Shared.Register(mod.Id, mod.Name, mod.KindOf);

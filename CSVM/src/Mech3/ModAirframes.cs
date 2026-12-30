@@ -21,15 +21,15 @@ public static class ModAirframes
     private const string Interior = "cockpit1";
 
     // Each grafted mod's own file, by id, which every build of that airframe draws from. The interior
-    // donor gives its livery a skin prefix, and the livery is the paint the mod brings.
-    private static readonly Dictionary<string, (HdModelMeshes Meshes, string Donor, AirframeLivery? Livery, bool OwnInterior)> Files = new(StringComparer.OrdinalIgnoreCase);
+    // donor gives its livery a skin prefix.
+    private static readonly Dictionary<string, (HdModelMeshes Meshes, string Donor, bool OwnInterior)> Files = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Grafts the airframe in <paramref name="glb"/> into <paramref name="planes"/> under the root
     /// <paramref name="id"/>. A file holding no <c>cockpit1</c> under its root gets a copy of
-    /// <paramref name="cockpitFrom"/>'s. <paramref name="livery"/> is the paint it brings.
+    /// <paramref name="cockpitFrom"/>'s. Its paint is given to <see cref="AirframeLivery.Bring"/> after.
     /// Throws <see cref="InvalidDataException"/> for a file that does not import or an id the archive
     /// already holds, leaving the archive as it was.</summary>
-    public static void Add(GameZ planes, string id, string cockpitFrom, byte[] glb, AirframeLivery? livery = null)
+    public static void Add(GameZ planes, string id, string cockpitFrom, byte[] glb)
     {
         string key = $"planes/{id.ToLowerInvariant()}/{id.ToLowerInvariant()}";
         var meshes = new HdModelMeshes(HdModels.Holding(key, new HdModel(glb, IsGlb: true, GltfPath: null)));
@@ -63,16 +63,13 @@ public static class ModAirframes
         bool ownInterior = Graft(planes, id, cockpitFrom, parts, state.RootNodes);
         lock (Files)
         {
-            Files[id] = (meshes, cockpitFrom, livery, ownInterior);
+            Files[id] = (meshes, cockpitFrom, ownInterior);
         }
     }
 
     /// <summary>The file a build of the airframe <paramref name="node"/> draws from, or null for any
     /// airframe <see cref="Add"/> has not grafted.</summary>
     public static HdModelMeshes? MeshesFor(string node) => Grafted(node)?.Meshes;
-
-    /// <summary>The paint the airframe <paramref name="node"/> brings, or null.</summary>
-    public static AirframeLivery? LiveryFor(string node) => Grafted(node)?.Livery;
 
     /// <summary>The stock airframe whose interior the mod <paramref name="node"/> was given, or null.</summary>
     public static string? DonorOf(string node) => Grafted(node)?.Donor;
@@ -152,7 +149,7 @@ public static class ModAirframes
         return own;
     }
 
-    private static (HdModelMeshes Meshes, string Donor, AirframeLivery? Livery, bool OwnInterior)? Grafted(string node)
+    private static (HdModelMeshes Meshes, string Donor, bool OwnInterior)? Grafted(string node)
     {
         lock (Files)
         {
