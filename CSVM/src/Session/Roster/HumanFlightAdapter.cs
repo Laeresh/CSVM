@@ -590,46 +590,45 @@ internal sealed class HumanFlightAdapter
         // One per human pane, in EVERY flight session: built unconditionally because generators
         // spawn hostiles mid-session, and it draws nothing with an empty pool.
         // A remote seat picks its own targets on its own machine, so it takes neither.
-        if (!build.Paneless)
+        if (build.Paneless)
+            return;
+        var targetHud = TargetHud.Build(build.Index, build.Rig.Camera, _world.Projectiles);
+        controller.PilotHud.TargetHud = targetHud;
+        targetHud.SpyglassOn = _policy.SpyglassOn;
+        // The spyglass's range gate reads this pane's own fog band; null on a bare rig.
+        var fogRange = _world.FogRange;
+        int paneIndex = build.Rig.Index;
+        targetHud.FogRange = fogRange == null ? null : () => fogRange(paneIndex);
+        var washWeight = _world.WashWeight;
+        targetHud.WashWeight = washWeight == null ? null : () => washWeight(paneIndex);
+        if (build.Verbose)
+            Log.Info("flight", $"targeting HUD: selected-target marker (brackets + label, edge arrow off screen)");
+
+        // The player's target selection: one per human pane, each with its own pool. The
+        // cycles are sorted against THIS plane's pose, so they cannot be shared. GameSession
+        // binds the sub-part feed later, once the zeppelins exist.
+        controller.Targeting.Selection = new TargetSelection
         {
-            var targetHud = TargetHud.Build(build.Index, build.Rig.Camera, _world.Projectiles);
-            controller.PilotHud.TargetHud = targetHud;
-            targetHud.SpyglassOn = _policy.SpyglassOn;
-            // The spyglass's range gate reads this pane's own fog band; null on a bare rig.
-            var fogRange = _world.FogRange;
-            int paneIndex = build.Rig.Index;
-            targetHud.FogRange = fogRange == null ? null : () => fogRange(paneIndex);
-            var washWeight = _world.WashWeight;
-            targetHud.WashWeight = washWeight == null ? null : () => washWeight(paneIndex);
+            NearestAfterKill = _policy.NearestAfterKill,
+            ZoneFirst = _human.Race != null && controller.Modes.Stunt != null,
+            LogSeat = build.Index,
+        };
+        controller.Targeting.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
+
+        // ⚠ Bind on EVERY pane, not only under --debug-markers. It is what TargetHud.OwnTeam
+        // reads this pane's side off, and the pilot-index derivation it falls back to is the
+        // wingman-in-the-marker bug.
+        targetHud.Own = controller;
+        // A race labels every other pilot with the marker's name line, none of them a target.
+        targetHud.RaceMarks = _world.Racing;
+
+        // --debug-markers: the same HUD marks every live aircraft instead of one hostile. Own also
+        // keeps it from marking the aircraft the camera is sitting on.
+        if (_policy.DebugMarkers)
+        {
+            targetHud.MarkAll = true;
             if (build.Verbose)
-                Log.Info("flight", $"targeting HUD: selected-target marker (brackets + label, edge arrow off screen)");
-
-            // The player's target selection: one per human pane, each with its own pool. The
-            // cycles are sorted against THIS plane's pose, so they cannot be shared. GameSession
-            // binds the sub-part feed later, once the zeppelins exist.
-            controller.Targeting.Selection = new TargetSelection
-            {
-                NearestAfterKill = _policy.NearestAfterKill,
-                ZoneFirst = _human.Race != null && controller.Modes.Stunt != null,
-                LogSeat = build.Index,
-            };
-            controller.Targeting.InitialTarget = _policy.TargetSelect;   // --target=, the scripted twin
-
-            // ⚠ Bind on EVERY pane, not only under --debug-markers. It is what TargetHud.OwnTeam
-            // reads this pane's side off, and the pilot-index derivation it falls back to is the
-            // wingman-in-the-marker bug.
-            targetHud.Own = controller;
-            // A race labels every other pilot with the marker's name line, none of them a target.
-            targetHud.RaceMarks = _world.Racing;
-
-            // --debug-markers: the same HUD marks every live aircraft instead of one hostile. Own also
-            // keeps it from marking the aircraft the camera is sitting on.
-            if (_policy.DebugMarkers)
-            {
-                targetHud.MarkAll = true;
-                if (build.Verbose)
-                    Log.Info("flight", $"--debug-markers: marking EVERY live aircraft (red hostile / blue own side)");
-            }
+                Log.Info("flight", $"--debug-markers: marking EVERY live aircraft (red hostile / blue own side)");
         }
     }
 

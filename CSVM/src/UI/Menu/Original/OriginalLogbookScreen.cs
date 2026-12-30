@@ -1500,7 +1500,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // The last paint job on the list, then the list open on it.
         if (sheet == "refit-paint-job")
         {
-            int last = HangarFeature.PaintPicks(_career.Current!.Planes[plane].Build, PaintJobs.Current).Count - 1;
+            int last = HangarPaint.PaintPicks(_career.Current!.Planes[plane].Build, PaintJobs.Current).Count - 1;
             Hangar.Activate(Press(CareerRefitPage.PaintKey(0)));
             Hangar.Activate(Press(CareerRefitPage.ItemKeyPrefix + last.ToString(CultureInfo.InvariantCulture)));
             Hangar.Activate(Press(CareerRefitPage.PaintKey(0)));

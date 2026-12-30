@@ -955,7 +955,7 @@ public sealed class OriginalPresentation : IMenuPresentation
                         paint.SetDecal(0, 40);
                         if (aid.EndsWith(PlanePaintJobAid, StringComparison.Ordinal))
                         {
-                            HangarFeature.SetPaint(paint.Scratch, HangarFeature.PaintPicks(paint.Scratch, PaintJobs.Current)[^1]);
+                            HangarPaint.SetPaint(paint.Scratch, HangarPaint.PaintPicks(paint.Scratch, PaintJobs.Current)[^1]);
                             _shell.Hangar?.OpenHangarDropdownOn(OriginalHangarScreen.PatternDropKey);
                         }
                     }

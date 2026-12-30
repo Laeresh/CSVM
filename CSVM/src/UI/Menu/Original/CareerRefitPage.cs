@@ -642,15 +642,15 @@ internal sealed class CareerRefitPage
         {
             case 0:
                 var paints = Paints(build);
-                return (paints.Count, paints.IndexOf(HangarFeature.PaintOf(build)), (b, i) => HangarFeature.SetPaint(b, paints[i]));
+                return (paints.Count, paints.IndexOf(HangarPaint.PaintOf(build)), (b, i) => HangarPaint.SetPaint(b, paints[i]));
             case <= 3:
-                return (Math.Max(1, tables.Swatches.Count), build.PaintColours[control - 1], (b, i) => HangarFeature.SetColour(b, control - 1, i));
+                return (Math.Max(1, tables.Swatches.Count), build.PaintColours[control - 1], (b, i) => HangarPaint.SetColour(b, control - 1, i));
             case <= 6:
                 return (Math.Max(1, tables.ShadeCount(build.PaintColours[control - 4])), build.PaintShades[control - 4],
-                    (b, i) => HangarFeature.SetShade(b, control - 4, i));
+                    (b, i) => HangarPaint.SetShade(b, control - 4, i));
             default:
                 return (_career.Following ? HangarPaintTables.DecalCount : DecalFolder.Current.Count,
-                    DecalFolder.Current.ItemOf(HangarFeature.Decal(build, control - 7), build.CustomDecals[control - 7]), (b, i) => CareerDecalGrid.Pick(b, control - 7, i));
+                    DecalFolder.Current.ItemOf(HangarPaint.Decal(build, control - 7), build.CustomDecals[control - 7]), (b, i) => CareerDecalGrid.Pick(b, control - 7, i));
         }
     }
 
@@ -672,7 +672,7 @@ internal sealed class CareerRefitPage
         control == 0 ? _paints.Shown(count, PatternPitch) : Enumerable.Range(0, count);
 
     // A co-op guest is offered no paint job: the host takes its paint as a pattern index alone.
-    private List<PaintChoice> Paints(CustomPlaneDef build) => HangarFeature.PaintPicks(build, PaintJobs.Current)
+    private List<PaintChoice> Paints(CustomPlaneDef build) => HangarPaint.PaintPicks(build, PaintJobs.Current)
         .Where(p => p.Job == null || !_career.Following).ToList();
 
     private CareerLogbookChrome.Scroll PartsList() =>
@@ -687,7 +687,7 @@ internal sealed class CareerRefitPage
         ArmourSlot => Lines.Format("career_refit.armour_short", plane.ZoneCapacity(ArmourZone.Nose), plane.ZoneCapacity(ArmourZone.LeftWing), plane.ZoneCapacity(ArmourZone.Tail)),
         LeftSlot => plane.Build.LeftHardpoints.ToString(CultureInfo.InvariantCulture),
         RightSlot => plane.Build.RightHardpoints.ToString(CultureInfo.InvariantCulture),
-        _ => HangarFeature.PaintLabel(_chrome.Host.MenuStrings, HangarFeature.PaintOf(plane.Build)),
+        _ => HangarPaint.PaintLabel(_chrome.Host.MenuStrings, HangarPaint.PaintOf(plane.Build)),
     };
 
     // A slot's name: a gun slot by the airframe's own title for it, as the original hangar's GUNS tab heads it.
@@ -819,7 +819,7 @@ internal sealed class CareerRefitPage
 
     private void EditPaint(CustomPlaneDef build) => _career.PaintEditor?.Invoke(PaintVisit.Of(build, job =>
     {
-        if (job != null && _career.Repaint(Plane, b => HangarFeature.SetPaint(b, new PaintChoice(CustomPlaneDef.StockPattern, job))))
+        if (job != null && _career.Repaint(Plane, b => HangarPaint.SetPaint(b, new PaintChoice(CustomPlaneDef.StockPattern, job))))
         {
             _ganged = false;
         }
@@ -975,7 +975,7 @@ internal sealed class CareerRefitPage
         Write(layers, Lines.Text("career_refit.pattern"), WritingX, Sheet.Y + PatternHead, WritingWidth, RowSize, bold: true);
         var pattern = PaintBox(0);
         ComposeBox(layers, pattern);
-        Cell(layers, HangarFeature.PaintLabel(_chrome.Host.MenuStrings, HangarFeature.PaintOf(build)), pattern.X - WritingX + 4f, pattern.Y + 3f, pattern.Width - ArrowRoom - 6f, Ink);
+        Cell(layers, HangarPaint.PaintLabel(_chrome.Host.MenuStrings, HangarPaint.PaintOf(build)), pattern.X - WritingX + 4f, pattern.Y + 3f, pattern.Width - ArrowRoom - 6f, Ink);
         Rule(layers, Sheet.Y + ColourHead - 4f);
         Write(layers, Lines.Text("career_refit.colour"), WritingX, Sheet.Y + ColourHead, ShadeX, RowSize, bold: true);
         Write(layers, Lines.Text("career_refit.shade"), WritingX + ShadeX, Sheet.Y + ColourHead, ShadeWidth, RowSize, bold: true);
@@ -997,7 +997,7 @@ internal sealed class CareerRefitPage
             var box = PaintBox(k + 7);
             Write(layers, DecalNames[k], box.X, Sheet.Y + DecalLabel, box.Width, DetailSize, bold: false);
             ComposeBox(layers, box);
-            int decal = HangarFeature.Decal(build, k);
+            int decal = HangarPaint.Decal(build, k);
             if (decal < 0 && build.CustomDecals[k] == null)
             {
                 Cell(layers, Lines.Text("career_refit.stock"), box.X - WritingX, box.Y + ((box.Height - BoxHeight) / 2f) + 3f, box.Width - ArrowRoom, Ink, BoardJustify.Center);
@@ -1039,7 +1039,7 @@ internal sealed class CareerRefitPage
             switch (control)
             {
                 case 0:
-                    Cell(layers, HangarFeature.PaintLabel(_chrome.Host.MenuStrings, paints[i]), cell.X - WritingX + 4f, cell.Y + 1f, cell.Width - 8f, Ink);
+                    Cell(layers, HangarPaint.PaintLabel(_chrome.Host.MenuStrings, paints[i]), cell.X - WritingX + 4f, cell.Y + 1f, cell.Width - 8f, Ink);
                     break;
                 case <= 3:
                     Swatch(layers, cell, 0f, tables.Resolve(i, tables.DefaultShadeFor(i)));

@@ -51,14 +51,14 @@ public sealed class PaintJobWearTests : IDisposable
     [Fact]
     public void AJobIsOfferedAfterThePatterns_OnThePlanesItCoversAlone()
     {
-        string?[] Offered(int airframe) => HangarFeature.PaintPicks(new CustomPlaneDef { Airframe = airframe }, PaintJobs.Current).Select(p => p.Job).ToArray();
+        string?[] Offered(int airframe) => HangarPaint.PaintPicks(new CustomPlaneDef { Airframe = airframe }, PaintJobs.Current).Select(p => p.Job).ToArray();
 
         // A job named after a pattern is a row of its own.
         Assert.Equal(new[] { "both", "FORTUNE" }, Offered(Fury)[^2..]);
         Assert.Equal("both", Offered(Devastator)[^1]);
         Assert.All(Offered(Uncovered), Assert.Null);
         Assert.All(Offered(Fury)[..^2], Assert.Null);
-        Assert.Equal("Two Planes", HangarFeature.PaintLabel(UiStrings.Empty, new PaintChoice(CustomPlaneDef.StockPattern, "both")));
+        Assert.Equal("Two Planes", HangarPaint.PaintLabel(UiStrings.Empty, new PaintChoice(CustomPlaneDef.StockPattern, "both")));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class PaintJobWearTests : IDisposable
     {
         var store = new CustomPlaneStore(Path.Combine(_dir, "planes"));
         var def = Worn("both");
-        HangarFeature.SetColour(def, 0, 3);
+        HangarPaint.SetColour(def, 0, 3);
         store.Save(def);
         Directory.Delete(Path.Combine(_dir, "both"), recursive: true);
         PaintJobs.Current = Opened();
@@ -122,10 +122,10 @@ public sealed class PaintJobWearTests : IDisposable
         Assert.Equal(def.PaintColours, loaded.PaintColours);
 
         // The list stands on what the plane wears, and picking that row again keeps the name.
-        Assert.Equal(new PaintChoice(CustomPlaneDef.StockPattern), HangarFeature.PaintOf(loaded));
-        Assert.False(HangarFeature.SetPattern(loaded, CustomPlaneDef.StockPattern));
+        Assert.Equal(new PaintChoice(CustomPlaneDef.StockPattern), HangarPaint.PaintOf(loaded));
+        Assert.False(HangarPaint.SetPattern(loaded, CustomPlaneDef.StockPattern));
         Assert.Equal("both", loaded.PaintJob);
-        Assert.True(HangarFeature.SetPattern(loaded, HangarFeature.WearablePatterns(Fury).First(p => p != CustomPlaneDef.StockPattern)));
+        Assert.True(HangarPaint.SetPattern(loaded, HangarPaint.WearablePatterns(Fury).First(p => p != CustomPlaneDef.StockPattern)));
         Assert.Null(loaded.PaintJob);
     }
 
@@ -164,7 +164,7 @@ public sealed class PaintJobWearTests : IDisposable
         var feature = new HangarFeature(UiStrings.Empty, StockAirframes.Node);
         feature.Open(new CustomPlaneStore(Path.Combine(_dir, "planes")));
         feature.StartDefaultPlane(Fury);
-        Assert.True(HangarFeature.SetPaint(feature.Scratch, new PaintChoice(CustomPlaneDef.StockPattern, "both")));
+        Assert.True(HangarPaint.SetPaint(feature.Scratch, new PaintChoice(CustomPlaneDef.StockPattern, "both")));
         int[] colours = feature.Scratch.PaintColours.ToArray();
 
         Pick(feature, Devastator);
@@ -181,9 +181,9 @@ public sealed class PaintJobWearTests : IDisposable
         CustomPlaneDef Plane(string name, int airframe) => new() { Name = name, Airframe = airframe, Engine = 1 };
         var state = CareerState.New("Paint Gang", 5, new[] { Plane("A", Fury), Plane("B", Devastator), Plane("C", Uncovered) }, new CareerTunes());
         var builds = state.Planes.Select(p => p.Build).ToList();
-        builds[2].PaintPattern = HangarFeature.WearablePatterns(Uncovered).First(p => p != CustomPlaneDef.StockPattern);
+        builds[2].PaintPattern = HangarPaint.WearablePatterns(Uncovered).First(p => p != CustomPlaneDef.StockPattern);
         int kept = builds[2].PaintPattern;
-        Assert.True(HangarFeature.SetPaint(builds[0], new PaintChoice(CustomPlaneDef.StockPattern, "both")));
+        Assert.True(HangarPaint.SetPaint(builds[0], new PaintChoice(CustomPlaneDef.StockPattern, "both")));
 
         Assert.True(state.Workshop.PaintGang(0));
 
@@ -199,7 +199,7 @@ public sealed class PaintJobWearTests : IDisposable
         Assert.Equal(CustomPlaneDef.StockPattern, guest.Current.Planes[0].Build.PaintPattern);
 
         // A pattern painted over the gang takes the job off again.
-        Assert.True(HangarFeature.SetPattern(builds[0], CustomPlaneDef.StockPattern));
+        Assert.True(HangarPaint.SetPattern(builds[0], CustomPlaneDef.StockPattern));
         Assert.True(state.Workshop.PaintGang(0));
         Assert.Null(builds[1].PaintJob);
     }
@@ -216,7 +216,7 @@ public sealed class PaintJobWearTests : IDisposable
     private static CustomPlaneDef Worn(string id)
     {
         var def = new CustomPlaneDef { Name = "Wearer", Airframe = Fury, Engine = 1 };
-        Assert.True(HangarFeature.SetPaint(def, new PaintChoice(CustomPlaneDef.StockPattern, id)));
+        Assert.True(HangarPaint.SetPaint(def, new PaintChoice(CustomPlaneDef.StockPattern, id)));
         return def;
     }
 

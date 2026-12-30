@@ -4431,7 +4431,7 @@ arrangement in the clipboard's ink: Pattern over its box, a rule, Colour and Sha
 swatch boxes, a rule, Decal with Nose, Tail and Wing tiles, a rule, and the paint's description where
 the original's ABOUT box stands, then BACK TO THE WORK ORDER and APPLY TO GANG. Each box carries its
 drop arrow; a press opens its list over the sheet, and a pick or Back closes it. The picks go through
-`HangarFeature`'s paint rules, now statics over any plane that the Instant Action tab's members call,
+`HangarPaint`'s rules, statics over any plane that the Instant Action tab's members call,
 so the two painters share one rule set. Orchestrator defaults, open to the user: the lists show every
 item without a scroll (27 swatches, the colour's shades, the airframe's patterns), and the decals open
 as a 10 by 5 grid across the sheet's writing rather than the original's scrolling five by two; left and

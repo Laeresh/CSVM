@@ -406,7 +406,7 @@ public class CareerCoopTests
         Assert.True(guest.FitArmour(0, ArmourZone.Nose, (nose / HangarEconomy.ArmourUnitsPerStep) + 1));
         Assert.True(guest.RenamePlane(0, "Gul"));
         Assert.True(guest.RenamePlane(0, "Gull"));
-        Assert.True(guest.Repaint(0, b => HangarFeature.SetDecal(b, 0, 7)));
+        Assert.True(guest.Repaint(0, b => HangarPaint.SetDecal(b, 0, 7)));
 
         // The picks fit the guest's copy alone and nothing crosses before BOOK THE WORK.
         Assert.True(guest.Current!.Planes[0].ZoneCapacity(ArmourZone.Nose) > nose);

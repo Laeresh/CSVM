@@ -5172,10 +5172,10 @@ public class OriginalLogbookTests
         int lastSwatch = HangarPaintTables.Default.Swatches.Count - 1;
         foreach (var (control, item, tab) in new (int, int, Func<CustomPlaneDef, bool>)[]
         {
-            (0, 1, b => HangarFeature.SetPattern(b, HangarFeature.WearablePatterns(b.Airframe)[1])),
-            (1, lastSwatch, b => HangarFeature.SetColour(b, 0, lastSwatch)),
-            (4, 2, b => HangarFeature.SetShade(b, 0, 2)),
-            (8, 40, b => HangarFeature.SetDecal(b, 1, 40)),
+            (0, 1, b => HangarPaint.SetPattern(b, HangarPaint.WearablePatterns(b.Airframe)[1])),
+            (1, lastSwatch, b => HangarPaint.SetColour(b, 0, lastSwatch)),
+            (4, 2, b => HangarPaint.SetShade(b, 0, 2)),
+            (8, 40, b => HangarPaint.SetDecal(b, 1, 40)),
         })
         {
             string before = CustomPlaneStore.Serialize(build);
@@ -5195,7 +5195,7 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
         shell.Step(new MenuCommands { MoveX = 1 });
-        Matches(last, b => HangarFeature.SetColour(b, 0, 0));
+        Matches(last, b => HangarPaint.SetColour(b, 0, 0));
         Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
 
         Press(shell, CareerRefitPage.GangKey);

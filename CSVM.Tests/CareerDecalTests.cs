@@ -342,20 +342,20 @@ public sealed class CareerDecalTests : IDisposable
 
         // Another pattern brings its own three stock decals under the pictures, and a colour none.
         int nose = build.NoseDecal;
-        int pattern = HangarFeature.WearablePatterns(build.Airframe).First(p => HangarPaintTables.Default.PatternEntry(p) is { Decals.Count: 3 } e && e.Decals[0] != nose);
-        Visit(b => HangarFeature.SetPattern(b, pattern), b => HangarFeature.SetShade(b, 0, b.PaintShades[0] == 0 ? 1 : 0));
+        int pattern = HangarPaint.WearablePatterns(build.Airframe).First(p => HangarPaintTables.Default.PatternEntry(p) is { Decals.Count: 3 } e && e.Decals[0] != nose);
+        Visit(b => HangarPaint.SetPattern(b, pattern), b => HangarPaint.SetShade(b, 0, b.PaintShades[0] == 0 ? 1 : 0));
         Assert.Equal(pattern, build.PaintPattern);
         Assert.NotEqual(nose, build.NoseDecal);
         Assert.Equal(new[] { Picture(1), Picture(2), Picture(3) }, build.CustomDecals);
 
         // A decal picked on the nose stays a pick when a pattern follows it.
-        Visit(b => HangarFeature.SetDecal(b, 0, build.NoseDecal == 7 ? 8 : 7), b => HangarFeature.SetPattern(b, CustomPlaneDef.StockPattern));
+        Visit(b => HangarPaint.SetDecal(b, 0, build.NoseDecal == 7 ? 8 : 7), b => HangarPaint.SetPattern(b, CustomPlaneDef.StockPattern));
         Assert.Equal(new[] { null, Picture(2), Picture(3) }, build.CustomDecals);
 
         // The stock decal under a picture is a pick for a guest that sees the picture.
         if (shown)
         {
-            Visit(b => HangarFeature.SetDecal(b, 1, b.TailDecal));
+            Visit(b => HangarPaint.SetDecal(b, 1, b.TailDecal));
             Assert.Equal(new[] { null, null, Picture(3) }, build.CustomDecals);
         }
 
