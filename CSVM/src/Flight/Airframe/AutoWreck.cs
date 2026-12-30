@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Flight.Airframe;

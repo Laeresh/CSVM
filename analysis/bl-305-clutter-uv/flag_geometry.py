@@ -37,7 +37,7 @@ No engine run; static analysis over `extracted/<C>/gamez/{nodes,models,materials
 only. Verdict in the exit code: 0 = ran clean, 1 = a self-check or a per-texture consistency check
 failed, 2 = could not run (missing extraction).
 
-The walk mirrors `ClutterBuilder.PlaceOnWorld` (`CSVM/src/Mech3/Clutter.cs:635-667`) field for
+The walk mirrors `ClutterBuilder.PlaceOnWorld` (`CSVM/src/Mech3/Scene/Clutter.cs:635-667`) field for
 field, and is lifted from `analysis/bl-305-clutter-uv/uv_repeat.py` rather than reinvented:
 
   - Roots: `world1`'s `child_indices` PLUS its partition grid's referenced node indices, each

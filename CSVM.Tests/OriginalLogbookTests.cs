@@ -1941,8 +1941,8 @@ public class OriginalLogbookTests
         var map = new EscapeMap("c2map", new BriefingPoint(16, 19), new EscapeRect(211, 51, 784, 551), new EscapeRect(-4000, 4000, 4000, -4000));
         var pads = new[]
         {
-            new PadSite(CSVM.Mech3.GeneratedWorld.PadSize.Medium, new Godot.Vector3(-1500f, 0f, 300f), 85f, 0f),
-            new PadSite(CSVM.Mech3.GeneratedWorld.PadSize.Small, new Godot.Vector3(1200f, 0f, -900f), 30f, 0f),
+            new PadSite(CSVM.Mech3.Generated.GeneratedWorld.PadSize.Medium, new Godot.Vector3(-1500f, 0f, 300f), 85f, 0f),
+            new PadSite(CSVM.Mech3.Generated.GeneratedWorld.PadSize.Small, new Godot.Vector3(1200f, 0f, -900f), 30f, 0f),
         };
         var mission = Sortie(JobType.Strike) with
         {
@@ -1978,7 +1978,7 @@ public class OriginalLogbookTests
     {
         var shell = Briefed(out var career);
         var (map, chart) = CSVM.UI.Campaign.CareerSortieDraft.GeneratedChart("c2map", "map.png");
-        var centre = CSVM.Mech3.GeneratedMap.Extent.GetCenter();
+        var centre = CSVM.Mech3.Generated.GeneratedMap.Extent.GetCenter();
         var mission = Sortie(JobType.Strike) with
         {
             Targets = new[] { new TargetPlacement("supply_dump", centre.X + 3000f, centre.Y + 6000f, 1) },
@@ -1994,7 +1994,7 @@ public class OriginalLogbookTests
         foreach (var (x, z) in new[] { (centre.X + 3000f, centre.Y + 6000f), (centre.X - 4000f, centre.Y + 2000f) })
         {
             Assert.True(window.TryProject(x, z, out var at));
-            var (mx, my) = CSVM.Mech3.GeneratedMap.MapPixel(x, z, 1024);
+            var (mx, my) = CSVM.Mech3.Generated.GeneratedMap.MapPixel(x, z, 1024);
             Assert.InRange(crop.X + (at.X / 560f * crop.Width) - mx, -2f, 2f);
             Assert.InRange(crop.Y + (at.Y / 410f * crop.Height) - my, -2f, 2f);
         }
@@ -2004,7 +2004,7 @@ public class OriginalLogbookTests
         var page = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
         var drawn = Assert.Single(page.Pictures, p => p.Art.Name == "map.png");
         var ring = page.Strokes.Take(CareerSortieBriefing.MarkSegments).ToList();
-        var (sx, sy) = CSVM.Mech3.GeneratedMap.MapPixel(centre.X - 4000f, centre.Y + 2000f, 1024);
+        var (sx, sy) = CSVM.Mech3.Generated.GeneratedMap.MapPixel(centre.X - 4000f, centre.Y + 2000f, 1024);
         Assert.InRange(drawn.Crop!.Value.X + ((ring.Average(s => s.X1) - drawn.X) / drawn.Width * drawn.Crop.Value.Width) - sx, -2f, 2f);
         Assert.InRange(drawn.Crop.Value.Y + ((ring.Average(s => s.Y1) - drawn.Y) / drawn.Height * drawn.Crop.Value.Height) - sy, -2f, 2f);
     }
@@ -2015,7 +2015,7 @@ public class OriginalLogbookTests
         var shell = Briefed(out var career);
         var contract = career.Current!.Jobs.ActiveContract!;
 
-        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 0, contract: contract with { Generated = new CSVM.Mech3.GeneratedStage("desert", 5, false) }));
+        shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, null, null, _ => 0, contract: contract with { Generated = new CSVM.Mech3.Generated.GeneratedStage("desert", 5, false) }));
         Assert.Equal("THE MOJAVE DESERT", Assert.Single(TitleCard(shell).Lines).Text);
 
         // A chapter no port flies has no name, so no card is laid.
@@ -7776,7 +7776,7 @@ public class OriginalLogbookTests
     {
         var jobs = career.Current!.Jobs;
         Assert.True(career.Accept(career.Current.Voyage.Board.Offers.First(o => o.Job != JobType.Duel).Id));
-        jobs.ActiveContract = jobs.ActiveContract! with { Generated = new CSVM.Mech3.GeneratedStage("desert", 5, false) };
+        jobs.ActiveContract = jobs.ActiveContract! with { Generated = new CSVM.Mech3.Generated.GeneratedStage("desert", 5, false) };
     }
 
     private static bool LoadingStands(OriginalShell shell) => shell.Rows.Count == 1 && shell.Rows[0].Key == OriginalShell.DialogCancelKey;

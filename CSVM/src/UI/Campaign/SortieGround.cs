@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 

@@ -61,7 +61,7 @@ Decisions here live in `docs/adr/`, commit messages, `⚠` constraint lines in m
 history (which deliberately keep their dead ends). If your output
 contradicts one, surface it explicitly rather than silently overriding:
 
-> _Contradicts the `⚠` constraint on `src/Mech3/SceneBuilder.cs`, but worth reopening because…_
+> _Contradicts the `⚠` constraint on `src/Mech3/Scene/SceneBuilder.cs`, but worth reopening because…_
 
 A rejected approach recorded in an archived plan is evidence, not a suggestion:
 check *why* it was rejected before proposing it again.

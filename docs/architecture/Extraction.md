@@ -206,11 +206,11 @@ original's own extension beats one that does not (`PackIndex.ReadPath`), so a pa
 The HD model packs in `<dataRoot>/Mods/HDModels` (`models.hd`, `--hd-models=`, off with
 `--no-hd-models`; a `--det` run reads none unless the flag names one), over `PackIndex.cs`. It maps a
 gamez node name to a `.glb` from a zip or subfolder, or a loose `.gltf` with its path, by airframe
-(`planes/<airframe>/<node>`), chapter (`C3/<node>`) or bare name, the more specific winning; a gamez ancestor's file comes first (`Mech3/SceneBuilder.cs`). Names
+(`planes/<airframe>/<node>`), chapter (`C3/<node>`) or bare name, the more specific winning; a gamez ancestor's file comes first (`Mech3/Scene/SceneBuilder.cs`). Names
 match without case or a trailing `.flt`. `KeyFor` names the pack key a node resolves to without
 reading it, which `Mech3/Files/HdModelMeshes.cs` caches on. An airframe is its model node
-(`player_bhawk`), and `RigFor` returns `planes/<airframe>/rig.json` for `Mech3/PlaneRigPatch.cs`. `Clump` returns a clump tile's
-files (`<chapter>/<card>.clump.png`, `.clump.json`, `.clump.side.png`) for `Mech3/ClumpTile.cs`, keyed with their extension, so `KeyFor` never reaches one. `Holding` is a lookup of one in-memory model under one key, a plane mod's `plane.glb` as its airframe's root file (`Mech3/Files/ModAirframes.cs`). Engine-free, apart from the texture folder. Coverage: `CSVM.Tests/HdModelsTests.cs`.
+(`player_bhawk`), and `RigFor` returns `planes/<airframe>/rig.json` for `Mech3/Scene/PlaneRigPatch.cs`. `Clump` returns a clump tile's
+files (`<chapter>/<card>.clump.png`, `.clump.json`, `.clump.side.png`) for `Mech3/Vegetation/ClumpTile.cs`, keyed with their extension, so `KeyFor` never reaches one. `Holding` is a lookup of one in-memory model under one key, a plane mod's `plane.glb` as its airframe's root file (`Mech3/Files/ModAirframes.cs`). Engine-free, apart from the texture folder. Coverage: `CSVM.Tests/HdModelsTests.cs`.
 
 ## src/Extraction/HdSounds.cs
 The sound packs in `<dataRoot>/Mods/HDSounds` (`sounds.hd`, `--hd-sounds=`; `FolderFor` holds the rule

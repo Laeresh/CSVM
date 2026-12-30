@@ -9,7 +9,7 @@ Asked by PLAN-c5-ground items A1 and A2 (issue #357).
 **Instrument.** `survey.py` reuses `../city-hulls/census.py`'s loader (itself on
 `../bl-305-clutter-uv/eligibility.py`) over `extracted/C5`. A building decoration's triangles are
 mapped into texture UV through its template ground quad's own affine XZ to UV, as
-`Clutter.ParseTemplate` projects a decoration's origin (`CSVM/src/Mech3/Clutter.cs:1251-1264`),
+`Clutter.ParseTemplate` projects a decoration's origin (`CSVM/src/Mech3/Scene/Clutter.cs:1251-1264`),
 and rasterised at texel scale, a building crossing the tile edge drawn again on the opposite side.
 A paint's streets are geometry in UV (`find_streets`): a corridor is a run of at least 10 m of
 whole lines (columns, rows or 45-degree diagonals on a 1 m lattice, wrapping the tile) that no
@@ -270,7 +270,7 @@ The rest are clusters of one to eight polygons, most of one 256 m tile or less.
 # C2 residential ground (PLAN-c2-suburbs B11)
 
 **Question.** Do C2's residential paints, the ground quads of the clutter templates `resblock1` to
-`resblock6`, fit the assumptions the block floor (`CSVM/src/Mech3/CityGround.cs`) makes: the
+`resblock6`, fit the assumptions the block floor (`CSVM/src/Mech3/City/CityGround.cs`) makes: the
 `U+X V+Z` frame of one 256 m repeat with whole UVs on whole tiles, street bands that cross the tile,
 and the set rules for clear, flagged and hand-built polygons? If they do, export
 `CSVM/data/city_models/C2/ground_layout.json`.

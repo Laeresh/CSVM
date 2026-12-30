@@ -119,7 +119,7 @@ internal static class StuntRaceBotSuites
         // CSVM_RACE_COURSE names <chapter>/<course>, whose laps make each run a race's whole.
         string[] named = Researched().Split('/');
         string chapter = named[0];
-        Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
+        Course(ctx, Mech3.Generated.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.Generated.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
         string[] planes = ["player_fury", "player_peacemaker", "player_warhawk", "player_brigand", "player_bhawk", "player_pfighter"];
         if (System.Environment.GetEnvironmentVariable("CSVM_RACE_PLANE") is { Length: > 0 } one)
         {
@@ -197,7 +197,7 @@ internal static class StuntRaceBotSuites
     {
         string[] named = Researched().Split('/');
         string chapter = named[0];
-        Course(ctx, Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
+        Course(ctx, Mech3.Generated.GeneratedWorld.ParseCourseFolder(chapter) is { } generated ? Mech3.Generated.BiomeProfile.Named(generated.Biome)!.Chapter : chapter);
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(NetStuntRaceSuites.RaceArgs(ctx)), chapter, new[] { "player_pfighter" },
             MenuMode.Stunt, vsTimeMinutes: 5, missionType: DogfightMissionType.StuntRace, bots: new[] { new VsBotEntry("player_fury", NetBotSkill.Veteran, 0, "fury") }, course: named[1]);
         var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
@@ -219,7 +219,7 @@ internal static class StuntRaceBotSuites
             {
                 for (float dz = -3000f; dz <= 3000f; dz += 1000f)
                 {
-                    float cx = Mech3.GeneratedWorld.Centre.X + dx, cz = Mech3.GeneratedWorld.Centre.Y + dz;
+                    float cx = Mech3.Generated.GeneratedWorld.Centre.X + dx, cz = Mech3.Generated.GeneratedWorld.Centre.Y + dz;
                     var heights = Enumerable.Range(0, 72).Select(k => Ground(cx + (a * Mathf.Cos(k * Mathf.Tau / 72f)), cz + (b * Mathf.Sin(k * Mathf.Tau / 72f)))).ToList();
                     float range = heights.Any(float.IsNaN) ? float.MaxValue : heights.Max() - heights.Min();
                     ctx.Note($"[author] centre ({cx:0}, {cz:0}): ground {(heights.Any(float.IsNaN) ? "unseen" : $"{heights.Min():0} to {heights.Max():0} m")}");
@@ -254,7 +254,7 @@ internal static class StuntRaceBotSuites
             var (sx, sz, sh) = At(0f);
             float r = Mathf.DegToRad(sh);
             float startX = sx + (Mathf.Sin(r) * 600f), startZ = sz + (Mathf.Cos(r) * 600f);
-            string world = Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } w ? $"\"world\":{{\"biome\":\"{w.Biome}\",\"seed\":{w.Seed}}}," : "";
+            string world = Mech3.Generated.GeneratedWorld.ParseCourseFolder(chapter) is { } w ? $"\"world\":{{\"biome\":\"{w.Biome}\",\"seed\":{w.Seed}}}," : "";
             string json = $"{{\"version\":1,\"title\":\"{named[1].Replace('_', ' ')}\",{world}\"start\":{{\"pos\":[{Num(startX)},{Num(Ground(startX, startZ) + 60f)},{Num(startZ)}],\"heading\":{Num(sh)}}},"
                 + $"\"gates\":[{string.Join(",", gates)}],\"sequence\":[{string.Join(",", sequence)}]}}";
             string path = System.IO.Path.Combine(ctx.ScratchDir, $"{named[1]}.json");

@@ -34,7 +34,7 @@ internal static class ProjectileStage
             DamageSink = state.WorldRuntime != null ? state.WorldRuntime.DamageAt : null,
             ShooterDamageSink = state.WorldRuntime != null ? state.WorldRuntime.DamageAt : null,
             // Route a CRATER weapon's ground strike to the mission's crater field. The pool asks only
-            // for a node carrying can_modify, which no shipped node does (Mech3.CraterField).
+            // for a node carrying can_modify, which no shipped node does (Mech3.Scene.CraterField).
             CraterSink = state.Craters != null ? state.Craters.TryCarve : null,
             // And the scorch that layers over the carve under Enhanced (Effects.ScorchField).
             // Read through the supplier, since a live mode switch builds or frees the field.

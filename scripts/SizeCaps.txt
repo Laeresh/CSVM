@@ -40,7 +40,7 @@ CityDressing 1152
 CityDressing.Parcel 106
 CityDressing.Slots 129
 CityTraffic.Build 106
-ClutterBuilder 2724
+ClutterBuilder 2436
 ClutterBuilder.Build 173
 ClutterBuilder.PlaceAdded 163
 ComposedBoardView 1534
@@ -49,7 +49,7 @@ CustomPlaneStore.Serialize 103
 CutsceneController 1576
 DefaultBindings.BuildFlight -
 DogfightLobby 1753
-FlightController 3726
+FlightController 3725
 FlightController.SimStep 374
 FlightController._Process 211
 FlightHud 1149
@@ -78,7 +78,7 @@ GeneratedRail.PlanOpen 106
 GeneratedSettlements.Lay 121
 GeneratedSites.Build 146
 GeneratedWater.AddRibbon 202
-GeneratedWorld 5566
+GeneratedWorld 5538
 GeneratedWorld.Apply 253
 GeneratedWorld.Bare 100
 GeneratedWorld.BuildChunk 477
@@ -94,7 +94,7 @@ Launcher._Process 114
 LightingLab.BuildUi 106
 LiveryLab.BuildUi 135
 LookSpec.Take 131
-MapEdgeExtender 1342
+MapEdgeExtender 1332
 MapEdgeExtender.AddCellClutter 102
 MenuLayoutDecoder 1198
 MenuLayoutDecoder.Decode 159
@@ -165,7 +165,7 @@ Scenario.Scenario 149
 ScenarioEditorScreen 1979
 ScenarioEditorScreen.BuildOrders 157
 ScenarioEditorScreen.ComposeNets 111
-SceneBuilder 2469
+SceneBuilder 2308
 SceneBuilder.BuildMesh 180
 SceneBuilder.FillSubtree 174
 SceneShaders.BiasShaderCode 457
@@ -195,7 +195,7 @@ WeaponLab 1174
 WeaponLab.BuildUi 144
 WeatherRig 2271
 WeatherRig.Tick 172
-WorldBuilder 1397
+WorldBuilder 1325
 WorldSession 1108
 WorldSession.Build 489
 WorldSpec.Take 116

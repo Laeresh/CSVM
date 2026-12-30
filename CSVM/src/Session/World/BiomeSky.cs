@@ -4,6 +4,8 @@ using System.Linq;
 using CSVM.Effects;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 using FileAccess = Godot.FileAccess;

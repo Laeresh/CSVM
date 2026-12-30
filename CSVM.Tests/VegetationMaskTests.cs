@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using CSVM.Mech3;
+using CSVM.Mech3.Vegetation;
 using Xunit;
 
 namespace CSVM.Tests;

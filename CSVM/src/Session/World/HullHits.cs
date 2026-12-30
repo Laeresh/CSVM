@@ -2,6 +2,7 @@ using CSVM.Effects;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 

@@ -8,7 +8,7 @@ the constant systematically wrong in some regions the way the user's "C1 trees a
 would predict? Does NOT decide the rewrite (that is Wave B); this script only measures.
 
 Mirrors, field for field, the walk `ClutterBuilder.PlaceOnWorld` + `PlaceOnMesh` run
-(`CSVM/src/Mech3/Clutter.cs:632-699`), because a triangle measured in a different coordinate frame
+(`CSVM/src/Mech3/Scene/Clutter.cs:632-699`), because a triangle measured in a different coordinate frame
 gives a plausible but wrong metre figure with nothing to flag it (WORLD-15, docs/verification.md):
 
   - Root selection: `world1`'s `child_indices` PLUS its `partitions` grid's referenced node

@@ -198,7 +198,7 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 
 | Family | Order | Exceptions |
 |---|---|---|
-| `Mech3` | `Files` < `Paint` < `Mech3` < `Anim`, until D31 adds the other parts | 0 |
+| `Mech3` | `Files` < `Paint` < `Mech3` < `Vegetation` < `City` < `Generated` < `Scene` < `Anim` | 0 |
 | `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Rigs` < `Hangar` | 0 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
@@ -333,35 +333,35 @@ takes 22 parameters, `TurretController`'s 15.
 
 | Type | Lines | Methods | Fields | Fan-out / fan-in | Longest method, lines |
 |---|---|---|---|---|---|
-| `Mech3.GeneratedWorld` | 5567 | 85 | 0 | 47 / 51 | BuildChunk 477 |
+| `Mech3.Generated.GeneratedWorld` | 5567 | 85 | 0 | 47 / 51 | BuildChunk 477 |
 | `Mech3.Anim.AnimRuntime` | 5039 | 209 | 138 | 48 / 77 | Dispatch 423 |
 | `Flight.Weapons.ProjectilePool` | 4651 | 168 | 104 | 78 / 48 | SimStep 174 |
 | `Launch.GameSession` | 4286 | 90 | 107 | 297 / 5 | BuildFlightRigs 770 |
 | `Flight.Airframe.FlightController` | 4265 | 154 | 146 | 175 / 87 | SimStep 383 |
-| `Mech3.SceneBuilder` | 3779 | 105 | 91 | 34 / 91 | BiasShaderCode 470 |
+| `Mech3.Scene.SceneBuilder` | 3779 | 105 | 91 | 34 / 91 | BiasShaderCode 470 |
 | `Tooling.Probes` | 3062 | 48 | 0 | 47 / 2 | FlightEnvelope 312 |
 | `UI.Menu.Original.OriginalShell` | 3002 | 116 | 57 | 129 / 14 | ApplyFrame 234 |
 | `Launch.Launcher` | 2844 | 72 | 55 | 247 / 0 | _Ready 787 |
-| `Mech3.ClutterBuilder` | 2774 | 61 | 49 | 40 / 18 | Build 173 |
+| `Mech3.Scene.ClutterBuilder` | 2774 | 61 | 49 | 40 / 18 | Build 173 |
 | `UI.Menu.Original.OriginalLobbyScreen` | 2755 | 113 | 33 | 91 / 4 | Activate 243 |
 | `UI.Menu.Original.OriginalHangarScreen` | 2650 | 98 | 21 | 61 / 5 | ComposeOpenList 117 |
 | `Session.Campaign.CampaignDirector` | 2550 | 59 | 53 | 92 / 15 | BuildRoster 154 |
 | `Session.World.WeatherRig` | 2514 | 94 | 60 | 45 / 11 | Tick 172 |
 | `UI.Menu.Original.OriginalPresentation` | 2172 | 37 | 38 | 138 / 3 | Activate 456 |
-| `Mech3.GeneratedRail` | 2119 | 68 | 13 | 8 / 15 | Plan 228 |
+| `Mech3.Generated.GeneratedRail` | 2119 | 68 | 13 | 8 / 15 | Plan 228 |
 | `Session.World.ZeppelinRuntime` | 2115 | 92 | 23 | 43 / 23 | StepBroadside 96 |
 | `Session.World.VolumetricClouds` | 2011 | 43 | 33 | 21 / 6 | MarchCode 561 |
 | `UI.Menu.Original.ScenarioEditorScreen` | 1979 | 93 | 39 | 66 / 1 | BuildOrders 157 |
 | `Session.Career.CareerDirector` | 1943 | 59 | 49 | 103 / 12 | Step 267 |
 | `UI.Menu.Original.OriginalLogbookScreen` | 1919 | 65 | 25 | 134 / 28 | Pose 323 |
 | `UI.Menu.Original.OriginalInstantActionScreen` | 1899 | 86 | 22 | 59 / 2 | ActivateInstantAction 139 |
-| `Mech3.GeneratedModels` | 1886 | 62 | 14 | 20 / 22 | Step 92 |
+| `Mech3.Generated.GeneratedModels` | 1886 | 62 | 14 | 20 / 22 | Step 92 |
 | `Session.Career.CareerStore` | 1865 | 46 | 1 | 89 / 3 | Serialize 385 |
 | `UI.Menu.Original.OriginalCampaignScreen` | 1825 | 74 | 21 | 69 / 5 | Activate 72 |
 | `UI.Menu.DogfightLobby` | 1753 | 111 | 32 | 51 / 15 | SendToGuests 61 |
 | `Tooling.SyntheticZrdr` | 1739 | 24 | 0 | 4 / 1 | Vehicle 646 |
 | `Session.Career.CareerTunes` | 1681 | 17 | 436 | 15 / 78 | For 41 |
-| `Mech3.BiomeProfile` | 1663 | 21 | 45 | 5 / 57 | Parse 89 |
+| `Mech3.Generated.BiomeProfile` | 1663 | 21 | 45 | 5 / 57 | Parse 89 |
 | `UI.Menu.NetPlayFeature` | 1596 | 59 | 40 | 60 / 20 | StepDoor 145 |
 | `Session.World.CutsceneController` | 1576 | 52 | 60 | 21 / 9 | Host 87 |
 | `Session.Career.Site` | 1527 | 42 | 39 | 89 / 7 | Start 115 |
@@ -370,13 +370,13 @@ takes 22 parameters, `TurretController`'s 15.
 | `Mech3.Paint.PaintDocument` | 1503 | 51 | 14 | 20 / 16 | Settle 79 |
 | `UI.Labs.NodeLab` | 1498 | 52 | 32 | 14 / 1 | BuildUi 95 |
 | `UI.Labs.MeshLab` | 1492 | 52 | 54 | 6 / 1 | BuildUi 92 |
-| `Mech3.GeneratedLines` | 1484 | 70 | 16 | 6 / 23 | PlanRiver 99 |
+| `Mech3.Generated.GeneratedLines` | 1484 | 70 | 16 | 6 / 23 | PlanRiver 99 |
 | `Session.Career.MissionGenerator` | 1472 | 52 | 0 | 50 / 19 | WithSites 80 |
 | `Launch.SessionNet` | 1437 | 51 | 50 | 89 / 5 | WireCombat 77 |
-| `Mech3.WorldBuilder` | 1421 | 56 | 16 | 16 / 18 | Build 74 |
-| `Mech3.GeneratedForest` | 1393 | 41 | 40 | 16 / 4 | BuildSurface 141 |
+| `Mech3.Scene.WorldBuilder` | 1421 | 56 | 16 | 16 / 18 | Build 74 |
+| `Mech3.Generated.GeneratedForest` | 1393 | 41 | 40 | 16 / 4 | BuildSurface 141 |
 | `UI.Menu.HangarFeature` | 1365 | 84 | 28 | 31 / 11 | DeleteSaved 49 |
-| `Mech3.MapEdgeExtender` | 1342 | 50 | 39 | 20 / 7 | AddCellClutter 102 |
+| `Mech3.Scene.MapEdgeExtender` | 1342 | 50 | 39 | 20 / 7 | AddCellClutter 102 |
 | `Effects.OceanMaskRaster` | 1269 | 40 | 0 | 1 / 5 | SpraySites 111 |
 | `Effects.OceanShader` | 1226 | 23 | 0 | 7 / 3 | ShaderCode 548 |
 | `Extraction.MenuLayoutDecoder` | 1198 | 28 | 0 | 16 / 2 | Decode 159 |
@@ -384,7 +384,7 @@ takes 22 parameters, `TurretController`'s 15.
 | `UI.Labs.WeaponLab` | 1174 | 39 | 54 | 19 / 1 | BuildUi 144 |
 | `Flight.Hud.TargetHud` | 1174 | 51 | 30 | 34 / 11 | WorldMarks 71 |
 | `Flight.Hud.GaugeCluster` | 1156 | 44 | 43 | 13 / 8 | _Draw 85 |
-| `Mech3.CityDressing` | 1152 | 29 | 12 | 12 / 4 | Slots 129 |
+| `Mech3.City.CityDressing` | 1152 | 29 | 12 | 12 / 4 | Slots 129 |
 | `Mech3.Files.TextureArchive` | 1149 | 50 | 25 | 15 / 61 | Build 90 |
 | `Flight.Hud.FlightHud` | 1147 | 49 | 42 | 53 / 16 | Draw 51 |
 | `Flight.Weapons.TurretController` | 1126 | 42 | 48 | 30 / 23 | SimStep 113 |
@@ -393,9 +393,9 @@ takes 22 parameters, `TurretController`'s 15.
 | `Session.Objectives.ObjectiveGraph` | 1097 | 52 | 19 | 17 / 11 | ApplyTransition 60 |
 | `Effects.Puffer` | 1087 | 41 | 40 | 18 / 13 | Advance 146 |
 | `Flight.Camera.CameraController` | 1085 | 52 | 44 | 21 / 12 | Chase 50 |
-| `Mech3.GeneratedFarms` | 1074 | 33 | 0 | 13 / 11 | LayBlock 212 |
+| `Mech3.Generated.GeneratedFarms` | 1074 | 33 | 0 | 13 / 11 | LayBlock 212 |
 | `UI.Menu.Original.OriginalGameOptionsPage` | 1073 | 36 | 9 | 48 / 4 | CSVM.UI.Menu.Original.IOriginalOptionsPage.Activate 57 |
-| `Mech3.ForestCover` | 1060 | 59 | 24 | 13 / 6 | Clear 125 |
+| `Mech3.Generated.ForestCover` | 1060 | 59 | 24 | 13 / 6 | Clear 125 |
 | `Mech3.Anim.NameResolver<TNode>` | 1056 | 39 | 32 | 2 / 2 | DropNodes 66 |
 | `UI.Menu.Original.CareerRefitPage` | 1034 | 51 | 14 | 55 / 2 | BuildRows 89 |
 | `Session.Roster.HumanFlightAdapter` | 1018 | 19 | 16 | 114 / 2 | Assemble 495 |
@@ -419,8 +419,8 @@ tables in the list are text and need no split.
 | `Flight.Airframe.PlaneStats.LoadCore` | 520 | 122 | `Flight/Airframe/PlaneStats.cs:549` |
 | `Session.Roster.HumanFlightAdapter.Assemble` | 494 | 139 | `Session/Roster/HumanFlightAdapter.cs:168` |
 | `Session.World.WorldSession.Build` | 489 | 116 | `Session/World/WorldSession.cs:117` |
-| `Mech3.GeneratedWorld.BuildChunk` | 477 | 193 | `Mech3/GeneratedWorld.cs:1190` |
-| `Mech3.SceneBuilder.BiasShaderCode` | 470 | 196 | `Mech3/SceneBuilder.cs:3053` |
+| `Mech3.Generated.GeneratedWorld.BuildChunk` | 477 | 193 | `Mech3/Generated/GeneratedWorld.cs:1190` |
+| `Mech3.Scene.SceneBuilder.BiasShaderCode` | 470 | 196 | `Mech3/Scene/SceneBuilder.cs:3053` |
 | `UI.Menu.Original.OriginalPresentation.Activate` | 456 | 129 | `UI/Menu/Original/OriginalPresentation.cs:540` |
 | `Launch.GameSession.StartSession` | 448 | 90 | `Launch/GameSession.cs:592` |
 | `Mech3.Anim.AnimRuntime.Dispatch` | 423 | 128 | `Mech3/Anim/AnimRuntime.cs:3319` |
@@ -428,14 +428,14 @@ tables in the list are text and need no split.
 | `Session.Career.CareerStore.Serialize` | 385 | 58 | `Session/Career/CareerStore.cs:63` |
 | `Flight.Airframe.FlightController.SimStep` | 383 | 79 | `Flight/Airframe/FlightController.cs:1852` |
 | `UI.Menu.Original.CareerPoseAid.Pose` | 373 | 101 | `UI/Menu/Original/CareerPoseAid.cs:76` |
-| `Mech3.GeneratedWorld.Grid` | 358 | 92 | `Mech3/GeneratedWorld.cs:2946` |
+| `Mech3.Generated.GeneratedWorld.Grid` | 358 | 92 | `Mech3/Generated/GeneratedWorld.cs:2946` |
 | `UI.Menu.Original.OriginalLogbookScreen.Pose` | 323 | 101 | `UI/Menu/Original/OriginalLogbookScreen.cs:270` |
 | `Tooling.Probes.FlightEnvelope` | 312 | 16 | `Tooling/Probes.cs:1304` |
 | `Launch.GameSession.BuildWorldStage` | 307 | 59 | `Launch/GameSession.cs:1921` |
 | `Session.Career.CareerDirector.Step` | 267 | 94 | `Session/Career/CareerDirector.cs:1015` |
 | `Video.AudioSubbandSynthesis.Transform` | 267 | 1 | `Video/AudioSubbandSynthesis.cs:143` |
 | `Session.Career.CareerStore.Deserialize` | 266 | 90 | `Session/Career/CareerStore.cs:453` |
-| `Mech3.GeneratedWorld.Apply` | 257 | 59 | `Mech3/GeneratedWorld.cs:301` |
+| `Mech3.Generated.GeneratedWorld.Apply` | 257 | 59 | `Mech3/Generated/GeneratedWorld.cs:301` |
 | `Tooling.Probes.Damage` | 250 | 48 | `Tooling/Probes.cs:785` |
 | `UI.Menu.Original.OriginalLobbyScreen.Activate` | 243 | 79 | `UI/Menu/Original/OriginalLobbyScreen.cs:756` |
 | `Tooling.SyntheticZrdr.Sounds` | 243 | 1 | `Tooling/SyntheticZrdr.cs:1414` |
@@ -443,25 +443,25 @@ tables in the list are text and need no split.
 | `Net.NetLobby.Keep` | 240 | 59 | `Net/NetLobby.cs:685` |
 | `Session.InstantAction.InstantActionDirector.BuildActors` | 239 | 31 | `Session/InstantAction/InstantActionDirector.cs:181` |
 | `UI.Menu.Original.OriginalShell.ApplyFrame` | 234 | 96 | `UI/Menu/Original/OriginalShell.cs:1071` |
-| `Mech3.GeneratedRail.Plan` | 228 | 46 | `Mech3/GeneratedRail.cs:617` |
+| `Mech3.Generated.GeneratedRail.Plan` | 228 | 46 | `Mech3/Generated/GeneratedRail.cs:617` |
 | `UI.Menu.Original.OriginalPresentation.Tick` | 233 | 44 | `UI/Menu/Original/OriginalPresentation.cs:997` |
 | `Session.World.VolumetricClouds.SlabShader` | 218 | 2 | `Session/World/VolumetricClouds.cs:542` |
 | `Session.Roster.AiFlightAssembler.Assemble` | 210 | 34 | `Session/Roster/AiFlightAssembler.cs:106` |
-| `Mech3.GeneratedFarms.LayBlock` | 212 | 83 | `Mech3/GeneratedFarms.cs:305` |
+| `Mech3.Generated.GeneratedFarms.LayBlock` | 212 | 83 | `Mech3/Generated/GeneratedFarms.cs:305` |
 | `Flight.Airframe.FlightController._Process` | 211 | 59 | `Flight/Airframe/FlightController.cs:2250` |
 | `Mech3.Paint.PaintProjection.Cover` | 205 | 60 | `Mech3/Paint/PaintProjection.cs:159` |
-| `Mech3.GeneratedWater.AddRibbon` | 202 | 65 | `Mech3/GeneratedWater.cs:153` |
+| `Mech3.Generated.GeneratedWater.AddRibbon` | 202 | 65 | `Mech3/Generated/GeneratedWater.cs:153` |
 | `Session.Career.CareerDirector.TryCreate` | 191 | 80 | `Session/Career/CareerDirector.cs:422` |
 | `Session.InstantAction.InstantActionDirector.WireEndConditions` | 183 | 46 | `Session/InstantAction/InstantActionDirector.cs:552` |
-| `Mech3.SceneBuilder.BuildMesh` | 180 | 68 | `Mech3/SceneBuilder.cs:2358` |
+| `Mech3.Scene.SceneBuilder.BuildMesh` | 180 | 68 | `Mech3/Scene/SceneBuilder.cs:2358` |
 | `Mech3.Anim.MotionRuntime.Create` | 178 | 37 | `Mech3/Anim/MotionRuntime.cs:200` |
-| `Mech3.SceneBuilder.FillSubtree` | 174 | 38 | `Mech3/SceneBuilder.cs:1745` |
+| `Mech3.Scene.SceneBuilder.FillSubtree` | 174 | 38 | `Mech3/Scene/SceneBuilder.cs:1745` |
 | `Flight.Weapons.ProjectilePool.SimStep` | 174 | 30 | `Flight/Weapons/Projectile.cs:1511` |
-| `Mech3.ClutterBuilder.Build` | 173 | 44 | `Mech3/Clutter.cs:588` |
+| `Mech3.Scene.ClutterBuilder.Build` | 173 | 44 | `Mech3/Scene/Clutter.cs:588` |
 | `Flight.Weapons.ProjectilePool.Spawn` | 173 | 41 | `Flight/Weapons/Projectile.cs:1282` |
 | `Session.World.WeatherRig.Tick` | 172 | 51 | `Session/World/WeatherRig.cs:1095` |
 | `UI.Menu.Original.OriginalPresentation.OpenLobbyAid` | 163 | 39 | `UI/Menu/Original/OriginalPresentation.cs:1517` |
-| `Mech3.ClutterBuilder.PlaceAdded` | 163 | 14 | `Mech3/Clutter.cs:1583` |
+| `Mech3.Scene.ClutterBuilder.PlaceAdded` | 163 | 14 | `Mech3/Scene/Clutter.cs:1583` |
 | `Session.Campaign.CampaignRosterPlan.Build` | 160 | 34 | `Session/Campaign/CampaignRoster.cs:231` |
 | `Tooling.Probes.Ai` | 160 | 25 | `Tooling/Probes.cs:426` |
 | `Mech3.Files.AnimDefs.ToEvent` | 159 | 56 | `Mech3/Files/AnimDefs.cs:256` |
@@ -470,7 +470,7 @@ tables in the list are text and need no split.
 | `Spec.LabSpec.Take` | 155 | 103 | `Spec/LabSpec.cs:351` |
 | `Session.Campaign.CampaignDirector.BuildRoster` | 154 | 38 | `Session/Campaign/CampaignDirector.cs:547` |
 | `Bindings.DefaultBindings.BuildFlight` | 152 | 2 | `Bindings/DefaultBindings.cs:98` |
-| `Mech3.TileSolver.TrySolve` | 150 | 32 | `Mech3/TileSolver.cs:317` |
+| `Mech3.Generated.TileSolver.TrySolve` | 150 | 32 | `Mech3/Generated/TileSolver.cs:317` |
 
 ### Per-frame allocations found by reading only
 
@@ -486,13 +486,13 @@ None of these ran in the measured scenarios, so their cost is unknown. "Conversi
 | `Flight/Modes/CourseVisuals.cs` (`CutPylon.Show`), `Mech3/WorldLights.cs` (`Commit`) | 7 and 3 conversions; A4, landed | their frame, while a pylon moves or a count changes |
 | `Flight/Hud/XrSpyglassDisc.cs` (`Show`), `XrMarkers.cs` (`PlaceRing`), `Display/HeadLockedQuads.cs`, `UI/Boards/ComfortQuads.cs` | 4, 3, 2 and 2 conversions; A4, landed | their `_Process`, headset only |
 | `WeatherRig` (`ApplyZone` and its two lighting arms), `VolumetricClouds.FollowKnobs`, `Display/TheaterScreen.cs`, `XrMarkers.cs` (a new card) | conversions on a change alone, no work for A4 | a zone's edge, a lab's edit, a screen change |
-| `Mech3/CanopyClumps.cs`, `Mech3/GeneratedForest.cs` (`Band`, `Dress`) | conversions and LINQ on a build or a changed setting alone, no work for A4 | `VegetationStage.FollowCanopyClumps`, `GeneratedForest.Show` |
+| `Mech3/Vegetation/CanopyClumps.cs`, `Mech3/Generated/GeneratedForest.cs` (`Band`, `Dress`) | conversions and LINQ on a build or a changed setting alone, no work for A4 | `VegetationStage.FollowCanopyClumps`, `GeneratedForest.Show` |
 | `Session/Career/CareerDirector.cs:1260` | 19 LINQ calls in `Step` | each simulation tick |
 | `Session/Career/Opposition.cs:417` to `:425` | 9 LINQ calls and two lists in `StepWaves` | each simulation tick |
 | `Session/World/ZeppelinRigger.cs:310` (`Sag`) | `FindChildren`, LINQ and 3 conversions, only when a gas bag's stage changes | `ZeppelinRuntime.SimStep` |
-| `Mech3/ZoneGate.cs:76` (`HeldDomeZone`) | LINQ | `WeatherRig.Tick` |
+| `Mech3/Scene/ZoneGate.cs:76` (`HeldDomeZone`) | LINQ | `WeatherRig.Tick` |
 | `Flight/Hud/XrHudPanel.cs:100` (`Draws`) | `GetChildren` arrays | `XrHudPanel._Process` |
-| `Flight/Weapons/BombRing.cs:53`, `Display/HudMetrics.cs:133`, `Mech3/GeneratedTumbleweeds.cs:71` | `GetViewport` and `GetCamera3D` return engine objects; whether a call allocates is not checked | their `_Process` |
+| `Flight/Weapons/BombRing.cs:53`, `Display/HudMetrics.cs:133`, `Mech3/Generated/GeneratedTumbleweeds.cs:71` | `GetViewport` and `GetCamera3D` return engine objects; whether a call allocates is not checked | their `_Process` |
 
 ## Ground rules
 
@@ -546,7 +546,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, organisation
 
-31. ◐ D31 Split `Mech3`, one part at a time (the readers, the painting and the animation are out, the generated world and the scene are left)
+31. ☑ D31 Split `Mech3`, one part at a time
 32. ◐ D32 Leave `Testing` out of the players' build (the release run is open)
 33. ☑ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
@@ -571,7 +571,7 @@ B14, which works off its list. C25 before C21. C21 to C23 before D31, since `Gen
 `SceneBuilder` hold the largest cycle of `Mech3` together. C26 and C27 before B14's last stage.
 
 File contention: C21, C22 and A3 all edit `Flight/Weapons/Projectile.cs`. C21, C22 and D31 edit
-`Mech3/Anim/AnimRuntime.cs` and `Mech3/SceneBuilder.cs`. C22, C23, C24, C26 and C27 edit
+`Mech3/Anim/AnimRuntime.cs` and `Mech3/Scene/SceneBuilder.cs`. C22, C23, C24, C26 and C27 edit
 `Flight/Rigs/FlightController.cs` or its builders. D31 touches every file that reads `Mech3`, 966 of them.
 None of these runs beside another. A4, A5, B11 and D32 touch files no other item needs.
 
@@ -837,7 +837,7 @@ happens.
 
 **Approach.** Loops by index over `Mission.Objectives` and `_enemies`, with the scratch list for
 `CareerSorties.StageDue` held on the instance. `WeatherRig.Tick`'s `ZoneGate.HeldDomeZone`
-(`Mech3/ZoneGate.cs:76`) is the same change.
+(`Mech3/Scene/ZoneGate.cs:76`) is the same change.
 
 **Model recommendation.** Medium. The conditions are subtle, and their order matters: a stage is judged
 before any release, so that it joins a step after the one it waits for.
@@ -1582,55 +1582,66 @@ the spend, the kill, the event.
 
 # Wave D, organisation
 
-## D31 ◐ Split `Mech3`, one part at a time
+## D31 ☑ Split `Mech3`, one part at a time
 
 **Goal.** The file readers, the animation, the painting, the generated world and the scene are namespaces of
 their own.
 
-**Landed.** Three parts. Nothing in them names a type above it, so `FamilyOrderTests` holds the order
-`Mech3.Files` < `Mech3.Paint` < `Mech3` < `Mech3.Anim` without an exception.
+**Landed.** Eight namespaces, and nothing in them names a type above it. `FamilyOrderTests` holds the order without an
+exception.
 
-- `Mech3.Files`, 52 files: the readers of the game's files, and what they hold. Three references pointed up. `GameZ`
-  keeps what a generator laid as an untyped slot, which `GeneratedWorld.Generated(gamez)` reads as its `Grid`.
-  `IsFogVolumeNode` went to `FogVolumeSpec`, and `SceneBuilder.ClassifySurface` is `SurfaceClass.Of`. Six of the files
-  came with the painting, which reads them: `HdModelMeshes`, `ModAirframes`, `PlaneRig`, and the rules for what the name
-  of an aircraft's node means (`AirframeParts`, `ControlSurfaces`, `PropParts`).
-- `Mech3.Paint`, 40 files: the painting of a plane, with `AirframeLivery`. `PaintModels` builds a plane to read its
-  `PaintModel`, so it stays beside `PlaneBuilder`. A plane mod's paint is given to `AirframeLivery.Bring` after its
-  graft, which no longer carries it.
-- `Mech3.Anim` has the rest of the animation: the interpreter (`SequenceRunner`, `AnimInstance`, `ISequenceHost`,
-  `EventDispatch`), `LandingApproaches`, `EffectCycles` and `ScriptedPath`. No cut was needed.
+| Namespace | Files | Types | Lines | Types outside that use it |
+|---|---|---|---|---|
+| `Mech3.Files` | 54 | 125 | 15,394 | 377 |
+| `Mech3.Paint` | 40 | 72 | 10,570 | 93 |
+| `Mech3` | 19 | 26 | 3,753 | 209 |
+| `Mech3.Vegetation` | 16 | 28 | 5,755 | 29 |
+| `Mech3.City` | 5 | 5 | 3,446 | 13 |
+| `Mech3.Generated` | 33 | 35 | 26,105 | 68 |
+| `Mech3.Scene` | 33 | 38 | 16,613 | 101 |
+| `Mech3.Anim` | 35 | 45 | 12,464 | 77 |
 
-The largest cycle of `Mech3` went from 73 types to 64, the generated world. The painting's went from 33 to 25.
+- `Mech3.Files`: the readers of the game's files, and what they hold. Three references pointed up. `IsFogVolumeNode` went
+  to `FogVolumeSpec`, and `SceneBuilder.ClassifySurface` is `SurfaceClass.Of`. Six of the files came with the painting,
+  which reads them: `HdModelMeshes`, `ModAirframes`, `PlaneRig`, and the rules for what the name of an aircraft's node
+  means (`AirframeParts`, `ControlSurfaces`, `PropParts`).
+- `Mech3.Paint`: the painting of a plane, with `AirframeLivery`. `PaintModels` builds a plane to read its `PaintModel`,
+  so it stays beside `PlaneBuilder`. A plane mod's paint is given to `AirframeLivery.Bring` after its graft, which no
+  longer carries it.
+- `Mech3.Anim`: the interpreter (`SequenceRunner`, `AnimInstance`, `ISequenceHost`, `EventDispatch`),
+  `LandingApproaches`, `EffectCycles` and `ScriptedPath` joined the runtime. No cut was needed.
+- `Mech3.Vegetation` and `Mech3.City` are namespaces of their own and not a part of the generated world. They stand on
+  the chapters' own ground too, and only six references tied them to it. The city reads the vegetation and is not read
+  by it.
+- `Mech3` itself keeps what every part above reads: the keys on a built node, the shader text and its twins, the
+  destructibles, the music and the radio.
 
-**What is left (confidence: direction-sound).** The three parts still in `Mech3`, lowest first, with the 8 small moves
-below made:
+The generated world and the scene named each other in 31 places, mostly for small things that belong to neither. These
+stand below both:
 
-| Part | Types | Lines | Types outside that use it |
-|---|---|---|---|
-| Shared helpers | 13 | 2,080 | 153 |
-| Generated | 61 | 33,999 | 88 |
-| Scene | 51 | 19,694 | 163 |
-
-The helpers read no file and stand below both the generated world and the scene, so they can stay in `Mech3` itself:
-`BuiltNode`, `CraterShape`, `CutoutCoverage`, `DestructibleRegistry`, `IDestructibleHost`, `INodeSwitches`, `LateStart`,
-`ModeShader`, `NodeFrame`, `ShaderText`, `ShaderTwins`, `SurfaceRegistry`, `WorldLights`. `analyse.py parts` counts them
-to the scene.
-
-| To | Types |
+| Type | What it took |
 |---|---|
-| Generated | `SurfaceTriangle` |
-| Scene | `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `SurfaceCopies`, `TerrainCarve`, `WorldMerge` |
+| `Mech3.Files.WorldParts` | what a world node or texture is, out of `WorldBuilder` and `SceneBuilder` |
+| `Mech3.Files.SurfaceClass` | the names of the open sea's sheet and of the surf ring, out of `SceneBuilder` |
+| `Mech3.Files.ILaidGround` | what the vegetation asks a generated ground; the slot `GameZ.LaidGround` is of this type |
+| `Mech3.BuiltNode` | the other meta keys of a built node and its collider, out of `SceneBuilder` |
+| `Mech3.DrawOrder` | the render priorities and the slab the blended materials follow, out of `SceneBuilder` |
+| `Mech3.PackedPictures` | the reading of CSVM's own pictures, out of `GeneratedWorld` and `TexturePack` |
+| `Mech3.Vegetation.UvTriangle`, `VegetationShaderText`, `ICardKind` | the stamper's triangle, the shared shader lines and a card kind, out of `ClutterBuilder` |
 
-23 references then point upward:
+`GeneratedStones` takes its drawn meshes from the caller. `WorldPartitionGrid.DefaultBlockCells` and
+`EffectsLevel.RangeEnd` came out of `MapEdgeExtender` and `ClutterInstances`.
 
-| From, to | Count | Mostly |
-|---|---|---|
-| Generated to Scene | 21 | `ClutterBuilder` 9, `SceneBuilder` 4, `WorldBuilder` 3 |
-| Helpers to Scene | 2 | `DestructibleRegistry` and `ShaderTwins` to `SceneBuilder` |
+The largest cycle of `Mech3` went from 73 types to 64 with the first parts and to 28 with the last, all of it in the
+generated world. The painting's went from 33 to 25.
 
-**Approach.** The generated world and the scene come last, once the 21 references between them are cut. Each part is a
-merge of its own: cut its upward references, move the files and the namespace, add the namespace to B13's order.
+**Verified.** The unit tests, `tier:ci` and `tier:quick` pass for each part. The goldens and the suites that read the
+game's files run in the landing gate.
+
+**Original item (kept for reference).**
+
+**Approach.** Each part is a merge of its own: cut its upward references, move the files and the namespace, add the
+namespace to B13's order.
 
 **Model recommendation.** High for the cuts, medium for the moves.
 
@@ -1638,10 +1649,7 @@ merge of its own: cut its upward references, move the files and the namespace, a
 unchanged.
 
 **⚠ Traps.**
-- 336 types name one that is still in `Mech3`, and `main` takes about four merges a day. Move a part only while no
-  other branch with `Mech3` work is open, and merge it the same day.
-- The parts are sorted by name and the moves by a search over the references. Both are proposals. A type that
-  reads wrong in its part stays where it makes sense, and its reference is cut instead.
+- A type that reads wrong in its part stays where it makes sense, and its reference is cut instead.
 - A comment whose qualified name changes counts as edited, so the commit hook holds it to the sentence cap.
 
 ## D32 ◐ Leave `Testing` out of the players' build

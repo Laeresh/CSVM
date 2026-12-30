@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 
 namespace CSVM.Session.Career;

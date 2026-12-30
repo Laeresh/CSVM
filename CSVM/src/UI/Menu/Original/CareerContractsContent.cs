@@ -217,12 +217,12 @@ internal static class CareerContractsContent
     public static string? WeatherLabel(ContractModifiers m) =>
         m.Overlay switch
         {
-            Mech3.BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
-            Mech3.BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
-            Mech3.BiomeProfile.WeatherKind.Heavy => Lines.Text("career_contracts.weather_heavy"),
-            Mech3.BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
-            Mech3.BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
-            Mech3.BiomeProfile.WeatherKind.Sandstorm => Lines.Text("career_contracts.weather_sandstorm"),
+            Mech3.Generated.BiomeProfile.WeatherKind.Clear => Lines.Text("career_contracts.weather_clear"),
+            Mech3.Generated.BiomeProfile.WeatherKind.Medium => Lines.Text("career_contracts.weather_medium"),
+            Mech3.Generated.BiomeProfile.WeatherKind.Heavy => Lines.Text("career_contracts.weather_heavy"),
+            Mech3.Generated.BiomeProfile.WeatherKind.Rain => Lines.Text("career_contracts.weather_rain"),
+            Mech3.Generated.BiomeProfile.WeatherKind.Storm => Lines.Text("career_contracts.weather_storm"),
+            Mech3.Generated.BiomeProfile.WeatherKind.Sandstorm => Lines.Text("career_contracts.weather_sandstorm"),
             _ => m.Weather?.Label,
         };
 
@@ -267,9 +267,9 @@ internal static class CareerContractsContent
     private static string Sky(CareerState state, Contract c, CareerWeather weather)
     {
         var m = Modifiers(state, c, weather);
-        return (WeatherLabel(m) is { } w ? "; " + w : string.Empty) + (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
-            : m.Time is Mech3.BiomeProfile.SkyTime.Dawn ? Lines.Text("career_contracts.dawn_clause")
-            : m.Time is Mech3.BiomeProfile.SkyTime.Dusk ? Lines.Text("career_contracts.dusk_clause")
+        return (WeatherLabel(m) is { } w ? "; " + w : string.Empty) + (m.Night || m.Time is Mech3.Generated.BiomeProfile.SkyTime.Night ? Lines.Text("career_contracts.night_clause")
+            : m.Time is Mech3.Generated.BiomeProfile.SkyTime.Dawn ? Lines.Text("career_contracts.dawn_clause")
+            : m.Time is Mech3.Generated.BiomeProfile.SkyTime.Dusk ? Lines.Text("career_contracts.dusk_clause")
             : string.Empty);
     }
 

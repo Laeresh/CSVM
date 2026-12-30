@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.City;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using CSVM.Utils;
 using Godot;
 

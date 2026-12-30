@@ -133,7 +133,7 @@ internal sealed class CareerPoseAid
             case "briefing-night":
                 // At Bluefield, the first Appalachia offer rolling that time, picked on the board or taken to its briefing.
                 state.Voyage.MoorAt("bluefield");
-                var time = page.EndsWith("night", StringComparison.Ordinal) ? Mech3.BiomeProfile.SkyTime.Night : Mech3.BiomeProfile.SkyTime.Dusk;
+                var time = page.EndsWith("night", StringComparison.Ordinal) ? Mech3.Generated.BiomeProfile.SkyTime.Night : Mech3.Generated.BiomeProfile.SkyTime.Dusk;
                 if (AwaitOffer(state, o => CareerContractsContent.Modifiers(state, o, _career.Weather).Time == time) is { } timed)
                 {
                     if (page.StartsWith("contracts", StringComparison.Ordinal))

@@ -45,7 +45,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
     private readonly Transform3D _panelLocal;
 
     // Each body mesh with its twin under the panel, which takes its pose and visibility in Sync.
-    private readonly List<Mech3.BodyTwin> _mirrored = new();
+    private readonly List<Mech3.Scene.BodyTwin> _mirrored = new();
 
     // The panel's own shader materials, whose point-light term needs the world position of this
     // pass's origin (SceneBuilder's `light_origin`).
@@ -110,13 +110,13 @@ public sealed partial class CockpitOverlay : CanvasLayer
     public static CockpitOverlay? Build(Node parent, Node3D interior, Vector3 eye, DirectionalLight3D? sun,
         Godot.Environment? env) => Build(parent, interior, sun, env, body: false, eye);
 
-    /// <summary>A flat body cockpit's pass: <paramref name="panel"/> (<see cref="Mech3.PlaneBuilder.CockpitPanel"/>)
+    /// <summary>A flat body cockpit's pass: <paramref name="panel"/> (<see cref="Mech3.Scene.PlaneBuilder.CockpitPanel"/>)
     /// moved into the private world, with the eye at <paramref name="eye"/> on its model root. Each of
-    /// <paramref name="twins"/> (<see cref="Mech3.PlaneBuilder.FlatBody"/>) takes its original's pose and visibility on
+    /// <paramref name="twins"/> (<see cref="Mech3.Scene.PlaneBuilder.FlatBody"/>) takes its original's pose and visibility on
     /// every <see cref="Sync"/>. Its original joins <paramref name="visibility"/>'s reseated list, so it leaves the
     /// pilot's pane while the panel draws.</summary>
     public static CockpitOverlay? BuildBody(Node parent, Node3D panel, Vector3 eye,
-        IEnumerable<Mech3.BodyTwin> twins, CockpitVisibility? visibility,
+        IEnumerable<Mech3.Scene.BodyTwin> twins, CockpitVisibility? visibility,
         DirectionalLight3D? sun, Godot.Environment? env)
     {
         if (Build(parent, panel, sun, env, body: true, eye) is not { } overlay)
@@ -170,7 +170,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         if (_owner != null)
         {
             // Each twin takes its original's pose on the model root and its visibility.
-            Mech3.BodyTwins.Mirror(_mirrored, _owner, _panelLocal);
+            Mech3.Scene.BodyTwins.Mirror(_mirrored, _owner, _panelLocal);
         }
 
         if (_shadowReach == 0f && _light != null)

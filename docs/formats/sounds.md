@@ -567,7 +567,7 @@ The file's `swap` block says so, `{ host: { named: replacement } }`:
 A sound whose definition name is a key, emitted at a node under the host gamez node, a
 `SOUND_NODE` emitter or a one-shot `SOUND` at its `AT_NODE` (or its anchor), plays the replacement's
 definition whole: its WAV, `RANGE`, `VOLUME` and `3D` flag. A `LOOPED` replacement heard as a
-one-shot plays once. `Mech3/WorldSounds.cs` reads the block once per world build and decodes each
+one-shot plays once. `Mech3/Scene/WorldSounds.cs` reads the block once per world build and decodes each
 replacement beside its key at the prewarm. A missing block swaps nothing, and a malformed entry
 warns and is skipped. The file's `volume` and `range` blocks, the form the
 [sound pack](#sound-packs) override's Volume and range row gives, scale both Goose sounds (shipped

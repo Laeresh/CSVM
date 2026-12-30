@@ -158,7 +158,7 @@ internal sealed class Blast
         // already, so its siblings are spent with it.
         _blastGroups.Clear();
         if (struck != null)
-            _blastGroups.Add(Mech3.WorldCollision.OwnerOf(struck).GetInstanceId());
+            _blastGroups.Add(Mech3.Scene.WorldCollision.OwnerOf(struck).GetInstanceId());
 
         // A rocket fused beside its target strikes no body, so the nearest part it costs something stands for the hit.
         bool told = struck != null;
@@ -174,7 +174,7 @@ internal sealed class Blast
             // Nearest-first order makes the kept share the nearest body's. The object is decided here: a covered
             // nearest body drops it rather than deferring to a sibling.
             if (c.Plane == null && c.Body != null
-                && !_blastGroups.Add(Mech3.WorldCollision.OwnerOf(c.Body).GetInstanceId()))
+                && !_blastGroups.Add(Mech3.Scene.WorldCollision.OwnerOf(c.Body).GetInstanceId()))
                 continue;
             if (space != null && BlastCovered(space, point, normal, c))
                 continue;

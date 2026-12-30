@@ -4,6 +4,7 @@ using CSVM.Effects;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Utils;
 using Godot;
@@ -1751,7 +1752,7 @@ public sealed partial class ProjectilePool : Node3D
             var pos = s.AnchorLeft ? origin + orient.X * (size * 0.5f) : origin;
             var c = s.Tint;
             c.A = k;
-            pool.Add(new Transform3D(basis, pos), c, Mech3.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
+            pool.Add(new Transform3D(basis, pos), c, Mech3.Scene.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
         }
         pool.End(midpoint != null);
     }

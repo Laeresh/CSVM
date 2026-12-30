@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;

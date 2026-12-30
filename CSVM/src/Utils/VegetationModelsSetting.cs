@@ -3,13 +3,13 @@ using System.Collections.Generic;
 namespace CSVM.Utils;
 
 /// <summary>
-/// How far the Rich vegetation draws its near 3D models (<c>Mech3.VegetationModels</c>), one of
+/// How far the Rich vegetation draws its near 3D models (<c>Mech3.Vegetation.VegetationModels</c>), one of
 /// <see cref="Words"/>: none, the near band or the far one. Very Far and Extreme push the far band further. In <see cref="Lookup"/>,
 /// <c>--vegetation-models=</c> beats the saved <c>vegetationModels</c> option, which beats the
 /// <see cref="Key"/> config key, then <see cref="Default"/> on every machine. Under <c>--det</c> only
 /// the flag survives. It acts only while <see cref="VegetationQualitySetting.RichOn"/>. The VIDEO
 /// page's 3D Scenery row writes it, applied live by ranging the model cells again, and
-/// it gates C5's city (<c>Mech3.CityModels.On</c>).
+/// it gates C5's city (<c>Mech3.City.CityModels.On</c>).
 /// </summary>
 public static class VegetationModelsSetting
 {
@@ -53,7 +53,7 @@ public static class VegetationModelsSetting
     /// <summary>Which source chose <see cref="Word"/>.</summary>
     public static SettingSource Source { get; private set; } = SettingSource.Default;
 
-    /// <summary>The word a generated forest (<c>Mech3.GeneratedForest</c>) draws by, from this run's sources.</summary>
+    /// <summary>The word a generated forest (<c>Mech3.Generated.GeneratedForest</c>) draws by, from this run's sources.</summary>
     public static ResolvedWord Forest => ForestFor(new ResolvedWord(Word, Source), SteamOs.Device);
 
     /// <summary>The word the sources resolve to, stored as <see cref="Word"/>.</summary>

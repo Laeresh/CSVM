@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;

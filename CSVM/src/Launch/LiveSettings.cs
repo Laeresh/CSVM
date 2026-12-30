@@ -92,7 +92,7 @@ internal sealed class LiveSettings
         WordSettings.ResolveLaunch(Flags(spec), spec.Det);
         ShadowQualitySetting.HardShadows = (spec.Look.SkippedPasses & EnhancedPasses.SoftShadows) != 0;
         ShadowQualitySetting.TerrainShadows = spec.Look.TerrainShadows;
-        Mech3.VegetationModels.CastShadows = spec.Look.VegetationShadows;
+        Mech3.Vegetation.VegetationModels.CastShadows = spec.Look.VegetationShadows;
         Effects.TerrainShadowRaster.Cell = spec.Look.TerrainShadowCell;
         string graphicsWord = graphicsEnhanced ? "enhanced" : "original";
         Log.Info("world", $"graphics mode: {GraphicsMode.Key}={graphicsWord} {WordSettings.Describe()}");

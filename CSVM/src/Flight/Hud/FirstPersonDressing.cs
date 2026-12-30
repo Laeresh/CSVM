@@ -39,8 +39,8 @@ public sealed class FirstPersonDressing
     public Node3D? Interior { get; set; }
 
     /// <summary>A flat body cockpit as the pass draws it, its twins under the panel
-    /// (<see cref="Mech3.PlaneBuilder.FlatBody"/>). Null for every other cockpit.</summary>
-    public Mech3.FlatBodyTwins? Body { get; set; }
+    /// (<see cref="Mech3.Scene.PlaneBuilder.FlatBody"/>). Null for every other cockpit.</summary>
+    public Mech3.Scene.FlatBodyTwins? Body { get; set; }
 
     /// <summary>The eye in the aircraft's frame, the <c>cockpit_camera</c> marker, which the pass's
     /// origin stands on.</summary>

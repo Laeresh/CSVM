@@ -6,7 +6,6 @@
     analyse.py upward --search Flight every order of one family, the ones with the fewest first
     analyse.py clusters <Type>        members that share state, and what they share with the rest
     analyse.py users <Type>           who uses which members of one type
-    analyse.py parts                  the five parts of Mech3 and the references between them
 """
 
 import collections
@@ -26,16 +25,6 @@ HELD = {
     "Flight": [("Airframe", "Camera")] + [(n, "Hangar") for n in ("Weapons", "Modes", "Airframe", "Camera", "Audio", "Ai", "Hud", "Rigs")],
     "UI": [("Menu", "Hangar")] + [(n, "Labs") for n in ("Menu", "Hangar", "Campaign", "Paint", "Screens", "Menu.Original", "Overlays")],
 }
-
-# Mech3's five parts, lowest first. A part that has a namespace is that namespace. The types still in Mech3 are sorted by
-# the first pattern their name matches, and unmatched is Scene.
-PARTS = ["Files", "Paint", "Generated", "Scene", "Anim"]
-PART_NAMES = [
-    ("Generated", r"Generated|Biome|Canopy|City|ClumpTile|CloudPuffs|CoastProfile|CoverPick|CoverTriangle|ForestCover|GroundCover"
-                  r"|GroundLayer|Vegetation|RailRoute|ParallelRidges|RockFace|TerrainCarve|TileSolver|WorldMerge|SetPieceKit"
-                  r"|TakenGround|SeamTiles|HangarFootprints|Corner|HorizonZone|TexturePack|TexturePick|SavedGrid"),
-]
-
 
 # Members that only run the others in order, so they tie every cluster to every other.
 LOOPS = {"_Ready", "_Process", "_PhysicsProcess", "_ExitTree", "SimStep", "Tick", "Build", "Dispatch", "Teardown",
@@ -232,30 +221,8 @@ def users(argv):
         print(f"{len(members):4} {user}: {', '.join(sorted(members))}")
 
 
-def part(type_name):
-    own = next((p for p in PARTS if under(namespace(type_name), f"CSVM.Mech3.{p}")), None)
-    if own:
-        return own
-    return next((p for p, names in PART_NAMES if re.match(names, short(type_name))), "Scene")
-
-
-def parts(_):
-    of = {t: part(t) for t in TYPES if under(namespace(t), "CSVM.Mech3")}
-    for name in PARTS:
-        own = [t for t in of if of[t] == name]
-        outside = {a for a, b in DEPS if of.get(b) == name and of.get(a) != name}
-        print(f"{name}: {len(own)} types, {sum(TYPES[t][1] for t in own)} lines, {len(outside)} types outside use it")
-    groups = collections.defaultdict(list)
-    for a, b in DEPS:
-        if a in of and b in of and PARTS.index(of[b]) > PARTS.index(of[a]):
-            groups[of[a], of[b]].append(f"{short(a)}>{short(b)}")
-    print(f"{sum(map(len, groups.values()))} references point upward in {' < '.join(PARTS)}")
-    for (a, b), names in sorted(groups.items(), key=lambda g: -len(g[1])):
-        print(f"{len(names):4} {a} to {b}: {', '.join(sorted(names))}")
-
-
 if __name__ == "__main__":
-    commands = {"cycles": cycles, "upward": upward, "clusters": clusters, "users": users, "parts": parts}
+    commands = {"cycles": cycles, "upward": upward, "clusters": clusters, "users": users}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     commands[sys.argv[1]](sys.argv[2:])

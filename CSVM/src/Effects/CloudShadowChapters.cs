@@ -71,7 +71,7 @@ public sealed class CloudShadowChapters
         JsonNode? root;
         try
         {
-            root = Mech3.VegetationSidecar.ParseWhole(json);
+            root = Mech3.Vegetation.VegetationSidecar.ParseWhole(json);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
@@ -128,7 +128,7 @@ public sealed class CloudShadowChapters
     /// Throws as <see cref="WithEntry"/> does on a file that is not a JSON object.</summary>
     public static string WithLook(string? existing, string chapter, IEnumerable<KeyValuePair<string, float>> look)
     {
-        var root = Mech3.VegetationSidecar.ObjectToRewrite(existing, "cloud shadows");
+        var root = Mech3.Vegetation.VegetationSidecar.ObjectToRewrite(existing, "cloud shadows");
         string name = chapter.ToUpperInvariant();
         var options = new JsonObject();
         foreach (var (key, value) in look)
@@ -145,7 +145,7 @@ public sealed class CloudShadowChapters
     /// so a Save never replaces a file it cannot read.</summary>
     public static string WithEntry(string? existing, string chapter, CloudShadowPattern.Tune tune, bool clouds = false)
     {
-        var root = Mech3.VegetationSidecar.ObjectToRewrite(existing, "cloud shadows");
+        var root = Mech3.Vegetation.VegetationSidecar.ObjectToRewrite(existing, "cloud shadows");
 
         string name = chapter.ToUpperInvariant();
         var old = Find(root, name) as JsonObject ?? new JsonObject();

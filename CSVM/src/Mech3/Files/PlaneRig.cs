@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CSVM.Extraction;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Files;

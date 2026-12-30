@@ -30,7 +30,7 @@ public sealed partial class TheaterScreen : Node3D
     public const float DimOpacity = 0.6f;
 
     // The quad's vertex stage under the eye feed. Each eye places it from its own offset to it, the
-    // way the stereo cockpit interior is placed (Mech3/SceneBuilder.cs). The pointer's beam shares it.
+    // way the stereo cockpit interior is placed (Mech3/Scene/SceneBuilder.cs). The pointer's beam shares it.
     internal const string EyeFeedVertex = $"""
             vec3 csky_rel = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             vec3 csky_eye = VIEW_INDEX == 0 ? {ShaderText.XrEyeLeftGlobal} : {ShaderText.XrEyeRightGlobal};

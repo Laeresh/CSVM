@@ -279,7 +279,7 @@ public class GraphicsModeTests
             Assert.Contains("uniform float coast_swash = 0.0;", coast);
             Assert.Contains("    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;", coast);
             // A ramp's film fades out past the coastline instead of stopping on it, so no cut runs along the line.
-            Assert.Equal(4f, CSVM.Mech3.SceneShaders.CoastSwashCarry);
+            Assert.Equal(4f, CSVM.Mech3.Scene.SceneShaders.CoastSwashCarry);
             string footprint = "max(max(fwidth(v_ocean_pos.x), fwidth(v_ocean_pos.z)), 0.001)";
             Assert.Contains("    ALBEDO = col.rgb;\n"
                 + $"    if (csky_ocean_on > 0.5 && coast_swash > 0.5 && !{CSVM.Mech3.ShaderText.FlatSeaEye}) {{\n"
@@ -336,12 +336,12 @@ public class GraphicsModeTests
             Assert.DoesNotContain("csky_ocean_swash", plain);
             Assert.Contains("NORMAL = normalize(gn_n", relief);
             Assert.Contains("ALBEDO = csky_ocean_swash_climb(v_ocean_pos, ALBEDO, swash_fp);", relief);
-            Assert.Equal(plain, relief.Replace(CSVM.Mech3.SceneShaders.GroundNormalDeclaration + Environment.NewLine, "")
-                .Replace(CSVM.Mech3.SceneShaders.GroundNormalLines + Environment.NewLine, "")
+            Assert.Equal(plain, relief.Replace(CSVM.Mech3.Scene.SceneShaders.GroundNormalDeclaration + Environment.NewLine, "")
+                .Replace(CSVM.Mech3.Scene.SceneShaders.GroundNormalLines + Environment.NewLine, "")
                 .Replace(CSVM.Mech3.ShaderText.OceanInclude + Environment.NewLine, "")
                 .Replace("varying vec3 v_ocean_pos;" + Environment.NewLine, "")
                 .Replace("    v_ocean_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;\n", "")
-                .Replace(CSVM.Mech3.SceneShaders.GroundSwashLines + Environment.NewLine, ""));
+                .Replace(CSVM.Mech3.Scene.SceneShaders.GroundSwashLines + Environment.NewLine, ""));
         }
         finally
         {
@@ -354,13 +354,13 @@ public class GraphicsModeTests
     [Fact]
     public void ACoastFadeComesFromItsProfile()
     {
-        var fade = CSVM.Mech3.SceneBuilder.CoastFade(new CSVM.Mech3.Files.CoastProfile(true, true, 0.75f, 0.6f));
-        Assert.Equal(new Godot.Vector4(1f, 1f, 0.75f, 0.25f * CSVM.Mech3.SceneBuilder.CoastFadeShare), fade);
-        var strip = CSVM.Mech3.SceneBuilder.CoastFade(new CSVM.Mech3.Files.CoastProfile(false, false, 0.25f, 0.1f));
-        Assert.Equal(new Godot.Vector4(0f, 0f, 0.25f, 0.25f * CSVM.Mech3.SceneBuilder.CoastFadeShare), strip);
-        Assert.Equal(1f, CSVM.Mech3.SceneBuilder.CoastFadeShare);
-        Assert.True(CSVM.Mech3.SceneBuilder.IsFadedStrip("beach1.tif"));
-        Assert.False(CSVM.Mech3.SceneBuilder.IsFadedStrip("shore1.tif") || CSVM.Mech3.SceneBuilder.IsFadedStrip("cliff01_trans2"));
+        var fade = CSVM.Mech3.Scene.SceneBuilder.CoastFade(new CSVM.Mech3.Files.CoastProfile(true, true, 0.75f, 0.6f));
+        Assert.Equal(new Godot.Vector4(1f, 1f, 0.75f, 0.25f * CSVM.Mech3.Scene.SceneBuilder.CoastFadeShare), fade);
+        var strip = CSVM.Mech3.Scene.SceneBuilder.CoastFade(new CSVM.Mech3.Files.CoastProfile(false, false, 0.25f, 0.1f));
+        Assert.Equal(new Godot.Vector4(0f, 0f, 0.25f, 0.25f * CSVM.Mech3.Scene.SceneBuilder.CoastFadeShare), strip);
+        Assert.Equal(1f, CSVM.Mech3.Scene.SceneBuilder.CoastFadeShare);
+        Assert.True(CSVM.Mech3.Scene.SceneBuilder.IsFadedStrip("beach1.tif"));
+        Assert.False(CSVM.Mech3.Scene.SceneBuilder.IsFadedStrip("shore1.tif") || CSVM.Mech3.Scene.SceneBuilder.IsFadedStrip("cliff01_trans2"));
     }
 
     /// <summary>C3's painted shallows are a painted coast that fades out whole. With no profile they take a
@@ -372,14 +372,14 @@ public class GraphicsModeTests
         {
             ["shore1"] = new CSVM.Mech3.Files.CoastProfile(false, false, 0.188f, 0.1f),
         };
-        Assert.True(CSVM.Mech3.SceneBuilder.IsPaintedCoastTexture("shore2.tif") && CSVM.Mech3.SceneBuilder.IsFadedStrip("shore2.tif"));
-        var fade = CSVM.Mech3.SceneBuilder.FadeFor("shore2.tif", profiles);
+        Assert.True(CSVM.Mech3.Scene.SceneBuilder.IsPaintedCoastTexture("shore2.tif") && CSVM.Mech3.Scene.SceneBuilder.IsFadedStrip("shore2.tif"));
+        var fade = CSVM.Mech3.Scene.SceneBuilder.FadeFor("shore2.tif", profiles);
         Assert.NotNull(fade);
         // The shader's own keep: 1 - clamp(sea / width), sea = crossing - u along U from a water end at 0.
         foreach (float u in new[] { -4f, 0f, 0.5f, 1f, 8f })
             Assert.Equal(0f, 1f - Math.Clamp((fade.Value.Z - u) / fade.Value.W, 0f, 1f));
-        Assert.Equal(CSVM.Mech3.SceneBuilder.CoastFade(profiles["shore1"]), CSVM.Mech3.SceneBuilder.FadeFor("shore1.tif", profiles));
-        Assert.Null(CSVM.Mech3.SceneBuilder.FadeFor("cliff1_watertrans3.tif", profiles));
+        Assert.Equal(CSVM.Mech3.Scene.SceneBuilder.CoastFade(profiles["shore1"]), CSVM.Mech3.Scene.SceneBuilder.FadeFor("shore1.tif", profiles));
+        Assert.Null(CSVM.Mech3.Scene.SceneBuilder.FadeFor("cliff1_watertrans3.tif", profiles));
     }
 
     /// <summary>Every profiled coast takes the swash on its land side; the painted shallows, the sea tiles and a
@@ -392,11 +392,11 @@ public class GraphicsModeTests
             ["shore1"] = new CSVM.Mech3.Files.CoastProfile(false, false, 0.188f, 0.1f),
             ["cliff01_trans2"] = new CSVM.Mech3.Files.CoastProfile(false, false, 0.398f, 0.1f),
         };
-        Assert.True(CSVM.Mech3.SceneBuilder.TakesSwash("shore1.tif", profiles));
-        Assert.True(CSVM.Mech3.SceneBuilder.TakesSwash("CLIFF01_TRANS2", profiles));
-        Assert.False(CSVM.Mech3.SceneBuilder.TakesSwash("shore2.tif", profiles));
-        Assert.False(CSVM.Mech3.SceneBuilder.TakesSwash("water1_trans1.tif", profiles));
-        Assert.False(CSVM.Mech3.SceneBuilder.TakesSwash("beach1.tif", profiles));
+        Assert.True(CSVM.Mech3.Scene.SceneBuilder.TakesSwash("shore1.tif", profiles));
+        Assert.True(CSVM.Mech3.Scene.SceneBuilder.TakesSwash("CLIFF01_TRANS2", profiles));
+        Assert.False(CSVM.Mech3.Scene.SceneBuilder.TakesSwash("shore2.tif", profiles));
+        Assert.False(CSVM.Mech3.Scene.SceneBuilder.TakesSwash("water1_trans1.tif", profiles));
+        Assert.False(CSVM.Mech3.Scene.SceneBuilder.TakesSwash("beach1.tif", profiles));
     }
 
     /// <summary>The ramp's blend read through the inland image, the shader's bilinear read and smoothstep spelled
@@ -407,7 +407,7 @@ public class GraphicsModeTests
     public void TheRampsBlendHidesTheInlandTexels()
     {
         const float cell = CSVM.Effects.OceanMaskRaster.Cell, reach = CSVM.Effects.OceanMaskRaster.InlandReach;
-        const float width = CSVM.Mech3.SceneBuilder.CoastRampMetres;
+        const float width = CSVM.Mech3.Scene.SceneBuilder.CoastRampMetres;
         Assert.InRange(width, cell, reach);
         float nx = MathF.Sin(MathF.PI / 6f), nz = MathF.Cos(MathF.PI / 6f);
         float Signed(float x, float z) => (x * nx) + (z * nz) + 3.3f;
@@ -471,7 +471,7 @@ public class GraphicsModeTests
     // An aircraft's surface: shaded, lit, fogged and textured, with the original's per-vertex sun.
     private static string PlaneText(bool xrInterior)
     {
-        var method = typeof(CSVM.Mech3.SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(CSVM.Mech3.Scene.SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name is "shaded" or "textured" or "lit" or "fogged" or "sunVertexLit" || (p.Name == "xrInterior" && xrInterior))
             : Activator.CreateInstance(p.ParameterType)!).ToArray();
@@ -481,7 +481,7 @@ public class GraphicsModeTests
     // A lit, fogged, textured world surface, the painted coasts' case.
     private static string WorldText(bool blend, bool scissor, bool paintedCoast, bool water = false, bool groundNormal = false)
     {
-        var method = typeof(CSVM.Mech3.SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(CSVM.Mech3.Scene.SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name switch
             {

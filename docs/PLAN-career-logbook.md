@@ -2689,7 +2689,7 @@ threats and the terms, with FLIGHT CHECK and the way back to the log.
 **Evidence (confidence: traced for the content, lead-only for placement).** The briefing's content
 is `CareerSortieDraft` (`CSVM/src/UI/Campaign/CareerSortiePages.cs:22`), opened by `Open` (`:92`)
 over a chapter or over a generated world's seed. Over a generated world, `GeneratedChart` (`:145`)
-crops the rendered map of `GeneratedMap` (`CSVM/src/Mech3/GeneratedMap.cs:20`) into `ChartFrame`
+crops the rendered map of `GeneratedMap` (`CSVM/src/Mech3/Generated/GeneratedMap.cs:20`) into `ChartFrame`
 (`:26`) and returns an `EscapeMap` whose world window matches the crop, which the pins go through.
 `--menu=career:briefing-desert` poses it. The career session reports that this pose opens deferred
 because the map's offscreen render reads back black while the launch is still posing; that was not
@@ -4886,7 +4886,7 @@ each stage. Captures in `.scratchKeep\g87\`: `bug-c2-falling-before.png` and `bu
 (C2, the incendiary path before and after the root fix), `hung.png`, `ring.png`, `ring-above.png`,
 `unfold.png`, `glide.png`, `falling.png`, `burst.png`, `montage.png`. Files:
 `Flight/Weapons/Projectile.cs`, `Flight/Weapons/FlyoutAnims.cs`, `Flight/Weapons/Ballistics.cs`,
-`Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/SceneBuilder.cs`
+`Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/Scene/SceneBuilder.cs`
 (`OwnModelMaterial`), `Session/Roster/HumanFlightAdapter.cs`, `Testing/CareerSuites.cs`,
 `CSVM.Tests/CareerBombTests.cs`, `data/ordnance_models/`, `scripts/MakeVegetationModel.ps1`,
 `docs/formats/weapons.md`, `docs/tooling.md`, `docs/architecture.md`, `docs/architecture/Flight.md`.

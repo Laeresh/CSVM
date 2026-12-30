@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3;

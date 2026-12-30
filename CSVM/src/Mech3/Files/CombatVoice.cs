@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using CSVM.Mech3.Scene;
 
 namespace CSVM.Mech3.Files;
 

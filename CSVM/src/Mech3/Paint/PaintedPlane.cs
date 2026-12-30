@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Paint;

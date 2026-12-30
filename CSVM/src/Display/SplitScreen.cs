@@ -45,10 +45,10 @@ public sealed partial class SplitScreen : CanvasLayer
     // bands fill. The renderer culls on all 32 bits; the editor's own gizmos use bits 24 to 27.
     private const int WorldFlareBit0 = 20;
 
-    // The shared zone-gate band is Mech3.ZoneGate.LayerBand (bits 13–15 = layers 14–16, zone_id
+    // The shared zone-gate band is Mech3.Scene.ZoneGate.LayerBand (bits 13–15 = layers 14–16, zone_id
     // 1/2/3), taken immediately below the per-player band. Outside PlayerBand on purpose: every
-    // cull mask below starts with all three INCLUDED, so the gate is something WeatherRig switches
-    // OFF, never something a new camera has to remember to switch on. It is allocated in Mech3
+    // cull mask below starts with all three INCLUDED. The gate is then something WeatherRig
+    // switches OFF, never something a new camera has to remember to switch on. It is allocated in Mech3
     // rather than here because SceneBuilder stamps it at build time, node by node.
 
     private const int Gutter = 2;   // px between panes, confirmed at the controls

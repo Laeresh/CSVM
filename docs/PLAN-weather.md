@@ -145,7 +145,7 @@ in parallel worktrees without a stated file boundary. C10 to C13 all edit `Contr
 
 ## A1 ☑ The weather kinds table, the overlay on a base sky, and `--weather=`
 
-**Landed.** The kinds are `BiomeProfile.WeatherKind` (`CSVM/src/Mech3/BiomeProfile.cs`): `Authored`, `Clear`,
+**Landed.** The kinds are `BiomeProfile.WeatherKind` (`CSVM/src/Mech3/Generated/BiomeProfile.cs`): `Authored`, `Clear`,
 `Light`, `Medium`, `Heavy`, `Rain`, `Storm`, `Sandstorm`, spelled lower case in files and the flag (`KindNamed`,
 `NameOf`). `ChapterKinds` is a chapter's set, `authored` first. Each biome profile's `sky.weather` weighs its kinds
 with decision 7's start values, and `sky.dust_colour` is the sandstorm's dust (plains and desert; null on the wet
@@ -839,7 +839,7 @@ flash is followed by a thunder clap after a delay.
 **Evidence (confidence: lead-only).** A4 publishes the flash times. The own-plane loops are
 non-positional `AudioStreamPlayer`s on the Effects bus, built by `FlightAudio.MakeLoop` and driven
 each frame by `UpdateLoop` (`CSVM/src/Flight/Audio/FlightAudio.cs`). The one shipped sound loads
-through `WorldSounds.AddShipped` (`CSVM/src/Mech3/WorldSounds.cs` line 186), which wraps the bytes
+through `WorldSounds.AddShipped` (`CSVM/src/Mech3/Scene/WorldSounds.cs` line 186), which wraps the bytes
 in an `AudioStreamMP3` with no loop flag and takes MP3 only. The sound-pack path reads WAV and Ogg,
 and its WAV parser refuses more than two channels. So a shipped loop needs either the MP3's loop
 flag set or a shipped Ogg path, and a four-channel or FLAC original is converted before it ships.

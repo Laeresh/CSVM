@@ -357,7 +357,7 @@ draws `cockpit1` and hides the `healthy` body, Nose hides the interior, the body
 so a held look-behind brings the body back. The interior takes node visibility. The airframe groups
 move from the seat's `Display.SplitScreen.OwnAirframeLayer` onto its `FirstPersonLayer`, which only
 that pilot's pane and disc leave out, so other panes and the Danger Zone photograph still draw them,
-and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a stereo body's twinned meshes) on the frames the interior or the transplanted panel is drawn. A model pack's body cockpit (`Mech3.RigCockpit.FromBody`, `BodyCockpit`) keeps the body in Cockpit, hides the interior, and moves every airframe node its `hide` list names, found outside `cockpit*`, off the same layer; Nose and the external poses are unchanged. Its transplanted panel (`Mech3/CockpitTransplant.cs`, `Shown.Transplant`) takes `Visible` exactly where the interior would, and on each show is stamped onto `SplitScreen.WorldFlareLayer`, the one layer only that pilot's pane camera draws, since `SeatAirframe` stamps the whole model after the bind. Decode: [../org/cameraViews.md](../org/cameraViews.md).
+and so do `CockpitReseat.Hidden` and the parts given to `Reseat` (stores, a stereo body's twinned meshes) on the frames the interior or the transplanted panel is drawn. A model pack's body cockpit (`Mech3.RigCockpit.FromBody`, `BodyCockpit`) keeps the body in Cockpit, hides the interior, and moves every airframe node its `hide` list names, found outside `cockpit*`, off the same layer; Nose and the external poses are unchanged. Its transplanted panel (`Mech3/Scene/CockpitTransplant.cs`, `Shown.Transplant`) takes `Visible` exactly where the interior would, and on each show is stamped onto `SplitScreen.WorldFlareLayer`, the one layer only that pilot's pane camera draws, since `SeatAirframe` stamps the whole model after the bind. Decode: [../org/cameraViews.md](../org/cameraViews.md).
 
 ## src/Flight/Hud/CockpitReseat.cs
 The remake-only fix for the Cockpit view's floating wingtip lights and prop discs, in both
@@ -386,21 +386,21 @@ the built `cockpit1` node into a `SubViewport` with a `World3D` of its own, on t
 since those cancel between eye and panel, so the projection is the main world's exactly. The
 viewport sits on `HudLayers.CockpitPass`, over the flare and whiteout overlays and under the HUD,
 lit by a re-aimed copy of the world's sun and a duplicated Environment (enhanced adds shadows). `GameSession.BuildCockpitPasses` builds one per `PlayerRig` where `InteriorInPass` holds, which a stereo session never does, through `FirstPersonDressing.BuildPass`; `Sync` follows
-the interior `Visible` and sets each material's `light_origin` to the eye for the point lights. `BuildBody` takes a flat body cockpit's panel instead, placed from its model root's pose less the `cockpit_camera` eye and turned about the shake pivot, and each `Mech3/PlaneBuilder.cs` `FlatBody` twin takes its original's plane-frame pose and visibility per `Sync` (`Mech3/BodyTwins.cs` `Mirror`), the original joining `CockpitVisibility.Reseat`. The pass Environment keeps SDFGI and SSIL off whatever the Global Illumination option says (`Effects/GlobalIllumination.cs`): over a world holding only the interior, SDFGI would replace its colour ambient with near black. `GameSession.FollowGlobalIllumination` moves the world's Environment alone.
+the interior `Visible` and sets each material's `light_origin` to the eye for the point lights. `BuildBody` takes a flat body cockpit's panel instead, placed from its model root's pose less the `cockpit_camera` eye and turned about the shake pivot, and each `Mech3/Scene/PlaneBuilder.cs` `FlatBody` twin takes its original's plane-frame pose and visibility per `Sync` (`Mech3/Scene/BodyTwins.cs` `Mirror`), the original joining `CockpitVisibility.Reseat`. The pass Environment keeps SDFGI and SSIL off whatever the Global Illumination option says (`Effects/GlobalIllumination.cs`): over a world holding only the interior, SDFGI would replace its colour ambient with near black. `GameSession.FollowGlobalIllumination` moves the world's Environment alone.
 
 ## src/Flight/Hud/XrCockpit.cs
 The cockpit interior under the stereo path, drawn in the main world the cockpit pass's way: while it
 shows it is top level at the world origin, turned to the XR origin's axes and offset from that
 origin as the airframe holds it (`InOrigin`, engine-free), so every transform Godot composes for it
-is small. Its shader, `Mech3/SceneBuilder.cs`'s stereo interior variant, places each vertex from
+is small. Its shader, `Mech3/Scene/SceneBuilder.cs`'s stereo interior variant, places each vertex from
 its offset to the eye drawing it, read off the render thread by `Launch/XrEyeFeed.cs`. A stereo session always takes it; lifted, each geometry carries `Everywhere`, a box sized through the mount scale so no eye on a map culls it, and a sorting offset that puts it after the world's transparents on top of the one it was built with (the reticle overlay's). Hidden, it goes back under the airframe. `Live` tells a plane build to choose that shader; `EyeOffset` is the
 plane's seated eye offset (`VrCockpits.cs`), so `EyeInAircraft` moves with the XR origin, and
-`Flight/Rigs/XrRig.cs` calls `Follow` each frame. `XrCockpitTuner.cs` sets `EyeOffset`, `SetMountScale` and `PlaceStores` live. `Hang` carries a stereo-built part (a pylon store) at an airframe node's pose placed by the plane's store fields (`Placed`: the lateral distance times the spread, then the offset, in the aircraft's frame; `InInterior`; both engine-free). It keeps each part's airframe pose, so a store change or a rescale re-places them where a rebuild would. It reads only the mount and the eye, so a pack's replaced `cockpit1` and a rig's interior-unit gauge poses take the plane's scale and eye offset as the stock interior does. `Body` follows a body cockpit's panel instead (`Mech3/PlaneBuilder.cs` `CockpitPanel`), at real scale with the eye on `cockpit_camera`, where scale and store fields do nothing; `Mirror` gives each airframe twin its original's pose and visibility on every `Follow`, through `Mech3/BodyTwins.cs` `Mirror`.
+`Flight/Rigs/XrRig.cs` calls `Follow` each frame. `XrCockpitTuner.cs` sets `EyeOffset`, `SetMountScale` and `PlaceStores` live. `Hang` carries a stereo-built part (a pylon store) at an airframe node's pose placed by the plane's store fields (`Placed`: the lateral distance times the spread, then the offset, in the aircraft's frame; `InInterior`; both engine-free). It keeps each part's airframe pose, so a store change or a rescale re-places them where a rebuild would. It reads only the mount and the eye, so a pack's replaced `cockpit1` and a rig's interior-unit gauge poses take the plane's scale and eye offset as the stock interior does. `Body` follows a body cockpit's panel instead (`Mech3/Scene/PlaneBuilder.cs` `CockpitPanel`), at real scale with the eye on `cockpit_camera`, where scale and store fields do nothing; `Mirror` gives each airframe twin its original's pose and visibility on every `Follow`, through `Mech3/Scene/BodyTwins.cs` `Mirror`.
 
 ## src/Flight/Hud/VrCockpits.cs
 The reader of `CSVM/data/vr_cockpits.json`, the per-plane VR cockpit data the author tunes at the
 headset: under `planes`, keyed by plane node name (`player_bhawk`), `interiorScaleFactor` multiplies
-the `cockpit1` mount's `Mech3/PlaneBuilder.cs` `InteriorScale` (0.25 to 4, default 1), `eyeOffsetZ`
+the `cockpit1` mount's `Mech3/Scene/PlaneBuilder.cs` `InteriorScale` (0.25 to 4, default 1), `eyeOffsetZ`
 moves the seated eye in metres along the aircraft's Z, positive aft, and `eyeOffsetY` along its Y,
 positive up (each at most 1 m, default 0). `storeOffsetZ` (positive aft) and `storeOffsetY` (positive up) move the pylon stores' stereo copies from their true pylon poses (each at most 1 m, default 0), and `storeSpread` multiplies each store's distance from the centreline (0.25 to 4, default 1), since the interior is not the airframe scaled; keys starting `_` are notes. A plane or field left out
 takes the default. Read once per session by `Session/Roster/FlightRosterInputs.cs` only when the
@@ -481,9 +481,9 @@ absolute angle each frame, the artificial-horizon ball and the compass drum take
 basis, and the belts, damage-zone skins, readouts and two warning lamps take the state their
 condition says. All of it reads `GaugeCluster`'s already-computed values rather than re-deriving
 them, so the 3D panel and the screen-space dials cannot disagree. `Bind` finds the nodes in one
-built interior or a body cockpit's transplanted panel (`Mech3/CockpitTransplant.cs`, preferred by
+built interior or a body cockpit's transplanted panel (`Mech3/Scene/CockpitTransplant.cs`, preferred by
 `Bind(PlaneBuilder)`), null without either. `Apply`, the per-frame write while the panel is on screen,
-also picks between the original's compass and horizon and CSVM's (`Mech3/CockpitInstruments.cs`). Names and rotation rule: [../formats/hud.md](../formats/hud.md).
+also picks between the original's compass and horizon and CSVM's (`Mech3/Scene/CockpitInstruments.cs`). Names and rotation rule: [../formats/hud.md](../formats/hud.md).
 
 ## src/Flight/Weapons/ImpactOutcome.cs
 "What should happen when this weapon hits this surface id" as a value: the effect name and which
@@ -1109,7 +1109,7 @@ disc's drawn diameter, borrows the pane camera's clip planes and cull mask and s
 `Idle` stops it. The inherited world keeps the target in play and the flown zone's fog. `DiscMask`
 drops the pilot's own aeroplane's layer (`Display.SplitScreen.OwnAirframeLayer`, stamped by
 `Session/HumanFlightAdapter`) and the world flare's band (`CullLayers.WorldFlareBand`); under Enhanced it trades the sun for `SpyglassSun.cs` and adds
-`CullLayers.FlatSeaLayer`, so the disc shows the flat sea, not the wave ocean (`ShaderText.FlatSeaEye`). The sun's layer carries the near vegetation models too (`Mech3.VegetationModels.Layer`), so no disc draws them, and the marker makes the cards and C3's clumps draw whole there, as with 3D Scenery `off`. Under a headset (`Headset`) it also drops the headset's two layers. `Census` is the `--perf` spyglass line, read on the render thread. `TargetHud.DrawDisc` masks it round; a headset shows it through `Hud/XrSpyglassDisc.cs`.
+`CullLayers.FlatSeaLayer`, so the disc shows the flat sea, not the wave ocean (`ShaderText.FlatSeaEye`). The sun's layer carries the near vegetation models too (`Mech3.Vegetation.VegetationModels.Layer`), so no disc draws them, and the marker makes the cards and C3's clumps draw whole there, as with 3D Scenery `off`. Under a headset (`Headset`) it also drops the headset's two layers. `Census` is the `--perf` spyglass line, read on the render thread. `TargetHud.DrawDisc` masks it round; a headset shows it through `Hud/XrSpyglassDisc.cs`.
 
 ## src/Flight/Camera/SpyglassSun.cs
 The spyglass discs' own sun under Enhanced: a shadowless `DirectionalLight3D` on
@@ -1619,7 +1619,7 @@ alone. `On` is the switch: off with a new aircraft, never reset by a respawn, an
 comes from its owner's `AircraftStateMessage`. `Read` splits one control the view cycle and the
 switch both hold by hold length (`TapHoldButton`), which is how the pad's d-pad down carries both.
 `Show` builds the `SpotLight3D` ahead of the hull's front on its first lit frame and keeps its shadow
-on Shadow Quality; `Mech3/VegetationBeams.cs` follows that light onto the unshaded vegetation.
+on Shadow Quality; `Mech3/Vegetation/VegetationBeams.cs` follows that light onto the unshaded vegetation.
 `FlightController.StepHeadlight` is the one caller. Read `SeatControls.cs` next.
 
 ## src/Flight/Ai/PathFollower.cs
@@ -1634,7 +1634,7 @@ classifies (rest pose plus rate, radians per second about local axes) and `Advan
 disc's absolute pose from its stored rest pose through `SpinMotion.ComposeSpin`, the same
 accumulate-from-rest decode `AnimRuntime` plays the ambient world's `XYZ_ROTATION` spins through, so
 a long flight session cannot drift. A plane rig's axis off every local axis turns about its own line
-instead (`Mech3/PlaneRigPatch.cs`). `FlightController` drives it throttle-scaled with a
+instead (`Mech3/Scene/PlaneRigPatch.cs`). `FlightController` drives it throttle-scaled with a
 `PropIdleSpin` floor and zero while crashed. `--fly` only; the static viewer keeps the still disc.
 
 ## src/Flight/Airframe/PropellerSlot.cs
@@ -1680,7 +1680,7 @@ node takes which slot: [../org/flightModel.md](../org/flightModel.md).
 ## src/Flight/Airframe/ControlSurfaceAnimator.cs
 The node side of `ControlSurfaceMix`: collects every classified surface the original's numbered
 lists reach (`ControlSurfaces.InNumbering`), plus every surface a plane rig names, turning about
-the rig's hinge (`Mech3/PlaneRigPatch.cs`), and poses it absolutely (`Basis = base · Rot(hingeAxis,
+the rig's hinge (`Mech3/Scene/PlaneRigPatch.cs`), and poses it absolutely (`Basis = base · Rot(hingeAxis,
 slotAngle · scale)`) from its build-time local basis rather than accumulating. It owns the yaw-π
 mount flip and poses a canard from `ControlSurfaceMix.CanardAngle` for the side it is drawn on.
 A cockpit-interior surface turns about its mesh's leading edge (`LeadingEdge`), remake-only: its

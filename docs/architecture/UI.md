@@ -1069,7 +1069,7 @@ show the current rung. Objects are picked by box, map-scale meshes (terrain) by 
 `--debug-select` replays a click for a scripted run. A Ctrl-held pick is reported as `CtrlPicked`,
 and a tool may append a line to the breadcrumb through `HudLine`, which is how the export set
 attaches without this service knowing what an export is. `ExtraRoots` walks props parked beside the
-world content; `SubtreeWorldAabb` (over `Mech3/SubtreeBounds.cs`), `NewBoxInstance` and `DrawBox` are shared with the other tools.
+world content; `SubtreeWorldAabb` (over `Mech3/Scene/SubtreeBounds.cs`), `NewBoxInstance` and `DrawBox` are shared with the other tools.
 
 ## src/UI/Overlays/TargetingOverlay.cs
 The targeting overlay (key F15, `--debug-targets`): a per-frame line from every turret gunner and AI
@@ -1148,7 +1148,7 @@ the scripted twin, checked at launch by `SessionSpec`.
 
 ## src/UI/Labs/BiomeLab.cs
 The biome lab (Shift+F6), built by `InspectionLabs.BuildBiomeLab` in `--freecam` over a generated world alone: one slider
-per `Mech3/BiomeProfile.cs` number (`Numbers`), one step to twice the applied value, beside the file's value; `rock_slope`
+per `Mech3/Generated/BiomeProfile.cs` number (`Numbers`), one step to twice the applied value, beside the file's value; `rock_slope`
 notes that the tile tool's cliffs follow only after a regeneration. Apply puts the edit in place of the read profile
 (`BiomeProfile.Replace`) and restarts the session, so every system built from the ground is laid again (meshes,
 colliders, tile objects, stones, clutter, plants, sea, surf, shore mask, map key); the camera pose
@@ -1180,14 +1180,14 @@ The ray the weapon lab's stand-off and the lighting lab's parked plane share: ho
 clear of world colliders, shortened a margin short of the first hit and never under a floor.
 
 ## src/UI/Labs/VegetationLab.cs
-The vegetation lab (Shift+F2), the ocean lab's twin for `Mech3/VegetationSidecar.cs`, built by `InspectionLabs.BuildVegetationLab`
+The vegetation lab (Shift+F2), the ocean lab's twin for `Mech3/Vegetation/VegetationSidecar.cs`, built by `InspectionLabs.BuildVegetationLab`
 in `--freecam` on a vegetation chapter alone; no session calls it until one can rebuild the clutter from an entry. A panel down
 the right edge holds the seed and one slider per `VegetationKind.Fields` value of each listed kind, beside its saved value. An
 edit is a new `VegetationEntry` (`With`, `WithSeed`) handed to the session's callback on release or a quarter second after a
 click, so a drag rebuilds no clutter per frame. Revert to saved, and Save, which writes the entry through `VegetationSidecar.Save`
 into the source tree's file, refuses a file it cannot parse and is off in an exported build. The status line compares the text
 Save would write, so a slider dragged back reads as saved. No flag twins it.
-The paint tool takes a left click off the panel (`PaintTool`) and finds the ground under the cursor through the session's ground ray (`VegetationGround.RayHit` over the world's own triangles). ⚠ Never the physics ray: a `--freecam` world builds no colliders, so a collider ray hits nothing there. `Pick` gives the texture `Mech3/VegetationGround.cs` names under the hit (the coplanar layer that takes stamps, never a `no_clutter` overlay) the checked kinds through `VegetationEntry.WithPick`, applied at once; `Brush` dabs the session's `VegetationMask` while held (`Paint`, a radius and strength slider, `Thicken`, `Thin`, `Clear`, `Neutral`), names `vegetation/<chapter>.bin` in the entry, and hands the mask to its own callback on release (`ApplyMask`). While the brush is chosen, every mouse motion (`_Input`, before the panel takes it) stands a ring of the brush radius on the ground under the cursor (`Ring`): a 64-segment line strip at the hit's height, unshaded and drawn through the ground (`SelectionService.NewBoxInstance`), coloured by mode (Clear red, Thin amber, Thicken green, Neutral white) and tagged `SelectionService.OverlayMeta`. It hides off the brush, over the panel, over the sky and with the lab closed. Under Thicken a dim note says the stroke adds no original stamp, since the density rule only thins those. Save writes the mask before the entry; Revert restores both. Each tool is off when the session hands no mask, no texture lookup or no ground ray.
+The paint tool takes a left click off the panel (`PaintTool`) and finds the ground under the cursor through the session's ground ray (`VegetationGround.RayHit` over the world's own triangles). ⚠ Never the physics ray: a `--freecam` world builds no colliders, so a collider ray hits nothing there. `Pick` gives the texture `Mech3/Vegetation/VegetationGround.cs` names under the hit (the coplanar layer that takes stamps, never a `no_clutter` overlay) the checked kinds through `VegetationEntry.WithPick`, applied at once; `Brush` dabs the session's `VegetationMask` while held (`Paint`, a radius and strength slider, `Thicken`, `Thin`, `Clear`, `Neutral`), names `vegetation/<chapter>.bin` in the entry, and hands the mask to its own callback on release (`ApplyMask`). While the brush is chosen, every mouse motion (`_Input`, before the panel takes it) stands a ring of the brush radius on the ground under the cursor (`Ring`): a 64-segment line strip at the hit's height, unshaded and drawn through the ground (`SelectionService.NewBoxInstance`), coloured by mode (Clear red, Thin amber, Thicken green, Neutral white) and tagged `SelectionService.OverlayMeta`. It hides off the brush, over the panel, over the sky and with the lab closed. Under Thicken a dim note says the stroke adds no original stamp, since the density rule only thins those. Save writes the mask before the entry; Revert restores both. Each tool is off when the session hands no mask, no texture lookup or no ground ray.
 
 ## src/UI/Labs/SoundLab.cs
 The sound lab (Shift+F9), built by `InspectionLabs.BuildSoundLab` over a flight launched with `--sound-lab` and nowhere
@@ -1356,7 +1356,7 @@ One notice the launcher posts for the player to read at the menu's next show: VR
 for the flat game it fell back to or a restart whose new process did not start
 (`Launch/XrRelaunch.cs`'s `MenuNotice`, posted through `Launch/ProcessMenu.cs`'s `Notice`), and a
 menu-launched flight one for an aircraft that flew without its bad `rig.json`
-(`Mech3/PlaneRigPatch.cs`'s `PlayerNotice`). Each post adds its message to the pending notice as
+(`Mech3/Scene/PlaneRigPatch.cs`'s `PlayerNotice`). Each post adds its message to the pending notice as
 a paragraph of its own, and a message already there is not repeated. Original
 raises it as the one-button warning box (`OriginalShell.ShowNotice`); a presentation takes it once,
 and a switch keeps one nothing has shown.

@@ -46,7 +46,7 @@ Part of the [format documentation](README.md) (see also [gamez.md](gamez.md), [c
   why no data file ever named the active zone. Full decode in
   [gamez.md](gamez.md) (`zone_id`'s runtime meaning, with the meshed-node census);
   engine-side `GameZNode.ZoneId` → `SceneBuilder.BuildSubtree(…, zoneGate: true)` →
-  `Mech3.ZoneGate` per camera. Note `zone_id` does *not* explain the C5 coarse/fine ground pair,
+  `Mech3.Scene.ZoneGate` per camera. Note `zone_id` does *not* explain the C5 coarse/fine ground pair,
   those are all `zone_id=1`.
 - **`zone_set`, every polygon carries one (decoded, `BL-057`, parse+census only, no
   rendering change).** A per-**polygon** list field (unified extraction shape `zone_set`; upstream's

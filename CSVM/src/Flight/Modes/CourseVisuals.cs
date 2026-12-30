@@ -208,11 +208,11 @@ public sealed partial class CourseVisuals : Node3D
 
     /// <summary>The floor <see cref="Build"/> holds the gates' sun term at, under a generated world's dusk or night sky, else 0.
     /// Floodlit gates read from one gate away. An original chapter's night keeps its own gates.</summary>
-    public static float LitFloor(Mech3.BiomeProfile.SkyTime? time) =>
+    public static float LitFloor(Mech3.Generated.BiomeProfile.SkyTime? time) =>
         time switch
         {
-            Mech3.BiomeProfile.SkyTime.Dusk => FloodlitDusk,
-            Mech3.BiomeProfile.SkyTime.Night => FloodlitNight,
+            Mech3.Generated.BiomeProfile.SkyTime.Dusk => FloodlitDusk,
+            Mech3.Generated.BiomeProfile.SkyTime.Night => FloodlitNight,
             _ => 0f,
         };
 

@@ -3,12 +3,12 @@ using System.IO;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Xunit;
-using Kind = CSVM.Mech3.BiomeProfile.WeatherKind;
+using Kind = CSVM.Mech3.Generated.BiomeProfile.WeatherKind;
 
 namespace CSVM.Tests;
 

@@ -919,11 +919,11 @@ public partial class FlightController : Node3D
 #pragma warning restore SA1202
 
     /// <summary>Wires the flight model and (for a piloted view) the chase camera, then spawns.
-    /// <paramref name="camera"/> is null on an AI rig: no camera write below runs.
-    /// <paramref name="cockpitCameraOffset"/> is this rig's authored <c>cockpit_camera</c> marker
-    /// (<see cref="Mech3.PlaneBuilder.CockpitCameraOffset"/>), origin for callers with no first
-    /// person view. <paramref name="spawnThrottle"/>/<paramref name="spawnSpeed"/> are the
-    /// mission's PLAYER_INIT values, defaulted for callers with none, and persist across respawns.</summary>
+    /// The <paramref name="camera"/> is null on an AI rig: no camera write below runs.
+    /// The <paramref name="cockpitCameraOffset"/> is this rig's authored <c>cockpit_camera</c> marker
+    /// (<see cref="Mech3.Scene.PlaneBuilder.CockpitCameraOffset"/>), origin for callers with no first
+    /// person view. The spawn throttle and speed are the mission's PLAYER_INIT values, defaulted
+    /// for callers with none, and persist across respawns.</summary>
     public void Setup(FlightModel model, Camera3D? camera, CamParams camParams,
         Vector3 spawnPos, Vector3 spawnLookAt,
         float spawnThrottle = FallbackSpawnThrottle, float spawnSpeed = FallbackSpawnSpeed,

@@ -34,8 +34,8 @@ ordinary shipped data, not a corruption. See "Is there a rule?" for why B12 is u
 
 `docs/formats/gamez.md:9` states the extraction is Godot's frame exactly — right-handed Y-up, nose
 at −Z, "no mirroring, no UV V-flip". Both consumers agree with that: `SceneBuilder.EmitTriangle`
-(`CSVM/src/Mech3/SceneBuilder.cs:705-706`) and `ClutterBuilder.BuildSpriteMesh`
-(`CSVM/src/Mech3/Clutter.cs:857-858`) both call `SetUV(uvs[corner])` with no sign change anywhere in
+(`CSVM/src/Mech3/Scene/SceneBuilder.cs:705-706`) and `ClutterBuilder.BuildSpriteMesh`
+(`CSVM/src/Mech3/Scene/Clutter.cs:857-858`) both call `SetUV(uvs[corner])` with no sign change anywhere in
 the path, and `GameZ.cs:466-471` reads `{u, v}` straight through. Godot and Direct3D 7 also share the
 V-down / top-left texture origin, so there is no flip to insert on either side. **The extraction is
 not flipped, and the remake does not flip it.**

@@ -752,7 +752,7 @@ not one: `brig_hook`/`fury_hook`/`peace_hook` carry an extra `l_arm`/`r_arm` lev
 table.** CSVM indexes it there when the flight rigs are built, and again after an airframe swap,
 rebased onto the chapter's cross-archive base the same way the staged intro aircraft are
 (`AircraftStage.StageFlown`); the docking-hook group is built for a human rig and parked at its
-archive-authored inactive bit (`Mech3/PlaneBuilder.cs`). ⚠ That rebased index deliberately runs no
+archive-authored inactive bit (`Mech3/Scene/PlaneBuilder.cs`). ⚠ That rebased index deliberately runs no
 general `RESET_STATE` pass, since a chapter definition anchoring on a generic airframe node name must
 not re-pose a live aeroplane, so `StageFlown` applies the two scoped passes the arms need through
 `AnimRuntime.ParkDockingHook`. ⚠ The airframe node's own visibility is that ACTIVE bit, so the flight

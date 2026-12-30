@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Files;

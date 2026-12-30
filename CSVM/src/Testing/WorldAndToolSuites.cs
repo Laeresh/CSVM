@@ -11,6 +11,8 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;

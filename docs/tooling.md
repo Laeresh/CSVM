@@ -906,7 +906,7 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   only; the crown classes give the colour.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
-  exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run
+  exists, and the export's `data/*.bin` filter packs it. `Mech3/Vegetation/VegetationModels.cs` loads it at run
   time with `GltfDocument.AppendFromBuffer` and draws it on its card's stamps near the camera. A rerun writes it byte
   for byte the same under the same Blender build; the exporter writes its own version into the
   file (`Khronos glTF Blender I/O v5.2.<n>`), so a Blender update changes those bytes alone. Keep
@@ -1140,7 +1140,7 @@ them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the material
 `compass.glb.bin` and `horizon.glb.bin` beside itself (`COCKPIT` lines). The housing and the bezel are rendered
 once in Cycles from straight ahead and wear that picture. The compass card and the ball are drawn by the
 script, their letters as strokes, so no typeface ships. Nodes and axes are in the script's header;
-`Mech3/CockpitInstruments.cs` mounts the files.
+`Mech3/Scene/CockpitInstruments.cs` mounts the files.
 
 ## Coal-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species coal_town`)
 

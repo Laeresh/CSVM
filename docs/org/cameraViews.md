@@ -915,7 +915,7 @@ from the stereo interior's eye at the 0.04 mount, wearing one 128x128 texture in
 its outermost texels, the black sight body along its bottom edge and the reticle: the ring, the cross,
 the centre cross and the red index mark. Drawn at the glass's depth the reticle doubles when the eyes
 converge on a distant target, and drawn at its authored size it fills the glass, so a tracked head cuts
-it within 2 mm. A stereo interior therefore makes the sight a reflex sight (`Mech3/GunsightReticle.cs`).
+it within 2 mm. A stereo interior therefore makes the sight a reflex sight (`Mech3/Scene/GunsightReticle.cs`).
 The reticle leaves the glass and becomes a mark at infinity on the guns' line. The tint, the frame line
 and the sight body stay on the glass at its depth. The flat cockpit keeps the authored reticle.
 

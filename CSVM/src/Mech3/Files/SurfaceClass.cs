@@ -1,4 +1,5 @@
 using System;
+using CSVM.Mech3.Scene;
 
 namespace CSVM.Mech3.Files;
 

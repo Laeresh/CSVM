@@ -14,7 +14,7 @@ per-zone `ZONE<n>` blocks, the precipitation block, the per-chapter zone-naming 
 [`formats/fogvol.md`](../formats/fogvol.md) and the `zone_id` field the gate reads is
 [`formats/gamez.md`](../formats/gamez.md). Our implementation is `CSVM/src/Effects/Weather.cs`
 (the reader and the state machine), `CSVM/src/Session/World/WeatherRig.cs` (the per-frame rig: fog
-apply, whiteout, deck, dome, band flicker), `CSVM/src/Mech3/ZoneGate.cs` (the visibility gate) and
+apply, whiteout, deck, dome, band flicker), `CSVM/src/Mech3/Scene/ZoneGate.cs` (the visibility gate) and
 `CSVM/src/Mech3/Files/FogVolumes.cs` (the volumes and their whiteout). This page is the original's
 runtime: what the engine does with those keys.
 
@@ -408,7 +408,7 @@ faithful path keep the authored fade.
 
 Enhanced also gives the vegetation the zone's light: the Rich cards, their near models, the canopy
 clumps and a listed card at Vegetation Quality Original. It draws unshaded, so the real sun never
-reaches it, and of the lamps only a headlight does, through a table (`Mech3/VegetationBeams.cs`). It multiplies in `csky_vegetation_light` (`WeatherRig.VegetationLightOf`), the linear
+reaches it, and of the lamps only a headlight does, through a table (`Mech3/Vegetation/VegetationBeams.cs`). It multiplies in `csky_vegetation_light` (`WeatherRig.VegetationLightOf`), the linear
 light a level surface takes from the scene sun and ambient at the world light's mean incidence, times
 `VegetationLightGain` (3.6) and clamped to one per channel. A white day light clamps to one, so
 there is no step at the night key. Three day zones author their light in colour and keep one channel

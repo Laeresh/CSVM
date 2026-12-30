@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -8,7 +9,7 @@ namespace CSVM.Flight.Hud;
 /// The cockpit interior in the main world under the stereo path, drawn the flat cockpit pass's way.
 /// It sits at zero translation, so every transform Godot composes for it is small. While it shows,
 /// it is top level at the world origin, in the XR origin's axes, offset as the airframe holds it.
-/// Its shader, <c>Mech3/SceneBuilder.cs</c>'s stereo interior variant, places each vertex from its
+/// Its shader, <c>Mech3/Scene/SceneBuilder.cs</c>'s stereo interior variant, places each vertex from its
 /// offset to the drawing eye, which <c>Launch/XrEyeFeed.cs</c> writes from the render thread.
 /// Hidden, it goes back under the airframe, so nothing reading its world position finds it at the
 /// origin. <c>Flight/Rigs/XrRig.cs</c> calls <see cref="Follow"/> every frame.

@@ -1,7 +1,7 @@
 """C5 placed-building census for issue #363: overlapping pairs and repeated rows.
 
 Stamps every building lot of `ground_layout.json` into the world the way `Clutter.PlaceOnTriangle`
-does (`CSVM/src/Mech3/Clutter.cs`): per unflagged `cblock` triangle of world1 (survey.py's
+does (`CSVM/src/Mech3/Scene/Clutter.cs`): per unflagged `cblock` triangle of world1 (survey.py's
 `world_polys`), every whole UV repeat its UV box spans, every lot whose origin the triangle
 contains, mapped through the triangle's own UV->XZ affine. A lot's footprint is its own, in metres
 round that point: the model keeps its template-frame basis. The world's modelled buildings

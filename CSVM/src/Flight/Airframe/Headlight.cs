@@ -1,4 +1,5 @@
 using CSVM.Mech3;
+using CSVM.Mech3.Vegetation;
 using CSVM.Utils;
 using Godot;
 

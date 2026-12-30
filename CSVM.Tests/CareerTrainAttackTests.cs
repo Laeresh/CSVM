@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using Godot;

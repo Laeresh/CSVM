@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Files;

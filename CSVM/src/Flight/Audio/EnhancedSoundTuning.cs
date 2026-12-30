@@ -248,7 +248,7 @@ public sealed record EnhancedSoundTuning
     /// lacks and <paramref name="tuning"/> leaves at <paramref name="under"/>'s value stays out.</summary>
     public static string WithValues(string? existing, EnhancedSoundTuning tuning, EnhancedSoundTuning? under = null)
     {
-        var root = Mech3.VegetationSidecar.ObjectToRewrite(existing, "tuning");
+        var root = Mech3.Vegetation.VegetationSidecar.ObjectToRewrite(existing, "tuning");
         var written = tuning.Written();
         var values = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
         foreach (var field in Fields)
