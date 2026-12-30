@@ -1504,8 +1504,12 @@ process runs. The summary line names the desktop used, and a refused desktop con
 visibly rather than failing; the rejected alternatives are in the retired `analysis/hidden-desktop/`
 (`git show analysis-archive:analysis/hidden-desktop/FINDINGS.md`).
 
-`RunGame.ps1` and `RunDev.ps1` hand the foreground to the new window themselves, finding it by pid
-via `EnumWindows` (SHELL-13). Every `RunTests.ps1` stage launches through its private
+On Windows `RunGame.ps1` and `RunDev.ps1` hand the foreground to the new window themselves, finding
+it by pid via `EnumWindows` (SHELL-13). On Linux they start the engine under the
+`csvm_player_window` feature tag instead (`Invoke-WithPlayerWindow` in `LaunchFeatures.ps1`), which
+turns `no_focus` off in `project.godot`. Godot makes a `no_focus` window override-redirect on X11, so
+the window manager gives it no frame and cannot fill the screen with it. A start carrying a
+scripted flag or `--no-focus` keeps the untagged window, as does an F5 run from the editor. Every `RunTests.ps1` stage launches through its private
 `Invoke-Godot` helper, which uses the non-console binary and redirects both streams to
 `<its --log-file>.out` / `.err` (SHELL-10).
 
@@ -1528,7 +1532,7 @@ every saved option (DET-8). A resolution-sensitive artefact is invisible at the 
 **`--xr-sim` launches.** `RunTests.ps1`, `RunProbe.ps1` and `RunGame.ps1` give a launch whose user
 arguments carry `--xr-sim` the `csvm_xr_sim` feature tag, through `GODOT_EDITOR_CUSTOM_FEATURES`
 set around that one process start and put back after it (`Invoke-WithXrSimFeature` in
-`XrSimFeature.ps1`, which all three dot-source). The tag is what turns Godot's multiview shader
+`LaunchFeatures.ps1`, which all three dot-source). The tag is what turns Godot's multiview shader
 variants on and the shared shader cache off ([cli.md](cli.md)'s last section, LOG-25), so the golden
 workers launched beside an `--xr-sim` shot, and every later launch from the same shell, never see it.
 

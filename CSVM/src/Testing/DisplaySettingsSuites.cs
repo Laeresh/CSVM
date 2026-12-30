@@ -303,7 +303,8 @@ internal static class DisplaySettingsSuites
         + "stands in the list where it sorts and is what the VIDEO page's size row draws and saves "
         + "back unchanged, windowed and exclusive "
         + "fullscreen both take the saved size while borderless pins it to the screen's own, a --det "
-        + "launch reads no saved size while a plain one does, and the VIDEO page opens on the saved "
+        + "launch reads no saved size while a plain one does, applying a windowed size draws at it at "
+        + "once, and the VIDEO page opens on the saved "
         + "size and carries it on what ACCEPT CHANGES applies, or draws it dead at the screen's own "
         + "size under borderless with the saved one still riding out")]
     internal static void DisplayResolution(TestContext ctx)
@@ -360,6 +361,16 @@ internal static class DisplaySettingsSuites
 
         ctx.Check(fits && here.Words.Contains(here.Fallback) && here.Fallback == OptionsStore.FormatResolution(screen.X, screen.Y),
             $"this screen's list fits inside the {screen.X}x{screen.Y} the engine reports and falls back to it ({string.Join(" ", here.Words)})");
+
+        // A scripted run's window has no focus, the kind X11 reports no resize for. The size is put
+        // back in the same frame, the window being the other suites' too.
+        var root = ctx.Host.GetTree().Root;
+        var before = root.Size;
+        ResolutionSetting.Apply(new ResolutionPlan(800, 600, "800x600", "suite"), root);
+        var small = root.GetVisibleRect().Size;
+        ResolutionSetting.Apply(new ResolutionPlan(before.X, before.Y, OptionsStore.FormatResolution(before.X, before.Y), "suite"), root);
+        ctx.Check(small == new Vector2(800, 600) && root.Size == before && DisplayServer.WindowGetSize() == before,
+            $"applying a windowed size draws at it at once ({small}), and putting it back stands at {root.Size}");
 
         // The page walks save a size read off this screen. A hidden run's screen can be the 1280x720
         // of project.godot, which holds few of the standard sizes.

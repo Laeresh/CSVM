@@ -634,7 +634,7 @@ carries four rungs, that being the original's own shape. `SizeList.Including` wi
 the screen holds it, which is how a hand-written size is shown, picked and saved back rather than replaced; `Unknown` is the engine-free list, `SavedWord`
 the `--det` guard. `Resolve` layers the saved `resolution` over the list, a size the screen cannot hold falling back to that fallback and never to the
 nearest, which would hand the player an aspect ratio they did not pick; a `Pinned` mode, which borderless is, takes the fallback whatever is saved, and both
-Options screens draw the size row dead under it. `Apply` sizes only a windowed window and re-centres it, a resize growing off-screen; Godot's exclusive
+Options screens draw the size row dead under it. `Apply` sizes only a windowed window, through `Window.Size` so the picture follows on X11 too, and re-centres it, a resize growing off-screen; Godot's exclusive
 fullscreen keeps the screen's size on Windows and switches no display mode, so the chosen size becomes the render target through `Window.ContentScaleSize`.
 
 ## src/Utils/ModFolders.cs

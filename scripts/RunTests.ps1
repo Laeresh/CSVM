@@ -457,7 +457,7 @@ if ($WaitQuiet -and -not (Wait-QuietMachine -TimeoutSec $QuietTimeoutSec)) {
     exit $MemDeferredExitCode
 }
 . (Join-Path $PSScriptRoot "HiddenDesktop.ps1")
-. (Join-Path $PSScriptRoot "XrSimFeature.ps1")
+. (Join-Path $PSScriptRoot "LaunchFeatures.ps1")
 $HiddenDesktop = Open-HiddenDesktop
 # Every child below joins this job, held until the summary, so a killed runner takes them with it.
 $null = Open-RunJob
@@ -1080,6 +1080,15 @@ if ($SelfTest) {
             $tagged = $psi.EnvironmentVariables["GODOT_EDITOR_CUSTOM_FEATURES"] -like "*csvm_xr_sim"
             Assert-SelfTest ($tagged -eq $case[1]) "xr-sim: a launch with $($case[0]) $(if ($case[1]) { "carries" } else { "lacks" }) the feature tag behind the compositor"
         }
+
+        # Which starts get the player's window, and that project.godot keys the setting by the same tag.
+        foreach ($case in @(@("", $false, $true), @("--chapter=C1", $false, $true), @("--chapter=C1", $true, $false),
+                @("--screenshot=a.png", $false, $false), @("--no-focus", $false, $false))) {
+            $got = Test-PlayerWindow -UserArgs @($case[0]) -OnWindows $case[1]
+            Assert-SelfTest ($got -eq $case[2]) "player window: '$($case[0])' $(if ($case[1]) { "on Windows" } else { "elsewhere" }) $(if ($case[2]) { "takes" } else { "leaves" }) the tag"
+        }
+        $keyed = @(Get-Content -LiteralPath (Join-Path $RepoRoot "CSVM/project.godot")) -contains "window/size/no_focus.csvm_player_window=false"
+        Assert-SelfTest $keyed "player window: project.godot turns no_focus off under the tag"
 
         # The goldens' moved-shot verdict over fabricated shots, and the frame diff over two
         # frames one pixel and one level apart.
