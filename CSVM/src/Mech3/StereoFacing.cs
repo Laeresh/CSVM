@@ -12,7 +12,7 @@ namespace CSVM.Mech3;
 public static class StereoFacing
 {
     /// <summary>The include every stereo pose below needs.</summary>
-    public const string Include = SceneBuilder.FacadeInclude;
+    public const string Include = ShaderText.FacadeInclude;
 
     /// <summary>Gets a value indicating whether this process draws through the stereo path. Set
     /// once by the session boot, before any world is built, so every sprite shader chooses its

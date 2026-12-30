@@ -5,20 +5,18 @@ namespace CSVM.Flight.Airframe;
 
 /// <summary>Flight's consumed-input latch, one per aircraft. A cutscene skip or a pause-sheet
 /// dismiss hands input back on the frame the control that confirmed it is still physically down.
-/// One control serves both sides: gamepad B is <c>MenuBack</c> and <c>FireGuns</c>, gamepad A is
-/// <c>MenuAccept</c> and <c>FireRockets</c>, and a cutscene takes any key at all.
-/// <see cref="FlightController"/> reads its buttons as edge-free levels, so that still-down press
-/// would read as a fresh command. <see cref="Arm"/> runs where input comes back, and
+/// One control serves both sides: gamepad B is <c>MenuBack</c> and <c>FireGuns</c>, gamepad A
+/// <c>MenuAccept</c> and <c>FireRockets</c>, and any key skips a cutscene.
+/// <c>FlightController</c> reads its buttons as edge-free levels, so that still-down press
+/// would read as a fresh command. Where input comes back, <see cref="Arm"/> runs, and
 /// <see cref="Read"/> is each latched action's own read every frame after. Pure state, driven by
-/// its own unit tests and, through the re-entry points, by the flight input handoff suite. Public
-/// so those tests can construct and drive it; this project carries no InternalsVisibleTo to
-/// <c>CSVM.Tests</c>.</summary>
+/// its own unit tests and by the flight input handoff suite; public for those tests.</summary>
 public sealed class FlightReentryLatch
 {
-    /// <summary>The actions whose <see cref="FlightController"/> read goes through this latch: the
+    /// <summary>The actions whose <c>FlightController</c> read goes through this latch: the
     /// discrete flight commands that act on the frame they read true. The attitude and look axes
-    /// are absent, a stick deflection being a posture rather than a press, and so is
-    /// <c>Pause</c>, whose own edge detector already spans the handover.</summary>
+    /// are absent, since a stick deflection is a posture and no press. So is <c>Pause</c>, whose
+    /// own edge detector already spans the handover.</summary>
     public static readonly IReadOnlyList<InputAction> Latched = new[]
     {
         InputAction.FireGuns,

@@ -57,9 +57,9 @@ public sealed class ClutterBuilder
         + "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);\n";
 
     // How far into the near models' band the stamp's origin is: 0 inside it, where the model alone draws.
-    // A spyglass disc's camera (SceneBuilder.FlatSeaEye) reads 1, past the band. It draws no model
+    // A spyglass disc's camera (ShaderText.FlatSeaEye) reads 1, past the band. It draws no model
     // (VegetationModels.Layer), so the card and the clumps draw whole there, as with no models.
-    internal static readonly string ModelShare = "(" + SceneBuilder.FlatSeaEye + " ? 1.0 : clamp((distance(origin, CAMERA_POSITION_WORLD) - "
+    internal static readonly string ModelShare = "(" + ShaderText.FlatSeaEye + " ? 1.0 : clamp((distance(origin, CAMERA_POSITION_WORLD) - "
         + VegetationModels.BandParam + ".x) / max(" + VegetationModels.BandParam + ".y - " + VegetationModels.BandParam + ".x, 1.0), 0.0, 1.0))";
 
     // The SphericalY pose, single-sourced with every other facade population so the law cannot
@@ -69,11 +69,6 @@ public sealed class ClutterBuilder
 
     // The node the near models of the vegetation and the city stand under (ModelRoot).
     private const string ModelRootName = "vegetation_models";
-
-    // The cutout the scissor variant applies, at Godot's own default threshold. ⚠ Emit it only when
-    // the archive calls the card's alpha hard: a cut through soft ink both erases what sits under
-    // the threshold and solidifies what sits above it, and the original cuts nothing at all.
-    private const string ScissorLine = "    ALPHA_SCISSOR_THRESHOLD = 0.5;\n";
 
     // The seed of the substitute/scale stream: the constant the original seeds its own world
     // build with, borrowed as a label rather than as a claim, our PRNG, traversal and draw count
@@ -231,7 +226,7 @@ public sealed class ClutterBuilder
     /// <summary>The baked terrain shadow's include and the cloud gain's varying, for the three Rich
     /// vertex stages that read them (<see cref="SunLine"/>); empty under <c>--terrain-shadows=off</c>.</summary>
     public static string TerrainShadowDecl =>
-        Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowInclude + "\nvarying flat vec3 v_cloud;\n" : "";
+        Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowInclude + "\nvarying flat vec3 v_cloud;\n" : "";
 
     /// <summary>How much the card's half facing the sun's bearing gains, before its side; the
     /// clumps and the models share it. Under a cliff's baked shadow the stamp's origin reads no
@@ -915,8 +910,8 @@ public sealed class ClutterBuilder
         var built = new Dictionary<int, Node3D>();
         void Collect(Node node)
         {
-            if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.IndexMeta))
-                built.TryAdd(n3d.GetMeta(AnimRuntime.IndexMeta).AsInt32(), n3d);
+            if (node is Node3D n3d && n3d.HasMeta(BuiltNode.IndexMeta))
+                built.TryAdd(n3d.GetMeta(BuiltNode.IndexMeta).AsInt32(), n3d);
             for (int i = 0, count = node.GetChildCount(); i < count; i++)
                 Collect(node.GetChild(i));
         }
@@ -1119,10 +1114,10 @@ public sealed class ClutterBuilder
         return w0 >= -slack && w1 >= -slack && w2 >= -slack;
     }
 
-    // The mesh's triangles in its own local space, fan or strip as the polygon says, and how many of
-    // them came from a polygon that clears SHOW_BACKFACE. ⚠ Unlike SceneBuilder.EmitCollisionFaces
-    // this does not alternate a strip's winding, so the triangles it returns are not consistently
-    // wound and cannot be given a sidedness (see BuildSolidCollision).
+    // The mesh's triangles in its own local space, fan or strip as the polygon says. Returns how many
+    // came from a polygon that clears SHOW_BACKFACE. ⚠ Unlike MeshColliders.EmitFaces this does not
+    // alternate a strip's winding. The triangles it returns are not consistently wound, so they cannot
+    // be given a sidedness (see BuildSolidCollision).
     private static int AppendTriangles(GameZMesh mesh, List<Vector3> into)
     {
         int oneSided = 0;
@@ -1250,7 +1245,7 @@ public sealed class ClutterBuilder
             : "";
         return $$"""
         shader_type spatial;
-        render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{(blend ? ", blend_mix, depth_prepass_alpha" : "")}}{{(blend || !GraphicsMode.Enhanced ? "" : SceneBuilder.CoverageMode)}};
+        render_mode skip_vertex_transform, unshaded, cull_disabled, shadows_disabled{{(blend ? ", blend_mix, depth_prepass_alpha" : "")}}{{(blend || !GraphicsMode.Enhanced ? "" : CutoutCoverage.Mode)}};
 
         uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, {{(clampUv ? "repeat_disable" : "repeat_enable")}};
 
@@ -1261,7 +1256,7 @@ public sealed class ClutterBuilder
         #include "res://shaders/csky_srgb.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_mip_bias.gdshaderinc"
-        {{(spherical ? FacadeInclude : "")}}{{(rich || veg ? VegetationBeams.Include : "")}}
+        {{(blend || !GraphicsMode.Enhanced ? "" : CutoutCoverage.Include + "\n")}}{{(spherical ? FacadeInclude : "")}}{{(rich || veg ? VegetationBeams.Include : "")}}
 
         // ⚠ Never declare an instance uniform below this include. Godot indexes them by declaration
         // order and merges the mapping across one GeometryInstance3D's materials, so two shaders
@@ -1285,14 +1280,15 @@ public sealed class ClutterBuilder
         }
 
         void fragment() {
+            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{ShaderText.SampleAlbedo("UV")}};
+            ALBEDO = col.rgb{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
+        {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{ShaderText.TintLine}}
+            ALPHA = col.a;
+        {{(blend ? "" : CutoutCoverage.Cut(GraphicsMode.Enhanced) + "\n")}}    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
                 discard;
             }
-            vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{SceneBuilder.SampleAlbedo("UV")}};
-            ALBEDO = col.rgb{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{SceneBuilder.TintLine}}
-            ALPHA = col.a;
-        {{(blend ? "" : ScissorLine)}}{{(blend || !GraphicsMode.Enhanced ? "" : SceneBuilder.CoverageLines + "\n")}}}
+        {{(blend || !GraphicsMode.Enhanced ? "" : CutoutCoverage.Discard + "\n")}}}
         """;
     }
 

@@ -382,8 +382,8 @@ public sealed class SoundGroup
     }
 
     /// <summary>Forgets which member was picked last. The recency memory lives outside the RNG, so
-    /// re-seeding a runtime alone would not replay a pick sequence, whoever re-seeds calls this
-    /// too (<see cref="AnimRuntime.Reseed"/> via <c>WorldSounds</c>).</summary>
+    /// re-seeding a runtime alone would not replay a pick sequence. Whoever re-seeds calls this
+    /// too (<c>AnimRuntime.Reseed</c> via <c>WorldSounds</c>).</summary>
     public void ResetRecency() => _last = -1;
 }
 

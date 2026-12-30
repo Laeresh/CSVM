@@ -50,6 +50,7 @@ BalmoralCaptureSuites.cs	campaign-balmoral-hidden	E	C3/M01 built world, balmoral
 BalmoralCaptureSuites.cs	campaign-cm15-capture	E	CM15 C2/M05 built world, balmoral drop onto cargozep2
 BalmoralCaptureSuites.cs	campaign-cm15-staged-paint	E	C2/M05 balmoral_1 roster livery and staged subtree
 BindingLaunchSuites.cs	bindings-launch-load	A	BindingStore files under ctx.ScratchDir plus a bare FlightController; no plane built
+BindingLaunchSuites.cs	pads-roster	A	Godot's own joypad list and an emitted signal; no pad and no install input
 BuildStampSuites.cs	build-stamp-focus	A	code-built NoGameDataScreen and BuildStamp over a scratch dir, Godot focus walk
 BuildStampSuites.cs	build-stamp-icons	A	BuildStamp UI built from ctx.RepoRoot with a stub opener
 CampaignBalloonDeathSuites.cs	campaign-balloon-death	E	C1/M05 nine lifesaver sites, 60/40 HP pools

@@ -1,19 +1,20 @@
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Objectives;
 using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Session.Campaign;
 
-/// <summary>One persisted world object's carried state: which node it is, what shape it was left
-/// in, the def that made it persistent, and which mission left it that way. <see cref="Node"/> is
-/// the flat gamez node index (<see cref="AnimRuntime.IndexMeta"/>), which is stable across every
-/// build of one chapter's world and unambiguous where names repeat; <see cref="NodeName"/> and
-/// <see cref="Def"/> are carried for reading a stored log, not for matching. <see cref="Seq"/> is
-/// the capturing mission's story position, which is what keeps a mission's own wreckage out of its
-/// own replay; a log written before the field existed carries -1.</summary>
+/// <summary>One persisted world object's carried state: its node, its left-over shape, the def
+/// that made it persistent, and the mission that left it so. The match is on
+/// <see cref="Node"/>, the flat gamez node index (<see cref="BuiltNode.IndexMeta"/>). It is stable
+/// across every build of one chapter's world and unambiguous where names repeat. The name and
+/// <see cref="Def"/> are carried for reading a stored log, not for matching. The capturing mission's
+/// story position, <see cref="Seq"/>, keeps a mission's own wreckage out of its own replay. A log
+/// written before that field existed carries -1.</summary>
 public readonly record struct PersistedObject(
     int Node, string Def, string NodeName, bool Destroyed, float Health, int Seq = -1);
 
@@ -196,7 +197,7 @@ public sealed class CampaignPersistLog
     }
 
     private static int NodeIndex(Node3D node) =>
-        node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+        node.HasMeta(BuiltNode.IndexMeta) ? (int)node.GetMeta(BuiltNode.IndexMeta) : -1;
 
     // The chapter's buckets folded into one state per node, escalating the same way Merge does,
     // taking every position at or before `throughSeq` (all of them when it is null).

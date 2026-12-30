@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.Campaign;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -48,7 +48,7 @@ public sealed class ObjectiveSites
             d => d.RemoveOtherTarget),
     };
 
-    private readonly CampaignDirector? _director;
+    private readonly IMissionObjectives? _mission;
     private readonly Messages _messages;
     private readonly MissionTargets _targets;
     private readonly AnimRuntime? _runtime;
@@ -60,13 +60,13 @@ public sealed class ObjectiveSites
     private readonly Dictionary<string, (Node3D Node, List<(MeshInstance3D Mesh, Aabb Local)> Meshes)> _meshes =
         new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Reads a campaign director, the mission's target table and the world's node index.
-    /// The director's graph may not exist yet; <see cref="Collect"/> polls for it and offers
+    /// <summary>Reads a mission's objectives, its target table and the world's node index.
+    /// The graph may not exist yet; <see cref="Collect"/> polls for it and offers
     /// nothing until it does.</summary>
-    public ObjectiveSites(CampaignDirector director, Messages messages, MissionTargets targets,
+    public ObjectiveSites(IMissionObjectives mission, Messages messages, MissionTargets targets,
         AnimRuntime? runtime)
     {
-        _director = director;
+        _mission = mission;
         _messages = messages;
         _targets = targets;
         _runtime = runtime;
@@ -186,18 +186,18 @@ public sealed class ObjectiveSites
     /// node moves with it and a completed site is simply not offered again.</summary>
     public void Collect(List<AimCandidate> into)
     {
-        var graph = _director?.Graph;
+        var graph = _mission?.Graph;
         // A campaign session offers nothing until its graph exists, since a directive may already
         // have edited the set; a director-free mode has no such wait.
-        if (_director != null && graph == null)
+        if (_mission != null && graph == null)
         {
             return;
         }
 
         _live.Clear();
-        CollectFlagged(TargetFlag.Objective, _director?.Script, graph, _targets, _live);
+        CollectFlagged(TargetFlag.Objective, _mission?.Script, graph, _targets, _live);
         int objectives = _live.Count;
-        CollectFlagged(TargetFlag.OtherTarget, _director?.Script, graph, _targets, _live);
+        CollectFlagged(TargetFlag.OtherTarget, _mission?.Script, graph, _targets, _live);
         for (int i = 0; i < _live.Count; i++)
         {
             // A side the mode has taken off the cycle is the original's cleared +0x4d, a flag's

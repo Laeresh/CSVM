@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Display;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
@@ -179,7 +180,7 @@ public sealed class CockpitVisibility
         foreach (var child in root.GetChildren())
         {
             if (child is Node3D n3d
-                && AnimRuntime.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
+                && BuiltNode.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }
@@ -202,14 +203,14 @@ public sealed class CockpitVisibility
         {
             if (child is not Node3D n3d || IsInterior(n3d))
                 continue;
-            if (names.Contains(AnimRuntime.NameOf(n3d)))
+            if (names.Contains(BuiltNode.NameOf(n3d)))
                 hits.Add(n3d);
             Collect(n3d, names, hits);
         }
     }
 
     private static bool IsInterior(Node3D node) =>
-        AnimRuntime.NameOf(node).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase);
+        BuiltNode.NameOf(node).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase);
 
     // Every pane shares the panel's Visible, so the panel also wears the pilot's pane layer alone. It
     // is stamped on each show: seating the airframe stamps the whole model after the bind.

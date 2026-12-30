@@ -4,7 +4,9 @@ using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Boards;
@@ -275,7 +277,7 @@ internal sealed class SkyStage
         // The sun goes in with the weather: its bearing is the zone's own SUNLIGHT_ORIENTATION,
         // applied by the same zone-apply that writes the fog. The ambience is the wind seam and
         // the viewer set carries each pane's camera pose for the puffer distance fade.
-        var weather = new WeatherRig(_spec, _worldRoot, _sun, _ambience, _viewers, _env);
+        var weather = new WeatherRig(_spec.World, _spec.Look, _worldRoot, _sun, _ambience, _viewers, _env);
         Weather = weather;
         // A lightning bolt ends on a generated world's ground, or on its sea at height 0.
         if (state.Gamez?.Generated is { } generated)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
 
@@ -26,10 +27,11 @@ public enum AnchorPlacement
 }
 
 /// <summary>The record of which authored anims are playable effects, and what their defs need
-/// staged. Owns the name tables every effect producer must stay inside, <c>WorldEffectsFactory</c>
-/// consumes these names to build and stage the runtime; the naming lives here, never there.
+/// staged. Owns the name tables every effect producer must stay inside. <c>WorldEffectsFactory</c>
+/// and <c>CrashRigFactory</c> consume these names to build and stage their runtimes; the naming
+/// lives here, never there.
 /// ⚠ Names cross every play seam (<c>GrazeEffectSink</c>, <c>ExternalEffect</c>,
-/// <c>ProjectilePool.EffectSink</c>) as bare strings, never a typed entry, a typed entry would
+/// <c>ProjectilePool.EffectSink</c>) as bare strings, never a typed entry. A typed entry would
 /// thread this module's types through the deliberately engine-free <c>ImpactOutcome</c>. The
 /// producer-range tripwires in <c>CSVM.Tests</c> close the drift a typo would otherwise open.</summary>
 public static class EffectCatalogue
@@ -149,7 +151,7 @@ public static class EffectCatalogue
             ["he_ground_effect"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f),
             ["large_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 4.0f, 180f, 0.29f, Life: 0.3f),
             ["small_fireball"] = new(new Color(1.0f, 0.74f, 0.265f), 2.5f, 120f, 0.25f, Life: 0.3f),
-            ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f, Life: 1.75f),
+            ["torpedo_ground_effect"] = new(new Color(1.0f, 0.69f, 0.245f), 9.0f, 280f, 0.45f, Life: ProjectilePool.TorpedoBurstRunS),
             ["ballflare.flt"] = new(new Color(1.0f, 0.7f, 0.42f), 1.8f, 160f, 0.3f),
             ["flash_effect"] = new(new Color(0.72f, 0.84f, 1.0f), 14.0f, 350f, 0.22f),
             // Our own models' deaths (GeneratedEffects): the house's is the large fireball's, the others scale from it.
@@ -259,11 +261,11 @@ public static class EffectCatalogue
             ["player_warhawk"] = "warhawk",
         };
 
-    // Airframe model-root names authored as anchors, none of which any chapter gamez ships: the
-    // eleven `player_*` roots, `piratefighter` (pfsmoketrail), `kestrel` (ai_crash_*) and the
-    // eleven destroy defs' own names. The anchor is whichever airframe stages the def
-    // (org/vehicleDamage.md), so none is a template.
-    // ⚠ Also the crash stage's place-exempt set (WorldEffectsFactory.NewCrashTemplateStage): where
+    // Airframe model-root names authored as anchors, none of which any chapter gamez ships. They are the
+    // eleven `player_*` roots, `piratefighter` (pfsmoketrail), `kestrel` (ai_crash_*) and the eleven
+    // destroy defs' own names. The anchor is whichever airframe stages the def (org/vehicleDamage.md), so
+    // none is a template.
+    // ⚠ Also the crash stage's place-exempt set (CrashRigFactory.NewCrashTemplateStage): where
     // such a name does resolve it is the aircraft, and a relocating CALL would TopLevel-pin it.
     public static readonly string[] AirframeScopedAnchors =
         new[] { "piratefighter", AiCrashAnimRoot }

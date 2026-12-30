@@ -9,8 +9,10 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -270,7 +272,7 @@ internal static class AirframeSwapSuites
 
             var passes = rig.HudParent.FindChildren("*", string.Empty, recursive: true, owned: false)
                 .OfType<Flight.Hud.CockpitOverlay>().Where(p => GodotObject.IsInstanceValid(p) && !p.IsQueuedForDeletion()).ToList();
-            string drawn = string.Join(", ", passes.Select(p => $"{AnimRuntime.NameOf(p.Interior)} visible={p.Visible} old={ReferenceEquals(p.Interior, oldInterior)}"));
+            string drawn = string.Join(", ", passes.Select(p => $"{BuiltNode.NameOf(p.Interior)} visible={p.Visible} old={ReferenceEquals(p.Interior, oldInterior)}"));
             ctx.Note($"after the swap: {passes.Count} pass(es) [{drawn}]");
             ctx.Same(1, passes.Count, $"the pane holds exactly one live interior pass after the swap ([{drawn}])");
             ctx.Check(after.Dressing.Pass is { } pass && passes.Contains(pass) && ReferenceEquals(pass.Interior, after.Dressing.Interior),
@@ -454,8 +456,8 @@ internal static class AirframeSwapSuites
 
         string? loop = captured.Weapons.Loadout?.Guns.Select(g => g.Weapon.LoopedSoundName)
             .FirstOrDefault(n => !string.IsNullOrEmpty(n));
-        captured.Presentation.WeaponAudio?.StartGunLoop(loop);
-        bool loopHeld = captured.Presentation.WeaponAudio is { LoopSounding: true };
+        captured.WeaponVoice()?.StartGunLoop(loop);
+        bool loopHeld = captured.WeaponVoice() is { LoopSounding: true };
         report.AppendLine($"own gun loop '{loop ?? "-"}' held at the swap: {loopHeld}");
 
         cutscene.BindWorld(world.Runtime);
@@ -471,12 +473,12 @@ internal static class AirframeSwapSuites
         captured.SimStep(StepDt);
         var still = gunners.Where(t => t.Voice!.Sounding).Select(t => t.Label).ToList();
         report.AppendLine($"one step after the swap: turret voices sounding [{string.Join(", ", still)}], " +
-            $"gun loop={captured.Presentation.WeaponAudio?.LoopSounding}, engine={captured.Presentation.EngineAudio?.EngineSounding}");
+            $"gun loop={captured.WeaponVoice()?.LoopSounding}, engine={captured.EngineVoice()?.EngineSounding}");
         ctx.Check(still.Count == 0,
             $"no turret voice of the captured aircraft is sounding a frame after the swap (still sounding: {string.Join(", ", still)})");
-        ctx.Check(captured.Presentation.WeaponAudio is not { LoopSounding: true },
+        ctx.Check(captured.WeaponVoice() is not { LoopSounding: true },
             $"nor is its own gun loop, held at the moment of capture");
-        ctx.Check(captured.Presentation.EngineAudio is not { EngineSounding: true },
+        ctx.Check(captured.EngineVoice() is not { EngineSounding: true },
             $"nor its engine loop, since the player now flies that airframe on their own engine");
     }
 
@@ -490,7 +492,7 @@ internal static class AirframeSwapSuites
         ctx.Check(AirframeSwapCodes.For(966) is { AwardAirframe: null }
                   && AirframeSwapCodes.For(967) is { AwardAirframe: null },
             $"and the other two codes hand over the stock fit, the way their cases do");
-        var build = CampaignProgression.AwardBuild(AirframeSwapCodes.BlueStreakAirframe);
+        var build = AwardPlanes.Build(AirframeSwapCodes.BlueStreakAirframe);
         ctx.Check(build != null, $"the special-plane table carries that template");
         if (build == null)
         {
@@ -751,7 +753,7 @@ internal static class AirframeSwapSuites
                 }
             }
 
-            string parent = marker?.GetParent() is Node3D under ? AnimRuntime.NameOf(under) : "-";
+            string parent = marker?.GetParent() is Node3D under ? BuiltNode.NameOf(under) : "-";
             report.AppendLine($"earlier cutscene '{row.Anim}' handed off={!cutscene.Playing}; " +
                 $"'{AircraftStage.PlayerNode}' is under '{parent}' at " +
                 $"{(marker != null ? AnimRuntime.WorldTransform(marker, out _).Origin.ToString() : "-")}");
@@ -1855,7 +1857,7 @@ internal static class AirframeSwapSuites
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host, resources,
             new FlightWorldBindings
             {
                 Projectiles = pool,

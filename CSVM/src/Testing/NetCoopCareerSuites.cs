@@ -5,9 +5,11 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
@@ -567,7 +569,7 @@ internal static class NetCoopCareerSuites
             return build;
         }).ToArray();
         // In memory alone: nothing here opens a store, so no user://Careers file is written.
-        var gang = CareerState.New("Legends Coop Suite", 7, builds, CareerTunes.Quiet with { LegendsOn = true });
+        var gang = CareerState.New("Legends Coop Suite", 7, builds, CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsOn = true } });
         gang.AdvanceDays(21);
         gang.Planes[2].Damage(ArmourZone.Nose, 2);
         int pilot = gang.Hands.Crew.First(c => c.IsPilot && c.IsFit && c != gang.Hands.Captain).Id;
@@ -615,7 +617,7 @@ internal static class NetCoopCareerSuites
             var (roster, seated) = SeatFields.CareerGuestField(field, seats.Value, null, spares);
             var hostSpec = SessionSpec.FromLegends(cli, seq, seated, new[] { StockAirframes.Node(captain.Build.Airframe) },
                 new[] { captain.Fit }, new CustomPlaneDef?[] { captain.Build });
-            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec)!));
+            host.TellCoopCareer(CareerCoop.Write(CareerCoop.Of(hostSpec.World)!));
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
                 seat => SeatFields.CareerSeatFor(seated, seat)?.Fit, null, seat => SeatFields.CareerSeatFor(seated, seat)?.Build);
             for (int i = 0; i < OpenerSteps && !guest.CoopLaunchDue; i++)
@@ -974,7 +976,7 @@ internal static class NetCoopCareerSuites
             var hostSpec = fresh.WithCareerSortie(seated);
             host.HostFlow.AllowDecals = share;
             var pictures = new Dictionary<string, byte[]>();
-            string told = CareerCoop.Write(CareerCoop.Of(hostSpec)!, host.HostFlow.DecalText(pictures));
+            string told = CareerCoop.Write(CareerCoop.Of(hostSpec.World)!, host.HostFlow.DecalText(pictures));
             ctx.Check(dress == null || pictures.Count == (share ? 2 : 0), $"the launch word of {told.Length} characters sends {pictures.Count} picture(s) ahead");
             host.TellCoopCareer(told, pictures);
             hostEnd = Ends.Open(ctx, hostSpec, launch.Transport, isHost: true, HostSeed, roster, null,
@@ -1450,7 +1452,7 @@ internal static class NetCoopCareerSuites
         float captainTo = start.Position.DistanceTo(contractAce.Flight.Position);
         float guestTo = slotAt.DistanceTo(guestAce.Flight.Position);
         bool headOn = new Flight.Modes.SpawnPoint(guestAce.Flight.Position, guestAce.Flight.HeadingDeg).Forward.Dot((slotAt - guestAce.Flight.Position).Normalized()) > 0.999f;
-        float distance = CareerTunes.Default.DuelDistance;
+        float distance = CareerTunes.Default.Contracts.DuelDistance;
         ctx.Check(Mathf.Abs(captainTo - distance) < 1f && Mathf.Abs(guestTo - distance) < 1f && headOn
                 && host.Mission.GuestAces.Count == 1 && host.Mission.GuestAces[0].Name != host.Mission.Ace?.Name,
             $"the contract's ace {host.Mission.Ace?.Name} starts {captainTo:0} m ahead of the captain, the guest's {host.Mission.GuestAces.FirstOrDefault()?.Name} {guestTo:0} m ahead of its slot, head-on");

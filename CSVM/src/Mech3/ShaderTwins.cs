@@ -24,9 +24,9 @@ internal static class ShaderTwins
     /// <summary>The family a fade copy's shader reports.</summary>
     internal const string FadeFamily = "fade-twin";
 
-    /// <summary>How many loads in a row a warm list entry may go unworn before it drops out. A shader
-    /// generator change leaves its old texts unworn, and a chapter not flown lately compiles again.</summary>
-    internal const int WarmListIdleLimit = 20;
+    /// <summary>How many loads in a row a warm list entry may go unworn before it drops out. Each listed
+    /// shader holds about 21 MB in Enhanced for the whole process, worn or not.</summary>
+    internal const int WarmListIdleLimit = 3;
 
     // The one shader per text, and its family.
     private static readonly Dictionary<string, Shader> ByText = new(StringComparer.Ordinal);
@@ -52,9 +52,10 @@ internal static class ShaderTwins
     // clears that pending recompile. An unworn shader would keep its old code for good.
     private static readonly List<ShaderMaterial> Pins = new();
 
-    // Texts handed out since a load wrote the list, with their family. An explosion's fade twin is made
-    // mid-flight and worn by no material when the next load writes, so without this it is never listed.
-    private static readonly Dictionary<string, string> Late = new(StringComparer.Ordinal);
+    // Texts handed out since a load wrote the list, with their family, Original's then Enhanced's. An
+    // explosion's fade twin is made mid-flight and worn by no material when the next load writes, so
+    // without this it is never listed.
+    private static readonly Dictionary<string, string>[] Late = { new(StringComparer.Ordinal), new(StringComparer.Ordinal) };
 
     // The mode the tracked materials last followed, null before the first.
     private static bool? _textEnhanced;
@@ -62,10 +63,10 @@ internal static class ShaderTwins
     // Engine.GetFramesDrawn when the last pin went on.
     private static int _pinnedAt;
 
-    // The warm list's file (null when this process keeps none) and the list as last read or written.
+    // The warm lists' file (null when this process keeps none) and the lists as last read or written.
     // Then the first load's warm-up thread, and the flag that stops it at quit.
     private static string? _warmListPath;
-    private static List<WarmEntry> _warmList = new();
+    private static WarmLists _warmLists = new();
     private static Task? _warm;
     private static volatile bool _stopWarm;
 
@@ -317,8 +318,9 @@ internal static class ShaderTwins
         Tracked.Where(kv => kv.Value.Twins.Family == family && GodotObject.IsInstanceValid(kv.Key))
             .Select(kv => kv.Value.Twins.Label).Distinct().OrderBy(l => l, StringComparer.Ordinal);
 
-    /// <summary>Reads the warm list at <paramref name="path"/> at launch, compiling nothing yet
-    /// (<see cref="StartWarm"/>). Returns how many entries it holds. A null path keeps no list.</summary>
+    /// <summary>Reads the warm lists at <paramref name="path"/> at launch, compiling nothing yet
+    /// (<see cref="StartWarm"/>). Returns how many entries the standing mode's holds. A null path keeps
+    /// no list.</summary>
     public static int LoadWarmList(string? path)
     {
         _warmListPath = path;
@@ -326,26 +328,27 @@ internal static class ShaderTwins
             return 0;
         try
         {
-            _warmList = JsonSerializer.Deserialize<List<WarmEntry>>(File.ReadAllText(path)) ?? new();
+            _warmLists = JsonSerializer.Deserialize<WarmLists>(File.ReadAllText(path)) ?? new();
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
             Log.Warn("world", $"shader warm list {path} unreadable, starting a new one: {e.Message}");
             return 0;
         }
-        return _warmList.Count;
+        return _warmLists.For(GraphicsMode.Enhanced).Count;
     }
 
-    /// <summary>Compiles every listed shader not made yet on one background thread, beside the first
+    /// <summary>Compiles the standing mode's listed shaders on one background thread, beside the first
     /// load's build, which <see cref="WaitWarm"/>s for it. Once per process; returns how many it queued.
     /// ⚠ Never while a menu stands. Each compile holds a lock the render thread's frame waits on.
     /// ⚠ Keep it one thread. Godot creates one shader at a time whatever the caller count, and
     /// parallel callers held the main thread's own server calls up for longer.</summary>
     public static int StartWarm()
     {
-        if (_warm != null || _warmList.Count == 0)
+        var list = _warmLists.For(GraphicsMode.Enhanced);
+        if (_warm != null || list.Count == 0)
             return 0;
-        var shaders = _warmList.Where(e => !ByText.ContainsKey(e.Text)).Select(e => Pooled(e.Text, e.Family)).ToList();
+        var shaders = list.Where(e => !ByText.ContainsKey(e.Text)).Select(e => Pooled(e.Text, e.Family)).ToList();
         long start = Stopwatch.GetTimestamp();
         _warm = Task.Factory.StartNew(() =>
         {
@@ -381,16 +384,18 @@ internal static class ShaderTwins
         _warm?.Wait();
     }
 
-    /// <summary>Writes the warm list back, as a load finishes. Every text a material wears, or that was
-    /// handed out since the last write, comes first,
-    /// in the order made. The list's other entries follow one load older, and one unworn for
-    /// <see cref="WarmListIdleLimit"/> loads drops out.</summary>
+    /// <summary>Writes the standing mode's warm list back, as a load finishes. Every text a material
+    /// wears, or that was handed out since the last write, comes first, in the order made. The list's
+    /// other entries follow one load older, and one unworn for <see cref="WarmListIdleLimit"/> loads
+    /// drops out. The other mode's list does not age.</summary>
     public static void SaveWarmList()
     {
         if (_warmListPath == null)
             return;
-        _warmList = Aged(_warmList, ByText.Where(kv => !Unworn(kv.Value) || Late.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList());
-        Late.Clear();
+        bool enhanced = GraphicsMode.Enhanced;
+        var late = Late[enhanced ? 1 : 0];
+        _warmLists = _warmLists.With(enhanced, Aged(_warmLists.For(enhanced), ByText.Where(kv => !Unworn(kv.Value) || late.ContainsKey(kv.Key)).Select(kv => kv.Key).ToList()));
+        late.Clear();
         _listWritten = true;
         WriteWarmList();
     }
@@ -399,10 +404,14 @@ internal static class ShaderTwins
     /// the rest: a load ages it.</summary>
     public static void SaveLateWarmList()
     {
-        if (_warmListPath == null || Late.Count == 0)
+        if (_warmListPath == null || Late.All(l => l.Count == 0))
             return;
-        _warmList = Touched(_warmList, Late);
-        Late.Clear();
+        foreach (bool enhanced in new[] { false, true })
+        {
+            _warmLists = _warmLists.With(enhanced, Touched(_warmLists.For(enhanced), Late[enhanced ? 1 : 0]));
+            Late[enhanced ? 1 : 0].Clear();
+        }
+
         WriteWarmList();
     }
 
@@ -429,12 +438,13 @@ internal static class ShaderTwins
     }
 
     /// <summary>The one shader with this text, made on first use. For a key's twins, and for a
-    /// shader whose text no mode moves, which a caller would otherwise make once per instance.</summary>
-    internal static Shader Pooled(string text, string family)
+    /// shader whose text no mode moves, which a caller would otherwise make once per instance.
+    /// The text is for the mode <paramref name="enhanced"/> names, by default the standing one.</summary>
+    internal static Shader Pooled(string text, string family, bool? enhanced = null)
     {
         ShaderCensus.Note(text);
         if (_listWritten)
-            Late.TryAdd(text, family);
+            Late[enhanced ?? GraphicsMode.Enhanced ? 1 : 0].TryAdd(text, family);
         if (ByText.TryGetValue(text, out var known))
         {
             Reused++;
@@ -463,25 +473,29 @@ internal static class ShaderTwins
     /// <summary>Whether a shader's text multiplies its alpha by the instance opacity. Remembered per shader until
     /// <see cref="Rewrite"/>, since reading <c>Code</c> copies the whole text out of the engine.</summary>
     internal static bool ReadsOpacity(Shader shader) => OpacityReaders.GetValue(shader,
-        s => new StrongBox<bool>(s.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal))).Value;
+        s => new StrongBox<bool>(s.Code.Contains(ShaderText.OpacityTerm, StringComparison.Ordinal))).Value;
 
     // A fade copy's text off its source's: the source with an ALPHA line before fragment()'s closing
     // brace. That brace is the last one unless a light() follows, as on the terrain shadow's arms.
     // Null when the code cannot take it (no csky_opacity preamble, or no col local).
     internal static string? FadeCode(string code)
     {
-        if (!code.Contains(SceneBuilder.InstanceUniformsInclude, StringComparison.Ordinal)
+        if (!code.Contains(ShaderText.InstanceUniformsInclude, StringComparison.Ordinal)
             || !code.Contains("vec4 col = ", StringComparison.Ordinal))
             return null;
         int light = code.IndexOf("\nvoid light()", StringComparison.Ordinal);
         int close = light < 0 ? code.LastIndexOf('}') : code.LastIndexOf('}', light);
+        // ⚠ Never write ALPHA behind a covered cut. Its edge goes on over the constant the cut leaves there.
+        int cut = code.IndexOf(CutoutCoverage.CutStart, StringComparison.Ordinal);
+        if (cut >= 0)
+            close = cut;
         if (close < 0)
             return null;
         // A blended source's veil multiplies the ALPHA written last, so it follows this line too.
-        string veil = code.Contains("uniform bool over_slab", StringComparison.Ordinal) ? SceneBuilder.SlabVeilLine + "\n" : string.Empty;
-        if (code.Contains(SceneBuilder.SlabFogLine, StringComparison.Ordinal))
-            veil += SceneBuilder.SlabFogLine + "\n";
-        return code[..close] + $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n" + veil + code[close..];
+        string veil = code.Contains("uniform bool over_slab", StringComparison.Ordinal) ? ShaderText.SlabVeilLine + "\n" : string.Empty;
+        if (code.Contains(ShaderText.SlabFogLine, StringComparison.Ordinal))
+            veil += ShaderText.SlabFogLine + "\n";
+        return code[..close] + $"    ALPHA = col.a{ShaderText.OpacityTerm};\n" + veil + code[close..];
     }
 
     // Gives each other-mode shader that only keys lacking this mode hold the first such key's text
@@ -522,7 +536,7 @@ internal static class ShaderTwins
                 }
                 else
                 {
-                    twins.Set(enhanced, Pooled(text, twins.Family));
+                    twins.Set(enhanced, Pooled(text, twins.Family, enhanced));
                 }
             }
             // The other mode's shader now carries this mode's text, so no key keeps it there.
@@ -535,13 +549,12 @@ internal static class ShaderTwins
         return rewrote;
     }
 
-    // No material wears it: the cache's own wrapper holds its one reference.
     private static void WriteWarmList()
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_warmListPath)!);
-            File.WriteAllText(_warmListPath, JsonSerializer.Serialize(_warmList));
+            File.WriteAllText(_warmListPath, JsonSerializer.Serialize(_warmLists));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -549,6 +562,7 @@ internal static class ShaderTwins
         }
     }
 
+    // No material wears it: the cache's own wrapper holds its one reference.
     private static bool Unworn(Shader shader) => shader.GetReferenceCount() <= 1;
 
     private static ShaderMaterial Follow(ShaderMaterial material, ModeShader twins, bool fade, object? world)
@@ -586,6 +600,22 @@ internal static class ShaderTwins
     /// <summary>One warm list entry: a shader text, its family, and how many loads in a row have not
     /// worn it.</summary>
     internal sealed record WarmEntry(string Family, string Text, int Idle);
+
+    /// <summary>The warm list file: one list per graphics mode, since the two modes' texts differ.</summary>
+    internal sealed record WarmLists
+    {
+        /// <summary>Gets what loads in Original wear.</summary>
+        public IReadOnlyList<WarmEntry> Original { get; init; } = Array.Empty<WarmEntry>();
+
+        /// <summary>Gets what loads in Enhanced wear.</summary>
+        public IReadOnlyList<WarmEntry> Enhanced { get; init; } = Array.Empty<WarmEntry>();
+
+        /// <summary>The mode's list.</summary>
+        public IReadOnlyList<WarmEntry> For(bool enhanced) => enhanced ? Enhanced : Original;
+
+        /// <summary>These lists with <paramref name="list"/> as the mode's.</summary>
+        public WarmLists With(bool enhanced, IReadOnlyList<WarmEntry> list) => enhanced ? this with { Enhanced = list } : this with { Original = list };
+    }
 }
 
 /// <summary>
@@ -628,7 +658,7 @@ internal sealed class ModeShader
     public bool WarmFor(bool enhanced) => Has(enhanced) && (HasFade(enhanced) || !HasFade(!enhanced));
 
     /// <summary>The mode's shader, made on first use.</summary>
-    public Shader For(bool enhanced) => Peek(enhanced) ?? Set(enhanced, ShaderTwins.Pooled(TextFor(enhanced), Family));
+    public Shader For(bool enhanced) => Peek(enhanced) ?? Set(enhanced, ShaderTwins.Pooled(TextFor(enhanced), Family, enhanced));
 
     /// <summary>The translucent copy of the mode's shader, its appended <c>ALPHA</c> line driving a
     /// runtime fade. A text with no ALPHA path keeps its piece opaque, so a fade across a switch shows
@@ -638,7 +668,7 @@ internal sealed class ModeShader
         if ((enhanced ? _fadeEnhanced : _fadeOriginal) is { } known)
             return known;
         string source = For(enhanced).Code;
-        var fade = ShaderTwins.Pooled(ShaderTwins.FadeCode(source) ?? source, ShaderTwins.FadeFamily);
+        var fade = ShaderTwins.Pooled(ShaderTwins.FadeCode(source) ?? source, ShaderTwins.FadeFamily, enhanced);
         if (enhanced)
             _fadeEnhanced = fade;
         else

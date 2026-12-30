@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Net;

@@ -1,6 +1,6 @@
 # Display
 
-The display rig the flight view, the HUD, the boards and the headset share: the splitscreen panes, the canvas-layer order, the chrome type scale, control prompt glyphs, and the stereo theater screen and head-locked quads. It sits above `Mech3`, `Effects`, `Bindings` and `Net`, and below `Flight`, `Session`, `UI` and `Launch`; no file here names a `Flight`, `Session` or `UI` type. The cull-mask bits that the scene builder and effects also read live in `Utils/CullLayers.cs`.
+The display rig the flight view, the HUD, the boards and the headset share: the splitscreen panes, the canvas-layer order, the chrome type scale, the HUD's sizing rule, control prompt glyphs, and the stereo theater screen and head-locked quads. It sits above `Mech3`, `Effects`, `Bindings` and `Net`, and below `Flight`, `Session`, `UI` and `Launch`; no file here names a `Flight`, `Session` or `UI` type. The cull-mask bits that the scene builder and effects also read live in `Utils/CullLayers.cs`.
 
 One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traffic modules.
 
@@ -26,6 +26,31 @@ carries no type scale: `BoardPalette` and the composed campaign boards keep thei
 ## src/Display/ChromeSize.cs
 The rungs of `ChromeType`'s ladder, largest first: 72 for a start count's figure, 26, 22, 19, 17,
 15 and 13 frame units for the boards, 11, 8 and 6 for in-flight text. Each member's comment names where the rung stands today.
+
+## src/Display/HudMetrics.cs
+The one place the flight HUD decides how big it draws: `Scale(control, reference = 1440)` is
+window height over the reference, damped by `PaneFactor`, the square root of pane height over
+window height, inside a splitscreen pane. `hud.statusTextScale` and `hud.markerTextScale` multiply
+only their matching flight-HUD text within a clamp, leaving arrows and layout at the base scale; `SpyglassScale`, the player's Spyglass Size (`Utils/SpyglassScaleSetting.cs`), clamped to 1..2, multiplies the spyglass disc alone, and `BracketScale`, the player's Bracket Size (`Utils/BracketScaleSetting.cs`), clamped the same, the on-screen bracket box alone.
+`ReadingBox`: a full-screen view's box is the reference 16:9 at full height, centred; a splitscreen
+pane (`IsSplitPane`) is its own box. `ColumnOutdent` gives a narrower pane's columns all but a minimal border back.
+`WindowSize` is the window these measure against: the stereo HUD panel's surface
+(`HudPanelSurface.cs`) for a HUD drawn on it, else the root window.
+
+## src/Display/HudPanelSurface.cs
+The SubViewport of the stereo session's cockpit-locked HUD panel, which `Flight/Hud/XrHudPanel.cs`
+builds. It is a type of its own so that `HudMetrics.WindowSize` can tell a HUD drawn on the panel
+from one drawn on a screen without naming the panel.
+
+## src/Display/MarkerDraw.cs
+The world marker's drawing primitives, shared by `TargetHud` and `StuntRunHud`: the shadowed
+reticle, the edge arrow with its tail stroke, and the centred text block with the pane-clamped
+variant an off-screen marker needs. Owns the marker blue and the drop shadow, while colour and
+scaled sizes stay with the caller, since each HUD scales through its own `HudMetrics.Scale`.
+Where a marker goes is `EdgeMarker`'s, which is the module to read next; this is only what it
+looks like. `Text`, and `TargetHud`'s box, tag and arrow, draw through the canvas item's own
+`RenderingServer` calls rather than `CanvasItem.Draw*`, which refuse outside `_Draw`: the drawn
+result is the same, and a suite (`course-hud`) can draw a HUD frame its single frame never redraws.
 
 ## src/Display/ControlGlyphs.cs
 The per-control picture set, keyed the way `BindingControl` is: `GlyphKey` is a control's kind, its
@@ -72,7 +97,7 @@ A stereo session's full-view colour layers, which a stereo viewport cannot draw 
 cloud whiteout, the `ScreenFlash` wash, the sun wash and the mission-end fade, one quad each copying
 its flat layer's colour every frame, so the flat layers stay untouched. The shader places each quad in
 view space, locked to the head, composited in gamma space as the canvas is. Its render priorities are
-the stereo twin of `HudLayers`: the cockpit-locked HUD panel's (`Flight/Hud/XrHudPanel.cs`), the flight markers' world cards under it and their head ring over it (`Flight/Hud/XrMarkers.cs`), then the ring's spyglass picture (`SpyglassPriority`). Under them sit the world's late transparent tiers, which the modules drawing them read from here: the world flare's core, the volumetric cloud slab, what the slab veils, the rain over it, and the flare's rings. The quads stand on `CullLayers.HeadOverlayLayer`, off the spyglass picture. The whiteout alone
+the stereo twin of `HudLayers`: the cockpit-locked HUD panel's (`Flight/Hud/XrHudPanel.cs`), the flight markers' world cards under it and their head ring over it (`Flight/Rigs/XrMarkers.cs`), then the ring's spyglass picture (`SpyglassPriority`). Under them sit the world's late transparent tiers, which the modules drawing them read from here: the world flare's core, the volumetric cloud slab, what the slab veils, the rain over it, and the flare's rings. The quads stand on `CullLayers.HeadOverlayLayer`, off the spyglass picture. The whiteout alone
 is depth-tested at the seat clearance, which keeps the in-world interior clear of it as the flat
 cockpit pass does. The sun wash's quad alone dims by the cloud slab toward the sun (`FollowSun`), as the flat wash does. `Launch/GameSession.cs` builds and wires it when the launcher hands it an XR head.
 

@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Audio;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -116,8 +113,8 @@ public sealed class TurretController
     private static Godot.Collections.Array<Rid>? _noExclude; // never mutated
     private static Godot.Collections.Array<Rid>? _hidden;    // BodiesHiddenFor's list, refilled for each cast
 
-    private readonly FlightController? _host;
-    private readonly IWorldQuery? _worldQuery; // the carried case's line-of-sight seam; null on an emplacement
+    private readonly ICombatAircraft? _host;
+    private readonly IRayQuery? _worldQuery; // the carried case's line-of-sight seam; null on an emplacement
     private readonly ProjectilePool _pool;
     private readonly RandomNumberGenerator _rng;
     private readonly AimCandidateSet _scan = new(); // reused per tick; the whole VehicleList
@@ -141,18 +138,18 @@ public sealed class TurretController
     private bool _hasLastPos;
     private Vector3? _localCentre; // Centre in the site's frame, taken once
     private bool _firstShotLogged;
-    private FlightController? _acquisitionReported; // the human this gunner has already warned about
+    private ICombatAircraft? _acquisitionReported; // the human this gunner has already warned about
     private Godot.Collections.Array<Rid>? _siteColliders;
     private object? _cannonTarget; // whose line _cannonBlocked is the verdict on
     private double _cannonNext;    // game-time s that verdict expires
     private bool _cannonBlocked;
-    private GodotWorldQuery? _cannonQuery; // an emplacement's; a carried gunner casts through _worldQuery
+    private GodotRayQuery? _cannonQuery; // an emplacement's; a carried gunner casts through _worldQuery
 
-    private TurretController(TurretDef def, WeaponDef weapon, FlightController? host,
-        IWorldQuery? worldQuery, ProjectilePool pool, Node3D? yawNode, Node3D pitchNode,
+    private TurretController(TurretDef def, WeaponDef weapon, ICombatAircraft? host,
+        IRayQuery? worldQuery, ProjectilePool pool, Node3D? yawNode, Node3D pitchNode,
         Node3D[] firepoints, RandomNumberGenerator rng, int team, bool activated,
         Node3D? healthyNode, Node3D? site, string label,
-        GunVoiceHome? voices = null)
+        IGunVoices? voices = null)
     {
         Def = def;
         Weapon = weapon;
@@ -176,7 +173,7 @@ public sealed class TurretController
         // carries the CANNON flag. Five shipped entries author no SOUNDS at all and three calibres
         // are not cannon, so a silent mount here is the data's answer (docs/formats/turrets.md).
         Voice = weapon.IsCannon
-            ? GunVoice.Attach(voices, def.CannonSound, label, VoiceLeaseSeconds) : null;
+            ? voices?.Attach(def.CannonSound, label, VoiceLeaseSeconds) : null;
         Ammo = def.Ammo;
         Attacking = true;
         _windowLeft = RandRange(def.AttackMin, def.AttackMax);
@@ -211,7 +208,7 @@ public sealed class TurretController
     /// <summary>This gunner's own firing voice, or null when its entry authors no cue, its calibre
     /// is not a cannon, or the session built no sound archive. One per gunner rather than one per
     /// owner, which is what the original's per-turret sound slot is.</summary>
-    public GunVoice? Voice { get; }
+    public IGunVoice? Voice { get; }
 
     /// <summary>Remaining rounds, real state (the original save/restores it), effectively
     /// unlimited at the shipped 9999/12000.</summary>
@@ -280,10 +277,9 @@ public sealed class TurretController
     /// decided on geometry, and nothing reads this back into the gunner.</summary>
     public object? TargetSource { get; private set; }
 
-    /// <summary>Carried: alive while the host is <see cref="FlightController.InPlay"/>. Emplacement:
-    /// alive while its <c>HEALTHY_NODE</c> (default <c>healthy</c>) is visible IN THE TREE
-    /// (docs/formats/turrets.md "Being alive, and being awake"): a mission's <c>.gw</c> switches a
-    /// site off at its root, and the node's own flag would read that turret as alive.
+    /// <summary>Carried: alive while the host is <see cref="IBeeperSubject.InPlay"/>. Emplacement: alive while its
+    /// <c>HEALTHY_NODE</c> (default <c>healthy</c>) is visible IN THE TREE (docs/formats/turrets.md "Being alive, and
+    /// being awake"). A mission's <c>.gw</c> switches a site off at its root, which the node's own flag does not show.
     /// ⚠ Not <c>Crashed</c>: a gunner carried by an inert airframe must not fire, be fired at, or
     /// join the aim assist's turret candidate list.</summary>
     public bool Alive => _host != null
@@ -310,13 +306,13 @@ public sealed class TurretController
     /// does not render, skipped on purpose. A mount whose def, weapon or nodes do not resolve
     /// is skipped with a warning, never a throw: an unarmed turret ring is a degraded plane,
     /// not a broken session. <paramref name="voices"/> left null leaves every gunner silent.</summary>
-    public static TurretController[] BuildCarried(TurretDefs defs, PlaneStats stats,
-        Node3D planeModel, WeaponDefs weapons, FlightController host, ProjectilePool pool,
-        GunVoiceHome? voices = null)
+    public static TurretController[] BuildCarried(TurretDefs defs, IReadOnlyList<TurretMount> mounts,
+        string planeDef, Node3D planeModel, WeaponDefs weapons, ICombatAircraft host, ProjectilePool pool,
+        IGunVoices? voices = null)
     {
         var built = new List<TurretController>();
         var nodesByName = CollectNamedNodes(planeModel);
-        foreach (var mount in stats.TurretMounts)
+        foreach (var mount in mounts)
         {
             if (mount.FirstPerson)
             {
@@ -325,7 +321,7 @@ public sealed class TurretController
             var def = defs.FindByTitle(mount.Title);
             if (def == null)
             {
-                Log.Warn("weapons", $"turret: no ai.zrd entry titled '{mount.Title}' ({stats.DefName})");
+                Log.Warn("weapons", $"turret: no ai.zrd entry titled '{mount.Title}' ({planeDef})");
                 continue;
             }
             var weapon = weapons.Get(def.WeaponName);
@@ -339,7 +335,7 @@ public sealed class TurretController
             // names repeat on the other viewpoint's rig and on every other plane of the type.
             if (!nodesByName.TryGetValue(mount.Node, out var mountRoot))
             {
-                Log.Warn("weapons", $"turret '{mount.Title}': mount node '{mount.Node}' not on {stats.NodeName}");
+                Log.Warn("weapons", $"turret '{mount.Title}': mount node '{mount.Node}' not on {planeDef}");
                 continue;
             }
             var rig = CollectNamedNodes(mountRoot);
@@ -371,9 +367,9 @@ public sealed class TurretController
                 continue;
             }
             var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
-            // The same seam the host itself reads physics through: a carried gunner's line of
-            // sight goes through IWorldQuery, not through a cast back to the host's own type.
-            built.Add(new TurretController(def, weapon, host, new GodotWorldQuery(host), pool, yaw,
+            // The same seam the host itself reads physics through. A carried gunner's line of
+            // sight goes through IRayQuery, not through a cast back to the host's own type.
+            built.Add(new TurretController(def, weapon, host, new GodotRayQuery(host.Node), pool, yaw,
                 pitch, fps.ToArray(), rng, host.Team, activated: true, healthyNode: null, site: null,
                 label: mount.Title, voices));
         }
@@ -411,7 +407,7 @@ public sealed class TurretController
     /// builds only its subtree's sites, for one added after the session started.</summary>
     public static TurretController[] BuildEmplacements(TurretDefs defs, WeaponDefs weapons,
         Func<string, Node3D?, IReadOnlyList<Node3D>> findNodes, ProjectilePool pool,
-        GunVoiceHome? voices = null, Node3D? under = null)
+        IGunVoices? voices = null, Node3D? under = null)
     {
         var built = new List<TurretController>();
         foreach (var def in defs.All)
@@ -488,7 +484,7 @@ public sealed class TurretController
                     }
 
                     var rng = new RandomNumberGenerator { Seed = (ulong)(uint)Utils.Rng.NewIntSeed(Utils.Rng.Weapons) };
-                    // No host, so no IWorldQuery either: an emplacement's line of sight goes
+                    // No host, so no IRayQuery either: an emplacement's line of sight goes
                     // through WorldRayBlocked, which skips the gun's own rig.
                     var arc = site.HasMeta(ArcMeta) ? site.GetMeta(ArcMeta).AsVector4() : default;
                     var gunner = new TurretController(site.HasMeta(ArcMeta) ? def.WithArc(arc.X, arc.Y, arc.Z, arc.W) : def, own, host: null, worldQuery: null, pool,
@@ -552,11 +548,11 @@ public sealed class TurretController
     }
 
     /// <summary>Mirrors <c>FlightController.WorldBlocksLine</c>'s exact call shape (world-layer
-    /// mask, no exclusion) against whatever <see cref="IWorldQuery"/> a carried gunner was built
-    /// with, so behaviour stays bit-identical to reading the host directly. Static, like the
+    /// mask, no exclusion) against the <see cref="IRayQuery"/> a carried gunner was built with.
+    /// Behaviour stays bit-identical to reading the host directly. Static, like the
     /// other decoded rules on this class, so <c>CSVM.Tests</c> can assert it against a synthetic
-    /// <see cref="IWorldQuery"/> with no live node in the process.</summary>
-    public static bool WorldBlocksLine(IWorldQuery world, Vector3 from, Vector3 to) =>
+    /// <see cref="IRayQuery"/> with no live node in the process.</summary>
+    public static bool WorldBlocksLine(IRayQuery world, Vector3 from, Vector3 to) =>
         world.Ray(from, to, CollisionLayers.World, null, out _);
 
     /// <summary>An emplacement's line-of-sight rule, as a query a suite can sweep bearing by
@@ -722,7 +718,7 @@ public sealed class TurretController
                 : TurretGate.NoAmmo;
             return;
         }
-        if (TargetSource is FlightController && LineOfSightBlocked(targetPos))
+        if (TargetSource is ICombatAircraft && LineOfSightBlocked(targetPos))
         {
             Gate = TurretGate.Blocked;
             return;
@@ -792,7 +788,7 @@ public sealed class TurretController
     /// Pass the weight from <see cref="VehicleWeight"/>, <see cref="OrdnanceWeight"/> or 1.0
     /// (docs/org/targeting.md "The picker's cost").</summary>
     internal static float Cost(float distance, float weight, float bias = 0f) =>
-        distance + weight * AiTargetRanking.WeightScale + bias;
+        distance + weight * PickerRules.WeightScale + bias;
 
     /// <summary>A vehicle candidate's weight: a human's 0.8 first, then a wingman's 1.4, else 1.0.</summary>
     internal static float VehicleWeight(bool human, bool wingman) =>
@@ -817,7 +813,7 @@ public sealed class TurretController
     }
 
     /// <summary>The bodies a cast at <paramref name="target"/> ignores: the target's own, and
-    /// <paramref name="own"/>, the caster's. An aircraft asks too (<see cref="FlightController.ShotLineBlocked"/>).
+    /// <paramref name="own"/>, the caster's. An aircraft asks too (<c>FlightController.ShotLineBlocked</c>).
     /// ⚠ Good for one cast: every caster refills the one list, since a list per cast is an engine array to
     /// finalize (PERF-20). A structure or a hull is walked each time, because its death and injury stages
     /// swap parts.</summary>
@@ -827,7 +823,7 @@ public sealed class TurretController
         hidden.Clear();
         switch (target)
         {
-            case FlightController { Body: { } plane }:
+            case ICombatAircraft { Body: { } plane }:
                 hidden.AddRange(plane.ExcludeSelf);
                 break;
             case TurretController gun:
@@ -836,7 +832,7 @@ public sealed class TurretController
             case DestructibleRegistry.Instance pool:
                 CollectRids(pool.DamageNode, hidden);
                 break;
-            case SurfaceVehicle vessel:
+            case ISurfaceHull vessel:
                 CollectRids(vessel.Body, hidden);
                 break;
             default:
@@ -891,9 +887,9 @@ public sealed class TurretController
         var map = new Dictionary<string, Node3D>(StringComparer.OrdinalIgnoreCase);
         void Walk(Node node)
         {
-            if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (node is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
-                map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString().Trim(), n3d);
+                map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString().Trim(), n3d);
             }
             foreach (var child in node.GetChildren())
             {
@@ -941,17 +937,17 @@ public sealed class TurretController
             {
                 continue;
             }
-            var fc = c.Source as FlightController;
+            var fc = c.Source as ICombatAircraft;
             aircraftInReach |= fc != null;
             // A hull flies neither as a human nor as a wingman, and carries no def's target_bias here.
-            pick.Offer(c, Cost(d, VehicleWeight(fc is { IsHumanPiloted: true }, fc?.Pilot?.Escort != null),
-                fc?.Stats?.AiTargetBias ?? 0f));
+            pick.Offer(c, Cost(d, VehicleWeight(fc is { IsHumanPiloted: true }, fc is { IsWingman: true }),
+                fc?.TargetBias ?? 0f));
         }
 
         // The aircraft-first preference, the same remake-only rule the aeroplane picker takes, so a
         // zeppelin's guns and the wingmen beside them go after the same enemies. A player's own
         // gunner keeps both classes, or it never shoots an objective in a dogfight.
-        bool preferAircraft = AiTargetRanking.AircraftFirst && aircraftInReach;
+        bool preferAircraft = PickerRules.AircraftFirst && aircraftInReach;
         bool humanHost = _host is { IsHumanPiloted: true };
         if (!preferAircraft || humanHost)
         {
@@ -996,7 +992,7 @@ public sealed class TurretController
             float term = distanceTerm;
             if (hullParts && HullArmor != null && ArmorOf(c.Source) is { } armor)
             {
-                bool pierces = ZeppelinDamage.MayDamageGasbag(Weapon, armor);
+                bool pierces = GasbagGate.MayDamageGasbag(Weapon, armor);
                 if (!pierces || Weapon.IsCannon)
                 {
                     toBase ??= BaseBasis().Transposed();
@@ -1028,7 +1024,7 @@ public sealed class TurretController
             query.To = at;
             query.Exclude = BodiesHiddenFor(part, SiteColliderRids());
             using var hit = space.IntersectRay(query);
-            blocked = hit.Count > 0 && (Weapon.IsCannon || registry.Resolve(hit["collider"].As<Node>()) is { Gasbag: true });
+            blocked = hit.Count > 0 && (Weapon.IsCannon || registry.Resolve(hit[GodotRayQuery.HitCollider].As<Node>()) is { Gasbag: true });
         }
         _partSight[part] = (now + PartSightRecheckS, blocked);
         return blocked;
@@ -1050,7 +1046,7 @@ public sealed class TurretController
     // stream that also draws the scatter. A refresh here would move every round this gun fires.
     private void ReportAcquisition(Vector3 targetPos)
     {
-        if (TargetSource is not FlightController { IsHumanPiloted: true } player)
+        if (TargetSource is not ICombatAircraft { IsHumanPiloted: true } player)
         {
             _acquisitionReported = null;
             return;
@@ -1087,11 +1083,11 @@ public sealed class TurretController
         if (now < _cannonNext && ReferenceEquals(TargetSource, _cannonTarget))
             return _cannonBlocked;
         (_cannonTarget, _cannonNext) = (TargetSource, now + CannonSightRecheckS);
-        return _cannonBlocked = (_worldQuery ?? (_cannonQuery ??= new GodotWorldQuery(PitchNode)))
+        return _cannonBlocked = (_worldQuery ?? (_cannonQuery ??= new GodotRayQuery(PitchNode)))
             .Ray(muzzle, leadPoint, CollisionLayers.World, BodiesHiddenFor(TargetSource, SiteColliderRids()), out _);
     }
 
-    // The cast itself, either family's rule: a carried gunner reads the host's IWorldQuery seam,
+    // The cast itself, either family's rule: a carried gunner reads the host's IRayQuery seam,
     // an emplacement its own space with its rig excluded.
     private bool SightLineBlocked(Vector3 targetPos) => _worldQuery != null
         ? WorldBlocksLine(_worldQuery, WorldPosition, targetPos + Vector3.Up * 0.2f)

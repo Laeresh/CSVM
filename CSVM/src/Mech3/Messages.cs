@@ -17,7 +17,7 @@ namespace CSVM.Mech3;
 public sealed class Messages
 {
     /// <summary>The table's file at the install root.</summary>
-    public const string GameFile = "strings.dll";
+    public const string GameFile = GameFileSource.StringsFile;
 
     // The key table follows 48 bytes of C runtime initializer slots at the head of .data.
     private const int KeyTableOffset = 48;

@@ -27,9 +27,9 @@ public sealed class GltfExporter
     // The export still owed from the launch spec, cleared once written; null when no --export-gltf=.
     private string? _pendingPath;
 
-    public GltfExporter(SessionSpec spec)
+    public GltfExporter(ProbeSpec probes)
     {
-        _pendingPath = spec.Probes.ExportGltfPath;
+        _pendingPath = probes.ExportGltfPath;
     }
 
     /// <summary>Write the plane subtree to <paramref name="path"/> as glTF, format by extension:
@@ -156,8 +156,8 @@ public sealed class GltfExporter
 
     // The interior PlaneBuilder mounts as a direct child of the model it returns, by gamez name.
     private static Node3D? MountedInterior(Node root) =>
-        root.GetChildren().OfType<Node3D>().FirstOrDefault(c => c.HasMeta(Mech3.AnimRuntime.NameMeta)
-            && c.GetMeta(Mech3.AnimRuntime.NameMeta).AsString().Equals("cockpit1", StringComparison.OrdinalIgnoreCase));
+        root.GetChildren().OfType<Node3D>().FirstOrDefault(c => c.HasMeta(Mech3.BuiltNode.NameMeta)
+            && c.GetMeta(Mech3.BuiltNode.NameMeta).AsString().Equals("cockpit1", StringComparison.OrdinalIgnoreCase));
 
     private static bool HasAncestorIn(Node3D node, IReadOnlyList<Node3D> nodes)
     {
@@ -208,8 +208,8 @@ public sealed class GltfExporter
     // survives when set here. A node with no NameMeta (a builder's "mesh" child) keeps the writer's.
     private static void RestoreGamezNames(Node node, GltfState state, Godot.Collections.Array<GltfNode> nodes)
     {
-        if (node.HasMeta(Mech3.AnimRuntime.NameMeta)
-            && node.GetMeta(Mech3.AnimRuntime.NameMeta).AsString() is { Length: > 0 } original
+        if (node.HasMeta(Mech3.BuiltNode.NameMeta)
+            && node.GetMeta(Mech3.BuiltNode.NameMeta).AsString() is { Length: > 0 } original
             && state.GetNodeIndex(node) is var index && index >= 0 && index < nodes.Count)
         {
             nodes[index].ResourceName = original;
@@ -293,7 +293,7 @@ public sealed class GltfExporter
     {
         foreach (var child in node.GetChildren())
         {
-            if (child is Node3D shown && child.HasMeta(Mech3.AnimRuntime.NameMeta))
+            if (child is Node3D shown && child.HasMeta(Mech3.BuiltNode.NameMeta))
             {
                 shown.Visible = true;
             }
@@ -306,7 +306,7 @@ public sealed class GltfExporter
 
     private static void Collect(Node node, List<Node> toFree, bool allStates)
     {
-        if (node is Node3D { Visible: false } && !(allStates && node.HasMeta(Mech3.AnimRuntime.NameMeta)))
+        if (node is Node3D { Visible: false } && !(allStates && node.HasMeta(Mech3.BuiltNode.NameMeta)))
         {
             toFree.Add(node);
             return; // its subtree goes with it, don't recurse into a pruned branch

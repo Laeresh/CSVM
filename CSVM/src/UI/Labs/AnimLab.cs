@@ -230,7 +230,7 @@ public sealed partial class AnimLab : Node
         && string.Equals(a.AnimName, b.AnimName, StringComparison.OrdinalIgnoreCase);
 
     private static string NodeName(Node3D n) =>
-        n.HasMeta(AnimRuntime.NameMeta) ? n.GetMeta(AnimRuntime.NameMeta).AsString() : n.Name.ToString();
+        n.HasMeta(BuiltNode.NameMeta) ? n.GetMeta(BuiltNode.NameMeta).AsString() : n.Name.ToString();
 
     private static string AnchorLabel(Node3D? anchor) => anchor == null ? "(global)" : NodeName(anchor);
 

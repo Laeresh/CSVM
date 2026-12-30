@@ -7,7 +7,7 @@ namespace CSVM.Utils;
 /// <summary>
 /// The player's bracket size as a percentage word: 100, 125, 150 or 200. It multiplies the flat
 /// views' box around an on-screen selected target and the label block placed from its height
-/// (<c>Flight.Hud.HudMetrics.BracketScale</c> is the one reader). In <see cref="Lookup"/> the saved
+/// (<c>Display.HudMetrics.BracketScale</c> is the one reader). In <see cref="Lookup"/> the saved
 /// <c>bracketScale</c> option beats the <see cref="Key"/> config key, then <see cref="Default"/>; no
 /// flag beats it and no <c>--det</c> run reads the file. The resolve stores its factor as
 /// <see cref="Current"/> at launch and on every options apply, and the HUD reads it every frame.

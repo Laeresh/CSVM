@@ -39,8 +39,8 @@ public sealed class Standing
     internal Action<string>? Moved { get; set; }
 
     /// <summary>The tier of <paramref name="standing"/>, 0 (hated) to 4 (trusted): the count of
-    /// <see cref="CareerTunes.StandingTierFloors"/> at or below it.</summary>
-    public static int Tier(int standing, CareerTunes tunes) => tunes.StandingTierFloors.Count(f => standing >= f);
+    /// <see cref="HeatTunes.StandingTierFloors"/> at or below it.</summary>
+    public static int Tier(int standing, CareerTunes tunes) => tunes.Heat.StandingTierFloors.Count(f => standing >= f);
 
     /// <summary>The standing with <paramref name="faction"/>, 0 for none or one never moved.</summary>
     public int Of(string? faction) => faction != null && _of.TryGetValue(faction, out int v) ? v : 0;
@@ -70,9 +70,9 @@ public sealed class Standing
         Moved?.Invoke(faction);
     }
 
-    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,
-    /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
-    /// <see cref="CareerTunes.StandingFailedLoss"/>. No other faction moves.</summary>
+    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="HeatTunes.StandingGain"/>,
+    /// the target loses <see cref="HeatTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
+    /// <see cref="HeatTunes.StandingFailedLoss"/>. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -80,14 +80,14 @@ public sealed class Standing
         ArgumentNullException.ThrowIfNull(tunes);
         if (!met)
         {
-            Change(contract.EmployerFaction, -tunes.StandingFailedLoss);
+            Change(contract.EmployerFaction, -tunes.Heat.StandingFailedLoss);
             return;
         }
 
-        Change(contract.EmployerFaction, tunes.StandingGain);
+        Change(contract.EmployerFaction, tunes.Heat.StandingGain);
         foreach (string? target in UniqueContracts.PresetOf(contract) is { } preset ? (IEnumerable<string?>)UniqueContracts.TargetsOf(preset) : new[] { contract.TargetFaction })
         {
-            Change(target, -tunes.StandingTargetLoss);
+            Change(target, -tunes.Heat.StandingTargetLoss);
         }
     }
 
@@ -98,6 +98,6 @@ public sealed class Standing
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
-        Change(contract.EmployerFaction, -(int)Math.Round(tunes.StandingGain / 2.0, MidpointRounding.AwayFromZero));
+        Change(contract.EmployerFaction, -(int)Math.Round(tunes.Heat.StandingGain / 2.0, MidpointRounding.AwayFromZero));
     }
 }

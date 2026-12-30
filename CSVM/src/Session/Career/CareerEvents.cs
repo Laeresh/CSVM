@@ -281,12 +281,12 @@ public sealed class CareerEvents
     public GangEvent? Of(string? id) => id == null ? null : Array.Find(_all, e => e.Id == id);
 
     /// <summary>The event <paramref name="trigger"/> fires for <paramref name="state"/> today, with its subjects, or null:
-    /// the chance (<see cref="CareerTunes.EventChances"/>) missed or no event's conditions hold. Pure in the state.</summary>
+    /// the chance (<see cref="TravelTunes.EventChances"/>) missed or no event's conditions hold. Pure in the state.</summary>
     public PendingEvent? Roll(CareerState state, EventTrigger trigger)
     {
         ArgumentNullException.ThrowIfNull(state);
         var dice = CareerDice.For(state.Seed, Stream, state.Day, (int)trigger);
-        if (dice.Unit(ChanceDraw) >= state.Tunes.EventChances.GetValueOrDefault(trigger))
+        if (dice.Unit(ChanceDraw) >= state.Tunes.Travel.EventChances.GetValueOrDefault(trigger))
         {
             return null;
         }

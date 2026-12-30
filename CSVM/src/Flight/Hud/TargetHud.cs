@@ -22,7 +22,7 @@ namespace CSVM.Flight.Hud;
 /// to every live aircraft with a full identity string (<see cref="DebugTag"/>).
 /// Decode: <see href="../../../../docs/org/targeting.md">org/targeting.md</see>.
 /// </summary>
-public sealed partial class TargetHud : Control
+public sealed partial class TargetHud : Control, ISpyglassSwitch
 {
     /// <summary>Extra metres of authored gun range that keep the brackets on once they are on.
     /// Remake-only rule: the original re-runs its gate every frame with no memory. That strobes
@@ -60,7 +60,7 @@ public sealed partial class TargetHud : Control
     public bool MarkAll;
 
     /// <summary>A race pane's pilot labels. Every other live race pilot in <see cref="HostilePool"/>
-    /// carries the marker's name line (<see cref="TargetPool.AircraftDisplayName"/>) in the friendly
+    /// carries the marker's name line (<c>FlightController.DisplayNameFor</c>) in the friendly
     /// colour, on screen or at the edge. None of them is a target, so none takes brackets or the
     /// spyglass. Off everywhere but a race session.</summary>
     public bool RaceMarks;
@@ -75,7 +75,7 @@ public sealed partial class TargetHud : Control
     /// (<see cref="OwnTeam"/>), and the plane excluded from <see cref="MarkAll"/>'s sweep. Null
     /// marks everything the pool lists, which is what the suite wants and what a pane with no
     /// aircraft of its own (a spectator) should see.</summary>
-    public FlightController? Own;
+    public IMarkedAircraft? Own;
 
     /// <summary>The live per-zone fog band (near, far) the spyglass's range gate is derived from,
     /// or null on a pane with no weather bound, where the gate is its 2000 m cap alone.</summary>
@@ -167,12 +167,12 @@ public sealed partial class TargetHud : Control
 
     private readonly AimCandidateSet _hostileScan = new(); // rebuilt per frame, aircraft list only
     private readonly List<(TargetRef Target, bool Friendly)> _marks = new(); // --debug-markers
-    private readonly List<FlightController> _racePilots = new(); // RaceMarks, refilled per draw
+    private readonly List<ICombatAircraft> _racePilots = new(); // RaceMarks, refilled per draw
     private readonly List<AimCandidate> _flagSites = new(); // FlagMarks, refilled per draw
 
     private Camera3D _camera = null!;
     private SpyglassView? _spyglass;
-    private FlightController? _hostile;
+    private IMarkedAircraft? _hostile;
     private string _hostileTag = "AI";
     private bool _bracketed;   // last frame's gate answer, for the hysteresis
     private object? _heldSubject;  // what the spyglass is holding, the clone at +0x20c
@@ -210,7 +210,7 @@ public sealed partial class TargetHud : Control
     public bool Blinded => WashWeight is { } weight && Blinds(weight());
 
     /// <summary>Whether a stereo session draws this pane's markers in the world
-    /// (<see cref="XrMarkers"/>). Set, this control draws none, and the hostile tracker still runs.
+    /// (<c>XrMarkers</c>). Set, this control draws none, and the hostile tracker still runs.
     /// The stereo host then answers the spyglass's gates and shows its picture on the head ring.</summary>
     public bool MarksInWorld
     {
@@ -240,7 +240,7 @@ public sealed partial class TargetHud : Control
 
     /// <summary>This pane's tracked AI hostile, or null with none in the pool. Read by the
     /// suite; the fallback marker draws off the same field.</summary>
-    public FlightController? TrackedHostile => _hostile;
+    public IMarkedAircraft? TrackedHostile => _hostile;
 
     /// <summary>The pilot's own sticky selection, or null on a pane with no
     /// <see cref="TargetSelection"/> bound (a spectator, a suite rig). The shipped marker.</summary>
@@ -251,12 +251,16 @@ public sealed partial class TargetHud : Control
     /// suite.</summary>
     public bool Bracketed => _bracketed;
 
-    /// <summary>The side this pane is on: <see cref="Own"/>'s <see cref="FlightController.Team"/>
+    /// <summary>The side this pane is on: <see cref="Own"/>'s <c>FlightController.Team</c>
     /// field, falling back to the pilot-index derivation only with no aircraft bound.
-    /// ⚠ Read the FIELD. Deriving <c>AimAssist.TeamOfPilot(PlayerIndex)</c> is right for P1 by
-    /// coincidence and wrong once a mission sets teams (under Instant Action and <c>--coop</c> every
-    /// human is team 1), which is the wingman-in-the-marker bug.</summary>
+    /// ⚠ Read the FIELD. Deriving <c>AimAssist.TeamOfPilot(PlayerIndex)</c> puts a wingman in the
+    /// marker once a mission sets teams (under Instant Action and <c>--coop</c> every human is
+    /// team 1).</summary>
     public int OwnTeam => Own?.Team ?? AimAssist.TeamOfPilot(PlayerIndex);
+
+    // The tracked hostile while it can be marked. It may have been freed since UpdateHostile's scan.
+    private IMarkedAircraft? LiveHostile =>
+        _hostile is { } hostile && GodotObject.IsInstanceValid(hostile.Node) && hostile.InPlay && hostile.Node.IsInsideTree() ? hostile : null;
 
     /// <summary>Binds this pane's own camera (the marker projects through it) and, when
     /// <paramref name="pool"/> is non-null, the hostile tracker. Add to the HUD canvas;
@@ -285,21 +289,20 @@ public sealed partial class TargetHud : Control
     /// above <see cref="BlindingFloor"/>, so for as long as the wash shows.</summary>
     public static bool Blinds(float washWeight) => washWeight >= BlindingFloor;
 
-    /// <summary>The nearest live hostile AI aircraft in <paramref name="scan"/>, or null. Pure
-    /// over the candidate snapshot: live (a crashed plane is listed but not live), an
-    /// AI-piloted <see cref="FlightController"/> (the human pane's hostile class: another
-    /// human is a VS opponent, never a hostile here), and the engine's team gate (either side
-    /// neutral rejects the pair).</summary>
-    public static FlightController? NearestHostile(Vector3 ownPos, int ownTeam, AimCandidateSet scan)
+    /// <summary>The nearest live hostile AI aircraft in <paramref name="scan"/>, or null, pure over
+    /// the candidate snapshot. A crashed plane is listed but not live. Another human is a VS
+    /// opponent, never a hostile here. The team gate is the engine's: either side neutral rejects
+    /// the pair.</summary>
+    public static IMarkedAircraft? NearestHostile(Vector3 ownPos, int ownTeam, AimCandidateSet scan)
     {
-        FlightController? best = null;
+        IMarkedAircraft? best = null;
         float bestD2 = float.MaxValue;
         foreach (var c in scan.Vehicles)
         {
             if (!c.Live || c.Team == AimAssist.NeutralTeam || ownTeam == AimAssist.NeutralTeam
                 || c.Team == ownTeam)
                 continue;
-            if (c.Source is not FlightController { IsHumanPiloted: false } fc)
+            if (c.Source is not IMarkedAircraft { IsHumanPiloted: false } fc)
                 continue;
             float d2 = ownPos.DistanceSquaredTo(c.Position);
             if (d2 < bestD2)
@@ -325,15 +328,14 @@ public sealed partial class TargetHud : Control
         {
             if (!c.Live || ReferenceEquals(c.Source, own))
                 continue;
-            if (c.Source is not FlightController fc)
+            if (c.Source is not IFlownAircraft fc)
                 continue;
-            var dmg = fc.Damage;
             var cls = TargetRef.Classify(AimTargetKind.Vehicle, live: true, c.Team, ownTeam)
                 ?? TargetClass.Enemy;
-            var target = TargetRef.ForAircraft(c, cls, fc.Name,
+            var target = TargetRef.ForAircraft(c, cls, fc.NodeName,
                 fc.Stats is { } stats ? PlaneRoster.PlaneDisplayName(stats) : null,
-                dmg == null ? null : TargetRef.Fraction(dmg.WholeHealth, dmg.WholeHealthMax),
-                dmg == null ? null : TargetRef.Fraction(dmg.WholeArmor, dmg.WholeArmorMax));
+                fc.HealthShare,
+                fc.ArmorShare);
             into.Add((target, c.Team == ownTeam && c.Team != AimAssist.NeutralTeam));
         }
     }
@@ -341,12 +343,12 @@ public sealed partial class TargetHud : Control
     /// <summary>Every live race pilot in <paramref name="scan"/> but <paramref name="own"/>, the ones
     /// <see cref="RaceMarks"/> labels: a human-piloted aircraft carrying the session's race flag. An
     /// AI aircraft is left to the hostile marker and the target cycle, which still reach it.</summary>
-    public static void CollectRacePilots(object? own, AimCandidateSet scan, List<FlightController> into)
+    public static void CollectRacePilots(object? own, AimCandidateSet scan, List<ICombatAircraft> into)
     {
         foreach (var c in scan.Vehicles)
         {
             if (c.Live && !ReferenceEquals(c.Source, own)
-                && c.Source is FlightController { Modes.Racing: true, IsHumanPiloted: true } pilot)
+                && c.Source is ICombatAircraft { Racing: true, IsHumanPiloted: true } pilot)
             {
                 into.Add(pilot);
             }
@@ -358,7 +360,7 @@ public sealed partial class TargetHud : Control
     /// stunned / avoid crash), or empty for anything without a mode machine (a human seat, or an
     /// AI flying bare orders). <c>--debug-markers</c> only; the shipped marker carries a tag and a
     /// bearing, nothing about the other pilot's state.</summary>
-    public static string ModeSuffix(FlightController plane) =>
+    public static string ModeSuffix(IPilotedAircraft plane) =>
         plane.Pilot?.Machine is { } machine ? $"  {AiModeMachine.NameOf(machine.Mode)}" : "";
 
     /// <summary>The marker tag for a hostile: the controller name's first '_'-segment,
@@ -373,8 +375,8 @@ public sealed partial class TargetHud : Control
     /// <summary>The tracked hostile's tag: the pilot's name where its seat gives one, else
     /// <see cref="HostileTag"/> of the node name. A bot then reads by its callsign, as on the name
     /// line.</summary>
-    public static string TrackedTag(FlightController plane) =>
-        plane.PilotName is { Length: > 0 } callsign ? callsign : HostileTag(plane.Name);
+    public static string TrackedTag(IMarkedAircraft plane) =>
+        plane.PilotName is { Length: > 0 } callsign ? callsign : HostileTag(plane.NodeName);
 
     /// <summary><c>--debug-markers</c>' own tag: <c>AI1 Fury 640 m H78 A91 pursue</c>. The one
     /// marker that keeps the FULL identity string rather than the shipped marker's plane-type-alone
@@ -609,8 +611,7 @@ public sealed partial class TargetHud : Control
 
             (source, pos, vel) = (selected, target.Position, target.Velocity);
         }
-        else if (GodotObject.IsInstanceValid(_hostile) && _hostile is { InPlay: true } hostile
-            && hostile.IsInsideTree())
+        else if (LiveHostile is { } hostile)
         {
             (source, pos, vel) = (hostile, hostile.WorldPosition, hostile.WorldVelocity);
         }
@@ -629,7 +630,7 @@ public sealed partial class TargetHud : Control
     }
 
     /// <summary>Re-answers the bracket gate for this frame's selection: the selected gun's reach
-    /// (<see cref="FlightController.GunReachesTarget"/>), widened by
+    /// (<c>FlightController.GunReachesTarget</c>), widened by
     /// <see cref="BracketHysteresis"/> while the brackets are already on. Called every
     /// <see cref="_Process"/>; public so the suite drives it without pumping frames. Kept out of
     /// <see cref="_Draw"/> deliberately, a hysteresis that advanced per repaint would depend on how
@@ -657,7 +658,7 @@ public sealed partial class TargetHud : Control
     /// acquire/lose transitions only, so a steady chase stays quiet.</summary>
     public void UpdateHostile()
     {
-        FlightController? next = null;
+        IMarkedAircraft? next = null;
         if (HostilePool != null)
         {
             _hostileScan.Clear();
@@ -670,7 +671,7 @@ public sealed partial class TargetHud : Control
         {
             _hostileTag = TrackedTag(next);
             Utils.Log.Info("flight",
-                $"targeting hud: P{PlayerIndex + 1} tracking {next.Name} at {PlanePos.DistanceTo(next.WorldPosition):0} m");
+                $"targeting hud: P{PlayerIndex + 1} tracking {next.NodeName} at {PlanePos.DistanceTo(next.WorldPosition):0} m");
         }
         else
         {
@@ -715,7 +716,7 @@ public sealed partial class TargetHud : Control
             // original's aircraft case alone, every other class is watched level.
             _spyglass.Aim(
                 Spyglass.Pose(RenderPose.Origin, at, RenderPose.Basis,
-                    target.Source is FlightController),
+                    target.Source is ICombatAircraft),
                 Spyglass.FovDeg(_heldRadius, PlanePos.DistanceTo(at)),
                 side);
         }
@@ -805,10 +806,10 @@ public sealed partial class TargetHud : Control
             int stagger = 0;
             foreach (var (mark, friendly) in _marks)
             {
-                if (mark.Source is not FlightController plane
-                    || !GodotObject.IsInstanceValid(plane) || !plane.IsInsideTree())
+                if (mark.Source is not IPilotedAircraft plane
+                    || !GodotObject.IsInstanceValid(plane.Node) || !plane.Node.IsInsideTree())
                     continue;
-                var at = plane.GlobalPosition;
+                var at = plane.Node.GlobalPosition;
                 into.Add(new WorldMark(WorldMarkStyle.Tagged, at, friendly ? HudBlue : HudRed,
                     DebugTag(HostileTag(mark.Name), mark, PlanePos.DistanceTo(at), ModeSuffix(plane)),
                     default, false, stagger++));
@@ -824,11 +825,11 @@ public sealed partial class TargetHud : Control
             int stagger = 0;
             foreach (var pilot in _racePilots)
             {
-                if (!GodotObject.IsInstanceValid(pilot) || !pilot.IsInsideTree())
+                if (!GodotObject.IsInstanceValid(pilot.Node) || !pilot.Node.IsInsideTree())
                     continue;
-                var at = TargetPool.TryRenderPosition(pilot, out var render) ? render : pilot.GlobalPosition;
+                var at = TargetPool.TryRenderPosition(pilot, out var render) ? render : pilot.Node.GlobalPosition;
                 into.Add(new WorldMark(WorldMarkStyle.Tagged, at, HudGreen,
-                    TargetPool.AircraftDisplayName(pilot, OwnTeam) ?? pilot.Name, default, false, stagger++));
+                    pilot.DisplayNameFor(OwnTeam) ?? pilot.NodeName, default, false, stagger++));
             }
         }
 
@@ -840,9 +841,8 @@ public sealed partial class TargetHud : Control
         // The tracked AI hostile, a FALLBACK: a pilot who has a selection marks that one target and
         // nothing else, so this draws only where no selection exists at all. The validity guard
         // covers a hostile freed between UpdateHostile's scan and this draw.
-        if (!selected && GodotObject.IsInstanceValid(_hostile) && _hostile is { InPlay: true } hostile
-            && hostile.IsInsideTree())
-            into.Add(new WorldMark(WorldMarkStyle.Tagged, hostile.GlobalPosition, HudRed, _hostileTag, default, false, 0));
+        if (!selected && LiveHostile is { } hostile)
+            into.Add(new WorldMark(WorldMarkStyle.Tagged, hostile.Node.GlobalPosition, HudRed, _hostileTag, default, false, 0));
     }
 
     /// <summary>The marker label's font size at scale <paramref name="s"/>, the player's marker text
@@ -879,7 +879,7 @@ public sealed partial class TargetHud : Control
     {
         if (mark.Style == WorldMarkStyle.Selected)
         {
-            LabelLines(mark.Target, Lines.Format("hud.clock", clockHour), into, keepSlots: false);
+            LabelLines(mark.Target, Lines.Numbered("hud.clock", clockHour), into, keepSlots: false);
             return;
         }
 
@@ -928,9 +928,9 @@ public sealed partial class TargetHud : Control
         // The canvas item's own calls, as MarkerDraw.Text, so a suite's frame can draw the arrow.
         var item = into.GetCanvasItem();
         RenderingServer.CanvasItemAddLine(item, tail + off, point + off, Shadow, w, antialiased: true);
-        RenderingServer.CanvasItemAddPolygon(item, new[] { point + off, left + off, right + off }, new[] { Shadow });
+        RenderingServer.CanvasItemAddPolygon(item, [point + off, left + off, right + off], [Shadow], [], default);
         RenderingServer.CanvasItemAddLine(item, tail, point, color, w, antialiased: true);
-        RenderingServer.CanvasItemAddPolygon(item, new[] { point, left, right }, new[] { color });
+        RenderingServer.CanvasItemAddPolygon(item, [point, left, right], [color], [], default);
     }
 
     // The target's framing radius: half the diagonal of its merged mesh box, which is what holds a
@@ -947,7 +947,7 @@ public sealed partial class TargetHud : Control
         return Flight.Camera.OrbitCamera.MergedAabb(node).Size.Length() * 0.5f;
     }
 
-    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {Lines.Format("hud.clock", clockHour)}";
+    private static string EdgeTag(string tag, int clockHour) => $"{tag}  {Lines.Numbered("hud.clock", clockHour)}";
 
     // The four rows the original draws RED (docs/org/targeting.md "Colour").
     private static bool IsDestructive(CategoryId id) =>

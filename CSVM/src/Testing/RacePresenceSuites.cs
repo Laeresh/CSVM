@@ -2,15 +2,14 @@ using System.Collections.Generic;
 using System.IO;
 using CSVM.Display;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -148,7 +147,7 @@ internal static class RacePresenceSuites
         var spec = SessionSpec.Parse(new[] { "--hold=0,0,0,1" });
         var roster = new FlightRoster(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host,
             SuiteConstants.AircraftResources(ctx, planesGamez, textures,
                 ctx.Data.Messages, _ => new CamParams()),
             new FlightWorldBindings
@@ -269,11 +268,11 @@ internal static class RacePresenceSuites
             }
         }
 
-        var pilots = new List<FlightController>();
+        var pilots = new List<ICombatAircraft>();
         TargetHud.CollectRacePilots(flown, scan, pilots);
         bool marks = flown.PilotHud.TargetHud is { RaceMarks: true };
         r.Labelled = marks && pilots.Contains(parked);
-        r.Label = TargetPool.AircraftDisplayName(parked, flown.Team) ?? "";
+        r.Label = parked.DisplayNameFor(flown.Team) ?? "";
     }
 
     // The parked airframe's instances: how many carry seat 2's ghost stamp, and how many surfaces

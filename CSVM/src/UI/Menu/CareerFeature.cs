@@ -149,7 +149,7 @@ public sealed class CareerFeature : IMenuFeature
         }
 
         var tunes = CareerTunes.Default;
-        var starters = tunes.StartingAirframes.Select((airframe, i) =>
+        var starters = tunes.Sortie.StartingAirframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, StockFit(airframe)));
         Current = CareerState.New(name.Trim(), _newSeed(), starters, tunes, options);
         Following = false;
@@ -476,14 +476,14 @@ public sealed class CareerFeature : IMenuFeature
         }
 
         var build = c.Planes[plane].Build;
-        var (paper, worn) = (HangarFeature.PaintOf(build), Decals(build));
+        var (paper, worn) = (HangarPaint.PaintOf(build), Decals(build));
         if (!paint(build))
         {
             return false;
         }
 
         // Another pattern loads three decals of its own, which is no pick of a decal.
-        if (_visit != null && HangarFeature.PaintOf(build) == paper)
+        if (_visit != null && HangarPaint.PaintOf(build) == paper)
         {
             _picked[plane] = _picked.GetValueOrDefault(plane) | Decals(build).Select((now, slot) => now == worn[slot] ? 0 : 1 << slot).Sum();
         }
@@ -673,7 +673,7 @@ public sealed class CareerFeature : IMenuFeature
     private static bool Paint(CustomPlaneDef build, IReadOnlyList<int> a, int at)
     {
         const int slots = HangarPaintTables.Slots;
-        if (at + 1 + (3 * slots) > a.Count || (a[at] != build.PaintPattern && !HangarFeature.WearablePatterns(build.Airframe).Contains(a[at]))
+        if (at + 1 + (3 * slots) > a.Count || (a[at] != build.PaintPattern && !HangarPaint.WearablePatterns(build.Airframe).Contains(a[at]))
             || Enumerable.Range(at + 1 + (2 * slots), slots).Any(k => a[k] != CustomPlaneDef.KeepDecal && (a[k] < 0 || a[k] >= HangarPaintTables.DecalCount)))
         {
             return false;
@@ -688,7 +688,7 @@ public sealed class CareerFeature : IMenuFeature
         for (int slot = 0; slot < slots; slot++)
         {
             build.SetPaintColour(slot, a[at + 1 + slot]);
-            HangarFeature.SetShade(build, slot, a[at + 1 + slots + slot]);
+            HangarPaint.SetShade(build, slot, a[at + 1 + slots + slot]);
         }
 
         // A guest may not have been sent a picture, so it stands until the guest picks a decal in its slot.

@@ -82,7 +82,7 @@ public sealed class AiWeaponsDrive
     // Whether the rounds at a line-tested target are decided as they are fired, or left to meet its hull.
     private static bool IsJudged(object target) => target switch
     {
-        FlightController plane => !plane.IsHumanPiloted && plane.SphereHalfBox != Vector3.Zero,
+        IFlownAircraft plane => !plane.IsHumanPiloted && plane.SphereHalfBox != Vector3.Zero,
         TurretController gun => gun.Site != null,
         _ => target is DestructibleRegistry.Instance or SurfaceVehicle,
     };
@@ -91,7 +91,7 @@ public sealed class AiWeaponsDrive
     // A bag off any hull carries no grade and reads as an original hull's.
     private static bool WastedOnGasbag(object? target, WeaponDef gun) =>
         target is DestructibleRegistry.Instance { Gasbag: true } bag
-        && !ZeppelinDamage.MayDamageGasbag(gun, bag.HullArmor ?? ArmorGrade.Heavy);
+        && !GasbagGate.MayDamageGasbag(gun, bag.HullArmor ?? ArmorGrade.Heavy);
 
     // One AI-gunner tick: the acquisition keeps or re-acquires the standing target. The gunner then
     // gets the SELECTED gun group's weapon and muzzle midpoint, the sim pose (never the render

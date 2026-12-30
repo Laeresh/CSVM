@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -131,7 +131,7 @@ internal static class FogViewSuites
             var rigA = new PlayerRig { Index = 0, Camera = cameraA, HudParent = hudA };
             var rigB = new PlayerRig { Index = 1, Camera = cameraB, HudParent = hudB };
             var rigs = new List<PlayerRig> { rigA, rigB };
-            var weather = new WeatherRig(spec, root, sun);
+            var weather = new WeatherRig(spec.World, spec.Look, root, sun);
             weather.SetSpyglassEyes(rig => rig.Index == 1 ? discEye : null);
             weather.Build(zrdr, rigs, Array.Empty<HorizonZone>(), _ => { });
             // Both under the band first, so pane B's own edge has to carry it into zone2 below.
@@ -262,7 +262,7 @@ internal static class FogViewSuites
             var spec = SessionSpec.Parse(new[] { $"--chapter={SunChapter}", $"--mission={SunMission}" });
             var rigA = new PlayerRig { Index = 0, Camera = cameraA, HudParent = hudA };
             var rigB = new PlayerRig { Index = 1, Camera = cameraB, HudParent = hudB };
-            var weather = new WeatherRig(spec, root, sun);
+            var weather = new WeatherRig(spec.World, spec.Look, root, sun);
             weather.SetSpyglassEyes(rig => rig.Index == 1 ? discEye : null);
             weather.Build(zrdr, new List<PlayerRig> { rigA, rigB }, Array.Empty<HorizonZone>(), _ => { });
 

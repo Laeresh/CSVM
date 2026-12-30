@@ -115,15 +115,15 @@ public static class BodyTwins
         {
             if (child is MeshInstance3D mi && mi.Name.ToString() == "mesh")
             {
-                if (node.HasMeta(AnimRuntime.IndexMeta) && mi.MaterialOverride == null)
+                if (node.HasMeta(BuiltNode.IndexMeta) && mi.MaterialOverride == null)
                 {
-                    yield return (mi, (int)node.GetMeta(AnimRuntime.IndexMeta), ordinal);
+                    yield return (mi, (int)node.GetMeta(BuiltNode.IndexMeta), ordinal);
                 }
 
                 ordinal++;
             }
-            else if (child is Node3D n3d && !hide.Contains(AnimRuntime.NameOf(n3d))
-                && !AnimRuntime.NameOf(n3d).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase))
+            else if (child is Node3D n3d && !hide.Contains(BuiltNode.NameOf(n3d))
+                && !BuiltNode.NameOf(n3d).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var drawn in Drawn(n3d, hide))
                 {
@@ -136,7 +136,7 @@ public static class BodyTwins
     // Each gamez node's drawn meshes, in child order, keyed by the node's index.
     private static void Meshes(Node node, Dictionary<int, List<Mesh>> into)
     {
-        if (node.HasMeta(AnimRuntime.IndexMeta))
+        if (node.HasMeta(BuiltNode.IndexMeta))
         {
             var list = new List<Mesh>();
             foreach (var child in node.GetChildren())
@@ -147,7 +147,7 @@ public static class BodyTwins
                 }
             }
 
-            into[(int)node.GetMeta(AnimRuntime.IndexMeta)] = list;
+            into[(int)node.GetMeta(BuiltNode.IndexMeta)] = list;
         }
 
         foreach (var child in node.GetChildren())

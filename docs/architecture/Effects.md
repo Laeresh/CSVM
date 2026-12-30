@@ -55,7 +55,7 @@ and the one draw both `far_fade_range` pairs are interpolated with into a custom
 ## src/Effects/Ocean.cs
 The Enhanced wave ocean on every chapter with a sea at y = 0 (`Ocean.Covers`, all but C4). A camera-centred polar
 grid (Gerstner swell, drifting noise normals) replaces the sea-level base sheet and the surf ring over it, which step aside through
-`csky_ocean.gdshaderinc` only where the ocean draws; C1's painted sea tiles hide the same way, while the opaque painted ramp tiles blend out by their world distance seaward of the waterline, read from the mask's inland image (`SceneBuilder.FadeCoasts`, fed the mask's profiles here); the sheet's colliders stay flat. One grid per zone-gate group, a priority level below the lowest base sheet; a spyglass disc (`SceneBuilder.FlatSeaEye`) sees the flat sheet and the wake and turbulence sheets,
+`csky_ocean.gdshaderinc` only where the ocean draws; C1's painted sea tiles hide the same way, while the opaque painted ramp tiles blend out by their world distance seaward of the waterline, read from the mask's inland image (`SceneBuilder.FadeCoasts`, fed the mask's profiles here); the sheet's colliders stay flat. One grid per zone-gate group, a priority level below the lowest base sheet; a spyglass disc (`ShaderText.FlatSeaEye`) sees the flat sheet and the wake and turbulence sheets,
 which no pane draws while their hull holds a wake slot on the sim clock. Owns up to 16 ship slots, nearest the eye first: a calm zone over each
 waterline (`OceanCalmZone.cs`, `OceanMovers.cs`) and the track its wake rides (`OceanWakeTrack.cs`). The shader text is
 `OceanShader.cs`'s, from the chapter's `SeaState.cs`, on `csky_time`; its material binds the mask, tint, lift, surf (`surf_tex`) and zone textures, read over one `mask_rect`, and the mask's fetch plane (`fetch_tex`, `OceanMask.FetchTexture`) while the sea reads one. The sea also sets the `csky_ocean_surf` global (`OceanShader.SurfGlobal`), the surf lines' rate, whether the sea breaks surf and the swash's reach, which the painted coasts' swash reads. `Apply` takes a new sea live, recompiling only on
@@ -147,7 +147,7 @@ Shadow Quality casts, it collects the shadowless ground meshes `SceneBuilder` re
 runs `TerrainShadowRaster` once per distinct zone sun (`WeatherRig.SunOrientations`: the light aimed at the zone's dome sun or
 moon card, else the authored `SUNLIGHT_ORIENTATION`), and uploads each as an RGH texture. `Publish` hands the live zone's texture, rect and penumbra pair to the `csky_terrain_shadow_*` globals; the zone apply
 (`WeatherRig.ApplyZone`) calls it again, a Shadow Quality apply reaches it through `ShadowQualitySetting.Revision`, and leaving
-the tree puts the defaults back. `SceneBuilder.TerrainShadowLight` writes the `light()` the world-lit, water, ocean and ground
+the tree puts the defaults back. `ShaderText.TerrainShadowLight` writes the `light()` the world-lit, water, ocean and ground
 cover arms carry, Godot's own Lambert and Schlick-GGX with the sun scaled by `csky_terrain_sun` (the bake times `CloudShadow.cs`'s term); the Rich cards, models and clumps scale their sun
 side by it and darken to the ambient share under the bake (`csky_terrain_unlit`, read once per stamp). The Enhanced aircraft arm carries it too, its share read per vertex at the world position (the cockpit pass's `light_origin`, the stereo interior's XR origin). `Strength` owns `csky_terrain_shadow_strength` (set by `WeatherRig.ShadowStrength`) and keeps its value, since the renderer reads no global back. `--terrain-shadows=off` leaves the `light()` out.
 
@@ -258,8 +258,18 @@ filling a caller-owned buffer for a consumer that republishes the set every fram
 cameras, not the screen-size or view-depth arithmetic, which stays in `ScreenSize`. Its consumers
 are the tracer floor, the puffer distance fade, the screen wash and the world-light budget.
 
+## src/Effects/SpeedCue.cs
+Loads `cuepuffer1..3` from the chapter's `speed_cue.zrd` and drives exactly one of them through
+`Puffer.Emit` at the aircraft pose. Camera altitude selects the authored 30/15/8/15 m density bands;
+within 50 m AGL none emits, while the script's empty branch above 1500 m keeps the current
+selection. `LateralSpreadFor` is the one aspect-dependent term in the effect, a remake rule widening
+the selected emitter's lateral spawn half-width by the pane's aspect over the authored 4:3. At a biome's night, over a day chapter's data, each wisp takes `NightAlpha` of its authored opacity, C1B's share of C3's. `Puffer.SpeedCueSizeScale` draws every cue at 0.7 of its authored size. One
+instance is built per player, its renderers stamped onto that rig's visual layer, and it shares the
+session `EffectAmbience`, so the fade and the wind apply. `Reset` hard-clears all three on crash or
+respawn, and `Dispose` removes every puffer node when roster assembly is rolled back.
+
 ## src/Effects/WindStreaks.cs
-Remake-only wind streaks, a layer OVER the authored speed cue (`Flight/Hud/SpeedCue.cs`) rather than a
+Remake-only wind streaks, a layer OVER the authored speed cue (`SpeedCue.cs`) rather than a
 replacement: one MultiMesh of thin procedural quads in a camera-centred wrap box on
 `Precipitation`'s pattern, aligned to the aircraft's world velocity, with the same near and rim
 fades. `Create` returns null unless `GraphicsMode.Enhanced` and the `graphics.windStreaks` config key is on (it ships off); `HumanFlightAdapter` gives each player

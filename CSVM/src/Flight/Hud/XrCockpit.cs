@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using Godot;
 
@@ -12,9 +11,9 @@ namespace CSVM.Flight.Hud;
 /// Its shader, <c>Mech3/SceneBuilder.cs</c>'s stereo interior variant, places each vertex from its
 /// offset to the drawing eye, which <c>Launch/XrEyeFeed.cs</c> writes from the render thread.
 /// Hidden, it goes back under the airframe, so nothing reading its world position finds it at the
-/// origin. <c>Flight/Camera/XrRig.cs</c> calls <see cref="Follow"/> every frame.
+/// origin. <c>Flight/Rigs/XrRig.cs</c> calls <see cref="Follow"/> every frame.
 /// </summary>
-public sealed class XrCockpit : IXrInterior
+public sealed class XrCockpit
 {
     // Sorts the interior's blended surfaces after every world one. At the origin its own depth
     // would sort the glass among world objects as far away as the chapter origin.
@@ -108,7 +107,7 @@ public sealed class XrCockpit : IXrInterior
         }
 
         _eyeGlobals = true;
-        foreach (var name in new[] { SceneBuilder.XrEyeLeftGlobal, SceneBuilder.XrEyeRightGlobal, SceneBuilder.XrOriginGlobal })
+        foreach (var name in new[] { ShaderText.XrEyeLeftGlobal, ShaderText.XrEyeRightGlobal, ShaderText.XrOriginGlobal })
         {
             RenderingServer.GlobalShaderParameterAdd(name, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
         }

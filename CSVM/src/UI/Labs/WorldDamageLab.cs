@@ -14,15 +14,13 @@ using Godot;
 namespace CSVM.UI.Labs;
 
 /// <summary>
-/// The world damage lab (F19) in <c>--freecam</c>/<c>--anim-lab</c>: when
-/// <see cref="SelectionService"/> lands on a destructible, this panel shows its live HP pools
-/// with a slider, a Kill and a Reset, the interactive twin of <c>--damage-test</c>. Elsewhere F19
-/// means the aircraft's <see cref="Flight.Airframe.DamageLab"/>; the two never coexist. Only the pool
-/// <see cref="DestructibleRegistry.Resolve"/> names gets controls, since a node can carry several
-/// pools and driving one nothing can ever hit would read as a working feature. Lowering the
-/// slider spends the difference through <see cref="AnimRuntime.DamageAt"/>, the same call a
-/// rocket makes; raising it runs <see cref="AnimRuntime.ResetDestructible"/> and re-damages down,
-/// since the data has no healing. The collider-census caveats live on <c>Kill</c>; the freecam
+/// The world damage lab (F19) in <c>--freecam</c>/<c>--anim-lab</c>, the interactive twin of
+/// <c>--damage-test</c>. When <see cref="SelectionService"/> lands on a destructible, this panel shows
+/// its live HP pools with a slider, a Kill and a Reset. Elsewhere F19 means the aircraft's
+/// <see cref="DamageLab"/>; the two never coexist. Only the pool <see cref="DestructibleRegistry.Resolve"/>
+/// names gets controls: a node can carry several pools, and one nothing can hit would read as working.
+/// Lowering the slider spends the difference through <see cref="AnimRuntime.DamageAt"/>, a rocket's own
+/// call; raising it runs <see cref="AnimRuntime.ResetDestructible"/> and re-damages down. The collider-census caveats live on <c>Kill</c>; the freecam
 /// stage-build trap lives on <see cref="EffectsSource"/>.
 /// </summary>
 public sealed partial class WorldDamageLab : Node

@@ -31,7 +31,7 @@ public class CareerDirectLaunchTests
 
         var seated = CareerSorties.SeatFreshGang(spec, () => null);
         Assert.Equal(suite, Flown(seated));
-        Assert.Equal(CareerSorties.SeedWingmen, CareerSorties.ContractFor(seated)!.Value.Wingmen);
+        Assert.Equal(CareerSorties.SeedWingmen, CareerSorties.ContractFor(seated.World)!.Value.Wingmen);
     }
 
     [Fact]
@@ -42,7 +42,7 @@ public class CareerDirectLaunchTests
         var sortie = spec.World.CareerSortie!.Value;
         Assert.Equal(("cargo_hull", "deck", "imperial"), (sortie.HullClass, sortie.HullFitting, sortie.ZeppelinClass));
         Assert.Equal(4, sortie.Seats!.Count);
-        Assert.Equal(3, CareerSorties.ContractFor(spec)!.Value.Wingmen);
+        Assert.Equal(3, CareerSorties.ContractFor(spec.World)!.Value.Wingmen);
         Assert.Equal("player_fury", spec.Aircraft.PlaneName);
 
         // A fitting off the cargo hull and an unknown class are dropped.
@@ -229,7 +229,7 @@ public class CareerDirectLaunchTests
 
     private static SessionSpec Launch(params string[] args) => CareerSorties.ResolveSpec(SessionSpec.Parse(args));
 
-    private static Contract Flown(SessionSpec spec) => CareerSorties.ContractFor(spec)!.Value.Contract;
+    private static Contract Flown(SessionSpec spec) => CareerSorties.ContractFor(spec.World)!.Value.Contract;
 
     private static string Kebab(JobType job) =>
         string.Concat(job.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));

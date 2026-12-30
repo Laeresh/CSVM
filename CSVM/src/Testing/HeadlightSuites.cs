@@ -6,6 +6,7 @@ using CSVM.Extraction;
 using CSVM.Flight;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Net;
@@ -174,7 +175,8 @@ internal static class HeadlightSuites
             headlight.Show(host, null, true);
             headlight.Show(host, null, false);
             var lamp = headlight.Light!.Position;
-            var eye = new Camera3D { Fov = BeamPaneFov, Near = 0.5f, Far = 1000f, Current = true, Position = lamp };
+            // ⚠ Never exactly on the lamp: some GPUs then light nothing by it, though a centimetre behind is enough.
+            var eye = new Camera3D { Fov = BeamPaneFov, Near = 0.5f, Far = 1000f, Current = true, Position = lamp + new Vector3(0f, 0f, 0.01f) };
             pane.AddChild(eye);
 
             var fence = GeneratedFences.Material("no_such_texture", BeamAlbedo.LinearToSrgb());

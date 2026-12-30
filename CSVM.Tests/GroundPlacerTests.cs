@@ -31,7 +31,7 @@ public class GroundPlacerTests
         var placed = Assert.Single(GroundPlacer.Place(Spec(("supply_dump", 500f, 0f)), ground).Placed);
 
         Assert.True(placed.Position.X - 40f >= 600f);
-        Assert.True(placed.Position.X <= 500f + CareerTunes.Default.MaxPlacementShift);
+        Assert.True(placed.Position.X <= 500f + CareerTunes.Default.Sortie.MaxPlacementShift);
     }
 
     [Fact]

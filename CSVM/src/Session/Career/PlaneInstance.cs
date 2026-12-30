@@ -154,13 +154,13 @@ public sealed class PlaneInstance
         var fixes = new List<RepairFix>();
         if (DamagedParts.HasFlag(PlaneParts.Engine))
         {
-            fixes.Add(new(PlaneParts.Engine, default, PartRepair(HangarEconomy.EngineLine(Build.Airframe, Build.Engine).Cost, tunes), tunes.EngineFixHours));
+            fixes.Add(new(PlaneParts.Engine, default, PartRepair(HangarEconomy.EngineLine(Build.Airframe, Build.Engine).Cost, tunes), tunes.Market.EngineFixHours));
         }
 
         foreach (var zone in Enum.GetValues<ArmourZone>().Where(z => ZoneDamage(z) > 0))
         {
             int units = ZoneDamage(zone);
-            fixes.Add(new(PlaneParts.None, zone, units * tunes.RepairCostPerUnit, (units + tunes.ArmourUnitsPerHour - 1) / tunes.ArmourUnitsPerHour));
+            fixes.Add(new(PlaneParts.None, zone, units * tunes.RepairCostPerUnit, (units + tunes.Market.ArmourUnitsPerHour - 1) / tunes.Market.ArmourUnitsPerHour));
         }
 
         var stats = HangarEconomy.Airframes[Build.Airframe];
@@ -168,7 +168,7 @@ public sealed class PlaneInstance
         {
             if (DamagedParts.HasFlag(GunPart(slot)))
             {
-                fixes.Add(new(GunPart(slot), default, PartRepair(HangarEconomy.GunLine(stats, Build.Guns[slot], slot).Cost, tunes), tunes.GunFixHours));
+                fixes.Add(new(GunPart(slot), default, PartRepair(HangarEconomy.GunLine(stats, Build.Guns[slot], slot).Cost, tunes), tunes.Market.GunFixHours));
             }
         }
 

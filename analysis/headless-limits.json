@@ -11,6 +11,7 @@
     "clutter-activation": "reads each stamp's drawn state back from the clutter MultiMesh's instance transforms, which the headless renderer keeps no instances for",
     "clutter-cells": "reads every placement back through the clutter cells' MultiMesh instance transforms, which the headless renderer keeps no instances for",
     "clutter-card-depth": "counts rendered pixels in a viewport; headless renders none",
+    "cutout-coverage-edge": "reads back rendered pixels; headless renders none",
     "display-mode": "asserts on the window mode of a real window; the headless display server has none",
     "display-monitor": "enumerates screens; the headless display server reports none",
     "display-resolution": "reads the screen size; the headless display server reports 0x0",

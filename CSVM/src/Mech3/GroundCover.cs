@@ -491,7 +491,7 @@ public static class GroundCover
     // the lit ground's, through FOG. ⚠ Never give it an instance uniform.
     private static string ShaderCode() => $$"""
         shader_type spatial;
-        render_mode skip_vertex_transform, cull_disabled, shadows_disabled{{SceneBuilder.CoverageMode}};
+        render_mode skip_vertex_transform, cull_disabled, shadows_disabled{{CutoutCoverage.Mode}};
 
         uniform sampler2D card_tex : filter_linear_mipmap, repeat_enable;
         uniform vec2 cover_band;
@@ -505,7 +505,8 @@ public static class GroundCover
         #include "res://shaders/csky_atmosphere.gdshaderinc"
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_time.gdshaderinc"
-        {{(Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowInclude : "")}}
+        {{CutoutCoverage.Include}}
+        {{(Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowInclude : "")}}
 
         varying flat float v_alpha;
         varying flat vec3 v_normal;
@@ -532,14 +533,10 @@ public static class GroundCover
         }
 
         void fragment() {
-            if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
-                discard;
-            }
+            bool keep = csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha);
             if (edge_fade > 0.0) {
                 vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-                if (!csky_clutter_dither_keep(FRAGCOORD.yx, smoothstep(0.5 * edge_fade, edge_fade, abs(dot(face, normalize(VERTEX)))))) {
-                    discard;
-                }
+                keep = keep && csky_clutter_dither_keep(FRAGCOORD.yx, smoothstep(0.5 * edge_fade, edge_fade, abs(dot(face, normalize(VERTEX)))));
             }
             vec2 uv = art_span > 0.0 ? vec2(UV.x * v_length / art_span, UV.y) : UV;
             vec4 card = texture(card_tex, uv);
@@ -555,12 +552,14 @@ public static class GroundCover
             vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
             FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_amount(fog_world, CAMERA_POSITION_WORLD));
             ALPHA = card.a;
-            ALPHA_SCISSOR_THRESHOLD = 0.5;
-            ALPHA_ANTIALIASING_EDGE = 0.0;
-            ALPHA_TEXTURE_COORDINATE = uv * vec2(textureSize(card_tex, 0));
+        {{CutoutCoverage.Cut(covered: true, uv: "uv", texture: "card_tex")}}
             {{(Utils.ShadowQualitySetting.TerrainShadows ? "AO = csky_cloud_ao(v_origin);" : "")}}
+            // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
+            if (!keep || cut_out) {
+                discard;
+            }
         }
-        {{(Utils.ShadowQualitySetting.TerrainShadows ? SceneBuilder.TerrainShadowLight("v_terrain_sun", 0f, "v_origin") : "")}}
+        {{(Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowLight("v_terrain_sun", 0f, "v_origin") : "")}}
         """;
 
     /// <summary>One card: its placement (foot on the ground, X along its width or row, Y up by its height). It

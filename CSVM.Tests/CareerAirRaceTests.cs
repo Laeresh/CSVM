@@ -25,7 +25,7 @@ public class CareerAirRaceTests
     public void TheBoard_ConvertsOnlyOffersOnCourseWorlds_OnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         var tunes = CareerTunes.Default;
-        var before = tunes with { AirRaceChance = 0 };
+        var before = tunes with { Contracts = tunes.Contracts with { AirRaceChance = 0 } };
         int hostable = 0, races = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -40,7 +40,7 @@ public class CareerAirRaceTests
                     foreach (var (a, b) in then.Offers.Zip(now.Offers))
                     {
                         bool open = a.Id > 0 && port.Biome == null && a.Job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue) && CareerSorties.CanFly(port.World, JobType.AirRace);
-                        bool drawn = CareerDice.For(seed * 7919, ContractBoard.AirRaceStream, a.Id).Unit(0) < tunes.AirRaceChance;
+                        bool drawn = CareerDice.For(seed * 7919, ContractBoard.AirRaceStream, a.Id).Unit(0) < tunes.Contracts.AirRaceChance;
                         if (b.Job != JobType.AirRace)
                         {
                             Assert.False(drawn && open, $"{port.Id} offer {a.Id} drew an air race and kept its job");
@@ -60,7 +60,7 @@ public class CareerAirRaceTests
             }
         }
 
-        Assert.InRange((double)races / hostable, tunes.AirRaceChance - 0.04, tunes.AirRaceChance + 0.03);
+        Assert.InRange((double)races / hostable, tunes.Contracts.AirRaceChance - 0.04, tunes.Contracts.AirRaceChance + 0.03);
     }
 
     [Fact]
@@ -87,17 +87,17 @@ public class CareerAirRaceTests
     public void ThePurse_PaysByPlace_AndNothingOutsideThePayingPlaces()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(new[] { 4000, 2000, 1000, 0, 0 }, Enumerable.Range(1, 5).Select(p => tunes.AirRacePurse(1000, p)));
-        Assert.Equal(0, tunes.AirRacePurse(1000, 0));
-        Assert.Equal(0, tunes.AirRacePurse(0, 1));
-        Assert.Equal(0.0, tunes.FeeFactor(JobType.AirRace));
+        Assert.Equal(new[] { 4000, 2000, 1000, 0, 0 }, Enumerable.Range(1, 5).Select(p => tunes.Contracts.AirRacePurse(1000, p)));
+        Assert.Equal(0, tunes.Contracts.AirRacePurse(1000, 0));
+        Assert.Equal(0, tunes.Contracts.AirRacePurse(0, 1));
+        Assert.Equal(0.0, tunes.Contracts.FeeFactor(JobType.AirRace));
     }
 
     [Fact]
     public void TheStake_IsBoundByCashAndTheTunesMaximum()
     {
         var (state, race) = Accepted();
-        Assert.Equal(System.Math.Min(state.Ledger.Cash, state.Tunes.AirRaceMaxStake), state.Jobs.MaxStake);
+        Assert.Equal(System.Math.Min(state.Ledger.Cash, state.Tunes.Contracts.AirRaceMaxStake), state.Jobs.MaxStake);
         Assert.False(state.Jobs.PlaceStake(0));
         Assert.False(state.Jobs.PlaceStake(state.Jobs.MaxStake + 1));
         Assert.True(state.Jobs.PlaceStake(state.Jobs.MaxStake));
@@ -216,7 +216,7 @@ public class CareerAirRaceTests
         // After the end the places are final, the captain's own included.
         Assert.Equal(1, Place(new float?[] { 10f, null, null, 20f, null, null }, crashed: true));
         Assert.Equal(2, Place(new float?[] { null, 15f, null, 10f, null, null }, quit: true));
-        Assert.Equal(0, tunes.AirRacePurse(1000, 5));
+        Assert.Equal(0, tunes.Contracts.AirRacePurse(1000, 5));
 
         // A guest who disconnects keeps its finished run on the board, and it counts for the wing.
         Assert.Equal(1, Place(new float?[] { 30f, 10f, null, 20f, null, null }, left: 1));

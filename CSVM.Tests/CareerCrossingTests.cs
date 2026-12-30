@@ -113,7 +113,7 @@ public class CareerCrossingTests
         Assert.Equal("Ambush, threat 3 of 5: raiders jump the flight over the open sea.", CareerBriefing.Lines(atSea)[0]);
         Assert.Equal("Base defence, threat 3 of 5: raiders are closing in on the zeppelin.", CareerBriefing.Lines(moored)[0]);
         Assert.Equal(centre.Y, atSea.PlayerStart.Y);
-        Assert.Equal(tunes.StartDistance, Flat(atSea.PlayerStart - atSea.Centre).Length(), 1);
+        Assert.Equal(tunes.Contracts.StartDistance, Flat(atSea.PlayerStart - atSea.Centre).Length(), 1);
 
         // The same raiders, budget and objectives; the start and every raider stand where the mooring's do, moved with the centre.
         Assert.Equal(moored.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)), atSea.Enemies.Select(e => (e.Airframe, e.Skill, e.Value, e.Wave)));

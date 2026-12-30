@@ -147,7 +147,7 @@ public class CareerTimeTests
     public void TheQueuesHours_AreFasterInPort_FastestAtAShipyard_AndTheYardsWithoutAMechanic()
     {
         // The default factors: a ten-hour mechanic works 10 on a trip, 15 moored at Kapuai, 20 at Hollywood's shipyard.
-        var state = CareerState.New("Factor Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4) });
+        var state = CareerState.New("Factor Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) } });
         Assert.True(state.Hands.MechanicAboard);
         Assert.Equal((10, 15), (state.Workshop.WorkHoursPerDay(inPort: false), state.Workshop.ShopHoursPerDay));
         Assert.True(state.Voyage.MoorAt("hollywood"));
@@ -246,7 +246,7 @@ public class CareerTimeTests
 
         // Only the sortie's two days pass, and the queued plane's three hours are done in them. The
         // flier comes home with its six units lost, neither queued nor mended.
-        Assert.Equal(state.Tunes.SortieDays, state.Day);
+        Assert.Equal(state.Tunes.Contracts.SortieDays, state.Day);
         Assert.False(queued.NeedsRepair);
         Assert.True(queued.CanFly);
         Assert.Equal(6, flier.ZoneDamage(ArmourZone.Nose));
@@ -301,7 +301,7 @@ public class CareerTimeTests
 
     // Two planes, the default tunes, every rolled skill 4: a ten-hour mechanic, no faster in port.
     private static CareerState Gang() =>
-        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { StartingSkill = (4, 4), PortWorkFactor = 1.0 });
+        CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, new CareerTunes { Crew = new() { StartingSkill = (4, 4) }, Market = new() { PortWorkFactor = 1.0 } });
 
     private static CareerFeature Feature()
     {

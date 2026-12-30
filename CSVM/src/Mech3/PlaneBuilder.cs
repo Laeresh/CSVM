@@ -581,7 +581,7 @@ public sealed class PlaneBuilder
             {
                 _damagePanels.Add(n3d);
             }
-            else if (IsDockingHook(AnimRuntime.NameOf(n3d)))
+            else if (IsDockingHook(BuiltNode.NameOf(n3d)))
             {
                 // Retracted until the hookup cutscene calls <x>_hook_extend, whose own first
                 // sequence is what activates the group. The archive ships the bit that way.
@@ -767,7 +767,7 @@ public sealed class PlaneBuilder
     // warning lamps unless they are parked here. See IsInteriorDrivenState.
     private void ParkInteriorStates(Node3D node)
     {
-        if (IsInteriorDrivenState(AnimRuntime.NameOf(node)) || !ActiveInGameZ(node))
+        if (IsInteriorDrivenState(BuiltNode.NameOf(node)) || !ActiveInGameZ(node))
         {
             node.Visible = false;
         }
@@ -783,9 +783,9 @@ public sealed class PlaneBuilder
     // This built node's own gamez `flags.active`; true when the node carries no index to look up.
     private bool ActiveInGameZ(Node3D node)
     {
-        if (!node.HasMeta(AnimRuntime.IndexMeta))
+        if (!node.HasMeta(BuiltNode.IndexMeta))
             return true;
-        int index = (int)node.GetMeta(AnimRuntime.IndexMeta);
+        int index = (int)node.GetMeta(BuiltNode.IndexMeta);
         return index < 0 || index >= _gamez.Nodes.Count || _gamez.Nodes[index].Active;
     }
 

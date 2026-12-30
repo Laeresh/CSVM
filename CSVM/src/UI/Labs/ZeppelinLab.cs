@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
@@ -497,7 +498,7 @@ public sealed partial class ZeppelinLab : Node
         Node3D node = pool.DamageNode;
         while (node.GetParent() is Node3D parent && parent != _hull)
             node = parent;
-        return AnimRuntime.NameOf(node);
+        return BuiltNode.NameOf(node);
     }
 
     // The paint jobs the picked owner's kind has on the picked class, the owner's own pick first.

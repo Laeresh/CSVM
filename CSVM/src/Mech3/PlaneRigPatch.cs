@@ -200,7 +200,7 @@ public static class PlaneRigPatch
                 edits.Add(() =>
                 {
                     var marker = new Node3D { Name = name };
-                    marker.SetMeta(AnimRuntime.NameMeta, name);
+                    marker.SetMeta(BuiltNode.NameMeta, name);
                     parent.AddChild(marker);
                     marker.Position = NodeFrame.Under(parent, built).AffineInverse() * pos;
                 });
@@ -377,7 +377,7 @@ public static class PlaneRigPatch
         {
             if (child is Node3D n3d)
             {
-                string name = AnimRuntime.NameOf(n3d);
+                string name = BuiltNode.NameOf(n3d);
                 if (!byName.TryGetValue(name, out var list))
                 {
                     byName[name] = list = new List<Node3D>();

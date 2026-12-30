@@ -34,7 +34,7 @@ public sealed partial class HeadLockedQuads : Node3D
     /// toward the sun alone.</summary>
     public const int FlareRingPriority = RainOverSlabPriority + 1;
 
-    /// <summary>The flight markers' world cards (<c>Flight.Hud.XrMarkers</c>). They draw over the
+    /// <summary>The flight markers' world cards (<c>Flight.Rigs.XrMarkers</c>). They draw over the
     /// flash, as the flat HUD is over the world overlay, and under the nearer HUD panel.</summary>
     public const int WorldMarkerPriority = 112;
 
@@ -69,6 +69,10 @@ public sealed partial class HeadLockedQuads : Node3D
     private const float Spread = 8f;
 
     private static readonly Color Clear = new(0f, 0f, 0f, 0f);
+
+    // Written every frame a quad's colour moves or its sun shows (Refresh).
+    private static readonly StringName TintParam = "tint";
+    private static readonly StringName SunDirParam = "sun_dir";
 
     private readonly Dictionary<Tier, Quad> _quads = new();
 
@@ -179,12 +183,12 @@ public sealed partial class HeadLockedQuads : Node3D
             {
                 // A Vector4, not the Color: Godot linearises a Color on a 3D material before the
                 // shader's own sRGB conversion would run a second time (SHOT-47).
-                quad.Material.SetShaderParameter("tint", new Vector4(c.R, c.G, c.B, c.A));
+                quad.Material.SetShaderParameter(TintParam, new Vector4(c.R, c.G, c.B, c.A));
             }
 
             if (shows && quad.SunDir != null)
             {
-                quad.Material.SetShaderParameter("sun_dir", quad.SunDir());
+                quad.Material.SetShaderParameter(SunDirParam, quad.SunDir());
             }
 
             quad.Shown = c;
@@ -197,7 +201,7 @@ public sealed partial class HeadLockedQuads : Node3D
     // The sun wash's quad dims by the slab toward the sun, as the flat wash does.
     private static string QuadShader(bool depthTest, bool sunVeil = false) => $$"""
         shader_type spatial;
-        render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(depthTest ? $"; stencil_mode read, compare_not_equal, {Mech3.SceneBuilder.XrInteriorStencil}" : ", depth_test_disabled")}};
+        render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled{{(depthTest ? $"; stencil_mode read, compare_not_equal, {Mech3.ShaderText.XrInteriorStencil}" : ", depth_test_disabled")}};
         #include "res://shaders/csky_srgb.gdshaderinc"
         {{(sunVeil ? Effects.MultiMeshEmitterRenderer.SunVeilDecl + "\nuniform vec3 sun_dir;" : "")}}
 

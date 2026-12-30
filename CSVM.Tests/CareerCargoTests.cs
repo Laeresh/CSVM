@@ -49,9 +49,9 @@ public class CareerCargoTests
         {
             Assert.True(port.Dear is { Count: > 0 } && port.Cheap is { Count: > 0 }, $"{port.Id} names dear and cheap goods");
             var factors = kinds.Select(k => Cargo.PortFactor(k, port, tunes)).ToList();
-            Assert.Equal(port.Dear!.Distinct().Count(), factors.Count(f => f == tunes.CargoDearFactor));
-            Assert.Equal(port.Cheap!.Distinct().Count(), factors.Count(f => f == tunes.CargoCheapFactor));
-            Assert.All(port.Dear, k => Assert.Equal((int)System.Math.Round(Cargo.BasePrice(k, tunes) * tunes.CargoDearFactor, System.MidpointRounding.AwayFromZero), Cargo.PortPrice(k, port, tunes)));
+            Assert.Equal(port.Dear!.Distinct().Count(), factors.Count(f => f == tunes.Market.CargoDearFactor));
+            Assert.Equal(port.Cheap!.Distinct().Count(), factors.Count(f => f == tunes.Market.CargoCheapFactor));
+            Assert.All(port.Dear, k => Assert.Equal((int)System.Math.Round(Cargo.BasePrice(k, tunes) * tunes.Market.CargoDearFactor, System.MidpointRounding.AwayFromZero), Cargo.PortPrice(k, port, tunes)));
         }
     }
 
@@ -89,7 +89,7 @@ public class CareerCargoTests
         var port = CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"dear\": [\"Helium\"], \"cheap\": [\"Grain\", \"Cattle\"] } ] }")[0];
         Assert.Equal(new[] { GoodsKind.Helium }, port.Dear);
         Assert.Equal(new[] { GoodsKind.Grain, GoodsKind.Cattle }, port.Cheap);
-        Assert.Equal(CareerTunes.Default.CargoCheapFactor, Cargo.PortFactor(GoodsKind.Cattle, port, CareerTunes.Default));
+        Assert.Equal(CareerTunes.Default.Market.CargoCheapFactor, Cargo.PortFactor(GoodsKind.Cattle, port, CareerTunes.Default));
         Assert.Throws<System.Text.Json.JsonException>(() => CareerPorts.Parse("{ \"ports\": [ { " + Row + ", \"dear\": [\"Grain\"], \"cheap\": [\"Grain\"] } ] }"));
 
         // A port naming no goods sells every kind at the base.
@@ -121,7 +121,7 @@ public class CareerCargoTests
         foreach (var port in state.Voyage.Ports)
         {
             Assert.Equal(port.Port.Cheap!.Order(), port.Shelf.Goods.Select(g => g.Key));
-            Assert.All(port.Shelf.Goods, g => Assert.InRange(g.Value, 1, state.Tunes.MaxGoodsCrates));
+            Assert.All(port.Shelf.Goods, g => Assert.InRange(g.Value, 1, state.Tunes.Market.MaxGoodsCrates));
         }
 
         // Only a cheap good is bought: one the port pays the base or more for is refused.
@@ -135,7 +135,7 @@ public class CareerCargoTests
             shelf.RestockGoods(Seed, w, new[] { GoodsKind.Grain }, state.Tunes);
             return shelf.CratesOf(GoodsKind.Grain);
         }).ToList();
-        Assert.Equal(Enumerable.Range(1, state.Tunes.MaxGoodsCrates), counts.Distinct().Order());
+        Assert.Equal(Enumerable.Range(1, state.Tunes.Market.MaxGoodsCrates), counts.Distinct().Order());
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public class CareerCargoTests
         var a = Gang(2);
         var b = CareerState.New("Cargo Gang", Seed, Enumerable.Range(0, 2).Select(i =>
             new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern }),
-            new CareerTunes { FittedPlaneChance = 0, StartingWear = 0, MaxGoodsCrates = 1 });
+            new CareerTunes { StartingWear = 0, Market = new() { FittedPlaneChance = 0, MaxGoodsCrates = 1 } });
         for (int week = 0; week < 3; week++)
         {
             Assert.Equal(WithoutGoods(a), WithoutGoods(b));
@@ -432,6 +432,6 @@ public class CareerCargoTests
     {
         var builds = Enumerable.Range(0, planes).Select(i =>
             new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        return CareerState.New("Cargo Gang", Seed, builds, new CareerTunes { FittedPlaneChance = find, StartingWear = 0 });
+        return CareerState.New("Cargo Gang", Seed, builds, new CareerTunes { Market = new() { FittedPlaneChance = find }, StartingWear = 0 });
     }
 }

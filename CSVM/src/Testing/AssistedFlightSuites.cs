@@ -2,6 +2,7 @@ using System;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Utils;
 using Godot;
 

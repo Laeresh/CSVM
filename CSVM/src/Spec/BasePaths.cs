@@ -20,19 +20,19 @@ public sealed record BasePaths(string RepoRoot, string DataRoot)
     /// <summary>The game-file source by <see cref="GameFileSource.Locate"/>'s order, and the game
     /// data read through it. A synthetic run's data comes from <paramref name="synthetic"/>, a
     /// family above this one.</summary>
-    public static BasePaths Resolve(string repoRoot, string dataRoot, SessionSpec spec, System.Func<GameData> synthetic)
+    public static BasePaths Resolve(string repoRoot, string dataRoot, HostSpec host, bool det, System.Func<GameData> synthetic)
     {
         // A deterministic run ignores saved options, the remembered install among them. A
         // synthetic run reads no install at all, or its result would depend on the machine.
-        var game = spec.Host.SyntheticData ? null : GameFileSource.Locate(
+        var game = host.SyntheticData ? null : GameFileSource.Locate(
             System.Environment.GetEnvironmentVariable(GameFileSource.InstallVariable),
             dataRoot,
-            spec.Det ? null : RememberedInstall.Get(),
+            det ? null : RememberedInstall.Get(),
             InstallSearchRoots.ForThisMachine());
         return new BasePaths(repoRoot, dataRoot)
         {
             Game = game,
-            Data = spec.Host.SyntheticData ? synthetic() : GameData.Load(game, ModdingFolder.Choose(spec, static () => Utils.OptionsStore.UserOptions().Load().ModFolder)),
+            Data = host.SyntheticData ? synthetic() : GameData.Load(game, ModdingFolder.Choose(host, det, static () => Utils.OptionsStore.UserOptions().Load().ModFolder)),
         };
     }
 }

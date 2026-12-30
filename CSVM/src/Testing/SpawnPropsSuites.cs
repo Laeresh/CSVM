@@ -7,10 +7,10 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;
 
@@ -167,7 +167,7 @@ internal static class SpawnPropsSuites
     {
         foreach (var child in root.GetChildren())
         {
-            if (child is Node3D n3d && AnimRuntime.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D n3d && BuiltNode.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }
@@ -239,7 +239,7 @@ internal static class SpawnPropsSuites
                 };
                 roster = new FlightRoster(FlightRosterPolicy.From(spec),
                     new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-                    new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
+                    new CrashRigFactory(spec, ctx.Host), ctx.Host, resources,
                     new FlightWorldBindings
                     {
                         Projectiles = pool,
@@ -305,7 +305,7 @@ internal static class SpawnPropsSuites
     private static void CheckOwnShipSilent(TestContext ctx, FlightController player, SoundArchive sounds,
         Dictionary<string, SoundDef> defs)
     {
-        if (player.Presentation.Audio is not { } audio)
+        if (player.OwnAudio() is not { } audio)
         {
             ctx.Check(false, $"{player.Name}: the seat built its own-ship audio");
             return;

@@ -166,7 +166,7 @@ public static class CockpitTransplant
                 continue;
             }
 
-            if (AnimRuntime.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (BuiltNode.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }
@@ -289,7 +289,7 @@ public static class CockpitTransplant
     {
         foreach (var child in parent.GetChildren())
         {
-            if (child is Node3D n3d && AnimRuntime.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D n3d && BuiltNode.NameOf(n3d).Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }

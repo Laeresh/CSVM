@@ -5,6 +5,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
@@ -163,7 +164,7 @@ internal static class TurretVoiceSuites
                 var ring = belly[0];
                 ctx.Check(ring.Alive && ring.Activated,
                     $"the ring under test is alive and awake alive={ring.Alive} awake={ring.Activated}");
-                if (ring.Voice is not { } voice)
+                if (ring.Voice is not GunVoice voice)
                 {
                     return;
                 }
@@ -273,13 +274,13 @@ internal static class TurretVoiceSuites
                 // the world's sound node: the original's turret slot is positional whoever owns it.
                 carrier = BuildRig(ctx, planesGamez, textures, live, CarriedPlane,
                     at + new Vector3(600f, 0f, 0f), at);
-                var carried = TurretController.BuildCarried(turretDefs,
-                    PlaneStats.Load(ctx.Zrdr, CarriedPlane),
+                var carrierStats = PlaneStats.Load(ctx.Zrdr, CarriedPlane);
+                var carried = TurretController.BuildCarried(turretDefs, carrierStats.TurretMounts, carrierStats.DefName,
                     carrier.PlaneModel!, weapons, carrier, live,
                     new GunVoiceHome(carrier, archive, soundDefs, () => (IReadOnlyList<Vector3>)ears));
                 ctx.Check(carried.Length > 0 && carried.All(t => t.Voice != null),
                     $"the {CarriedPlane}'s {carried.Length} carried gunner(s) build a voice of their own");
-                if (carried.Length == 0 || carried[0].Voice is not { } carriedVoice)
+                if (carried.Length == 0 || carried[0].Voice is not GunVoice carriedVoice)
                 {
                     return;
                 }

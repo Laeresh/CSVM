@@ -30,7 +30,7 @@ public class UniqueContractsTests
     public void TheGate_OffersAPortsWorldsPresets_FromTheFameLine_EachUntilTaken()
     {
         var hollywood = CareerPorts.Of("hollywood")!;
-        int line = Tunes.UniqueFameThreshold;
+        int line = Tunes.Contracts.UniqueFameThreshold;
         Assert.Null(UniqueContracts.OfferAt(hollywood, line - 1, null, Tunes));
         Assert.Equal(8, UniqueContracts.OfferAt(hollywood, line, null, Tunes));
         Assert.Equal(13, UniqueContracts.OfferAt(hollywood, line, new[] { 8 }, Tunes));
@@ -52,9 +52,9 @@ public class UniqueContractsTests
     {
         var port = CareerPorts.Of("hollywood")!;
         var plain = new ContractBoard(port);
-        plain.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold, taken: new[] { 8, 13, 18 });
+        plain.Refresh(77, 1, Tunes, fame: Tunes.Contracts.UniqueFameThreshold, taken: new[] { 8, 13, 18 });
         var board = new ContractBoard(port);
-        board.Refresh(77, 1, Tunes, fame: Tunes.UniqueFameThreshold);
+        board.Refresh(77, 1, Tunes, fame: Tunes.Contracts.UniqueFameThreshold);
 
         Assert.DoesNotContain(plain.Offers, c => c.Preset != null);
         Assert.Equal(plain.Offers, board.Offers.Take(plain.Offers.Count));
@@ -64,10 +64,10 @@ public class UniqueContractsTests
         Assert.Single(board.Offers, c => c.Preset != null);
 
         // A refresh keeps it; taken, the next of the world stands in its place.
-        board.Refresh(77, 2, Tunes, fame: Tunes.UniqueFameThreshold);
+        board.Refresh(77, 2, Tunes, fame: Tunes.Contracts.UniqueFameThreshold);
         Assert.Single(board.Offers, c => c.Preset != null);
         Assert.NotNull(board.Accept(unique.Id));
-        board.Refresh(77, 3, Tunes, fame: Tunes.UniqueFameThreshold, taken: new[] { 8 });
+        board.Refresh(77, 3, Tunes, fame: Tunes.Contracts.UniqueFameThreshold, taken: new[] { 8 });
         Assert.Equal(13, board.Offers.Single(c => c.Preset != null).Preset);
     }
 
@@ -77,7 +77,7 @@ public class UniqueContractsTests
         var planes = Enumerable.Range(0, 2).Select(i => new CustomPlaneDef { Name = $"Plane {i}", Airframe = 5, Engine = 1, PaintPattern = CustomPlaneDef.StockPattern });
         var state = CareerState.New("Show Gang", 0x4_97, planes, Tunes);
         Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.Preset != null);
-        state.Notoriety.Fame = Tunes.UniqueFameThreshold;
+        state.Notoriety.Fame = Tunes.Contracts.UniqueFameThreshold;
         state.AdvanceDays(1);
         var unique = state.Voyage.Board.Offers.Single(c => c.Preset != null);
         Assert.Equal(CareerPorts.Start.World, Presets[unique.Preset!.Value].Environment);
@@ -144,9 +144,9 @@ public class UniqueContractsTests
             if (jobs[i] == JobType.Duel)
             {
                 // Priced from the middle of the threat band, not its top.
-                var band = Tunes.FeeBand(contract.Threat);
-                Assert.Equal((int)Math.Round((band.Min + band.Max) / 2.0 / 100 * Tunes.DuelFeeFactor * Tunes.UniqueFeeFactor * Tunes.FeeScale, MidpointRounding.AwayFromZero) * 100, contract.Fee);
-                Assert.True(contract.Fee < band.Max * Tunes.DuelFeeFactor * Tunes.UniqueFeeFactor * Tunes.FeeScale);
+                var band = Tunes.Contracts.FeeBand(contract.Threat);
+                Assert.Equal((int)Math.Round((band.Min + band.Max) / 2.0 / 100 * Tunes.Contracts.DuelFeeFactor * Tunes.Contracts.UniqueFeeFactor * Tunes.FeeScale, MidpointRounding.AwayFromZero) * 100, contract.Fee);
+                Assert.True(contract.Fee < band.Max * Tunes.Contracts.DuelFeeFactor * Tunes.Contracts.UniqueFeeFactor * Tunes.FeeScale);
                 Assert.Single(spec.Enemies, e => e.Ace);
                 continue;
             }
@@ -179,7 +179,7 @@ public class UniqueContractsTests
                     Assert.Equal(zones, show.Waypoints);
                     Assert.Equal(new[] { new MissionObjective(ObjectiveKind.FlyZones, true) }, show.Objectives);
                     Assert.Equal(spec.Objectives, show.Objectives);
-                    Assert.Equal(2, show.ThirdParties.Count(t => t.Camera && t.Team == AimAssist.PlayerTeam && t.Airframe == Tunes.CameraPlaneAirframe));
+                    Assert.Equal(2, show.ThirdParties.Count(t => t.Camera && t.Team == AimAssist.PlayerTeam && t.Airframe == Tunes.Contracts.CameraPlaneAirframe));
                     break;
             }
         }
@@ -220,7 +220,7 @@ public class UniqueContractsTests
 
         int fee = (int)Math.Round(show.Fee * percent / 100.0, MidpointRounding.AwayFromZero);
         Assert.Equal(fee, state.Ledger.Entries.Where(e => e.Category == LedgerCategory.ContractFee).Sum(e => e.Cash));
-        int fame = (primary ? state.Tunes.FamePerContract : 0) + (int)Math.Round(state.Tunes.ExhibitionFame * percent / 100.0, MidpointRounding.AwayFromZero);
+        int fame = (primary ? state.Tunes.Heat.FamePerContract : 0) + (int)Math.Round(state.Tunes.Heat.ExhibitionFame * percent / 100.0, MidpointRounding.AwayFromZero);
         Assert.Equal(fame, Heat.FameOf(show, result, state.Tunes));
         _out.WriteLine($"{flown} of {zones}: fee {fee} of {show.Fee}, fame {fame}, cash {cash} -> {state.Ledger.Cash}");
     }
@@ -232,7 +232,7 @@ public class UniqueContractsTests
         var gemini = UniqueContracts.Offer(7, CareerPorts.Of("catalina")!, 77, 1, Tunes);
         standing.Weigh(gemini, true, Factions.Shipped, Tunes);
         Assert.Equal(new[] { "hughes-aviation", "blake-aviation" }, UniqueContracts.TargetsOf(UniqueContracts.PresetOf(gemini)!));
-        Assert.All(UniqueContracts.TargetsOf(UniqueContracts.PresetOf(gemini)!), f => Assert.Equal(-Tunes.StandingTargetLoss, standing.Of(f)));
+        Assert.All(UniqueContracts.TargetsOf(UniqueContracts.PresetOf(gemini)!), f => Assert.Equal(-Tunes.Heat.StandingTargetLoss, standing.Of(f)));
     }
 
     // Three fixed nets on a 500 m grid at 400 m altitude, and the hull every world's IA1 arms.

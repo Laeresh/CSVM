@@ -312,6 +312,7 @@ public sealed class Loadout
     {
         Def = def;
         Guns = guns;
+        FirableGuns = guns.Where(g => !g.IsTurret).ToArray();
         Hardpoints = hardpoints;
         PylonStepOrder = StepOrder(hardpoints);
     }
@@ -327,20 +328,9 @@ public sealed class Loadout
     /// Those are two separate orders and neither may be respelt as the other.</summary>
     public IReadOnlyList<int> PylonStepOrder { get; }
 
-    /// <summary>The gun groups the player can actually fire (turret slots excluded, built inert).</summary>
-    public IEnumerable<GunGroup> FirableGuns
-    {
-        get
-        {
-            foreach (var g in Guns)
-            {
-                if (!g.IsTurret)
-                {
-                    yield return g;
-                }
-            }
-        }
-    }
+    /// <summary>The gun groups the player can actually fire (turret slots excluded, built inert). Built
+    /// once, since the HUD reads it every frame.</summary>
+    public IReadOnlyList<GunGroup> FirableGuns { get; }
 
     /// <summary>How many hardpoints each of the record's wings hangs on <paramref name="fit"/>, pylons
     /// 1-4 for the left and 5-8 for the right. Every screen draws its per-wing cells inside them.
@@ -722,11 +712,11 @@ public sealed class Loadout
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                    && MarkerRig.Classify(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), out _, out _))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                    && MarkerRig.Classify(n3d.GetMeta(BuiltNode.NameMeta).AsString(), out _, out _))
                 {
                     // First-wins: marker names are unique per plane.
-                    map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), n3d);
+                    map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
                 }
                 Walk(child);
             }
@@ -796,9 +786,10 @@ public sealed class GunGroup : IGunSlot
     public Vector3 MuzzleMidpoint()
     {
         var origin = Vector3.Zero;
-        foreach (var m in Muzzles)
+        // Indexed: a foreach over the interface allocates its enumerator, once per aircraft per tick.
+        for (int i = 0; i < Muzzles.Count; i++)
         {
-            origin += m.GlobalPosition;
+            origin += Muzzles[i].GlobalPosition;
         }
         return origin / Muzzles.Count;
     }

@@ -242,8 +242,12 @@ $ErrFile = Join-Path $LogDir "game-$Stamp.err"
 # interactive play neither waits nor registers (MemoryLedgerCore.ps1).
 . (Join-Path $PSScriptRoot "scripts\MemoryLedgerCore.ps1")
 $Reservation = Request-MemLaunch -GodotArgs $UserArgs -Label "game" -Worktree $RepoRoot
-$proc = Start-Process -FilePath $GodotExe -ArgumentList $LaunchArgs @WindowStyle -PassThru `
-    -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+# The player's window on Linux needs a feature tag at engine start (LaunchFeatures.ps1 says why).
+. (Join-Path $PSScriptRoot "scripts\LaunchFeatures.ps1")
+$proc = Invoke-WithPlayerWindow -UserArgs $UserArgs -Launch {
+    Start-Process -FilePath $GodotExe -ArgumentList $LaunchArgs @WindowStyle -PassThru `
+        -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+}
 Set-MemReservationPid -Reservation $Reservation -ProcessId $proc.Id
 # The main window does not exist at spawn; poll briefly rather than guessing a sleep.
 # Found via EnumWindows by pid, NOT Process.MainWindowHandle -- that property is zero for a

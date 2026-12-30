@@ -158,7 +158,7 @@ vehicle keeps the `ai_crash_*` vector its def constructor `FUN_00478a00` filled 
 `0x00497d15` stores it to `+0x6d0`.
 
 CSVM keys the same split on the own ship, a person's aeroplane on the machine that flies it
-(`WorldEffectsFactory`'s crash rig). Its rig is muted because `FlightAudio` plays those cues on that
+(`CrashRigFactory`'s crash rig). Its rig is muted because `FlightAudio` plays those cues on that
 pilot's own mix. Every other aeroplane's rig plays them in the world.
 
 CSVM's copy keeps the owner's `p*` def for everything else and mirrors the owner's pools as

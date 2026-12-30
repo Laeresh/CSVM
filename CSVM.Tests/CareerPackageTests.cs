@@ -29,7 +29,7 @@ public class CareerPackageTests
         // .50 armour-piercing: $12 a hundred times 3, 2,000 rounds.
         Assert.Equal(720, PortShelf.PackagePrice(new AmmoLine(2, AmmoKind.ArmourPiercing), tunes));
         Assert.Equal(3 * 60, PortShelf.RackPrice("wep_06", tunes));
-        Assert.Equal(1, tunes.RocketRack("wep_unknown"));
+        Assert.Equal(1, tunes.Market.RocketRack("wep_unknown"));
     }
 
     [Fact]
@@ -44,12 +44,12 @@ public class CareerPackageTests
             {
                 int per = PortShelf.RoundsPerPackage(p.Key.Calibre);
                 Assert.Equal(0, p.Value % per);
-                Assert.InRange(p.Value / per, 1, tunes.MaxRoundPackages);
+                Assert.InRange(p.Value / per, 1, tunes.Market.MaxRoundPackages);
             });
             Assert.All(shelf.RocketStock, p =>
             {
-                Assert.Equal(0, p.Value % tunes.RocketRack(p.Key));
-                Assert.InRange(shelf.RacksOf(p.Key, tunes), 1, tunes.MaxRocketRacks);
+                Assert.Equal(0, p.Value % tunes.Market.RocketRack(p.Key));
+                Assert.InRange(shelf.RacksOf(p.Key, tunes), 1, tunes.Market.MaxRocketRacks);
             });
         }
     }
@@ -70,7 +70,7 @@ public class CareerPackageTests
         string rocket = state.Voyage.Shelf.RocketStock.First().Key;
         cash = state.Ledger.Cash;
         Assert.True(state.Market.BuyRockets(rocket, 1));
-        Assert.Equal(state.Tunes.RocketRack(rocket), state.Hold.RocketsOf(rocket));
+        Assert.Equal(state.Tunes.Market.RocketRack(rocket), state.Hold.RocketsOf(rocket));
         Assert.Equal(cash - state.Market.RackBuyPrice(rocket), state.Ledger.Cash);
     }
 
@@ -102,7 +102,7 @@ public class CareerPackageTests
         Assert.False(state.Market.SellRounds(line, 1));
 
         // ALL: every rocket, two racks and one more.
-        int rack = state.Tunes.RocketRack("wep_06");
+        int rack = state.Tunes.Market.RocketRack("wep_06");
         state.Hold.AddRockets("wep_06", (2 * rack) + 1);
         int cash = state.Ledger.Cash;
         Assert.True(state.Market.SellRockets("wep_06", int.MaxValue));
@@ -134,8 +134,8 @@ public class CareerPackageTests
             }
         }
 
-        Assert.Equal(CareerTunes.Default.RocketPrices.Keys.Order(), CareerTunes.Default.RocketRacks.Keys.Order());
-        Assert.All(CareerTunes.Default.RocketRacks, p => Assert.Equal(p.Value, weapons.Get(p.Key)!.ClusterSize));
+        Assert.Equal(CareerTunes.Default.Market.RocketPrices.Keys.Order(), CareerTunes.Default.Market.RocketRacks.Keys.Order());
+        Assert.All(CareerTunes.Default.Market.RocketRacks, p => Assert.Equal(p.Value, weapons.Get(p.Key)!.ClusterSize));
     }
 
     // An unarmed Warhawk with the cash given and no broker anywhere.
@@ -143,5 +143,5 @@ public class CareerPackageTests
         "Package Gang",
         Seed,
         new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
-        new CareerTunes { StartingCash = cash, BrokerChance = 0 });
+        new CareerTunes { StartingCash = cash, Market = new() { BrokerChance = 0 } });
 }

@@ -11,7 +11,7 @@ public class CareerPirateEmployerTests
 {
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
-    private static readonly CareerTunes Never = Tunes with { PirateEmployerChance = 0.0 };
+    private static readonly CareerTunes Never = Tunes with { Contracts = Tunes.Contracts with { PirateEmployerChance = 0.0 } };
 
     // Every --career-seed= and career seed a suite, a pose aid or a unit test pins.
     private static readonly ulong[] PinnedSeeds =
@@ -36,7 +36,7 @@ public class CareerPirateEmployerTests
                 foreach (var (id, was) in plain)
                 {
                     var now = tuned[id];
-                    bool drawn = CareerDice.For(s * 7919, ContractBoard.PirateStream, id).Unit(0) < Tunes.PirateEmployerChance;
+                    bool drawn = CareerDice.For(s * 7919, ContractBoard.PirateStream, id).Unit(0) < Tunes.Contracts.PirateEmployerChance;
                     if (now.Employer != EmployerKind.Pirate)
                     {
                         Assert.False(drawn && Table.Offers(EmployerKind.Pirate, was.Job), $"{port.Id} offer {id} drew a gang's hire and kept its employer");
@@ -76,7 +76,7 @@ public class CareerPirateEmployerTests
                     home += rivals.HomeTo(port.Region).Contains(gang.Id) ? 1 : 0;
 
                     // A home gang weighs HomeGangWeight among the four gangs, every other gang one.
-                    even += homed * (double)Tunes.HomeGangWeight / ((homed * Tunes.HomeGangWeight) + 4 - homed);
+                    even += homed * (double)Tunes.Heat.HomeGangWeight / ((homed * Tunes.Heat.HomeGangWeight) + 4 - homed);
                 }
             }
         }
@@ -106,7 +106,7 @@ public class CareerPirateEmployerTests
         Assert.Equal(System.Enum.GetValues<CareerRegion>().Length, hires.Count);
         Assert.All(hires, r =>
         {
-            Assert.InRange((double)r.Value.Hired / r.Value.Open, Tunes.PirateEmployerChance - 0.04, Tunes.PirateEmployerChance + 0.04);
+            Assert.InRange((double)r.Value.Hired / r.Value.Open, Tunes.Contracts.PirateEmployerChance - 0.04, Tunes.Contracts.PirateEmployerChance + 0.04);
 
             // With the militias' and brokers' gangs beside the hires, about a third of every region's board is gang work.
             Assert.InRange((double)r.Value.Gang / r.Value.All, 0.28, 0.4);
@@ -132,7 +132,7 @@ public class CareerPirateEmployerTests
         var hire = new Contract(1, JobType.Patrol, EmployerKind.Pirate, 2, 3000, 0, 5, 77, EmployerFaction: "black-hat", TargetFaction: "Pacifica");
         var won = new SortieResult { PrimaryMet = true };
         Assert.Equal(Heat.GainOf(hire with { Employer = EmployerKind.Broker }, won, Tunes, Table), Heat.GainOf(hire, won, Tunes, Table));
-        Assert.Equal(Tunes.HeatBrokerWork + Tunes.HeatNationTarget, Heat.GainOf(hire, won, Tunes, Table));
+        Assert.Equal(Tunes.Heat.HeatBrokerWork + Tunes.Heat.HeatNationTarget, Heat.GainOf(hire, won, Tunes, Table));
         for (ulong seed = 0; seed < 200; seed++)
         {
             var offer = hire with { Seed = seed };
@@ -141,8 +141,8 @@ public class CareerPirateEmployerTests
 
         var standing = new Standing();
         standing.Weigh(hire, met: true, Table, Tunes);
-        Assert.Equal(Tunes.StandingGain, standing.Of("black-hat"));
-        Assert.Equal(-Tunes.StandingTargetLoss, standing.Of("Pacifica"));
+        Assert.Equal(Tunes.Heat.StandingGain, standing.Of("black-hat"));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, standing.Of("Pacifica"));
     }
 
     // Every offer a port's board holds over 40 days, by id.

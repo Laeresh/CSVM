@@ -14,7 +14,7 @@ namespace CSVM.Flight.Hud;
 /// A flat body cockpit's pass takes its transplanted panel and twins of the body instead (<see cref="BuildBody"/>).
 /// The flat game's path; <c>--no-cockpit-pass</c> leaves the interior in the main world instead,
 /// as the stereo path always does (<see cref="InteriorInPass"/>).
-/// One per player, built on that player's own HUD parent (<see cref="PlayerRig.HudParent"/>).
+/// One per player, built on that player's own HUD parent (<c>PlayerRig.HudParent</c>).
 /// </summary>
 public sealed partial class CockpitOverlay : CanvasLayer
 {
@@ -24,6 +24,9 @@ public sealed partial class CockpitOverlay : CanvasLayer
     /// <summary>The pass camera's near plane in metres, the main camera's default. So the pass clips
     /// the shell walls the eye stands against, as the main world does.</summary>
     public const float NearPlane = 0.05f;
+
+    // Written every shown frame (Sync), as a string would convert on each.
+    private static readonly StringName LightOriginName = LightOriginParam;
 
     private readonly SubViewport _view;
     private readonly Camera3D _camera;
@@ -132,7 +135,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
 
     /// <summary>The interior's basis for one frame: the wobble pivot's rotation over the mount
     /// basis, exactly as the pivot applies it over the model. The rotation is YXZ Euler radians,
-    /// as <see cref="Camera.PlaneShake.Rotation"/> gives it. Public so the suite can assert the
+    /// as <see cref="Flight.Airframe.PlaneShake.Rotation"/> gives it. Public so the suite can assert the
     /// wobble reaches the panel without a rig.</summary>
     public static Basis WobbledMount(Basis mount, Vector3 shakeRotation) =>
         Basis.FromEuler(shakeRotation) * mount;
@@ -187,7 +190,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         _camera.Fov = CameraController.FirstPersonFovDeg(camera.ViewMode) + camera.FovWidenDeg;
         // The world's point lights sit at world positions; the panel sits at the eye's offset.
         foreach (var material in _materials)
-            material.SetShaderParameter(LightOriginParam, camera.EyePosition);
+            material.SetShaderParameter(LightOriginName, camera.EyePosition);
         if (_light != null && _sun != null && GodotObject.IsInstanceValid(_sun))
         {
             _light.Basis = _sun.GlobalBasis;

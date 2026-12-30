@@ -21,6 +21,10 @@ namespace CSVM.Spec;
 /// </summary>
 public sealed record AircraftSpec
 {
+    /// <summary>The synthetic stand-in's model root and the <c>nodename</c> its player def names
+    /// (<c>Tooling/SyntheticPlane.cs</c>).</summary>
+    public const string SyntheticPlaneName = "probe_plane";
+
     internal AircraftSpec()
     {
     }
@@ -112,7 +116,7 @@ public sealed record AircraftSpec
     /// <summary><c>--ai-targeting=&lt;aircraft-first|decoded&gt;</c>: whether both AI pickers rank
     /// live enemy aircraft ahead of every turret and structure candidate, which is the default.
     /// The other word runs the decoded picker's own order, which has no class priority
-    /// (<see cref="Flight.Ai.AiTargetRanking.AircraftFirst"/>). The class biases are spent either
+    /// (<see cref="PickerRules.AircraftFirst"/>). The class biases are spent either
     /// way.</summary>
     public bool AircraftFirstTargeting { get; private set; } = true;
 
@@ -405,7 +409,7 @@ public sealed record AircraftSpec
         else if (arg.StartsWith("--canopy-holes="))
         {
             CanopyHoles = Math.Clamp(int.Parse(arg["--canopy-holes=".Length..]),
-                1, Flight.Hud.CanopyHoleCue.HoleCount);
+                1, Flight.Airframe.CanopyHoleCue.HoleCount);
         }
         // An unknown word keeps the default rather than picking a policy, the same rule
         // --difficulty= follows. A misspelling must not quietly change what the AI fights.
@@ -484,7 +488,7 @@ public sealed record AircraftSpec
     {
         if (syntheticData && PlaneNames.Count == 0)
         {
-            PlaneName = Tooling.SyntheticPlane.Plane;
+            PlaneName = SyntheticPlaneName;
         }
     }
 

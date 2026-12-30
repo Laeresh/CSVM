@@ -55,8 +55,8 @@ public sealed class ScriptedPath
                 continue;
             }
 
-            string childName = node.HasMeta(AnimRuntime.NameMeta)
-                ? node.GetMeta(AnimRuntime.NameMeta).AsString()
+            string childName = node.HasMeta(BuiltNode.NameMeta)
+                ? node.GetMeta(BuiltNode.NameMeta).AsString()
                 : node.Name.ToString();
             if (childName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 && int.TryParse(childName[prefix.Length..], out int ordinal))

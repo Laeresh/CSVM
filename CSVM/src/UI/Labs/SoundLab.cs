@@ -81,7 +81,7 @@ public sealed partial class SoundLab : Node
 
     public override void _Ready() => SetProcess(false);
 
-    public override void _ExitTree() => Flight.Camera.MouseCapture.Panel(this, false);
+    public override void _ExitTree() => Flight.Airframe.MouseCapture.Panel(this, false);
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -109,7 +109,7 @@ public sealed partial class SoundLab : Node
             BuildUi();
         _open = !_open;
         _layer!.Visible = _open;
-        Flight.Camera.MouseCapture.Panel(this, _open);
+        Flight.Airframe.MouseCapture.Panel(this, _open);
         SetProcess(_open);
         if (_open)
         {

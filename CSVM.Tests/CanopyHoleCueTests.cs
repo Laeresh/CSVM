@@ -1,5 +1,5 @@
 using System;
-using CSVM.Flight.Hud;
+using CSVM.Flight.Airframe;
 using Xunit;
 
 namespace CSVM.Tests;

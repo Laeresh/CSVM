@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
@@ -318,13 +317,13 @@ internal sealed class SurfaceGunner
             {
                 continue;
             }
-            if (aircraftOnly && c.Source is not FlightController)
+            if (aircraftOnly && c.Source is not ICombatAircraft)
             {
                 continue;
             }
             string name = c.Source switch
             {
-                FlightController fc => fc.IsHumanPiloted ? AiTargetRanking.PlayerRole : fc.Name,
+                ICombatAircraft fc => fc.IsHumanPiloted ? AiTargetRanking.PlayerRole : fc.NodeName,
                 DestructibleRegistry.Instance pool2 => pool2.Def.Name,
                 _ => string.Empty,
             };
@@ -332,15 +331,15 @@ internal sealed class SurfaceGunner
             {
                 Position = c.Position,
                 Velocity = c.Velocity,
-                IsPlayer = c.Source is FlightController { IsHumanPiloted: true },
-                IsAircraft = c.Source is FlightController,
+                IsPlayer = c.Source is ICombatAircraft { IsHumanPiloted: true },
+                IsAircraft = c.Source is ICombatAircraft,
                 IsStructureClass = isTurret || c.Source is DestructibleRegistry.Instance,
-                IsWingman = c.Source is FlightController { Pilot.Escort: not null },
+                IsWingman = c.Source is ICombatAircraft { IsWingman: true },
                 IsGasbag = c.Source is DestructibleRegistry.Instance { Gasbag: true },
                 // The candidate's own target_bias; the scorer's struct_bias is a hull's own field
                 // and the shipped hull defs author none, so a turret or structure candidate here
                 // spends nothing.
-                ClassBias = (c.Source as FlightController)?.Stats?.AiTargetBias ?? 0f,
+                ClassBias = (c.Source as ICombatAircraft)?.TargetBias ?? 0f,
                 ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(name, null, isTurret),
             });
             _sources.Add(c);

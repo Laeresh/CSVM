@@ -419,19 +419,20 @@ public sealed class FlightHud
     /// and refilled, the reused instance list a live gauge pushes each frame). Static and
     /// Loadout-free so CSVM.Tests (FlightHudMappingTests) can drive it off bare
     /// <see cref="GunGroup"/>s with no bound plane.</summary>
-    public static GunGaugeReadout ComputeGunGauge(IEnumerable<GunGroup> firableGuns, int gunSel, List<float> slotsOut)
+    public static GunGaugeReadout ComputeGunGauge(IReadOnlyList<GunGroup> firableGuns, int gunSel, List<float> slotsOut)
     {
         slotsOut.Clear();
         GunGroup? selected = null;
-        int firable = 0;
-        foreach (var g in firableGuns)
+        int firable = firableGuns.Count;
+        // Indexed, here and in ComputeMissileGauge: a foreach over the interface allocates its enumerator every frame.
+        for (int i = 0; i < firable; i++)
         {
+            var g = firableGuns[i];
             slotsOut.Add(g.Capacity > 0 ? (float)g.Ammo / g.Capacity : 0f);
-            if (firable == gunSel)
+            if (i == gunSel)
             {
                 selected = g;
             }
-            firable++;
         }
         int selectedIndex = firable > 0 ? Mathf.Clamp(gunSel, 0, firable - 1) : 0;
         return new GunGaugeReadout(firable, selectedIndex, selected?.Ammo ?? 0, selected?.Weapon.Name ?? "");
@@ -456,8 +457,9 @@ public sealed class FlightHud
         {
             slotsOut.Add(0f);
         }
-        foreach (var h in hardpoints)
+        for (int i = 0; i < hardpoints.Count; i++)
         {
+            var h = hardpoints[i];
             slotsOut[h.Index - 1] = h.Capacity > 0 ? (float)h.Ammo / h.Capacity : 0f;
         }
         return new MissileGaugeReadout(true, selectedHp.Index - 1, selectedHp.Ammo, selectedHp.Weapon.Name);

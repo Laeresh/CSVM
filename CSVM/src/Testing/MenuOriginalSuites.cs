@@ -730,7 +730,7 @@ internal static class MenuOriginalSuites
         // three. One step down wraps onto the first.
         Press(host, seat, Down);
         Press(host, seat, Accept);
-        ctx.Check(shell.Options.GameOptions.DefaultViewChoice == CSVM.Flight.Camera.PilotView.Name(CSVM.Flight.Camera.PilotViewMode.Cockpit),
+        ctx.Check(shell.Options.GameOptions.DefaultViewChoice == CSVM.Flight.Airframe.PilotView.Name(CSVM.Flight.Airframe.PilotViewMode.Cockpit),
             $"and a step down wraps onto the list's own first view and picks it ({shell.Options.GameOptions.DefaultViewChoice ?? "none"})");
         Press(host, seat, Down);
         Press(host, seat, Accept);

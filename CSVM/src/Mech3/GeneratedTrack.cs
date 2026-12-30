@@ -530,16 +530,16 @@ public sealed partial class GeneratedTrack : Node3D
         bool shadows = ShadowQualitySetting.TerrainShadows;
         return $@"shader_type spatial;
 render_mode cull_disabled;
-{SceneBuilder.AtmosphereInclude}
-{SceneBuilder.MipBiasInclude}
-{(shadows ? SceneBuilder.TerrainShadowInclude : "")}
+{ShaderText.AtmosphereInclude}
+{ShaderText.MipBiasInclude}
+{(shadows ? ShaderText.TerrainShadowInclude : "")}
 uniform sampler2D track_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D far_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D ground_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ground_normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float rail_detail = 0.0;
 varying vec3 v_world;
-{SceneBuilder.FineDetailFunction}
+{ShaderText.FineDetailFunction}
 
 void vertex() {{
     // Not in the sun's orthographic shadow pass, whose metres a pixel would widen the shadow 12 times.
@@ -587,7 +587,7 @@ void fragment() {{
     ALBEDO = col;
     // The ground's normal map on the slopes, outside the branches as its screen derivatives need; other parts keep theirs.
     vec3 flat_normal = NORMAL;
-{SceneBuilder.GroundNormalBump}
+{ShaderText.GroundNormalBump}
     NORMAL = abs(UV2.x - 1.0) < 0.5 ? NORMAL : flat_normal;
     ROUGHNESS = mix(0.95, 0.3, metal);
     METALLIC = 0.7 * metal;
@@ -598,7 +598,7 @@ void fragment() {{
     EMISSION = ALBEDO * csky_gi_ambient_fill * csky_cloud_ao(v_world);" : @"
     EMISSION = ALBEDO * csky_gi_ambient_fill;") + @"
 }
-" + (shadows ? SceneBuilder.TerrainShadowLight("csky_terrain_sun(v_world)", 0.5f, "v_world") : "");
+" + (shadows ? ShaderText.TerrainShadowLight("csky_terrain_sun(v_world)", 0.5f, "v_world") : "");
     }
 
     /// <summary>One track vertex: its place and normal, Uv (the picture's across and metres along), Part (UV2: 0 track, 1

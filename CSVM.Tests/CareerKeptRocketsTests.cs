@@ -73,7 +73,7 @@ public class CareerKeptRocketsTests
     {
         var career = Career();
         var state = career.Current!;
-        state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+        state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", 0), state.Tunes.Crew.StartingSkill, state.Tunes));
         state.Planes[0].Rockets[0] = Rocket;
         state.Planes[1].Rockets[0] = Rocket;
         state.Hold.AddRockets(Rocket, 6);
@@ -83,7 +83,7 @@ public class CareerKeptRocketsTests
         // Seats draw on the hold in seat order: the captain's rack loads, the wingman's flies empty and costs nothing.
         Assert.True(draft.Loaded(0, 0));
         Assert.False(draft.Loaded(1, 0));
-        Assert.Equal((4, 4 * state.Tunes.RocketPrice(Rocket)), draft.Mount(0, draft.Picks[0], CustomPlaneDef.GunSlots));
+        Assert.Equal((4, 4 * state.Tunes.Market.RocketPrice(Rocket)), draft.Mount(0, draft.Picks[0], CustomPlaneDef.GunSlots));
         Assert.Equal((0, 0), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots));
         Assert.Equal(2, draft.Left(1, draft.Picks[1], Rocket));
 

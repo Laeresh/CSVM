@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;

@@ -1,5 +1,6 @@
 using CSVM.Display;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Session.World;
 using CSVM.UI.Boards;
 using CSVM.Utils;

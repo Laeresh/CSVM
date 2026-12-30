@@ -1,4 +1,4 @@
-using CSVM.Flight.Airframe;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.UI.Labs;

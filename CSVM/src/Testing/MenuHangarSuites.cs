@@ -286,7 +286,7 @@ internal static class MenuHangarSuites
             host.Tick(1f / 60f);
             hangar.SetHardpoints(1, 3);
             host.Tick(1f / 60f);
-            var pylons = stage.Rockets.Select(r => r.GetParent()?.GetMeta(Mech3.AnimRuntime.NameMeta).AsString() ?? string.Empty).ToList();
+            var pylons = stage.Rockets.Select(r => r.GetParent()?.GetMeta(Mech3.BuiltNode.NameMeta).AsString() ?? string.Empty).ToList();
             ctx.Check(pylons.SequenceEqual(new[] { "pylon1", "pylon2", "pylon5", "pylon6", "pylon7" }) && stage.Rockets.All(r => r.Visible),
                 $"two left and three right hang one HE body each on pylons 1, 2, 5, 6, 7 ({string.Join(",", pylons)})");
             ctx.Check(!stage.Orbit.Turning && stage.Orbit.Pitch < HangarPreviewCamera.RestPitch,

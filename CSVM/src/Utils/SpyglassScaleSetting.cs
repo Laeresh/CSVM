@@ -7,7 +7,7 @@ namespace CSVM.Utils;
 /// <summary>
 /// The player's spyglass size as a percentage word: 100, 125, 150 or 200. It multiplies the flat
 /// views' disc, its picture's side and everything placed from its radius
-/// (<c>Flight.Hud.HudMetrics.SpyglassScale</c> is the one reader). In <see cref="Lookup"/> the saved
+/// (<c>Display.HudMetrics.SpyglassScale</c> is the one reader). In <see cref="Lookup"/> the saved
 /// <c>spyglassScale</c> option beats the <see cref="Key"/> config key, then <see cref="Default"/>; no
 /// flag beats it and no <c>--det</c> run reads the file. The resolve stores its factor as
 /// <see cref="Current"/> at launch and on every options apply, and the HUD reads it every frame.

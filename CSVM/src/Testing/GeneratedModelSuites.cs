@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -113,6 +114,35 @@ internal static class GeneratedModelSuites
         }
 
         Bound(ctx);
+    }
+
+    [Suite("zeppelin-shaders-shared",
+        "the stratoliner's canvases and girders wear one shader per text: Godot compiles each shader on its own, so a copy per canvas "
+        + "costs its compile and its memory")]
+    internal static void ZeppelinShadersShared(TestContext ctx)
+    {
+        var stand = new Node3D { Name = "zeppelin_shaders_stand" };
+        var runtime = new AnimRuntime { AutoStart = false, ManualAdvance = true };
+        ctx.Host.AddChild(stand);
+        ctx.Host.AddChild(runtime);
+        try
+        {
+            // Read afresh: a kept kit's meshes already wear what an earlier hull was given.
+            Session.Career.CargoHull.Forget();
+            var hull = Session.Career.CargoHull.Build(Session.World.ZeppelinCatalogue.Shipped.Classes["stratoliner"], stand, runtime, null);
+            var meshes = hull?.FindChildren("*", nameof(MeshInstance3D), recursive: true, owned: false).OfType<MeshInstance3D>().Where(m => m.Mesh != null) ?? Enumerable.Empty<MeshInstance3D>();
+            var worn = meshes.SelectMany(m => Enumerable.Range(0, m.Mesh.GetSurfaceCount()).Select(m.Mesh.SurfaceGetMaterial)).OfType<ShaderMaterial>().Select(m => m.Shader)
+                .Where(s => s != null && (s.Code.Contains("csky_front", StringComparison.Ordinal) || s.Code.Contains("csky_heat", StringComparison.Ordinal))).ToList();
+            int texts = worn.Select(s => s.Code).Distinct(StringComparer.Ordinal).Count();
+            ctx.Check(texts > 1 && worn.Count > texts, $"the hull's {worn.Count} burnt and heated surfaces hold several texts ({texts})");
+            ctx.Same(texts, worn.Distinct<Shader>(ReferenceEqualityComparer.Instance).Count(), $"shaders on those {texts} text(s)");
+        }
+        finally
+        {
+            Session.Career.CargoHull.Forget();
+            runtime.Free();
+            stand.Free();
+        }
     }
 
     [Suite("model-animations",

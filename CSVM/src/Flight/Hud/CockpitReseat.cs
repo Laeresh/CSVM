@@ -200,8 +200,8 @@ public sealed class CockpitReseat
     // Left on, the copy is taken for its original and the spin and nitro defs drive it.
     private static void Unindex(Node node)
     {
-        node.RemoveMeta(AnimRuntime.IndexMeta);
-        node.RemoveMeta(AnimRuntime.NameMeta);
+        node.RemoveMeta(BuiltNode.IndexMeta);
+        node.RemoveMeta(BuiltNode.NameMeta);
         foreach (var child in node.GetChildren())
             Unindex(child);
     }
@@ -271,7 +271,7 @@ public sealed class CockpitReseat
     {
         foreach (var n3d in root.GetChildren().OfType<Node3D>())
         {
-            string own = AnimRuntime.NameOf(n3d);
+            string own = BuiltNode.NameOf(n3d);
             if (own.Equals(name, StringComparison.OrdinalIgnoreCase))
                 return (n3d, above);
             if (!IsInterior(n3d) && FindGroup(n3d, name, above * n3d.Transform) is { } hit)
@@ -281,11 +281,11 @@ public sealed class CockpitReseat
     }
 
     private static bool IsInterior(Node3D node) =>
-        AnimRuntime.NameOf(node).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase);
+        BuiltNode.NameOf(node).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase);
 
     // Groups that hang off the airframe rather than form it: the props and lights, and the markers.
     private static bool IsLoose(Node3D node) =>
-        AnimRuntime.NameOf(node) is var name
+        BuiltNode.NameOf(node) is var name
         && (name.Equals("dontmove", StringComparison.OrdinalIgnoreCase)
             || name.Equals("markers", StringComparison.OrdinalIgnoreCase));
 }

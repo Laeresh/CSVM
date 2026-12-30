@@ -1,7 +1,6 @@
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Session.Roster;
 using CSVM.Session.World;

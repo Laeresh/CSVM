@@ -116,7 +116,7 @@ public sealed record LookSpec
     /// archive's hand-authored <c>_1</c>/<c>_2</c> siblings (the default). The other choice box-filters
     /// them from the base like every level below them. See <see cref="Mech3.TextureArchive.MipSource"/>.</summary>
     public TextureArchive.MipSource Mips { get; private set; } = TextureArchive.MipSource.Authored;
-    public int AnimLod { get; private set; } = AnimRuntime.HighLod;
+    public int AnimLod { get; private set; } = AnimDefs.HighLod;
 
     // ---- Map-edge continuation: the fold past the map boundary ---------------------------------
 

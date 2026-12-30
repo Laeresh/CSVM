@@ -32,7 +32,7 @@ public sealed class WorldBuilder
     /// <summary>Node metadata key marking a <see cref="MeshInstance3D"/> under
     /// <see cref="CloudDeck"/> as the rim extension rather than one of the 144 authored deck tiles.
     /// ⚠ Any census of deck tiles must skip a node carrying it; the extension has no undimmed twin
-    /// and is not an authored tile. <c>WeatherRig.CollectDeckTiles</c> is the other reader.</summary>
+    /// and is not an authored tile. <c>CloudDeckDimming.CollectTiles</c> is the other reader.</summary>
     internal static readonly StringName DeckExtensionMeta = "deck_extension";
 
     /// <summary>Metadata on a built skydome: where it draws its sun billboard and its moon, from the
@@ -101,7 +101,7 @@ public sealed class WorldBuilder
     /// <param name="collision">Attach static colliders to solid geometry, so the flight loop can
     /// raycast terrain and buildings. Off for static viewing.</param>
     /// <param name="scrollOverrides">Per-model UV scroll rates from the mission's interp boot script
-    /// (<see cref="MissionSetup.ScrollByModel"/>); null leaves each model on its gamez field.</param>
+    /// (<c>MissionSetup.ScrollByModel</c>); null leaves each model on its gamez field.</param>
     /// <param name="debugClutterFlag"><see cref="SceneBuilder.DebugClutterFlag"/>.</param>
     /// <param name="hiddenAlpha"><see cref="SceneBuilder.HiddenAlpha"/>.</param>
     public WorldBuilder(GameZ gamez, TextureArchive textures, bool collision = false,
@@ -148,7 +148,7 @@ public sealed class WorldBuilder
     }
 
     public int MeshInstanceCount => _scene.MeshInstanceCount;
-    public int ColliderCount => _scene.ColliderCount;
+    public int ColliderCount => _scene.Colliders.Count;
 
     /// <summary>Models animating their UVs, see <see cref="SceneBuilder.ScrollingModelCount"/>.
     /// Read after Build (and after BuildHorizon, which is where C1's daytime sky layer is).</summary>
@@ -175,10 +175,10 @@ public sealed class WorldBuilder
     public int UndrawnPolygonCount => _scene.UndrawnPolygonCount;
 
     /// <summary>One-sided against two-sided collision faces per surface class, and the back-to-back
-    /// pairs among them; see <see cref="SceneBuilder.CollisionSidedness"/>.</summary>
-    public IReadOnlyDictionary<string, (int OneSided, int TwoSided)> CollisionSidedness => _scene.CollisionSidedness;
+    /// pairs among them; see <see cref="MeshColliders.Sidedness"/>.</summary>
+    public IReadOnlyDictionary<string, (int OneSided, int TwoSided)> CollisionSidedness => _scene.Colliders.Sidedness;
 
-    public int CollisionBackToBackPairs => _scene.CollisionBackToBackPairs;
+    public int CollisionBackToBackPairs => _scene.Colliders.BackToBackCount;
 
     /// <summary>The overcast deck as a separate node so the caller can make it follow the
     /// player (see GameSession): the opaque overcast sheet tracks the plane and flips
@@ -232,7 +232,7 @@ public sealed class WorldBuilder
     /// <summary>
     /// Every gamez node the <c>--node=</c> request names, in flat-list order. Duplicate names are
     /// normal in this data, which is why this returns a list.
-    /// ⚠ Match on the source name (<see cref="AnimRuntime.NameMeta"/>), case-insensitively and
+    /// ⚠ Match on the source name (<see cref="BuiltNode.NameMeta"/>), case-insensitively and
     /// with the <c>.flt</c> suffix optional. Godot node names are sanitized and auto-renamed.
     /// </summary>
     public static List<GameZNode> MatchNodes(GameZ gamez, string request)
@@ -601,7 +601,7 @@ public sealed class WorldBuilder
     /// so an absent zone falls back to the horizon's first zone child. Never collidable, never
     /// casts shadows. Dome geometry and colour: docs/formats/weather.md.
     /// ⚠ Do not add a colour-grading stage: the dome's colour is wholly authored and matches the original ungraded.
-    /// Under a weather kind's deck (<paramref name="decked"/>) it greys with the fog (<see cref="SceneBuilder.DeckSkyLines"/>).</summary>
+    /// Under a weather kind's deck (<paramref name="decked"/>) it greys with the fog (<see cref="SceneShaders.DeckSkyLines"/>).</summary>
     public Node3D? BuildHorizon(string zone = "zone2", bool decked = false)
     {
         var horizon = _gamez.FindByName("horizon");
@@ -1201,12 +1201,12 @@ public sealed class WorldBuilder
 
     // Walks the built world for cloudparent subtrees. Stops descending at each hit: the whole
     // subtree is the cluster, and cloud clusters do not nest. Matched on the name the DATA
-    // carries (AnimRuntime.NameMeta), never on Node.Name, which
+    // carries (BuiltNode.NameMeta), never on Node.Name, which
     // Godot may rename since the siblings share it.
     private void CollectCloudClusters(Node node)
     {
-        if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-            && IsCloudClusterName(n3d.GetMeta(AnimRuntime.NameMeta).AsString()))
+        if (node is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+            && IsCloudClusterName(n3d.GetMeta(BuiltNode.NameMeta).AsString()))
         {
             _cloudClusters.Add(n3d);
             return;

@@ -7,11 +7,11 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>The sequence interpreter's view of its host runtime, the exactly three points at
-/// which <see cref="SequenceRunner"/> reaches back into <see cref="AnimRuntime"/>. Kept a
-/// 3-member seam so the interpreter is engine-free and headlessly testable: a test supplies a
-/// fake host, drives real <see cref="AnimInstance"/>/<see cref="SequenceRunner"/> objects, and
-/// asserts on the recorded dispatches. <see cref="AnimRuntime"/> satisfies it by explicit
-/// interface implementation, so <c>Dispatch</c>/<c>EvaluateCondition</c> stay off its own surface.
+/// which <see cref="SequenceRunner"/> reaches back into <c>AnimRuntime</c>. Kept a 3-member seam so
+/// the interpreter is engine-free and headlessly testable. A test supplies a fake host, drives real
+/// <see cref="AnimInstance"/>/<see cref="SequenceRunner"/> objects, and asserts on the recorded
+/// dispatches. <c>AnimRuntime</c> satisfies it by explicit interface implementation, so
+/// <c>Dispatch</c>/<c>EvaluateCondition</c> stay off its own surface.
 /// </summary>
 public interface ISequenceHost
 {

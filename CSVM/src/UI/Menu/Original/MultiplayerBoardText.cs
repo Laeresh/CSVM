@@ -109,7 +109,7 @@ internal sealed class MultiplayerBoardText
         string key, string art, float x, float y, bool enabled, int column, float fallbackWidth, float fallbackHeight, int frames = 4)
     {
         var strip = new BoardArt(BoardArtLibrary.Ui, art, frames);
-        var size = OriginalWidgets.StripSize(strip, _host.Measure, fallbackWidth, fallbackHeight);
+        var size = StripMeasure.StripSize(strip, _host.Measure, fallbackWidth, fallbackHeight);
         return new OriginalRow(key, string.Empty, OriginalRowKind.Button, x, y, size.Width, size.Height, enabled, column, strip);
     }
 }

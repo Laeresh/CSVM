@@ -1,8 +1,9 @@
 <#
 .SYNOPSIS
-    The pre-release Linux check: the built tarball unpacked in WSL, the author's install copied into
-    a fresh data root with the exported build's own --copy-game-files, then the in-engine suites run
-    headless from that export, reading that copy in place. Any failure fails the check.
+    The pre-release Linux check: the players' tarball unpacked in WSL, the author's install copied into
+    a fresh data root with that build's own --copy-game-files, and a chapter's world loaded from it.
+    Then the in-engine suites run headless from the same commit's tarball with tests, reading that
+    copy in place. Any failure fails the check.
 
 .DESCRIPTION
     The Linux sibling of sandbox\PublicRelease.ps1. That driver runs a zip inside Windows Sandbox;
@@ -13,13 +14,17 @@
       payload      the archive's listing against packaging/MANIFEST.md's Linux table: every row
                    present, nothing at the root the table does not name, CSVM.x86_64
                    marked -rwxr-xr-x, and LICENSE-thirdparty.txt stamped for the linux-x64
-                   runtime pack, naming nothing of Windows', and no top-level text file (one
-                   without a NUL byte) carrying a CR
+                   runtime pack, naming nothing of Windows', no top-level text file (one
+                   without a NUL byte) carrying a CR, and no engine suite in CSVM.dll
       copy         ./CSVM.x86_64 --headless -- --copy-game-files=<install> into a fresh data root,
                    the Copy then play step a player's source screen offers: exit 0 and the copy's
                    ZBD folder at <data root>/CrimsonSkiesGame
-      engine       (unless -NoSuites) --run-tests over that same data root, whose game files every
-                   session reads in place, in -Shards processes,
+      start        the same build flying the free camera over C1's world out of that data root: exit
+                   0, the session's startup line, and no error of the game's own. The suites never
+                   run in the archive a player gets, so this is what shows that it starts. The build
+                   must also refuse --run-tests, saying that it holds none
+      engine       (unless -NoSuites) the tarball with tests: --run-tests over that same data root,
+                   whose game files every session reads in place, in -Shards processes,
                    split by the harness's own shard:<i>/<n> term over
                    analysis/engine-suite-weights.json, so the suite list is the registry's and
                    never a copy of it; on the safe render thread (see the shard launch). When the
@@ -39,6 +44,10 @@
     The tarball to check. Default: .scratch\CSVM-v<version>-linux-x64.tar.gz, the name
     ExportRelease.ps1 -Linux gives it, the version read from CSVM/project.godot.
 
+.PARAMETER TestTarball
+    The same commit's tarball with the engine suites in it. Default: the name ExportRelease.ps1
+    -Linux gives it, -Tarball's with -tests before the extension. Not read under -NoSuites.
+
 .PARAMETER Install
     The original game's installed folder (Windows path). Default: CrimsonSkiesGame\ under this
     tree, or under the tree CSVM_DATA_ROOT names when this one has none (a worktree).
@@ -47,7 +56,7 @@
     Concurrent engine processes. Default 6, RunTests.ps1's measured default for a full run.
 
 .PARAMETER NoSuites
-    Stop after the payload and copy stages: the release check proper, without the engine
+    Stop after the payload, copy and start stages: the release check proper, without the engine
     suites.
 
 .PARAMETER ShardTimeoutSec
@@ -62,6 +71,7 @@
 #>
 param(
     [string]$Tarball = "",
+    [string]$TestTarball = "",
     [string]$Install = "",
     [int]$Shards = 6,
     [switch]$NoSuites,
@@ -114,6 +124,14 @@ if (-not (Test-Path $Tarball)) {
     throw "Tarball not found at $Tarball -- build it with .\scripts\ExportRelease.ps1 -Linux, or pass -Tarball."
 }
 $Tarball = (Resolve-Path $Tarball).Path
+if (-not $NoSuites) {
+    if (-not $TestTarball) { $TestTarball = $Tarball -replace '\.tar\.gz$', '-tests.tar.gz' }
+    if ($TestTarball -eq $Tarball -or -not (Test-Path $TestTarball)) {
+        throw "The tarball with the engine suites is not at $TestTarball -- ExportRelease.ps1 -Linux builds it beside " +
+            "the players'; pass -TestTarball, or -NoSuites to leave the suites out."
+    }
+    $TestTarball = (Resolve-Path $TestTarball).Path
+}
 
 if (-not $Install) {
     $candidates = @(Join-Path $RepoRoot "CrimsonSkiesGame")
@@ -189,15 +207,15 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $checkScript = Join-Path $OutDir "linux-check.sh"
 $sh = @'
 set -u
-tarball="$1"; install="$2"; out="$3"; shards="$4"; suites="$5"; weights="$6"; timeout_s="$7"; modzip="$8"
+tarball="$1"; install="$2"; out="$3"; shards="$4"; suites="$5"; weights="$6"; timeout_s="$7"; modzip="$8"; testtarball="$9"
 # bash's own notices (a child's "Segmentation fault") go to a file: native stderr reaching a
 # PowerShell caller that redirects it is a terminating error there.
 exec 2>"$out/bash.stderr"
 root="$HOME/csvm-linux-check"
-game="$root/game"; data="$root/data"
+game="$root/game"; suitegame="$root/game-tests"; data="$root/data"
 # The previous run is kept for inspection until this one starts.
 rm -rf -- "$root"
-mkdir -p "$game" "$data"
+mkdir -p "$game" "$suitegame" "$data"
 
 xdg() {
   export XDG_DATA_HOME="$root/xdg/$1/data" XDG_CONFIG_HOME="$root/xdg/$1/config" XDG_CACHE_HOME="$root/xdg/$1/cache"
@@ -216,6 +234,8 @@ for f in "$game"/*; do
   [ "$(tr -dc '\000' < "$f" | head -c 1 | wc -c)" = "0" ] || continue
   printf '%s %s\n' "$(basename -- "$f")" "$(tr -dc '\r' < "$f" | wc -c)" >> "$out/textfiles.txt"
 done
+# The namespace of the engine suites stands in an assembly's metadata as plain text.
+grep -a -c -F 'CSVM.Testing' "$game/data_CSVM_linuxbsd_x86_64/CSVM.dll" > "$out/suites.count" 2>/dev/null
 cd "$game" || exit 0
 
 xdg copy
@@ -228,8 +248,23 @@ if [ -d "$copied/ZBD" ]; then echo 1 > "$out/copy.zbd"; else echo 0 > "$out/copy
 find "$copied" -type f 2>/dev/null | wc -l > "$out/copy.files"
 du -sm "$copied" 2>/dev/null | cut -f1 > "$out/copy.mb"
 
-[ "$suites" = "1" ] || exit 0
 [ "$(cat "$out/copy.exit")" = "0" ] || exit 0
+
+# --render-thread safe for the reason given at the shard launch. --quit-after counts main loop
+# iterations, and the session is built within the first ones.
+xdg start
+start=$(date +%s)
+timeout -k 10 "$timeout_s" ./CSVM.x86_64 --headless --render-thread safe --quit-after 600 -- --freecam --chapter=C1 --det --mute \
+  --data-root="$data" > "$out/start.log" 2>&1
+echo $? > "$out/start.exit"
+echo $(( $(date +%s) - start )) > "$out/start.seconds"
+timeout -k 10 "$timeout_s" ./CSVM.x86_64 --headless -- --run-tests --data-root="$data" > "$out/refuse.log" 2>&1
+echo $? > "$out/refuse.exit"
+
+[ "$suites" = "1" ] || exit 0
+tar --extract --gzip --file="$testtarball" --directory="$suitegame" > "$out/unpack-tests.log" 2>&1
+echo $? > "$out/unpack-tests.exit"
+cd "$suitegame" || exit 0
 
 if [ "$modzip" != "-" ]; then
   mkdir -p "$data/extracted/C1" && cp -- "$modzip" "$data/extracted/C1/gamez.zip"
@@ -259,9 +294,9 @@ wait
 echo $(( $(date +%s) - start )) > "$out/engine.seconds"
 k=1
 while [ "$k" -le "$shards" ]; do
-  report=$(find "$root/xdg/shard$k" "$game/.scratch" -name test-report.json -path "*shard${k}of${shards}*" 2>/dev/null | head -n 1)
-  if [ -z "$report" ] && [ "$shards" = "1" ] && [ -f "$game/.scratch/test-report.json" ]; then
-    report="$game/.scratch/test-report.json"
+  report=$(find "$root/xdg/shard$k" "$suitegame/.scratch" -name test-report.json -path "*shard${k}of${shards}*" 2>/dev/null | head -n 1)
+  if [ -z "$report" ] && [ "$shards" = "1" ] && [ -f "$suitegame/.scratch/test-report.json" ]; then
+    report="$suitegame/.scratch/test-report.json"
   fi
   if [ -n "$report" ]; then cp "$report" "$out/shard$k.report.json"; fi
   log="$root/xdg/shard$k/data/godot/app_userdata/CSVM/logs/godot.log"
@@ -274,6 +309,7 @@ exit 0
 
 Write-Banner "Linux release check in WSL ($Distro)"
 Write-Host "  tarball  $Tarball"
+Write-Host "  tests    $(if ($NoSuites) { 'none (-NoSuites)' } else { $TestTarball })"
 Write-Host "  install  $Install"
 Write-Host "  modding  $(if ($ModZip) { $ModZip } else { 'no extracted\C1\gamez.zip, modding-folder skips' })"
 Write-Host "  output   $OutDir"
@@ -281,7 +317,8 @@ $watch = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = "Continue"
 & wsl.exe -d $Distro --exec bash (ConvertTo-WslPath $checkScript) (ConvertTo-WslPath $Tarball) `
     (ConvertTo-WslPath $Install) (ConvertTo-WslPath $OutDir) $Shards $(if ($NoSuites) { "0" } else { "1" }) `
-    (ConvertTo-WslPath $Weights) $ShardTimeoutSec $(if ($ModZip) { ConvertTo-WslPath $ModZip } else { "-" })
+    (ConvertTo-WslPath $Weights) $ShardTimeoutSec $(if ($ModZip) { ConvertTo-WslPath $ModZip } else { "-" }) `
+    $(if ($NoSuites) { "-" } else { ConvertTo-WslPath $TestTarball })
 $wslRun = $LASTEXITCODE
 $ErrorActionPreference = "Stop"
 $totalSeconds = $watch.Elapsed.TotalSeconds
@@ -383,6 +420,13 @@ if (Test-Path $textFiles) {
 if ($textCount -eq 0 -and (Read-Exit "unpack") -eq 0) {
     $problems += "found no top-level text file to check for carriage returns (textfiles.txt is empty)"
 }
+# grep -c prints 0 for none, and nothing at all when the assembly is not there.
+$suiteCount = Join-Path $OutDir "suites.count"
+$suiteLines = if (Test-Path $suiteCount) { [IO.File]::ReadAllText($suiteCount).Trim() } else { "" }
+if ($suiteLines -ne "0") {
+    $problems += if ($suiteLines) { "CSVM.dll holds the engine suites (CSVM.Testing): this is not the players' build" }
+        else { "data_CSVM_linuxbsd_x86_64/CSVM.dll could not be read" }
+}
 $fileCount = @($listing | Where-Object { -not $_.IsDir }).Count
 foreach ($p in $problems) { Write-Host "  !! $p" -ForegroundColor Red }
 Add-Stage "payload" $(if ($problems.Count -eq 0) { "PASS" } else { "FAIL" }) 0 `
@@ -412,6 +456,34 @@ if ($null -eq $copyExit) {
         ("exit {0}, ZBD copied={1}, {2} files, {3} MB" -f $copyExit, $copied, (Read-Number "copy.files"), (Read-Number "copy.mb"))
 }
 
+# --- start --------------------------------------------------------------------------------------
+
+Write-Banner "start"
+if ($copyExit -ne 0 -or -not $copied) {
+    Add-Stage "start" "FAIL" 0 "did not run: the copy failed"
+} else {
+    $problems = @()
+    $startExit = Read-Exit "start"
+    $startLines = @([IO.File]::ReadAllLines((Join-Path $OutDir "start.log")))
+    # A load that fails still exits 0 and prints the line, with no first frame in it.
+    $session = $startLines | Where-Object { $_ -match '\[perf\] startup mode=\S+ chapter=C1 .*first_frame=\d' } | Select-Object -First 1
+    if ($startExit -ne 0) { $problems += "the players' build exited $startExit; see start.log" }
+    if (-not $session) { $problems += "no '[perf] startup ... chapter=C1' line with a first frame: the world was not built; see start.log" }
+    # The game's own errors and a managed exception. The engine's error lines are the engine stage's to
+    # judge, which knows the ones a headless process prints.
+    $errors = @($startLines | Where-Object { $_ -match '^ERROR \[|^(SCRIPT )?ERROR: System\.|Unhandled exception' })
+    foreach ($e in ($errors | Select-Object -First 5)) { $problems += "start.log: $e" }
+    $refuseExit = Read-Exit "refuse"
+    $refused = @([IO.File]::ReadAllLines((Join-Path $OutDir "refuse.log")) | Where-Object { $_ -match 'holds no test suites' }).Count -gt 0
+    if ($refuseExit -ne 2 -or -not $refused) {
+        $problems += "--run-tests exited $refuseExit $(if ($refused) { 'after' } else { 'without' }) saying that this build holds no test suites; see refuse.log"
+    }
+    if ($session) { Write-Host "  $($session.Trim())" -ForegroundColor DarkGray }
+    foreach ($p in $problems) { Write-Host "  !! $p" -ForegroundColor Red }
+    Add-Stage "start" $(if ($problems.Count -eq 0) { "PASS" } else { "FAIL" }) (Read-Number "start.seconds") `
+        ("exit {0}, world built={1}, --run-tests refused={2}, {3} error line(s)" -f $startExit, [bool]$session, $refused, $errors.Count)
+}
+
 # --- engine -------------------------------------------------------------------------------------
 
 $suiteRows = @()
@@ -419,6 +491,8 @@ if ($NoSuites) {
     $null = $Unchecked.Add("the in-engine suites did not run (-NoSuites)")
 } elseif ($copyExit -ne 0 -or -not $copied) {
     Add-Stage "engine" "FAIL" 0 "did not run: the copy failed"
+} elseif ((Read-Exit "unpack-tests") -ne 0) {
+    Add-Stage "engine" "FAIL" 0 "did not run: the tarball with tests did not unpack; see unpack-tests.log"
 } else {
     Write-Banner "engine ($Shards shard(s), headless)"
     $problems = @()

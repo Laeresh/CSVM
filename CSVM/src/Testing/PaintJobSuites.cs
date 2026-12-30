@@ -102,7 +102,7 @@ internal static class PaintJobSuites
 
             ctx.Check(shell.Hangar!.OpenHangarDropdownOn(OriginalHangarScreen.PatternDropKey), $"{node}: the pattern list opens");
             int patterns = hangar.WearablePatterns().Count;
-            var offered = HangarFeature.PaintPicks(hangar.Scratch, PaintJobs.Current).Select(p => HangarFeature.PaintLabel(hangar.Strings, p)).ToList();
+            var offered = HangarPaint.PaintPicks(hangar.Scratch, PaintJobs.Current).Select(p => HangarPaint.PaintLabel(hangar.Strings, p)).ToList();
             ctx.Check(offered.Skip(patterns).SequenceEqual(jobs) && shell.Rows.Any(r => r.Kind == OriginalRowKind.ListRow),
                 $"{node}: after its {patterns} patterns the list offers '{string.Join("', '", offered.Skip(patterns))}'");
             shell.Step(new MenuCommands { Back = true });

@@ -65,7 +65,7 @@ public readonly record struct SizeList(IReadOnlyList<string> Words, string Fallb
 /// layer as <see cref="MonitorSetting"/>'s do, the saved size then the screen's own, with the
 /// display mode over both. Borderless pins the size to the screen, which <see cref="Pinned"/>
 /// reports, and exclusive fullscreen takes it as a render size, Godot's window there owning its
-/// own. Only <see cref="Apply"/> calls <see cref="DisplayServer.WindowSetSize"/>, after the mode.
+/// own. Only <see cref="Apply"/> sizes the window, after the mode.
 /// ⚠ Godot exposes no video-mode list, so a picker offers the screen's size and the standard sizes
 /// inside it.
 /// </summary>
@@ -204,7 +204,9 @@ public static class ResolutionSetting
             && (current.X != plan.Width || current.Y != plan.Height);
         if (changed)
         {
-            DisplayServer.WindowSetSize(new Vector2I(plan.Width, plan.Height));
+            // ⚠ Never DisplayServer.WindowSetSize: X11 reports no resize for a no_focus window, so the
+            // root would keep drawing at its old size.
+            window.Size = new Vector2I(plan.Width, plan.Height);
             Centre();
         }
 
@@ -247,11 +249,12 @@ public static class ResolutionSetting
     // What a run renders at inside a window whose size it does not own. Godot's exclusive
     // fullscreen on Windows neither switches the display mode nor takes a WindowSetSize, the
     // window staying at the screen's size through both. A chosen size can therefore only be the
-    // render target, drawn at that size and scaled up with its shape kept. Zero, and a size the
-    // window already stands at, put back the project's own one-to-one presentation.
+    // render target, drawn at that size and scaled up with its shape kept. Zero, and the screen's
+    // own size, put back the project's own one-to-one presentation.
+    // ⚠ Never compare with the window's size: on X11 it still stands at its old size here.
     private static void Render(Window window, Vector2I size)
     {
-        bool scaled = size.X > 0 && size.Y > 0 && (size.X != window.Size.X || size.Y != window.Size.Y);
+        bool scaled = size.X > 0 && size.Y > 0 && size != DisplayServer.ScreenGetSize(DisplayServer.WindowGetCurrentScreen());
         window.ContentScaleMode = scaled ? Window.ContentScaleModeEnum.Viewport : Window.ContentScaleModeEnum.Disabled;
         window.ContentScaleAspect = scaled ? Window.ContentScaleAspectEnum.Keep : Window.ContentScaleAspectEnum.Ignore;
         window.ContentScaleSize = scaled ? size : Vector2I.Zero;

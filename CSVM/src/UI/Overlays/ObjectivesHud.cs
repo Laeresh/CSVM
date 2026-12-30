@@ -320,15 +320,15 @@ public sealed partial class ObjectivesHud : Node
     };
 
     // The edge this panel hangs from: the reading box's right, which is the window's own on any
-    // window 16:9 or narrower (Flight.Hud.HudMetrics.ReadingBox).
-    private float PanelRight() => Flight.Hud.HudMetrics.ReadingBox(_root!).End.X;
+    // window 16:9 or narrower (Display.HudMetrics.ReadingBox).
+    private float PanelRight() => Display.HudMetrics.ReadingBox(_root!).End.X;
 
     // The window-height ratio, not HudMetrics.Scale's pane-damped form: this readout draws once
     // for the whole window regardless of splitscreen, the same reasoning PerfHud's own override
     // gives for taking the plain ratio instead.
     private float WindowScale()
     {
-        float windowH = GetTree()?.Root?.Size.Y ?? Flight.Hud.HudMetrics.ReferenceHeight;
-        return windowH / Flight.Hud.HudMetrics.ReferenceHeight;
+        float windowH = GetTree()?.Root?.Size.Y ?? Display.HudMetrics.ReferenceHeight;
+        return windowH / Display.HudMetrics.ReferenceHeight;
     }
 }

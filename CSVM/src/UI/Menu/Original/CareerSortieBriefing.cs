@@ -156,17 +156,38 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             }
         }
 
-        if (first is { } to)
-        {
-            Dashes(layers, start, to, MarkRadius + 2f, (PinHead / 2f) + 2f, motion?.March ?? 0f);
-        }
-
         // A multi-site strike's route runs on from each site's pin to the next site's, a waypoint patrol's from waypoint to waypoint.
         var legs = spots.Where(s => mission.Objectives[s.Objective] is { Kind: ObjectiveKind.DestroyTargets or ObjectiveKind.ReachWaypoint, Site: >= 0 })
             .DistinctBy(s => s.Objective).ToList();
-        for (int k = 1; k < legs.Count; k++)
+        void Route(BoardLayers on)
         {
-            Dashes(layers, (legs[k - 1].X, legs[k - 1].Y), (legs[k].X, legs[k].Y), (PinHead / 2f) + 2f, (PinHead / 2f) + 2f, motion?.March ?? 0f);
+            float march = motion?.March ?? 0f;
+            if (first is { } to)
+            {
+                Dashes(on, start, to, MarkRadius + 2f, (PinHead / 2f) + 2f, march);
+            }
+
+            for (int k = 1; k < legs.Count; k++)
+            {
+                Dashes(on, (legs[k - 1].X, legs[k - 1].Y), (legs[k].X, legs[k].Y), (PinHead / 2f) + 2f, (PinHead / 2f) + 2f, march);
+            }
+        }
+
+        if (motion == null)
+        {
+            Route(layers);
+        }
+        else if (first != null || legs.Count > 1)
+        {
+            // The route marches on a panel of its own, over the sheet's strokes. What is written on the sheet goes over it.
+            layers.AddMoving(Route);
+            if (layers.Lines.Count > 0)
+            {
+                var written = new BoardLayers { AuthoredWidth = layers.AuthoredWidth };
+                written.Lines.AddRange(layers.Lines);
+                layers.Lines.Clear();
+                layers.AddPage(written, 0f);
+            }
         }
 
         layers.AddPage(pins, 0f);

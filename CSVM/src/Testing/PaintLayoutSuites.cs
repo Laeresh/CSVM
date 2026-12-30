@@ -304,7 +304,7 @@ internal static class PaintLayoutSuites
         }
 
         var holder = new Node3D { Name = name };
-        holder.SetMeta(AnimRuntime.NameMeta, name);
+        holder.SetMeta(BuiltNode.NameMeta, name);
         holder.AddChild(new MeshInstance3D { Name = "mesh", Mesh = mesh });
         parent.AddChild(holder);
     }

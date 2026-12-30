@@ -1,16 +1,16 @@
+using CSVM.Display;
 using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Hud;
 
 /// <summary>
-/// The gun aiming reticle: the game's own <c>impact_point.png</c> pipper, a viewport-filling
-/// <see cref="Control"/> fed a world impact point each frame by <see cref="Airframe.FlightController"/>,
+/// The gun aiming reticle: the game's own <c>impact_point.png</c> pipper on a viewport-filling
+/// <see cref="Control"/>. <c>Rigs.FlightController</c> feeds it a world impact point each frame,
 /// projected through the live camera at <see cref="_Draw"/> time (never cached, mirrors
 /// <see cref="TargetHud"/>). Fixed screen size scaled by <see cref="HudMetrics"/>.
-/// ⚠ Deliberately not pinned to screen centre, and it marks the nose axis, not the aim assist's
-/// line, so an assisted round does not go where the pipper points, the assist is meant to be
-/// felt, not seen (docs/org/aim-assist.md "What the gun pipper follows").</summary>
+/// ⚠ Never pin it to screen centre. It marks the nose axis, not the aim assist's line an assisted
+/// round takes (docs/org/aim-assist.md "What the gun pipper follows").</summary>
 public sealed partial class ImpactReticle : Control
 {
     /// <summary>The pipper's draw size in pixels at the 1440p reference (TUNE).</summary>
@@ -23,10 +23,10 @@ public sealed partial class ImpactReticle : Control
     public Vector3 ImpactPoint { get; set; }
 
     /// <summary>Whether to draw this frame. False hides the pipper, no firable gun, crashed, or no
-    /// valid firing solution. Set by <see cref="Airframe.FlightController"/>.</summary>
+    /// valid firing solution. Set by <c>Rigs.FlightController</c>.</summary>
     public bool Active { get; set; }
 
-    /// <summary>Whether a stereo session draws the pipper in the world (<see cref="XrMarkers"/>).
+    /// <summary>Whether a stereo session draws the pipper in the world (<c>XrMarkers</c>).
     /// Set, this control draws nothing.</summary>
     public bool MarksInWorld { get; set; }
 

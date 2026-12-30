@@ -8,6 +8,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
@@ -164,7 +165,7 @@ internal static class CampaignRosterSuites
             {
                 var spec = SessionSpec.Parse(Array.Empty<string>());
                 var spawner = new FlightRoster(FlightRosterPolicy.From(spec), new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-                    new Session.World.WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+                    new Session.Roster.CrashRigFactory(spec, ctx.Host), ctx.Host,
                     new AircraftAssemblyResources
                     {
                         PlanesGamez = ctx.Planes,
@@ -1369,7 +1370,7 @@ internal static class CampaignRosterSuites
             escorts += hasEscort ? 1 : 0;
             netted += hasNet ? 1 : 0;
             inert += rig.Inert ? 1 : 0;
-            report.AppendLine($"  {name}: escort={(hasEscort ? pilot!.Escort!.Leader?.Name.ToString() : "-")} " +
+            report.AppendLine($"  {name}: escort={(hasEscort ? pilot!.Escort!.Leader?.NodeName : "-")} " +
                               $"net={(hasNet ? pilot!.Patrol!.Net.Id.ToString() : "-")} inert={rig.Inert} team={rig.Team}");
         }
         report.AppendLine($"{escorts} escort(s), {netted} netted, {inert} inert");

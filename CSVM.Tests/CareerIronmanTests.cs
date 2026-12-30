@@ -51,7 +51,7 @@ public class CareerIronmanTests
         Assert.DoesNotContain(settled.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
         Assert.True(settled.Ledger.Cash <= cash);
         Assert.True(settled.Hands.Captain.IsFit);
-        Assert.Equal(day + settled.Tunes.SortieDays, settled.Day);
+        Assert.Equal(day + settled.Tunes.Contracts.SortieDays, settled.Day);
 
         // Saved settled, so a second open changes nothing.
         Assert.Null(store.Load(state.Name)!.Jobs.Launch);
@@ -140,9 +140,9 @@ public class CareerIronmanTests
         Assert.True(sortie.Ironman);
         Assert.False(sortie.SecondChances);
         var menu = SessionSpec.Parse(Array.Empty<string>());
-        Assert.True(CareerDirector.TunesOf(menu.WithCareerSortie(sortie)).CaptainMortal);
-        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = false })).CaptainMortal);
-        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { Ironman = false })).CaptainMortal);
+        Assert.True(CareerDirector.TunesOf(menu.WithCareerSortie(sortie).World).Crew.CaptainMortal);
+        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { PilotDeath = false }).World).Crew.CaptainMortal);
+        Assert.False(CareerDirector.TunesOf(menu.WithCareerSortie(sortie with { Ironman = false }).World).Crew.CaptainMortal);
     }
 
     [Theory]

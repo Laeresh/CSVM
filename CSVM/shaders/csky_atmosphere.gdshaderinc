@@ -47,7 +47,7 @@ const vec3 CSKY_FLASH_RGB = vec3(0.7, 0.8, 1.0);
 
 // A weather kind's deck over a chapter's painted dome (Launch/SkyStage.cs): x = the share of a texel greyed, y = the
 // factor on its brightness, zw = the heights an eye climbs out from under the deck through. Only a dome built under
-// such a kind reads it (SceneBuilder.DeckSkyLines), so the identity default is never drawn through.
+// such a kind reads it (SceneShaders.DeckSkyLines), so the identity default is never drawn through.
 global uniform vec4 csky_deck_sky = vec4(0.0, 1.0, 1e8, 1e9);
 
 // The per-view fog table (Session/World/FogViewTable.cs). Splitscreen panes and spyglass pictures

@@ -1,7 +1,6 @@
 using System.IO;
 using System.Linq;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;

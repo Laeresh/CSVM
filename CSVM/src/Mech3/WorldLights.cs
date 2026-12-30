@@ -159,8 +159,8 @@ public sealed class WorldLights : IDisposable
     private readonly int _omniBudget;
 
     // The global shader parameters this set packs into: the world's, or the aircraft's.
-    private readonly string _dataParam = DataParam;
-    private readonly string _countParam = CountParam;
+    private readonly StringName _dataParam = DataParam;
+    private readonly StringName _countParam = CountParam;
 
     // The viewers of the frame being committed, which AddLamp fades against.
     private IReadOnlyList<Vector3> _viewers = Array.Empty<Vector3>();

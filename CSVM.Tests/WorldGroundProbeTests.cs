@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
 using CSVM.Session.Career;
+using CSVM.Utils;
 using Godot;
 using Xunit;
 

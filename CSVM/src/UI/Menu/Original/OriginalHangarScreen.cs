@@ -1302,7 +1302,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         {
             if (job != null)
             {
-                HangarFeature.SetPaint(build, new PaintChoice(CustomPlaneDef.StockPattern, job));
+                HangarPaint.SetPaint(build, new PaintChoice(CustomPlaneDef.StockPattern, job));
             }
         }));
     }
@@ -1600,9 +1600,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
                 return PricedList(engines, scratch.Engine, i => hangar.SetEngine(i), hangar.BillWithEngine);
             case PatternDropKey:
-                var paints = HangarFeature.PaintPicks(scratch, PaintJobs.Current);
-                return new HangarList(paints.Select(p => HangarFeature.PaintLabel(hangar.Strings, p)).ToArray(),
-                    paints.ToList().IndexOf(HangarFeature.PaintOf(scratch)), i => HangarFeature.SetPaint(scratch, paints[i]));
+                var paints = HangarPaint.PaintPicks(scratch, PaintJobs.Current);
+                return new HangarList(paints.Select(p => HangarPaint.PaintLabel(hangar.Strings, p)).ToArray(),
+                    paints.ToList().IndexOf(HangarPaint.PaintOf(scratch)), i => HangarPaint.SetPaint(scratch, paints[i]));
             case InventoryPlanesKey:
                 var saved = new string[hangar.Saved.Count];
                 for (int i = 0; i < saved.Length; i++)
@@ -2078,7 +2078,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     // art to size it by. A paint job has no 2D art, so a plane wearing one is live under Original too.
     private (float X, float Y, float Width, float Height)? PreviewRect() =>
         IsHub && _hangar is { IsOpen: true } && (GraphicsMode.Enhanced
-                || (_host.Screen != OriginalScreen.HangarAirframe && _hangar.AirframeChosen && HangarFeature.PaintOf(_hangar.Scratch).Job != null))
+                || (_host.Screen != OriginalScreen.HangarAirframe && _hangar.AirframeChosen && HangarPaint.PaintOf(_hangar.Scratch).Job != null))
             && _host.Measure($"PX_{_hangar.StockIdOfRow(FocusedAirframe())}_BLUEPRINT.TGA") is { } size
             ? (PlaneX, PlaneY, size.Width, size.Height)
             : null;

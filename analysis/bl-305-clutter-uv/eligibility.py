@@ -84,7 +84,7 @@ then
     python analysis/bl-305-clutter-uv/eligibility.py --reconcile-log <log> --reconcile-chapter C1
 
 which parses the engine's `[world] clutter: N sprites ... (kind ×count, ...)` line
-(`CSVM/src/Mech3/WorldSession.cs:158-170`) and diffs it against this script's own remake-side
+(`CSVM/src/Session/World/WorldSession.cs:158-170`) and diffs it against this script's own remake-side
 placement simulation for that chapter, kind by kind.
 
 Exit code: 0 if every requested chapter loaded and (when asked) the live reconciliation matched;

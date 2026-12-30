@@ -39,9 +39,9 @@ public class CareerDoubleCrossTests
         double Rate(EmployerKind kind, int tier) =>
             Enumerable.Range(1, 6000).Count(s => ContractModifiers.Crosses(Patrol((ulong)s) with { Employer = kind }, tier, Tunes)) / 6000.0;
 
-        Assert.InRange(Rate(EmployerKind.Corporation, Standing.Neutral), Tunes.DoubleCrossChance - 0.015, Tunes.DoubleCrossChance + 0.015);
-        Assert.InRange(Rate(EmployerKind.Broker, Standing.Neutral), Tunes.DoubleCrossChance + Tunes.DoubleCrossBrokerChance - 0.02, Tunes.DoubleCrossChance + Tunes.DoubleCrossBrokerChance + 0.02);
-        double hated = Tunes.DoubleCrossChance + Tunes.DoubleCrossBrokerChance + Tunes.DoubleCrossTierChances[0];
+        Assert.InRange(Rate(EmployerKind.Corporation, Standing.Neutral), Tunes.Contracts.DoubleCrossChance - 0.015, Tunes.Contracts.DoubleCrossChance + 0.015);
+        Assert.InRange(Rate(EmployerKind.Broker, Standing.Neutral), Tunes.Contracts.DoubleCrossChance + Tunes.Contracts.DoubleCrossBrokerChance - 0.02, Tunes.Contracts.DoubleCrossChance + Tunes.Contracts.DoubleCrossBrokerChance + 0.02);
+        double hated = Tunes.Contracts.DoubleCrossChance + Tunes.Contracts.DoubleCrossBrokerChance + Tunes.Contracts.DoubleCrossTierChances[0];
         Assert.InRange(Rate(EmployerKind.Broker, 0), hated - 0.025, hated + 0.025);
         Assert.Equal(Rate(EmployerKind.Corporation, Standing.Neutral), Rate(EmployerKind.Corporation, Standing.Trusted));
     }
@@ -121,7 +121,7 @@ public class CareerDoubleCrossTests
             Assert.Contains(f.Airframe, MissionGenerator.EnemyAirframes(contract.EmployerFaction, contract.Threat, Tunes));
             Assert.Equal(spec.PlayerStart.Y, f.Position.Y, 1);
         });
-        int share = (int)(contract.Threat * Tunes.BudgetPerSkull * Tunes.DoubleCrossBudgetShare);
+        int share = (int)(contract.Threat * Tunes.Contracts.BudgetPerSkull * Tunes.Contracts.DoubleCrossBudgetShare);
         Assert.True(cross.Count == 1 || cross.Sum(f => f.Value) <= share);
         Assert.Equal(cross, MissionGenerator.WithDoubleCross(plain, contract.EmployerFaction).ThirdParties.Where(f => f.Wave == EnemyWave.DoubleCross));
     }
@@ -131,11 +131,11 @@ public class CareerDoubleCrossTests
     {
         var contract = Patrol(9) with { DoubleCross = true };
         var menu = SessionSpec.Parse(Array.Empty<string>()).WithCareerSortie(CareerSorties.SortieOf(contract, 1));
-        Assert.True(CareerSorties.ContractFor(menu)!.Value.Contract.DoubleCross);
+        Assert.True(CareerSorties.ContractFor(menu.World)!.Value.Contract.DoubleCross);
 
         var seeded = SessionSpec.Parse(new[] { "--career-seed=10" });
         seeded = seeded.WithCareerSortie(CareerSorties.SortieOf(ContractBoard.FirstOffer(10), 1) with { DoubleCross = true });
-        Assert.True(CareerSorties.ContractFor(seeded)!.Value.Contract.DoubleCross);
+        Assert.True(CareerSorties.ContractFor(seeded.World)!.Value.Contract.DoubleCross);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public class CareerDoubleCrossTests
         var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = new() });
         Assert.True(outcome.Fee > 0);
         Assert.Equal(-Tunes.DoubleCrossStandingLoss, state.Standing.Of(crossed.EmployerFaction));
-        Assert.Equal(-Tunes.StandingTargetLoss, state.Standing.Of(crossed.TargetFaction));
+        Assert.Equal(-Tunes.Heat.StandingTargetLoss, state.Standing.Of(crossed.TargetFaction));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public class CareerDoubleCrossTests
         var (state, crossed) = Crossed();
         state.Jobs.Accept(crossed.Id);
         state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = new() });
-        Assert.Equal(-Tunes.StandingFailedLoss, state.Standing.Of(crossed.EmployerFaction));
+        Assert.Equal(-Tunes.Heat.StandingFailedLoss, state.Standing.Of(crossed.EmployerFaction));
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public class CareerDoubleCrossTests
         Threat = contract.Threat,
         Seed = contract.Seed,
         Centre = new Vector3(0f, 400f, 0f),
-        PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance),
+        PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance),
         PlayerHeadingDeg = 0f,
         WingmanSeats = 1,
         Enemies = Array.Empty<EnemyFlight>(),

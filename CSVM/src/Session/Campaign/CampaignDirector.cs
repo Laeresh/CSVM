@@ -4,8 +4,10 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -34,7 +36,7 @@ public readonly record struct CampaignMissionResult(
 /// <see cref="CampaignProgression"/>, folds the destruction log into the profile and raises
 /// <see cref="ReturnToCabin"/> for the session layer to act on.
 /// </summary>
-public sealed class CampaignDirector
+public sealed class CampaignDirector : IMissionObjectives, IWarpDraws
 {
     /// <summary>The name the original registers the campaign wingman's aircraft under
     /// (<c>docs/formats/saved-games.md</c>, <c>docs/formats/campaign-screens.md</c>), and the
@@ -52,13 +54,6 @@ public sealed class CampaignDirector
     /// not advance and does not answer the stick while it plays out, so the last flown frame is the
     /// frame the ending landed on.</summary>
     public const float LeavingHoldS = 2f;
-
-    // The other roster code of the mission-script host, and its literal, the way `cargozep1` is
-    // 800's: the docking film raises it to take the escorting wingman out of the world, and its very
-    // next event is her own "down" line. One occurrence in the install
-    // (docs/formats/anim-definitions/cutscenes.md).
-    private const int CodeRemoveWingman = 968;
-    private const string RemovedWingman = "bswingman_1";
 
     private readonly CampaignProfileDef _profile;
     private readonly CampaignProfileStore? _store;
@@ -85,31 +80,22 @@ public sealed class CampaignDirector
     // Roster aircraft a DELETE_ON_SUCCESS has taken out of the world. The original unlinks the
     // vehicle, so no later name lookup finds it; this latch is that unlinking here.
     private readonly HashSet<string> _removed = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CampaignCallbackHost _callbacks;
+    private readonly CampaignFieldLoss _fieldLoss;
 
     // A guest's two WARP_VEHICLE halves, keyed by the vehicle's name hash: the directive its graph
     // replayed and the host's drawn index. Either can arrive first, so each waits for the other.
     private readonly Dictionary<int, Queue<(string Vehicle, IReadOnlyList<WarpPoint> Points)>> _warpsAwaitingPick = new();
     private readonly Dictionary<int, Queue<int>> _warpPicksAwaitingDirective = new();
 
-    // Roster blocks authoring their own objectiveTarget flag (aiv slot 37), keyed by block name,
-    // with the MSG_OBJ_* label their own slot 39 carries. The mission authors this ON the
-    // vehicle, not through a targets.zrd entry, which is why the marker is stamped onto the
-    // spawned aeroplane and this stays the record of which blocks carry one.
-    private readonly Dictionary<string, string> _rosterObjectiveMarkers =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly RosterObjectiveMarkers _markers;
+    private readonly ObjectiveTrace _trace;
 
     // The two per-airframe kill tallies (docs/org/debrief.md#what-the-tallies-count),
     // credited as the roster's own aircraft go down. Read into the mission-end attempt; never
     // written from anywhere else.
     private readonly int[] _kills = new int[CampaignProgression.AirframeCount];
     private readonly int[] _aceKills = new int[CampaignProgression.AirframeCount];
-
-    // The death wiring and the loss latch, both keyed by SEAT (the rig's PlayerIndex) rather than
-    // by aircraft or by place in the field. A 967 swap rebuilds one seat's aeroplane, and a death
-    // in the new one counts too. A guest that leaves drops out of the field and shifts every place
-    // after it. The seat is what stays down once it has.
-    private readonly Dictionary<int, FlightController> _deathWiredTo = new();
-    private readonly HashSet<int> _seatsDown = new();
     private World? _world;
     private ScriptedPathVehicles? _paths;
 
@@ -125,7 +111,6 @@ public sealed class CampaignDirector
     private Action? _dangerZoneSpoken;
     private Action? _dangerZoneCamera;
     private DangerZoneRibbons? _ribbons;
-    private Messages? _strings;
     private bool _cutsceneHold;
     private bool _outOfFlight;
 
@@ -138,22 +123,11 @@ public sealed class CampaignDirector
     // finds a different aircraft hooks that one (the old node is freed with its subscriptions).
     private float _scanClock;
     private FlightController? _damageWiredTo;
-    private Action<FlightController>? _beginSpectate;
-    private bool _playerLost;
 
     // The seated pilot's own gunnery is wired the same deferred way as the damage ping, since
     // the scripted player's aircraft is also built after Attach runs.
     private ProjectilePool? _projectiles;
     private FlightController? _scoredShooterWiredTo;
-
-    // This director's link in the anim runtime's CALLBACK host chain, and whatever held the slot
-    // before it. Kept so a re-bind neither chains to itself nor drops the rest of the chain.
-    private Func<int, string?, string?, bool>? _callbackHost;
-    private Func<int, string?, string?, bool>? _innerCallbackHost;
-
-    // TraceObjectives' own state: its step count and whether the reference lines went out.
-    private int _traceTick;
-    private bool _traceRefsDone;
 
     private CampaignDirector(
         ObjectiveScript script, CampaignMission mission,
@@ -166,6 +140,10 @@ public sealed class CampaignDirector
         _store = store;
         _missionZrdr = missionZrdr;
         _carryThroughSeq = carryThroughSeq;
+        _callbacks = new CampaignCallbackHost(_rosterPlans.Keys, Commanded, ActivateDormantRoster);
+        _fieldLoss = new CampaignFieldLoss(() => _world?.HumanRigs(), () => Graph);
+        _trace = new ObjectiveTrace(script);
+        _markers = new RosterObjectiveMarkers(script, _roster, () => Graph);
     }
 
     /// <summary>The authored-aircraft spawner, handed in as a delegate for the same reason
@@ -204,7 +182,11 @@ public sealed class CampaignDirector
     /// <summary>Whether losing the player's aircraft ends the mission, which is the original's rule
     /// and the default here. <c>--no-crash-loss</c> clears it so a session being debugged can fly
     /// on past a crash; <c>GameSession</c> is the only writer.</summary>
-    public bool EndsOnPlayerDeath { get; set; } = true;
+    public bool EndsOnPlayerDeath
+    {
+        get => _fieldLoss.EndsMission;
+        set => _fieldLoss.EndsMission = value;
+    }
 
     /// <summary>The mission's parsed choreography script.</summary>
     public ObjectiveScript Script { get; }
@@ -237,11 +219,10 @@ public sealed class CampaignDirector
 
     /// <summary>Roster blocks that carry their own objective-target flag (aiv slot 37), by block
     /// name, with the MSG_OBJ_* label their own slot 39 authors. The mission's record of which
-    /// blocks carry a marker, for the sortie log and the suites. ⚠ Not what draws one: the marker
-    /// is stamped onto the block's own aircraft at the spawn
-    /// (<see cref="FlightController.ObjectiveTarget"/>), so a bay-launched block gets one too and
-    /// nothing here has to be looked up per frame.</summary>
-    public IReadOnlyDictionary<string, string> RosterObjectiveMarkers => _rosterObjectiveMarkers;
+    /// blocks carry a marker, for the sortie log and the suites. ⚠ Not what draws one. That is
+    /// <see cref="FlightController.Objective"/>, stamped onto the block's own aircraft at the spawn, so a
+    /// bay-launched block gets one too.</summary>
+    public IReadOnlyDictionary<string, string> RosterObjectiveMarkers => _markers.Booked;
 
     /// <summary>The directive kinds this session has declined for want of a consumer, one entry per
     /// kind, which is the set behind the <c>Gap</c> line. A suite asserts an arm exists by a
@@ -468,6 +449,30 @@ public sealed class CampaignDirector
         return director;
     }
 
+    /// <summary>Makes every later <c>WARP_VEHICLE</c> wait for the host's draw instead of drawing
+    /// from this machine's world stream. Set on a guest, whose aircraft the host flies.</summary>
+    public void TakeWarpsFromHost() => WarpsFromHost = true;
+
+    /// <summary>The host's <c>WARP_VEHICLE</c> draw for the vehicle whose name hashes to
+    /// <paramref name="vehicleKey"/> (<see cref="NetWorldLink.NameKey"/>). Placed at once when the
+    /// directive already ran here, else held until it does.</summary>
+    public void TakeHostWarp(int vehicleKey, int index)
+    {
+        if (_warpsAwaitingPick.TryGetValue(vehicleKey, out var waiting) && waiting.Count > 0)
+        {
+            var (vehicle, points) = waiting.Dequeue();
+            PlaceHostWarp(vehicle, points, index);
+            return;
+        }
+
+        if (!_warpPicksAwaitingDirective.TryGetValue(vehicleKey, out var picks))
+        {
+            _warpPicksAwaitingDirective[vehicleKey] = picks = new Queue<int>();
+        }
+
+        picks.Enqueue(index);
+    }
+
     /// <summary>The suite/test entry: a director over an already-loaded script, mission and
     /// profile, with no profile file behind it unless one is handed in. The mission scope
     /// <paramref name="missionZrdr"/> only arms danger zones. Its <c>dzones.zrd</c> says what is
@@ -504,7 +509,7 @@ public sealed class CampaignDirector
             {
                 if (reported.Add(name))
                 {
-                    Log.Info("core", $"campaign: '{name}' lost its leader '{leader.Name}', which flies no net: it holds its course");
+                    Log.Info("core", $"campaign: '{name}' lost its leader '{leader.NodeName}', which flies no net: it holds its course");
                 }
 
                 continue;
@@ -512,7 +517,7 @@ public sealed class CampaignDirector
 
             SeatOnNet(rig, pilot, net, trailers, minAiActiveDist);
             moved++;
-            Log.Info("core", $"campaign: '{name}' lost its leader '{leader.Name}' and takes its net '{net.Name}#{net.Id}'");
+            Log.Info("core", $"campaign: '{name}' lost its leader '{leader.NodeName}' and takes its net '{net.Name}#{net.Id}'");
         }
 
         return moved;
@@ -589,7 +594,7 @@ public sealed class CampaignDirector
         foreach (var planned in plan.Spawns)
         {
             var spawn = WingmanSeat is { } seat && planned.Name.Equals(WingmanName, StringComparison.OrdinalIgnoreCase)
-                ? Seated(planned, seat)
+                ? planned.SeatedBy(seat, inputs.PilotSkills)
                 : planned;
             // The block's own coordinates and yaw, as the original's roster spawn places, or a
             // world node of its name; most blocks have none. A co-op grid keeps clear of the same
@@ -615,7 +620,7 @@ public sealed class CampaignDirector
             }
             _roster[spawn.Name] = rig;
             _rosterPlans[spawn.Name] = spawn;
-            RegisterObjectiveMarker(spawn.Name, spawn);
+            _markers.Register(spawn.Name, spawn);
             rig.Group = spawn.Group;
             rig.Downed += (_, killer) => CreditKill(spawn, killer);
             // The chapter's own copy of this vehicle is never placed, so anything it authors past
@@ -688,15 +693,6 @@ public sealed class CampaignDirector
         }
         Log.Info("core", $"campaign: roster spawned {_roster.Count + _vessels.Count} of {blocks.Count} block(s): {escorts} escort(s), {inert} deactivated, {_paths?.Count ?? 0} on a path, {_vessels.Count} surface vehicle(s)");
         return $" + {_roster.Count} roster aircraft" + (_vessels.Count > 0 ? $" + {_vessels.Count} surface vehicle(s)" : "");
-
-        // The gang wingman's build, paint and pilot on its block. Its armour lost is the session's to put on.
-        static RosterSpawnPlan Seated(RosterSpawnPlan planned, CareerSeatSpec seat) => planned with
-        {
-            Build = seat.Build,
-            Scheme = seat.ShippedSkins ? null : CustomPlaneBuild.PaintOn(seat.Build, planned.PlaneNode),
-            Skills = seat.Pilot is { } pilot ? Career.CareerSorties.SkillsOf(pilot, Career.CareerTunes.Default) : planned.Skills,
-            Nitro = CustomPlaneBuild.HasNitrous(seat.Build),
-        };
     }
 
     /// <summary>The world phase: binds the graph to the built world's runtimes. Called by
@@ -704,7 +700,7 @@ public sealed class CampaignDirector
     internal void Attach(WorldInputs inputs)
     {
         _world = new World(this, inputs);
-        _beginSpectate = inputs.BeginSpectate;
+        _fieldLoss.BeginSpectate = inputs.BeginSpectate;
         _projectiles = inputs.Projectiles;
         _playerPane = inputs.PlayerPane;
         _dangerZoneSpoken = inputs.DangerZoneSpoken;
@@ -712,11 +708,11 @@ public sealed class CampaignDirector
         _paths ??= inputs.Runtime is { } animRuntime
             ? new ScriptedPathVehicles(name => animRuntime.FindNodes(name))
             : null;
-        _strings = inputs.Strings;
+        _markers.Strings = inputs.Strings;
         Graph = new ObjectiveGraph(Script, _world);
         Graph.MissionEnded += OnMissionEnded;
         Graph.Transitioned += OnObjectiveTransition;
-        Graph.TargetsChanged += ApplyHelpLabels;
+        Graph.TargetsChanged += _markers.ApplyLabels;
         _dangerZones = inputs.Gamez is { } gamez
             ? CampaignDangerZones.Load(Script, gamez, _missionZrdr)
             : null;
@@ -740,15 +736,7 @@ public sealed class CampaignDirector
     /// <summary>Takes the anim runtime's <c>CALLBACK</c> host slot, chaining to whatever held it.
     /// A launch definition places no aircraft itself: it flies its hook, raises one code, and the
     /// code is what puts the next aircraft of that block family into the air.</summary>
-    internal void BindCallbackHost(AnimRuntime runtime)
-    {
-        _callbackHost ??= LaunchHookCallback;
-        if (runtime.CallbackHost != _callbackHost)
-        {
-            _innerCallbackHost = runtime.CallbackHost;
-            runtime.CallbackHost = _callbackHost;
-        }
-    }
+    internal void BindCallbackHost(AnimRuntime runtime) => _callbacks.Bind(runtime);
 
     /// <summary>One sim step of the objectives graph, the scripted-path vehicles and the music
     /// channel's own battle detector. ⚠ Called from BOTH of <c>GameSession</c>'s drive paths, like
@@ -770,8 +758,8 @@ public sealed class CampaignDirector
             return;
         }
 
-        WirePlayerDeath();
-        DecideFieldLost();
+        _fieldLoss.Wire();
+        _fieldLoss.Decide();
         WireScoredShooter();
         if (_cutsceneHold)
         {
@@ -779,7 +767,7 @@ public sealed class CampaignDirector
         }
 
         long t = System.Diagnostics.Stopwatch.GetTimestamp();
-        StepPlayerLost();
+        _fieldLoss.Step();
         TakeLostLeadersNets(_roster, _netTrailers, _minAiActiveDist, _leaderlessReported);
         t = Timed("player lost / leaderless nets", t);
         if (!_outOfFlight)
@@ -875,7 +863,7 @@ public sealed class CampaignDirector
         {
             return;
         }
-        RegisterObjectiveMarker(launchName, template);
+        _markers.Register(launchName, template);
         Log.Info("core", $"campaign: launch '{launchName}' ({template.Name}) booked into the roster team={template.Team?.ToString() ?? "-"} group={template.Group}");
     }
 
@@ -901,97 +889,14 @@ public sealed class CampaignDirector
         }
     }
 
-    /// <summary>The objective graph's trace on the parent-driven clock. Every TRAVELERS reference is
-    /// resolved once. Then each such objective's state and the player's distance to it go out once
-    /// every 60 steps. Quiet before <see cref="Attach"/>.</summary>
+    /// <summary>One step of the objective graph's trace, for the seated pilot's aircraft. Quiet before
+    /// <see cref="Attach"/>.</summary>
     internal void TraceObjectives(FlightController? player)
     {
-        if (Graph is not { } graph)
+        if (Graph is { } graph)
         {
-            return;
+            _trace.Step(graph, _world?.Runtime, player);
         }
-
-        var runtime = _world?.Runtime;
-        if (!_traceRefsDone)
-        {
-            _traceRefsDone = true;
-            foreach (var def in Script.Objectives)
-            {
-                if (def.Travelers is not { } spec)
-                {
-                    continue;
-                }
-
-                string where;
-                if (spec.WherePoint is { } pt)
-                {
-                    where = Log.Format($"POINT ({pt[0]:0},{pt[1]:0},{pt[2]:0})");
-                }
-                else
-                {
-                    var found = runtime?.FindNodes(spec.WhereNode ?? "");
-                    where = found is { Count: > 0 }
-                        ? Log.Format($"NODE '{spec.WhereNode}' x{found.Count} -> ({found[0].GlobalPosition.X:0},{found[0].GlobalPosition.Y:0},{found[0].GlobalPosition.Z:0}) inTree={found[0].IsInsideTree()} vis={found[0].Visible}")
-                        : $"NODE '{spec.WhereNode}' UNRESOLVED";
-                }
-
-                Log.Info("core", $"DIAGREF OBJ{def.Number} id={def.Identity?.Class.ToString() ?? "-"}/{def.Identity?.Priority.ToString() ?? "-"} dormant={def.BeginDormant}:{def.DormantUntil} who='{spec.Who}' r={spec.Radius:0} {where}");
-            }
-        }
-
-        if ((_traceTick++ % 60) != 0)
-        {
-            return;
-        }
-
-        var sb = new System.Text.StringBuilder();
-        sb.Append($"DIAG t={_traceTick / 60}s ");
-        if (player != null)
-        {
-            sb.Append(Log.Format($"player=({player.WorldPosition.X:0},{player.WorldPosition.Y:0},{player.WorldPosition.Z:0}) "));
-        }
-
-        foreach (var def in Script.Objectives)
-        {
-            if (def.Travelers is not { } spec)
-            {
-                continue;
-            }
-
-            Vector3? refPos = spec.WherePoint is { } pt
-                ? new Vector3(pt[0], pt[1], pt[2])
-                : runtime?.FindNodes(spec.WhereNode ?? "") is { Count: > 0 } f
-                    ? f[0].GlobalPosition
-                    : null;
-            string d = refPos is { } r && player != null ? Log.Format($"{player.WorldPosition.DistanceTo(r):0}") : "?";
-            sb.Append(Log.Format($"| O{def.Number} {graph.StateOf(def.Number)}{(graph.CompletedOf(def.Number) ? "*" : "")} d={d}/r{spec.Radius:0} "));
-        }
-
-        Log.Info("core", $"{sb}");
-    }
-
-    /// <summary>Makes every later <c>WARP_VEHICLE</c> wait for the host's draw instead of drawing
-    /// from this machine's world stream. Set on a guest, whose aircraft the host flies.</summary>
-    internal void TakeWarpsFromHost() => WarpsFromHost = true;
-
-    /// <summary>The host's <c>WARP_VEHICLE</c> draw for the vehicle whose name hashes to
-    /// <paramref name="vehicleKey"/> (<see cref="NetWorldLink.NameKey"/>). Placed at once when the
-    /// directive already ran here, else held until it does.</summary>
-    internal void TakeHostWarp(int vehicleKey, int index)
-    {
-        if (_warpsAwaitingPick.TryGetValue(vehicleKey, out var waiting) && waiting.Count > 0)
-        {
-            var (vehicle, points) = waiting.Dequeue();
-            PlaceHostWarp(vehicle, points, index);
-            return;
-        }
-
-        if (!_warpPicksAwaitingDirective.TryGetValue(vehicleKey, out var picks))
-        {
-            _warpPicksAwaitingDirective[vehicleKey] = picks = new Queue<int>();
-        }
-
-        picks.Enqueue(index);
     }
 
     private static CampaignMission? MissionFor(ZrdrSet zrdr, int seq)
@@ -1007,47 +912,6 @@ public sealed class CampaignDirector
         return null;
     }
 
-    // The block family a launch-hook CALLBACK reactivates. The three codes and their families are
-    // the original host's own literals, the way `cargozep1` is 800's
-    // (docs/formats/anim-definitions/cutscenes.md). Any other code belongs further down the chain.
-    private static string? LaunchHookFamily(int code) => code switch
-    {
-        801 => "bhatwarhawk",
-        802 => "bhatbrigand",
-        803 => "bhatgyro",
-        _ => null,
-    };
-
-    // Every human's death, subscribed on the first step that finds that seat's aircraft: the flight
-    // rigs are built after Attach has run, the same reason the music channel's damage ping waits.
-    // Wired by identity per seat, so a 967 swap's new aeroplane is hooked as well.
-    private void WirePlayerDeath()
-    {
-        var humans = _world?.HumanRigs();
-        if (humans == null)
-        {
-            return;
-        }
-
-        foreach (var human in humans)
-        {
-            int seat = human.PlayerIndex;
-            if (_deathWiredTo.TryGetValue(seat, out var wired) && ReferenceEquals(human, wired))
-            {
-                continue;
-            }
-
-            bool first = wired == null;
-            _deathWiredTo[seat] = human;
-            human.Downed += (_, _) => OnPlayerDown(seat, human);
-            // Set on the seat's first aeroplane only: a 967 swap's new one carries the rule over.
-            if (first)
-            {
-                human.Rule = RespawnRule.Campaign;
-            }
-        }
-    }
-
     // The seated pilot is the only shooter Shots/Hits answers for.
     // ProjectilePool.ScoredShooters is the sole gate its two counters have. Registering just the
     // scripted player's aircraft here keeps a guest's cannon fire out of them, whatever the human
@@ -1061,99 +925,6 @@ public sealed class CampaignDirector
 
         _scoredShooterWiredTo = player;
         _projectiles?.ScoredShooters.Add(player.PlayerIndex);
-    }
-
-    // Losing the aircraft loses the mission, in the original's two stages: the death stops the
-    // objectives, and the wreck reaching the ground reaches the debrief. With a human field it is
-    // the LAST seat's death that stops them, and an earlier one only takes that human out of the
-    // flight. The downed pilot does not respawn, and the survivors fly on. ⚠ Read the aircraft's own Downed
-    // report, which is raised once per real death, never an altitude. A campaign pilot under the
-    // world reports one too, since the backstop crashes it (docs/verification.md INSTR-22).
-    private void OnPlayerDown(int seat, FlightController human)
-    {
-        // --no-crash-loss is a debugging session flying on past a crash, which means the wreck is
-        // NOT pinned and R still flies it again: taking the pane would leave that pilot blind.
-        if (!EndsOnPlayerDeath || !_seatsDown.Add(seat))
-        {
-            return;
-        }
-
-        // Pinned on every seat's death, the last included: no seat that loses its aircraft flies
-        // again, and the HUD's respawn prompt reads the same pin.
-        human.CrashIsFinal = true;
-
-        var (seats, down) = FieldDown();
-        if (down < seats)
-        {
-            _beginSpectate?.Invoke(human);
-            Log.Info("core", $"campaign: seat {seat + 1} is lost, spectating; {seats - down} of {seats} human(s) still flying");
-            return;
-        }
-
-        DecideFieldLost();
-    }
-
-    // The mission is lost once every human still in the field is down. The last death reaches that.
-    // So does the last flying guest leaving a field whose other seats are down, which raises no
-    // death at all.
-    private void DecideFieldLost()
-    {
-        if (_seatsDown.Count == 0 || Graph is not { } graph)
-        {
-            return;
-        }
-
-        var (seats, down) = FieldDown();
-        if (down < seats || !graph.NotifyPlayerLost())
-        {
-            return;
-        }
-
-        _playerLost = true;
-        Log.Info("core", $"campaign: the last of {seats} human aircraft is lost, the objectives stop, and the mission ends where the wreck does");
-    }
-
-    // The human field's size now, and how many of its seats are down. A seat that left is out of
-    // both counts.
-    private (int Seats, int Down) FieldDown()
-    {
-        if (_world?.HumanRigs() is not { } humans)
-        {
-            return (1, _seatsDown.Count);
-        }
-
-        int down = 0;
-        foreach (var human in humans)
-        {
-            if (_seatsDown.Contains(human.PlayerIndex))
-            {
-                down++;
-            }
-        }
-
-        return (humans.Count, down);
-    }
-
-    // The second stage: a hull that is still falling has not landed yet, which is the whole of the
-    // delay between the kill and the debrief. With N humans that is N wrecks, and the wait is for
-    // the last of them.
-    private void StepPlayerLost()
-    {
-        if (!_playerLost || Graph is not { } graph)
-        {
-            return;
-        }
-
-        foreach (var human in _world!.HumanRigs())
-        {
-            if (human.WreckFalling)
-            {
-                return;
-            }
-        }
-
-        _playerLost = false;
-        graph.EndAfterPlayerLost();
     }
 
     // A path-driven aircraft is held and re-pinned to the follower's pose every tick. Its nose stays
@@ -1198,62 +969,12 @@ public sealed class CampaignDirector
         }
         _vessels[spawn.Name] = vessel;
         _rosterPlans[spawn.Name] = spawn;
-        RegisterObjectiveMarker(spawn.Name, spawn);
+        _markers.Register(spawn.Name, spawn);
         if (spawn.Net is { } net)
         {
             vessel.Patrol(net);
         }
         Log.Info("core", $"campaign: roster '{spawn.Name}' ({spawn.Def} hull, {spawn.Mode}) team={spawn.Team?.ToString() ?? "-"} group={spawn.Group} {(spawn.Net is { } n ? $"net='{n.Name}#{n.Id}'" : spawn.MissingNetId is { } missing ? $"net #{missing} MISSING from this chapter" : "no net")}{(spawn.Inert ? " DEACTIVATED" : "")} spawn=({vessel.Position.X:0},{vessel.Position.Y:0.##},{vessel.Position.Z:0})");
-    }
-
-    // Books a spawned block's own objective-target flag and label under its roster name, the way
-    // targets.zrd's own objective-flagged entries are already known by their target key.
-    private void RegisterObjectiveMarker(string name, RosterSpawnPlan spawn)
-    {
-        if (spawn.ObjectiveTarget && spawn.HelpLabel != null)
-        {
-            _rosterObjectiveMarkers[name] = spawn.HelpLabel;
-        }
-
-        // A bay launch can arrive AFTER the script wrote its label: C5/M04 sets Miles's to Destroy
-        // and only then credits the generator that builds him, and the launch is booked under the
-        // very name the write used (block 'stihellhound_5_7' launches as 'stihellhound_5_eg0').
-        ApplyHelpLabel(name);
-    }
-
-    // SET_HELP_LABEL over an aircraft that carries its own marker: the script's category outranks
-    // the block's slot 39, and the aeroplane owns the resolved string, so the write lands on the
-    // rig once here rather than being re-read against the graph on every frame of every pane.
-    private void ApplyHelpLabels()
-    {
-        if (Graph is not { } graph)
-        {
-            return;
-        }
-
-        foreach (var key in graph.HelpLabels.Keys)
-        {
-            ApplyHelpLabel(key);
-        }
-    }
-
-    private void ApplyHelpLabel(string name)
-    {
-        if (Graph is not { } graph
-            || !graph.HelpLabels.TryGetValue(name, out var key)
-            || !_roster.TryGetValue(name, out var rig)
-            || !GodotObject.IsInstanceValid(rig)
-            || !rig.ObjectiveTarget)
-        {
-            return;
-        }
-
-        // A blank write is how a mission clears a label, and an unresolved key printed verbatim is
-        // right for a readout and wrong for a marker: both read as no label at all.
-        string text = _strings == null || string.IsNullOrWhiteSpace(key) ? "" : _strings.Get(key).Trim();
-        rig.ObjectiveCategory =
-            text.Length == 0 || text.StartsWith("MSG_", StringComparison.Ordinal) ? null : text;
-        rig.ObjectiveCategoryId = TargetRef.CategoryOf(key);
     }
 
     // The wingman's aircraft and fit off the profile, for the mission that has one. Resolved here
@@ -1382,31 +1103,7 @@ public sealed class CampaignDirector
         Log.Info("core", $"objective {t.Number} {kind}{by}{nap} at {t.Elapsed:0.0}s{gated}");
         if (t.Kind == ObjectiveTransitionKind.Completed)
         {
-            RetireObjectiveMarkers(t.Number);
-        }
-    }
-
-    // A completing objective's own REMOVE_OBJECTIVE_TARGET retires a roster block's marker the way
-    // it retires a targets.zrd site: CM11's OBJECTIVE1 does this to both stunt planes when the
-    // follow ends. The stamp lives on the aeroplane, so it is cleared once here rather than
-    // re-tested against the script on every frame of every pane.
-    private void RetireObjectiveMarkers(int number)
-    {
-        foreach (var def in Script.Objectives)
-        {
-            if (def.Number != number)
-            {
-                continue;
-            }
-
-            foreach (var target in def.RemoveObjectiveTarget)
-            {
-                _rosterObjectiveMarkers.Remove(target.Key);
-                if (_roster.TryGetValue(target.Key, out var rig) && GodotObject.IsInstanceValid(rig))
-                {
-                    rig.ObjectiveTarget = false;
-                }
-            }
+            _markers.Retire(t.Number);
         }
     }
 
@@ -1562,77 +1259,6 @@ public sealed class CampaignDirector
         }
 
         CampaignProgression.SaveAwards(_profile, recorded, CustomPlaneStore.UserPlanes());
-    }
-
-    // This director's place in the CALLBACK host chain. Owning a code means answering it here even
-    // when the family is spent, or the declined code would fall through to a seam that never meant
-    // it.
-    private bool LaunchHookCallback(int code, string? animName, string? rootName)
-    {
-        if (code == CodeRemoveWingman)
-        {
-            RemoveNamedWingman();
-            return true;
-        }
-
-        if (LaunchHookFamily(code) is not { } family)
-        {
-            return _innerCallbackHost?.Invoke(code, animName, rootName) ?? false;
-        }
-
-        if (FirstDormantOf(family) is { } launched && ActivateDormantRoster(launched))
-        {
-            Log.Info("core", $"campaign: CALLBACK {code} launched '{launched}' off the hook");
-        }
-        else
-        {
-            Log.Info("core", $"campaign: CALLBACK {code} has no deactivated '{family}_n' left to launch");
-        }
-
-        return true;
-    }
-
-    // Callback 968's whole body: the named wingman leaves the world unless she is already out of it,
-    // the test the original makes on her own out-of-flight byte before hiding her. The hide is the
-    // deactivate, not the cutscene park, so an objective walk stops counting her from here.
-    private void RemoveNamedWingman()
-    {
-        if (Commanded(RemovedWingman) is not { InPlay: true } rig)
-        {
-            Log.Info("core", $"campaign: CALLBACK {CodeRemoveWingman} leaves '{RemovedWingman}' alone: not in play");
-            return;
-        }
-
-        rig.Inert = true;
-        Log.Info("core", $"campaign: CALLBACK {CodeRemoveWingman} took '{RemovedWingman}' out of the world");
-    }
-
-    // The lowest-numbered member of the family still deactivated, so a hook called six times
-    // launches _1 through _6 in order. Read off the block's own suffix rather than off the spawn
-    // dictionary, whose enumeration order is not part of its contract.
-    private string? FirstDormantOf(string family)
-    {
-        string? first = null;
-        int lowest = int.MaxValue;
-        foreach (var name in _rosterPlans.Keys)
-        {
-            if (name.Length <= family.Length + 1
-                || !name.StartsWith(family, StringComparison.OrdinalIgnoreCase)
-                || name[family.Length] != '_'
-                || !int.TryParse(name[(family.Length + 1)..], out int ordinal)
-                || ordinal >= lowest
-                || _removed.Contains(name)
-                || !_roster.TryGetValue(name, out var rig)
-                || !rig.Inert)
-            {
-                continue;
-            }
-
-            lowest = ordinal;
-            first = name;
-        }
-
-        return first;
     }
 
     // The one un-dormanting of a roster aircraft, shared by WAKEUP_ENEMIES and the launch hook: a
@@ -1795,11 +1421,15 @@ public sealed class CampaignDirector
         public Func<RosterSpawnPlan, Vector3, Vector3, SurfaceVehicle?>? SpawnSurface;
 
         /// <summary>Grafts the block's authored marker scaffolding onto the rig it just spawned
-        /// (<c>Mech3/RosterMarkers.cs</c>). Null in a build with no world runtime, which leaves a
+        /// (<c>Mech3/Anim/RosterMarkers.cs</c>). Null in a build with no world runtime, which leaves a
         /// chapter's additions to a vehicle unreachable exactly as they were before.</summary>
         public Action<string, Node3D>? AttachMarkers;
 
         public Action<FlightController?, int?> RegisterVoice = (_, _) => { };
+
+        /// <summary>The skills of the crew pilot on the wingman's seat (<see cref="WingmanSeat"/>). Only
+        /// a build that seats one needs it, and fails without it.</summary>
+        public Func<CareerPilotSpec, AiSkillVector>? PilotSkills;
         public Random Rng = new();
     }
 

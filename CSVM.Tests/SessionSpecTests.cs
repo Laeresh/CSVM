@@ -899,11 +899,11 @@ public class SessionSpecTests
     public void TheViewFlagAlsoSelectsCockpitAndNose()
     {
         var cockpit = S("--fly", "--view=cockpit");
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Cockpit, cockpit.Placement.ViewMode);
+        Assert.Equal(CSVM.Flight.Airframe.PilotViewMode.Cockpit, cockpit.Placement.ViewMode);
         Assert.Equal(0, cockpit.Placement.View);
         Assert.Empty(cockpit.Warnings);
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Nose, S("--fly", "--view=nose").Placement.ViewMode);
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, S("--fly", "--view=2").Placement.ViewMode);
+        Assert.Equal(CSVM.Flight.Airframe.PilotViewMode.Nose, S("--fly", "--view=nose").Placement.ViewMode);
+        Assert.Equal(CSVM.Flight.Airframe.PilotViewMode.Chase, S("--fly", "--view=2").Placement.ViewMode);
     }
 
     /// <summary>Same rule as the numpad digits: the first-person modes sit on a flown aircraft's
@@ -912,7 +912,7 @@ public class SessionSpecTests
     public void TheSelectedViewModesAreDroppedOutsideFlight()
     {
         var s = S("--viewer", "--view=cockpit");
-        Assert.Equal(CSVM.Flight.Camera.PilotViewMode.Chase, s.Placement.ViewMode);
+        Assert.Equal(CSVM.Flight.Airframe.PilotViewMode.Chase, s.Placement.ViewMode);
         Assert.Contains(s.Warnings, w => w.Category == "core" && w.Message.Contains("flight camera"));
     }
 

@@ -124,9 +124,6 @@ public sealed partial class HullMarks : Node
 
         void fragment() {
             float raw = texture(depth_texture, SCREEN_UV).r;
-            if (raw <= 0.0) {
-                discard;
-            }
             vec4 unprojected = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
             vec3 p = unprojected.xyz / unprojected.w;
             vec3 from = p - v_at;
@@ -141,8 +138,12 @@ public sealed partial class HullMarks : Node
             shown *= 1.0 - csky_fog_amount(world, CAMERA_POSITION_WORLD);
             float mark = v_look.x > 0.5 ? hole(at.xy, wide, v_look.y) : tear(at.xy, wide, v_look.y);
             ALBEDO = vec3(mix(1.0, mark, shown));
+            // Last: a discard leaves the derivatives above undefined (Utils.ShaderOrder).
+            if (raw <= 0.0) {
+                discard;
+            }
         }
-        """.Replace("INSTANCE_UNIFORMS", SceneBuilder.InstanceUniformsInclude)
+        """.Replace("INSTANCE_UNIFORMS", ShaderText.InstanceUniformsInclude)
         .Replace("VEIL_DECL", MultiMeshEmitterRenderer.VeilDecl)
         .Replace("VEIL_SET", MultiMeshEmitterRenderer.VeilSet);
 

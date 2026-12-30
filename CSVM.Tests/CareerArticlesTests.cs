@@ -24,8 +24,8 @@ public class CareerArticlesTests
         state.Hands.SetArticles(mode);
         Assert.Equal(mode, state.Hands.ArticlesMode);
         Assert.Null(state.Hands.ArticlesSigned);
-        double wage = mode switch { ArticlesMode.Wages => 1, ArticlesMode.Shares => 0, _ => tunes.MixedWageShare };
-        double share = mode switch { ArticlesMode.Wages => 0, ArticlesMode.Shares => tunes.SharesShare, _ => tunes.MixedShare };
+        double wage = mode switch { ArticlesMode.Wages => 1, ArticlesMode.Shares => 0, _ => tunes.Crew.MixedWageShare };
+        double share = mode switch { ArticlesMode.Wages => 0, ArticlesMode.Shares => tunes.Crew.SharesShare, _ => tunes.Crew.MixedShare };
         Assert.Equal(state.Hands.Crew.Sum(c => (int)Math.Round(c.Wage * wage, MidpointRounding.AwayFromZero)), state.Hands.WageBill);
 
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
@@ -57,8 +57,8 @@ public class CareerArticlesTests
         var pilot = state.Hands.Crew[1];
         pilot.Traits = PilotTraits.Greedy;
 
-        Assert.Equal(state.Tunes.SharesShare * state.Tunes.GreedyShareFactor, Articles.ShareOf(pilot, state.Hands.ArticlesMode, state.Tunes), 9);
-        Assert.Equal(state.Tunes.SharesShare, Articles.ShareOf(state.Hands.Crew[2], state.Hands.ArticlesMode, state.Tunes), 9);
+        Assert.Equal(state.Tunes.Crew.SharesShare * state.Tunes.Crew.GreedyShareFactor, Articles.ShareOf(pilot, state.Hands.ArticlesMode, state.Tunes), 9);
+        Assert.Equal(state.Tunes.Crew.SharesShare, Articles.ShareOf(state.Hands.Crew[2], state.Hands.ArticlesMode, state.Tunes), 9);
         Assert.Equal(0, Articles.ShareOf(state.Hands.Captain, state.Hands.ArticlesMode, state.Tunes));
     }
 
@@ -96,9 +96,9 @@ public class CareerArticlesTests
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        int week = tunes.MoralePayMet + tunes.MoraleWeekInPort + tunes.MoraleWellKept + (2 * tunes.MoralePerQuartersLevel);
-        Assert.All(Hands(state), m => Assert.Equal((tunes.StartingMorale + week, MoraleCause.Payday), (m.Morale, m.MoraleCause)));
-        Assert.Equal(tunes.StartingMorale, state.Hands.Captain.Morale);
+        int week = tunes.Crew.MoralePayMet + tunes.Crew.MoraleWeekInPort + tunes.Crew.MoraleWellKept + (2 * tunes.MoralePerQuartersLevel);
+        Assert.All(Hands(state), m => Assert.Equal((tunes.Crew.StartingMorale + week, MoraleCause.Payday), (m.Morale, m.MoraleCause)));
+        Assert.Equal(tunes.Crew.StartingMorale, state.Hands.Captain.Morale);
     }
 
     [Fact]
@@ -110,8 +110,8 @@ public class CareerArticlesTests
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
-        int week = -state.Tunes.MoraleUnpaid + state.Tunes.MoraleWeekInPort;
-        Assert.All(Hands(state), m => Assert.Equal((state.Tunes.StartingMorale + week, MoraleCause.Unpaid), (m.Morale, m.MoraleCause)));
+        int week = -state.Tunes.Crew.MoraleUnpaid + state.Tunes.Crew.MoraleWeekInPort;
+        Assert.All(Hands(state), m => Assert.Equal((state.Tunes.Crew.StartingMorale + week, MoraleCause.Unpaid), (m.Morale, m.MoraleCause)));
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public class CareerArticlesTests
         state.CompleteSortie(result);
 
         Assert.DoesNotContain(dead, state.Hands.Crew);
-        Assert.All(Hands(state), m => Assert.Equal(tunes.StartingMorale - tunes.MoraleDeath + tunes.MoraleWin, m.Morale));
+        Assert.All(Hands(state), m => Assert.Equal(tunes.Crew.StartingMorale - tunes.Crew.MoraleDeath + tunes.Crew.MoraleWin, m.Morale));
         Assert.All(Hands(state), m => Assert.Equal(MoraleCause.Killed, m.MoraleCause));
         Assert.Contains(alive, state.Hands.Crew);
     }
@@ -141,8 +141,8 @@ public class CareerArticlesTests
 
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
 
-        Assert.All(Hands(state), m => Assert.Equal((tunes.StartingMorale - tunes.MoraleFailed, MoraleCause.Failed), (m.Morale, m.MoraleCause)));
-        Assert.Equal((tunes.StartingMorale, MoraleCause.None), (state.Hands.Captain.Morale, state.Hands.Captain.MoraleCause));
+        Assert.All(Hands(state), m => Assert.Equal((tunes.Crew.StartingMorale - tunes.Crew.MoraleFailed, MoraleCause.Failed), (m.Morale, m.MoraleCause)));
+        Assert.Equal((tunes.Crew.StartingMorale, MoraleCause.None), (state.Hands.Captain.Morale, state.Hands.Captain.MoraleCause));
     }
 
     [Fact]
@@ -160,9 +160,9 @@ public class CareerArticlesTests
 
         state.CompleteSortie(result);
 
-        int expected = tunes.StartingMorale + tunes.MoraleWin - (2 * tunes.MoraleWingmanDown);
+        int expected = tunes.Crew.StartingMorale + tunes.Crew.MoraleWin - (2 * tunes.Crew.MoraleWingmanDown);
         Assert.All(Hands(state), m => Assert.Equal((expected, MoraleCause.WingmanDown), (m.Morale, m.MoraleCause)));
-        Assert.True(tunes.MoraleDeath > tunes.MoraleWingmanDown);
+        Assert.True(tunes.Crew.MoraleDeath > tunes.Crew.MoraleWingmanDown);
     }
 
     [Fact]
@@ -174,8 +174,8 @@ public class CareerArticlesTests
 
         state.Jobs.AbandonContract();
 
-        Assert.All(Hands(state), m => Assert.Equal((tunes.StartingMorale - tunes.MoraleAbandoned, MoraleCause.Abandoned), (m.Morale, m.MoraleCause)));
-        Assert.Equal(tunes.StartingMorale, state.Hands.Captain.Morale);
+        Assert.All(Hands(state), m => Assert.Equal((tunes.Crew.StartingMorale - tunes.Crew.MoraleAbandoned, MoraleCause.Abandoned), (m.Morale, m.MoraleCause)));
+        Assert.Equal(tunes.Crew.StartingMorale, state.Hands.Captain.Morale);
     }
 
     [Fact]
@@ -184,7 +184,7 @@ public class CareerArticlesTests
         var member = new CrewMember("Ida Quill", CrewRole.Mechanic);
         member.MoveMorale(-3, MoraleCause.LongTrip);
         member.MoveMorale(0, MoraleCause.Won);
-        Assert.Equal((CareerTunes.Default.StartingMorale - 3, MoraleCause.LongTrip), (member.Morale, member.MoraleCause));
+        Assert.Equal((CareerTunes.Default.Crew.StartingMorale - 3, MoraleCause.LongTrip), (member.Morale, member.MoraleCause));
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class CareerArticlesTests
         state.CompleteSortie(new SortieResult { PrimaryMet = false });
 
         // Any payday in the sortie's days moved both alike.
-        Assert.Equal(plain.Morale - state.Tunes.MoraleCodeBroken, loyal.Morale);
+        Assert.Equal(plain.Morale - state.Tunes.Crew.MoraleCodeBroken, loyal.Morale);
         Assert.Equal(MoraleCause.CodeBroken, loyal.MoraleCause);
         Assert.False(Articles.BreaksCode(plain, JobType.CargoRaid, state.Tunes));
         Assert.False(Articles.BreaksCode(loyal, JobType.Patrol, state.Tunes));
@@ -219,13 +219,13 @@ public class CareerArticlesTests
         leaves.Morale = 0;
         var far = CareerPorts.All.Where(p => p != state.Voyage.Moored).MaxBy(p => state.Voyage.TripQuote(p.Id).Days)!;
         int days = state.Voyage.TripQuote(far.Id).Days;
-        Assert.True(days > tunes.LongTripDays);
+        Assert.True(days > tunes.Crew.LongTripDays);
 
         Assert.Null(state.Travel(far.Id).Refusal);
 
         // A payday on the trip pays and keeps, but the week was not spent in port.
         int paydays = days / CareerTunes.DaysPerWeek;
-        Assert.Equal(tunes.StartingMorale + (paydays * (tunes.MoralePayMet + tunes.MoraleWellKept)) - tunes.MoraleLongTrip, stays.Morale);
+        Assert.Equal(tunes.Crew.StartingMorale + (paydays * (tunes.Crew.MoralePayMet + tunes.Crew.MoraleWellKept)) - tunes.Crew.MoraleLongTrip, stays.Morale);
         Assert.Equal(MoraleCause.LongTrip, stays.MoraleCause);
         Assert.Contains(stays, state.Hands.Crew);
         Assert.DoesNotContain(leaves, state.Hands.Crew);
@@ -242,15 +242,15 @@ public class CareerArticlesTests
         var skills = Enum.GetValues<PilotSkill>().Select(s => pilot[s]).ToArray();
 
         // A fresh crew starts above the line, so a pinned suite's wingmen fly their own skills.
-        Assert.True(tunes.StartingMorale >= tunes.LowMoraleLine);
+        Assert.True(tunes.Crew.StartingMorale >= tunes.Crew.LowMoraleLine);
         Assert.Equal(skills, SortieOrder.PilotOf(pilot, tunes).Skills);
         Assert.Equal(pilot.Name, SortieOrder.PilotOf(pilot, tunes).Name);
 
-        pilot.Morale = tunes.LowMoraleLine - 1;
-        Assert.Equal(skills.Select(s => s - tunes.LowMoraleSkillStep), SortieOrder.PilotOf(pilot, tunes).Skills);
+        pilot.Morale = tunes.Crew.LowMoraleLine - 1;
+        Assert.Equal(skills.Select(s => s - tunes.Crew.LowMoraleSkillStep), SortieOrder.PilotOf(pilot, tunes).Skills);
         pilot[PilotSkill.SixthSense] = 0;
         Assert.Equal(0, SortieOrder.PilotOf(pilot, tunes).Skills[(int)PilotSkill.SixthSense]);
-        pilot.Morale = tunes.LowMoraleLine;
+        pilot.Morale = tunes.Crew.LowMoraleLine;
         Assert.Equal(skills[0], SortieOrder.PilotOf(pilot, tunes).Skills[0]);
     }
 
@@ -281,11 +281,11 @@ public class CareerArticlesTests
     {
         var tunes = CareerTunes.Default;
         var member = new CrewMember("Jack Malone", CrewRole.Pilot) { Morale = CrewMember.MaxMorale };
-        Assert.Equal(tunes.TraitorChanceAtFullMorale, Articles.TraitorChance(member, tunes), 9);
+        Assert.Equal(tunes.Crew.TraitorChanceAtFullMorale, Articles.TraitorChance(member, tunes), 9);
         member.Morale = 0;
-        Assert.Equal(tunes.TraitorChanceAtNoMorale, Articles.TraitorChance(member, tunes), 9);
+        Assert.Equal(tunes.Crew.TraitorChanceAtNoMorale, Articles.TraitorChance(member, tunes), 9);
         member.Morale = 50;
-        Assert.Equal((tunes.TraitorChanceAtFullMorale + tunes.TraitorChanceAtNoMorale) / 2, Articles.TraitorChance(member, tunes), 9);
+        Assert.Equal((tunes.Crew.TraitorChanceAtFullMorale + tunes.Crew.TraitorChanceAtNoMorale) / 2, Articles.TraitorChance(member, tunes), 9);
         Assert.Equal(0, Articles.TraitorChance(new CrewMember("Cap", CrewRole.Captain) { Morale = 0 }, tunes));
     }
 
@@ -294,7 +294,7 @@ public class CareerArticlesTests
     [InlineData(0.0, false)]
     public void ThePaydayRollsEachMembersTraitorChance_SparingTheLoyalAndTheCaptain(double chance, bool turns)
     {
-        var state = NewCareer(3, new CareerTunes { TraitorChanceAtFullMorale = chance, TraitorChanceAtNoMorale = chance });
+        var state = NewCareer(3, new CareerTunes { Crew = new() { TraitorChanceAtFullMorale = chance, TraitorChanceAtNoMorale = chance } });
         var (loyal, plain, mechanic) = (state.Hands.Crew[1], state.Hands.Crew[2], state.Hands.Crew[3]);
         loyal.Traits = PilotTraits.Loyal;
 
@@ -330,15 +330,15 @@ public class CareerArticlesTests
                 var old = PilotTraits.None;
                 for (int t = 0; t < first.Length; t++)
                 {
-                    if (pick.Unit(2 + t) < tunes.RecruitTraitChance && first.Count(f => old.HasFlag(f)) < tunes.RecruitMaxTraits)
+                    if (pick.Unit(2 + t) < tunes.Crew.RecruitTraitChance && first.Count(f => old.HasFlag(f)) < tunes.Crew.RecruitMaxTraits)
                     {
                         old |= first[t];
                     }
                 }
 
                 Assert.Equal(old, c.Traits & firstMask);
-                int asking = tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s]));
-                Assert.Equal(c.Traits.HasFlag(PilotTraits.Greedy) ? (int)Math.Round(asking * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero) : asking, c.Wage);
+                int asking = tunes.Crew.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s]));
+                Assert.Equal(c.Traits.HasFlag(PilotTraits.Greedy) ? (int)Math.Round(asking * tunes.Crew.GreedyWageFactor, MidpointRounding.AwayFromZero) : asking, c.Wage);
                 appended |= c.Traits & ~firstMask;
             }
         }
@@ -386,7 +386,7 @@ public class CareerArticlesTests
         Assert.Equal(ArticlesMode.Wages, loaded.Hands.ArticlesMode);
         Assert.Null(loaded.Hands.ArticlesSigned);
         Assert.Equal(0, loaded.Hands.DaysAway);
-        Assert.All(loaded.Hands.Crew, c => Assert.Equal(CareerTunes.Default.StartingMorale, c.Morale));
+        Assert.All(loaded.Hands.Crew, c => Assert.Equal(CareerTunes.Default.Crew.StartingMorale, c.Morale));
         Assert.All(loaded.Hands.Crew, c => Assert.Equal(MoraleCause.None, c.MoraleCause));
         Assert.All(loaded.Hands.Crew, c => Assert.False(c.Traitor));
         Assert.Equal(state.Hands.WageBill, loaded.Hands.WageBill);

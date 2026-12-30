@@ -44,7 +44,7 @@ public class CareerGunnerNavigatorTests
         Assert.All(ground.Where(c => c.Role is CrewRole.Gunner or CrewRole.Navigator), c =>
         {
             Assert.InRange(c.Skill, tunes.RecruitSkill.Min, tunes.RecruitSkill.Max);
-            Assert.Equal(tunes.WageFor(c.Role, c.Skill), c.Wage);
+            Assert.Equal(tunes.Crew.WageFor(c.Role, c.Skill), c.Wage);
             Assert.Equal(PilotTraits.None, c.Traits);
         });
 
@@ -61,9 +61,9 @@ public class CareerGunnerNavigatorTests
         foreach (var role in new[] { CrewRole.Gunner, CrewRole.Navigator })
         {
             Assert.True(new CrewMember("Walt Stroud", role).IsGroundCrew);
-            Assert.Equal(tunes.GroundCrewWages.Min, tunes.WageFor(role, 0));
-            Assert.Equal(tunes.GroundCrewWages.Max, tunes.WageFor(role, 9));
-            Assert.Equal(tunes.WageFor(CrewRole.Mechanic, 5), tunes.WageFor(role, 5));
+            Assert.Equal(tunes.Crew.GroundCrewWages.Min, tunes.Crew.WageFor(role, 0));
+            Assert.Equal(tunes.Crew.GroundCrewWages.Max, tunes.Crew.WageFor(role, 9));
+            Assert.Equal(tunes.Crew.WageFor(CrewRole.Mechanic, 5), tunes.Crew.WageFor(role, 5));
         }
     }
 

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -8,7 +10,7 @@ namespace CSVM.Flight.Airframe;
 /// def's collision probes, the anti-tunnelling centre ray and the probes against a moving zeppelin
 /// each fill one <see cref="ContactReport"/>. A person's rule sweeps the hulls; world AI sweeps its probes. It
 /// decides nothing about a contact. <see cref="AircraftContactResolver"/> does that, and
-/// <see cref="FlightController"/> performs the outcome. It also answers the world ray a falling
+/// <c>FlightController</c> performs the outcome. It also answers the world ray a falling
 /// wreck lands on, and draws the <c>--debug-collision</c> probe.</summary>
 internal sealed class AircraftContactSweep
 {
@@ -137,7 +139,7 @@ internal sealed class AircraftContactSweep
     }
 
     private static bool IsAeroplane(Node? collider) =>
-        (collider as AircraftBody)?.Rig is { } rig && Hud.HudMessages.IsAeroplane(rig.Stats);
+        (collider as AircraftBody)?.Rig is { } rig && VehicleDefs.IsAeroplane(rig.Stats?.VehicleMode);
 
     // Sweeps each airframe box along this frame's motion against every solid collider, world plus
     // other aircraft's bodies, own body excluded by RID. A mid-air resolves through the contact rules

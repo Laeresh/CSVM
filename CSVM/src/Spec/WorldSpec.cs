@@ -190,7 +190,7 @@ public sealed record WorldSpec
     public string? NodeName { get; private set; }
     public string? DestroyName { get; private set; }
     /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
-    /// at which every player's <see cref="Flight.Airframe.FlightController.DebugForceCrash"/> fires. It is the
+    /// at which every player's <see cref="Flight.Rigs.FlightController.DebugForceCrash"/> fires. It is the
     /// only headless trigger for the per-player crash rig (no live collision analog exists).
     /// Null when the flag was absent.</summary>
     public int? CrashFrame { get; private set; }

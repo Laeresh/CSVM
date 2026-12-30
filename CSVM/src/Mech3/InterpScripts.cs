@@ -14,7 +14,7 @@ public sealed record InterpScript(string Name, IReadOnlyList<string> Lines);
 
 /// <summary>
 /// The engine boot scripts of <c>interp.zbd</c>, read from the game files. Every interp consumer
-/// (<see cref="MissionSetup"/>, the clutter registry, the lens flare slots, the mip bias) looks
+/// (<c>MissionSetup</c>, the clutter registry, the lens flare slots, the mip bias) looks
 /// its script up here by name. Layout and script families: docs/formats/interp.md.
 /// </summary>
 public sealed class InterpScripts

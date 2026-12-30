@@ -63,7 +63,7 @@ public sealed class Notoriety
             _career.Ledger.Charge(_career.Day, LedgerCategory.LawFee, LawFee, "the law looks away at " + _career.Voyage.Moored.Name);
         }
 
-        Heat = Math.Max(0, Heat - _career.Tunes.HeatDecayPerWeek);
+        Heat = Math.Max(0, Heat - _career.Tunes.Heat.HeatDecayPerWeek);
         HeatRegion = Heat > 0 ? HeatRegion : null;
     }
 
@@ -80,11 +80,11 @@ public sealed class Notoriety
         }
     }
 
-    /// <summary>The bounty hunters lose the gang's trail for <see cref="CareerTunes.HunterTrailDays"/>, drawn on the
+    /// <summary>The bounty hunters lose the gang's trail for <see cref="HeatTunes.HunterTrailDays"/>, drawn on the
     /// <c>"hunter-trail"</c> stream by the day, so no other roll moves.</summary>
     internal void LoseTrail()
     {
-        var (min, max) = _career.Tunes.HunterTrailDays;
+        var (min, max) = _career.Tunes.Heat.HunterTrailDays;
         HuntersQuietUntil = _career.Day + CareerDice.For(_career.Seed, "hunter-trail", _career.Day).Range(0, min, max);
     }
 

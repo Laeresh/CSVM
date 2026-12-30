@@ -185,7 +185,7 @@ retail captures show white splashes at night) with full-white vertex colors. Geo
 `splash1_splash` is a **5 cm × 1.4 cm** quad (`Facade` SphericalY, camera-Y-billboarded), the
 base disc 24 cm across.
 
-**Engine wiring.** `ProjectilePool` drives the scale curves procedurally on each per-hit
+**Engine wiring.** `ImpactModels` drives the scale curves procedurally on each per-hit
 instance (`AdvanceSplash`, values verbatim; per-hit instances rather than def playback so 8
 rounds/s give concurrent walking splashes) and honours `lighting/fog: false` with unshaded
 override materials (the shared world materials multiply mission SUNLIGHT in). C6 (`BL-265`) adds

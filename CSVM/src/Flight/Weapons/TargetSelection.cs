@@ -31,6 +31,8 @@ public sealed class TargetSelection
     // Sector first, then nearest inside it, then the pre-sort index. That total order keeps a tie
     // (two zeppelin parts at one range) from walking the cycle under the pilot between frames.
     // It also makes the unstable sort's result unique.
+    private static readonly TargetClass[] SearchOrder = { TargetClass.Enemy, TargetClass.Ally, TargetClass.NonAircraft };
+
     private static readonly Comparer<(int Sector, float DistSq, int Index)> SortOrder =
         Comparer<(int Sector, float DistSq, int Index)>.Create(
             (x, y) => x.Sector != y.Sector ? x.Sector.CompareTo(y.Sector)
@@ -289,7 +291,7 @@ public sealed class TargetSelection
         float best = CrosshairMaxRange;
         float bestCos = CrosshairConeCos;
         TargetRef? winner = null;
-        foreach (var cls in new[] { TargetClass.Enemy, TargetClass.Ally, TargetClass.NonAircraft })
+        foreach (var cls in SearchOrder)
         {
             foreach (var t in Pool.Of(cls))
             {
@@ -353,10 +355,13 @@ public sealed class TargetSelection
             return false;
         }
 
-        foreach (var cls in new[] { TargetClass.Enemy, TargetClass.Ally, TargetClass.NonAircraft })
+        foreach (var cls in SearchOrder)
         {
-            foreach (var t in Pool.Of(cls))
+            // By index: a career sortie asks for its marker every step until the pool offers it.
+            var entries = Pool.Of(cls);
+            for (int i = 0; i < entries.Count; i++)
             {
+                var t = entries[i];
                 if (!string.Equals(t.Name, name, System.StringComparison.OrdinalIgnoreCase))
                 {
                     continue;

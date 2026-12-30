@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Extraction;
-using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Career;
@@ -61,7 +61,7 @@ internal static class TurretDuelSuites
 
             post.AddChild(nest);
             var site = nest.FindChildren("*", nameof(Node3D), true, false).OfType<Node3D>()
-                .Single(n => n.HasMeta(AnimRuntime.NameMeta) && n.GetMeta(AnimRuntime.NameMeta).AsString() == GeneratedModels.NestSite);
+                .Single(n => n.HasMeta(BuiltNode.NameMeta) && n.GetMeta(BuiltNode.NameMeta).AsString() == GeneratedModels.NestSite);
             var model = new PlaneBuilder(ctx.Planes, textures).Build(PlaneNode);
             float damage = 0f;
             plane = new FlightController
@@ -120,8 +120,8 @@ internal static class TurretDuelSuites
             var round = weapons.Get("wep_130")!;
             float pace = refire["wep_30"];
             ctx.Check(own.Weapon.Id == round.Id && own.RefireWindow == (pace, pace) && Mathf.IsEqualApprox(pace, 0.1f)
-                && own.Def.DetectionRange == 500f && own.Voice?.Emitter().Name == round.LoopedSoundName,
-                $"the nest fires {own.Weapon.Id} every {own.RefireWindow.Min:0.##} s to {own.Def.DetectionRange:0} m on {own.Voice?.Emitter().Name ?? "no loop"}");
+                && own.Def.DetectionRange == 500f && (own.Voice as GunVoice)?.Emitter().Name == round.LoopedSoundName,
+                $"the nest fires {own.Weapon.Id} every {own.RefireWindow.Min:0.##} s to {own.Def.DetectionRange:0} m on {(own.Voice as GunVoice)?.Emitter().Name ?? "no loop"}");
             float most = (round.HealthDamage ?? 0f) / pace;
             var mg = Fire(GeneratedModels.NestSite, 300f, 30f, 60f);
             var (light, flak) = (Fire("maagun**", 300f, 30f, 60f), Fire("aagun**", 300f, 30f, 60f));
@@ -175,7 +175,7 @@ internal static class TurretDuelSuites
 
         gunDef.DetectionRange = 1200f;
         var textures = new TextureArchive(texturesPath);
-        bool preferenceWas = AiTargetRanking.AircraftFirst;
+        bool preferenceWas = PickerRules.AircraftFirst;
         ProjectilePool? live = null;
         Node3D? gunSite = null;
         Node3D? enemySite = null;
@@ -221,7 +221,7 @@ internal static class TurretDuelSuites
 
             object? Pick(float planeRange, bool aircraftFirst)
             {
-                AiTargetRanking.AircraftFirst = aircraftFirst;
+                PickerRules.AircraftFirst = aircraftFirst;
                 var at = planeRange > 0f ? GunAt + Vector3.Left * planeRange : parked;
                 plane.PlaceHeld(at, at + Vector3.Forward);
                 gun.SimStep(Dt);
@@ -257,7 +257,7 @@ internal static class TurretDuelSuites
         }
         finally
         {
-            AiTargetRanking.AircraftFirst = preferenceWas;
+            PickerRules.AircraftFirst = preferenceWas;
             plane?.Free();
             gunSite?.Free();
             enemySite?.Free();
@@ -297,7 +297,7 @@ internal static class TurretDuelSuites
         }
 
         var textures = new TextureArchive(texturesPath);
-        bool preferenceWas = AiTargetRanking.AircraftFirst;
+        bool preferenceWas = PickerRules.AircraftFirst;
         ProjectilePool? live = null;
         Node3D? enemySite = null;
         Node3D? engineNode = null;
@@ -333,7 +333,7 @@ internal static class TurretDuelSuites
             }
 
             host = Rig(HostPlane, hostStats, 0, human: true, AimAssist.PlayerTeam, GunAt);
-            host.Weapons.Turrets = TurretController.BuildCarried(turretDefs, hostStats, host.PlaneModel!, weapons, host, live);
+            host.Weapons.Turrets = TurretController.BuildCarried(turretDefs, hostStats.TurretMounts, hostStats.DefName, host.PlaneModel!, weapons, host, live);
             ctx.Check(host.Weapons.Turrets.Length == 1, $"the Kestrel's rear mount resolves turrets={host.Weapons.Turrets.Length}");
             if (host.Weapons.Turrets.Length != 1)
             {
@@ -348,14 +348,14 @@ internal static class TurretDuelSuites
 
             object? Pick(float planeRange, bool aircraftFirst)
             {
-                AiTargetRanking.AircraftFirst = aircraftFirst;
+                PickerRules.AircraftFirst = aircraftFirst;
                 var at = here + Vector3.Left * planeRange;
                 plane.PlaceHeld(at, at + Vector3.Forward);
                 gunner.SimStep(Dt);
                 return gunner.TargetSource;
             }
 
-            float penalty = (TurretController.HumanGunnerStructureClassWeight - 1f) * AiTargetRanking.WeightScale;
+            float penalty = (TurretController.HumanGunnerStructureClassWeight - 1f) * PickerRules.WeightScale;
             ctx.Check(Mathf.IsEqualApprox(penalty, 300f), $"the penalty is 300 m of distance, read {penalty:0.0}");
 
             // The enemy emplacement first, the turret term on its distance.
@@ -402,7 +402,7 @@ internal static class TurretDuelSuites
         }
         finally
         {
-            AiTargetRanking.AircraftFirst = preferenceWas;
+            PickerRules.AircraftFirst = preferenceWas;
             plane?.Free();
             host?.Free();
             enemySite?.Free();

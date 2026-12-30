@@ -176,7 +176,7 @@ public class IslandSitesTests
         var tunes = CareerTunes.Default;
         var result = GroundPlacer.Place(mission, new Probe(grid), tunes);
         Assert.True(result.Dropped.Count == 0, $"{what}: {result.Dropped.Count} of {mission.Targets.Count} targets dropped");
-        float slope = MathF.Tan(Mathf.DegToRad(tunes.MaxPlacementSlopeDeg));
+        float slope = MathF.Tan(Mathf.DegToRad(tunes.Sortie.MaxPlacementSlopeDeg));
         Assert.All(result.Placed, t =>
         {
             float r = GroundPlacer.Footprint(t.Prefab, tunes);

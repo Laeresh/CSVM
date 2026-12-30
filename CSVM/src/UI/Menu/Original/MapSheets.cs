@@ -138,12 +138,12 @@ internal sealed class MapSheets
     }
 
     /// <summary>The sheets and the ports' names, with a city per port over them. <paramref name="moored"/>'s is blue and
-    /// <paramref name="picked"/> ringed, the zeppelin's icon level above the moored city, <paramref name="bob"/> lower.
-    /// A <paramref name="pulse"/> phase, 0 to 1, spreads a fading ring from the picked city. Given a <paramref name="march"/>,
-    /// a dashed pencil route runs from the zeppelin to the picked city, its dashes that far along it. A <paramref name="sailing"/>
-    /// zeppelin stands there instead, on a voyage, its route running on to the picked city. The icon turns
+    /// <paramref name="picked"/> ringed, the zeppelin's icon level above the moored city. On a <paramref name="motion"/> it bobs
+    /// there, a dashed pencil route marches from it to the picked city, and a fading ring spreads from that city. These lie on
+    /// panels that follow the clock, so the map under them is composed once. A <paramref name="sailing"/> zeppelin stands there
+    /// instead, on a voyage, its route running on to the picked city, which spreads no ring. The icon turns
     /// <paramref name="course"/> revolutions clockwise from north, facing east while moored.</summary>
-    public void Compose(BoardLayers layers, Port moored, Port? picked, float bob = 0f, float? pulse = null, float? march = null,
+    public void Compose(BoardLayers layers, Port moored, Port? picked, LogbookMotion? motion = null,
         (float X, float Y)? sailing = null, float course = 0.25f)
     {
         ArgumentNullException.ThrowIfNull(layers);
@@ -153,9 +153,32 @@ internal sealed class MapSheets
                 Width: window.Width + (2f * margin), Height: window.Height + (2f * margin)));
         }
 
-        layers.Lines.AddRange(PortNames());
+        // Up from the map: the zeppelin and its route, the names, the cities, the pulse.
+        var (zx, zy) = sailing ?? Lifted(moored);
+        void Zeppelin(BoardLayers on)
+        {
+            if (motion != null && picked != null && (sailing != null || picked != moored))
+            {
+                CareerSortieBriefing.Dashes(on, (zx, zy), PinAt(picked), RouteFrom, RouteTo, motion.March);
+            }
 
-        // The cities are a page laid over the map and the names.
+            float bob = sailing == null && motion != null ? motion.Bob : 0f;
+            on.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy + bob, Centered: true, Revs: course, Scale: ZeppelinScale));
+        }
+
+        if (motion == null)
+        {
+            Zeppelin(layers);
+        }
+        else
+        {
+            layers.AddMoving(Zeppelin);
+        }
+
+        var names = new BoardLayers { AuthoredWidth = layers.AuthoredWidth };
+        names.Lines.AddRange(PortNames());
+        layers.AddPage(names, 0f);
+
         var cities = new BoardLayers { AuthoredWidth = layers.AuthoredWidth };
         foreach (var port in CareerPorts.All)
         {
@@ -174,22 +197,21 @@ internal sealed class MapSheets
             if (port == picked)
             {
                 cities.Fills.Add(new BoardFill(x - (PickRing / 2f), y - (PickRing / 2f), PickRing, PickRing, 0, 0, 0, Border: true));
-                if (pulse is { } phase)
-                {
-                    Pulse(cities, x, y, phase);
-                }
             }
         }
 
         layers.AddPage(cities, 0f);
-
-        var (zx, zy) = sailing ?? Lifted(moored);
-        if (march is { } run && picked != null && (sailing != null || picked != moored))
+        if (motion != null && picked != null && sailing == null)
         {
-            CareerSortieBriefing.Dashes(layers, (zx, zy), PinAt(picked), RouteFrom, RouteTo, run);
+            var (px, py) = PinAt(picked);
+            layers.AddMoving(now =>
+            {
+                if (motion.Pulse is { } phase)
+                {
+                    Pulse(now, px, py, phase);
+                }
+            });
         }
-
-        layers.Pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Rimage, ZeppelinIcon), zx, zy + bob, Centered: true, Revs: course, Scale: ZeppelinScale));
     }
 
     /// <summary>Where the zeppelin's icon stands moored at <paramref name="port"/>: level just above its city.</summary>

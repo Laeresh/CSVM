@@ -9,6 +9,7 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
@@ -677,11 +678,11 @@ internal static class GraphicsSwitchSuites
                 var islands = new List<Node3D>();
                 Walk(live.Session, node =>
                 {
-                    if (node is not Node3D { Visible: false } n || !n.HasMeta(AnimRuntime.IndexMeta))
+                    if (node is not Node3D { Visible: false } n || !n.HasMeta(BuiltNode.IndexMeta))
                         return;
-                    off.Add(n.GetMeta(AnimRuntime.IndexMeta).AsInt32());
+                    off.Add(n.GetMeta(BuiltNode.IndexMeta).AsInt32());
                     bool holds = false;
-                    Walk(n, d => holds |= d.HasMeta(AnimRuntime.IndexMeta) && holders.Contains(d.GetMeta(AnimRuntime.IndexMeta).AsInt32()));
+                    Walk(n, d => holds |= d.HasMeta(BuiltNode.IndexMeta) && holders.Contains(d.GetMeta(BuiltNode.IndexMeta).AsInt32()));
                     if (holds && n.GetParent() is Node3D parent && parent.IsVisibleInTree())
                         islands.Add(n);
                 });
@@ -753,7 +754,7 @@ internal static class GraphicsSwitchSuites
         string launched = VegetationQualitySetting.Word, launchedCover = GroundCoverSetting.Word;
         string launchedModels = VegetationModelsSetting.Word;
         var c3 = ctx.ChapterGamez("C3")!;
-        var ia = Mech3.MissionSetup.Load(ctx.RequireInterp(), "C3", "IA1")!;
+        var ia = Mech3.Anim.MissionSetup.Load(ctx.RequireInterp(), "C3", "IA1")!;
         ia.BindPartitions(c3);
         ctx.Check(Mech3.HangarFootprints.Of(c3, ia).Outlines.Count == 0, $"C3's Instant Action script switches every hangar off, so it keeps no footprint");
         try
@@ -1168,7 +1169,7 @@ internal static class GraphicsSwitchSuites
             owner.Visible = true;
             var claimed = merge.MemberMeshes.First();
             var claimedOwner = (Node3D)claimed.GetParent();
-            int found = merge.Runtime?.FindNodes(claimedOwner.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()).Count ?? 0;
+            int found = (merge.Claims as AnimRuntime)?.FindNodes(claimedOwner.GetMeta(Mech3.BuiltNode.NameMeta).AsString()).Count ?? 0;
             var direct = merge.MemberMeshes.First();
             Mech3.WorldMerge.Release((Node3D)direct.GetParent());
             var released = PlacedVertices(rig);
@@ -1486,7 +1487,7 @@ internal static class GraphicsSwitchSuites
         {
             if (node is not MeshInstance3D { Mesh: ArrayMesh mesh } mi || !mi.IsVisibleInTree())
                 return;
-            bool placed = mi.Name == "mesh" && mi.GetParent() is Node3D owner && owner.HasMeta(Mech3.AnimRuntime.IndexMeta);
+            bool placed = mi.Name == "mesh" && mi.GetParent() is Node3D owner && owner.HasMeta(Mech3.BuiltNode.IndexMeta);
             if (!placed && mi.GetParent() is not Mech3.WorldMerge)
                 return;
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
@@ -1511,7 +1512,7 @@ internal static class GraphicsSwitchSuites
         bool wasEnhanced = GraphicsMode.Enhanced;
         static string World(bool shaded = false, bool blend = false, bool scissor = false, bool scroll = false,
             bool clampUv = false, bool lit = true, bool fogged = true) =>
-            SceneBuilder.WorldShaderCode(shaded, blend, scissor, scroll, clampUv, lit, fogged);
+            SceneShaders.WorldShaderCode(shaded, blend, scissor, scroll, clampUv, lit, fogged);
         var pairs = new (string Bit, Func<bool, string> Code)[]
         {
             ("fog on a fullbright surface", on => World(lit: false, fogged: on)),
@@ -1642,8 +1643,9 @@ internal static class GraphicsSwitchSuites
         try
         {
             EnhancedLook.ApplySun(sun, true);
-            var rigs = new List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = root } };
-            var weather = new WeatherRig(SessionSpec.Parse(new[] { "--chapter=C2", "--mission=MP2" }), root, sun);
+            var rigs = new List<Flight.Rigs.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = root } };
+            var rigSpec = SessionSpec.Parse(new[] { "--chapter=C2", "--mission=MP2" });
+            var weather = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
             weather.Build(zrdr, rigs, Array.Empty<Mech3.HorizonZone>(), _ => { });
             var copy = SpyglassSun.Build(sun);
             root.AddChild(copy);
@@ -1665,7 +1667,7 @@ internal static class GraphicsSwitchSuites
     // One crossing as a frame makes it: the rig resolves the camera's state and lights the zone,
     // then the copy takes its own frame.
     private static (Vector3 Beam, bool Matches, int State) Crossed(WeatherRig weather,
-        List<Flight.Camera.PlayerRig> rigs, Vector3 at, SpyglassSun copy, DirectionalLight3D sun)
+        List<Flight.Rigs.PlayerRig> rigs, Vector3 at, SpyglassSun copy, DirectionalLight3D sun)
     {
         rigs[0].Camera.Position = at;
         weather.Tick(rigs);
@@ -2208,7 +2210,7 @@ internal static class GraphicsSwitchSuites
         {
             for (float z = -1276f; z < -1152f; z += 8f)
             {
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(x, 400f, z), new Vector3(x, 0f, z), Flight.Airframe.CollisionLayers.World));
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(x, 400f, z), new Vector3(x, 0f, z), Utils.CollisionLayers.World));
                 if (hit.Count == 0 || !slots.TryGetValue((hit["rid"].AsRid(), hit["shape"].AsInt32()), out bool lot))
                     continue;
                 squeezed += lot ? 0 : 1;
@@ -2424,9 +2426,9 @@ internal static class GraphicsSwitchSuites
                 && include.Contains($"world.y >= {hide} && !csky_ocean_ramp(", StringComparison.Ordinal)
                 && include.Contains($"r * 255.0 - {Effects.OceanMaskRaster.RampSea}.0", StringComparison.Ordinal),
             $"and clears the sheet within {hide} m of sea level, and a ramp's up to {top} m where its filter reads the ramp byte {Effects.OceanMaskRaster.RampSea}");
-        ctx.Check(grid.Contains($"if ({Mech3.SceneBuilder.FlatSeaEye}) {{", StringComparison.Ordinal)
-                && sheet.Length > 0 && sheet.Contains($"!{Mech3.SceneBuilder.FlatSeaEye} && {HideCall}", StringComparison.Ordinal),
-            $"a spyglass disc's camera collapses the grid before its wave sum and keeps the sheet whole ({Mech3.SceneBuilder.FlatSeaEye}; sheet {(sheet.Length > 0 ? "read" : "missing")})");
+        ctx.Check(grid.Contains($"if ({Mech3.ShaderText.FlatSeaEye}) {{", StringComparison.Ordinal)
+                && sheet.Length > 0 && sheet.Contains($"!{Mech3.ShaderText.FlatSeaEye} && {HideCall}", StringComparison.Ordinal),
+            $"a spyglass disc's camera collapses the grid before its wave sum and keeps the sheet whole ({Mech3.ShaderText.FlatSeaEye}; sheet {(sheet.Length > 0 ? "read" : "missing")})");
     }
 
     // A hull held at start for 20 s of sim time, then moved along its own -Z at 10 m/s for 20 s.

@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.World;
@@ -82,14 +83,16 @@ internal sealed class Site
     private const string FlyThroughLabel = "MSG_OBJ_FLYTHROUGH";
 
     private readonly CareerDirector _director;
-    private readonly SessionSpec _session;
-    private readonly IReadOnlySet<FlightController> _down;
+    private readonly WorldSpec _worldSpec;
     private readonly Func<float> _elapsed;
     private readonly Action<string> _post;
     private readonly List<CareerTarget> _targets = new();
 
     // B12: each gang plane's watch over a smuggling run's ceiling.
     private readonly Dictionary<FlightController, CeilingWatch> _watches = new();
+
+    // The approach frames a struck prize can be boarded on, refilled each step.
+    private readonly List<(HullHook? Hook, Transform3D Frame)> _boardFrames = new();
     private AnimRuntime? _world;
 
     // An assault's target hull node, and whether its broadside has been engaged on the flight.
@@ -134,13 +137,11 @@ internal sealed class Site
     private int _flakSlot;
 
     /// <summary>The site of <paramref name="director"/>'s sortie. It reads the director's contract, mission, hulls and
-    /// enemies; <paramref name="down"/> is every AI down so far, <paramref name="elapsed"/> the sortie's clock and
-    /// <paramref name="post"/> a line on every pane's HUD.</summary>
-    internal Site(CareerDirector director, SessionSpec session, IReadOnlySet<FlightController> down, Func<float> elapsed, Action<string> post)
+    /// enemies; <paramref name="elapsed"/> is the sortie's clock and <paramref name="post"/> a line on every pane's HUD.</summary>
+    internal Site(CareerDirector director, WorldSpec worldSpec, Func<float> elapsed, Action<string> post)
     {
         _director = director;
-        _session = session;
-        _down = down;
+        _worldSpec = worldSpec;
         _elapsed = elapsed;
         _post = post;
     }
@@ -383,7 +384,7 @@ internal sealed class Site
                 if (_director.GroundDefence && target.Prefab != MissionGenerator.FlakPrefab && target.Pool is { } pool)
                 {
                     // A defended building outlasts a raider's first pass.
-                    pool.Reseed(pool.MaxHealth * CareerTunes.Default.GroundDefenceHealthScale);
+                    pool.Reseed(pool.MaxHealth * CareerTunes.Default.Sortie.GroundDefenceHealthScale);
                     Log.Info("core", $"career: the defended {placed.Prefab} stands {pool.MaxHealth:0} HP");
                 }
 
@@ -494,25 +495,39 @@ internal sealed class Site
     /// <summary>Whether <paramref name="objective"/> is met now, read off the targets, the hulls, the prize and the enemies down.</summary>
     internal bool IsMet(MissionObjective objective) => objective.Kind switch
     {
-        ObjectiveKind.DestroyTargets => _targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab && (objective.Site < 0 || t.Site == objective.Site)).ToList() is { Count: > 0 } site
-            && site.All(t => t.Destroyed),
-        ObjectiveKind.DestroyAce => _director.Opposition.Enemies.Any(e => e.Flight.Ace) && _director.Opposition.Enemies.Where(e => e.Flight.Ace).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.DestroyTargets => CountBuildings(objective.Site) is { All: > 0 } site && site.Down == site.All,
+        ObjectiveKind.DestroyAce => _director.Opposition.AcesDown(),
         ObjectiveKind.DestroyCannons => _director.EnemyHull != null && Zeppelins?.CannonsDown(_director.EnemyHull.Node) == true,
         // B13: dead engines surrender the hull (StepPrize), so the hull falling or a boarding meets it.
         ObjectiveKind.DestroyZeppelin => _director.EnemyHull != null && Zeppelins != null && (Zeppelins.IsDead(_director.EnemyHull.Node) || _capture != null),
         ObjectiveKind.CaptureCargo => _capture != null && _docking == null,
         // B14: the hull still flying at the time, or nothing left to threaten it. A reserve not yet released is not down.
-        ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
+        ObjectiveKind.EscortHull => _elapsed() >= CareerTunes.Default.EscortSeconds || EveryEnemyDown(),
         ObjectiveKind.ReachWaypoint => Reached > objective.Site,
         ObjectiveKind.FlyZones => Show is { } show && show.Count == show.Zones.Count,
         ObjectiveKind.HookCrate => Crate?.Carried == true,
         ObjectiveKind.LeaveArea => Reached > _director.Mission.Waypoints.Count,
         ObjectiveKind.PickUp => _director.Pickup.Left,
         ObjectiveKind.StopTrain => TrainState?.Invoke() is { Stopped: true },
-        ObjectiveKind.TrainSafe => TrainState?.Invoke().Arrived == true
-            || (_director.Opposition.Enemies.Count > 0 && _director.Opposition.Enemies.All(e => _down.Contains(e.Aircraft))),
-        _ => _director.Opposition.Enemies.Where(e => e.Flight.Wave == objective.Wave).All(e => _down.Contains(e.Aircraft)),
+        ObjectiveKind.TrainSafe => TrainState?.Invoke().Arrived == true || EveryEnemyDown(),
+        _ => _director.Opposition.WaveDown(objective.Wave),
     };
+
+    /// <summary>The placed targets that are no flak gun, and how many of them are destroyed. A <paramref name="site"/> from 0 up counts its own alone.</summary>
+    internal (int All, int Down) CountBuildings(int site = -1)
+    {
+        int all = 0, down = 0;
+        foreach (var target in _targets)
+        {
+            if (target.Prefab != MissionGenerator.FlakPrefab && (site < 0 || target.Site == site))
+            {
+                all++;
+                down += target.Destroyed ? 1 : 0;
+            }
+        }
+
+        return (all, down);
+    }
 
     // A base defence's hull (zeppelin-travel decision 20, A4's factors): its turrets awake, its broadside stowed, since raiders
     // are planes. The gunner sets the turrets' scatter, the gun deck their rate and the gas cells the gas bags' hp and sealing.
@@ -526,7 +541,7 @@ internal sealed class Site
         }
 
         var tunes = CareerTunes.Default;
-        var defence = _session.World.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
+        var defence = _worldSpec.CareerSortie?.Defence ?? new CareerDefenceSpec(0, 1.0, 1.0);
         float scatter = CareerSorties.GunnerScatter(defence.GunnerSkill, tunes);
         Zeppelins.WakeTurrets(_director.GangHull.Node, "the base defence");
         int guns = Zeppelins.CrewTurrets(_director.GangHull.Node, (float)defence.GunDeckFactor, scatter);
@@ -534,10 +549,10 @@ internal sealed class Site
         int bags = Zeppelins.ScaleGasbags(_director.GangHull.Node, (float)defence.GasCellsHullFactor);
         if (defence.GasCellsSealRate > 0)
         {
-            Zeppelins.SealGasbags(_director.GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.GasCellsSealDelaySeconds);
+            Zeppelins.SealGasbags(_director.GangHull.Node, (float)defence.GasCellsSealRate, (float)tunes.Sortie.GasCellsSealDelaySeconds);
         }
 
-        Log.Info("core", $"career: base defence, the gang's {guns} turret(s) awake, gunner skill {defence.GunnerSkill} scatter x{scatter:0.##}, gun deck rate x{defence.GunDeckFactor:0.##}, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
+        Log.Info("core", $"career: base defence, the gang's {guns} turret(s) awake, gunner skill {defence.GunnerSkill} scatter x{scatter:0.##}, gun deck rate x{defence.GunDeckFactor:0.##}, gas cells x{defence.GasCellsHullFactor:0.##} on {bags} gas bag(s){(defence.GasCellsSealRate > 0 ? Log.Format($", self-sealing {defence.GasCellsSealRate:0.#} hp/s after {tunes.Sortie.GasCellsSealDelaySeconds:0.#} s quiet") : "")}");
     }
 
     // B16: the client's own turrets, where its hull has any, on every hostile team.
@@ -582,7 +597,7 @@ internal sealed class Site
         // B11: C3's cargozep1 record is deactivated, out of the world until a mission script wakes it.
         bool woken = Zeppelins.Wake(_director.EnemyHull.Node);
         int guns = Zeppelins.WakeTurrets(_director.EnemyHull.Node, "the " + job);
-        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(engines * CareerTunes.Default.SurrenderEngineShare)} of its {engines} pooled engines");
+        Log.Info("core", $"career: {job} on {_director.EnemyHull.Node}{(woken ? " (woken)" : "")}, {guns} gun(s) woken, its broadside waits for the flight within {_director.EnemyHull.CannonFireRange ?? 0f:0} m, won when its hull falls (survivors below {_director.EnemyHull.NumHealthyRequired} of {_director.EnemyHull.Healthy.Count} gas bags) or when boarded, struck on its {_director.EnemyHull.Engines.Count} engines dead or its escort down with {Math.Ceiling(engines * CareerTunes.Default.Sortie.SurrenderEngineShare)} of its {engines} pooled engines");
     }
 
     /// <summary>Poses <paramref name="hull"/>, borrowed from <paramref name="site"/>'s mission, which IA1 never loads, on every
@@ -591,7 +606,7 @@ internal sealed class Site
     /// A hull of the host mission is left as its own bootstrap posed it.</summary>
     internal void Pose(Node3D hull, ZeppelinSite? site, AnimRuntime world)
     {
-        if (site is not { } own || own.Mission == CareerDirector.HostMission || _director.MissionAnim?.Invoke(_session.World.Chapter, own.Mission) is not { } anim)
+        if (site is not { } own || own.Mission == CareerDirector.HostMission || _director.MissionAnim?.Invoke(_worldSpec.Chapter, own.Mission) is not { } anim)
         {
             return;
         }
@@ -625,7 +640,7 @@ internal sealed class Site
         {
             if (struck && !_surrendered)
             {
-                Zeppelins?.Surrender(prize.Node, CareerTunes.Default.HullDriftSpeed);
+                Zeppelins?.Surrender(prize.Node, CareerTunes.Default.Sortie.HullDriftSpeed);
             }
 
             // Under its film the prize stays shielded until the crane lets go (EndDocking).
@@ -649,11 +664,11 @@ internal sealed class Site
         }
     }
 
-    /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="CareerTunes.WaypointRadius"/> of
+    /// <summary>The next waypoint reached once a plane among <paramref name="gang"/> flies within <see cref="SortieTunes.WaypointRadius"/> of
     /// it on the ground plane, the earlier ones first. A recon's checkpoint takes <see cref="CareerTunes.CheckpointRadius"/> and its
     /// <see cref="Ceiling"/>, as a smuggling run's does. Past a recon's last, every human-piloted plane flying <see cref="CareerTunes.ReconLeave"/> clear of it
     /// counts one more, the leaving.</summary>
-    internal void StepRoute(IEnumerable<FlightController> gang)
+    internal void StepRoute(IReadOnlyList<FlightController> gang)
     {
         if (Show != null)
         {
@@ -664,20 +679,46 @@ internal sealed class Site
         var route = _director.Mission.Waypoints;
         var tunes = CareerTunes.Default;
         bool zoned = Zoned;
-        float radius = zoned ? tunes.CheckpointRadius : tunes.WaypointRadius;
-        var flying = gang.Where(a => a.InPlay).ToList();
-        while (Reached < route.Count && flying.Any(a => Off(a, route[Reached]) <= radius && (!zoned || a.WorldPosition.Y <= Ceiling(Reached))))
+        float radius = zoned ? tunes.CheckpointRadius : tunes.Sortie.WaypointRadius;
+        while (Reached < route.Count && Reaches(route[Reached]))
         {
             Log.Info("core", $"career: waypoint {Reached + 1} of {route.Count} reached after {_elapsed():0.0} s");
             Reached++;
         }
 
         // Every person's plane, not merely one of them; a wingman's AI may stay to fight, and no order of the player's holds it.
-        var people = flying.Where(a => a.IsHumanPiloted).ToList();
-        if (_director.Mission.Job == JobType.Recon && Reached == route.Count && people.Count > 0 && people.All(a => Off(a, route[^1]) >= tunes.ReconLeave))
+        if (_director.Mission.Job == JobType.Recon && Reached == route.Count && EveryoneLeft(route[^1]))
         {
             Log.Info("core", $"career: the recon leaves its last checkpoint after {_elapsed():0.0} s");
             Reached++;
+        }
+
+        bool Reaches(Vector3 at)
+        {
+            for (int i = 0; i < gang.Count; i++)
+            {
+                if (gang[i].InPlay && Off(gang[i], at) <= radius && (!zoned || gang[i].WorldPosition.Y <= Ceiling(Reached)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool EveryoneLeft(Vector3 last)
+        {
+            int people = 0, left = 0;
+            for (int i = 0; i < gang.Count; i++)
+            {
+                if (gang[i].InPlay && gang[i].IsHumanPiloted)
+                {
+                    people++;
+                    left += Off(gang[i], last) >= tunes.ReconLeave ? 1 : 0;
+                }
+            }
+
+            return people > 0 && left == people;
         }
 
         static float Off(FlightController a, Vector3 p) => new Vector2(a.WorldPosition.X - p.X, a.WorldPosition.Z - p.Z).Length();
@@ -706,24 +747,33 @@ internal sealed class Site
     /// each seated plane of <paramref name="gang"/> in play. One over it for more than <see cref="CareerTunes.SmuggleGrace"/> in a row raises an
     /// alert (<see cref="CeilingWatch"/>), and must drop back under before it raises another. The plane whose alert this step raised, else null.
     /// A co-op guest watches its own planes for their warning alone, its host raising the alerts.</summary>
-    internal FlightController? StepCeiling(float dt, IEnumerable<FlightController> gang)
+    internal FlightController? StepCeiling(float dt, IReadOnlyList<FlightController> gang)
     {
         var tunes = _director.Tunes;
         FlightController? alerter = null;
-        // A plane launched again gets its launch grace again.
-        foreach (var gone in _watches.Keys.Where(p => !p.InPlay || _director.Mooring.Hangs(p)).ToList())
+        // A plane launched again gets its launch grace again. A dictionary allows removing a key while it is enumerated.
+        foreach (var plane in _watches.Keys)
         {
-            _watches.Remove(gone);
+            if (!plane.InPlay || _director.Mooring.Hangs(plane))
+            {
+                _watches.Remove(plane);
+            }
         }
 
-        foreach (var plane in gang.Where(a => a.InPlay && !_director.Mooring.Hangs(a)))
+        for (int i = 0; i < gang.Count; i++)
         {
+            var plane = gang[i];
+            if (!plane.InPlay || _director.Mooring.Hangs(plane))
+            {
+                continue;
+            }
+
             var at = plane.WorldPosition;
             // ponytail: "below the crests" on a generated world is this ground-relative ceiling; a crest height read across the valley is the upgrade.
             bool over = at.Y > (Ground?.Sample(at.X, at.Z)?.Height ?? 0f) + tunes.SmuggleCeiling;
             if (!_watches.TryGetValue(plane, out var watch))
             {
-                _watches[plane] = watch = new CeilingWatch(tunes.SmuggleLaunchGrace);
+                _watches[plane] = watch = new CeilingWatch(tunes.Sortie.SmuggleLaunchGrace);
             }
 
             if (watch.Step(over, dt, tunes.SmuggleGrace) && !_director.Replicated)
@@ -780,7 +830,7 @@ internal sealed class Site
         var tunes = CareerTunes.Default;
         if (!_surrendered)
         {
-            int down = _director.Opposition.Enemies.Count(e => _down.Contains(e.Aircraft));
+            int down = _director.Opposition.DownCount();
             bool engines = Zeppelins.EnginesDead(prize.Node);
             // An engine with no pool never dies, so it counts neither dead nor among those the share asks for.
             var motion = Zeppelins.MotionFor(prize.Node);
@@ -788,7 +838,7 @@ internal sealed class Site
             int total = PrizeEngines ?? 0;
             if (Boarding.Surrenders(engines, dead, total, _director.Opposition.Enemies.Count, down, tunes))
             {
-                _surrendered = Zeppelins.Surrender(prize.Node, tunes.HullDriftSpeed);
+                _surrendered = Zeppelins.Surrender(prize.Node, tunes.Sortie.HullDriftSpeed);
                 var (line, dock) = BoardedAt;
                 _post(Lines.Text(line));
                 Log.Info("core", $"career: the prize {prize.Node} strikes its colours after {_elapsed():0.0} s ({(engines ? "its engines dead" : $"its escort of {_director.Opposition.Enemies.Count} down and {dead} of {total} engines")}), boarded from astern {dock} on {Boarding.For(_deck != null).Anim}'s approach");
@@ -800,35 +850,46 @@ internal sealed class Site
         MarkBoarding(rigs);
 
         // Every crane swings out once the prize strikes and stands out until it is boarded; a plane boards only on a hook standing out.
-        var planes = rigs.Select(r => r.Controller).OfType<FlightController>().Where(p => p.InPlay).ToList();
         var hooks = _hooks?.All ?? Array.Empty<HullHook>();
-        foreach (var hook in hooks)
-            _hooks!.Swing(hook, deploy: true);
-        var frames = hooks.Where(h => _hooks!.Ready(h)).Select(h => (Hook: (HullHook?)h, Frame: _hooks!.Frame(h))).ToList();
+        for (int i = 0; i < hooks.Count; i++)
+            _hooks!.Swing(hooks[i], deploy: true);
+        _boardFrames.Clear();
+        for (int i = 0; i < hooks.Count; i++)
+        {
+            if (_hooks!.Ready(hooks[i]))
+                _boardFrames.Add((hooks[i], _hooks.Frame(hooks[i])));
+        }
+
         if (_hooks == null)
-            frames.Add((null, ApproachFrame!.Value));
+            _boardFrames.Add((null, ApproachFrame!.Value));
 
         // The speed band shows only as a refusal, once each time a plane comes onto the approach too fast.
         bool deck = _deck != null;
         var approach = Boarding.For(deck);
-        bool fast = planes.Any(p => frames.Any(f => Boarding.TooFast(f.Frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length(), approach)));
+        bool fast = false;
+        for (int i = 0; i < rigs.Count; i++)
+        {
+            foreach (var (_, frame) in _boardFrames)
+                fast |= rigs[i].Controller is { InPlay: true } p && Boarding.TooFast(frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length(), approach);
+        }
+
         if (fast && !_tooFast)
         {
             _post(Lines.Text("career_flight.too_fast_to_board"));
         }
 
         _tooFast = fast;
-        foreach (var rig in rigs)
+        for (int i = 0; i < rigs.Count; i++)
         {
-            if (rig.Controller is { InPlay: true } plane
-                && frames.FindIndex(f => Boarding.Boards(_surrendered, f.Frame, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length(), approach)) is >= 0 and var boarded)
+            var rig = rigs[i];
+            if (rig.Controller is { InPlay: true } plane && BoardedFrame(plane, approach) is >= 0 and var boarded)
             {
-                _hook = frames[boarded].Hook ?? _hook;
+                _hook = _boardFrames[boarded].Hook ?? _hook;
                 _hookpoint = _hook?.Point ?? _hookpoint;
                 foreach (var hook in hooks.Where(h => h != _hook))
                     _hooks!.Swing(hook, deploy: false);
                 // B11: a raid keeps the cargo, not the hull; a transport rolls A4's fitted-plane find instead.
-                _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.PrizeZeppelinCaptives, _director.Mission.EnemyZeppelinName);
+                _capture = new CapturedPrize(_director.CargoRaid ? PrizeKind.Transport : PrizeKind.Zeppelin, prize.Node, tunes.Sortie.PrizeZeppelinCaptives, _director.Mission.EnemyZeppelinName);
                 _docking = _hookpoint != null || deck ? DockingRun.Start(this, plane) : null;
                 if (_docking != null)
                 {
@@ -911,11 +972,11 @@ internal sealed class Site
         Log.Info("core", $"career: team {AimAssist.PlayerTeam}'s rounds refused on the site's {_targets.Count} placed target(s) and {ClientTrain?.Cars.Count ?? 0} train car(s)");
     }
 
-    /// <summary>An assault's broadside runs out once a gang plane among <paramref name="gang"/> is within the target's
+    /// <summary>An assault's broadside runs out once a gang plane (<see cref="CareerDirector.GangFlight"/>) is within the target's
     /// <c>cannon_fire_range</c>, unless it has struck its colours. The guns can be shot then.</summary>
-    internal void StepBroadside(IEnumerable<FlightController> gang)
+    internal void StepBroadside()
     {
-        if (_target != null && !_broadsideOpen && !_surrendered && gang.Any(a => a.InPlay && a.WorldPosition.DistanceTo(_target.GlobalPosition) <= (_director.EnemyHull!.CannonFireRange ?? 0f)))
+        if (_target != null && !_broadsideOpen && !_surrendered && _director.GangFlight.AnyWithin(_target.GlobalPosition, _director.EnemyHull!.CannonFireRange ?? 0f))
         {
             _broadsideOpen = Zeppelins!.SetCannonsEngaged(_director.EnemyHull!.Node, true, "the zeppelin assault, the flight in range");
             _post(Lines.Format("career_flight.the_zeppelin_opens_its", CareerDirector.RadioName(_director.Mission.EnemyZeppelinName)));
@@ -925,7 +986,7 @@ internal sealed class Site
     /// <summary>D31: one step of the crate's hook over the humans' <paramref name="rigs"/>, its HUD line posted.</summary>
     internal void StepCrate(IReadOnlyList<PlayerRig> rigs)
     {
-        if (Crate?.Step(rigs.Select(r => r.Controller).OfType<FlightController>()) is { } line)
+        if (Crate?.Step(rigs) is { } line)
         {
             _post(line);
         }
@@ -962,7 +1023,7 @@ internal sealed class Site
             return own;
         }
 
-        var model = CareerSorties.ModelFor(_session.World.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
+        var model = CareerSorties.ModelFor(_worldSpec.Chapter, placed.Prefab) is { } chapterModel ? gamez.FindByName(chapterModel) : null;
         var holder = new Node3D
         {
             Name = $"{TargetHolder}{_targets.Count}",
@@ -995,7 +1056,7 @@ internal sealed class Site
         }
         else
         {
-            Log.Warn("core", $"career: no {_session.World.Chapter} world model for prefab '{placed.Prefab}', not placed");
+            Log.Warn("core", $"career: no {_worldSpec.Chapter} world model for prefab '{placed.Prefab}', not placed");
             holder.QueueFree();
             return null;
         }
@@ -1077,6 +1138,23 @@ internal sealed class Site
     }
 
     // Each zone newly flown on every pane's HUD, with the count.
+    // The first of the hooks standing out this step whose approach takes the plane, -1 with none.
+    private int BoardedFrame(FlightController plane, LandingApproach approach)
+    {
+        for (int i = 0; i < _boardFrames.Count; i++)
+        {
+            if (Boarding.Boards(_surrendered, _boardFrames[i].Frame, plane.WorldPosition, plane.Attitude, plane.WorldVelocity.Length(), approach))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // An escort's or a train's threat gone: every enemy down, a reserve not yet released not being so.
+    private bool EveryEnemyDown() => _director.Opposition.Enemies.Count is > 0 and var all && _director.Opposition.DownCount() == all;
+
     private void PostZones(IReadOnlyList<StuntZone> flown)
     {
         foreach (var zone in flown)
@@ -1105,7 +1183,7 @@ internal sealed class Site
             || ClearGround.CrateSpot(new Vector2(holder.Position.X, holder.Position.Z), new Vector2(holder.Basis.X.X, holder.Basis.X.Z).Normalized(), clear, probe, placed, tunes) is not { } spot)
         {
             _director.DropCrate();
-            Log.Info("core", $"career: no clear ground for the loose crate within {2f * tunes.CrateOffset:0} m of {KeyOf(dump)}, the strike has no crate");
+            Log.Info("core", $"career: no clear ground for the loose crate within {2f * tunes.Sortie.CrateOffset:0} m of {KeyOf(dump)}, the strike has no crate");
             return;
         }
 
@@ -1118,7 +1196,7 @@ internal sealed class Site
         crate.Position = at;
         parent.AddChild(crate);
         Crate = new CrateHook(crate, world, tunes);
-        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.CrateSensorRadius:0} m round a point {tunes.CrateSensorHeight:0} m over it");
+        Log.Info("core", $"career: a loose crate to hook at ({at.X:0},{at.Y:0},{at.Z:0}), {(spot - new Vector2(holder.Position.X, holder.Position.Z)).Length():0} m off {KeyOf(dump)}, its sensor {tunes.Sortie.CrateSensorRadius:0} m round a point {tunes.Sortie.CrateSensorHeight:0} m over it");
     }
 
     // A strike on a pirate base or a set piece's works: the site's own destructible generated models join the enemy team

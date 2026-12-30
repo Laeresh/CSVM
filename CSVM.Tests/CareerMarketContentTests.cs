@@ -149,7 +149,7 @@ public class CareerMarketContentTests
         Assert.True(CareerMarketContent.Buy(career, state, search, CareerMarketContent.Ten));
         var ordered = Assert.Single(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Ordered != null);
         Assert.Equal(0, CareerMarketContent.BuyCount(state, ordered, 1));
-        Assert.Equal("day " + (state.Day + state.Tunes.BrokerSearchDays), CareerMarketContent.Cells(state, ordered)[3]);
+        Assert.Equal("day " + (state.Day + state.Tunes.Market.BrokerSearchDays), CareerMarketContent.Cells(state, ordered)[3]);
     }
 
     /// <summary>Binds <see cref="CareerMarketTexts.Shipped"/> to the repository's file before any test runs.</summary>

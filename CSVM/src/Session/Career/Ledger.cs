@@ -47,7 +47,7 @@ public enum LedgerCategory
     /// <summary>What an event's answer earned, cost or added to the debt (<see cref="Jobs.AnswerEvent"/>).</summary>
     Event,
 
-    /// <summary>An air race's stake and its purse (<see cref="CareerTunes.AirRacePurse"/>).</summary>
+    /// <summary>An air race's stake and its purse (<see cref="ContractTunes.AirRacePurse"/>).</summary>
     Wager,
 }
 

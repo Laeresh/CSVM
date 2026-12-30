@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using CSVM.Mech3;
 using CSVM.Utils;
 
 namespace CSVM.Extraction;
@@ -30,7 +29,7 @@ public static class GameFileCopy
 
     /// <summary>The game-relative files a copy holds: <c>strings.dll</c>, every
     /// <see cref="ZbdManifest.Expected"/> archive and <see cref="RofFiles.GamePaths"/>.</summary>
-    public static IReadOnlyList<string> Files { get; } = new[] { Messages.GameFile }
+    public static IReadOnlyList<string> Files { get; } = new[] { GameFileSource.StringsFile }
         .Concat(ZbdManifest.Expected.Select(path => "ZBD/" + path))
         .Concat(RofFiles.GamePaths)
         .ToList();

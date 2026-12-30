@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Utils;
 using Godot;
@@ -14,7 +15,12 @@ namespace CSVM.Flight.Audio;
 /// <param name="Defs">The <c>sounds.json</c> definitions a cue name is looked up in.</param>
 /// <param name="Listeners">Where the human pilots are, for the cull; null falls back to the camera.</param>
 public sealed record GunVoiceHome(Node3D Node, SoundArchive? Archive,
-    IReadOnlyDictionary<string, SoundDef>? Defs, Func<IReadOnlyList<Vector3>>? Listeners);
+    IReadOnlyDictionary<string, SoundDef>? Defs, Func<IReadOnlyList<Vector3>>? Listeners) : IGunVoices
+{
+    /// <inheritdoc/>
+    public IGunVoice? Attach(string? sndName, string label, float leaseSeconds) =>
+        GunVoice.Attach(this, sndName, label, leaseSeconds);
+}
 
 /// <summary>
 /// One mounted gun's firing voice: a single <see cref="AudioStreamPlayer3D"/> carrying the mount's
@@ -26,7 +32,7 @@ public sealed record GunVoiceHome(Node3D Node, SoundArchive? Archive,
 /// ⚠ One voice per mount, never one per owner: the original mints a sound slot per turret, so a
 /// zeppelin's rings each hold their own (docs/formats/turrets.md).
 /// </summary>
-public sealed partial class GunVoice : Node3D
+public sealed partial class GunVoice : Node3D, IGunVoice
 {
     private readonly Func<IReadOnlyList<Vector3>>? _listeners;
     private readonly AudioStreamPlayer3D _player;
@@ -81,7 +87,7 @@ public sealed partial class GunVoice : Node3D
 
     /// <summary>Whether the voice is sounding, read off the live player rather than off a flag this
     /// component keeps, which could agree with itself while the stream is stopped.</summary>
-    internal bool Sounding => _player.Playing;
+    public bool Sounding => _player.Playing;
 
     /// <summary>The level the decoded law last set this voice to, decibels, and the definition's
     /// own <c>VOLUME</c> before the first renewal. Internal so an emitter suite reads the gain the

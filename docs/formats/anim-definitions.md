@@ -398,7 +398,7 @@ not "fix" it back.
 ### `IF`/`ELSEIF` conditions are all evaluable
 
 Ten condition kinds appear across the install. None of them is opaque gameplay state that a
-branch. **All ten are evaluated** (`AnimRuntime.EvaluateCondition`).
+branch. **All ten are evaluated** (`AnimConditions.Evaluate`).
 
 ⚠ **The engine has fourteen, and the missing four are unused data, not unimplemented code.**
 `PLAYER_UNDERCOVER`, `PLAYER_BELOW_ALT`, `PLAYER_LINED_UP` and `PLAYER_SPEED` have parser branches

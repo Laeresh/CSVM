@@ -1,5 +1,7 @@
 # Dispatch-axis families for AnimRuntime
 
+Superseded by [ADR 0002](0002-types-of-their-own-inside-animruntime.md), which also cuts on other lines.
+
 `AnimRuntime.cs` is decomposed on the event-kind axis, not the mode axis. Three internal families
 in `Anim/` (pose/visual, sound, light) each own their event kinds' dispatch bodies, state, tick and
 teardown; the `AnimRuntime` facade is unchanged and remains the sole entry point, keeping the

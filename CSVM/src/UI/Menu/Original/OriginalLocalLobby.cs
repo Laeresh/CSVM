@@ -114,7 +114,7 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
         if (_open is { } key && Items(key) is { } items && ClosedBox(key) is { } box)
         {
             OriginalDropLists.AddRows(DropOver(key, items, box, null), 0, rows,
-                (art, width, height) => OriginalWidgets.StripSize(art, _host.Measure, width, height));
+                (art, width, height) => StripMeasure.StripSize(art, _host.Measure, width, height));
             return;
         }
 

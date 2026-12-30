@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
 using CSVM.Session.Objectives;
 using CSVM.Session.World;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -133,7 +134,7 @@ internal static class SelectedTargetFuseSuites
         range.Fuses(() => range.Flying, AimAssist.PlayerTeam, () => range.Flying!.Spend(1000f, 1000f));
     }
 
-    private sealed record OneBoat(IReadOnlyList<SurfaceVehicle> Vessels) : ISurfaceVehicles
+    private sealed record OneBoat(IReadOnlyList<ISurfaceHull> Vessels) : ISurfaceVehicles
     {
         public void CollectVehicles(AimCandidateSet into)
         {

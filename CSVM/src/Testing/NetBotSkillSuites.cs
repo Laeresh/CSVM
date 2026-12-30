@@ -8,12 +8,12 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -252,7 +252,7 @@ internal static class NetBotSkillSuites
         VersusMatch match) =>
         new(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host,
             new AircraftAssemblyResources
             {
                 PlanesGamez = planesGamez,

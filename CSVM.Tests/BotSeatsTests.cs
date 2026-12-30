@@ -198,7 +198,7 @@ public sealed class BotSeatsTests
         Assert.Null(InstantAction.MilitiaAt(NetSeat.Unset));
         Assert.Null(InstantAction.MilitiaAt((byte)NetSeat.MilitiaRows));
         var accents = Enumerable.Range(0, 5)
-            .SelectMany(draw => InstantAction.Militias.Select(m => Session.InstantAction.InstantActionRuntime.ResolveWaveAccentId(m.AccentId, (uint)draw)));
+            .SelectMany(draw => InstantAction.Militias.Select(m => WavePilots.AccentId(m.AccentId, (uint)draw)));
         Assert.Equal(NetSeat.MaxAccent, accents.Max());
         Assert.Equal(InstantAction.Airframes.Select(a => a.Name), InstantAction.Militias.Single(m => m.Name == InstantAction.PlayerMilitia).Aircraft);
     }

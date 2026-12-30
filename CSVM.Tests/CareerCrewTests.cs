@@ -83,12 +83,12 @@ public class CareerCrewTests
     public void Wages_RunLinearlyAcrossTheTunedBands()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(150, tunes.WageFor(CrewRole.Pilot, 0));
-        Assert.Equal(900, tunes.WageFor(CrewRole.Pilot, 9));
-        Assert.Equal(100, tunes.WageFor(CrewRole.Surgeon, 0));
-        Assert.Equal(400, tunes.WageFor(CrewRole.Mechanic, 9));
-        Assert.Equal(200, tunes.WageFor(CrewRole.Quartermaster, 3));
-        Assert.Equal(0, tunes.WageFor(CrewRole.Captain, 9));
+        Assert.Equal(150, tunes.Crew.WageFor(CrewRole.Pilot, 0));
+        Assert.Equal(900, tunes.Crew.WageFor(CrewRole.Pilot, 9));
+        Assert.Equal(100, tunes.Crew.WageFor(CrewRole.Surgeon, 0));
+        Assert.Equal(400, tunes.Crew.WageFor(CrewRole.Mechanic, 9));
+        Assert.Equal(200, tunes.Crew.WageFor(CrewRole.Quartermaster, 3));
+        Assert.Equal(0, tunes.Crew.WageFor(CrewRole.Captain, 9));
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public class CareerCrewTests
         {
             var pool = new RecruitPool();
             pool.Restock(Seed, week, tunes);
-            Assert.Equal(tunes.RecruitPoolSize, pool.Candidates.Count);
+            Assert.Equal(tunes.Crew.RecruitPoolSize, pool.Candidates.Count);
             return pool.Candidates;
         }).ToList();
         Assert.Equal(
@@ -198,14 +198,14 @@ public class CareerCrewTests
             if (c.IsPilot)
             {
                 Assert.All(Enum.GetValues<PilotSkill>(), s => Assert.InRange(c[s], 1, 7));
-                int asking = tunes.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s]));
-                Assert.Equal(c.Traits.HasFlag(PilotTraits.Greedy) ? (int)Math.Round(asking * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero) : asking, c.Wage);
+                int asking = tunes.Crew.WageFor(c.Role, Enum.GetValues<PilotSkill>().Average(s => c[s]));
+                Assert.Equal(c.Traits.HasFlag(PilotTraits.Greedy) ? (int)Math.Round(asking * tunes.Crew.GreedyWageFactor, MidpointRounding.AwayFromZero) : asking, c.Wage);
                 Assert.InRange(Enum.GetValues<PilotTraits>().Count(t => t != PilotTraits.None && c.Traits.HasFlag(t)), 0, 2);
             }
             else
             {
                 Assert.InRange(c.Skill, 1, 7);
-                Assert.Equal(tunes.WageFor(c.Role, c.Skill), c.Wage);
+                Assert.Equal(tunes.Crew.WageFor(c.Role, c.Skill), c.Wage);
                 Assert.Equal(PilotTraits.None, c.Traits);
             }
         });
@@ -220,7 +220,7 @@ public class CareerCrewTests
         int cash = state.Ledger.Cash;
         int bill = state.Hands.WageBill;
         var candidate = state.Voyage.Recruits.Candidates[1];
-        int fee = (int)Math.Round(candidate.Wage * state.Tunes.HireFeeWeeks, MidpointRounding.AwayFromZero);
+        int fee = (int)Math.Round(candidate.Wage * state.Tunes.Crew.HireFeeWeeks, MidpointRounding.AwayFromZero);
         Assert.Equal(fee, state.Hands.HireFee(candidate));
 
         var hired = state.Hands.Hire(candidate);
@@ -228,7 +228,7 @@ public class CareerCrewTests
         Assert.Same(candidate, hired);
         Assert.Equal(3, hired!.Id);
         Assert.DoesNotContain(candidate, state.Voyage.Recruits.Candidates);
-        Assert.Equal(state.Tunes.RecruitPoolSize - 1, state.Voyage.Recruits.Candidates.Count);
+        Assert.Equal(state.Tunes.Crew.RecruitPoolSize - 1, state.Voyage.Recruits.Candidates.Count);
         Assert.Equal(cash - fee, state.Ledger.Cash);
         Assert.Equal((LedgerCategory.Wages, -fee), (state.Ledger.Entries.Last().Category, state.Ledger.Entries.Last().Cash));
         Assert.Equal(bill + candidate.Wage, state.Hands.WageBill);
@@ -252,7 +252,7 @@ public class CareerCrewTests
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Wages && e.Cash == -bill);
-        Assert.Equal(state.Tunes.RecruitPoolSize, state.Voyage.Recruits.Candidates.Count);
+        Assert.Equal(state.Tunes.Crew.RecruitPoolSize, state.Voyage.Recruits.Candidates.Count);
         Assert.Empty(state.Voyage.Recruits.HiredSlots);
     }
 
@@ -268,14 +268,14 @@ public class CareerCrewTests
         var loaded = CareerStore.Deserialize(text)!;
 
         Assert.Equal(DescribeAll(state.Voyage.Recruits.Candidates), DescribeAll(loaded.Voyage.Recruits.Candidates));
-        Assert.Equal(state.Tunes.RecruitPoolSize - 1, loaded.Voyage.Recruits.Candidates.Count);
+        Assert.Equal(state.Tunes.Crew.RecruitPoolSize - 1, loaded.Voyage.Recruits.Candidates.Count);
         Assert.Equal(text, CareerStore.Serialize(loaded));
 
         // A save written without the field, as a version 1 file is, offers the whole pool.
         int at = text.IndexOf("\"recruits\"", StringComparison.Ordinal);
         int end = text.IndexOf("\"board\"", StringComparison.Ordinal);
         var bare = CareerStore.Deserialize(text.Remove(at, end - at))!;
-        Assert.Equal(state.Tunes.RecruitPoolSize, bare.Voyage.Recruits.Candidates.Count);
+        Assert.Equal(state.Tunes.Crew.RecruitPoolSize, bare.Voyage.Recruits.Candidates.Count);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public class CareerCrewTests
         state.Hands.AwardExperience(new SortieResult { PrimaryMet = false, Planes = { new PlaneReport { Plane = 2 } } }, new Dictionary<int, int> { [2] = mechanic.Id });
 
         // A crashed pilot still banks the sortie and the kills.
-        Assert.Equal(state.Tunes.ExperiencePerSortie + (3 * state.Tunes.ExperiencePerKill), Earned(pilot, state.Tunes));
+        Assert.Equal(state.Tunes.Crew.ExperiencePerSortie + (3 * state.Tunes.Crew.ExperiencePerKill), Earned(pilot, state.Tunes));
         Assert.Equal((1, 3), (pilot.Sorties, pilot.Kills));
         Assert.Equal((0, 1, 2), (captain.Experience, captain.Sorties, captain.Kills));
         Assert.Equal((0, 0, 0), (other.Experience, other.Sorties, other.Kills));
@@ -354,7 +354,7 @@ public class CareerCrewTests
         state.CompleteSortie(result);
 
         Assert.Equal((1, 1, 0), (captain.Sorties, captain.Kills, captain.Experience));
-        Assert.Equal(state.Tunes.ExperiencePerSortie + (2 * state.Tunes.ExperiencePerKill), Earned(pilot, state.Tunes));
+        Assert.Equal(state.Tunes.Crew.ExperiencePerSortie + (2 * state.Tunes.Crew.ExperiencePerKill), Earned(pilot, state.Tunes));
         Assert.Equal(new Dictionary<string, int> { ["Plane 1"] = captain.Id, ["Plane 0"] = pilot.Id }, state.LastPairing);
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
         Assert.Equal(state.LastPairing, loaded.LastPairing);
@@ -411,10 +411,10 @@ public class CareerCrewTests
             }
         }
 
-        int recruit = state.Tunes.WageFor(CrewRole.Pilot, CrewMember.MaxSkill);
+        int recruit = state.Tunes.Crew.WageFor(CrewRole.Pilot, CrewMember.MaxSkill);
         Assert.InRange(pilot.Wage, wage + 1, recruit - 1);
         // Each raise rounds its share of the step to the dollar.
-        double share = wage + ((recruit - wage) * state.Tunes.RaiseWageShare);
+        double share = wage + ((recruit - wage) * state.Tunes.Crew.RaiseWageShare);
         Assert.InRange(pilot.Wage, share - 20, share + 20);
     }
 
@@ -424,7 +424,7 @@ public class CareerCrewTests
         var tunes = CareerTunes.Default;
         var state = NewCareer(2);
         var pilot = state.Hands.Crew[1];
-        int first = tunes.LevelExperience[0], second = tunes.LevelExperience[1];
+        int first = tunes.Crew.LevelExperience[0], second = tunes.Crew.LevelExperience[1];
 
         pilot.Experience = first - 1;
         pilot.LevelUp(tunes);
@@ -433,20 +433,20 @@ public class CareerCrewTests
         // Two levels' worth at once makes two levels, the rest banked toward the third.
         pilot.Experience = first + second + 3;
         pilot.LevelUp(tunes);
-        Assert.Equal((2, 3, 2 * tunes.StatPointsPerLevel), (pilot.Level, pilot.Experience, pilot.StatPoints));
-        Assert.Equal(tunes.LevelExperience[2], pilot.NextLevelCost(tunes));
+        Assert.Equal((2, 3, 2 * tunes.Crew.StatPointsPerLevel), (pilot.Level, pilot.Experience, pilot.StatPoints));
+        Assert.Equal(tunes.Crew.LevelExperience[2], pilot.NextLevelCost(tunes));
 
         // Past the list every level costs its last entry.
         pilot.Level = 50;
-        Assert.Equal(tunes.LevelExperience[^1], pilot.NextLevelCost(tunes));
-        Assert.True(tunes.LevelExperience.Zip(tunes.LevelExperience.Skip(1)).All(p => p.Second > p.First));
+        Assert.Equal(tunes.Crew.LevelExperience[^1], pilot.NextLevelCost(tunes));
+        Assert.True(tunes.Crew.LevelExperience.Zip(tunes.Crew.LevelExperience.Skip(1)).All(p => p.Second > p.First));
 
         // A sortie's experience levels the pilot it credits, and ground crew never level.
         var fresh = NewCareer(2);
         var flier = fresh.Hands.Crew[1];
-        flier.Experience = first - tunes.ExperiencePerSortie;
+        flier.Experience = first - tunes.Crew.ExperiencePerSortie;
         fresh.Hands.AwardExperience(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 1 } } }, new Dictionary<int, int> { [1] = flier.Id });
-        Assert.Equal((1, 0, tunes.StatPointsPerLevel), (flier.Level, flier.Experience, flier.StatPoints));
+        Assert.Equal((1, 0, tunes.Crew.StatPointsPerLevel), (flier.Level, flier.Experience, flier.StatPoints));
         var mechanic = fresh.Hands.Crew[2];
         mechanic.Experience = 10_000;
         mechanic.LevelUp(tunes);
@@ -460,7 +460,7 @@ public class CareerCrewTests
         var state = NewCareer(3);
         var pilot = state.Hands.Crew[1];
         var hidden = pilot.Hidden!.Value;
-        Assert.All(new[] { hidden.DareDevil, hidden.StunRecovery, hidden.Talker }, h => Assert.InRange(h, tunes.HiddenStat.Min, tunes.HiddenStat.Max));
+        Assert.All(new[] { hidden.DareDevil, hidden.StunRecovery, hidden.Talker }, h => Assert.InRange(h, tunes.Crew.HiddenStat.Min, tunes.Crew.HiddenStat.Max));
         Assert.Null(state.Hands.Captain.Hidden);
         Assert.Null(state.Hands.Crew[3].Hidden);
 
@@ -501,7 +501,7 @@ public class CareerCrewTests
 
         // A pilot without hidden stats, a rolled ace, flies them from its SteadyHand, Constitution and the tunes' Talker.
         var ace = CareerSorties.SkillsOf(pilot with { Hidden = null }, tunes);
-        Assert.Equal((4, 1, tunes.PilotTalker), (ace.DareDevil!.Value, ace.StunRecovery!.Value, ace.Talker!.Value));
+        Assert.Equal((4, 1, tunes.Crew.PilotTalker), (ace.DareDevil!.Value, ace.StunRecovery!.Value, ace.Talker!.Value));
 
         // A crew pilot's seat carries its six stats and its hidden three.
         var crew = NewCareer(2).Hands.Crew[1];
@@ -519,7 +519,7 @@ public class CareerCrewTests
         var member = node["crew"]!["members"]!.AsArray().First(m => (string?)m!["role"] == "Pilot")!.AsObject();
         int id = (int)member["id"]!;
         member["skills"] = new System.Text.Json.Nodes.JsonArray(7, 3, 5, 9);
-        member["experience"] = tunes.LevelExperience[0] + 40;
+        member["experience"] = tunes.Crew.LevelExperience[0] + 40;
         member.Remove("hidden");
         member.Remove("level");
         member.Remove("points");
@@ -540,7 +540,7 @@ public class CareerCrewTests
         Assert.Equal(9, ai.Talker);
 
         // Banked experience counts toward the first level and buys no level or point.
-        Assert.Equal((0, tunes.LevelExperience[0] - 1, 0), (loaded.Level, loaded.Experience, loaded.StatPoints));
+        Assert.Equal((0, tunes.Crew.LevelExperience[0] - 1, 0), (loaded.Level, loaded.Experience, loaded.StatPoints));
 
         // Every load of the old file agrees, and the converted pilot saves in the new shape.
         Assert.Equal(CareerStore.Serialize(CareerStore.Deserialize(old)!), CareerStore.Serialize(CareerStore.Deserialize(old)!));
@@ -557,7 +557,7 @@ public class CareerCrewTests
         var node = System.Text.Json.Nodes.JsonNode.Parse(CareerStore.Serialize(NewCareer(2)))!;
         var member = node["crew"]!["members"]!.AsArray().First(m => (string?)m!["role"] == "Pilot")!.AsObject();
         int id = (int)member["id"]!;
-        int banked = tunes.LevelExperience[2] + 40;
+        int banked = tunes.Crew.LevelExperience[2] + 40;
         member["level"] = 2;
         member["experience"] = banked;
 
@@ -581,7 +581,7 @@ public class CareerCrewTests
         crew.Select(c => $"{c.Name} {c.Role} {c.Wage} {c.Skill} {c.Traits} {string.Join(',', Enum.GetValues<PilotSkill>().Select(s => c[s]))}").ToArray();
 
     // The experience a pilot has earned: what its levels cost, plus what it banks toward the next.
-    private static int Earned(CrewMember pilot, CareerTunes tunes) => pilot.Experience + Enumerable.Range(0, pilot.Level).Sum(l => tunes.LevelExperience[Math.Min(l, tunes.LevelExperience.Count - 1)]);
+    private static int Earned(CrewMember pilot, CareerTunes tunes) => pilot.Experience + Enumerable.Range(0, pilot.Level).Sum(l => tunes.Crew.LevelExperience[Math.Min(l, tunes.Crew.LevelExperience.Count - 1)]);
 
     private static CareerState NewCareer(int planes) => CareerState.New("Crew Gang", Seed, Planes(planes));
 

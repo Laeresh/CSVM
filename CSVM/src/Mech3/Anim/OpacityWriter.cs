@@ -39,7 +39,7 @@ internal sealed class OpacityWriter
     // Whether this mesh's shader reads the opacity parameter, and if not, whether a fade twin can
     // give it one. A partial opacity installs a per-surface override on THIS instance only.
     // ⚠ Never edit the shared material or mesh; both are cached across nodes. ⚠ Test for the USE
-    // (SceneBuilder.OpacityTerm), never the uniform name or the include line. The uniform sits in the
+    // (ShaderText.OpacityTerm), never the uniform name or the include line. The uniform sits in the
     // shared preamble, so a name test is true even with no alpha path.
     private bool EnsureOpacityPath(GeometryInstance3D g, float alpha)
     {

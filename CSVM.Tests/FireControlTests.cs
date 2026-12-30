@@ -5,15 +5,13 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// <see cref="FireControl"/>, the firing half extracted from <see cref="Flight.Airframe.FlightController"/>: trigger
-/// edges, per-group fire-rate accumulators, muzzle rotation, ammo draw-down, the two weapon
-/// selectors with their on-empty auto-advance, the rocket launch gate and both dry-clip cues.
-/// Engine-free: fakes for <see cref="IGunSlot"/>/<see cref="IPylonSlot"/>, tick-by-tick
+/// The firing half of <see cref="Flight.Rigs.FlightController"/>, which is <see cref="FireControl"/>: trigger
+/// edges, fire-rate accumulators, muzzle rotation, ammo draw-down, both selectors, the launch gate and the
+/// dry-clip cues. Engine-free: fakes for <see cref="IGunSlot"/>/<see cref="IPylonSlot"/>, tick-by-tick
 /// <see cref="FireControl.Step"/>, decisions read off the reused <see cref="FireOutcome"/>.
-/// The slot-selection cases prove <see cref="Flight.Hud.WeaponCursor"/>'s facts through the calling interface.
-/// ⚠ Where a case depends on exact fire-rate/ammo/tick arithmetic, its rate is chosen so every
-/// accumulator threshold falls on an exact multiple of <c>dt</c>, so the comparisons are between
-/// bit-identical floats rather than results that depend on rounding.
+/// The slot-selection cases prove <see cref="Flight.Weapons.WeaponCursor"/>'s facts through the calling interface.
+/// ⚠ Where a case depends on exact fire-rate/ammo/tick arithmetic, its rate puts every accumulator threshold on
+/// an exact multiple of <c>dt</c>. The comparisons are then between bit-identical floats.
 /// </summary>
 public class FireControlTests
 {

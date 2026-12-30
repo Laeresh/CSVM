@@ -11,7 +11,7 @@ namespace CSVM.Flight.Camera;
 public static class Spyglass
 {
     /// <summary>The authored <c>sgwin</c> window's side, 96 x 96 in every chapter's gamez, read at
-    /// the 1440p reference and scaled by <see cref="Hud.HudMetrics"/> like every other HUD metric.
+    /// the 1440p reference and scaled by <see cref="Display.HudMetrics"/> like every other HUD metric.
     /// </summary>
     public const float RefWindow = 96f;
 

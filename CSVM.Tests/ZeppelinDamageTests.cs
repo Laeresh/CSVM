@@ -79,8 +79,8 @@ public class ZeppelinDamageTests
     [Fact]
     public void OnlyADamagesZeppelinWeaponMayHurtAHeavyGasbag()
     {
-        Assert.True(ZeppelinDamage.MayDamageGasbag(new WeaponDef { DamagesZeppelin = true }, ArmorGrade.Heavy));
-        Assert.False(ZeppelinDamage.MayDamageGasbag(new WeaponDef { DamagesZeppelin = false }, ArmorGrade.Heavy));
+        Assert.True(GasbagGate.MayDamageGasbag(new WeaponDef { DamagesZeppelin = true }, ArmorGrade.Heavy));
+        Assert.False(GasbagGate.MayDamageGasbag(new WeaponDef { DamagesZeppelin = false }, ArmorGrade.Heavy));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class ZeppelinDamageTests
                 for (int tier = 0; tier <= 3; tier++)
                 {
                     var weapon = new WeaponDef { Id = $"t{tier}" };
-                    Assert.Equal(tier >= (int)grade, ZeppelinDamage.MayDamageGasbag(weapon, grade));
+                    Assert.Equal(tier >= (int)grade, GasbagGate.MayDamageGasbag(weapon, grade));
                 }
             }
         });
@@ -110,8 +110,8 @@ public class ZeppelinDamageTests
         var tiers = new Dictionary<string, int> { ["gun"] = 3, ["torpedo"] = 0 };
         WithTiers(tiers, () =>
         {
-            Assert.False(ZeppelinDamage.MayDamageGasbag(new WeaponDef { Id = "gun" }, ArmorGrade.Heavy));
-            Assert.True(ZeppelinDamage.MayDamageGasbag(new WeaponDef { Id = "torpedo", DamagesZeppelin = true }, ArmorGrade.Heavy));
+            Assert.False(GasbagGate.MayDamageGasbag(new WeaponDef { Id = "gun" }, ArmorGrade.Heavy));
+            Assert.True(GasbagGate.MayDamageGasbag(new WeaponDef { Id = "torpedo", DamagesZeppelin = true }, ArmorGrade.Heavy));
         });
     }
 
@@ -122,16 +122,16 @@ public class ZeppelinDamageTests
         var plain = new WeaponDef { Id = "unlisted" };
         WithTiers(null, () =>
         {
-            Assert.Equal(3, ZeppelinDamage.PenetrationTier(flagged));
-            Assert.Equal(0, ZeppelinDamage.PenetrationTier(plain));
+            Assert.Equal(3, GasbagGate.PenetrationTier(flagged));
+            Assert.Equal(0, GasbagGate.PenetrationTier(plain));
         });
         WithTiers(new Dictionary<string, int> { ["other"] = 2 }, () =>
         {
-            Assert.Equal(3, ZeppelinDamage.PenetrationTier(flagged));
-            Assert.Equal(0, ZeppelinDamage.PenetrationTier(plain));
-            Assert.True(ZeppelinDamage.MayDamageGasbag(plain, ArmorGrade.None));
-            Assert.False(ZeppelinDamage.MayDamageGasbag(plain, ArmorGrade.Light));
-            Assert.True(ZeppelinDamage.MayDamageGasbag(flagged, ArmorGrade.Average));
+            Assert.Equal(3, GasbagGate.PenetrationTier(flagged));
+            Assert.Equal(0, GasbagGate.PenetrationTier(plain));
+            Assert.True(GasbagGate.MayDamageGasbag(plain, ArmorGrade.None));
+            Assert.False(GasbagGate.MayDamageGasbag(plain, ArmorGrade.Light));
+            Assert.True(GasbagGate.MayDamageGasbag(flagged, ArmorGrade.Average));
         });
     }
 
@@ -180,7 +180,7 @@ public class ZeppelinDamageTests
     public void LoadingTheClassesHandsTheRulesTiersToTheGate() => WithTiers(null, () =>
     {
         var catalogue = CSVM.Session.World.ZeppelinCatalogue.Load(System.IO.Path.Combine(TestData.RepoRoot, "CSVM", "data", "zeppelins"));
-        Assert.Same(catalogue.Rules.PenetrationTiers, ZeppelinDamage.PenetrationTiers);
+        Assert.Same(catalogue.Rules.PenetrationTiers, GasbagGate.PenetrationTiers);
         Assert.Contains("cargo_hull", catalogue.Classes.Keys);
     });
 
@@ -213,15 +213,15 @@ public class ZeppelinDamageTests
     // The table is process-wide, so each test restores it.
     private static void WithTiers(IReadOnlyDictionary<string, int>? tiers, Action body)
     {
-        var saved = ZeppelinDamage.PenetrationTiers;
-        ZeppelinDamage.PenetrationTiers = tiers;
+        var saved = GasbagGate.PenetrationTiers;
+        GasbagGate.PenetrationTiers = tiers;
         try
         {
             body();
         }
         finally
         {
-            ZeppelinDamage.PenetrationTiers = saved;
+            GasbagGate.PenetrationTiers = saved;
         }
     }
 }

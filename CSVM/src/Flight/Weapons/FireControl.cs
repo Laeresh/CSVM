@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Audio;
-using CSVM.Flight.Hud;
 using CSVM.Utils;
 
 namespace CSVM.Flight.Weapons;
@@ -106,16 +105,15 @@ public sealed class FireOutcome
     }
 }
 
-/// <summary>The fire-control state machine behind <see cref="Airframe.FlightController"/>:
-/// trigger edges, per-group fire-rate accumulators, muzzle rotation, ammo draw-down, the two weapon
-/// selectors with their on-empty auto-advance, the rocket launch gate and both dry-clip cues, as a
-/// plain engine-free class. <see cref="Step"/> consumes raw held inputs and returns spawn/sound
-/// <b>decisions</b> (<see cref="FireOutcome"/>); the caller performs them (muzzle transforms,
-/// <see cref="ProjectilePool"/>, <see cref="FlightAudio"/>). Ammo mutates through the slot views so
-/// a decision and its state can never diverge mid-tick, the gauges keep reading the same
-/// <see cref="Loadout"/> counters. <see cref="WeaponCursor"/> is this module's internal index math.
-/// Proven in <c>CSVM.Tests/FireControlTests</c>; the in-engine <c>weapons-fire</c> suite covers only
-/// the mounting census.</summary>
+/// <summary>The engine-free fire-control state machine behind <c>Rigs.FlightController</c>: trigger
+/// edges, fire-rate accumulators, muzzle rotation, ammo, the rocket launch gate and both dry-clip
+/// cues. It also holds the two weapon selectors with their on-empty auto-advance, over
+/// <see cref="WeaponCursor"/>'s index math. <see cref="Step"/> consumes raw held inputs and returns
+/// spawn/sound <b>decisions</b> (<see cref="FireOutcome"/>). The caller performs them (muzzle
+/// transforms, <see cref="ProjectilePool"/>, <see cref="FlightAudio"/>). Ammo mutates through the
+/// slot views, the <see cref="Loadout"/> counters the gauges read, so a decision and its state
+/// never diverge mid-tick. <c>CSVM.Tests/FireControlTests</c> proves it; the in-engine
+/// <c>weapons-fire</c> suite covers only the mounting census.</summary>
 public sealed class FireControl
 {
     private readonly IReadOnlyList<IGunSlot> _guns;

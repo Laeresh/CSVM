@@ -61,7 +61,7 @@ public sealed record Captive(ulong Seed, CaptiveRank Rank, int Ransom, int? Ace 
             {
                 Traits = ace.Traits | PilotTraits.RivalAce,
                 Rival = ace.Gang,
-                Wage = tunes.WageFor(CrewRole.Pilot, ace.Skills.Average()),
+                Wage = tunes.Crew.WageFor(CrewRole.Pilot, ace.Skills.Average()),
                 Morale = tunes.CaptiveRecruitMorale,
                 MoraleCause = MoraleCause.Recruited,
             };

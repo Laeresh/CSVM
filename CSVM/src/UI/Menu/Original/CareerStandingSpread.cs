@@ -123,7 +123,7 @@ internal sealed class CareerStandingSpread : CareerLogbookPage
             int standing = state.Standing.Of(gauged[at]);
             layers.Lines.Add(new BoardLine(KindLine(state, gauged[at]), x, top + 2f, TextWidth, DetailSize, BoardInk.Row,
                 Justify: BoardJustify.Right, Colour: standing < 0 ? Alarm : Ink));
-            Gauge(layers, standing, state.Tunes.StandingTierFloors, x, top + GaugeDrop);
+            Gauge(layers, standing, state.Tunes.Heat.StandingTierFloors, x, top + GaugeDrop);
             if (RivalOf(state, gauged[at]) is { } rival)
             {
                 var lines = Gang(state, rival, Career.AirframeLabel);

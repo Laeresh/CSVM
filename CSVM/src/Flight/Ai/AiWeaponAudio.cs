@@ -20,7 +20,7 @@ namespace CSVM.Flight.Ai;
 /// hears this), no incoming-fire cue (those are the pilot being shot at), and no pitch term of any
 /// kind (see <see cref="StartGunLoop"/>).
 /// </summary>
-public sealed partial class AiWeaponAudio : Node3D
+public sealed partial class AiWeaponAudio : Node3D, IWeaponVoice
 {
     /// <summary>Where the session's human pilots are, the same nearest-human seam
     /// <c>ProjectilePool</c> measures its weapon one-shots against. The cull takes the nearest of
@@ -67,7 +67,7 @@ public sealed partial class AiWeaponAudio : Node3D
     /// call it after the controller has joined the tree, since the cull reads a world position.
     /// <paramref name="weapons"/> carries the dry cue's <c>NO_AMMO_WARNING</c> name;
     /// <paramref name="listeners"/> left null falls back to the node's own viewport camera.</summary>
-    public static AiWeaponAudio? Attach(FlightController controller, SoundArchive? archive,
+    public static AiWeaponAudio? Attach(Node3D controller, SoundArchive? archive,
         IReadOnlyDictionary<string, SoundDef>? defs, WeaponDefs? weapons,
         Func<IReadOnlyList<Vector3>>? listeners = null)
     {

@@ -8,7 +8,7 @@ namespace CSVM.Session.Career;
 /// <summary>
 /// Surrender, then hook on (full-board decision 10), engine-free and keyed on one hull, so the
 /// zeppelin assault and the cargo raid share it. A prize strikes its colours when its engines are
-/// dead, or when every plane of its escort is down and <see cref="CareerTunes.SurrenderEngineShare"/>
+/// dead, or when every plane of its escort is down and <see cref="SortieTunes.SurrenderEngineShare"/>
 /// of its engines are. A surrendered prize is boarded on the original's crane docking approach
 /// (<see cref="Approach"/>). It hangs under the prize's dock: a hook, where its kind's approach puts it
 /// (<c>ZeppelinRules.Hooks</c>), else its cargo bay. A cargo hull built to land on its deck is boarded there instead
@@ -72,10 +72,10 @@ public static class Boarding
     private static readonly int LastGoods = Enum.GetValues<GoodsKind>().Length - 1;
 
     /// <summary>Whether a prize strikes its colours: its engines dead, or an escort of at least one plane all down
-    /// with at least <see cref="CareerTunes.SurrenderEngineShare"/> of its <paramref name="engines"/> dead. A prize
+    /// with at least <see cref="SortieTunes.SurrenderEngineShare"/> of its <paramref name="engines"/> dead. A prize
     /// that flew with no escort never surrenders on the escort.</summary>
     public static bool Surrenders(bool enginesDead, int enginesDown, int engines, int escorts, int escortsDown, CareerTunes tunes) =>
-        enginesDead || (escorts > 0 && escortsDown >= escorts && enginesDown >= Math.Ceiling(engines * tunes.SurrenderEngineShare));
+        enginesDead || (escorts > 0 && escortsDown >= escorts && enginesDown >= Math.Ceiling(engines * tunes.Sortie.SurrenderEngineShare));
 
     /// <summary>The approach a prize is boarded on: <see cref="DeckApproach"/> on a hull built to land on its deck, which
     /// takes the crane's place, else <see cref="Approach"/>.</summary>
@@ -110,22 +110,22 @@ public static class Boarding
     public static bool Boards(bool surrendered, Transform3D dock, Vector3 plane, Basis attitude, float speed, LandingApproach? approach = null) =>
         surrendered && InApproach(dock, plane, attitude, speed, approach);
 
-    /// <summary>The crates a captured zeppelin carries: <see cref="CareerTunes.PrizeZeppelinCrates"/>
+    /// <summary>The crates a captured zeppelin carries: <see cref="SortieTunes.PrizeZeppelinCrates"/>
     /// of one goods kind, drawn on the <c>prize-cargo</c> stream, pure in the contract's seed.</summary>
     public static Dictionary<GoodsKind, int> ZeppelinCargo(ulong contractSeed, CareerTunes tunes)
     {
         var kind = (GoodsKind)CareerDice.For(contractSeed, "prize-cargo").Range(0, 0, LastGoods);
-        return tunes.PrizeZeppelinCrates > 0 ? new() { [kind] = tunes.PrizeZeppelinCrates } : new();
+        return tunes.Sortie.PrizeZeppelinCrates > 0 ? new() { [kind] = tunes.Sortie.PrizeZeppelinCrates } : new();
     }
 
     /// <summary>The crates a boarded cargo raid's transport carries: the assault's
-    /// <see cref="CareerTunes.PrizeZeppelinCrates"/> plus <see cref="CareerTunes.CargoRaidCratesPerThreat"/>
+    /// <see cref="SortieTunes.PrizeZeppelinCrates"/> plus <see cref="CareerTunes.CargoRaidCratesPerThreat"/>
     /// a skull. Each crate's goods are drawn on the <c>raid-cargo</c> stream, pure in the contract's seed.</summary>
     public static Dictionary<GoodsKind, int> RaidCargo(ulong contractSeed, int threat, CareerTunes tunes)
     {
         var dice = CareerDice.For(contractSeed, "raid-cargo");
         var crates = new Dictionary<GoodsKind, int>();
-        for (int i = 0; i < tunes.PrizeZeppelinCrates + (tunes.CargoRaidCratesPerThreat * threat); i++)
+        for (int i = 0; i < tunes.Sortie.PrizeZeppelinCrates + (tunes.CargoRaidCratesPerThreat * threat); i++)
         {
             var kind = (GoodsKind)dice.Range(i, 0, LastGoods);
             crates[kind] = crates.GetValueOrDefault(kind) + 1;

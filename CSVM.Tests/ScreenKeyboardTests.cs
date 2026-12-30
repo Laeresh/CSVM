@@ -5,11 +5,18 @@ using Xunit;
 
 namespace CSVM.Tests;
 
+/// <summary>Runs alone: <see cref="ScreenKeyboard"/> is static, so a menu test beside it writes into its record.</summary>
+[CollectionDefinition(nameof(StaticScreenKeyboard), DisableParallelization = true)]
+public sealed class StaticScreenKeyboard
+{
+}
+
 /// <summary>
 /// The on-screen keyboard's rules, off-engine with the URL handler recorded. Only Game Mode on a
 /// SteamOS device raises it, and a run without it does nothing. Only the owner that raised it
 /// lowers it, by hiding it or by leaving its field.
 /// </summary>
+[Collection(nameof(StaticScreenKeyboard))]
 public sealed class ScreenKeyboardTests : IDisposable
 {
     private readonly List<string> _urls = new();

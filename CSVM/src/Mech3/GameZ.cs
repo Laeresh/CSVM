@@ -85,7 +85,7 @@ public sealed class GameZ
     public GeneratedWorld.Grid? Generated { get; set; }
 
     /// <summary>The nodes the chapter shipped, the count its program's pointers are laid out against
-    /// (<see cref="AircraftStage.PointerBaseOf"/>). Appended nodes (<see cref="GameZNode.Appended"/>) all follow them.</summary>
+    /// (<c>AircraftStage.PointerBaseOf</c>). Appended nodes (<see cref="GameZNode.Appended"/>) all follow them.</summary>
     public int ShippedNodeCount => Nodes.Count - Nodes.Count(n => n.Appended);
 
     /// <summary>The material texture table, filled by <see cref="GameZZbd"/>.</summary>
@@ -888,7 +888,7 @@ public sealed class GameZNode
     public int Index;
     /// <summary>Appended by the remake past the shipped table: a generated world's ground and its object copies. No
     /// compiled pointer names one, though its <see cref="Index"/> can fall where a chapter program points into the
-    /// aircraft archive (<see cref="AircraftStage.PointerBaseOf"/>).</summary>
+    /// aircraft archive (<c>AircraftStage.PointerBaseOf</c>).</summary>
     public bool Appended;
     public Transform3D? Local;
     public float LodRangeMin = -1f; // Lod nodes only; 0 = nearest/highest detail

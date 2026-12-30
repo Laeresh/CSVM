@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Display;
-using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -41,6 +40,7 @@ public sealed partial class DangerZonePhotograph : SubViewport
     private Func<Transform3D> _aircraft = null!;
     private Func<float> _unit = null!;
     private float _dist;
+    private float _fov;
     private Action<Image?>? _pending;
     private bool _drawing;
     private int _drawnBefore;
@@ -60,14 +60,14 @@ public sealed partial class DangerZonePhotograph : SubViewport
     /// draws. Read by the suite.</summary>
     public IReadOnlyList<GeometryInstance3D> Filled => _filled;
 
-    /// <summary>The eye for one pilot. <paramref name="pane"/> lends its clip planes, cull mask and
-    /// environment and names the world drawn; <paramref name="aircraft"/> answers the aircraft's
-    /// drawn pose; <paramref name="dist"/> is its <c>camparam</c> <c>dist</c>;
-    /// <paramref name="random"/> answers a uniform draw in [0, 1); <paramref name="airframe"/> is
-    /// the subtree the photograph's fill light reaches, the pilot's own aircraft. Add it anywhere
-    /// in the tree the pane's world is reachable from.</summary>
+    /// <summary>The eye for one pilot, added anywhere in the tree the pane's world is reachable from.
+    /// The <paramref name="pane"/> lends its clip planes, cull mask and environment and names the world drawn.
+    /// The <paramref name="aircraft"/> answers its drawn pose, and <paramref name="dist"/> is its <c>camparam</c>
+    /// <c>dist</c>. The <paramref name="fov"/> is the external view's vertical one in degrees.
+    /// The <paramref name="random"/> answers a uniform draw in [0, 1). The fill light reaches the subtree
+    /// <paramref name="airframe"/>, the pilot's own aircraft.</summary>
     public static DangerZonePhotograph Build(Camera3D? pane,
-        Func<Transform3D> aircraft, float dist, Func<float> random, Node? airframe = null)
+        Func<Transform3D> aircraft, float dist, float fov, Func<float> random, Node? airframe = null)
     {
         var view = new DangerZonePhotograph
         {
@@ -83,6 +83,7 @@ public sealed partial class DangerZonePhotograph : SubViewport
         view._airframe = airframe;
         view._aircraft = aircraft;
         view._dist = dist;
+        view._fov = fov;
         view._unit = () => (random() * 2f) - 1f;
         view._camera = new Camera3D { Name = "danger_zone_camera", Current = true };
         view.AddChild(view._camera);
@@ -192,7 +193,7 @@ public sealed partial class DangerZonePhotograph : SubViewport
         Size = size;
         World3D = paneView.FindWorld3D();
         _camera.Transform = Pose(_aircraft(), _dist, _unit);
-        _camera.Fov = CameraController.ExternalFovDeg;
+        _camera.Fov = _fov;
         _camera.Near = _pane.Near;
         _camera.Far = _pane.Far;
         _camera.Environment = _pane.Environment;

@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Mech3;
 using Godot;
 
@@ -21,16 +20,6 @@ public enum EngineSlotPhase
     /// <summary>The <c>damaged_engine_sound</c> loop, at whatever pitch its definition accepts.</summary>
     Damaged,
 }
-
-/// <summary>Everything the engine slot's curves read this frame. The original's per-frame routine
-/// takes the throttle lever plus two things off the airframe's own state, so this carries all three
-/// rather than letting each audio path re-derive them.</summary>
-/// <param name="Throttle">The lever, [0..1], which the curves' own control points are in terms of.</param>
-/// <param name="TurnRate">rad/s about everything EXCEPT the nose axis.</param>
-/// <param name="ClimbAttitude">The original's <c>a</c>: negative climbing, positive diving.</param>
-/// <param name="Boosting">The nitro boost flag (<see cref="FlightModel.Boosting"/>).</param>
-public readonly record struct EngineDrive(
-    float Throttle, float TurnRate, float ClimbAttitude, bool Boosting = false);
 
 /// <summary>
 /// The engine-audio slot maths every aircraft shares: which definition sits on the engine slot,
@@ -169,16 +158,11 @@ public static class EngineAudioCurves
     public static bool StartsDamagedLoop(EngineSlotPhase from, EngineSlotPhase next, bool loopSounding) =>
         next == EngineSlotPhase.Damaged && !(from == EngineSlotPhase.Damaged && loopSounding);
 
-    /// <summary>Whether the pilot's selected view puts the own-ship engine slot on
-    /// <c>cockpit_engine_sound</c>. The original swaps in camera modes 6 and 7 alike, so Cockpit and
-    /// Nose both do. Decode: docs/formats/vehicle.md, "The engine audio's slots".</summary>
-    public static bool SelectsCockpitLoop(PilotViewMode selected) => PilotView.IsFirstPerson(selected);
-
     /// <summary>The engine slot's definition and its pitch multiplier. Damaged takes
     /// <c>damaged_engine_sound</c> at a drawn multiplier. Else <paramref name="firstPersonView"/>
-    /// (own-ship, <see cref="SelectsCockpitLoop"/>) takes <c>cockpit_engine_sound</c> at 1, pitched
-    /// or not by <see cref="HealthySlotIsPitched"/>. Else
-    /// the plain <c>engine_sound</c>. Damaged wins because no def authors a damaged cockpit variant.</summary>
+    /// (own-ship, <see cref="PilotView.IsFirstPerson"/> of the selected view) takes <c>cockpit_engine_sound</c>
+    /// at 1, pitched or not by <see cref="HealthySlotIsPitched"/>. The original swaps in camera modes 6 and 7
+    /// alike. Else the plain <c>engine_sound</c>. Damaged wins because no def authors a damaged cockpit variant.</summary>
     public static (string Name, float PitchMul) EngineDefFor(
         PlaneStats stats, bool damaged, RandomNumberGenerator rng, bool firstPersonView = false)
     {
@@ -192,19 +176,6 @@ public static class EngineAudioCurves
         }
         return (stats.EngineSound, 1f);
     }
-
-    /// <summary>The two quantities the engine slot reads off the airframe, in the original's own
-    /// terms. Written once here because both are frame-convention traps: ours is nose −Z where the
-    /// original's row 2 is −nose, so the climb term needs no negation and looks wrong.</summary>
-    internal static EngineDrive DriveFrom(FlightModel model, bool boosting = false) => new(
-        model.Throttle,
-        // ⚠ Pitch and yaw ONLY. The original squares the two orientation rows perpendicular to the
-        // nose and drops the nose-axis one, so a roll does not raise the note however fast it goes.
-        Mathf.Sqrt((model.BodyRates.X * model.BodyRates.X) + (model.BodyRates.Y * model.BodyRates.Y)),
-        // The original reads orientation row 2's Y, and row 2 is −nose; our nose is −Attitude.Z, so
-        // its `a` IS Attitude.Z.Y with no sign flip. Negative climbing, as its own decode says.
-        model.Attitude.Z.Y,
-        boosting);
 
     /// <summary>Slot 0, the engine loop. Each curve's parameter is the throttle lever plus a
     /// turn-rate and a climb-attitude term. The sum is clamped to [0, 1.5] BEFORE the curve maps it

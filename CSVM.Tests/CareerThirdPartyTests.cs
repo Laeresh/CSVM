@@ -23,7 +23,7 @@ public class CareerThirdPartyTests
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
     // The hunters certain at the top, so a test reads the party they bring.
-    private static readonly CareerTunes Certain = Tunes with { HunterChanceAtMax = 1.0 };
+    private static readonly CareerTunes Certain = Tunes with { Contracts = Tunes.Contracts with { HunterChanceAtMax = 1.0 } };
 
     [Fact]
     public void EveryPinnedSuiteSeed_DrawsNoThirdParty_AtHeatZeroStandingZeroAndNoGrudge()
@@ -65,7 +65,7 @@ public class CareerThirdPartyTests
             {
                 Assert.Equal(InstantActionRuntime.EnemyTeam, f.Team);
                 Assert.Equal(FactionKind.SecurityCompany, Factions.Shipped.Of(f.Faction)!.Kind);
-                Assert.Equal(Tunes.ThirdArrivalSeconds[(int)ThirdParty.Hunters], f.Arrives);
+                Assert.Equal(Tunes.Contracts.ThirdArrivalSeconds[(int)ThirdParty.Hunters], f.Arrives);
                 Assert.Contains(f.Airframe, Factions.Shipped.AirframesOf(f.Faction));
             });
         }
@@ -81,7 +81,7 @@ public class CareerThirdPartyTests
         int joined = 0;
         for (ulong seed = 1; seed <= 4000; seed++)
         {
-            int fame = Tunes.PirateHunterFame;
+            int fame = Tunes.Contracts.PirateHunterFame;
             Assert.Empty(MissionGenerator.WithThirdParties(Spec(lawful with { Seed = seed }), lawful with { Seed = seed }, fame: fame).ThirdParties);
             Assert.Empty(MissionGenerator.WithThirdParties(Spec(gang with { Seed = seed }), gang with { Seed = seed }, fame: fame - 1).ThirdParties);
             var flights = MissionGenerator.WithThirdParties(Spec(gang with { Seed = seed }), gang with { Seed = seed }, fame: fame).ThirdParties;
@@ -93,7 +93,7 @@ public class CareerThirdPartyTests
             joined += flights.Count > 0 ? 1 : 0;
         }
 
-        Assert.InRange(joined / 4000.0, Tunes.PirateHunterChance - 0.03, Tunes.PirateHunterChance + 0.03);
+        Assert.InRange(joined / 4000.0, Tunes.Contracts.PirateHunterChance - 0.03, Tunes.Contracts.PirateHunterChance + 0.03);
     }
 
     [Fact]
@@ -110,7 +110,7 @@ public class CareerThirdPartyTests
             Assert.Equal(MissionGenerator.ThirdTeam, f.Team);
             Assert.Equal(rival, f.Faction);
             Assert.Contains(f.Airframe, Factions.Shipped.AirframesOf(rival));
-            Assert.Equal(Tunes.ThirdArrivalSeconds[(int)ThirdParty.Rival], f.Arrives);
+            Assert.Equal(Tunes.Contracts.ThirdArrivalSeconds[(int)ThirdParty.Rival], f.Arrives);
         });
         Assert.True(AimAssist.Hostile(MissionGenerator.ThirdTeam, AimAssist.PlayerTeam) && AimAssist.Hostile(MissionGenerator.ThirdTeam, InstantActionRuntime.EnemyTeam));
     }
@@ -173,7 +173,7 @@ public class CareerThirdPartyTests
             Assert.Equal(0f, f.Arrives);
             Assert.True(new Vector2(f.Position.X - spec.PlayerStart.X, f.Position.Z - spec.PlayerStart.Z).Length() < 1000f);
         });
-        int share = (int)(contract.Threat * Tunes.BudgetPerSkull * Tunes.ThirdBudgetShares[(int)ThirdParty.Support]);
+        int share = (int)(contract.Threat * Tunes.Contracts.BudgetPerSkull * Tunes.Contracts.ThirdBudgetShares[(int)ThirdParty.Support]);
         Assert.True(flights.Count == 1 || flights.Sum(f => f.Value) <= share);
     }
 
@@ -207,7 +207,7 @@ public class CareerThirdPartyTests
         var contract = Patrol(1) with { TargetFaction = "black-hat" };
         var plain = new SortieResult { PrimaryMet = false, EnemyDowns = new List<EnemyDown> { Down(false) } };
         var third = new SortieResult { PrimaryMet = false, EnemyDowns = new List<EnemyDown> { Down(false), Down(true), Down(true) } };
-        Assert.Equal(Heat.FameOf(contract, plain, Tunes) + (2 * Tunes.FamePerThirdDown), Heat.FameOf(contract, third, Tunes));
+        Assert.Equal(Heat.FameOf(contract, plain, Tunes) + (2 * Tunes.Heat.FamePerThirdDown), Heat.FameOf(contract, third, Tunes));
 
         var rivals = Rivals.Roll(1, Factions.Shipped, AceNames.None, Tunes);
         rivals.Weigh(contract, plain, Tunes);
@@ -222,7 +222,7 @@ public class CareerThirdPartyTests
     {
         var contract = Patrol(9) with { Support = true };
         var spec = SessionSpec.Parse(Array.Empty<string>()).WithCareerSortie(CareerSorties.SortieOf(contract, 1));
-        var (flown, _) = CareerSorties.ContractFor(spec)!.Value;
+        var (flown, _) = CareerSorties.ContractFor(spec.World)!.Value;
         Assert.Equal(contract.EmployerFaction, flown.EmployerFaction);
         Assert.True(flown.Support);
     }
@@ -279,7 +279,7 @@ public class CareerThirdPartyTests
         Threat = contract.Threat,
         Seed = contract.Seed,
         Centre = new Vector3(0f, 400f, 0f),
-        PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance),
+        PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance),
         PlayerHeadingDeg = 0f,
         WingmanSeats = 1,
         Enemies = Array.Empty<EnemyFlight>(),

@@ -80,10 +80,10 @@ internal static class TurretVesselSuites
                 var siteNode = new Node3D { Name = SitePattern, Position = boat.Position + GunOffset };
                 worldRoot.AddChild(siteNode);
                 var pitchNode = new Node3D();
-                pitchNode.SetMeta(AnimRuntime.NameMeta, "pitch");
+                pitchNode.SetMeta(BuiltNode.NameMeta, "pitch");
                 siteNode.AddChild(pitchNode);
                 var muzzleNode = new Node3D();
-                muzzleNode.SetMeta(AnimRuntime.NameMeta, "muzzle");
+                muzzleNode.SetMeta(BuiltNode.NameMeta, "muzzle");
                 siteNode.AddChild(muzzleNode);
 
                 var gunDef = turretDefs.All.First(d => !d.Carried);

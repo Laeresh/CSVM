@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 
 namespace CSVM.Tests;
 
-/// <summary>On a career night every pilot, turret and flak gun notices a target at <see cref="CareerTunes.NightSight"/> of its
+/// <summary>On a career night every pilot, turret and flak gun notices a target at <see cref="SortieTunes.NightSight"/> of its
 /// range. Night is the flown sky's time over a generated world and the world's own night over a chapter. Every other launch keeps
 /// the decoded ranges exactly.</summary>
 public class CareerNightSightTests(ITestOutputHelper output)
@@ -30,29 +30,29 @@ public class CareerNightSightTests(ITestOutputHelper output)
         {
             var spec = Career(Appalachia().First(c => ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == time));
             Assert.Equal(time, spec.World.SkyTime);
-            Assert.Equal(time == BiomeProfile.SkyTime.Night ? 0.6f : 1f, CareerDirector.SightOf(spec, Committed));
+            Assert.Equal(time == BiomeProfile.SkyTime.Night ? 0.6f : 1f, CareerDirector.SightOf(spec.World, Committed));
         }
     }
 
     [Fact]
     public void LaPushAndManhattan_SeeLess_AndADayWorldDoesNot()
     {
-        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5")), Committed));
-        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C1B")), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C2")), Committed));
+        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5")).World, Committed));
+        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C1B")).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C2")).World, Committed));
 
         // A scenario flown from the career sees as its world does; one over a generated map flies by day.
-        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5") with { Scenario = "made-up" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(Career(Appalachia().First() with { Scenario = "made-up" }), Committed));
+        Assert.Equal(0.6f, CareerDirector.SightOf(Career(Chapter("C5") with { Scenario = "made-up" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(Career(Appalachia().First() with { Scenario = "made-up" }).World, Committed));
     }
 
     [Fact]
     public void TheCampaign_InstantAction_ARace_AndAFreeNightFlight_KeepTheirRanges()
     {
-        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--mission=M01" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--ia=whatever.json" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=night" }), Committed));
-        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C5")).WithCareerRace(true), Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--mission=M01" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--chapter=C5", "--ia=whatever.json" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--sky=night" }).World, Committed));
+        Assert.Equal(1f, CareerDirector.SightOf(Career(Chapter("C5")).WithCareerRace(true).World, Committed));
     }
 
     [Fact]
@@ -66,8 +66,8 @@ public class CareerNightSightTests(ITestOutputHelper output)
                 Seats = new[] { new CareerSeatSpec(0, build, new int[9], 0, null), new CareerSeatSpec(1, build, new int[9], 0, null, Guest: 1) },
             };
             var host = SessionSpec.FromCareer(Cli, CareerSorties.ChapterOf(contract), sortie, new[] { "player_bhawk" });
-            var guest = CareerCoop.GuestSpec(Cli, CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host)!))!, 1)!;
-            Assert.Equal(CareerDirector.SightOf(host, Committed), CareerDirector.SightOf(guest, Committed));
+            var guest = CareerCoop.GuestSpec(Cli, CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host.World)!))!, 1)!;
+            Assert.Equal(CareerDirector.SightOf(host.World, Committed), CareerDirector.SightOf(guest.World, Committed));
         }
     }
 
@@ -98,11 +98,11 @@ public class CareerNightSightTests(ITestOutputHelper output)
 
     /// <summary>The career's pilots fly Instant Action's 10000 m attack radius, so at night they notice at 6000 m. Every job's
     /// enemies, a raid's aside, wait within that of a point the gang must fly to: its start, waypoints, centre, targets, hulls or pickup.
-    /// A recon's nets wake on their own distance (<see cref="CareerTunes.ReconNetWake"/>), which no sight scales.</summary>
+    /// A recon's nets wake on their own distance (<see cref="SortieTunes.ReconNetWake"/>), which no sight scales.</summary>
     [Fact]
     public void EveryJobsEnemies_WaitWithinNightSight_OfTheGangsWay()
     {
-        float sight = InstantActionRuntime.ActorVolumeRadiusM * CareerTunes.Default.NightSight;
+        float sight = InstantActionRuntime.ActorVolumeRadiusM * CareerTunes.Default.Sortie.NightSight;
         var hulls = new ZeppelinSite[]
         {
             new(new Vector3(1e5f, 0f, 1e5f), 0f, "M2Pandora", SiteCatalogue.PandoraNode, "M02"),

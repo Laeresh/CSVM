@@ -302,7 +302,7 @@ public sealed partial class GeneratedForest : Node3D
             + "uniform float forest_tile_m = 96.0;\nuniform float forest_tile_bump = 1.0;\nuniform float forest_tile_gain = 1.0;\n"
             + "uniform vec2 surface_band = vec2(400.0, 600.0);\nuniform float forest_crown = 7.5;\nuniform vec3 forest_red;\nuniform vec3 forest_bronze;\nuniform vec3 forest_gold;\nuniform float forest_gold_share = 0.33;\nuniform float forest_tile_lum = 1.0;\nuniform vec3 forest_surface_tint = vec3(1.0);\nuniform float forest_sheen = 0.0;\nuniform float forest_sink = 0.0;\nuniform float forest_alone = 0.0;\nuniform vec2 forest_stand = vec2(1e6, 1e6);\n"
             + "#include \"res://shaders/csky_atmosphere.gdshaderinc\"\n#include \"res://shaders/csky_srgb.gdshaderinc\"\n#include \"res://shaders/csky_clutter_fade.gdshaderinc\"" + VegetationBeams.Include + "\n"
-            + (shade ? SceneBuilder.TerrainShadowInclude + "\n" : string.Empty)
+            + (shade ? ShaderText.TerrainShadowInclude + "\n" : string.Empty)
             + "const float csky_fog_on = 1.0;\n" + VegetationModels.ForestLookLines
             + "varying vec3 v_world;\nvarying vec3 v_n;\nvarying vec3 v_shade;\nvarying float v_density;\nvarying float v_lift;\nvarying float v_edge;\nuniform sampler2D forest_mask : filter_linear_mipmap, repeat_disable;\nuniform vec4 forest_mask_rect;\n"
             + "float cell_hash(vec2 c) {\n    uvec2 u = uvec2(ivec2(c) + 1048576);\n    uint h = (u.x * 0x9E3779B1u) ^ (u.y * 0x85EBCA77u);\n    h ^= h >> 16u;\n    h *= 0x7FEB352Du;\n    h ^= h >> 15u;\n    return float(h & 1023u) / 1023.0;\n}\n"
@@ -321,6 +321,11 @@ public sealed partial class GeneratedForest : Node3D
             + "    float density = min(mask_uv.x, mask_uv.y) >= 0.0 && max(mask_uv.x, mask_uv.y) <= 1.0 ? mix(texture(forest_mask, mask_uv).r, texture(forest_mask, mask_uv).g, smoothstep(500.0, 800.0, distance(v_world, CAMERA_POSITION_WORLD))) : v_density;\n"
             // A triangle down to an unlifted vertex stands as a wall at the forest's edge: its lower half frays away.
             + "    density *= smoothstep(0.5, 1.0, v_edge);\n"
+            // No crown cells: colour comes in soft patches a few crowns across, the crowns only from the tile. Two samples at
+            // turned scales hide its repeat. ⚠ Sample before the discards, which leave a later read no mip level (Utils.ShaderOrder).
+            + "    vec2 q = v_world.xz / forest_tile_m;\n    mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));\n"
+            + "    float t1 = dot(texture(forest_tile, q).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
+            + "    float t2 = dot(texture(forest_tile, r * q * 0.73 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
             + "    if (density < 0.15 + 0.7 * fray) {\n        discard;\n    }\n"
             + "    float d = distance(v_world, CAMERA_POSITION_WORLD);\n"
             + "    if (d < surface_band.y) {\n"
@@ -328,11 +333,6 @@ public sealed partial class GeneratedForest : Node3D
             + "        float share = clamp((d - mix(surface_band.x, surface_band.y - w, vnoise(v_world.xz / forest_crown))) / w, 0.0, 1.0);\n"
             + "        if (!csky_clutter_dither_keep(FRAGCOORD.xy, share)) {\n            discard;\n        }\n    }\n"
             + CanopyMistLines
-            // No crown cells: colour comes in soft patches a few crowns across, and the crowns only from the tile.
-            // The tile is sampled twice at turned scales, so neither its repeat nor a lattice shows.
-            + "    vec2 q = v_world.xz / forest_tile_m;\n    mat2 r = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8));\n"
-            + "    float t1 = dot(texture(forest_tile, q).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
-            + "    float t2 = dot(texture(forest_tile, r * q * 0.73 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));\n"
             + "    float tl = mix(t1, t2, vnoise(v_world.xz / 37.0));\n"
             + "    float n1 = vnoise(v_world.xz / (forest_crown * 2.2)) * 0.65 + vnoise(v_world.xz / (forest_crown * 0.9) + 5.3) * 0.35;\n"
             + "    float n2 = vnoise(v_world.xz / (forest_crown * 1.7) + 11.0);\n"

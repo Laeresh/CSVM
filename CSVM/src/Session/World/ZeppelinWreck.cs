@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -17,6 +18,10 @@ namespace CSVM.Session.World;
 /// </summary>
 internal sealed class ZeppelinWreck
 {
+    /// <summary>The tint as every charring or glowing mesh takes it on every step (<see cref="Step"/>,
+    /// <see cref="ZeppelinRigger"/>'s cooling frames).</summary>
+    internal static readonly StringName TintName = SceneBuilder.TintParam;
+
     // TUNE. The fall's gain a second and its top speed (m/s2, m/s).
     private const float FallAccel = 1.2f, FallSpeed = 22f;
 
@@ -98,7 +103,7 @@ internal sealed class ZeppelinWreck
         float fire = _sections.Where(s => s.Section == last).Select(s => (s.From + s.To) / 2f).FirstOrDefault();
         if (_sections.Count > 1)
             _joint = _sections.Skip(1).Select(s => s.From).MinBy(z => Mathf.Abs(z) + (0.4f * Mathf.Abs(z - fire)));
-        _loose = new Queue<Node3D>(host.GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("debris", StringComparison.Ordinal)));
+        _loose = new Queue<Node3D>(host.GetChildren().OfType<Node3D>().Where(n => BuiltNode.NameOf(n).StartsWith("debris", StringComparison.Ordinal)));
 
         _charred = Parts().Where(p => !p.Name.ToString().StartsWith("envelope", StringComparison.Ordinal))
             .SelectMany(p => p.FindChildren("*", nameof(MeshInstance3D), true, false).Append(p)).OfType<MeshInstance3D>().ToList();
@@ -141,7 +146,7 @@ internal sealed class ZeppelinWreck
         if (_seconds < CharSeconds)
         {
             foreach (var mesh in _charred.Where(GodotObject.IsInstanceValid))
-                mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(0.03f, 0.027f, 0.025f, CharShade * _seconds / CharSeconds));
+                mesh.SetInstanceShaderParameter(TintName, new Color(0.03f, 0.027f, 0.025f, CharShade * _seconds / CharSeconds));
         }
 
         _seconds += dt;
@@ -206,7 +211,7 @@ internal sealed class ZeppelinWreck
             if (still || _down > SettleSeconds)
             {
                 Rested = true;
-                Log.Info("flight", $"zep: '{AnimRuntime.NameOf(_host)}' lies at ({at.X:0},{at.Y:0},{at.Z:0}), pitch {Mathf.RadToDeg(pitch):0.0}, its back {(_broken ? Log.Format($"broken at {_joint:0} m, bent {Mathf.RadToDeg(_fold):0.0}") : "whole")}, after {_seconds:0.0} s");
+                Log.Info("flight", $"zep: '{BuiltNode.NameOf(_host)}' lies at ({at.X:0},{at.Y:0},{at.Z:0}), pitch {Mathf.RadToDeg(pitch):0.0}, its back {(_broken ? Log.Format($"broken at {_joint:0} m, bent {Mathf.RadToDeg(_fold):0.0}") : "whole")}, after {_seconds:0.0} s");
             }
         }
 
@@ -273,7 +278,7 @@ internal sealed class ZeppelinWreck
             AnimRuntime.SetSubtreeActive(wires, false);
         Play(GeneratedEffects.GasBlast, joint, true);
         _runtime?.Sounds?.PlayOneShot(ZeppelinRigger.MetalBends[Random.Shared.Next(ZeppelinRigger.MetalBends.Length)], _host.GlobalTransform * new Vector3(0f, 0f, joint), Random.Shared, host: _host);
-        Log.Info("flight", $"zep: '{AnimRuntime.NameOf(_host)}' breaks its back {joint:0} m along, {_aft.Count} part(s) astern of it");
+        Log.Info("flight", $"zep: '{BuiltNode.NameOf(_host)}' breaks its back {joint:0} m along, {_aft.Count} part(s) astern of it");
     }
 
     // Leaves mesh its triangles ahead of the joint and returns the rest as a mesh of its own under the hull. Null where it has none.

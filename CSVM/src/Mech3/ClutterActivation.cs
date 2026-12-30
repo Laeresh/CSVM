@@ -58,7 +58,7 @@ public sealed class ClutterActivation
     public int UnboundOwners { get; private set; }
 
     /// <summary>Binds every export's stamps to the built world node their stamping gamez node
-    /// became, found under <paramref name="world"/> by <see cref="AnimRuntime.IndexMeta"/>. Syncs
+    /// became, found under <paramref name="world"/> by <see cref="BuiltNode.IndexMeta"/>. Syncs
     /// on the node's <c>VisibilityChanged</c>, which Godot propagates to descendants. Also syncs on
     /// <c>TreeEntered</c>: the bootstrap switches a world before it joins the tree, when a
     /// visibility write emits nothing. Null when nothing was exported. The exports from
@@ -111,9 +111,9 @@ public sealed class ClutterActivation
     // runtime's by-index lookup also keeps. By index rather than GetChildren() (PERF-20).
     private static void Collect(Node node, Dictionary<int, List<(int, int)>> wanted, Dictionary<int, Node3D> built)
     {
-        if (node is Node3D n3d && n3d.HasMeta(AnimRuntime.IndexMeta))
+        if (node is Node3D n3d && n3d.HasMeta(BuiltNode.IndexMeta))
         {
-            int index = n3d.GetMeta(AnimRuntime.IndexMeta).AsInt32();
+            int index = n3d.GetMeta(BuiltNode.IndexMeta).AsInt32();
             if (wanted.ContainsKey(index))
             {
                 built.TryAdd(index, n3d);

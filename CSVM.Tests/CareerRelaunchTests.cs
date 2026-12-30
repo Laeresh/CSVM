@@ -124,7 +124,7 @@ public class CareerRelaunchTests
     [Fact]
     public void TheRollAtTheDown_NeverKillsTheCaptain_SoAKilledRollRefusesTheRelaunch()
     {
-        var certain = new CareerTunes { RodeDownInjuryOdds = (0, 0, 1) };
+        var certain = new CareerTunes { Crew = new() { RodeDownInjuryOdds = (0, 0, 1) } };
 
         var captain = Hands.InjuryOf(0.5, bailed: false, heavy: false, captain: true, certain);
         var pilot = Hands.InjuryOf(0.5, bailed: false, heavy: false, captain: false, certain);
@@ -212,7 +212,7 @@ public class CareerRelaunchTests
 
         var sortie = CareerSorties.SortieOf(order!, state);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
-        var director = new CareerDirector(spec, state.Jobs.ActiveContract!, Mission(wingmen: 1),
+        var director = new CareerDirector(spec.World, spec.Probes, state.Jobs.ActiveContract!, Mission(wingmen: 1),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
         Assert.Equal(new[] { 0, 1, 2 }, sortie.Seats!.Select(s => s.Plane));
@@ -231,7 +231,7 @@ public class CareerRelaunchTests
         var sortie = CareerSorties.SeatGuests(authored, new[] { 1, 2, 3 });
         Assert.Equal(6, sortie.Wingmen);
         var spec = SessionSpec.Parse(new[] { "--career-seed=7" }).WithCareerSortie(sortie);
-        var director = new CareerDirector(spec, state.Jobs.ActiveContract!, Mission(wingmen: sortie.Wingmen),
+        var director = new CareerDirector(spec.World, spec.Probes, state.Jobs.ActiveContract!, Mission(wingmen: sortie.Wingmen),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
         var starts = director.SeatStarts(4).Select(s => s.Position).ToList();
@@ -286,7 +286,7 @@ public class CareerRelaunchTests
         Assert.Equal((1, 3), (state.Hands.Captain.Sorties, state.Hands.Captain.Kills));
         Assert.Equal(1, pilot.Sorties);
         // The 40 earned crosses the first level, which keeps the rest banked.
-        Assert.Equal(experience + tunes.ExperiencePerSortie + (3 * tunes.ExperiencePerKill), pilot.Experience + (pilot.Level * tunes.LevelExperience[0]));
+        Assert.Equal(experience + tunes.Crew.ExperiencePerSortie + (3 * tunes.Crew.ExperiencePerKill), pilot.Experience + (pilot.Level * tunes.Crew.LevelExperience[0]));
         Assert.Equal(1, pilot.Level);
     }
 

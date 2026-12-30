@@ -78,7 +78,7 @@ public static class ScenarioMission
             ReserveTrigger = scenario.LaterWavesJoinWhen,
             ReserveDelaySeconds = scenario.DelaySeconds ?? spec.ReserveDelaySeconds,
             StageJoins = scenario.Waves is { Count: > 0 } ? StageJoins(scenario) : spec.StageJoins,
-            Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? tunes.ZeppelinHullValue : 0),
+            Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? tunes.Contracts.ZeppelinHullValue : 0),
         };
         // After Arrive, which clears the generator's routes off the planes it places: each plane of a flight patrols its ring or net.
         var placed = here ? Arrive(flown, scenario, tunes, catalogue) : flown;
@@ -159,7 +159,7 @@ public static class ScenarioMission
             int airframe = AirframeOf(f.Plane);
             var skill = f.Skill ?? TierOf(f.Stats ?? default);
             bool patrols = f.Net != null || f.Ring != 0;
-            return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.SkillFactors[(int)skill]),
+            return (airframe, skill, (int)Math.Round(MissionGenerator.PlaneValue(airframe) * tunes.Contracts.SkillFactors[(int)skill]),
                 f.Wave == 1 ? EnemyWave.Initial : EnemyWave.Reserve, f.Militia is { } m ? UniqueContracts.FactionOf(m) : null, f.Militia, Math.Max(0, later.IndexOf(f.Wave)),
                 f.Skill == null ? f.Stats : null, ReferenceEquals(f, ace) && k == 0, f.AceName, f.Net, (float)(f.Ring ?? Scenario.DefaultRing),
                 patrols ? f.Engage ?? 0f : 0f, patrols ? f.Leash ?? Scenario.DefaultLeash : 0f);

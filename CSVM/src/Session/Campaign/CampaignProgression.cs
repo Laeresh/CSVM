@@ -104,77 +104,10 @@ public static class CampaignProgression
         new MissionReward(24, 1, 100_000, MissionReward.NoAirframe, ""),
     };
 
-    // The gun-slot dropdown's explicit empty row, one past the last calibre, as the record stores
-    // it (docs/formats/paint.md).
-    private const int AwardGunEmpty = 5;
-
-    // One award's build, in the 204-byte record's own field order (docs/formats/paint.md, "Saved
-    // custom planes"): airframe, engine, the two wing hardpoint counts, the four armour zones as
-    // dropdown rows, the twin-mount bit field, then the four gun ids with 5 for an empty slot.
-    private static readonly int[][] AwardTemplates =
-    {
-        new[] { 0, 1, 1, 1, 3, 3, 3, 3, 1, 0, 5, 5, 5 },
-        new[] { 2, 1, 4, 4, 8, 7, 5, 5, 3, 2, 2, 0, 0 },
-        new[] { 3, 4, 1, 1, 4, 4, 4, 4, 3, 1, 0, 5, 5 },
-        new[] { 7, 1, 2, 1, 5, 5, 4, 4, 3, 4, 0, 5, 5 },
-        new[] { 10, 1, 4, 4, 6, 6, 6, 6, 3, 4, 2, 5, 5 },
-    };
-
-    // The paint the five templates share, byte for byte: pattern, the three swatch rows, their
-    // shade variants, and the nose, tail and wing decals.
-    private static readonly int[] AwardPaint = { 4, 1, 26, 26, 8, 0, 9, 40, 8, 7 };
-
     /// <summary>The skip offer's words, langui string 191, read off a capture of the original because
     /// the shipped extraction lacks the id. It carries no placeholder, so the 4 the original passes
     /// it is unused (<c>docs/org/debrief.md</c>).</summary>
     public static string SkipOfferPrompt => Lines.Text("campaign.skip_offer");
-
-    /// <summary>The build a granted award flies, out of the original's special-plane template array
-    /// at <c>0x0061a9b8</c>: class-2 204-byte records matched on airframe id, which
-    /// <c>FUN_00405f00</c> copies whole into the profile's new plane slot before naming it. Null
-    /// for an airframe the table does not award. A fresh def per call, so a caller may name and
-    /// store it. The Blue Streak's engine 4 is the nitrous tier a stock Bloodhawk never has.</summary>
-    public static CustomPlaneDef? AwardBuild(int airframe)
-    {
-        foreach (var row in AwardTemplates)
-        {
-            if (row[0] != airframe)
-            {
-                continue;
-            }
-
-            var def = new CustomPlaneDef
-            {
-                Airframe = row[0],
-                Engine = row[1],
-                LeftHardpoints = row[2],
-                RightHardpoints = row[3],
-                ArmourNose = row[4],
-                ArmourTail = row[5],
-                ArmourLeftWing = row[6],
-                ArmourRightWing = row[7],
-                PaintPattern = AwardPaint[0],
-                NoseDecal = AwardPaint[7],
-                TailDecal = AwardPaint[8],
-                WingDecal = AwardPaint[9],
-            };
-            for (int slot = 0; slot < HangarPaintTables.Slots; slot++)
-            {
-                def.PaintColours[slot] = AwardPaint[1 + slot];
-                def.PaintShades[slot] = AwardPaint[4 + slot];
-            }
-
-            for (int slot = 0; slot < def.Guns.Length; slot++)
-            {
-                int id = row[9 + slot];
-                def.Guns[slot] = new GunChoice(id == AwardGunEmpty ? null : id, (row[8] & (1 << slot)) != 0);
-            }
-
-            return def;
-        }
-
-        return null;
-    }
 
     /// <summary>The build an owned plane flies when the build store holds none under its name: an
     /// award's own template, since in the original the profile's plane record IS the build and
@@ -183,7 +116,7 @@ public static class CampaignProgression
     public static CustomPlaneDef? BuildForOwned(OwnedPlane plane)
     {
         ArgumentNullException.ThrowIfNull(plane);
-        if (!plane.Special || AwardBuild(plane.Airframe) is not { } build)
+        if (!plane.Special || AwardPlanes.Build(plane.Airframe) is not { } build)
         {
             return null;
         }
@@ -426,7 +359,7 @@ public static class CampaignProgression
                 Special = true,
             });
             awarded.Add(reward.Airframe);
-            if (AwardBuild(reward.Airframe) is { } build)
+            if (AwardPlanes.Build(reward.Airframe) is { } build)
             {
                 build.Name = reward.Name;
                 builds.Add(build);

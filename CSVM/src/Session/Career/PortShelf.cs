@@ -98,7 +98,7 @@ public readonly record struct UsedOffer(int Airframe, ulong Seed)
 /// <summary>
 /// The port's shelf, rolled each payday so a market can run out. Slug is not sold: every gun carries
 /// it without limit (career-loop decision 42). Specialist rounds and rockets sell in packages, one fill each
-/// (<see cref="RoundsPerPackage"/>, <see cref="CareerTunes.RocketRack"/>), counted in rounds and rockets. The
+/// (<see cref="RoundsPerPackage"/>, <see cref="MarketTunes.RocketRack"/>), counted in rounds and rockets. The
 /// market beside it offers bare airframes, rolled by the catalogue's availability, and guns and
 /// engines. Prices and the money are <see cref="CareerState"/>'s; the shelf only holds the stock.
 /// </summary>
@@ -148,22 +148,22 @@ public sealed class PortShelf
     /// <summary>The catalogue price of one package of <paramref name="line"/>, its rounds at <see cref="LotPrice"/>.</summary>
     public static int PackagePrice(AmmoLine line, CareerTunes tunes) => LotPrice(line, tunes) * RoundsPerPackage(line.Calibre) / RoundsPerLot;
 
-    /// <summary>The catalogue price of one rack of <paramref name="weaponId"/>, its rockets at <see cref="CareerTunes.RocketPrice"/>.</summary>
-    public static int RackPrice(string weaponId, CareerTunes tunes) => tunes.RocketRack(weaponId) * tunes.RocketPrice(weaponId);
+    /// <summary>The catalogue price of one rack of <paramref name="weaponId"/>, its rockets at <see cref="MarketTunes.RocketPrice"/>.</summary>
+    public static int RackPrice(string weaponId, CareerTunes tunes) => tunes.Market.RocketRack(weaponId) * tunes.Market.RocketPrice(weaponId);
 
     /// <summary>The catalogue price of one lot of <paramref name="line"/>.</summary>
     public static int LotPrice(AmmoLine line, CareerTunes tunes) =>
-        tunes.RoundPricePer100[Math.Clamp(line.Calibre, 0, tunes.RoundPricePer100.Count - 1)] * tunes.KindPriceFactor[line.Kind];
+        tunes.Market.RoundPricePer100[Math.Clamp(line.Calibre, 0, tunes.Market.RoundPricePer100.Count - 1)] * tunes.Market.KindPriceFactor[line.Kind];
 
     /// <summary>The catalogue value of <paramref name="rounds"/> rounds of <paramref name="line"/>; slug, never sold, has none.</summary>
     public static double RoundsValue(AmmoLine line, int rounds, CareerTunes tunes) =>
-        tunes.KindPriceFactor.ContainsKey(line.Kind) ? (double)rounds * LotPrice(line, tunes) / RoundsPerLot : 0;
+        tunes.Market.KindPriceFactor.ContainsKey(line.Kind) ? (double)rounds * LotPrice(line, tunes) / RoundsPerLot : 0;
 
     /// <summary>Whole packages of <paramref name="line"/> on the shelf; slug, never stocked, answers 0.</summary>
     public int PackagesOf(AmmoLine line) => Hold.CountOf(_rounds, line) / RoundsPerPackage(line.Calibre);
 
     /// <summary>Whole racks of <paramref name="weaponId"/> on the shelf.</summary>
-    public int RacksOf(string weaponId, CareerTunes tunes) => Hold.CountOf(_rockets, weaponId) / tunes.RocketRack(weaponId);
+    public int RacksOf(string weaponId, CareerTunes tunes) => Hold.CountOf(_rockets, weaponId) / tunes.Market.RocketRack(weaponId);
 
     public int RocketsOf(string weaponId) => Hold.CountOf(_rockets, weaponId);
 
@@ -184,11 +184,11 @@ public sealed class PortShelf
         _rockets.Clear();
         var dice = CareerDice.For(careerSeed, "shelf", week);
         int draw = 0;
-        for (int calibre = 0; calibre < tunes.RoundPricePer100.Count; calibre++)
+        for (int calibre = 0; calibre < tunes.Market.RoundPricePer100.Count; calibre++)
         {
             foreach (var kind in SpecialistKinds)
             {
-                int packages = dice.Range(draw++, 0, tunes.MaxRoundPackages);
+                int packages = dice.Range(draw++, 0, tunes.Market.MaxRoundPackages);
                 if (packages > 0)
                 {
                     _rounds[new AmmoLine(calibre, kind)] = packages * RoundsPerPackage(calibre);
@@ -196,17 +196,17 @@ public sealed class PortShelf
             }
         }
 
-        foreach (string id in tunes.RocketPrices.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        foreach (string id in tunes.Market.RocketPrices.Keys.OrderBy(k => k, StringComparer.Ordinal))
         {
-            int racks = dice.Range(draw++, 0, tunes.MaxRocketRacks);
+            int racks = dice.Range(draw++, 0, tunes.Market.MaxRocketRacks);
             if (racks > 0)
             {
-                _rockets[id] = racks * tunes.RocketRack(id);
+                _rockets[id] = racks * tunes.Market.RocketRack(id);
             }
         }
 
         Scale(_rounds, stock, line => RoundsPerPackage(line.Calibre));
-        Scale(_rockets, stock, tunes.RocketRack);
+        Scale(_rockets, stock, tunes.Market.RocketRack);
         RestockMarket(careerSeed, week, tunes, stock);
     }
 
@@ -224,7 +224,7 @@ public sealed class PortShelf
         // Availability is the original's campaign-progress threshold, so a low one is a common airframe.
         int rarest = HangarEconomy.Airframes.Max(a => a.Availability);
         var weights = HangarEconomy.Airframes.Select(a => rarest + 1 - a.Availability).ToArray();
-        for (int i = 0; i < tunes.MarketAirframes; i++)
+        for (int i = 0; i < tunes.Market.MarketAirframes; i++)
         {
             int roll = dice.Range(draw++, 0, weights.Sum() - 1);
             int airframe = 0;
@@ -238,10 +238,10 @@ public sealed class PortShelf
 
         for (int calibre = 0; calibre < HangarEconomy.GunTable.Length; calibre++)
         {
-            Hold.Add(_guns, calibre, dice.Range(draw++, 0, tunes.MaxMarketGuns));
+            Hold.Add(_guns, calibre, dice.Range(draw++, 0, tunes.Market.MaxMarketGuns));
         }
 
-        for (int i = 0; i < tunes.MarketEngines; i++)
+        for (int i = 0; i < tunes.Market.MarketEngines; i++)
         {
             int size = dice.Range(draw++, 0, EngineStock.Sizes - 1);
             Hold.Add(_engines, new EngineStock(size, dice.Range(draw++, 0, HangarEconomy.EngineCostOffsets.Length - 1)), 1);
@@ -258,7 +258,7 @@ public sealed class PortShelf
             var used = CareerDice.For(careerSeed, UsedOffer.Stream, week, airframe);
             for (int copy = 0, copies = _airframes[airframe]; copy < copies; copy++)
             {
-                if (used.Unit(2 * copy) < tunes.UsedPlaneShare)
+                if (used.Unit(2 * copy) < tunes.Market.UsedPlaneShare)
                 {
                     _airframes[airframe]--;
                     _used.Add(new UsedOffer(airframe, used.Next((2 * copy) + 1)));
@@ -268,7 +268,7 @@ public sealed class PortShelf
     }
 
     /// <summary>Rolls the week's crates of <paramref name="cheap"/>, the port's cheap goods, from 1 to
-    /// <see cref="CareerTunes.MaxGoodsCrates"/> each. A <c>goods</c> stream of their own keeps every other draw. Scaled as
+    /// <see cref="MarketTunes.MaxGoodsCrates"/> each. A <c>goods</c> stream of their own keeps every other draw. Scaled as
     /// <see cref="Restock"/> is.</summary>
     public void RestockGoods(ulong careerSeed, int week, IReadOnlyList<GoodsKind>? cheap, CareerTunes tunes, double stock = 1.0)
     {
@@ -277,7 +277,7 @@ public sealed class PortShelf
         var dice = CareerDice.For(careerSeed, "goods", week);
         for (int i = 0; i < (cheap?.Count ?? 0); i++)
         {
-            _goods[cheap![i]] = dice.Range(i, 1, tunes.MaxGoodsCrates);
+            _goods[cheap![i]] = dice.Range(i, 1, tunes.Market.MaxGoodsCrates);
         }
 
         Scale(_goods, stock, _ => 1);

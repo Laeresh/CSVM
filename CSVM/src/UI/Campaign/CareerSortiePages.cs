@@ -669,7 +669,7 @@ public sealed class CareerSortieDraft
         }
 
         int rack = _cluster(rocket);
-        return (rack, rack * State.Tunes.RocketPrice(rocket));
+        return (rack, rack * State.Tunes.Market.RocketPrice(rocket));
     }
 
     /// <summary>The rounds of <paramref name="line"/> the hold keeps once every flying seat is loaded, seat

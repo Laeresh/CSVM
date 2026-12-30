@@ -8,8 +8,10 @@ using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -126,9 +128,9 @@ internal sealed class InspectionLabs
         // The template roots come from the crash/damage defs against this stage's own anchor set.
         // That set is built first and parented after, so the lab stages what
         // BuildFlightCrashRuntime derives without changing this subtree's child order.
-        var labAnchors = WorldEffectsFactory.BuildCrashAnchorSet();
-        int effectRoots = WorldEffectsFactory.BuildEffectStage(state.Gamez, session.Builder.Scene,
-            labStage, WorldEffectsFactory.CrashStageRootNames(session.Program, state.Gamez, labAnchors));
+        var labAnchors = CrashRigFactory.BuildCrashAnchorSet();
+        int effectRoots = EffectTemplates.BuildEffectStage(state.Gamez, session.Builder.Scene,
+            labStage, CrashRigFactory.CrashStageRootNames(session.Program, state.Gamez, labAnchors));
         labStage.AddChild(labAnchors);
         session.Root.AddChild(labStage);
         session.Runtime.IndexStage(labStage);
@@ -534,7 +536,7 @@ internal sealed class InspectionLabs
         var groups = state.SoundGroups?.Keys.Order(StringComparer.Ordinal).ToList() ?? new List<string>();
         var p1 = rigs[0];
         _in.WorldRoot.AddChild(new SoundLab(target, EnhancedSoundTuning.Current,
-            () => p1.Controller is { Presentation.Audio: { } audio } c
+            () => p1.Controller is { Presentation.Audio: FlightAudio audio } c
                 ? new SoundLab.Reading(c.Throttle, audio.EnginePitch, audio.EngineGain, audio.EngineSounding)
                 : null,
             groups));

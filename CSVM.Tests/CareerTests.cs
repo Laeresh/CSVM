@@ -45,7 +45,7 @@ public class CareerTests
     public void Payday_ChargesWagesUpkeepInterestAndInstalment()
     {
         // Flat wage bands pin the crew's wages: the pilot's 500 and the mechanic's 400.
-        var tunes = new CareerTunes { PilotWages = (500, 500), GroundCrewWages = (400, 400) };
+        var tunes = new CareerTunes { Crew = new() { PilotWages = (500, 500), GroundCrewWages = (400, 400) } };
         var state = CareerState.New("Test Gang", Seed, new[] { Warhawk(), Brigand() }, tunes);
         state.AdvanceDays(6);
         Assert.Equal(6000, state.Ledger.Cash);
@@ -63,7 +63,7 @@ public class CareerTests
     public void BrokePayday_TurnsTheShortfallIntoDebt()
     {
         // One plane: the captain, who draws nothing, and a mechanic pinned at 900.
-        var tunes = new CareerTunes { StartingCash = 1000, StartingDebt = 0, GroundCrewWages = (900, 900) };
+        var tunes = new CareerTunes { StartingCash = 1000, StartingDebt = 0, Crew = new() { GroundCrewWages = (900, 900) } };
         var state = CareerState.New("Broke", Seed, new[] { Warhawk() }, tunes);
 
         state.AdvanceDays(7);
@@ -196,9 +196,9 @@ public class CareerTests
         Assert.Equal(a.Voyage.Board.Offers, b.Voyage.Board.Offers);
         Assert.All(a.Voyage.Board.Offers, c =>
         {
-            var (min, max) = CareerTunes.Default.FeeBand(c.Threat);
+            var (min, max) = CareerTunes.Default.Contracts.FeeBand(c.Threat);
             // Over the band by the job's fee factor, rounded to the hundred.
-            double factor = CareerTunes.Default.FeeFactor(c.Job);
+            double factor = CareerTunes.Default.Contracts.FeeFactor(c.Job);
             Assert.InRange(c.Fee, (min * factor) - 100, (max * factor) + 100);
             Assert.InRange(c.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Hawaii), 5);
             Assert.True(c.ExpiresOn >= a.Day);

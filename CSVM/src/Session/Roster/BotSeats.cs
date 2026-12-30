@@ -4,7 +4,6 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Net;
-using CSVM.Session.InstantAction;
 using CSVM.Spec;
 using CSVM.Utils;
 
@@ -178,7 +177,7 @@ public static class BotSeats
             string plane = pair?.Plane ?? asked!;
             byte militia = pair?.Militia ?? NetSeat.Unset;
             byte accent = pair is { } p
-                ? (byte)InstantActionRuntime.ResolveWaveAccentId(Mech3.InstantAction.Militias[p.Militia].AccentId, (uint)rng.Next())
+                ? (byte)WavePilots.AccentId(Mech3.InstantAction.Militias[p.Militia].AccentId, (uint)rng.Next())
                 : NetSeat.Unset;
             string callsign = ClipName(bot.Callsign);
             if (callsign.Length == 0)
@@ -309,7 +308,7 @@ public static class BotSeats
     /// <summary>The personality one draw selects, Instant Action's own per-aircraft roll. It is
     /// <c>draw % 5</c> over four authored rows and the flat row of fours, each at equal odds.
     /// Decode: docs/formats/instant-action.md "A wave enemy's nine pilot stats".</summary>
-    public static AiSkillVector Personality(uint draw) => InstantActionRuntime.RandomPilotStats(draw);
+    public static AiSkillVector Personality(uint draw) => WavePilots.Stats(draw);
 
     /// <summary>A bot's nine ratings: <paramref name="personality"/>'s, each shifted by its tier's
     /// <c>k</c> (-2, 0, +2) and clamped to 0-9. A bot seat's tier is <see cref="Difficulty"/>'s own

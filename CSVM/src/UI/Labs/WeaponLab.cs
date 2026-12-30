@@ -16,11 +16,11 @@ namespace CSVM.UI.Labs;
 /// <summary>
 /// The weapon lab's panel (<c>--weapon-lab</c>, key B): a configurator for the held aircraft's
 /// live loadout. It owns no weapon and fires nothing; every stepper writes into the
-/// <see cref="Flight.Airframe.FlightController"/>'s bound <see cref="Loadout"/>, and the aircraft's own
+/// <see cref="Flight.Rigs.FlightController"/>'s bound <see cref="Loadout"/>, and the aircraft's own
 /// trigger fires it. Guns arm the plane's gun groups, hardpoint weapons arm its pylons; picking a
 /// hardpoint weapon re-arms every pylon and rebuilds the mounted ordnance models. The mount
-/// stepper drives <see cref="Flight.Airframe.AircraftWeapons.SelectGunGroup"/> and
-/// <see cref="Flight.Airframe.AircraftWeapons.SelectPylon"/>, and "reset to stock" restores the launch
+/// stepper drives <see cref="Flight.Weapons.AircraftWeapons.SelectGunGroup"/> and
+/// <see cref="Flight.Weapons.AircraftWeapons.SelectPylon"/>, and "reset to stock" restores the launch
 /// fit. In a lab session the bound loadout is <see cref="Loadout.ForRig"/>'s, so any weapon
 /// reaches any mount without editing <c>stock_loadouts.json</c>. Full decode, including click-to-
 /// place: docs/architecture.md.
@@ -51,7 +51,7 @@ public sealed partial class WeaponLab : Node3D
 
     // The flight session's held aircraft this panel drives, or null for the parked
     // (--weapon-test) host. Set means there IS a live loadout to write into.
-    private readonly Flight.Airframe.FlightController? _host;
+    private readonly Flight.Rigs.FlightController? _host;
     private readonly Loadout? _loadout;
 
     // The fit the session launched with (stock, or whatever --rocket/--loadout made it), captured
@@ -99,7 +99,7 @@ public sealed partial class WeaponLab : Node3D
     // In splitscreen the caller builds one lab on rig 0's aircraft/camera only, by design,
     // the other rigs fly with no panel and no camera hand-off.
     public WeaponLab(Node3D plane, WeaponDefs weapons, Loadout? loadout, string planeModel,
-        Flight.Airframe.FlightController? host = null, Camera3D? camera = null)
+        Flight.Rigs.FlightController? host = null, Camera3D? camera = null)
     {
         _plane = plane;
         _weapons = weapons;
@@ -303,8 +303,8 @@ public sealed partial class WeaponLab : Node3D
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                    && MarkerRig.Classify(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), out var kind, out int ord))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                    && MarkerRig.Classify(n3d.GetMeta(BuiltNode.NameMeta).AsString(), out var kind, out int ord))
                 {
                     if (kind == MarkerRig.MarkerKind.Firepoint)
                     {
@@ -395,7 +395,7 @@ public sealed partial class WeaponLab : Node3D
             {
                 sb.Append(',');
             }
-            sb.Append(n.HasMeta(AnimRuntime.NameMeta) ? n.GetMeta(AnimRuntime.NameMeta).AsString() : n.Name);
+            sb.Append(n.HasMeta(BuiltNode.NameMeta) ? n.GetMeta(BuiltNode.NameMeta).AsString() : n.Name);
         }
         return sb.ToString();
     }
@@ -428,7 +428,7 @@ public sealed partial class WeaponLab : Node3D
     {
         for (var n = body; n != null; n = n.GetParent())
         {
-            if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
                 return SelectionService.NameOf(n3d);
             }

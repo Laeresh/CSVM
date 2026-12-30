@@ -41,7 +41,7 @@ internal static class InteriorFill
     public static int LampCount => ColumnsX.Length * RowsZ.Length;
 
     /// <summary>Hangs the lamps in the built world when its gamez holds the hangar, or returns null.</summary>
-    public static Node3D? Build(Mech3.GameZ gamez, Mech3.AnimRuntime runtime) =>
+    public static Node3D? Build(Mech3.GameZ gamez, Mech3.Anim.AnimRuntime runtime) =>
         gamez.FindByName(Hangar) is { } node && runtime.FindNodeByIndex(node.Index) is { } hangar
             ? Attach(hangar) : null;
 

@@ -5,13 +5,13 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -132,7 +132,7 @@ internal static class CampaignCabbieSuites
                             out var builder, spinningProps: true);
                         // The crash rig the AI assembler binds, so the propeller definitions the wake
                         // and the handoff could play have a runtime to be read off.
-                        new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+                        new CrashRigFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host)
                             .BuildFlightCrashRuntime(rig, builder, plan.PlaneNode, world.Gamez,
                                 world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                                 planesGamez: planesGamez);

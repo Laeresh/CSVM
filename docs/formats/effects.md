@@ -176,7 +176,7 @@ The night chapter C1B authors `cuepuffer1` alone, at 0.1, and C5 uses 0.1/0.2/0.
 The generic distance-puffer update leaves emitted particles in world space. Consequently the
 aircraft passes through each puff, and its screen-visible duration falls approximately inversely
 with airspeed. This effect is separate from both chapter cloud-card populations and the
-hard-coded throttle-rise exhaust below. CSVM implements it in `Flight.Hud.SpeedCue`, loading the
+hard-coded throttle-rise exhaust below. CSVM implements it in `Effects.SpeedCue`, loading the
 chapter reader and assigning one private renderer set to each player rig. It departs from the reader
 in one place: every wisp is drawn at 0.7 of its authored size (`Puffer.SpeedCueSizeScale`), in both
 graphics modes and in every world. The animation

@@ -107,7 +107,7 @@ internal static class ProjectileStage
         public Func<IReadOnlyList<Vector3>> PlayerPositions = null!;
         public Func<bool> FirstPersonView = null!;
         public Func<int, bool> CockpitViewOfPilot = null!;
-        public BeeperTags<FlightController>? BeeperTags;
+        public BeeperTags<ICombatAircraft>? BeeperTags;
         public ScreenFlash? ScreenFlash;
     }
 }

@@ -901,7 +901,7 @@ on a draw of its own, and the sortie flies it. No contract's time of day changes
 
 **Evidence (confidence: lead-only).** `ContractModifiers.SkyOf`
 (`CSVM/src/Session/Career/ContractModifiers.cs` lines 188 to 214) rolls the time from
-`CareerTunes.TimeChances` (`CareerTunes.cs` lines 362 to 367) and then picks among that time's
+`ContractTunes.TimeChances` (`CareerTunes.cs` lines 362 to 367) and then picks among that time's
 states on a separate `SkyDraw`. `CareerDirector.cs` line 498 puts the rolled state on the spec. The
 rolled weather joins the same record.
 
@@ -960,7 +960,7 @@ mission sky it already rolls. A mission sky that authors fog or rain rolls none.
 **Evidence (confidence: lead-only).** `CSVM/data/career_weather.json` lists each chapter's mission
 skies with a label ("clear", "bright", "fog", "rain, fog") and a night flag. The session did not
 read the code that rolls among them.
-Settled: `ContractModifiers.Roll` draws the variant on the `"modifiers"` stream (draw 0 at `CareerTunes.WeatherChance`, draw 1 the pick) from `CareerWeather.Variants`; the `career-weather` suite measures the table.
+Settled: `ContractModifiers.Roll` draws the variant on the `"modifiers"` stream (draw 0 at `ContractTunes.WeatherChance`, draw 1 the pick) from `CareerWeather.Variants`; the `career-weather` suite measures the table.
 
 Read from C10: the rolled kind is `ContractModifiers.Overlay`, null on a chapter contract today; `Roll` sets it from
 `OverlayOf` on draw 1002 (`OverlayDraw`), which a chapter roll can reuse. `CareerSortieSpec.Weather` and
@@ -1029,7 +1029,7 @@ it does.
 
 ## C13 ☑ Hazard fee shares
 
-**Landed.** `CareerTunes.RainFeeShare` (0.05), `StormFeeShare` (0.10) and `SandstormFeeShare` (0.10)
+**Landed.** `ContractTunes.RainFeeShare` (0.05), `StormFeeShare` (0.10) and `SandstormFeeShare` (0.10)
 (`CSVM/src/Session/Career/CareerTunes.cs`) are read by `ContractModifiers.OverlayShare`, which gives none for a cloud
 cover, an `Unpaid` contract (an air race, a unique or scenario contract) or an `OverlayOverridden` one.
 `ContractModifiers.Fee` adds the base fee times the sum of `WeatherFeeShare` (when the chapter weather or a rolled night
@@ -1059,7 +1059,7 @@ fee.
 **Goal.** A contract that rolled rain pays 5 % more, and one that rolled a storm or a sandstorm pays
 10 % more, added to night's 15 %. A weather set by the flag pays no share.
 
-**Evidence (confidence: lead-only).** `CareerTunes.WeatherFeeShare` is 0.15 and
+**Evidence (confidence: lead-only).** `ContractTunes.WeatherFeeShare` is 0.15 and
 `WeatherThreatShift` is 1 (`CareerTunes.cs` lines 376 to 378), and a rolled night adds both (line
 382). `ContractModifiers` carries an `Unpaid` flag and `RolledNight` reads it (lines 154 and 183),
 which is how an overridden night pays nothing.
@@ -1083,21 +1083,21 @@ share is a separate term, so a chapter job's "rain, fog" sky and an overlay cann
 
 ## C14 ☑ AI sight is cut inside the weather
 
-**Landed.** `CareerTunes.RainSight` 0.8, `StormSight` 0.6 and `SandstormSight` 0.5 (`CSVM/src/Session/Career/CareerTunes.cs`)
+**Landed.** `SortieTunes.RainSight` 0.8, `StormSight` 0.6 and `SandstormSight` 0.5 (`CSVM/src/Session/Career/CareerTunes.cs`)
 are TUNE. `CareerDirector.WeatherSightOf` gives the share for the kind that flies (`spec.World.Weather`, so a
 `--weather=` over a contract cuts as a rolled kind does), on the sorties `SightOf` gives night's: a career sortie that is
 not an air race. A cloud cover, no weather, a free flight with `--weather=`, Instant Action, the campaign and
 multiplayer get 1. The one named ceiling is `WeatherState.WeatherCeiling` (`CSVM/src/Effects/Weather.cs`): `RainCeiling`
 under rain and storm, the highest zone's `FogHigh` after the overlay under a sandstorm, null otherwise. Night's share is
 baked into the stored ranges once, so the weather's, which depends on where each plane flies, is a launch-scoped static,
-`CSVM/src/Flight/Ai/WeatherSight.cs`, set in `GameSession.BuildFlightRigs` beside `ScaleDetection` and cleared at the
+`CSVM/src/Flight/Weapons/WeatherSight.cs`, set in `GameSession.BuildFlightRigs` beside `ScaleDetection` and cleared at the
 session's exit. `WeatherSight.Range` cuts a range when the watcher or the target is below the ceiling and leaves it
 exact when both are above. Its readers: the jet scorer's gate in `AiTargetRanking.Score`, `GunnerAcquisition`'s
 assigned-target and withdrawal gates, `TurretController.AcquireTarget` and `OfferPass`, `ZvzBotObjective.Pick`'s pursuer
 gate, and `Opposition.StepLeashes` for a default engage range (an authored one is cut by neither). A surface hull's guns
 (`SurfaceGunner`, the `Other` scorer) keep their radius, as at night. Both sides' AI are cut; the player's view is not.
 The share multiplies with night's, since night's is already in the range handed in, and `WeatherSightOf` raises it so the
-two leave no less than `CareerTunes.MinSight` 0.4 (a stormy night inside: 0.4). No
+two leave no less than `SortieTunes.MinSight` 0.4 (a stormy night inside: 0.4). No
 distance sleep or skip was added; the test is two comparisons. Tests: `CSVM.Tests/WeatherSightTests.cs`, the
 `career-weather-sight` suite (`CSVM/src/Testing/CareerSuites.cs`); `career-night-sight` now picks a night strike that
 rolls no rain or storm, since its first night strike rolls a storm and its wingmen then fire nothing in the suite's
@@ -1112,7 +1112,7 @@ and `Effects` architecture entries.
 and 50 % in a sandstorm, when the watcher or the target is inside the weather. Above it both see at
 full range. The share multiplies with night's.
 
-**Evidence (confidence: lead-only).** `CareerTunes.NightSight` is 0.6, "the share of its range a
+**Evidence (confidence: lead-only).** `SortieTunes.NightSight` is 0.6, "the share of its range a
 pilot, turret or flak gun of either side notices a target at on a career night" (`CareerTunes.cs`
 lines 391 to 393). Settled: night's share is applied once, sortie-wide, to the stored ranges (`TurretDefs.ScaleDetection` in
 `GameSession.BuildFlightRigs`, the pilots' `AiModeMachine.AttackRange` through `FlightRosterPolicy.Sight` and

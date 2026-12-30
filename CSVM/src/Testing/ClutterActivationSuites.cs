@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Testing;

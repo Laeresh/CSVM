@@ -7,12 +7,12 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
 using CSVM.Utils;
@@ -91,7 +91,7 @@ internal static class AiSuites
             System.Action<List<AimCandidate>> targetSource = _ => { };
             var humanRoster = new FlightRoster(FlightRosterPolicy.From(spec),
                 new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-                new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
+                new CrashRigFactory(spec, ctx.Host), ctx.Host, resources,
                 new FlightWorldBindings
                 {
                     Projectiles = pool,
@@ -367,8 +367,8 @@ internal static class AiSuites
             ctx.Check(ScanFinds(subject), $"the activated aircraft is returned by an aim-assist scan");
             ctx.Check(RoundBites(subject), $"a round fired through the activated aircraft costs it HP");
             ctx.Check(StepMoves(subject), $"a sim step moves the activated aircraft");
-            // In the tree, not the model's own bit: presence is written on the pivot above it, and
-            // the model's bit is the airframe's archive ACTIVE state (FlightController.ApplyPresence).
+            // In the tree, not the model's own bit. Presence is written on the pivot above it, and
+            // the model's bit is the airframe's archive ACTIVE state (AircraftPresence.Apply).
             ctx.Check(subject.PlaneModel.IsVisibleInTree(), $"the activated aircraft is drawn");
 
             // Activation's other half: it re-homes the aircraft at the pose it is given, which is
@@ -464,7 +464,7 @@ internal static class AiSuites
             var hostPos = new Vector3(0f, 500f, 0f);
             host = BuildRig(HostPlane, stats, 0, hostPos);
             host.Weapons.Turrets = TurretController.BuildCarried(
-                turretDefs, stats, host.PlaneModel!, weapons, host, live);
+                turretDefs, stats.TurretMounts, stats.DefName, host.PlaneModel!, weapons, host, live);
             ctx.Check(host.Weapons.Turrets.Length == 1,
                 $"the mount resolves against the built model turrets={host.Weapons.Turrets.Length}");
             if (host.Weapons.Turrets.Length != 1)
@@ -631,7 +631,7 @@ internal static class AiSuites
                 host.AddChild(model);
                 try
                 {
-                    var turrets = TurretController.BuildCarried(turretDefs, stats, model, weapons, host, pool);
+                    var turrets = TurretController.BuildCarried(turretDefs, stats.TurretMounts, stats.DefName, model, weapons, host, pool);
                     var fit = Loadout.Bind(stock.For(stats.DefName)!, model, weapons);
                     string before = turrets.Length > 0 ? $"{turrets[0].Weapon.Id} {turrets[0].RefireWindow}" : "none";
                     TurretController.ArmFromLoadout(turrets, fit, stats.GunRefireSeconds);
@@ -1209,8 +1209,8 @@ internal static class AiSuites
                 live.DamageSink = (node, dmg) =>
                 {
                     var inst = world.Runtime.Destructibles.Resolve(node);
-                    if (inst != null && AnimRuntime.NameOf(inst.Anchor).StartsWith("aagun"))
-                        hits.Add((AnimRuntime.NameOf(inst.Anchor), dmg, node));
+                    if (inst != null && BuiltNode.NameOf(inst.Anchor).StartsWith("aagun"))
+                        hits.Add((BuiltNode.NameOf(inst.Anchor), dmg, node));
                     return world.Runtime.DamageAt(node, dmg);
                 };
                 ctx.Host.AddChild(live);
@@ -1263,7 +1263,7 @@ internal static class AiSuites
                     var probe = space.IntersectRay(PhysicsRayQueryParameters3D.Create(
                         muzzle, muzzle + gun.BarrelWorldDir * 30f, CollisionLayers.World));
                     int bodies = gun.Site!.FindChildren("*", "CollisionObject3D", true, false).Count;
-                    ctx.Note($"{own}: site visible={gun.Site.Visible} colliders={bodies} destructible={(world.Runtime.Destructibles.Resolve(gun.Site) is { } gi ? AnimRuntime.NameOf(gi.Anchor) : "-")}; muzzle probe 30 m along the barrel hits {(probe.Count > 0 ? (probe["collider"].Obj as Node)?.GetParent()?.Name : "nothing")}");
+                    ctx.Note($"{own}: site visible={gun.Site.Visible} colliders={bodies} destructible={(world.Runtime.Destructibles.Resolve(gun.Site) is { } gi ? BuiltNode.NameOf(gi.Anchor) : "-")}; muzzle probe 30 m along the barrel hits {(probe.Count > 0 ? (probe["collider"].Obj as Node)?.GetParent()?.Name : "nothing")}");
 
                     gun.SetActivated(true);
                     // Bearings 0-7: 300 m out and low. Bearing 8: the strafing pass, the plane
@@ -1392,8 +1392,8 @@ internal static class AiSuites
                 live.DamageSink = (node, dmg) =>
                 {
                     var inst = world.Runtime.Destructibles.Resolve(node);
-                    if (inst != null && AnimRuntime.NameOf(inst.Anchor).StartsWith("aagun"))
-                        hits.Add((AnimRuntime.NameOf(inst.Anchor), dmg));
+                    if (inst != null && BuiltNode.NameOf(inst.Anchor).StartsWith("aagun"))
+                        hits.Add((BuiltNode.NameOf(inst.Anchor), dmg));
                     return world.Runtime.DamageAt(node, dmg);
                 };
                 ctx.Host.AddChild(live);
@@ -1415,9 +1415,9 @@ internal static class AiSuites
                 foreach (var g in guns)
                 {
                     if (world.Runtime.Destructibles.Resolve(g.Site!) is { } inst
-                        && inst.Anchor.HasMeta(AnimRuntime.IndexMeta))
+                        && inst.Anchor.HasMeta(BuiltNode.IndexMeta))
                     {
-                        wrecked.Add(new Session.Campaign.PersistedObject((int)inst.Anchor.GetMeta(AnimRuntime.IndexMeta),
+                        wrecked.Add(new Session.Campaign.PersistedObject((int)inst.Anchor.GetMeta(BuiltNode.IndexMeta),
                             inst.Def.Name, inst.Anchor.Name, true, 0f));
                     }
                 }
@@ -3102,7 +3102,7 @@ internal static class AiSuites
             var gunAt = new Vector3(20000f, 500f, 0f);
             var carrier = PoolRig(FlightRoster.ShooterIdBase + 10, enemyTeam, human: false,
                 TurretCarrier, carrierStats, gunAt);
-            var carried = TurretController.BuildCarried(turretDefs, carrierStats,
+            var carried = TurretController.BuildCarried(turretDefs, carrierStats.TurretMounts, carrierStats.DefName,
                 carrier.PlaneModel!, weapons, carrier, live);
             ctx.Check(carried.Length > 0,
                 $"the {TurretCarrier}'s carried gunner builds count={carried.Length}");
@@ -3111,7 +3111,7 @@ internal static class AiSuites
             var gunner = carried[0];
             float reach = gunner.Def.DetectionRange;
             int acquisitions = 0;
-            FlightController? warnedAbout = null;
+            ICombatAircraft? warnedAbout = null;
             live.TurretAcquiredPlayer += (_, about) =>
             {
                 acquisitions++;
@@ -3152,7 +3152,7 @@ internal static class AiSuites
             decoy.PlaceHeld(outOfReach, gunAt);
             StepGun(60);
             ctx.Check(acquisitions == 1 && ReferenceEquals(warnedAbout, flown),
-                $"the player alone in the field raises the site once events={acquisitions} about={warnedAbout?.Name.ToString() ?? "none"}");
+                $"the player alone in the field raises the site once events={acquisitions} about={warnedAbout?.NodeName ?? "none"}");
             ctx.Check(played.Count == turretBefore + 1
                 && played[^1].Trigger == AiVoiceDispatcher.WaTurret
                 && played[^1].Tag == wingman.Name
@@ -3347,7 +3347,7 @@ internal static class AiSuites
 
             // …and the same pursuer downed, its gunner still on the human, raises nothing for 30 s.
             sixLow.DebugForceCrash();
-            ctx.Check(!sixLow.InPlay && ReferenceEquals(sixLow.Pilot!.Gunner!.AircraftTarget, homebound),
+            ctx.Check(!sixLow.InPlay && ReferenceEquals(sixLow.Pilot!.Gunner!.Target, homebound),
                 $"the pursuer is out of play with its gunner still holding the human inPlay={sixLow.InPlay}");
             for (int i = 0; i < 30; i++)
             {
@@ -3468,7 +3468,7 @@ internal static class AiSuites
 
             ctx.Check(a.Presentation.EngineAudio != null && b.Presentation.EngineAudio != null,
                 $"both AI aircraft built a real engine-audio component");
-            if (a.Presentation.EngineAudio is not { } engineA || b.Presentation.EngineAudio is not { } engineB)
+            if (a.EngineVoice() is not { } engineA || b.EngineVoice() is not { } engineB)
             {
                 return;
             }
@@ -3646,7 +3646,7 @@ internal static class AiSuites
                 $"neither AI rig carries the own-ship FlightAudio, which is what left their guns silent");
             ctx.Check(a.Presentation.WeaponAudio != null && b.Presentation.WeaponAudio != null,
                 $"both AI aircraft built a positional weapon voice (a={a.Presentation.WeaponAudio != null} b={b.Presentation.WeaponAudio != null})");
-            if (a.Presentation.WeaponAudio is not { } weaponA || b.Presentation.WeaponAudio is not { } weaponB)
+            if (a.WeaponVoice() is not { } weaponA || b.WeaponVoice() is not { } weaponB)
             {
                 return;
             }
@@ -3663,7 +3663,7 @@ internal static class AiSuites
                         culls.Add(line);
                 });
 
-                // Hold both triggers down and step: the loop is started from ApplyFireOutcome, so
+                // Hold both triggers down and step: the loop is started from AircraftFiring, so
                 // nothing here reaches into the audio component to fake a burst.
                 foreach (var rig in new[] { a, b })
                 {
@@ -3818,7 +3818,7 @@ internal static class AiSuites
 
             ctx.Check(ai.Presentation.EngineAudio != null && ai.Presentation.WeaponAudio != null,
                 $"the spawned aircraft built both voices (engine={ai.Presentation.EngineAudio != null} weapons={ai.Presentation.WeaponAudio != null})");
-            if (ai.Presentation.EngineAudio is not { } engine || ai.Presentation.WeaponAudio is not { } weapons)
+            if (ai.EngineVoice() is not { } engine || ai.WeaponVoice() is not { } weapons)
             {
                 return;
             }

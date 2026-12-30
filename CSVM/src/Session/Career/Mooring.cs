@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
@@ -182,8 +183,8 @@ internal sealed class Mooring
     internal static RouteSite Track(string name, Vector3 start, Vector3 heading, Vector3 side, CareerTunes tunes)
     {
         const int arc = 6;
-        float radius = tunes.MooringTrackRadius;
-        var half = heading * (tunes.MooringTrackStraight / 2f);
+        float radius = tunes.Sortie.MooringTrackRadius;
+        var half = heading * (tunes.Sortie.MooringTrackStraight / 2f);
         var points = new List<Vector3> { start };
         for (int end = 1; end >= -1; end -= 2)
         {
@@ -214,7 +215,18 @@ internal sealed class Mooring
     }
 
     /// <summary>Whether <paramref name="plane"/> is the one hanging on the trapeze, a guest's copy included.</summary>
-    internal bool Hangs(FlightController plane) => _hanging.Any(h => h.Plane == plane);
+    internal bool Hangs(FlightController plane)
+    {
+        foreach (var hanging in _hanging)
+        {
+            if (hanging.Plane == plane)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The world the launch's and the hookup's definitions play in, null with none. The director's <c>Begin</c> hands it over.</summary>
     internal void Begin(AnimRuntime? world) => _world = world;
@@ -256,17 +268,28 @@ internal sealed class Mooring
     /// <summary>One step of a class hull's hookup on the host while the hookup is open. The hook's crane, stowed since the launch,
     /// swings out and stands out for the whole hookup. A plane of <paramref name="planes"/> on the boarding approach under the deployed hook hangs there.
     /// True the step one hooks on, which ends the sortie; the Pandora's hookup is its rows' and never answers here.</summary>
-    internal bool StepHookup(IEnumerable<FlightController> planes)
+    internal bool StepHookup(IReadOnlyList<FlightController> planes)
     {
         if (_hooks == null || _hook == null || Hanging || HookedOn != null)
         {
             return false;
         }
 
-        var flying = planes.Where(p => p.InPlay).ToList();
         _hooks.Swing(_hook, deploy: true);
+        if (!_hooks.Ready(_hook))
+        {
+            return false;
+        }
+
         var frame = _hooks.Frame(_hook);
-        if (!_hooks.Ready(_hook) || flying.FirstOrDefault(p => Boarding.InApproach(frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length())) is not { } plane)
+        FlightController? plane = null;
+        for (int i = 0; i < planes.Count && plane == null; i++)
+        {
+            var p = planes[i];
+            plane = p.InPlay && Boarding.InApproach(frame, p.WorldPosition, p.Attitude, p.WorldVelocity.Length()) ? p : null;
+        }
+
+        if (plane == null)
         {
             return false;
         }
@@ -289,7 +312,7 @@ internal sealed class Mooring
     /// The launch doors open and the trapeze (<see cref="Trapeze"/>) rides it through the hangar on
     /// <c>gi_player1</c> and drops it on <c>gi_player2</c>. It then flies level towards the start at
     /// its spawn speed, or <paramref name="dropSpeed"/>, as CM01 hands back. A world without the
-    /// scripts only hangs it <see cref="CareerTunes.TrapezeHangSeconds"/>. Each call replays the
+    /// scripts only hangs it <see cref="SortieTunes.TrapezeHangSeconds"/>. Each call replays the
     /// launch from its first frame. False with no trapeze; a plane moved off it is not dropped.</summary>
     internal bool HangOnTrapeze(FlightController plane, float? dropSpeed = null)
     {
@@ -330,7 +353,7 @@ internal sealed class Mooring
         var drop = _hooks != null ? null : Script(LaunchDrop, Trapeze);
         var carry = drop == null || dropOnly ? null : Script(LaunchCarry, Trapeze);
         // A drop-only plane waits under the doors for their run, the hold CM01's earlier scene gives it.
-        float hang = drop == null ? CareerTunes.Default.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
+        float hang = drop == null ? CareerTunes.Default.Sortie.TrapezeHangSeconds : (carry == null ? LaunchDoorsSeconds : LaunchCarrySeconds) + LaunchDropSeconds;
         var at = Trapeze.GlobalPosition;
         // The Pandora's hand-back flies level towards the flight's own start: C3's hull heading points at a hillside.
         // A class hull's plane hangs and leaves along its hook, the heading it docks on.
@@ -430,7 +453,7 @@ internal sealed class Mooring
     /// with the hull's own way on. A plane on the trapeze, or one of <paramref name="people"/> near the bay, holds the drop. The
     /// wingman is not respawned, since its carried damage and its load are on. A guest passes no people: its copies leave by
     /// their host's word.</summary>
-    internal void StepCargoBay(float dt, IEnumerable<FlightController>? people)
+    internal void StepCargoBay(float dt, IReadOnlyList<FlightController>? people)
     {
         while (_inBay.TryPeek(out var next) && !next.Inert)
         {
@@ -451,7 +474,7 @@ internal sealed class Mooring
             waiting.PlaceHeld(at, at + EnemyGenerators.DropDirection(CargoBay.GlobalTransform.Basis, CargoBayDrop));
         }
 
-        if (people == null || _bayWait > 0f || _hanging.Count > 0 || people.Any(p => p.InPlay && p.WorldPosition.DistanceTo(at) < CargoBayClearM))
+        if (people == null || _bayWait > 0f || _hanging.Count > 0 || AnyNear(people, at, CargoBayClearM))
         {
             return;
         }
@@ -585,6 +608,20 @@ internal sealed class Mooring
             _dockMarked = true;
             Log.Info("core", $"career: the way home marks the docking hook for the captain");
         }
+    }
+
+    // Whether a plane of people in play is within metres of at.
+    private static bool AnyNear(IReadOnlyList<FlightController> people, Vector3 at, float metres)
+    {
+        for (int i = 0; i < people.Count; i++)
+        {
+            if (people[i].InPlay && people[i].WorldPosition.DistanceTo(at) < metres)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The hull whole and stowed, as the mooring mission's own bootstrap leaves it. IA1 loads none of

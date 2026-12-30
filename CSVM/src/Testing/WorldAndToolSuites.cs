@@ -8,6 +8,7 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -623,8 +624,8 @@ internal static class WorldAndToolSuites
 
             // The exterior panels stay DamageVisuals' alone: the interior pair must not join them.
             foreach (var node in builder.DamagePanels)
-                ctx.Check(!AnimRuntime.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase),
-                    $"DamagePanels holds no cockpit panel name={AnimRuntime.NameOf(node)}");
+                ctx.Check(!BuiltNode.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase),
+                    $"DamagePanels holds no cockpit panel name={BuiltNode.NameOf(node)}");
 
             // Seated as a human rig is: P1's airframe through P1's pane, with P2's pane beside it.
             SplitScreen.SeatAirframe(withInterior, null, 0);
@@ -712,10 +713,10 @@ internal static class WorldAndToolSuites
         var drawnMeshes = new List<Node3D>();
         void Walk(Node3D node)
         {
-            if (PlaneBuilder.IsInteriorDrivenState(AnimRuntime.NameOf(node)))
+            if (PlaneBuilder.IsInteriorDrivenState(BuiltNode.NameOf(node)))
                 parked.Add(node);
             else if (node is MeshInstance3D && node.Visible
-                     && !AnimRuntime.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase))
+                     && !BuiltNode.NameOf(node).StartsWith("pcdp", System.StringComparison.OrdinalIgnoreCase))
                 drawnMeshes.Add(node);
             foreach (var child in node.GetChildren())
             {
@@ -727,7 +728,7 @@ internal static class WorldAndToolSuites
         ctx.Check(parked.Count > 0, $"the interior names {parked.Count} driven-state node(s) for the parking pass");
         foreach (var node in parked)
         {
-            string name = AnimRuntime.NameOf(node);
+            string name = BuiltNode.NameOf(node);
             ctx.Check(!node.Visible, $"{name} is parked hidden on a pristine plane");
             if (!name.EndsWith("_on", System.StringComparison.OrdinalIgnoreCase))
             {
@@ -828,7 +829,7 @@ internal static class WorldAndToolSuites
                 && s.Code.Contains("distance(CAMERA_POSITION_WORLD, csky_photo_eye.xyz)", System.StringComparison.Ordinal));
             ctx.Check(gated > 0, $"the aircraft's faithful shaders swap the ambient half at an armed eye gated={gated} of {shaders.Count}");
 
-            photo = DangerZonePhotograph.Build(pane, () => controller.GlobalTransform, 18.5f, () => 0.5f,
+            photo = DangerZonePhotograph.Build(pane, () => controller.GlobalTransform, 18.5f, CameraController.ExternalFovDeg, () => 0.5f,
                 airframe: controller);
             controller.AddChild(photo);
             ctx.Check(photo.Request(_ => { }), $"the photograph takes the request");
@@ -1294,7 +1295,7 @@ internal static class WorldAndToolSuites
     // Godot renames duplicate siblings, so Node.Name is not the name the data uses).
     internal static Node3D? FindNamed(Node3D root, string name)
     {
-        if (AnimRuntime.NameOf(root).Equals(name, System.StringComparison.OrdinalIgnoreCase))
+        if (BuiltNode.NameOf(root).Equals(name, System.StringComparison.OrdinalIgnoreCase))
         {
             return root;
         }
@@ -1549,11 +1550,11 @@ internal static class WorldAndToolSuites
         // switches `dbase` ON beside `healthy` ACTIVE, so they are where a base read as
         // half a death boots destroyed and swallows every shot.
         foreach (var gun in registry.All.Where(i =>
-            AnimRuntime.NameOf(i.Anchor).StartsWith("8igun", System.StringComparison.OrdinalIgnoreCase)))
+            BuiltNode.NameOf(i.Anchor).StartsWith("8igun", System.StringComparison.OrdinalIgnoreCase)))
         {
             ctx.Check(gun.Status == DestructibleRegistry.State.Healthy
                       && gun.Health == gun.MaxHealth,
-                $"{chapter} {AnimRuntime.NameOf(gun.Anchor)} boots standing hp={gun.Health}/{gun.MaxHealth} state={gun.Status}");
+                $"{chapter} {BuiltNode.NameOf(gun.Anchor)} boots standing hp={gun.Health}/{gun.MaxHealth} state={gun.Status}");
         }
     }
 
@@ -2098,7 +2099,7 @@ internal static class WorldAndToolSuites
             }
         }
         // Each flare's lamp takes the authored falloff pair the way every world lamp does.
-        CSVM.Flight.Airframe.WingLightBlinker.Build(builder.WingFlares, AnimRuntime.HighLod);
+        CSVM.Flight.Airframe.WingLightBlinker.Build(builder.WingFlares, AnimDefs.HighLod);
         var lamps = builder.WingFlares.SelectMany(f => f.GetChildren().OfType<OmniLight3D>()).ToList();
         float lampRange = WorldLights.OmniRange(WingLights.FlareRangeMin, WingLights.FlareRangeMax);
         ctx.Check(lamps.Count == 2 && lamps.All(l => l.OmniAttenuation == WorldLights.OmniAttenuation
@@ -2773,7 +2774,7 @@ internal static class WorldAndToolSuites
             var rig = new PlayerRig { Index = 0, Camera = camera, HudParent = ctx.Host };
             var rigs = new List<PlayerRig> { rig };
 
-            var weatherRig = new WeatherRig(spec, ctx.Host, sun);
+            var weatherRig = new WeatherRig(spec.World, spec.Look, ctx.Host, sun);
             weatherRig.Build(zrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
             ctx.Check(NearDegrees(sun.RotationDegrees, zone2.Pitch, zone2.Yaw),
                 $"{chapter}/{mission} builds at ZONE2's bearing (got {sun.RotationDegrees.X:0.#}°/{sun.RotationDegrees.Y:0.#}°)");
@@ -2878,7 +2879,7 @@ internal static class WorldAndToolSuites
             var spec = SessionSpec.Parse(new[] { "--chapter=C1C", "--mission=MP1" });
             var rig = new PlayerRig { Index = 0, Camera = camera, HudParent = ctx.Host };
             var rigs = new List<PlayerRig> { rig };
-            var weatherRig = new WeatherRig(spec, ctx.Host, sun);
+            var weatherRig = new WeatherRig(spec.World, spec.Look, ctx.Host, sun);
             weatherRig.Build(edgeZrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
             float built = sun.LightEnergy;
             camera.Position = Vector3.Zero;
@@ -2925,7 +2926,7 @@ internal static class WorldAndToolSuites
             var env = new Godot.Environment();
             var litSpec = SessionSpec.Parse(
                 new[] { $"--chapter={lit.Chapter}", $"--mission={lit.Mission}", "--sky-zone=zone1" });
-            var litRig = new WeatherRig(litSpec, ctx.Host, sun, env: env);
+            var litRig = new WeatherRig(litSpec.World, litSpec.Look, ctx.Host, sun, env: env);
             litRig.Build(litZrdr, System.Array.Empty<PlayerRig>(),
                 System.Array.Empty<HorizonZone>(), _ => { });
             pass = CockpitOverlay.Build(ctx.Host, panel, Vector3.Zero, sun, env);
@@ -2963,7 +2964,7 @@ internal static class WorldAndToolSuites
             var rigs = new List<PlayerRig>
                 { new PlayerRig { Index = 0, Camera = camera, HudParent = ctx.Host } };
             var crossSpec = SessionSpec.Parse(new[] { $"--chapter={cross.Chapter}", $"--mission={cross.Mission}" });
-            var crossRig = new WeatherRig(crossSpec, ctx.Host, sun, env: env);
+            var crossRig = new WeatherRig(crossSpec.World, crossSpec.Look, ctx.Host, sun, env: env);
             crossRig.Build(crossZrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
             crossRig.RegisterExtraLighting(clone, pass.Env);
             var below = CrossedBeam(crossRig, pass, cam, rigs, Vector3.Zero, clone, sun);
@@ -3002,7 +3003,7 @@ internal static class WorldAndToolSuites
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
         TextureSet texturesPath = ctx.ChapterTextures("C1");
         ctx.RequireData(texturesPath, $"C1 textures");
-        string line = $"EMISSION += col.rgb * {SceneBuilder.InteriorLiftParam};";
+        string line = $"EMISSION += col.rgb * {ShaderText.InteriorLiftParam};";
         bool wasEnhanced = GraphicsMode.Enhanced;
         var textures = new TextureArchive(texturesPath);
         var sun = new DirectionalLight3D { Name = "ambient-floor-sun" };
@@ -3036,7 +3037,7 @@ internal static class WorldAndToolSuites
                 {
                     ctx.Check(lifted == 0, $"the Original interior's text has no floor lifted={lifted} of {inside.Count}");
                 }
-                ctx.Check(airframe.Count > 0 && airframe.All(s => !s.Code.Contains(SceneBuilder.InteriorLiftParam, System.StringComparison.Ordinal)),
+                ctx.Check(airframe.Count > 0 && airframe.All(s => !s.Code.Contains(ShaderText.InteriorLiftParam, System.StringComparison.Ordinal)),
                     $"{(enhanced ? "Enhanced" : "Original")}: the airframe's shaders carry none of it airframe={airframe.Count}");
             }
 
@@ -3051,7 +3052,8 @@ internal static class WorldAndToolSuites
                     ZrdrSet zrdr = ctx.MissionZrdr(chapter, mission);
                     ctx.RequireData(zrdr, $"{chapter}/{mission} mission zrdr");
                     var env = new Godot.Environment();
-                    var rig = new WeatherRig(SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}" }), ctx.Host, sun, env: env);
+                    var rigSpec = SessionSpec.Parse(new[] { $"--chapter={chapter}", $"--mission={mission}" });
+                    var rig = new WeatherRig(rigSpec.World, rigSpec.Look, ctx.Host, sun, env: env);
                     rig.Build(zrdr, System.Array.Empty<PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
                     foreach (var zone in rig.ZoneNames.Where(z => z.StartsWith("ZONE", System.StringComparison.OrdinalIgnoreCase)))
                     {
@@ -3134,7 +3136,7 @@ internal static class WorldAndToolSuites
                 new PlayerRig { Index = 0, Camera = camera0, HudParent = pane0 },
                 new PlayerRig { Index = 1, Camera = camera1, HudParent = pane1 },
             };
-            var weather = new WeatherRig(spec, ctx.Host, sun);
+            var weather = new WeatherRig(spec.World, spec.Look, ctx.Host, sun);
             weather.Build(zrdr, rigs, System.Array.Empty<HorizonZone>(), _ => { });
 
             foreach (var rig in rigs)
@@ -3190,7 +3192,7 @@ internal static class WorldAndToolSuites
                 new[] { $"--chapter={chapter}", $"--mission={mission}", "--no-fog" });
             var clearRigs = new List<PlayerRig>
                 { new PlayerRig { Index = 0, Camera = camera0, HudParent = pane1 } };
-            var clearWeather = new WeatherRig(clearSpec, ctx.Host, sun);
+            var clearWeather = new WeatherRig(clearSpec.World, clearSpec.Look, ctx.Host, sun);
             clearWeather.Build(zrdr, clearRigs, System.Array.Empty<HorizonZone>(), _ => { });
             clearWeather.Tick(clearRigs);
             float cleared = clearRigs[0].Whiteout?.Color.A ?? -1f;
@@ -3361,8 +3363,8 @@ internal static class WorldAndToolSuites
     // node itself rather than a count.
     internal static Node3D? FindVariant(Node3D node, string tag)
     {
-        string cs = node.HasMeta(AnimRuntime.NameMeta) ? node.GetMeta(AnimRuntime.NameMeta).AsString() : node.Name.ToString();
-        if (node.HasMeta(AnimRuntime.NameMeta) && cs.Contains(tag, System.StringComparison.OrdinalIgnoreCase))
+        string cs = node.HasMeta(BuiltNode.NameMeta) ? node.GetMeta(BuiltNode.NameMeta).AsString() : node.Name.ToString();
+        if (node.HasMeta(BuiltNode.NameMeta) && cs.Contains(tag, System.StringComparison.OrdinalIgnoreCase))
         {
             return node;
         }
@@ -3995,12 +3997,12 @@ internal static class WorldAndToolSuites
             {
                 spriteCards += sprite ? 1 : 0;
                 bool blend = code.Contains("blend_mix");
-                bool cutout = code.Contains("ALPHA_SCISSOR_THRESHOLD");
-                // Both halves or neither, since the render mode alone is a no-op. The edge is an offset
-                // on the scissor threshold, so only 0.0 keeps the faithful cut (docs/org/textures.md).
-                bool covered = code.Contains(SceneBuilder.CoverageMode.TrimStart(',', ' '))
-                    && code.Contains("ALPHA_ANTIALIASING_EDGE = 0.0;")
-                    && code.Contains("ALPHA_TEXTURE_COORDINATE");
+                bool cutout = code.Contains("ALPHA_SCISSOR_THRESHOLD") || code.Contains("cut_out");
+                // Both halves or neither, since the render mode alone is a no-op. The edge stands on the
+                // scissor's own 0.5, which keeps the faithful cut (docs/org/textures.md).
+                bool covered = code.Contains(CutoutCoverage.Mode.TrimStart(',', ' '))
+                    && code.Contains("ALPHA_ANTIALIASING_EDGE = csky_cutout_edge(ALPHA, 0.5,")
+                    && code.Contains(CutoutCoverage.Discard) && !code.Contains("ALPHA_SCISSOR_THRESHOLD");
                 bool token = code.Contains("alpha_to_coverage") || code.Contains("ALPHA_ANTIALIASING_EDGE");
                 if (blend)
                 {
@@ -4215,7 +4217,7 @@ internal static class WorldAndToolSuites
         {
             var spec = SessionSpec.Parse(
                 new[] { $"--chapter={chapter}", $"--mission={mission}", "--sky-zone=zone1" });
-            var weatherRig = new WeatherRig(spec, ctx.Host, sun, env: env);
+            var weatherRig = new WeatherRig(spec.World, spec.Look, ctx.Host, sun, env: env);
             weatherRig.Build(zrdr, System.Array.Empty<PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
             var authored = WeatherState.Load(zrdr)?.Zone("zone1").SunColorAmbient ?? Colors.White;
             return (sun.LightEnergy, env.AmbientLightEnergy, env.AmbientLightSource,
@@ -4446,7 +4448,7 @@ internal static class WorldAndToolSuites
     private static Node3D NamedProbeNode(string original, Mesh? mesh)
     {
         var node = new Node3D { Name = original.Replace('.', '_').Replace(':', '_').Replace('@', '_') };
-        node.SetMeta(AnimRuntime.NameMeta, original);
+        node.SetMeta(BuiltNode.NameMeta, original);
         if (mesh != null)
         {
             node.AddChild(new MeshInstance3D { Name = "mesh", Mesh = mesh });

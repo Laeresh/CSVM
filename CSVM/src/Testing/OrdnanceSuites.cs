@@ -6,6 +6,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
@@ -892,8 +893,8 @@ internal static class OrdnanceSuites
                 {
                     foreach (var n in body!.FindChildren("*", "Node3D", recursive: true, owned: false))
                     {
-                        if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                            && n3d.GetMeta(AnimRuntime.NameMeta).AsString() == name)
+                        if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                            && n3d.GetMeta(BuiltNode.NameMeta).AsString() == name)
                             return n3d.Visible;
                     }
                     return false;
@@ -1000,12 +1001,12 @@ internal static class OrdnanceSuites
 
         static Node3D? Named(Node3D root, string name)
         {
-            if (root.HasMeta(AnimRuntime.NameMeta) && root.GetMeta(AnimRuntime.NameMeta).AsString() == name)
+            if (root.HasMeta(BuiltNode.NameMeta) && root.GetMeta(BuiltNode.NameMeta).AsString() == name)
                 return root;
             foreach (var n in root.FindChildren("*", "Node3D", recursive: true, owned: false))
             {
-                if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                    && n3d.GetMeta(AnimRuntime.NameMeta).AsString() == name)
+                if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                    && n3d.GetMeta(BuiltNode.NameMeta).AsString() == name)
                     return n3d;
             }
             return null;
@@ -1254,7 +1255,7 @@ internal static class OrdnanceSuites
         var planesGamez = ctx.Planes;
         var stats = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
         var textures = new TextureArchive(texturesPath);
-        var tags = new BeeperTags<FlightController>();
+        var tags = new BeeperTags<ICombatAircraft>();
         ProjectilePool? pool = null;
         Node3D? mark = null;
         var rigs = new List<FlightController>();
@@ -2559,7 +2560,7 @@ internal static class OrdnanceSuites
                     SoftBurst(ctx, null, name, ctx.Camera.GlobalPosition, runs, Dt);
                     continue;
                 }
-                var roots = EffectCatalogue.StageRootsFor(world.Session.Program, new[] { name }, WorldEffectsFactory.StageRootResolver(world.Gamez));
+                var roots = EffectCatalogue.StageRootsFor(world.Session.Program, new[] { name }, EffectTemplates.StageRootResolver(world.Gamez));
                 EffectStageSuiteHelper.WithEffectStage(ctx, world, name, roots, (stage, runtime, point) => SoftBurst(ctx, runtime, name, point, runs, Dt));
             }
         });
@@ -2790,7 +2791,7 @@ internal static class OrdnanceSuites
         if (PickWeapon(ctx, weapons, "wep_10", w => w.BeeperTime != null) is not { } beeper
             || PickWeapon(ctx, weapons, "wep_11", w => w.BeeperSeeker) is not { } seeker
             || PickWeapon(ctx, weapons, "wep_07", w => ProjectilePool.CarriesLockOn(w) && w.DetonationDistance is > 0f
-                && !ProjectilePool.AircraftDamageDiscarded(w)
+                && !Blast.AircraftDamageDiscarded(w)
                 && w.ImpactFor(SurfaceRegistry.Default) is { Animation: { } fx } && w.ImpactFor(SurfaceRegistry.Player) is { Animation: { } own }
                 && fx != own) is not { } flak
             || PickWeapon(ctx, weapons, "wep_00", w => w.IsGun
@@ -3070,16 +3071,16 @@ internal static class OrdnanceSuites
         // The rule itself, both branches, with no airframe in it.
         var canted = new Basis(Vector3.Up, Mathf.DegToRad(30f));
         var mountAim = new Vector3(0.6f, 0f, -0.8f);
-        ctx.Check(FlightController.OrdnanceLaunchDir(true, canted, false, mountAim) is { } humanDir
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(true, canted, false, mountAim) is { } humanDir
                   && humanDir.IsEqualApprox(-canted.Z),
             $"a human's round leaves along the aircraft's own axis, negated, ignoring any mount aim");
-        ctx.Check(FlightController.OrdnanceLaunchDir(true, canted, true, null) is { } rearDir
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(true, canted, true, null) is { } rearDir
                   && rearDir.IsEqualApprox(canted.Z),
             $"a REAR weapon takes the same axis unnegated");
-        ctx.Check(FlightController.OrdnanceLaunchDir(false, canted, false, mountAim) is { } aiDir
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(false, canted, false, mountAim) is { } aiDir
                   && aiDir.IsEqualApprox(mountAim),
             $"an AI's round leaves along the clamped mount aim instead, the original's own asymmetry");
-        ctx.Check(FlightController.OrdnanceLaunchDir(false, canted, false, null) == null,
+        ctx.Check(AircraftFiring.OrdnanceLaunchDir(false, canted, false, null) == null,
             $"and an AI with no aim to clamp keeps the mount's own axis");
 
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -3528,7 +3529,7 @@ internal static class OrdnanceSuites
     internal static Node3D StageBurstRoots(TestContext ctx, AnimSource source, string animName, int slots)
     {
         var roots = Flight.Airframe.EffectCatalogue.StageRootsFor(source.Program, new[] { animName },
-            Session.World.WorldEffectsFactory.StageRootResolver(source.Gamez));
+            Session.Roster.EffectTemplates.StageRootResolver(source.Gamez));
         ctx.Check(roots.Count > 0,
             $"{animName}: its call closure's anchor roots derived ({roots.Count}: {string.Join(", ", roots)})");
         var stage = new Node3D { Name = $"BurstStage_{animName}" };
@@ -3537,7 +3538,7 @@ internal static class OrdnanceSuites
             var pool = new Node3D { Name = $"pool{slot}" };
             pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
             stage.AddChild(pool);
-            int built = Session.World.WorldEffectsFactory.BuildEffectStage(source.Gamez,
+            int built = Session.Roster.EffectTemplates.BuildEffectStage(source.Gamez,
                 source.Scene, pool, roots);
             ctx.Same(roots.Count, built, $"{animName}: template roots staged from the chapter gamez (slot {slot})");
             foreach (var child in pool.GetChildren())
@@ -3822,7 +3823,7 @@ internal static class OrdnanceSuites
         {
             var drawn = mi.GetSurfaceOverrideMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s);
             if (drawn is not ShaderMaterial { Shader: { } sh }
-                || !sh.Code.Contains(SceneBuilder.OpacityTerm, System.StringComparison.Ordinal))
+                || !sh.Code.Contains(ShaderText.OpacityTerm, System.StringComparison.Ordinal))
                 return false;
         }
         return true;
@@ -3984,8 +3985,8 @@ internal static class OrdnanceSuites
         var shedNames = sheds.Select(n => n.Name).Distinct().OrderBy(s => s).ToList();
         ctx.Check(sheds.Count > 0, $"{sheds.Count} C1 nodes carry aphagar03 and soil-11 polygons in one class ({string.Join(" ", shedNames)})");
         // Node names repeat across the chapter, so the built node is matched on its gamez index.
-        var onSheds = bodies.Where(b => b.GetParent() is { } p && p.HasMeta(AnimRuntime.IndexMeta)
-            && shedIndices.Contains(p.GetMeta(AnimRuntime.IndexMeta).AsInt32())).ToList();
+        var onSheds = bodies.Where(b => b.GetParent() is { } p && p.HasMeta(BuiltNode.IndexMeta)
+            && shedIndices.Contains(p.GetMeta(BuiltNode.IndexMeta).AsInt32())).ToList();
         var walls = onSheds.Where(b => ProjectilePool.SurfaceIdOf(b) == SurfaceRegistry.Default).ToList();
         var eleven = onSheds.Where(b => ProjectilePool.SurfaceIdOf(b) == SurfaceRegistry.Buildings).ToList();
         var unsplit = onSheds.GroupBy(b => b.GetParent())

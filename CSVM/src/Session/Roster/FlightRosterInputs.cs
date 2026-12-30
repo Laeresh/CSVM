@@ -7,9 +7,10 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
-using CSVM.Session.World;
+using CSVM.Mech3.Anim;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -57,7 +58,7 @@ internal sealed class FlightRosterPolicy
     public int CoopGuests { get; init; }
 
     /// <summary>The share of its airframe's attack range an AI pilot notices a target at
-    /// (<see cref="Career.CareerDirector.SightOf"/>), 1 outside a career night.</summary>
+    /// (<c>Career.CareerDirector.SightOf</c>), 1 outside a career night.</summary>
     public float Sight { get; init; } = 1f;
 
     /// <summary>The saved targeting setting (<see cref="CSVM.Flight.Weapons.TargetSelection.NearestAfterKill"/>),
@@ -123,7 +124,9 @@ internal sealed class FlightRosterPolicy
     /// (<see cref="Spyglass.MachineDefaultFor"/>, answered once for the session's pane count).</summary>
     public bool SpyglassOn { get; init; } = Spyglass.DefaultOn;
 
-    public static FlightRosterPolicy From(SessionSpec spec, bool spyglassOn = Spyglass.DefaultOn) => new()
+    /// <summary>The policy <paramref name="spec"/> asks for. <paramref name="sight"/> is
+    /// <see cref="Sight"/>, which a career has to pass and every other mode leaves at 1.</summary>
+    public static FlightRosterPolicy From(SessionSpec spec, bool spyglassOn = Spyglass.DefaultOn, float? sight = null) => new()
     {
         SpyglassOn = spyglassOn,
         HoldSets = spec.Aircraft.HoldSets,
@@ -149,7 +152,7 @@ internal sealed class FlightRosterPolicy
         AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
         Difficulty = spec.Aircraft.Difficulty,
         CoopGuests = spec.Match.CoopGuests,
-        Sight = Career.CareerDirector.SightOf(spec),
+        Sight = sight ?? (spec.World.Career ? throw new ArgumentNullException(nameof(sight), "a career spec needs its sight") : 1f),
         NearestAfterKill = spec.Aircraft.NearestAfterKill,
         AutoHeadTurn = spec.Placement.AutoHeadTurn,
         AimAssistLevel = spec.Aircraft.AimAssistLevel,
@@ -211,7 +214,7 @@ internal sealed class FlightWorldBindings
     public SceneBuilder? WorldScene { get; init; }
     public AnimRuntime? WorldRuntime { get; init; }
     public AnimRuntime? WorldEffects { get; init; }
-    public SurfaceVehicleRuntime? SurfaceVehicles { get; init; }
+    public ISurfaceVehicles? SurfaceVehicles { get; init; }
     public SurfaceDefTable? TouchdownDefs { get; init; }
     public AnimProgram? CrashProgram { get; init; }
     public SoundArchive? Sounds { get; init; }

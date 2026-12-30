@@ -227,7 +227,7 @@ internal static class PlaneSurfaceSuites
             var pose = Transform3D.Identity;
             string path = string.Empty;
             for (Node? at = mesh; at is Node3D n && at != root; at = at.GetParent())
-                (pose, path) = (n.Transform * pose, $"{AnimRuntime.NameOf(n)}/{path}");
+                (pose, path) = (n.Transform * pose, $"{BuiltNode.NameOf(n)}/{path}");
             for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); s++)
             {
                 if (mesh.GetActiveMaterial(s) is not ShaderMaterial material || !Wears(material, builder, surface))

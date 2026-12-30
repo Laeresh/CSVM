@@ -7,6 +7,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
@@ -189,13 +190,13 @@ internal static class InstantActionSuites
 
             // E11: RandomPilotStats/ResolveWaveAccentId are pure over their draw, row 4 is the
             // flat-4 personality, and only accent 12 (the wingman range's own base) re-rolls.
-            var flatRow = InstantActionRuntime.RandomPilotStats(draw: 4);
+            var flatRow = WavePilots.Stats(draw: 4);
             ctx.Check(flatRow is { DareDevil: 4, Constitution: 4 },
                 $"draw 4 selects row 4, the flat personality: {flatRow}");
-            ctx.Check(InstantActionRuntime.ResolveWaveAccentId(12, draw: 3) == 15,
-                $"accent 12 re-rolls to 12 + draw%5: {InstantActionRuntime.ResolveWaveAccentId(12, 3)}");
-            ctx.Check(InstantActionRuntime.ResolveWaveAccentId(7, draw: 99) == 7,
-                $"any other accent id passes through unchanged: {InstantActionRuntime.ResolveWaveAccentId(7, 99)}");
+            ctx.Check(WavePilots.AccentId(12, draw: 3) == 15,
+                $"accent 12 re-rolls to 12 + draw%5: {WavePilots.AccentId(12, 3)}");
+            ctx.Check(WavePilots.AccentId(7, draw: 99) == 7,
+                $"any other accent id passes through unchanged: {WavePilots.AccentId(7, 99)}");
 
             // E11: a real InstantActionWaves sequence over real spawned aircraft, wave 1 (2
             // members, live) killed down to 0 triggers wave 2 (1 member, built inert) activating

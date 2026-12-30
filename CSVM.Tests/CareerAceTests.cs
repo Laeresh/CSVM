@@ -73,7 +73,7 @@ public class CareerAceTests
         Assert.Equal(Math.Min(9, gunslinger.Skills[0] + Tunes.GunslingerQuickDrawBonus), stats.QuickDraw);
         Assert.Equal(new int?[] { gunslinger.Skills[1], gunslinger.Skills[1], gunslinger.Skills[1] }, new[] { stats.NaturalTouch, stats.SteadyHand, stats.DareDevil });
         Assert.Equal(new int?[] { gunslinger.Skills[2], gunslinger.Skills[2], gunslinger.Skills[2] }, new[] { stats.SixthSense, stats.StunRecovery, stats.Constitution });
-        Assert.Equal(Tunes.PilotTalker, stats.Talker);
+        Assert.Equal(Tunes.Crew.PilotTalker, stats.Talker);
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public class CareerAceTests
                 Assert.Equal(StockAirframes.Node(ace.Airframe), ace.Node);
                 Assert.Contains(ace.Militia, RolledAce.MilitiasFlying(ace.Airframe));
                 Assert.NotEqual(CSVM.Mech3.InstantAction.PlayerMilitia, ace.Militia);
-                Assert.Equal((int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * Tunes.SkillFactors[^1]), ace.Value);
+                Assert.Equal((int)Math.Round(MissionGenerator.PlaneValue(ace.Airframe) * Tunes.Contracts.SkillFactors[^1]), ace.Value);
             }
         }
 

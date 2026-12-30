@@ -16,7 +16,7 @@ public class AnimRuntimeEventKindsTests
     private const string AllNames = "AnimDefinition.AllNamesKind";
 
     private static readonly string Source = File.ReadAllText(
-        Path.Combine(TestData.RepoRoot, "CSVM", "src", "Mech3", "AnimRuntime.cs"));
+        Path.Combine(TestData.RepoRoot, "CSVM", "src", "Mech3", "Anim", "AnimRuntime.cs"));
 
     [Fact]
     public void TheHandledSetNamesExactlyTheKindsDispatchHasACaseFor()

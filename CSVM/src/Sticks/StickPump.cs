@@ -21,7 +21,7 @@ public sealed partial class StickPump : Node
     // see last frame's stick state and last frame's roster.
     private const int PumpPriority = -1001;
 
-    private static Godot.Collections.Array<int>? _godotRosterSeen;
+    private static int[]? _godotRosterSeen;
     private static StickModel[] _godotModels = Array.Empty<StickModel>();
 
     private StickRoster? _roster;
@@ -169,7 +169,7 @@ public sealed partial class StickPump : Node
             return _godotModels;
         }
 
-        var models = new List<StickModel>(pads.Count);
+        var models = new List<StickModel>(pads.Length);
         foreach (int pad in pads)
         {
             if (!Input.IsJoyKnown(pad))

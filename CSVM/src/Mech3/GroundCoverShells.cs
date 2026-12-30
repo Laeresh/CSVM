@@ -506,7 +506,7 @@ public static class GroundCoverShells
             #include "res://shaders/csky_srgb.gdshaderinc"
             #include "res://shaders/csky_clutter_fade.gdshaderinc"
             #include "res://shaders/csky_time.gdshaderinc"
-            {{(shadow ? SceneBuilder.TerrainShadowInclude : "")}}
+            {{(shadow ? ShaderText.TerrainShadowInclude : "")}}
 
             const float HEIGHT = {{F(height)}};
             const float CELL = {{F(cell)}};
@@ -584,7 +584,7 @@ public static class GroundCoverShells
                 ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);
             """)}}
             }
-            {{(shadow ? SceneBuilder.TerrainShadowLight("v_terrain_sun", 0f, "v_world") : "")}}
+            {{(shadow ? ShaderText.TerrainShadowLight("v_terrain_sun", 0f, "v_world") : "")}}
             """;
     }
 

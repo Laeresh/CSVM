@@ -312,7 +312,8 @@ internal static class PaintAssignSuites
             GameFileCopy.TryDelete(Root);
             Checkout = new ShippedPaint(Root);
             Directory.CreateDirectory(Checkout.Jobs);
-            File.Copy(Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_factions.json"), Checkout.FactionsFile);
+            // Through res://, since an export has no checkout to copy it from.
+            File.WriteAllBytes(Checkout.FactionsFile, Godot.FileAccess.GetFileAsBytes(Factions.DefaultPath));
             Library = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
             PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(Root), Library.Skin);
             PaintJobs.Shipped = PaintJobs.OpenShipped(Library.Skin, Checkout.Jobs);

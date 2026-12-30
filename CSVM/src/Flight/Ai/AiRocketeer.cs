@@ -45,15 +45,14 @@ public readonly struct RocketPylonView
 }
 
 /// <summary>The AI's ordnance employment: when a non-human pilot pulls the rocket trigger, decoded
-/// in docs/org/aiPilot/aiWeapons.md. The gun half is <see cref="AiGunner"/>, which this deliberately
-/// does not arbitrate with: the original couples the two because they share one mount and one aim
-/// vector, and ours do not. Per sim tick the host <see cref="Airframe.FlightController"/> ticks the lockout
-/// and hands over the fire geometry (<see cref="Solve"/>); the answer is the trigger
-/// (<see cref="WantsFire"/>), the pylon it chose (<see cref="SelectedPylon"/>) and the direction the
-/// round leaves along (<see cref="LaunchDirWorld"/>).
-/// ⚠ It holds no target of its own. The original validates ONE target and then walks every weapon
-/// slot against it, so the host passes <see cref="AiGunner.Target"/>'s geometry rather than letting
-/// this acquire, which is the only way the guns and the rockets cannot chase different aircraft.</summary>
+/// in docs/org/aiPilot/aiWeapons.md. This never arbitrates with the gun half, <see cref="AiGunner"/>:
+/// the original's two share one mount and one aim vector, ours do not. Per sim tick the host
+/// <c>Rigs.FlightController</c> ticks the lockout and hands over the fire geometry
+/// (<see cref="Solve"/>). The answer is <see cref="WantsFire"/>, <see cref="SelectedPylon"/> and
+/// the direction the round leaves along (<see cref="LaunchDirWorld"/>).
+/// ⚠ It holds no target of its own: the host passes <see cref="AiGunner.Target"/>'s geometry, so
+/// guns and rockets never chase different aircraft. The original also validates one target and
+/// walks every weapon slot against it.</summary>
 public sealed class AiRocketeer
 {
     /// <summary>The ordnance aim-quality gate: the clamped mount aim must sit within
@@ -299,8 +298,10 @@ public sealed class AiRocketeer
         var basis = ownBasis.Orthonormalized();
         var toLocal = basis.Transposed();
         _verdict = Verdict.NoPylon;
-        foreach (var p in pylons)
+        // Indexed: a foreach over the interface allocates its enumerator, once per aircraft per tick.
+        for (int i = 0; i < pylons.Count; i++)
         {
+            var p = pylons[i];
             if (!p.Armed)
                 continue;
             // The DAMAGES_ZEPPELIN match, both ways: a torpedo is offered ONLY against a gasbag,

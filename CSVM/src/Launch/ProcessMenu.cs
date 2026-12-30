@@ -81,13 +81,13 @@ internal sealed class ProcessMenu(Node parent, LaunchAudio audio, NetFlight net,
     /// Original presentation composes from and the menu's audio service for its cues. The host's
     /// rebinding feature means a rebind over the pause edits the keymap the menu edits. Its apply
     /// is <paramref name="persist"/>. Null where no layout reads.</summary>
-    public UI.Screens.PausePreferences? PauseOptions(System.Action<OptionsApplyExit> persist)
+    public UI.Menu.Original.PausePreferences? PauseOptions(System.Action<OptionsApplyExit> persist)
     {
         OriginalAvailable(PresentationId.Original);
         var controls = Host != null && Host.Features.TryGet<ControlsFeature>(out var feature)
             ? feature
             : null;
-        return UI.Screens.PausePreferences.Build(paths().DataRoot, paths().Data.Rimage, _originalLayout, controls, persist, _audio);
+        return UI.Menu.Original.PausePreferences.Build(paths().DataRoot, paths().Data.Rimage, _originalLayout, controls, persist, _audio);
     }
 
     // The career aids' store, emptied first so a reused process id poses the same gangs.

@@ -95,16 +95,16 @@ public sealed class ClearGroundTests
         var placed = new[] { dump };
         var along = new Vector2(0f, 1f);
 
-        Assert.Equal(new Vector2(0f, Tunes.CrateOffset), ClearGround.CrateSpot(Vector2.Zero, along, (_, _) => true, new Flat(), placed, Tunes)!.Value, new Near());
+        Assert.Equal(new Vector2(0f, Tunes.Sortie.CrateOffset), ClearGround.CrateSpot(Vector2.Zero, along, (_, _) => true, new Flat(), placed, Tunes)!.Value, new Near());
 
         // The heading's side is bare: another bearing at the same offset.
         var turned = ClearGround.CrateSpot(Vector2.Zero, along, (_, z) => z < 10f, new Flat(), placed, Tunes)!.Value;
-        Assert.Equal(Tunes.CrateOffset, turned.Length(), 2);
+        Assert.Equal(Tunes.Sortie.CrateOffset, turned.Length(), 2);
         Assert.True(turned.Y < 10f);
 
         // Bare out to 40 m: a further ring.
         var further = ClearGround.CrateSpot(Vector2.Zero, along, (x, z) => new Vector2(x, z).Length() > 40f, new Flat(), placed, Tunes)!.Value;
-        Assert.InRange(further.Length(), 40f, 2f * Tunes.CrateOffset);
+        Assert.InRange(further.Length(), 40f, 2f * Tunes.Sortie.CrateOffset);
 
         // Water or bare ground everywhere within twice the offset: no crate.
         Assert.Null(ClearGround.CrateSpot(Vector2.Zero, along, (_, _) => false, new Flat(), placed, Tunes));

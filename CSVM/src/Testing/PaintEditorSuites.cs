@@ -115,7 +115,7 @@ internal static class PaintEditorSuites
             hangar.AnswerDefaultsAsk(false);
         }
 
-        HangarFeature.SetColour(hangar.Scratch, 0, 3);
+        HangarPaint.SetColour(hangar.Scratch, 0, 3);
         var worn = hangar.Scratch.Colour1;
         PressEdit(shell);
         ctx.Check(editor()?.Dialog is ConfirmationDialog, $"the paint tab's Edit button opens the editor asking for a new job");

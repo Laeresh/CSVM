@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -37,7 +37,7 @@ public sealed class CrashRig
 
     /// <summary>The data-driven crash: a per-player <see cref="AnimRuntime"/> bound to this plane's
     /// scoped crash subtree, advancing itself in its own <c>_Process</c>. Bound by
-    /// <c>WorldEffectsFactory</c> through <see cref="Bind"/> for every flown plane; null only when
+    /// <c>CrashRigFactory</c> through <see cref="Bind"/> for every flown plane; null only when
     /// the crash program/scene were unavailable, and the plane then just hides.</summary>
     public AnimRuntime? Runtime
     {

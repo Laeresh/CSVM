@@ -17,7 +17,7 @@ public enum WorldMarkStyle
 
 /// <summary>One marker a flat HUD draws at a world point, as data: where, in which colour and
 /// style, and what it says. The flat HUD projects it through its pane's camera, and
-/// <see cref="XrMarkers"/> places it in the world. A selection's mark carries the
+/// <c>XrMarkers</c> places it in the world. A selection's mark carries the
 /// <paramref name="Target"/> it labels; any other carries the default.
 /// <paramref name="Stagger"/> steps a tag along the edge when several share one bearing.</summary>
 public readonly record struct WorldMark(WorldMarkStyle Style, Vector3 At, Color Color, string Tag,

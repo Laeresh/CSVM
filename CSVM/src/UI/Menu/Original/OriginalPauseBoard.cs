@@ -1,5 +1,5 @@
 using System;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;

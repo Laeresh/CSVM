@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Launch;
@@ -39,7 +40,7 @@ internal sealed class BuildState
 
     public int MeshInstances;
     // The intro's staged prop aircraft, counted apart because the world builder never saw it:
-    // it comes off the aircraft archive on its own SceneBuilder (Mech3/AircraftStage.cs).
+    // it comes off the aircraft archive on its own SceneBuilder (Mech3/Anim/AircraftStage.cs).
     public int StagedAircraftMeshes;
     // The same stage, kept for the roster build. A staged prop takes the livery of the aeroplane
     // it stands in for once the rigs that resolved it exist.
@@ -57,7 +58,7 @@ internal sealed class BuildState
     public Effects.ScorchField? Scorches;
 
     /// <summary>The chapter's resolved approach rows, kept so the actor build can re-bind the
-    /// trigger once the roster's own approach nodes exist (<see cref="Mech3.RosterMarkers"/>).
+    /// trigger once the roster's own approach nodes exist (<see cref="Mech3.Anim.RosterMarkers"/>).
     /// </summary>
     public IReadOnlyList<LandingApproach>? Landings;
 

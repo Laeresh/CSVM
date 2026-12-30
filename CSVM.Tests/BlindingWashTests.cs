@@ -1,5 +1,5 @@
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Weapons;
 using CSVM.UI.Boards;
 using Godot;
 using Xunit;

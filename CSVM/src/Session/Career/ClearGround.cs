@@ -82,13 +82,13 @@ internal sealed class ClearGround
             || t.Contains("river", StringComparison.Ordinal) || t.Contains("falls", StringComparison.Ordinal) || SceneBuilder.ClassifySurface(t) == "water";
     }
 
-    /// <summary>D31: where a loose crate stands by a dump at <paramref name="dump"/>. First <see cref="CareerTunes.CrateOffset"/>
+    /// <summary>D31: where a loose crate stands by a dump at <paramref name="dump"/>. First <see cref="SortieTunes.CrateOffset"/>
     /// out along <paramref name="along"/>, the dump's heading; then the other bearings at that offset, turning from it; then
     /// rings further out to twice the offset. A spot is clear by <paramref name="clear"/>, fits the placer's rules over
     /// <paramref name="ground"/> and stands apart from every <paramref name="placed"/> target. Null where none does.</summary>
     internal static Vector2? CrateSpot(Vector2 dump, Vector2 along, Func<float, float, bool> clear, IGroundProbe ground, IReadOnlyList<PlacedTarget> placed, CareerTunes tunes)
     {
-        for (float r = tunes.CrateOffset; r <= 2f * tunes.CrateOffset; r += CrateRingStep)
+        for (float r = tunes.Sortie.CrateOffset; r <= 2f * tunes.Sortie.CrateOffset; r += CrateRingStep)
         {
             for (int i = 0; i < CrateBearings; i++)
             {

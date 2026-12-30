@@ -11,7 +11,7 @@ namespace CSVM.Mech3;
 /// shadow setting. Its mesh stands at that exact frame with the members' committed vertices unchanged,
 /// so every vertex reaches the GPU as it did. A member keeps its mesh instance, which draws a residual
 /// of the surfaces left out (blends, billboards) boxed as the whole mesh. A member is a visible node no
-/// name query has handed out (<see cref="AnimRuntime.ClaimedNodes"/>). A later claim, a visibility
+/// name query has handed out (<see cref="INodeClaims.ClaimedNodes"/>). A later claim, a visibility
 /// change, <see cref="Release"/> or a sweep-found move puts it back on its own mesh.
 /// </summary>
 public sealed partial class WorldMerge : Node3D
@@ -30,7 +30,7 @@ public sealed partial class WorldMerge : Node3D
 
     private readonly Node3D _world;
     private readonly SceneBuilder _scene;
-    private readonly AnimRuntime? _runtime;
+    private readonly INodeClaims? _claims;
     private readonly Func<IEnumerable<Node3D>> _extraClaims;
     private readonly Dictionary<ulong, Member> _members = new();
     private readonly List<Group> _groups = new();
@@ -44,18 +44,18 @@ public sealed partial class WorldMerge : Node3D
     private bool _parked;
 
     /// <summary>Holds the world's merge, empty until <see cref="Follow"/> asks for one.
-    /// <paramref name="extraClaims"/> names subtrees that never merge beyond what the runtime has
+    /// <paramref name="extraClaims"/> names subtrees that never merge beyond what <paramref name="claims"/> has
     /// claimed. ⚠ Keep <paramref name="world"/> at the identity, or a merged frame rounds off its
     /// members' own.</summary>
-    public WorldMerge(Node3D world, SceneBuilder scene, AnimRuntime? runtime, Func<IEnumerable<Node3D>> extraClaims)
+    public WorldMerge(Node3D world, SceneBuilder scene, INodeClaims? claims, Func<IEnumerable<Node3D>> extraClaims)
     {
         Name = "world_merge";
         _world = world;
         _scene = scene;
-        _runtime = runtime;
+        _claims = claims;
         _extraClaims = extraClaims;
-        if (_runtime != null)
-            _runtime.NodeClaimed += OnClaimed;
+        if (_claims != null)
+            _claims.NodeClaimed += OnClaimed;
     }
 
     /// <summary>Gets a value indicating whether the merged meshes draw.</summary>
@@ -92,8 +92,8 @@ public sealed partial class WorldMerge : Node3D
         }
     }
 
-    /// <summary>Gets the runtime whose claims release members. Read by the suites.</summary>
-    internal AnimRuntime? Runtime => _runtime;
+    /// <summary>Gets the claims that release members. Read by the suites.</summary>
+    internal INodeClaims? Claims => _claims;
 
     /// <summary>Puts every member under <paramref name="node"/>, itself included, back on its own
     /// mesh. A writer that reaches a node outside a name query calls this before it writes.</summary>
@@ -126,8 +126,8 @@ public sealed partial class WorldMerge : Node3D
 
     public override void _ExitTree()
     {
-        if (_runtime != null)
-            _runtime.NodeClaimed -= OnClaimed;
+        if (_claims != null)
+            _claims.NodeClaimed -= OnClaimed;
     }
 
     public override void _Notification(int what)
@@ -157,7 +157,7 @@ public sealed partial class WorldMerge : Node3D
         Merged = true;
         Released = 0;
         var blocked = new HashSet<ulong>();
-        foreach (var node in _runtime?.ClaimedNodes() ?? new List<Node3D>())
+        foreach (var node in _claims?.ClaimedNodes() ?? new List<Node3D>())
             blocked.Add(node.GetInstanceId());
         foreach (var node in _extraClaims())
         {
@@ -281,8 +281,8 @@ public sealed partial class WorldMerge : Node3D
     }
 
     private static string NameOf(Member member) =>
-        IsInstanceValid(member.Mesh) && member.Mesh.GetParent() is Node3D owner && owner.HasMeta(AnimRuntime.NameMeta)
-            ? owner.GetMeta(AnimRuntime.NameMeta).AsString() : "?";
+        IsInstanceValid(member.Mesh) && member.Mesh.GetParent() is Node3D owner && owner.HasMeta(BuiltNode.NameMeta)
+            ? owner.GetMeta(BuiltNode.NameMeta).AsString() : "?";
 
     // A switch back: a member changed while the faithful path drew it is released, the rest draw
     // their residuals again.
@@ -327,7 +327,7 @@ public sealed partial class WorldMerge : Node3D
         }
         // A tile with a far twin (SceneBuilder) hands over by its own distance, which one merged mesh cannot keep.
         if (node is MeshInstance3D mi && mi.Name == "mesh" && mi.GetParent() is Node3D owner
-            && owner.HasMeta(AnimRuntime.IndexMeta) && owner.GetNodeOrNull("far") == null)
+            && owner.HasMeta(BuiltNode.IndexMeta) && owner.GetNodeOrNull("far") == null)
         {
             if (claimed)
                 census.Claimed++;

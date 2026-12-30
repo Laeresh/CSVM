@@ -247,7 +247,7 @@ public class CareerZeppelinTests
     {
         // On a trip, where no port factor applies.
         var state = Gang();
-        int hours = state.Tunes.MechanicHoursFor(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
+        int hours = state.Tunes.Market.MechanicHoursFor(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Skill);
         Assert.Equal(hours, state.Workshop.WorkHoursPerDay(inPort: false));
         state.Zeppelin.SetLevel(ZeppelinModule.MachineShop, 2);
         Assert.Equal((int)Math.Round(hours * 1.25, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
@@ -255,7 +255,7 @@ public class CareerZeppelinTests
         Assert.Equal((int)Math.Round(hours * 1.5, MidpointRounding.AwayFromZero), state.Workshop.WorkHoursPerDay(inPort: false));
 
         Assert.True(state.Hands.Dismiss(state.Hands.Crew.Single(c => c.Role == CrewRole.Mechanic).Id));
-        Assert.Equal(state.Tunes.YardHoursPerDay, state.Workshop.ShopHoursPerDay);
+        Assert.Equal(state.Tunes.Market.YardHoursPerDay, state.Workshop.ShopHoursPerDay);
     }
 
     [Fact]
@@ -289,8 +289,8 @@ public class CareerZeppelinTests
     public void Level3Cells_SealBetweenSpacedTorpedoes_NotQuickOnes(float gap, bool bursts)
     {
         var tunes = CareerTunes.Default;
-        float max = 120f * (float)CareerTunes.AtLevel(tunes.GasCellsHullFactors, 3);
-        float rate = (float)CareerTunes.AtLevel(tunes.GasCellsSealRates, 3);
+        float max = 120f * (float)CareerTunes.AtLevel(tunes.Travel.GasCellsHullFactors, 3);
+        float rate = (float)CareerTunes.AtLevel(tunes.Travel.GasCellsSealRates, 3);
         const float torpedo = 200f;
         const float dt = 1f / 60f;
         float health = max - torpedo;
@@ -298,7 +298,7 @@ public class CareerZeppelinTests
         for (float t = 0f; t < gap; t += dt)
         {
             quiet += dt;
-            health = ZeppelinDamage.Sealed(health, max, quiet, (float)tunes.GasCellsSealDelaySeconds, rate, dt);
+            health = ZeppelinDamage.Sealed(health, max, quiet, (float)tunes.Sortie.GasCellsSealDelaySeconds, rate, dt);
         }
 
         Assert.Equal(bursts, health - torpedo <= 0f);

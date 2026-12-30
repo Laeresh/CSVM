@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Spec;
 using Godot;

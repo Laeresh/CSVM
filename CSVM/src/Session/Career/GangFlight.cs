@@ -3,10 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
@@ -41,7 +40,8 @@ internal sealed class GangFlight
     private static readonly string[] ZoneNames = { "nose", "tail", "leftwing", "rightwing" };
 
     private readonly CareerDirector _director;
-    private readonly SessionSpec _session;
+    private readonly WorldSpec _worldSpec;
+    private readonly ProbeSpec _probes;
     private readonly Func<float> _elapsed;
     private readonly Action<string, HudMessages.Side> _post;
     private readonly Func<IReadOnlyList<PlayerRig>> _rigs;
@@ -64,10 +64,11 @@ internal sealed class GangFlight
 
     /// <summary>The gang of <paramref name="director"/>'s sortie. It reads the director's mission, job flags, ending,
     /// relaunch, site and opposition. The constructor gives the sortie's clock, the HUD post and the session's rigs.</summary>
-    internal GangFlight(CareerDirector director, SessionSpec session, Func<float> elapsed, Action<string, HudMessages.Side> post, Func<IReadOnlyList<PlayerRig>> rigs)
+    internal GangFlight(CareerDirector director, WorldSpec worldSpec, ProbeSpec probes, Func<float> elapsed, Action<string, HudMessages.Side> post, Func<IReadOnlyList<PlayerRig>> rigs)
     {
         _director = director;
-        _session = session;
+        _worldSpec = worldSpec;
+        _probes = probes;
         _elapsed = elapsed;
         _post = post;
         _rigs = rigs;
@@ -83,9 +84,6 @@ internal sealed class GangFlight
 
     /// <summary>The wingman turning traitor once its warning is posted, null before it or with none. Read by the suites.</summary>
     internal FlightController? Turncoat => _traitor?.Aircraft;
-
-    /// <summary>Every gang plane's aircraft, the captain's relaunched planes included.</summary>
-    internal IEnumerable<FlightController> Aircraft => _gang.Select(g => g.Aircraft);
 
     /// <summary>The gang's aircraft still flown, a settled wreck's left out: the relaunch's swap frees it.</summary>
     internal IEnumerable<FlightController> Flying => _gang.Where(g => !g.IsSettled).Select(g => g.Aircraft);
@@ -107,7 +105,7 @@ internal sealed class GangFlight
 
     private IReadOnlyList<PlayerRig> Rigs => _rigs();
 
-    private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Seats => _worldSpec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
     /// <summary>A co-op guest's report as the host folds it into the gang's, on its seat's plane. The pilot the guest took
     /// over earns the experience, and <see cref="PlaneReport.Guest"/> spares them the crash's injury. The armour, parts, crash and stock are the guest's own <paramref name="words"/>, each gun
@@ -156,7 +154,7 @@ internal sealed class GangFlight
 
     /// <summary>Which zone a muzzle sits in, off its distance from the centreline; negative x is port.</summary>
     internal static string ZoneOfMuzzle(float x) =>
-        x < -CareerTunes.Default.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.FuselageHalfWidth ? "rightwing" : "nose";
+        x < -CareerTunes.Default.Sortie.FuselageHalfWidth ? "leftwing" : x > CareerTunes.Default.Sortie.FuselageHalfWidth ? "rightwing" : "nose";
 
     /// <summary>career-loop decision 44: a part's chance to break on a hit that reaches its zone's structure. It is the
     /// share of that structure lost, certain at none left.</summary>
@@ -193,9 +191,10 @@ internal sealed class GangFlight
     /// <summary>Each order come due, then every wingman's standing order. The director steps the clock first.</summary>
     internal void StepOrders()
     {
-        foreach (var obeyed in _orders.Due(_elapsed()))
+        var due = _orders.Due(_elapsed());
+        for (int i = 0; i < due.Count; i++)
         {
-            Obey(obeyed);
+            Obey(due[i]);
         }
 
         for (int i = 0; i < _wingmen.Count; i++)
@@ -312,7 +311,7 @@ internal sealed class GangFlight
         if (_wingmen.Count > 0)
         {
             captain.Seat.FlightOrdered = order => Order(order, TargetOf(captain));
-            if (_session.Probes.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
+            if (_probes.DebugOrderPad && captain.PilotHud.AttachOrderPad() is { } pad)
             {
                 pad.Pad.Pinned = true;
             }
@@ -427,14 +426,43 @@ internal sealed class GangFlight
         return true;
     }
 
+    /// <summary>Refills <paramref name="into"/>, a list the caller keeps, with <see cref="Flying"/>, so a step allocates none.</summary>
+    internal List<FlightController> CollectFlying(List<FlightController> into)
+    {
+        into.Clear();
+        foreach (var plane in _gang)
+        {
+            if (!plane.IsSettled)
+            {
+                into.Add(plane.Aircraft);
+            }
+        }
+
+        return into;
+    }
+
+    /// <summary>Whether a gang plane in play, the captain's relaunched ones included, is within <paramref name="metres"/> of <paramref name="at"/>.</summary>
+    internal bool AnyWithin(Vector3 at, float metres)
+    {
+        foreach (var plane in _gang)
+        {
+            if (plane.Aircraft.InPlay && plane.Aircraft.WorldPosition.DistanceTo(at) <= metres)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The spec's traitor wingman, still flying at the warning's second, is named on the radio. After the gap it
     /// leaves the escort and the orders for the enemy team, after the captain. Its down meets no objective.</summary>
     internal void StepTraitor()
     {
         var tunes = CareerTunes.Default;
-        if (_traitor == null && _session.World.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.TraitorWarnSeconds)
+        if (_traitor == null && _worldSpec.CareerSortie?.Traitor is { } id && _elapsed() >= tunes.Sortie.TraitorWarnSeconds)
         {
-            _traitor = _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
+            _traitor = StillFlying(id);
             if (_traitor != null)
             {
                 _post(Lines.Text("career_flight.radio_wingman_on_a"), HudMessages.Side.Enemy);
@@ -442,7 +470,7 @@ internal sealed class GangFlight
             }
         }
 
-        if (_traitor == null || _turned || _elapsed() < tunes.TraitorWarnSeconds + tunes.TraitorTurnGapSeconds)
+        if (_traitor == null || _turned || _elapsed() < tunes.Sortie.TraitorWarnSeconds + tunes.Sortie.TraitorTurnGapSeconds)
         {
             return;
         }
@@ -661,7 +689,7 @@ internal sealed class GangFlight
 
         if (fresh.HasFlag(PlaneParts.Engine))
         {
-            plane.Aircraft.ThrustScale = CareerTunes.Default.DamagedEngineThrust;
+            plane.Aircraft.ThrustScale = CareerTunes.Default.Sortie.DamagedEngineThrust;
         }
 
         Log.Info("core", $"career: plane {plane.Seat.Plane} ({plane.Aircraft.Name}) {fresh} damaged{(plane.Carried.HasFlag(fresh) ? " before the sortie" : "")}{(chance is { } p ? $" (p {p:0.00})" : "")}");
@@ -716,12 +744,12 @@ internal sealed class GangFlight
         if (pilot.Escort is { } escort)
         {
             escort.FreeToEngage = !cover || Attacks(pilot.Gunner?.Target);
-            escort.LeashM = cover ? tunes.CoverLeash(_orders.Talker(wingman)) : null;
+            escort.LeashM = cover ? tunes.Sortie.CoverLeash(_orders.Talker(wingman)) : null;
         }
 
         if (pilot.Rocketeer is { } rockets)
         {
-            rockets.RefireScale = _orders.Rockets(wingman) ? tunes.RocketOrderRefireShare : 1f;
+            rockets.RefireScale = _orders.Rockets(wingman) ? tunes.Sortie.RocketOrderRefireShare : 1f;
         }
     }
 
@@ -733,9 +761,41 @@ internal sealed class GangFlight
         target is FlightController { InPlay: true } enemy && enemy.Team != AimAssist.PlayerTeam
         && enemy.Pilot?.Gunner?.Target is { } held && (held is not FlightController plane || plane.Team == AimAssist.PlayerTeam);
 
-    private FlightController? NearestAttacker(Vector3 from) =>
-        _director.Opposition.Enemies.Concat(_director.Opposition.ThirdParties).Select(e => e.Aircraft).Concat(_turned ? new[] { _traitor!.Aircraft } : Array.Empty<FlightController>()).Where(Attacks)
-            .OrderBy(a => a.WorldPosition.DistanceSquaredTo(from)).FirstOrDefault();
+    // Each cover wingman without an attacker asks this every step, so it walks the lists by index. The first of two as near wins.
+    private FlightController? NearestAttacker(Vector3 from)
+    {
+        FlightController? nearest = null;
+        float least = 0f;
+        var enemies = _director.Opposition.Enemies;
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            Nearer(enemies[i].Aircraft);
+        }
+
+        var third = _director.Opposition.ThirdParties;
+        for (int i = 0; i < third.Count; i++)
+        {
+            Nearer(third[i].Aircraft);
+        }
+
+        if (_turned)
+        {
+            Nearer(_traitor!.Aircraft);
+        }
+
+        return nearest;
+
+        void Nearer(FlightController plane)
+        {
+            if (Attacks(plane) && plane.WorldPosition.DistanceSquaredTo(from) is var off && (nearest == null || off < least))
+            {
+                (nearest, least) = (plane, off);
+            }
+        }
+    }
+
+    // The wingman of crew id while it still flies.
+    private GangPlane? StillFlying(int id) => _wingmen.Find(w => w.Seat.Pilot?.Id == id && !w.Crashed && w.Aircraft.InPlay);
 
     // One seated gang plane in the air, and what it has taken, spent and scored since Begin.
     private sealed class GangPlane

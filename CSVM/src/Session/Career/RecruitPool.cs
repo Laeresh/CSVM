@@ -6,7 +6,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The port's weekly recruit pool: a few pilots and ground crew, each at the fixed asking wage of
-/// <see cref="CareerTunes.WageFor"/>, a Greedy pilot's raised. The pool is pure in the career's seed and the week. A save
+/// <see cref="CrewTunes.WageFor"/>, a Greedy pilot's raised. The pool is pure in the career's seed and the week. A save
 /// keeps only which slots were hired, and a hired candidate leaves the pool until the next restock.
 /// </summary>
 public sealed class RecruitPool
@@ -40,17 +40,17 @@ public sealed class RecruitPool
         _hired.Clear();
         SkillLift = Math.Clamp(lift, 0, Math.Max(0, CrewMember.MaxSkill - tunes.RecruitSkill.Max));
         var band = (tunes.RecruitSkill.Min + SkillLift, tunes.RecruitSkill.Max + SkillLift);
-        for (int slot = 0; slot < tunes.RecruitPoolSize; slot++)
+        for (int slot = 0; slot < tunes.Crew.RecruitPoolSize; slot++)
         {
             // Two streams, so the role and trait draws never share an index with CrewMember.Roll's.
             var pick = CareerDice.For(careerSeed, "recruit-pick", week, slot);
-            var role = pick.Unit(0) < tunes.RecruitPilotShare ? CrewRole.Pilot : GroundRoles[pick.Range(1, 0, GroundRoles.Length - 1)];
+            var role = pick.Unit(0) < tunes.Crew.RecruitPilotShare ? CrewRole.Pilot : GroundRoles[pick.Range(1, 0, GroundRoles.Length - 1)];
             var member = CrewMember.Roll(role, CareerDice.For(careerSeed, "recruits", week, slot), band, tunes, taken: _slots.Select(m => m.Name).ToList());
             if (member.IsPilot)
             {
                 for (int t = 0; t < Traits.Length; t++)
                 {
-                    if (pick.Unit(2 + t) < tunes.RecruitTraitChance && TraitCount(member.Traits) < tunes.RecruitMaxTraits)
+                    if (pick.Unit(2 + t) < tunes.Crew.RecruitTraitChance && TraitCount(member.Traits) < tunes.Crew.RecruitMaxTraits)
                     {
                         member.Traits |= Traits[t];
                     }
@@ -58,7 +58,7 @@ public sealed class RecruitPool
 
                 if (member.Traits.HasFlag(PilotTraits.Greedy))
                 {
-                    member.Wage = (int)Math.Round(member.Wage * tunes.GreedyWageFactor, MidpointRounding.AwayFromZero);
+                    member.Wage = (int)Math.Round(member.Wage * tunes.Crew.GreedyWageFactor, MidpointRounding.AwayFromZero);
                 }
             }
 

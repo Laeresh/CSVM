@@ -2,9 +2,10 @@ using System;
 using CSVM.Bindings;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Session.Roster;
 using CSVM.Spec;
-using CSVM.UI.Screens;
+using CSVM.UI.Menu.Original;
 using Godot;
 
 namespace CSVM.Testing;
@@ -170,7 +171,7 @@ internal static class MouseFlightSuites
         pad.Seat.UseKeyboard = false;
         var host = new Session.World.CutsceneController();
         var world = new Node3D { Name = "CutsceneMouseWorld" };
-        var runtime = new Mech3.AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true };
+        var runtime = new Mech3.Anim.AnimRuntime { AutoStart = false, ManualAdvance = true, SoundHandledElsewhere = true };
         ctx.Host.AddChild(host);
         ctx.Host.AddChild(world);
         ctx.Host.AddChild(runtime);

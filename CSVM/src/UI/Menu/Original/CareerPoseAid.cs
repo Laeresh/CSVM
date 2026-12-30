@@ -411,7 +411,7 @@ internal sealed class CareerPoseAid
                 // hurt pilot has two traits and two crashes. The week's pool is whole.
                 var pilot = state.Hands.Crew.First(c => c.IsPilot);
                 (pilot.Experience, pilot.Level, pilot.StatPoints, pilot.Sorties, pilot.Kills, pilot.Crashes, pilot.Traits) = (20, 1, 1, 6, 4, 1, PilotTraits.Gunslinger);
-                var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+                var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.Crew.StartingSkill, state.Tunes));
                 (hurt.Experience, hurt.Sorties, hurt.Kills, hurt.Crashes, hurt.Traits) = (15, 3, 1, 2, PilotTraits.Careful | PilotTraits.Hothead);
                 (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.BadlyHurt, 21);
                 _host.Open(OriginalScreen.CareerCrew);
@@ -419,7 +419,7 @@ internal sealed class CareerPoseAid
                 // Three more pilots run the list long.
                 for (int n = 1; page == "crew-scrolled" && n <= 3; n++)
                 {
-                    state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+                    state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
                 }
 
                 break;
@@ -428,7 +428,7 @@ internal sealed class CareerPoseAid
                 // cause: the pilot angry, a hurt recruit low, the mechanic leaving.
                 state.AdvanceDays(3);
                 state.Hands.SetArticles(ArticlesMode.Shares);
-                var low = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.StartingSkill, state.Tunes));
+                var low = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 0), state.Tunes.Crew.StartingSkill, state.Tunes));
                 (low.Morale, low.MoraleCause, low.Injury, low.InjuryDaysLeft) = (25, MoraleCause.WingmanDown, InjuryState.Wounded, 4);
                 (state.Hands.Crew.First(c => c.IsPilot).Morale, state.Hands.Crew.First(c => c.IsPilot).MoraleCause) = (18, MoraleCause.Unpaid);
                 if (state.Hands.Crew.FirstOrDefault(c => c.Role == CrewRole.Mechanic) is { } mechanic)
@@ -477,7 +477,7 @@ internal sealed class CareerPoseAid
 
         for (int n = 0; state.Hands.Crew.Count(c => c.IsPilot) < state.Planes.Count - 1; n++)
         {
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
         }
     }
 
@@ -562,7 +562,7 @@ internal sealed class CareerPoseAid
         }
 
         var first = state.Legends.Acts[0];
-        Quietly(first.Day - state.Tunes.LegendsWarningDays - state.Day);
+        Quietly(first.Day - state.Tunes.Heat.LegendsWarningDays - state.Day);
         if (page == "warning")
         {
             _host.Open(OriginalScreen.CareerBridge);

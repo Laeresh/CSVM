@@ -9,6 +9,7 @@ using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -68,6 +69,9 @@ public static class TestHarness
     // Log's own error lines read "ERROR [cat] …", no colon, and are deliberately out of scope
     // here, because the suite that emitted one has already failed on it.
     private static readonly Regex EngineError = new(@"^(ERROR|SCRIPT ERROR|USER ERROR): ", RegexOptions.Compiled);
+
+    // The shader texts CheckShaderOrder has read.
+    private static readonly HashSet<string> OrderedShaders = new(StringComparer.Ordinal);
 
     private static readonly List<Suite> Registry = new();
 
@@ -179,6 +183,7 @@ public static class TestHarness
             try
             {
                 suite.Body(ctx);
+                CheckShaderOrder(ctx);
                 status = ctx.Failures.Count == 0 ? SuiteStatus.Pass : SuiteStatus.Fail;
             }
             catch (SuiteSkippedException e)
@@ -453,6 +458,16 @@ public static class TestHarness
     /// <summary>How many engine error lines this run's log holds so far, or null with no log. For a
     /// suite that brackets its own work.</summary>
     internal static int? EngineErrorsSoFar() => ScreenEngineLog(ErrorAllowlist, out _)?.Total;
+
+    // Holds every shader text the suite made to ShaderOrder's rule. A text is read once per process.
+    private static void CheckShaderOrder(TestContext ctx)
+    {
+        foreach (string text in ShaderCensus.Texts.Where(OrderedShaders.Add))
+        {
+            if (ShaderOrder.DerivativeAfterDiscard(text, Godot.FileAccess.GetFileAsString) is { } found)
+                ctx.Check(false, $"a shader discards a pixel before it reads {found}, which is undefined after a discard; its text begins {text[..Math.Min(text.Length, 400)]}");
+        }
+    }
 
     // Narrows an already-valid selection to one shard and tags the context, so every artifact this
     // process writes lands under .scratch/<tag>/ instead of over a sibling shard's.
@@ -1339,7 +1354,7 @@ public sealed class TestContext
         // ClearMembership drops a roster but not its nodes, and the next suite's spawn would ram one.
         foreach (var child in Host.GetChildren())
         {
-            if (child.IsQueuedForDeletion() || child is Flight.Airframe.FlightController)
+            if (child.IsQueuedForDeletion() || child is Flight.Rigs.FlightController)
             {
                 child.Free();
             }

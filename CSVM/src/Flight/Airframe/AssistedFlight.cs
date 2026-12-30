@@ -86,12 +86,16 @@ public static class AssistedFlight
     /// its own bank drift. The rest stays for closing the bank's error.</summary>
     public const float RollLead = 0.7f;
 
+    /// <summary>20 deg: the bank beyond 90 degrees from the held level at which the plane changes sides.
+    /// The level chase rolls its frame over at the same bank, so the stick and the screen change sides
+    /// together. A knife-edge held within it keeps the level. TUNE.</summary>
+    public const float FlipPastRad = 0.3491f;
+
     // Nose verticality past which bank is too ill-defined to mix a turn through or hold a climb on.
     private const float NearVerticalNoseY = 0.985f;
 
-    // The bank's cosine past which the plane changes sides. It is the level chase's own flip, so
-    // the stick and the screen change sides together.
-    private static readonly float InvertedEdge = Mathf.Sin(Camera.LevelChase.FlipPastRad);
+    // The bank's cosine past which the plane changes sides.
+    private static readonly float InvertedEdge = Mathf.Sin(FlipPastRad);
 
     /// <summary>One step's deflections from the pilot's summed stick. Its signs are the plant's own:
     /// Roll + turns left, Pitch + climbs, Yaw + noses left. Every field other than the three

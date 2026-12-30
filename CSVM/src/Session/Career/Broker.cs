@@ -73,10 +73,10 @@ public sealed class Broker
     /// <summary>Why the broker trades nothing here, null while one is in port and the zeppelin moored.</summary>
     public string? Refusal => _career.Voyage.Held != null ? Lines.Text("career.the_zeppelin_is_under") : !_career.Market.BrokerInPort ? Lines.Text("career_market.no_broker_in_port") : null;
 
-    /// <summary>How far the radio hears of deals, in km: the radio room's <see cref="CareerTunes.RadioDealReachKm"/> plus
-    /// <see cref="CareerTunes.RadioDealReachPerSkillKm"/> per point of the best fit operator's skill; 0 with none aboard.</summary>
+    /// <summary>How far the radio hears of deals, in km: the radio room's <see cref="MarketTunes.RadioDealReachKm"/> plus
+    /// <see cref="MarketTunes.RadioDealReachPerSkillKm"/> per point of the best fit operator's skill; 0 with none aboard.</summary>
     public int RadioReachKm => _career.Hands.RadioOperatorAboard
-        ? _career.Zeppelin.AtLevel(Tunes.RadioDealReachKm, ZeppelinModule.RadioRoom) + (Tunes.RadioDealReachPerSkillKm * _career.Hands.RadioOperatorSkill)
+        ? _career.Zeppelin.AtLevel(Tunes.Market.RadioDealReachKm, ZeppelinModule.RadioRoom) + (Tunes.Market.RadioDealReachPerSkillKm * _career.Hands.RadioOperatorSkill)
         : 0;
 
     /// <summary>The open deals within <see cref="RadioReachKm"/> of <see cref="Voyage.Moored"/>, the nearest first. Moored it is
@@ -134,9 +134,9 @@ public sealed class Broker
         Round(MarketPrice(deal.Lot, fit) * (100 - deal.Discount) / 100.0);
 
     /// <summary>What a search request for <paramref name="lot"/> costs: its <see cref="MarketPrice"/> with
-    /// <see cref="CareerTunes.BrokerSearchMarkup"/> on it.</summary>
+    /// <see cref="MarketTunes.BrokerSearchMarkup"/> on it.</summary>
     public int SearchPrice(BrokerLot lot) =>
-        Round(MarketPrice(lot) * (1 + Tunes.BrokerSearchMarkup));
+        Round(MarketPrice(lot) * (1 + Tunes.Market.BrokerSearchMarkup));
 
     /// <summary>Buys the moored port's deal of roll index <paramref name="index"/> into the hold, or a plane into the gang's
     /// planes named <paramref name="type"/> and the lowest free number. Refused, changing nothing, under <see cref="Refusal"/>,
@@ -175,7 +175,7 @@ public sealed class Broker
     }
 
     /// <summary>Places a search request for <paramref name="lot"/> at <see cref="SearchPrice"/>, due
-    /// <see cref="CareerTunes.BrokerSearchDays"/> from today. Refused, changing nothing, under <see cref="Refusal"/>, for a
+    /// <see cref="MarketTunes.BrokerSearchDays"/> from today. Refused, changing nothing, under <see cref="Refusal"/>, for a
     /// plane, a lot not of one, an unpriced rocket, or short of cash. Every <see cref="Searchable"/> lot is of one.</summary>
     public bool Search(BrokerLot lot)
     {
@@ -186,33 +186,33 @@ public sealed class Broker
             return false;
         }
 
-        _searches.Add(new SearchRequest(lot, _career.Day + Tunes.BrokerSearchDays));
+        _searches.Add(new SearchRequest(lot, _career.Day + Tunes.Market.BrokerSearchDays));
         return true;
     }
 
     /// <summary>The deals a broker at the port of <paramref name="portSeed"/> offers in <paramref name="week"/>, on a stream of
-    /// their own so no other draw moves. Each is guns, an engine or racks, or at <see cref="CareerTunes.BrokerDealPlaneChance"/>
+    /// their own so no other draw moves. Each is guns, an engine or racks, or at <see cref="MarketTunes.BrokerDealPlaneChance"/>
     /// a used plane, whatever the port's shelf carries. Pure in the seed and the week.</summary>
     internal static IReadOnlyList<Deal> Roll(ulong portSeed, int week, CareerTunes tunes)
     {
         var dice = CareerDice.For(portSeed, DealStream, week);
         var deals = new List<Deal>();
         var rockets = Rockets(tunes);
-        for (int i = 0, n = dice.Range(0, tunes.BrokerDeals.Min, tunes.BrokerDeals.Max); i < n; i++)
+        for (int i = 0, n = dice.Range(0, tunes.Market.BrokerDeals.Min, tunes.Market.BrokerDeals.Max); i < n; i++)
         {
             int draw = 1 + (i * DrawsPerDeal);
-            BrokerLot lot = dice.Unit(draw) < tunes.BrokerDealPlaneChance
+            BrokerLot lot = dice.Unit(draw) < tunes.Market.BrokerDealPlaneChance
                 ? new BrokerLot(BrokerGoods.Plane, 1, Plane: new UsedOffer(dice.Range(draw + 2, 0, HangarEconomy.Airframes.Length - 1), dice.Next(draw + 3)))
                 : dice.Range(draw + 1, 0, rockets.Count > 0 ? 2 : 1) switch
                 {
-                    0 => new BrokerLot(BrokerGoods.Guns, dice.Range(draw + 2, 1, tunes.MaxMarketGuns), Calibre: dice.Range(draw + 3, 0, HangarEconomy.GunTable.Length - 1)),
+                    0 => new BrokerLot(BrokerGoods.Guns, dice.Range(draw + 2, 1, tunes.Market.MaxMarketGuns), Calibre: dice.Range(draw + 3, 0, HangarEconomy.GunTable.Length - 1)),
                     1 => new BrokerLot(BrokerGoods.Engine, 1, Engine: new EngineStock(dice.Range(draw + 2, 0, EngineStock.Sizes - 1), dice.Range(draw + 3, 0, HangarEconomy.EngineCostOffsets.Length - 1))),
-                    _ => new BrokerLot(BrokerGoods.Rockets, dice.Range(draw + 2, 1, Math.Max(1, tunes.MaxRocketRacks)), Rocket: rockets[dice.Range(draw + 3, 0, rockets.Count - 1)]),
+                    _ => new BrokerLot(BrokerGoods.Rockets, dice.Range(draw + 2, 1, Math.Max(1, tunes.Market.MaxRocketRacks)), Rocket: rockets[dice.Range(draw + 3, 0, rockets.Count - 1)]),
                 };
             // Each deal opens on its own day of the week, so a port with a broker offers something on most days.
-            int days = Math.Min(CareerTunes.DaysPerWeek, dice.Range(draw + 5, tunes.BrokerDealDays.Min, tunes.BrokerDealDays.Max));
+            int days = Math.Min(CareerTunes.DaysPerWeek, dice.Range(draw + 5, tunes.Market.BrokerDealDays.Min, tunes.Market.BrokerDealDays.Max));
             int first = (week * CareerTunes.DaysPerWeek) + dice.Range(draw + 6, 0, CareerTunes.DaysPerWeek - days);
-            deals.Add(new Deal(i, lot, dice.Range(draw + 4, tunes.BrokerDealDiscount.Min, tunes.BrokerDealDiscount.Max), first, first + days - 1));
+            deals.Add(new Deal(i, lot, dice.Range(draw + 4, tunes.Market.BrokerDealDiscount.Min, tunes.Market.BrokerDealDiscount.Max), first, first + days - 1));
         }
 
         return deals;
@@ -241,7 +241,7 @@ public sealed class Broker
     }
 
     // The rocket ids in one order, the deals' and the searches' alike.
-    private static List<string> Rockets(CareerTunes tunes) => tunes.RocketPrices.Keys.Order(StringComparer.Ordinal).ToList();
+    private static List<string> Rockets(CareerTunes tunes) => tunes.Market.RocketPrices.Keys.Order(StringComparer.Ordinal).ToList();
 
     private static int Round(double value) => (int)Math.Round(value, MidpointRounding.AwayFromZero);
 
@@ -258,7 +258,7 @@ public sealed class Broker
                 hold.AddEngines(lot.Engine.As(false), lot.Count);
                 break;
             case BrokerGoods.Rockets:
-                hold.AddRockets(lot.Rocket!, lot.Count * Tunes.RocketRack(lot.Rocket!));
+                hold.AddRockets(lot.Rocket!, lot.Count * Tunes.Market.RocketRack(lot.Rocket!));
                 break;
         }
     }

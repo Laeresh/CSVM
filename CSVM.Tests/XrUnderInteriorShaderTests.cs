@@ -20,18 +20,18 @@ public class XrUnderInteriorShaderTests
         string under = Text(underInterior: true);
         string interior = Text(underInterior: false);
 
-        Assert.Contains($"stencil_mode read, compare_not_equal, {SceneBuilder.XrInteriorStencil};", under);
+        Assert.Contains($"stencil_mode read, compare_not_equal, {ShaderText.XrInteriorStencil};", under);
         Assert.DoesNotContain("stencil_mode write", under);
         Assert.Contains("depth_draw_always", under);
         Assert.Contains("ALPHA = 1.0;", under);
-        Assert.Contains($"stencil_mode write, compare_always, {SceneBuilder.XrInteriorStencil};", interior);
+        Assert.Contains($"stencil_mode write, compare_always, {ShaderText.XrInteriorStencil};", interior);
         Assert.DoesNotContain("ALPHA", interior);
     }
 
     // An opaque, textured, lit, fogged stereo-interior surface, the store copies' common case.
     private static string Text(bool underInterior)
     {
-        var method = typeof(SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(SceneShaders).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name is "textured" or "lit" or "fogged" or "xrInterior" || (p.Name == "underInterior" && underInterior))
             : Activator.CreateInstance(p.ParameterType)!).ToArray();

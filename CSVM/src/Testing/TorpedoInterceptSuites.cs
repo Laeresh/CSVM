@@ -5,6 +5,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Session.InstantAction;
@@ -101,7 +102,7 @@ internal static class TorpedoInterceptSuites
         foreach (var name in new[] { "pitch", "muzzle" })
         {
             var node = new Node3D();
-            node.SetMeta(AnimRuntime.NameMeta, name);
+            node.SetMeta(BuiltNode.NameMeta, name);
             site.AddChild(node);
         }
 

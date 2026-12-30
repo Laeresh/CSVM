@@ -663,14 +663,14 @@ public sealed record SessionSpec
 
     /// <summary>The saved opening view folded in, on the difficulty's own rules with <c>--view=</c>
     /// in the flag's place. A command line naming a mode beats the saved word. A word
-    /// <see cref="CSVM.Flight.Camera.PilotView.Parse"/> refuses, or null, changes nothing, and a
+    /// <see cref="CSVM.Flight.Airframe.PilotView.Parse"/> refuses, or null, changes nothing, and a
     /// <c>--det</c> run reads no saved option. Not folded outside <see cref="ModeSpec.Fly"/>, since the two
     /// first-person views sit on a flown aircraft's camera and the other modes have cameras of
     /// their own. It runs after <c>Validate</c>, so it keeps that rule rather than warning.</summary>
     public SessionSpec WithSavedDefaultView(string? savedWord)
     {
         if (Placement.ViewModeExplicit || Det || !Kind.Fly
-            || CSVM.Flight.Camera.PilotView.Parse(savedWord ?? string.Empty) is not { } saved)
+            || CSVM.Flight.Airframe.PilotView.Parse(savedWord ?? string.Empty) is not { } saved)
         {
             return this;
         }
@@ -685,7 +685,7 @@ public sealed record SessionSpec
     public SessionSpec WithHeadsetView(bool headset) =>
         !headset || Placement.ViewModeExplicit || Placement.View != 0 || !Kind.Fly
             ? this
-            : this with { Placement = Placement.WithViewMode(Flight.Camera.PilotViewMode.Cockpit) };
+            : this with { Placement = Placement.WithViewMode(Flight.Airframe.PilotViewMode.Cockpit) };
 
     /// <summary>The saved automatic head turn folded in, on
     /// <see cref="WithSavedNearestAfterKill"/>'s rules. Nothing on the command line names it, and

@@ -1,3 +1,4 @@
+using CSVM.Flight.Airframe;
 using Godot;
 
 namespace CSVM.Flight.Camera;
@@ -12,16 +13,12 @@ public readonly record struct LevelChaseHold(Vector3 Right, Vector3 Target);
 /// with its bank taken out, so a turn never tilts the horizon. Unlike <see cref="XrMount.NoRoll"/>
 /// the up is not kept on the sky's side: the frame follows the aircraft over the top of a loop.
 /// Its right axis rests on one of the two level rights. Once the bank passes 90 degrees plus
-/// <see cref="FlipPastRad"/> from it, it rolls to the other through the aircraft's side, at
+/// <see cref="AssistedFlight.FlipPastRad"/> from it, it rolls to the other through the aircraft's side, at
 /// <see cref="RollRateRad"/>. Within <see cref="XrMount.VerticalConeCos"/> of vertical the level is
 /// undefined and the held right is carried. Engine-free; the rule is in docs/architecture/Flight.md.
 /// </summary>
 public static class LevelChase
 {
-    /// <summary>20 deg: the bank beyond 90 degrees from the held level at which the frame rolls to
-    /// the other. A knife-edge held within it keeps the level. TUNE.</summary>
-    public const float FlipPastRad = 0.3491f;
-
     /// <summary>240 deg/s: the fastest the frame rolls. Above the 180 deg/s of a hard aileron roll,
     /// so the frame never falls half a turn behind the aircraft. TUNE.</summary>
     public const float RollRateRad = 4.1888f;
@@ -49,7 +46,7 @@ public static class LevelChase
             if (!vertical)
             {
                 target = target.Dot(level) >= 0f ? level : -level;
-                if (wing.Dot(target) < -Mathf.Sin(FlipPastRad))
+                if (wing.Dot(target) < -Mathf.Sin(AssistedFlight.FlipPastRad))
                 {
                     target = -target;
                 }

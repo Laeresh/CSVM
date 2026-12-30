@@ -8,13 +8,16 @@ namespace CSVM.Mech3;
 /// <summary>
 /// The zrdr front-end of the animation system: reads reader ANIMATION_DEFINITIONS and normalizes
 /// them into the same <see cref="AnimDefinition"/> model <see cref="AnimArchive"/> produces, so
-/// <see cref="AnimRuntime"/> executes one shape. Decode and reader/compiled unit table: docs/
+/// <c>Anim.AnimRuntime</c> executes one shape. Decode and reader/compiled unit table: docs/
 /// formats/anim-definitions.md.
 /// ⚠ Both sources are needed; neither subsumes the other. A mission's compiled archive carries
 /// only the defs it lists, and <c>zepstate</c>/<c>startanims</c> are never compiled at all.
 /// </summary>
 public static class AnimDefs
 {
+    /// <summary>The reader's <c>ANIMATION_LOD HIGH</c>, as the compiled archives write it.</summary>
+    public const int HighLod = 2;
+
     /// <summary>Loads every ANIMATION_DEFINITION from all reader files of a scope.
     /// Missing archive → empty list (mission folders without anim readers are normal).</summary>
     public static List<AnimDefinition> LoadArchive(ZrdrSet zrdr)
@@ -579,7 +582,7 @@ public static class AnimDefs
     {
         "LOW" => 0,
         "MED" or "MEDIUM" => 1,
-        _ => AnimRuntime.HighLod,
+        _ => HighLod,
     };
 
     private static Dictionary<string, object?> Obj3(float x, float y, float z) =>

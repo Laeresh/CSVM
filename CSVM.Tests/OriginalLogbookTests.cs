@@ -156,6 +156,54 @@ public class OriginalLogbookTests
         Assert.Contains(Pictures(check.Compose()), p => Named(p, "sheet_flip") && warmed.Contains(p.Art.Name));
     }
 
+    [Theory]
+    [InlineData("bridge")]
+    [InlineData("chart")]
+    [InlineData("event")]
+    [InlineData("contracts")]
+    [InlineData("hangar")]
+    [InlineData("refit")]
+    [InlineData("crew")]
+    [InlineData("zeppelin")]
+    [InlineData("ledger")]
+    [InlineData("briefing")]
+    [InlineData("briefing-sites")]
+    [InlineData("briefing-waypoints")]
+    [InlineData("flight-check")]
+    [InlineData("debrief")]
+    [InlineData("debrief-sites")]
+    [InlineData("salvage")]
+    [InlineData("legends-act")]
+    public void OnceTheArrivalHasLanded_NoComposeIsAsked_AndThePanelsOnTheClockAloneShowWhatOneWouldDraw(string aid)
+    {
+        var shell = Shell(out _);
+        var logbook = shell.Logbook!;
+        Assert.True(logbook.Pose(CareerPoseAid.Aid + ":" + aid));
+        logbook.Motion.Pin = null;
+        var board = shell.Compose();
+        int composes = 1;
+        while (logbook.Advance(1d / 60d))
+        {
+            Assert.InRange(++composes, 0, 600);
+            board = shell.Compose();
+        }
+
+        // The clock runs on over the standing board. A compose now would draw the still panels as they stand and each moving one
+        // as it poses itself, so asking for none loses nothing.
+        Assert.False(logbook.Advance(0.7));
+        var stood = board.Panels().ToList();
+        var now = shell.Compose().Panels().ToList();
+        Assert.Equal(now.Select(p => p.Repose != null), stood.Select(p => p.Repose != null));
+        foreach (var (was, fresh) in stood.Zip(now))
+        {
+            Assert.Equal((fresh.Revs, fresh.Pivot, fresh.Scale, fresh.Shift, fresh.Fade, fresh.Linear), (was.Revs, was.Pivot, was.Scale, was.Shift, was.Fade, was.Linear));
+            Assert.Equal(fresh.InDrawOrder(), was.Reposed().InDrawOrder());
+        }
+
+        // The zeppelin bobs in every one of them, so the loops do move.
+        Assert.Contains(stood, p => p.Repose != null && !p.InDrawOrder().SequenceEqual(p.Reposed().InDrawOrder()));
+    }
+
     [Fact]
     public void ALeaf_TurnsForwardOrBack_ByTabOrder_ThePageItLandsOnKeepingItsText_AndThePageItUncoversShowingTheNew()
     {
@@ -494,7 +542,7 @@ public class OriginalLogbookTests
     {
         var board = Bridge(out _).Compose();
         (float X, float Y) Pin(string id) => CareerChartPage.Sheets.PinAt(CareerPorts.All.First(p => p.Id == id));
-        BoardLine Named(string text) => Assert.Single(board.Lines, l => l.Text == text);
+        BoardLine Named(string text) => Assert.Single(board.InDrawOrder().OfType<BoardLine>(), l => l.Text == text);
         float Middle(BoardLine line) => line.X + (line.Width / 2f);
 
         // Each name once, bold, in the chart's own serif.
@@ -651,7 +699,7 @@ public class OriginalLogbookTests
         // Halfway the zeppelin flies nose first between the two moorings and the rail reads the voyage's middle day.
         // The moored note waits for the landing.
         Assert.Equal(("hollywood", 6), (career.Current.Voyage.Moored.Id, career.Current.Day));
-        var zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        var zeppelin = Assert.Single(Pictures(shell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
         Assert.InRange(zeppelin.X, Math.Min(a.X, b.X) + 1f, Math.Max(a.X, b.X) - 1f);
         Assert.Equal(MathF.Atan2(b.X - a.X, a.Y - b.Y) / MathF.Tau, zeppelin.Revs, 4);
@@ -662,7 +710,7 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Accept = true });
         Assert.Contains("Day 6, week 1", Lines(shell));
         Assert.Contains("Moored at Hollywood", Lines(shell));
-        zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        zeppelin = Assert.Single(Pictures(shell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         Assert.Equal(CareerChartPage.Sheets.Lifted(to).X, zeppelin.X);
     }
 
@@ -1526,7 +1574,7 @@ public class OriginalLogbookTests
 
         // The zeppelin waits where the raiders struck, the rail on the strike's day, and the note offers the fight.
         var trip = state.Voyage.Held!.Value.Trip;
-        var zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        var zeppelin = Assert.Single(Pictures(shell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
         Assert.Equal(a.X + ((b.X - a.X) * CareerChartPage.StrikeShare), zeppelin.X, 3);
         Assert.Equal(departed + (int)MathF.Round(CareerChartPage.StrikeShare * trip.Days), CareerChartPage.HeldDay(state));
@@ -1558,11 +1606,11 @@ public class OriginalLogbookTests
         // CONTINUE TRAVEL lands the trip with its days and fuel, and the port's pages open again.
         Press(shell, CareerBridgePage.SkipKey);
         Assert.Null(state.Voyage.Held);
-        Assert.Equal((to, departed + trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Equal((to, departed + trip.Days + state.Tunes.Contracts.SortieDays), (state.Voyage.Moored, state.Day));
         Assert.Contains("Moored at " + to.Name, Lines(shell));
         Assert.Contains(CareerWords.Days(trip.Days) + " passed on the way", Lines(shell));
         Assert.Contains("Fuel paid " + CareerWords.Money(trip.Fuel), Lines(shell));
-        zeppelin = Assert.Single(shell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+        zeppelin = Assert.Single(Pictures(shell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
         Assert.Equal(b.X, zeppelin.X);
         Assert.True(Row(shell, OriginalLogbookScreen.TabKey(4)).Enabled && Row(shell, OriginalLogbookScreen.TabKey(5)).Enabled);
         Assert.NotEmpty(state.Voyage.Board.Offers);
@@ -1743,7 +1791,7 @@ public class OriginalLogbookTests
         // One pin per objective with its count, and one per clump of threats: the two dumps, the fighter, the two flak.
         var overlays = shell.Compose().Overlays.ToList();
         var page = Assert.Single(overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
-        var onChart = overlays[overlays.IndexOf(page) + 1];
+        var (route, onChart) = (overlays[overlays.IndexOf(page) + 1], overlays[overlays.IndexOf(page) + 2]);
         var chart = Assert.Single(page.Pictures, p => p.Art.Name == "c2map");
         var pins = onChart.Pictures.Where(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)).ToList();
         var threat = Assert.Single(onChart.Pictures, p => p.Art.Name.EndsWith("pin_threat.png.bin", StringComparison.Ordinal));
@@ -1765,8 +1813,11 @@ public class OriginalLogbookTests
             Assert.InRange(crop.Y + ((ay - chart.Y) / chart.Height * crop.Height) - on.Y, -2f, 2f);
         }
 
-        // The pencil line runs on from the mark towards the first objective's pin.
-        Assert.True(page.Strokes.Count > CareerSortieBriefing.MarkSegments + 1);
+        // The pencil line marches on from the mark to the first objective's pin, on a panel of its own under the pins.
+        Assert.NotNull(route.Repose);
+        float Reach(BoardStroke s) => MathF.Sqrt(((s.X1 - mark.X) * (s.X1 - mark.X)) + ((s.Y1 - mark.Y) * (s.Y1 - mark.Y)));
+        Assert.InRange(route.Strokes.Min(Reach), Reach(ring[0]), Reach(ring[0]) + 4f);
+        Assert.InRange(route.Strokes[^1].X2, Math.Min(mark.X, pins[0].X), Math.Max(mark.X, pins[0].X + 38f));
 
         // The window keeps the sheet's scale: as wide as the chart frame, its height the window's shape.
         Assert.Equal(CareerSortiePage.MapWindow.Width / CareerSortiePage.MapWindow.Height, chart.Crop!.Value.Width / chart.Crop.Value.Height, 3);
@@ -1913,9 +1964,13 @@ public class OriginalLogbookTests
         shell.Logbook!.OpenSortie(new CSVM.UI.Campaign.CareerSortieDraft(career, mission, map, _ => 0));
         var overlays = shell.Compose().Overlays.ToList();
         var page = Assert.Single(overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
-        var onChart = overlays[overlays.IndexOf(page) + 1];
+        var (route, onChart) = (overlays[overlays.IndexOf(page) + 1], overlays[overlays.IndexOf(page) + 2]);
         Assert.Equal(2, onChart.Pictures.Count(p => p.Art.Name.EndsWith("pin_objective.png.bin", StringComparison.Ordinal)));
         Assert.Equal(new[] { "1", "x2", "1" }, onChart.Lines.Select(l => l.Text));
+
+        // The strike's route marches from the start by the first pad to the second.
+        Assert.NotNull(route.Repose);
+        Assert.NotEmpty(route.Strokes);
     }
 
     [Fact]
@@ -3052,7 +3107,7 @@ public class OriginalLogbookTests
             Assert.True(career.Travel(to.Id) is { Refusal: null });
             Run(5);
             Assert.Equal(("hollywood", 6), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
-            var zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            var zeppelin = Assert.Single(Pictures(guestShell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
             var (a, b) = (CareerChartPage.Sheets.Lifted(from), CareerChartPage.Sheets.Lifted(to));
             Assert.InRange(zeppelin.X, Math.Min(a.X, b.X) + 1f, Math.Max(a.X, b.X) - 1f);
             Assert.Contains("Day 3, week 1", Lines(guestShell));
@@ -3064,7 +3119,7 @@ public class OriginalLogbookTests
             Assert.Contains("Moored at Hollywood", Lines(guestShell));
             Assert.Contains("6 days passed on the way", Lines(guestShell));
             Assert.Contains("Fuel paid $1,200", Lines(guestShell));
-            zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            zeppelin = Assert.Single(Pictures(guestShell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
             Assert.Equal(b.X, zeppelin.X);
 
             // On another tab when the host leaves, the guest turns to a Chart already moored at the new port.
@@ -3075,7 +3130,7 @@ public class OriginalLogbookTests
             Press(guestShell, OriginalLogbookScreen.TabKey(0));
             Assert.Equal((from.Id, career.Current.Day), (followed.Current!.Voyage.Moored.Id, followed.Current.Day));
             Assert.Contains($"Moored at {from.Name}", Lines(guestShell));
-            zeppelin = Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
+            zeppelin = Assert.Single(Pictures(guestShell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal));
             Assert.Equal(a.X, zeppelin.X);
         }
         finally
@@ -3106,7 +3161,7 @@ public class OriginalLogbookTests
             }
         }
 
-        float Zeppelin() => Assert.Single(guestShell.Compose().Pictures, p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal)).X;
+        float Zeppelin() => Assert.Single(Pictures(guestShell.Compose()), p => p.Art.Name.Contains("NW-m1wv_icon", StringComparison.Ordinal)).X;
 
         try
         {
@@ -3717,7 +3772,7 @@ public class OriginalLogbookTests
     [Fact]
     public void TheFlightChecksPilotList_SeatsAFreePilot_AndAPilotWithASeatSwapsPlaces()
     {
-        var shell = Checked(out var career, s => s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.StartingSkill, s.Tunes)));
+        var shell = Checked(out var career, s => s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.Crew.StartingSkill, s.Tunes)));
         var state = career.Current!;
         var draft = shell.Logbook!.Draft!;
         var pilots = state.Hands.Crew.Where(c => c.IsPilot).ToList();
@@ -3771,7 +3826,7 @@ public class OriginalLogbookTests
     {
         var shell = Checked(out var career, s =>
         {
-            var hurt = s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.StartingSkill, s.Tunes));
+            var hurt = s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", 0), s.Tunes.Crew.StartingSkill, s.Tunes));
             (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.Wounded, 6);
             int last = s.Planes.Count - 1;
             s.Planes[last].DamagedParts = PlaneParts.Engine;
@@ -3801,7 +3856,7 @@ public class OriginalLogbookTests
             s.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
             for (int n = 0; n < 10; n++)
             {
-                s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", n), s.Tunes.StartingSkill, s.Tunes));
+                s.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(s.Seed, "test-crew", n), s.Tunes.Crew.StartingSkill, s.Tunes));
             }
         });
         int entries = career.Current!.Hands.Crew.Count(c => c.IsPilot) + 1;
@@ -4007,7 +4062,7 @@ public class OriginalLogbookTests
         var pylons = draft.Picks[1].Pylons;
         Assert.Equal(new[] { ChitRocket, ChitRocket, null, null, ChitRocket, null, null, null }, pylons);
         Assert.Equal(0, draft.Left(1, draft.Picks[1], ChitRocket));
-        Assert.Equal((4, 4 * career.Current!.Tunes.RocketPrice(ChitRocket)), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots + 4));
+        Assert.Equal((4, 4 * career.Current!.Tunes.Market.RocketPrice(ChitRocket)), draft.Mount(1, draft.Picks[1], CustomPlaneDef.GunSlots + 4));
 
         // On the fourth pylon the rocket stays listed, greyed with what the hold keeps, and a step skips it.
         Press(shell, Field(CustomPlaneDef.GunSlots + 5));
@@ -4102,7 +4157,7 @@ public class OriginalLogbookTests
         var ring = page.Strokes.Where(s => s.R == CareerLogbookChrome.Alarm.R && s.G == CareerLogbookChrome.Alarm.G).ToList();
         Assert.Equal(16, ring.Count);
         AssertOn((300f, 300f), (ring.Average(s => s.X1), ring.Average(s => s.Y1)));
-        Assert.Contains(page.Lines, l => l.Text == "AMBUSH");
+        Assert.Contains(overlays.SelectMany(o => o.Lines), l => l.Text == "AMBUSH");
     }
 
     [Fact]
@@ -4113,7 +4168,7 @@ public class OriginalLogbookTests
         var page = Assert.Single(shell.Compose().Overlays, o => o.Pictures.Any(p => p.Art.Name.EndsWith("sortie_sheet.png.bin", StringComparison.Ordinal)));
         Assert.DoesNotContain(page.Strokes, s => Math.Abs(Math.Abs(s.X2 - s.X1) - 10f) < 0.01f && Math.Abs(Math.Abs(s.Y2 - s.Y1) - 10f) < 0.01f);
         Assert.DoesNotContain(page.Strokes, s => s.R == CareerLogbookChrome.Alarm.R && s.G == CareerLogbookChrome.Alarm.G);
-        Assert.DoesNotContain(page.Lines, l => l.Text == "AMBUSH");
+        Assert.DoesNotContain("AMBUSH", Text(shell.Compose()));
 
         // A stamp still stands on each pin.
         Assert.Contains(shell.Compose().Overlays, o => o.Lines.Any(l => l.Text == "MET"));
@@ -5087,7 +5142,7 @@ public class OriginalLogbookTests
         // The hardpoints' hours are each wing's own on the work order.
         Press(shell, CareerRefitPage.BackKey);
         var tunes = state.Tunes;
-        Assert.Equal(tunes.HardpointHours, state.Workshop.RefitParts(CareerStore.Deserialize(entry)!.Planes[0], state.Planes[0]).LeftHardpoints);
+        Assert.Equal(tunes.Market.HardpointHours, state.Workshop.RefitParts(CareerStore.Deserialize(entry)!.Planes[0], state.Planes[0]).LeftHardpoints);
     }
 
     [Fact]
@@ -5117,10 +5172,10 @@ public class OriginalLogbookTests
         int lastSwatch = HangarPaintTables.Default.Swatches.Count - 1;
         foreach (var (control, item, tab) in new (int, int, Func<CustomPlaneDef, bool>)[]
         {
-            (0, 1, b => HangarFeature.SetPattern(b, HangarFeature.WearablePatterns(b.Airframe)[1])),
-            (1, lastSwatch, b => HangarFeature.SetColour(b, 0, lastSwatch)),
-            (4, 2, b => HangarFeature.SetShade(b, 0, 2)),
-            (8, 40, b => HangarFeature.SetDecal(b, 1, 40)),
+            (0, 1, b => HangarPaint.SetPattern(b, HangarPaint.WearablePatterns(b.Airframe)[1])),
+            (1, lastSwatch, b => HangarPaint.SetColour(b, 0, lastSwatch)),
+            (4, 2, b => HangarPaint.SetShade(b, 0, 2)),
+            (8, 40, b => HangarPaint.SetDecal(b, 1, 40)),
         })
         {
             string before = CustomPlaneStore.Serialize(build);
@@ -5140,7 +5195,7 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Back = true });
         Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
         shell.Step(new MenuCommands { MoveX = 1 });
-        Matches(last, b => HangarFeature.SetColour(b, 0, 0));
+        Matches(last, b => HangarPaint.SetColour(b, 0, 0));
         Assert.Equal(CareerRefitPage.PaintKey(1), shell.FocusedKey);
 
         Press(shell, CareerRefitPage.GangKey);
@@ -5535,7 +5590,7 @@ public class OriginalLogbookTests
         var held = (state.Hold.GunsOf(damaged) + 2, state.Hold.GunsOf(whole) + 1, state.Hold.EnginesOf(engine) + 1);
         var kept = (plane.Build.ArmourNose, plane.Build.LeftHardpoints, plane.Build.RightHardpoints);
         var tunes = state.Tunes;
-        int hours = (2 * (int)Math.Ceiling(tunes.GunFixHours * tunes.RefitRemoveShare)) + (int)Math.Ceiling(tunes.EngineFixHours * tunes.RefitRemoveShare);
+        int hours = (2 * (int)Math.Ceiling(tunes.Market.GunFixHours * tunes.Market.RefitRemoveShare)) + (int)Math.Ceiling(tunes.Market.EngineFixHours * tunes.Market.RefitRemoveShare);
         Press(shell, OriginalLogbookScreen.TabKey(2));
         Assert.True(Row(shell, CareerHangarPage.StripRowPrefix + "0").Enabled);
 
@@ -5652,7 +5707,7 @@ public class OriginalLogbookTests
         string gang = state.Rivals.All[^1].Faction;
         for (int n = 0; n < 2; n++)
         {
-            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
+            state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test", n), state.Tunes.Crew.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
         }
 
         Press(shell, OriginalLogbookScreen.TabKey(7));
@@ -6365,7 +6420,7 @@ public class OriginalLogbookTests
         Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
         Press(shell, CaptiveControl(state, 0, 2));
         Assert.DoesNotContain(captives[2], state.Spoils.Captives);
-        Assert.Equal(fame + state.Tunes.CaptiveReleaseFame, state.Notoriety.Fame);
+        Assert.Equal(fame + state.Tunes.Market.CaptiveReleaseFame, state.Notoriety.Fame);
         Assert.Equal(captives.Count - 3, CaptiveRows(shell).Count);
         Assert.True(career.Open(state.Name));
         Assert.Equal((captives.Count - 3, crew + 1), (career.Current!.Spoils.Captives.Count, career.Current.Hands.Crew.Count));
@@ -6378,7 +6433,7 @@ public class OriginalLogbookTests
         var state = career.Current!;
         for (int n = 0; !state.Hands.QuartersFull; n++)
         {
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.StartingSkill, state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "test-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
         }
 
         Press(shell, CareerCrewSpread.CaptiveRowPrefix + "0");
@@ -6490,7 +6545,7 @@ public class OriginalLogbookTests
         cash = state.Ledger.Cash;
         PickMarket(shell, career, i => i.Rocket == rocket);
         Press(shell, CareerMarketSpread.BuyKey);
-        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), state.Tunes.RocketRack(rocket)), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
+        Assert.Equal((cash - state.Market.RackBuyPrice(rocket), state.Tunes.Market.RocketRack(rocket)), (state.Ledger.Cash, state.Hold.RocketsOf(rocket)));
 
         var gun = new GunStock(state.Voyage.Shelf.Guns.First().Key);
         cash = state.Ledger.Cash;
@@ -6517,7 +6572,7 @@ public class OriginalLogbookTests
         Press(shell, CareerMarketSpread.SellAllKey);
         Assert.Equal(0, state.Hold.GunsOf(gun));
         Assert.True(career.Open(state.Name));
-        Assert.Equal((state.Tunes.RocketRack(rocket), 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
+        Assert.Equal((state.Tunes.Market.RocketRack(rocket), 1), (career.Current!.Hold.RocketsOf(rocket), career.Current.Hold.EnginesOf(engine)));
     }
 
     [Fact]
@@ -7093,7 +7148,7 @@ public class OriginalLogbookTests
         var classes = shell.Rows.Where(r => r.Key.StartsWith(CareerZeppelinSpread.ClassRowPrefix, StringComparison.Ordinal)).ToList();
         Assert.Equal(CareerZeppelinContent.ClassRows(career, state).Select(c => c.Text), classes.Select(r => r.Label));
         Assert.All(classes, r => Assert.True(OnPage(r, right: true), r.Key));
-        Assert.Equal(state.Tunes.ShipyardClasses + 1, classes.Count);
+        Assert.Equal(state.Tunes.Travel.ShipyardClasses + 1, classes.Count);
         Assert.Contains("ZEPPELIN CLASSES", Lines(shell));
 
         int cash = state.Ledger.Cash;
@@ -7120,7 +7175,7 @@ public class OriginalLogbookTests
         int cash = state.Ledger.Cash;
         Press(shell, key);
         Assert.True(state.Zeppelin.Wires);
-        Assert.Equal(cash - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+        Assert.Equal(cash - state.Tunes.Travel.ZeppelinWiresPrice, state.Ledger.Cash);
         Assert.Equal("\tStrafe wires\tOwned", Row(shell, key).Label);
         Assert.False(Row(shell, key).Enabled);
     }
@@ -7556,7 +7611,7 @@ public class OriginalLogbookTests
         string At(float x, float y) => FormattableString.Invariant($"{x:0.##},{y:0.##}");
         return sheet.Strokes.Where(s => Math.Abs(Math.Abs(s.X2 - s.X1) - 10f) < 0.01f && Math.Abs(Math.Abs(s.Y2 - s.Y1) - 10f) < 0.01f).Select(s => "cross " + At(s.X1, s.Y1) + " " + At(s.X2, s.Y2))
             .Concat(sheet.Strokes.Where(s => s.R == CareerLogbookChrome.Alarm.R && s.G == CareerLogbookChrome.Alarm.G).Select(s => "ring " + At(s.X1, s.Y1)))
-            .Concat(sheet.Lines.Where(l => l.Text == "AMBUSH").Select(l => "AMBUSH " + At(l.X, l.Y)))
+            .Concat(overlays.SelectMany(o => o.Lines).Where(l => l.Text == "AMBUSH").Select(l => "AMBUSH " + At(l.X, l.Y)))
             .Concat(TitleCard(shell).Lines.Select(l => "title " + l.Text))
             .Concat(overlays.SelectMany(o => o.Lines.Where(l => l.Text is "MET" or "MISSED").Select(l => l.Text + " " + At(o.Pivot.X, o.Pivot.Y))))
             .ToList();

@@ -40,6 +40,10 @@
     on Linux carries the executable bit that CSVM.x86_64 needs. A zip made here cannot,
     which is why the Linux download is a tarball.
 
+    Every archive a player gets is the players' build, which leaves src\Testing out (CSVM_SHIP in
+    CSVM.csproj). -Linux exports the same commit a second time with the engine suites in it, as
+    CSVM-v<version>-linux-x64-tests.tar.gz, for sandbox\LinuxRelease.ps1 alone.
+
     -MacOS is opt-in the same way: it exports the "macOS" preset, which Godot writes as a zip
     holding a universal CSVM.app, re-signs the app ad-hoc with rcodesign and zips it with the
     macOS payload as CSVM-v<version>-macos.zip. Godot's zip is the record of the Unix modes the
@@ -116,6 +120,7 @@ $CsvmBcLicence = Join-Path $RepoRoot "native\csvm_bc\LICENSE-bc7enc_rdo.txt"
 
 $LinuxExportDir = Join-Path $RepoRoot ".scratch\export-linux"
 $LinuxExportExe = Join-Path $LinuxExportDir "CSVM.x86_64"
+$LinuxTestExportDir = Join-Path $RepoRoot ".scratch\export-linux-tests"
 $LinuxDistro    = "Debian"
 # The Linux README, shipped as README.md at the tarball root like the zip's own. A separate
 # file because the Windows one describes SmartScreen and Direct3D 12.
@@ -353,6 +358,7 @@ if ($versionMatch.Count -ne 1) {
 $Version = $versionMatch[0].Matches[0].Groups[1].Value
 $ZipPath = Join-Path $RepoRoot ".scratch\CSVM-v$Version-win64.zip"
 $TarPath = Join-Path $RepoRoot ".scratch\CSVM-v$Version-linux-x64.tar.gz"
+$TestTarPath = Join-Path $RepoRoot ".scratch\CSVM-v$Version-linux-x64-tests.tar.gz"
 $MacZipPath = Join-Path $RepoRoot ".scratch\CSVM-v$Version-macos.zip"
 Write-Host "Version $Version (CSVM\project.godot)" -ForegroundColor Cyan
 
@@ -387,6 +393,7 @@ function Clear-StagingDir([string] $Dir) {
 Clear-StagingDir $ExportDir
 if ($Linux) {
     Clear-StagingDir $LinuxExportDir
+    Clear-StagingDir $LinuxTestExportDir
 }
 if ($MacOS) {
     Clear-StagingDir $MacExportDir
@@ -430,7 +437,9 @@ if ($packExit -ne 0) {
 # restore it byte-for-byte around the run. Copy-Item both ways rather than a text round-trip,
 # which is what keeps PowerShell 5.1's ANSI default away from the file (see CLAUDE.md). This is
 # the file's only writer: the version above is READ from it, never stamped into it.
-function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBake) {
+# Without -WithSuites it is the players' build: Godot's own dotnet publish reads CSVM_SHIP from the
+# environment, so the variable is set for this one process and never for the dotnet build above.
+function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBake, [switch] $WithSuites) {
     $stagingDir = Split-Path $OutFile -Parent
     Write-Host "Exporting release build to $OutFile..." -ForegroundColor Cyan
     $backup = Join-Path $env:TEMP "csvm-project-godot-$PID.bak"
@@ -448,13 +457,16 @@ function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBa
     [IO.File]::WriteAllText($script:ExportPresets, $presets)
 
     $log = Join-Path $stagingDir "export.log"
+    $savedShip = $env:CSVM_SHIP
     try {
+        $env:CSVM_SHIP = if ($WithSuites) { $null } else { "1" }
         # A preset that bakes nothing needs no rendering device, so it exports without a window.
         [string[]] $device = if ($NoBake) { @("--headless") } else { @("--rendering-driver", "vulkan", "--rendering-method", "forward_plus") }
         & $script:GodotExe --path $script:ProjectDir @device --export-release $Preset $OutFile |
             Tee-Object -FilePath $log
         $exportExit = $LASTEXITCODE
     } finally {
+        $env:CSVM_SHIP = $savedShip
         # In a finally so a failed or interrupted export cannot leave the stripped file behind.
         Copy-Item $backup $script:ProjectGodot -Force
         Remove-Item $backup -Force
@@ -475,6 +487,21 @@ function Invoke-PresetExport([string] $Preset, [string] $OutFile, [switch] $NoBa
             "in CSVM\export_presets.cfg and that this export ran with a real rendering device."
     }
     Remove-Item $log -Force
+}
+
+# Whether the engine suites are in an exported assembly, against whether they should be. An export
+# that took the other build's output, or a variable that never reached the publish, exits 0 too. The
+# namespace stands in the assembly's metadata as plain text, so the bytes are searched.
+function Assert-ExportSuites([string] $Dll, [bool] $Expected) {
+    if (-not (Test-Path $Dll)) {
+        throw "Export produced no $Dll -- the preset's .NET publish did not run."
+    }
+    $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($Dll))
+    $found = $text.IndexOf("CSVM.Testing", [StringComparison]::Ordinal) -ge 0
+    if ($found -ne $Expected) {
+        throw "$Dll $(if ($found) { 'holds' } else { 'lacks' }) the engine suites (CSVM.Testing), and this export " +
+            "$(if ($Expected) { 'needs' } else { 'must not hold' }) them -- see CSVM_SHIP in CSVM\CSVM.csproj."
+    }
 }
 
 # The self-contained publish's runtime version is only knowable after the export has produced
@@ -594,6 +621,7 @@ if ($exeInfo.FileVersion -notlike "$Version*" -or $exeInfo.ProductVersion -notli
 }
 
 Assert-ExportRuntime (Join-Path $ExportDir "data_CSVM_windows_x86_64") $winNotice
+Assert-ExportSuites (Join-Path $ExportDir "data_CSVM_windows_x86_64\CSVM.dll") $false
 Copy-ReleaseFiles $ReleaseFiles $ExportDir
 $sdl2Info = "`nSDL2.dll`n" +
     "  version:  SDL $($Sdl2.Version), the official libsdl-org Windows x64 runtime as released`n" +
@@ -684,6 +712,11 @@ if ($MacOS) {
             throw "$MacExportZip holds $($stray.Count) entries outside CSVM.app, first $($stray[0].FullName)."
         }
         [System.IO.Compression.ZipFileExtensions]::ExtractToFile($macApp[0], (Join-Path $checkDir "CSVM.runtimeconfig.json"), $true)
+        # One assembly per architecture.
+        foreach ($dll in @($macZip.Entries | Where-Object { $_.FullName -match '^CSVM\.app/Contents/Resources/data_CSVM_[^/]+/CSVM\.dll$' })) {
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($dll, (Join-Path $checkDir "CSVM.dll"), $true)
+            Assert-ExportSuites (Join-Path $checkDir "CSVM.dll") $false
+        }
         $lib = @($macZip.Entries | Where-Object { $_.Name -eq $macLibrary })
         if ($lib.Count -eq 1) {
             [System.IO.Compression.ZipFileExtensions]::ExtractToFile($lib[0], (Join-Path $checkDir $macLibrary), $true)
@@ -743,21 +776,13 @@ if (-not $Linux) {
 
 # The Linux half. Same export, checks and payload discipline as above; what differs is the
 # preset, the payload list, and that the archive is written inside WSL.
-Invoke-PresetExport "Linux/X11" $LinuxExportExe
-Assert-ExportRuntime (Join-Path $LinuxExportDir "data_CSVM_linuxbsd_x86_64") $linuxNotice
-Copy-ReleaseFiles $LinuxReleaseFiles $LinuxExportDir
-$linuxWebRtc = Get-WebRtcInfo $LinuxExportDir "libwebrtc_native.linux.template_release.x86_64.so" "/"
-Write-BuildInfo (Join-Path $LinuxExportDir "BUILD-INFO.txt") `
-    "CSVM.x86_64, and data_CSVM_linuxbsd_x86_64/ beside it" "`n" `
-    $linuxWebRtc.Info $linuxWebRtc.Licence
-Remove-ExportJunk $LinuxExportDir
 
 # Files on a Windows drive have no Unix mode of their own (WSL reports every one as 0777), so the
 # modes are set on a copy in the distro's own filesystem and the tar is written from there: 0755
 # for the executable and every directory, 0644 for everything else, root-owned so an unpack
 # by any user does not try to restore this machine's uid. Entries sit at the archive root, as they
 # do in the zip.
-$packScript = Write-WslScript "pack-linux" @'
+$PackLinux = @'
 set -eu
 src="$1"; out="$2"
 tmp="$(mktemp -d)"
@@ -772,29 +797,49 @@ tar --create --gzip --file="$out" --owner=0 --group=0 --numeric-owner --sort=nam
 tar --list --verbose --gzip --file="$out"
 '@
 
-Write-Host "Packaging $TarPath in WSL ($LinuxDistro)..." -ForegroundColor Cyan
-try {
-    $listing = @(& wsl.exe -d $LinuxDistro --exec sh (ConvertTo-WslPath $packScript) `
-        (ConvertTo-WslPath $LinuxExportDir) (ConvertTo-WslPath $TarPath))
-    $packExit = $LASTEXITCODE
-} finally {
-    Remove-Item $packScript -Force -ErrorAction SilentlyContinue
-}
-if ($packExit -ne 0 -or -not (Test-Path $TarPath)) {
-    throw "Packing $TarPath in WSL failed (exit $packExit)."
+# One Linux archive: the export, its checks, the payload and the tarball.
+function Export-LinuxArchive([string] $Dir, [string] $Tar, [switch] $WithSuites) {
+    Invoke-PresetExport "Linux/X11" (Join-Path $Dir "CSVM.x86_64") -WithSuites:$WithSuites
+    $dataDir = Join-Path $Dir "data_CSVM_linuxbsd_x86_64"
+    Assert-ExportRuntime $dataDir $script:linuxNotice
+    Assert-ExportSuites (Join-Path $dataDir "CSVM.dll") $WithSuites.IsPresent
+    Copy-ReleaseFiles $script:LinuxReleaseFiles $Dir
+    $webRtc = Get-WebRtcInfo $Dir "libwebrtc_native.linux.template_release.x86_64.so" "/"
+    $about = if ($WithSuites) { "`nThis is the release check's build. It holds the engine suites, and no player gets it.`n" } else { "" }
+    Write-BuildInfo (Join-Path $Dir "BUILD-INFO.txt") `
+        "CSVM.x86_64, and data_CSVM_linuxbsd_x86_64/ beside it" "`n" `
+        ($about + $webRtc.Info) $webRtc.Licence
+    Remove-ExportJunk $Dir
+
+    Write-Host "Packaging $Tar in WSL ($script:LinuxDistro)..." -ForegroundColor Cyan
+    $packScript = Write-WslScript "pack-linux" $script:PackLinux
+    try {
+        $listing = @(& wsl.exe -d $script:LinuxDistro --exec sh (ConvertTo-WslPath $packScript) `
+            (ConvertTo-WslPath $Dir) (ConvertTo-WslPath $Tar))
+        $packExit = $LASTEXITCODE
+    } finally {
+        Remove-Item $packScript -Force -ErrorAction SilentlyContinue
+    }
+    if ($packExit -ne 0 -or -not (Test-Path $Tar)) {
+        throw "Packing $Tar in WSL failed (exit $packExit)."
+    }
+
+    # Read the modes back out of the archive rather than trusting the chmod: a tarball whose
+    # executable lost its bit unpacks without complaint and fails only when a player runs it.
+    foreach ($exe in @("CSVM.x86_64")) {
+        $line = $listing | Where-Object { $_ -match "\s$([regex]::Escape($exe))$" }
+        if (-not $line -or $line -notmatch '^-rwxr-xr-x ') {
+            throw "$Tar does not mark $exe executable (listing: '$line')."
+        }
+    }
+    Write-Host "Packaged  $Tar ($(@($listing | Where-Object { $_ -match '^-' }).Count) files)" -ForegroundColor Green
 }
 
-# Read the modes back out of the archive rather than trusting the chmod: a tarball whose
-# executable lost its bit unpacks without complaint and fails only when a player runs it.
-foreach ($exe in @("CSVM.x86_64")) {
-    $line = $listing | Where-Object { $_ -match "\s$([regex]::Escape($exe))$" }
-    if (-not $line -or $line -notmatch '^-rwxr-xr-x ') {
-        throw "$TarPath does not mark $exe executable (listing: '$line')."
-    }
-}
-$tarFiles = @($listing | Where-Object { $_ -match '^-' }).Count
+# The two differ in the engine suites and in nothing else, so what the suites say of one holds for
+# the other. The players' archive comes last, and its checksum is the line the run ends on.
+Export-LinuxArchive $LinuxTestExportDir $TestTarPath -WithSuites
+Export-LinuxArchive $LinuxExportDir $TarPath
 $TarSha256 = (Get-FileHash $TarPath -Algorithm SHA256).Hash.ToLower()
 
 Write-Host "Exported to $LinuxExportExe" -ForegroundColor Green
-Write-Host "Packaged  $TarPath ($tarFiles files)" -ForegroundColor Green
 Write-Host "SHA-256   $TarSha256" -ForegroundColor Green

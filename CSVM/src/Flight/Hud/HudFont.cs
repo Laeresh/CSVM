@@ -8,7 +8,7 @@ namespace CSVM.Flight.Hud;
 /// and its brighter <c>5pointhudbrite</c> highlight variant. It is a proportional 5-px font over
 /// printable ASCII <c>0x20</c>–<c>0x7e</c> (layout/colours: docs/formats/hud.md). Pure font
 /// resource, not a Node: <see cref="Draw"/> renders onto any caller's <see cref="CanvasItem"/>,
-/// sized via <see cref="HudMetrics"/>. The drawing control MUST set a Nearest texture filter.
+/// sized via <see cref="Display.HudMetrics"/>. The drawing control MUST set a Nearest texture filter.
 /// </summary>
 public sealed class HudFont
 {

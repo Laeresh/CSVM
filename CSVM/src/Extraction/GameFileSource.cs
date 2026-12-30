@@ -35,6 +35,10 @@ public static class GameFileSource
     /// install and where a copy into the data root lands.</summary>
     public const string DataRootFolder = "CrimsonSkiesGame";
 
+    /// <summary>The localized string table's file at the install root, which
+    /// <c>Mech3/Messages.cs</c> reads.</summary>
+    public const string StringsFile = "strings.dll";
+
     /// <summary>A source over <paramref name="root"/>, or null when it is not an install
     /// (<see cref="InstallLocator.IsInstall"/>). A root ending <c>.iso</c> is an
     /// <see cref="IsoImage"/> held to the same rule, and null when it does not read. A raw CD image

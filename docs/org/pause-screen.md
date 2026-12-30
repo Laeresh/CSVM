@@ -376,7 +376,7 @@ released.
 `UI/Screens/PauseScreens.cs` composes the pause sheet at its authored coordinates and
 `UI/Menu/Original/OriginalPauseBoard.cs` hangs it over the flown world; a mode with no authored
 dialog keeps the chrome `UI/Screens/PauseBoard.cs`. `UI/Menu/EscapeDialog.cs` reads `escape.zrd`,
-its Instant Action twin and the load screen's `Loading.zrd`, and `UI/Overlays/MissionMap.cs` is the one map
+its Instant Action twin and the load screen's `Loading.zrd`, and `UI/Campaign/MissionMap.cs` is the one map
 drawer this screen shares with the campaign briefing and the load screen, which is where the world
 window and the pin placement live.
 
@@ -454,7 +454,7 @@ strip while the keyboard's selection rests on another. Only a seat holding a mou
 which is seat 0, so a pad player's pause is the pad's alone and the OS cursor is left as it was.
 
 **Preferences opens the Original options over the held world.** The original opens its own
-preferences dialog over the paused mission, and this port stands `UI/Screens/PausePreferences.cs`
+preferences dialog over the paused mission, and this port stands `UI/Menu/Original/PausePreferences.cs`
 there: the Original presentation's Options screen with the Game Options, AUDIO, VIDEO and
 rebinding pages behind its doors, hosted over the pause rather than over the menu. The halt is
 untouched while it stands, so the world stays held beneath it, and every door out (a page's
@@ -500,7 +500,7 @@ it 225 degrees clockwise is what stands it upright, the propeller disc at the to
 at the end of the rear fuselage, so its drawn nose points up and to the left, an eighth of a turn
 counter-clockwise of the chart's north. `nw-m1wv_icon`, the zeppelin, is drawn nose up, as is every
 other icon the chart places. The original turns that art by the heading alone, so its own sheet
-draws the player leaning by that eighth; `UI/Overlays/MissionMap.cs` takes the art's own nose off the turn
+draws the player leaning by that eighth; `UI/Campaign/MissionMap.cs` takes the art's own nose off the turn
 instead (`ArtRevs`, keyed by bitmap name), so the drawn nose lands on the heading the compass tape
 reads. A chart whose icon and compass disagree is the one thing a pilot reads the sheet for, which
 is why the departure is taken rather than reproduced. The chart is north up: its projection puts

@@ -1,9 +1,9 @@
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -96,7 +96,7 @@ internal static class ZeppelinCannonStowedSuites
             {
                 var (owner, hitPool) = RayAt(at, approach);
                 return $"ray at the {what} {at}: {owner?.Name ?? "nothing"} -> pool "
-                    + (hitPool != null ? $"{hitPool.Def.AnimName} on {AnimRuntime.NameOf(hitPool.Anchor)}" : "none");
+                    + (hitPool != null ? $"{hitPool.Def.AnimName} on {BuiltNode.NameOf(hitPool.Anchor)}" : "none");
             }
 
             var barrel = runtime.FindNodes("turret", cannon).FirstOrDefault() ?? gunback;

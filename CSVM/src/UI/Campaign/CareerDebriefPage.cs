@@ -163,7 +163,7 @@ public sealed class CareerDebriefPage
             yield return _ending.PrimaryMet ? Lines.Format("career_sortie.primary_met", primary) : Lines.Format("career_sortie.primary_not_met", primary);
             if (_contract.Job == JobType.Smuggling)
             {
-                yield return Lines.Format("career_sortie.alerts_raised_the_fee", _ending.Result.Alerts, _state.Tunes.SmugglePay(_ending.Result.Alerts) * 100);
+                yield return Lines.Format("career_sortie.alerts_raised_the_fee", _ending.Result.Alerts, _state.Tunes.Contracts.SmugglePay(_ending.Result.Alerts) * 100);
             }
 
             if (_contract.Job == JobType.AirRace)

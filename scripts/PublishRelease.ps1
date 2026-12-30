@@ -7,7 +7,7 @@
     The publish entry point (see docs/tooling.md "Publishing a release"). It reads the
     version from its one home, CSVM/project.godot's application/config/version, runs
     ExportRelease.ps1 -Linux, checks both archives it produced, runs sandbox\LinuxRelease.ps1
-    on the tarball, computes both SHA-256s, tags the commit that was built, pushes the tag,
+    on the tarball and its twin with the engine suites (which is never uploaded), computes both SHA-256s, tags the commit that was built, pushes the tag,
     and creates the GitHub release with both archives attached.
     No pre-release flag: the first public build has to be the one a visitor lands on.
 
@@ -175,6 +175,8 @@ $ZipName = "CSVM-v$Version-win64.zip"
 $ZipPath = Join-Path $RepoRoot ".scratch\$ZipName"
 $TarName = "CSVM-v$Version-linux-x64.tar.gz"
 $TarPath = Join-Path $RepoRoot ".scratch\$TarName"
+# The same commit with the engine suites in it: the Linux check runs them there, and it stays here.
+$TestTarPath = Join-Path $RepoRoot ".scratch\CSVM-v$Version-linux-x64-tests.tar.gz"
 # The version-free copies get a folder of their own because gh names an asset after its file.
 $LatestDir     = Join-Path $RepoRoot '.scratch\latest'
 $LatestZipName = 'CSVM-win64.zip'
@@ -277,7 +279,7 @@ $exportStarted = Get-Date
 # It throws on every failure of its own; the archive checks below are the backstop.
 & $ExportScript -Linux
 
-$archives = @($ZipPath, $TarPath)
+$archives = @($ZipPath, $TarPath, $TestTarPath)
 foreach ($archive in $archives) {
     if (-not (Test-Path $archive)) {
         throw "ExportRelease.ps1 produced no $archive -- the archive's name comes from the same " +
@@ -289,12 +291,13 @@ foreach ($archive in $archives) {
 }
 
 # The pre-release Linux check (docs/tooling.md, "The Linux release check in WSL"), whole: the
-# payload against the manifest, the tarball's own --copy-game-files, and the engine suites headless.
+# payload against the manifest, the tarball's own --copy-game-files and its start, and the engine
+# suites headless from the twin with tests.
 # Run before the tree re-check below, so that re-check covers its minutes too.
 Write-Host ''
 Write-Host "Checking $TarName in WSL (sandbox\LinuxRelease.ps1)..." -ForegroundColor Cyan
 $global:LASTEXITCODE = 0
-& $LinuxCheck -Tarball $TarPath
+& $LinuxCheck -Tarball $TarPath -TestTarball $TestTarPath
 if ($LASTEXITCODE -ne 0) {
     throw "The Linux release check failed on $TarPath (exit $LASTEXITCODE). Nothing was " +
         "tagged or uploaded; its logs are under .scratch\linux-check\."

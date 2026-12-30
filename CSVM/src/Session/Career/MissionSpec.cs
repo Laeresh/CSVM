@@ -111,7 +111,7 @@ public enum ObjectiveKind
     /// until every raider is down, an escort's primary (phase 4 B14). The hull falling fails it.</summary>
     EscortHull,
 
-    /// <summary>Fly within <see cref="CareerTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
+    /// <summary>Fly within <see cref="SortieTunes.WaypointRadius"/> of the <see cref="MissionSpec.Waypoints"/> entry its
     /// <see cref="MissionObjective.Site"/> names, every earlier one reached first. A recon's checkpoint is also flown under
     /// <see cref="CareerTunes.CheckpointCeiling"/> and within <see cref="CareerTunes.CheckpointRadius"/>, a smuggling run's under <see cref="CareerTunes.SmuggleCeiling"/>.</summary>
     ReachWaypoint,
@@ -124,11 +124,11 @@ public enum ObjectiveKind
     /// one is reached, a recon's last primary.</summary>
     LeaveArea,
 
-    /// <summary>Finish an air race in a paying place (<see cref="CareerTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
+    /// <summary>Finish an air race in a paying place (<see cref="ContractTunes.AirRacePurses"/>), its one primary. No mission spec carries it.</summary>
     FinishRace,
 
     /// <summary>A rescue's primary: the pickup plane lands at the first of <see cref="MissionSpec.Waypoints"/>, waits and flies
-    /// <see cref="CareerTunes.RescueLeave"/> clear of it.</summary>
+    /// <see cref="SortieTunes.RescueLeave"/> clear of it.</summary>
     PickUp,
 
     /// <summary>A train defence's primary: <see cref="MissionSpec.Train"/> reaches the end of its run, or every raider is down, with its
@@ -267,7 +267,7 @@ public sealed record MissionSpec
     public ZeppelinSite? Client { get; init; }
 
     /// <summary>A zeppelin assault's target or a cargo raid's transport at its record's position, null on
-    /// every other job. It flies its record's route on the enemy team, its <see cref="CareerTunes.ZeppelinHullValue"/>
+    /// every other job. It flies its record's route on the enemy team, its <see cref="ContractTunes.ZeppelinHullValue"/>
     /// in <see cref="Spent"/>.</summary>
     public ZeppelinSite? EnemyZeppelin { get; init; }
 

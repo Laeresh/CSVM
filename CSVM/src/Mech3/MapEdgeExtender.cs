@@ -77,9 +77,9 @@ public sealed partial class MapEdgeExtender : Node3D
     private readonly Dictionary<(int, int), List<(GameZNode Node, Transform3D ParentXf)>> _tiles = new();
     // Source is the placement's index in its export, which is what its activation is read by.
     private readonly Dictionary<(int, int), List<(int Kind, Transform3D Xf, Color Fade, int Source)>> _sprites = new();
-    // Gamez node index -> its map cell, for every in-map ground tile. Lets the tile-grid overlay
-    // colour the real world's own tiles through the same grid maths the extension uses, keyed on
-    // the same AnimRuntime.IndexMeta stamp the built scene already carries.
+    // Gamez node index -> its map cell, for every in-map ground tile. The tile-grid overlay colours
+    // the real world's own tiles from it, through the same grid maths the extension uses. The key is
+    // the BuiltNode.IndexMeta stamp the built scene already carries.
     private readonly Dictionary<int, (int, int)> _tileCell = new();
     // Flat sheets the classifier rejected for being thin, kept per cell as candidates for
     // AdoptComplements. Cleared once adoption has run.
@@ -479,10 +479,10 @@ public sealed partial class MapEdgeExtender : Node3D
         return ext;
     }
 
-    /// <summary>The tile-grid tint for a built in-map ground tile, identified by the gamez node
-    /// index the scene carries as <c>AnimRuntime.IndexMeta</c>; null when not one of the map's
-    /// ground tiles. Binned by the same grid maths <see cref="ScanTiles"/> uses, so the split
-    /// half-tiles agree with the overlay. Includes the alpha for <see cref="SceneBuilder.TintParam"/>.
+    /// <summary>The tile-grid tint for a built in-map ground tile, or null when the node is not one of
+    /// the map's ground tiles. The tile is identified by the gamez node index the scene carries as
+    /// <c>BuiltNode.IndexMeta</c>. Binned by the same grid maths <see cref="ScanTiles"/> uses, so the
+    /// split half-tiles agree with the overlay. Includes the alpha for <see cref="SceneBuilder.TintParam"/>.
     /// </summary>
     internal Color? InMapTintForNode(int gamezNodeIndex) =>
         _tileCell.TryGetValue(gamezNodeIndex, out var cell)
@@ -785,7 +785,7 @@ public sealed partial class MapEdgeExtender : Node3D
     // Stamps (or clears) one extension cell's tile-grid tint. Ground only, not the clutter
     // multimeshes, tinting a forest's sprites one colour buries the tile boundaries the overlay
     // exists to show. Through SceneBuilder.TintParam; never MaterialOverride/MaterialOverlay,
-    // a different shader entirely (see SceneBuilder.TintLine).
+    // a different shader entirely (see ShaderText.TintLine).
     private void ApplyTint(Node cell, int ix, int iz)
     {
         var color = _tinted ? new Color(TintFor(ix, iz), TintStrength) : Untinted;
@@ -1316,7 +1316,7 @@ public sealed partial class MapEdgeExtender : Node3D
     private sealed class CensusCandidate
     {
         /// <summary>The gamez node index, the same stamp the built scene carries as
-        /// <c>AnimRuntime.IndexMeta</c>, so a row can be tied back to what is on screen.</summary>
+        /// <c>BuiltNode.IndexMeta</c>. It ties a row back to what is on screen.</summary>
         public int Node { get; init; }
 
         /// <summary>The gamez node name.</summary>

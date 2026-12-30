@@ -1,6 +1,6 @@
 #!/usr/bin/env pwsh
 # The content gate every harness's pre-commit hook calls: encoding, item IDs, golden prose,
-# comment caps, doc entries, Godot .uid sidecars, shipped paint jobs, and the form of any Waiver: line in the commit's own message (read
+# comment caps, size caps, doc entries, Godot .uid sidecars, shipped paint jobs, and the form of any Waiver: line in the commit's own message (read
 # off the command's -m and -F arguments; CheckWaiver.ps1 says what that check cannot know).
 #
 # THE ROOT IS THE WHOLE POINT. A hook runs as its own process in whatever directory the session
@@ -35,7 +35,8 @@
 #   <hook payload on stdin> | ./scripts/CheckCommitContent.ps1
 #   ./scripts/CheckCommitContent.ps1 -Command 'git -C ../wt commit -m x'
 #   ./scripts/CheckCommitContent.ps1 -Root <path>      check one tree, no derivation
-#   ./scripts/CheckCommitContent.ps1 -Root . -Against <base>   CI: the comment caps' sentence scope is the PR
+#   ./scripts/CheckCommitContent.ps1 -Root . -Against <base>   CI: the comment caps' sentence scope is the
+#                                                      PR, and the size caps are compared with its base
 #   ./scripts/CheckCommitContent.ps1 -ShowRoots -Command '...'   which tree that command would check
 #   ./scripts/CheckCommitContent.ps1 -SelfTest         exercise the whole gate against fixtures
 [CmdletBinding()]
@@ -64,6 +65,7 @@ $checks = @(
     @{ Name = 'item IDs';        Script = 'CheckItemIds.ps1' },
     @{ Name = 'golden prose';    Script = 'CheckGoldenProse.ps1' },
     @{ Name = 'comment caps';    Script = 'CheckCommentCaps.ps1' },
+    @{ Name = 'size caps';       Script = 'CheckSizeCaps.ps1' },
     @{ Name = 'doc entries';     Script = 'CheckDocEntries.ps1' },
     @{ Name = 'uid sidecars';    Script = 'CheckUidSidecars.ps1' },
     @{ Name = 'paint jobs';      Script = 'CheckPaintJobs.ps1' }
@@ -227,13 +229,13 @@ function Invoke-Checks {
         foreach ($c in $checks) {
             $script = Join-Path $scriptRoot $c.Script
             if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { continue }
+            $more = @{}
             # A CI checkout has no uncommitted lines, so the comment caps' sentence scope is read
             # against the PR's base instead of HEAD.
-            $out = if ($Against -and $c.Script -eq 'CheckCommentCaps.ps1') {
-                & $script -Root $r -Against $Against 2>&1
-            } else {
-                & $script -Root $r 2>&1
-            }
+            if ($Against -and $c.Script -in 'CheckCommentCaps.ps1', 'CheckSizeCaps.ps1') { $more['Against'] = $Against }
+            # A raised size cap gives its reason in the commit's message.
+            if ($Message -and $c.Script -eq 'CheckSizeCaps.ps1') { $more['Message'] = $Message }
+            $out = & $script -Root $r @more 2>&1
             if ($LASTEXITCODE -eq 0) { continue }
             $failures += [pscustomobject]@{
                 Root  = $r
@@ -576,6 +578,114 @@ function Invoke-SelfTest {
         Assert-Row 'row 12 guard a malformed waiver in -m blocks end to end' ($LASTEXITCODE -eq 2)
         & (Join-Path $scriptRoot 'CheckCommitContent.ps1') -Command ('git -C ' + $main + ' commit -m "S" -m "' + $goodIssue + '"') | Out-Null
         Assert-Row 'row 12 guard a well-formed waiver passes end to end' ($LASTEXITCODE -eq 0)
+
+        # Row 16: the size caps. One type of 1000 lines with a method of 100 is in main with its rows;
+        # what follows changes the sizes and the caps in the working tree.
+        $fxS = Join-Path $base 'fxsize'
+        New-Item -ItemType Directory -Path (Join-Path $fxS 'scripts') -Force | Out-Null
+        git -C $fxS init -q 2>&1 | Out-Null
+        git -C $fxS symbolic-ref HEAD refs/heads/main 2>&1 | Out-Null
+        git -C $fxS config user.email 'selftest@example.invalid' | Out-Null
+        git -C $fxS config user.name 'selftest' | Out-Null
+        $sizeFile = Join-Path $fxS 'CSVM/src/Test/Big.cs'
+        $capFile = Join-Path $fxS 'scripts/SizeCaps.txt'
+        $capScript = Join-Path $scriptRoot 'CheckSizeCaps.ps1'
+        Write-Chars -File (Join-Path $fxS 'docs/architecture.md') -Codes ([int[]][char[]](
+            ('# Architecture' + [char]10 + [char]10 + '## Module index' + [char]10 + [char]10 +
+             '### src/Test/' + [char]10 + [char]10 + '- `src/Test/Big.cs` - a thing that grows.' + [char]10)))
+        Write-Chars -File (Join-Path $fxS 'docs/architecture/Test.md') -Codes ([int[]][char[]](
+            ('## src/Test/Big.cs' + [char]10 + [char]10 + 'A thing that grows.' + [char]10)))
+        # A type of $Type lines, its attribute and braces included, that holds a method of $Method.
+        function Write-Sized {
+            param([int]$Type, [int]$Method, [string]$Text = '', [string]$Name = 'Big')
+            $body = @(1..($Method - 3) | ForEach-Object { '        Go();' })
+            $rest = @(1..($Type - 3 - $Method) | ForEach-Object { '    private int _f' + $_ + ';' })
+            $lines = @('namespace CSVM;', '', '/// <summary>A type.</summary>', '[Tool]', ('public sealed class ' + $Name), '{') +
+                @($rest | Select-Object -Skip 1) + @('    private void Run(int a)', '    {') + $body + @('    }', '}')
+            if ($Text) { $lines = @($lines | Select-Object -SkipLast 1) + @($Text, '}') }
+            Write-Chars -File $sizeFile -Codes ([int[]][char[]](($lines -join [char]10) + [char]10))
+            Write-Chars -File ($sizeFile + '.uid') -Codes ([int[]][char[]]'uid://fixture')
+        }
+        function Write-Caps { param([string[]]$Rows) [IO.File]::WriteAllText($capFile, (($Rows -join [char]10) + [char]10), $utf8) }
+        function Get-SizeFaults {
+            param([string]$Text, [string]$Since)
+            $more = @{}
+            if ($Since) { $more['Against'] = $Since }
+            $out = @(& $capScript -Root $fxS -Message $Text @more)
+            if ($LASTEXITCODE -eq 0) { return '' }
+            return ($out -join [char]10)
+        }
+        $capWhy = 'the fixture grows to show what the check says'
+        $rows = @('Big 1000', 'Big.Run 100')
+        Write-Sized -Type 1000 -Method 100
+        Assert-Row 'row 16 a tree that never had a caps file passes' ((Get-SizeFaults) -eq '')
+        Write-Caps $rows
+        git -C $fxS add -A 2>&1 | Out-Null
+        git -C $fxS commit -q -m 'caps' 2>&1 | Out-Null
+        Assert-Row 'row 16 a type and a method at their caps pass' ((Get-SizeFaults) -eq '')
+
+        Write-Sized -Type 1001 -Method 101
+        $r16 = Get-SizeFaults
+        Assert-Row 'row 16 a type and a method that grew block, named with their place' (
+            $r16 -match 'CSVM/src/Test/Big\.cs:4  Big has 1001 lines, cap 1000' -and $r16 -match 'Big\.cs:\d+  Big\.Run has 101 lines, cap 100')
+        $grown = 'Size-Cap: Big, Big.Run: ' + $capWhy
+        Assert-Row 'row 16 the reason alone does not raise a cap' ((Get-SizeFaults -Text $grown) -match 'Big has 1001 lines, cap 1000')
+        Write-Caps @('Big 1001', 'Big.Run 101')
+        $r16 = Get-SizeFaults
+        Assert-Row 'row 16 a raised cap without a reason blocks and prints the line' ($r16 -match 'Size-Cap: Big, Big\.Run: <why')
+        Assert-Row 'row 16 a raised cap with its reason passes' ((Get-SizeFaults -Text $grown) -eq '')
+        $r16 = Get-SizeFaults -Text ('Size-Cap: Big: ' + $capWhy)
+        Assert-Row 'row 16 a reason covers only what it names' ($r16 -match 'Big\.Run is raised' -and $r16 -notmatch 'Big is raised')
+        foreach ($case in @(
+                @('without a name', ('Size-Cap: ' + $capWhy)),
+                @('with a token reason', 'Size-Cap: Big: grew'),
+                @('in lower case', ('size-cap: Big: ' + $capWhy)))) {
+            Assert-Row ('row 16 a Size-Cap line ' + $case[0] + ' blocks') ((Get-SizeFaults -Text $case[1]) -match 'not a Size-Cap line')
+        }
+
+        # The reason may stand in an earlier commit of the branch, which is all a landing or CI can read.
+        git -C $fxS checkout -q -b grown 2>&1 | Out-Null
+        git -C $fxS commit -q -a -m 'Grow' -m $grown 2>&1 | Out-Null
+        Assert-Row 'row 16 a reason in the branch''s commits counts' ((Get-SizeFaults) -eq '')
+        Assert-Row 'row 16 and against a named base' ((Get-SizeFaults -Since 'main') -eq '')
+        git -C $fxS commit -q --amend -m 'Grow' 2>&1 | Out-Null
+        Assert-Row 'row 16 a branch that gives none blocks against its base' ((Get-SizeFaults -Since 'main') -match 'Big is raised')
+        git -C $fxS checkout -q main 2>&1 | Out-Null
+
+        Write-Sized -Type 1000 -Method 100
+        Write-Caps @('Big 1000', 'Big.Run -')
+        Assert-Row 'row 16 a cap taken off without a reason blocks' ((Get-SizeFaults) -match 'Big\.Run is raised or new, at -')
+        Write-Sized -Type 1000 -Method 140
+        Assert-Row 'row 16 a data table may grow' ((Get-SizeFaults -Text ('Size-Cap: Big.Run: ' + $capWhy)) -eq '')
+        Write-Caps $rows
+        Write-Sized -Type 990 -Method 90
+        Assert-Row 'row 16 a row for something under the limit blocks' ((Get-SizeFaults) -match 'Big\.Run is gone or under the limit')
+        Write-Caps @('# none')
+        Assert-Row 'row 16 without its row it passes, and needs no reason' ((Get-SizeFaults) -eq '')
+        Write-Sized -Type 1200 -Method 100 -Name 'Other'
+        Assert-Row 'row 16 a new large type without a row blocks' ((Get-SizeFaults) -match 'Other has 1200 lines and no row')
+        Write-Caps $rows
+        $dq3 = '"' * 3
+        $shader = @('    private static string Shade() => $$' + $dq3) + @(1..200 | ForEach-Object { '        } void fragment() {' }) + @('        {{(true ? ' + $dq3, '}', '        ' + $dq3 + ' : "")}}', '        ' + $dq3 + ';')
+        Write-Sized -Type 999 -Method 100 -Text ($shader -join [char]10)
+        Assert-Row 'row 16 the lines inside a long string do not count' ((Get-SizeFaults) -eq '')
+        Remove-Item -LiteralPath $capFile -Force
+        Assert-Row 'row 16 a caps file taken away blocks' ((Get-SizeFaults) -match 'is gone\. Restore it')
+
+        # End to end, and -Update.
+        Write-Caps $rows
+        Write-Sized -Type 1004 -Method 100
+        $updated = @(& $capScript -Root $fxS -Update) -join [char]10
+        Assert-Row 'row 16 -Update writes the sizes and prints the line to complete' (
+            $updated -match 'Size-Cap: Big: <why>' -and [IO.File]::ReadAllText($capFile) -match '(?m)^Big 1004$')
+        Assert-Row 'row 16 a raised cap without a reason is the gate''s one finding' (
+            (@(Invoke-Checks -Roots @($fxS) -Message 'Grow') | ForEach-Object { $_.Check }) -join ',' -eq 'size caps')
+        & (Join-Path $scriptRoot 'CheckCommitContent.ps1') -Command ('git -C ' + $fxS + ' commit -m "Grow"') | Out-Null
+        Assert-Row 'row 16 guard and blocks the commit' ($LASTEXITCODE -eq 2)
+        $msgCap = Join-Path $base 'msg-cap.txt'
+        [IO.File]::WriteAllText($msgCap, ('Grow' + [char]10 + [char]10 + 'Size-Cap: Big: ' + $capWhy + [char]10), $utf8)
+        & (Join-Path $scriptRoot 'CheckCommitContent.ps1') -Command ('git -C ' + $fxS + ' commit -F "' + $msgCap + '"') | Out-Null
+        Assert-Row 'row 16 guard and passes with it in -F' ($LASTEXITCODE -eq 0)
 
         # Row 9: the escape hatch.
         $env:CSVM_SKIP_CONTENT_CHECKS = '1'

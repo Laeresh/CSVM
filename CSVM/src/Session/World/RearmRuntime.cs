@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Utils;
 using Godot;
 
@@ -49,7 +49,7 @@ internal sealed class RearmRuntimeInputs
 /// <summary>
 /// The multiplayer rearm bases in a live match. Every machine checks only the seats it flies, as
 /// the original checks its own aircraft. A living seat that enters a base serving it is restored in
-/// full (<see cref="Flight.Airframe.FlightController.Rearm"/>) and its own pane posts "Rearmed!",
+/// full (<see cref="Flight.Rigs.FlightController.Rearm"/>) and its own pane posts "Rearmed!",
 /// once per entry. The rule and the latch are <see cref="RearmBases"/>'s.
 /// Decode: docs/org/multiplayer-rearm.md.
 /// </summary>
@@ -162,8 +162,8 @@ internal sealed class RearmRuntime
 
         foreach (var child in inputs.Arena?.GetChildren() ?? new Godot.Collections.Array<Node>())
         {
-            if (child is Node3D node && node.IsInsideTree() && node.HasMeta(AnimRuntime.NameMeta)
-                && node.GetMeta(AnimRuntime.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D node && node.IsInsideTree() && node.HasMeta(BuiltNode.NameMeta)
+                && node.GetMeta(BuiltNode.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return node;
             }
