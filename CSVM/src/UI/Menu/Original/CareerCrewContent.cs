@@ -27,8 +27,9 @@ internal static class CareerCrewContent
     /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
     public static string SkillWord(int s) => SkillWords[s];
 
-    /// <summary>What skill <paramref name="s"/> does for the plane a player flies, the captain or a co-op guest in the pilot's seat.</summary>
-    public static string PlayerTip(int s) => Lines.Text(Skills[s] switch
+    /// <summary>What skill <paramref name="s"/> does for the plane a player flies, the captain or a co-op guest in the pilot's seat.
+    /// Null with <see cref="PilotStatsSetting"/> off, when it does nothing.</summary>
+    public static string? PlayerTip(int s) => !PilotStatsSetting.Active ? null : Lines.Text(Skills[s] switch
     {
         PilotSkill.Constitution => "career_crew.constitution_player",
         PilotSkill.QuickDraw => "career_crew.quick_draw_player",
@@ -39,13 +40,13 @@ internal static class CareerCrewContent
     });
 
     /// <summary>Skill <paramref name="s"/>'s tag on the captain's file: its full name, then what it does in the player's hands.</summary>
-    public static string[] CaptainTip(int s) => new[] { SkillTip(s)[0], PlayerTip(s) };
+    public static string[] CaptainTip(int s) => new[] { SkillTip(s)[0], PlayerTip(s) ?? Lines.Text("career_crew.stats_off") };
 
     /// <summary>Skill <paramref name="s"/>'s tag on a pilot's file: its full name, what a higher rating does, and what it does for a guest.</summary>
     public static string[] SkillTip(int s)
     {
         var (_, name, tip) = PilotStats.Single(p => p.Skill == Skills[s]);
-        return new[] { name, tip, Lines.Format("career_crew.guest_player", PlayerTip(s)) };
+        return PlayerTip(s) is { } felt ? new[] { name, tip, Lines.Format("career_crew.guest_player", felt) } : new[] { name, tip };
     }
 
     /// <summary>The tag of a line that writes all six skills: each one's word and what a higher rating does.</summary>

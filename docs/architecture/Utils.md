@@ -495,6 +495,12 @@ It is no registered word setting: the level reaches each human seat through the 
 saved `aimAssist` word, which `--det` ignores, then `original`) and a pause apply. The GAME OPTIONS page shows it as
 the Aim Assist dropdown. What each level fires is `Flight/Weapons/AimAssist.FireDirection`.
 
+## src/Utils/PilotStatsSetting.cs
+Whether a career pilot's stats change the plane a person flies: `off` or `on`. It resolves as `FlagMarksSetting` does:
+`--pilot-stats=`, the saved `pilotStats` word, the `career.pilotStats` key, then `on`. `Launch/Launcher.cs` writes `Active` into a career
+launch's `CareerSortieSpec.PilotStats`, so a flight keeps the word it began with and a co-op guest flies by the host's.
+The captain's page and file say nothing of an effect while it is off. The GAME OPTIONS page shows it as the Pilot Stats checkbox under Hide Others' Decals.
+
 ## src/Utils/ReduceFlashingSetting.cs
 The Reduce Flashing accessibility option: `off` or `on`, in both graphics modes. It resolves as `FlagMarksSetting` does:
 `--reduce-flashing=`, the saved `reduceFlashing` word, the `accessibility.reduceFlashing` key, then `off`. It has no live-apply hook, since each reader asks `Active` as it draws.

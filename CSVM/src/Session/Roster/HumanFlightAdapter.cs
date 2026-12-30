@@ -214,6 +214,12 @@ internal sealed class HumanFlightAdapter
             stats = stats.WithEnginePower(enginePower);
         }
 
+        // On every machine alike, so a copy of a seat flown elsewhere knows what its owner's plane does.
+        var bonus = bot ? PilotBonus.None : _policy.PilotBonusOf(pi);
+        stats = stats.WithPilot(bonus);
+        if (bonus != PilotBonus.None)
+            Log.Info("flight", $"{tag}pilot stats: {bonus}");
+
         // Every player flies the Fortune Hunters livery unless --paint says otherwise, as the
         // original's stock planes do. A custom plane wears the paint it was built with, and a bot its
         // militia's. A swap's ShippedSkins reading wins over all of them, null included.
@@ -383,6 +389,7 @@ internal sealed class HumanFlightAdapter
             Team = _human.InstantActionActive || _human.Coop ? AimAssist.PlayerTeam
                 : AimAssist.LobbyTeam(seat?.TeamId ?? 0),
             Shake = new PlaneShake(_aircraft.Shakes),
+            Bonus = bonus,
         });
         // The two gun aids, read on a human seat alone: a bot's rounds take its gunner's lead.
         controller.Targeting.AimAssistLevel = _policy.AimAssistLevel;

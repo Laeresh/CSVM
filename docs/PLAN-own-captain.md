@@ -58,6 +58,8 @@ pilot and every golden stays as it is.
 | 22 | SixthSense | **A chance to dodge**, 20 % at 9: a gun round does nothing, a rocket half its damage |
 | 23 | The most a stat starts at | **6** |
 | 24 | The captain page's layout | **The newspaper on the table**: the front page with the photo on the left, where each answer adds its sentence, a name card and a question card on the right |
+| 25 | Themes after the Discord round | **DeadEye is eyes and aim, SteadyHand shake and accuracy, Constitution the body**: flash to DeadEye, aim assist to SteadyHand, sonic to Constitution |
+| 26 | SixthSense and the marker | **From 5, the target marker shows an enemy's damage, finer each point**, on top of the dodge |
 
 Assumed, told to the user and not objected to: the switch is on by default, the host's switch counts
 for guests, and a running career's captain has 1 in every stat until the first edit.
@@ -107,12 +109,12 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, felt in flight (#740)
 
-9. ☐ The seam: a flight's bonuses from its pilot, the switch, the guests
-10. ☐ DeadEye and QuickDraw: scatter, aim assist, fire rate
-11. ☐ NaturalTouch: roll, turn, top speed
-12. ☐ SteadyHand and Constitution: shake, blinding, nitro, injuries
-13. ☐ SixthSense: a chance to dodge a hit
-14. ☐ Air races write no course record
+9. ☑ The seam: a flight's bonuses from its pilot, the switch, the guests
+10. ☑ DeadEye and QuickDraw: scatter, flash blinding, fire rate
+11. ☑ NaturalTouch: roll, turn, top speed
+12. ☑ SteadyHand and Constitution: shake, aim assist, nitro, injuries, sonic wash
+13. ☑ SixthSense: a chance to dodge a hit, an enemy's damage on the marker
+14. ☑ Air races write no course record
 
 ### Wave E, flown (#740)
 
@@ -458,19 +460,33 @@ tags must not promise an effect.
 | Stat | Effect on a player's plane | At 9 | Source |
 |---|---|---|---|
 | DeadEye | scatter | × 0.5 | decision 14 |
-| | aim assist catch-up | × 1.5 | DRAFT |
+| | flash blinding time | × 0.5 | decision 25 |
 | QuickDraw | guns' and rockets' fire rate | × 1.15 | decision 14 (guns), DRAFT (rockets) |
 | NaturalTouch | roll, pitch and rudder torque | × 1.10 | decision 14 |
 | | top speed | × 1.05 | decision 14 |
 | SteadyHand | shake when hit | × 0.5 | decision 14 |
-| | sonic and flash blinding time | × 0.5 | DRAFT |
+| | aim assist catch-up | × 1.5 | decision 25 |
 | Constitution | nitro burn time | × 1.3 | decision 14 |
 | | chance of an injury | × 0.7 | DRAFT |
+| | sonic wash time | × 0.5 | decision 25 |
 | SixthSense | chance to dodge a hit | 20 % | decision 22 |
+| | an enemy's armor and hull on the target marker, from 5 | exact | decision 26 |
 
-A rating `r` gives `1 + (full - 1) * r / 9`, and the dodge `0.2 * r / 9`. All full values stand in one place, `CareerTunes`.
+A rating `r` gives `1 + (full - 1) * r / 9`, and the dodge `0.2 * r / 9`. The marker's
+reading comes in steps of 50, 25, 10, 5 and 1 percent at 5 to 9. All full values stand in one place, `CareerTunes`.
 
-## D9 ☐ The seam
+## D9 ☑ The seam
+
+**Landed.** `PilotBonus` holds the factors, `CareerSorties.BonusOf` makes one from six ratings, and
+`HumanFlightAdapter` gives it to a person's seat on every machine. `PlaneStats.WithPilot` scales a copy and
+returns the same object for no bonus. The option is Pilot Stats on the game options page (`PilotStatsSetting`,
+`--pilot-stats=`), and a launch writes it into its sortie, so a guest flies by the host's word.
+`--career-captain-skill=<0-9>` poses the captain.
+
+**Verified.** `PilotBonusTests` holds 0 and the switch off to the very same `PlaneStats`, and each stat to its own
+effects. `net-coop-career-strike` finds the guest's factors on both machines, and none on an AI in a seat.
+
+**Original approach (kept for reference).**
 
 **Goal.** A player's plane knows its pilot's bonuses, or none, and nobody else's does.
 
@@ -496,7 +512,15 @@ The captain's skills were all 0 until now: check each reader of `CareerPilotSpec
 flies an AI on them. Low morale takes points off a wingman's skills in `PilotOf`; leave that standing
 for a guest.
 
-## D10 ☐ DeadEye and QuickDraw
+## D10 ☑ DeadEye and QuickDraw
+
+**Landed.** Scatter goes through `WithPilot`, the fire rate through `FireControl.RateFactor`, gun and rocket alike. The
+aim assist moved to SteadyHand and the flash blinding came here (decision 25).
+
+**Verified.** `PilotBonusTests` fires ten seconds at 0, 5 and 9: 101, 109 and 116 rounds, 47, 51 and 55 rockets.
+`pilot-stats-felt` measures a cone of 0.98, 0.71 and 0.49 degrees. `disabling-hits` shortens a flash by its own factor alone.
+
+**Original approach (kept for reference).**
 
 **Goal.** A trained shot groups tighter and fires faster.
 
@@ -517,7 +541,16 @@ pace.
 **⚠ Traps.** The number of random draws a round takes must not change. A faster gun empties its racks
 sooner, which costs money in the career: say so in the tag.
 
-## D11 ☐ NaturalTouch
+## D11 ☑ NaturalTouch
+
+**Landed.** The three torques and the engine power scale, `FdSpeed` stays. The power a level speed takes grows by the
+speed to the 2.57 to 2.72, so one exponent of 2.63 serves every airframe.
+
+**Verified.** `PilotBonusTests` flies the Fury, the Bloodhawk and the Balmoral level: 5 % faster at 9 on each. The
+Bloodhawk rolls once in 4.17, 3.97 and 3.82 s and loops in 22.9, 22.1 and 21.5 s at 0, 5 and 9, so a tenth more
+torque turns into 6 to 9 % less time.
+
+**Original approach (kept for reference).**
 
 **Goal.** A trained hand turns a little tighter and flies a little faster.
 
@@ -538,7 +571,16 @@ Full chapter regression. Goldens unchanged.
 (`FlightModel.cs:800`), so a scaled one shifts all of these. The torque's damping can eat most of a
 10 % gain: tune to the turn time, not to the factor.
 
-## D12 ☐ SteadyHand and Constitution
+## D12 ☑ SteadyHand and Constitution
+
+**Landed.** A hit's three kicks take `HitShake`, the aim assist's rate `AimCatchup`. `NitroSystem.BoostLength` eases the
+burn, so the tank, the refill and both lines stay. The captain's injury odds take `Injury`; a guest's
+wingman's do not, since their Constitution decides the bail-out already. A sonic wash takes `SonicSeconds`.
+
+**Verified.** `pilot-stats-felt` reads a hit's kick at 0.0049, 0.0035 and 0.0024. `disabling-hits` halves a sonic wash
+from 5 to 2.5 s at the same weight. `PilotBonusTests` counts injuries over the whole roll and times the boost.
+
+**Original approach (kept for reference).**
 
 **Goal.** A steady captain keeps the sight on the target under fire, and a tough one boosts longer and
 is hurt less often.
@@ -563,7 +605,18 @@ rate must follow the owner's. Constitution already sets a wingman's chance to ba
 wingman must not count it twice. The target marker hides while the blinding shows, and must come back
 with the shorter one.
 
-## D13 ☐ SixthSense
+## D13 ☑ SixthSense
+
+**Landed.** A dodged round takes the absorbed round's path, sound and shake; a dodged rocket or blast costs half. The
+draws come from `Rng.Dodge`, made at a rated pilot's first hit. From 5 points a red target's marker reads its AP
+and HP under the name (`TargetHud.Reading`), in steps by `CareerTunes.SixthSenseStatusSteps` (decision 26).
+
+**Verified.** `pilot-stats-felt` lands 1.00, 0.89 and 0.80 of the rounds and 1.00, 0.97 and 0.91 of the rockets' damage at
+0, 5 and 9, draws nothing at 0, and reads the marker blank, rough and exact. `PilotBonusTests` holds the steps,
+the round-up and who shows nothing. Posed flights show the line in view. Not seen in the headset or at the
+screen edge.
+
+**Original approach (kept for reference).**
 
 **Goal.** A captain with a sixth sense dodges some of the hits, and the player hears it.
 
@@ -588,7 +641,15 @@ shield and the canopy holes counts a dodged round, as it counts an absorbed one.
 owner's machine: check that no other machine books the damage of a dodged round. Check whether one
 rocket calls `TakeProjectileHit` more than once, for it has to be dodged once.
 
-## D14 ☐ Air races write no course record
+## D14 ☑ Air races write no course record
+
+**Landed.** Nothing to build: `SessionSpec.ScoresThrowaway` already keeps every career race's times out of the store,
+bonuses or not. The race's people feel their pilots' ratings through `WorldSpec.RaceWing`.
+
+**Verified.** Read in the code: the store a career race opens is in memory and never saved. `career-air-race-flags`
+flies one at 9 and finds the full bonus on the captain's plane.
+
+**Original approach (kept for reference).**
 
 **Goal.** A race wager flown with bonuses leaves the Stunt Race records alone.
 

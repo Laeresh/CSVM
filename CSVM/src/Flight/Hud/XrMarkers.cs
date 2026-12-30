@@ -383,7 +383,7 @@ public sealed partial class XrMarkers : Node3D
         _lines.Clear();
         if (mark.Style == WorldMarkStyle.Selected)
         {
-            TargetHud.LabelLines(mark.Target, null, _lines);
+            TargetHud.LabelLines(mark.Target, null, _lines, reading: mark.Tag);
         }
         else
         {

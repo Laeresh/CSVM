@@ -178,6 +178,9 @@ public sealed partial class TargetHud : Control
     private object? _heldSubject;  // what the spyglass is holding, the clone at +0x20c
     private float _heldRadius;     // that subject's framing radius, measured once per hold
     private bool _marksInWorld;
+    private (int? Armor, int Hull)? _read;  // what _readLine says, so a steady reading formats nothing
+    private int _readStep;
+    private string _readLine = "";
 
     /// <summary>This pane's own world pose, fed every frame by FlightController, the tracked
     /// hostile's clock bearing reads off it.</summary>
@@ -423,6 +426,32 @@ public sealed partial class TargetHud : Control
             : HudGreen;
     }
 
+    /// <summary>What a pilot who senses in steps of <paramref name="step"/> percent reads of an enemy
+    /// (<see cref="PilotBonus.StatusStep"/>): its armor, null without such a pool, and its hull. Each is
+    /// rounded up, so only an empty pool reads 0. Null at step 0, off a red marker, and for a source with
+    /// no health figure. Remake-only.</summary>
+    public static (int? Armor, int Hull)? Reading(in TargetRef target, int ownTeam, int step)
+    {
+        if (step <= 0 || target.Health is not { } hull || MarkerColor(target, ownTeam) != HudRed)
+        {
+            return null;
+        }
+
+        // The slack keeps a share that only rounding lifted over a step on that step.
+        int Read(float share) => Mathf.CeilToInt(((share * 100f) - 0.01f) / step) * step;
+        return (target.Armor is { } armor ? Read(armor) : null, Read(hull));
+    }
+
+    /// <summary>The marker's line for a <see cref="Reading"/>, each figure marked as rough above a step of 1.</summary>
+    public static string ReadingLine((int? Armor, int Hull) reading, int step)
+    {
+        string rough = step > 1 ? "~" : "";
+        string hull = $"{rough}{reading.Hull}%";
+        return reading.Armor is { } armor
+            ? Lines.Format("hud.target_armor_hull", $"{rough}{armor}%", hull)
+            : Lines.Format("hud.target_hull", hull);
+    }
+
     /// <summary>Whether <see cref="LeadMark"/> marks this target: everything except the blue
     /// objective of <see cref="MarkerColor"/>. Its category asks for something other than damage,
     /// a Danger Zone to fly through or a site to protect. A target with no category always leads.
@@ -467,14 +496,14 @@ public sealed partial class TargetHud : Control
         return targetPos + (targetVel * t);
     }
 
-    /// <summary>The marker's label lines, top to bottom, the original's three text elements
-    /// (<c>FUN_004579e0</c>): the category line, the name, and <paramref name="bearing"/> (null on
-    /// screen, since the clock line is the off-screen case only).
-    /// ⚠ <paramref name="keepSlots"/> holds an empty category SLOT under a box: the original's lines
-    /// sit at fixed offsets, so an aircraft's name is the SECOND line's distance down and closing
-    /// that gap puts the name into the silhouette. At the screen edge there is no box.</summary>
+    /// <summary>The marker's label lines, top to bottom (<c>FUN_004579e0</c>): the category, the name, and
+    /// <paramref name="bearing"/>, null on screen. A <paramref name="reading"/> of its damage follows the
+    /// name, in the slot an absent bearing leaves free.
+    /// ⚠ <paramref name="keepSlots"/> holds an empty category SLOT under a box, since the original's lines
+    /// sit at fixed offsets. Closing that gap puts an aircraft's name into its silhouette. At the screen
+    /// edge there is no box.</summary>
     public static void LabelLines(in TargetRef target, string? bearing, List<string> into,
-        bool keepSlots = true)
+        bool keepSlots = true, string reading = "")
     {
         string category = target.CategoryLine;
         if (category.Length > 0 || keepSlots)
@@ -485,6 +514,11 @@ public sealed partial class TargetHud : Control
         if (target.DisplayName is { Length: > 0 } name)
         {
             into.Add(name);
+        }
+
+        if (reading.Length > 0)
+        {
+            into.Add(reading);
         }
 
         if (bearing is { Length: > 0 })
@@ -787,7 +821,7 @@ public sealed partial class TargetHud : Control
             var pos = TargetPool.TryRenderPosition(target.Source, out var render) ? render : target.Position;
             if (!Blinded)
             {
-                into.Add(new WorldMark(WorldMarkStyle.Selected, pos, MarkerColor(target, OwnTeam), "", target,
+                into.Add(new WorldMark(WorldMarkStyle.Selected, pos, MarkerColor(target, OwnTeam), ReadingOf(target), target,
                     _bracketed, 0));
             }
 
@@ -869,7 +903,7 @@ public sealed partial class TargetHud : Control
             DrawBrackets(into, at, mark.Color, s, bracketScale);
         }
 
-        LabelLines(mark.Target, null, lines);
+        LabelLines(mark.Target, null, lines, reading: mark.Tag);
         DrawLabelBlock(into, font, InViewLabelAnchor(at, paneHeight, s, bracketScale), lines, mark.Color, s, fontSize);
     }
 
@@ -879,7 +913,7 @@ public sealed partial class TargetHud : Control
     {
         if (mark.Style == WorldMarkStyle.Selected)
         {
-            LabelLines(mark.Target, Lines.Format("hud.clock", clockHour), into, keepSlots: false);
+            LabelLines(mark.Target, Lines.Format("hud.clock", clockHour), into, keepSlots: false, mark.Tag);
             return;
         }
 
@@ -1095,7 +1129,28 @@ public sealed partial class TargetHud : Control
             return;
         _labelLines.Clear();
         EdgeLines(mark, EdgeMarker.ClockHour(PlanePos, HeadingDeg, pos), _labelLines);
-        DrawLabelBlock(this, font, EdgeLabelAnchor(placed.Anchor, Size.Y, s, disc, discScale), _labelLines, color, s, fontSize);
+        var label = EdgeLabelAnchor(placed.Anchor, Size.Y, s, disc, discScale);
+        // The decoded anchor leaves room for three lines above the marker. A reading under a category makes four.
+        if (_labelLines.Count > 3 && label.Y < placed.Anchor.Y)
+        {
+            label.Y -= RefLabelPitch * s;
+        }
+
+        DrawLabelBlock(this, font, label, _labelLines, color, s, fontSize);
+    }
+
+    // The selection's damage line for this pane's pilot, empty for one who senses none.
+    private string ReadingOf(in TargetRef target)
+    {
+        int step = Own?.Bonus.StatusStep ?? 0;
+        var read = Reading(target, OwnTeam, step);
+        if (read != _read || step != _readStep)
+        {
+            (_read, _readStep) = (read, step);
+            _readLine = read is { } known ? ReadingLine(known, step) : "";
+        }
+
+        return _readLine;
     }
 
     // The lead marker: a circle with a faint fill on the intercept, and a dotted line from its rim to

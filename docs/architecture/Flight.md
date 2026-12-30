@@ -53,7 +53,7 @@ their on-empty auto-advance, the rocket pull and cooldown gate, and the two once
 button per class into a tap forward and a hold back, and returns decisions in one reused `FireOutcome`; `FlightController.ApplyFireOutcome` performs them against muzzle
 transforms, `ProjectilePool` and `FlightAudio`. Ammo mutates through the node-free
 `IGunSlot`/`IPylonSlot` views, so `Loadout` stays the single store the gauges read and a decision
-cannot diverge from the counters mid-tick. The slot index math is `WeaponCursor.cs`; read it next.
+cannot diverge from the counters mid-tick. `RateFactor` divides every gun's and rocket's interval for a rated career pilot. The slot index math is `WeaponCursor.cs`; read it next.
 
 ## src/Flight/Weapons/AimAssist.cs
 The gun aim assist, decoded in [../org/aim-assist.md](../org/aim-assist.md). `GunAimSlot` is one gun barrel's
@@ -419,7 +419,7 @@ its place inside the arrow. `CSVM.Tests/XrMarkerLawTests.cs` covers it; `XrMarke
 
 ## src/Flight/Hud/WorldMark.cs
 One marker a flat HUD draws at a world point, as data: its style (`WorldMarkStyle`: the selection's
-box and label, or a tag), point, colour, tag, the selection it labels, whether
+box and label, or a tag), point, colour, tag (the selection's is its damage line), the selection it labels, whether
 the gun's reach boxes it, and its edge stagger. `TargetHud.WorldMarks` lists
 them; the flat pane projects them through its camera, `XrMarkers.cs` places them in the world.
 
@@ -814,7 +814,16 @@ the def's `turrets` block as `TurretMount`s, engines.json stock engine power, an
 globals, which are the flight constants plus the tuning the cue, aim-assist, head-look and damage
 paths read. It also carries the `crash` block's restitution ceiling, the engine sound defs and their
 curves, `destroyable_parts` as `DestroyablePart` records with the def-level injure anims, and the
-`collision` probe list, and `AiPilotSkills`, the def's nine pilot ratings with the `pilots.zrd` record it names behind them, `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty and hangar overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`. `RemoteEngineZones` is the airframe's `r*` remote-player def's engine zones.
+`collision` probe list, and `AiPilotSkills`, the def's nine pilot ratings with the `pilots.zrd` record it names behind them, `AiTargetBias`/`AiStructBias`, the def's two acquisition rank terms, and `AiAttackDwell`/`AiNotPursuitDwell`, the pursuit timers, and `SpinPropsAnim`/`StopPropsAnim`, the propeller pair, all read off the chain the vehicle spawns as. `Load` resolves down the player chain, `LoadForAi` takes only the damage model off the AI chain, and the `With*` family layers roster, difficulty, hangar and pilot (`WithPilot`, a `PilotBonus.cs`) overrides on. `OverrideDefField` sets one def field by its vehicle.json name, the hook a plane mod's literal overrides go through, and `TakeEngineSounds` takes another load's engine-slot defs, a plane mod's `sound`. `RemoteEngineZones` is the airframe's `r*` remote-player def's engine zones.
+
+## src/Flight/Airframe/PilotBonus.cs
+What a person's plane gains from the pilot who flies it, a record of plain factors that names no career. Each stands at 1, which
+is the plane as it is; `Dodge` is a chance and `StatusStep` a step in percent, both 0 for nothing. `Session/Career/CareerSorties.BonusOf` makes
+one from six ratings, and `HumanFlightAdapter` gives it to a person's seat on every machine; every AI and every flight outside the career has `None`.
+`PlaneStats.WithPilot` takes the scatter, the aim assist's rate, the turn and the top speed. The rest is read where it acts, off `FlightController.Bonus`:
+`FireControl.RateFactor`, `NitroSystem.BoostLength`, the three kicks of a hit, the dodge (`FlightController.Dodges`), the wash seconds
+(`ProjectilePool`'s disabling hit) and the marker (`TargetHud.Reading`). `Injury` is the career's, which rolls the crash. Which stat gives what:
+[../career-mode.md](../career-mode.md), "Pilots".
 
 ## src/Flight/Airframe/PlaneRoster.cs
 Static display-name lookups: `PlaneDisplayName(stats)` and `Humanize(s)`. A plane's display name is
@@ -1242,7 +1251,7 @@ bracket box (`BracketHalfW`/`BracketHalfH`/`BracketArm`, times `HudMetrics.Brack
 gate and the debug identity string. Off screen it owns the arrow, `ArrowHead`, `ShaftTail` and
 `EdgeLabelAnchor` over `EdgeMarker`'s placement. It owns the spyglass's gates (sim pose, `PlanePos`)
 and draws the picture at `DiscRadius`/`DiscSide`, the decoded window times `HudMetrics.SpyglassScale`: the eye on the drawn `RenderPose`, the aim on the target's drawn pose,
-read after the flight rigs (`AfterFlightRigs`). `Textless`, the None HUD mode outside the cockpit, draws the selection's box and edge arrow and the lead marker, with no label or other marker, and holds no spyglass. `Blinded`, while the pane's sonic or flash wash shows (`WashWeight` at `BlindingFloor` or more), draws no selection marker or lead marker and holds no spyglass, the selection and the other marks kept. In a race `RaceMarks` labels every other race pilot, none of them a target. `WorldMarks` lists what it draws, which `XrMarkers.cs` places in a stereo session (`MarksInWorld`), where `XrMarkers.AnswerSpyglass` answers the spyglass gates off the head. Decode: [targeting](../org/targeting.md), [spyglass](../org/spyglass.md).
+read after the flight rigs (`AfterFlightRigs`). `Textless`, the None HUD mode outside the cockpit, draws the selection's box and edge arrow and the lead marker, with no label or other marker, and holds no spyglass. `Blinded`, while the pane's sonic or flash wash shows (`WashWeight` at `BlindingFloor` or more), draws no selection marker or lead marker and holds no spyglass, the selection and the other marks kept. In a race `RaceMarks` labels every other race pilot, none of them a target. `Reading` and `ReadingLine` give a red selection's AP and HP under its name to a pilot who senses them (`PilotBonus.StatusStep`). `WorldMarks` lists what it draws, which `XrMarkers.cs` places in a stereo session (`MarksInWorld`), where `XrMarkers.AnswerSpyglass` answers the spyglass gates off the head. Decode: [targeting](../org/targeting.md), [spyglass](../org/spyglass.md).
 
 ## src/Flight/Airframe/HaltReason.cs
 Why the sim clock is stopped, as a flags set: `Paused`, which a player asked for and which carries
@@ -1463,7 +1472,7 @@ cutoff; `AiSet` has no engage line and fires once per nitro-flagged maneuver. Bo
 engine-out aircraft and a re-engage while the boost or decay animation is alive; `EngineLost` is the
 engine setter's release, made on every choke and restore (`CountEngineCall`, replayed in the step). `Installed` is the injector, and the `...ThisTick` edges are
 what `FlightController.AdvanceNitro` turns into the shake kick, the two defs and the keyed
-`snd_nitro` loop, whose countdown `LoopKeyAfter` is shared with `AiEngineAudio`. `RestoreCharge` puts back a tap return's snapshot. Decode: [flightModel](../org/flightModel.md).
+`snd_nitro` loop, whose countdown `LoopKeyAfter` is shared with `AiEngineAudio`. `RestoreCharge` puts back a tap return's snapshot. `BoostLength` stretches a boost for a rated career pilot by easing the burn alone. Decode: [flightModel](../org/flightModel.md).
 
 ## src/Flight/Airframe/Headlight.cs
 The headlight, a remake-only forward cone of light a human pilot switches, drawn under Enhanced graphics

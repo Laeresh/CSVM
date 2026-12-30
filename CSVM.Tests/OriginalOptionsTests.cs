@@ -218,6 +218,11 @@ public class OriginalOptionsTests
         Assert.Equal(OriginalGameOptionsPage.OthersDecalsKey, host.FocusedKey);
         Accept(host);
 
+        // The remake-only Pilot Stats, ON while nothing is saved, so its first press turns them off.
+        Down(host);
+        Assert.Equal(OriginalGameOptionsPage.PilotStatsKey, host.FocusedKey);
+        Accept(host);
+
         // The remake-only Modding Folder row, Off while nothing is saved and nothing is offered.
         Down(host);
         Assert.Equal(OriginalGameOptionsPage.ModFolderKey, host.FocusedKey);
@@ -240,6 +245,7 @@ public class OriginalOptionsTests
         Assert.Equal(FlagMarksSetting.Off, exit.Words[FlagMarksSetting.Lookup]);
         Assert.Equal(ReduceFlashingSetting.On, exit.Words[ReduceFlashingSetting.Lookup]);
         Assert.Equal(OthersDecalsSetting.Hide, exit.Words[OthersDecalsSetting.Lookup]);
+        Assert.Equal(PilotStatsSetting.Off, exit.Words[PilotStatsSetting.Lookup]);
         Assert.True(exit.NearestAfterKill);
         Assert.True(exit.Rumble);
         Assert.Equal("cockpit", exit.DefaultView);
@@ -1190,7 +1196,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.PilotStatsKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,
@@ -1855,7 +1861,7 @@ public class OriginalOptionsTests
                 OriginalGameOptionsPage.HorizonGaugeKey, OriginalGameOptionsPage.SpyglassScaleKey,
                 OriginalGameOptionsPage.BracketScaleKey,
                 OriginalGameOptionsPage.KeepCameraZoomKey, OriginalGameOptionsPage.FlagMarksKey, OriginalGameOptionsPage.ReduceFlashingKey,
-                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.ModFolderKey,
+                OriginalGameOptionsPage.HeadTrackingKey, OriginalGameOptionsPage.OthersDecalsKey, OriginalGameOptionsPage.PilotStatsKey, OriginalGameOptionsPage.ModFolderKey,
                 OriginalGameOptionsPage.AcceptKey, OriginalGameOptionsPage.CancelKey,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.UpSuffix,
                 OriginalGameOptionsPage.WindowKey + ":" + OriginalDropLists.DownSuffix,

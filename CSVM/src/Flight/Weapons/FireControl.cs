@@ -189,6 +189,9 @@ public sealed class FireControl
     /// counter depletes. Runtime-mutable, mirrored like <see cref="AutoFireRockets"/>.</summary>
     public bool InfiniteAmmo { get; set; }
 
+    /// <summary>How fast guns and rockets fire against their own rate, 1 for as authored (<see cref="Airframe.PilotBonus.FireRate"/>).</summary>
+    public float RateFactor { get; init; } = 1f;
+
     /// <summary>Point the gun selector at a slot (0-based, clamped), the weapon lab's programmatic
     /// twin of F3, which only cycles.</summary>
     public void SelectGunGroup(int index) =>
@@ -377,6 +380,7 @@ public sealed class FireControl
             float interval = g.RefireSeconds > 0f
                 ? (g.MuzzleCount > 1 ? 0.5f : 1f) * g.RefireSeconds
                 : 1f / g.Weapon.FireRate;
+            interval /= RateFactor;
             if (!_firePrev)
             {
                 st.Accum = interval; // the first shot leaves the barrel the instant the trigger goes down
@@ -481,7 +485,7 @@ public sealed class FireControl
                 _selectedPylon = next;
             }
         }
-        _rocketCooldown = hp.Weapon.FireRate > 0f ? 1f / hp.Weapon.FireRate : 1f;
+        _rocketCooldown = (hp.Weapon.FireRate > 0f ? 1f / hp.Weapon.FireRate : 1f) / RateFactor;
     }
 
     // The pylon the cursor starts and returns to: first in step order, not first in the list.

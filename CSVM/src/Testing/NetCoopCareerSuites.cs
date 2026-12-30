@@ -162,12 +162,21 @@ internal static class NetCoopCareerSuites
     [Suite("net-coop-career-strike",
         "the --career-seed=70 C3 strike built as a co-op career by a host and one guest over a lossy loopback: the guest "
         + "generates the host's mission, AI spawn order and hulls from the host's sortie alone, and places every ground "
-        + "target and its flak at the host's spot, each with its own damage pool. The captain's down with no relaunch then ends "
+        + "target and its flak at the host's spot, each with its own damage pool. The host's switch gives the guest the wingman's "
+        + "stats on both ends, and no AI any. The captain's down with no relaunch then ends "
         + "nothing while the guest flies, and the guest's down after it ends the sortie on both ends")]
     internal static void BCoopCareerStrikePlacement(TestContext ctx) =>
-        FlyPair(ctx, StrikeSeed, 2413, spare: false, (_, host, guest, hostEnd, guestEnd, ends, doors) =>
+        FlyPair(ctx, StrikeSeed, 2413, spare: false, (seated, host, guest, hostEnd, guestEnd, ends, doors) =>
         {
             SameSortie(ctx, host, guest, hostEnd, guestEnd);
+            var felt = CareerSorties.BonusOf(seated.Seats![1].Pilot!.Skills, CareerTunes.Default);
+            var own = guestEnd.Session.Rigs[0].Controller!;
+            var copy = hostEnd.Session.SeatRigs.ElementAt(1).Controller!;
+            var everyAi = Enumerable.Range(0, hostEnd.Session.Wire.World!.Admitted).Select(i => hostEnd.Session.Wire.World.AiAt(i)).OfType<FlightController>();
+            ctx.Check(felt != PilotBonus.None && own.Bonus == felt && copy.Bonus == felt && own.Stats!.PitchTorque == copy.Stats!.PitchTorque,
+                $"with the host's switch on the guest flies with the wingman's stats on both ends ({own.Bonus} | {copy.Bonus})");
+            ctx.Check(ReferenceEquals(hostEnd.Session.Rigs[0].Controller!.Bonus, PilotBonus.None) && everyAi.All(a => ReferenceEquals(a.Bonus, PilotBonus.None)),
+                $"a captain with no points and every AI fly the plane as it is");
             string Placed(CareerDirector career) =>
                 string.Join(", ", career.Site.Targets.Select(t => FormattableString.Invariant($"{t.Prefab} at {t.Copy.GlobalPosition:F1}")));
             ctx.Check(host.Site.Targets.Count > 0 && Placed(host) == Placed(guest) && guest.Site.Targets.All(t => t.Pool != null),
@@ -181,7 +190,7 @@ internal static class NetCoopCareerSuites
             Fly(ReportSteps, ends, doors);
             ctx.Check(host.Ending is { CaptainDown: true, PrimaryMet: false } && guest.Ending is { PrimaryMet: false },
                 $"the guest's down, every human down, ends the strike on both ends ({host.Ending}, {guest.Ending})");
-        });
+        }, dress: s => s with { PilotStats = true });
 
     [Suite("net-coop-career-duel",
         "the --career-seed=129 C3 duel flown as a co-op career by a host and one guest over a lossy loopback, twice. The guest "

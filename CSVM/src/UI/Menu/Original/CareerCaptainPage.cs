@@ -610,7 +610,10 @@ internal sealed class CareerCaptainPage : CareerLogbookPage
             float y = StatTop + (s * StatPitch);
             CareerLogbookChrome.Write(ask, CareerCrewContent.SkillTip(s)[0], x, y, StatPips - 4f, size, bold: true);
             CareerCrewSpread.Pips(ask, stats[s], x + StatPips, y, Settled ? 0 : _placed[s], Pen);
-            CareerLogbookChrome.Write(ask, CareerCrewContent.PlayerTip(s), x, y + 15f, width - (2f * Arrow) - 10f, ChromeType.Size(ChromeSize.Note), bold: false, CareerLogbookChrome.Faded);
+            if (CareerCrewContent.PlayerTip(s) is { } felt)
+            {
+                CareerLogbookChrome.Write(ask, felt, x, y + 15f, width - (2f * Arrow) - 10f, ChromeType.Size(ChromeSize.Note), bold: false, CareerLogbookChrome.Faded);
+            }
         }
     }
 

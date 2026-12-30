@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
@@ -241,9 +242,11 @@ public sealed class Hands
 
     /// <summary>What an injury draw <paramref name="roll"/> in [0, 1) comes to on the odds row the
     /// bail-out and a <paramref name="heavy"/> plane pick. A captain is killed only on <see cref="CareerTunes.CaptainMortal"/>
-    /// tunes; otherwise that roll is badly hurt. Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
-    internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes)
+    /// tunes; otherwise that roll is badly hurt. <paramref name="share"/> scales the odds of every hurt (<see cref="PilotBonus.Injury"/>).
+    /// Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
+    internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes, double share = 1)
     {
+        roll /= share;
         var odds = (bailed, heavy) switch
         {
             (true, false) => tunes.BailedInjuryOdds,
@@ -309,7 +312,7 @@ public sealed class Hands
             && HeavyDamage(report.ZoneDamage.Sum(), Enum.GetValues<ArmourZone>().Sum(_career.Planes[report.Plane].ZoneCapacity), Tunes);
         var dice = CareerDice.For(_career.Seed, "injury", _career.Day, report.Plane);
         // A roll the session made at the down stands; the days and the skill point are rolled here.
-        var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes);
+        var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes, report.InjuryShare);
         if (outcome == InjuryOutcome.Killed && member.Role == CrewRole.Captain)
         {
             if (!Tunes.CaptainMortal)

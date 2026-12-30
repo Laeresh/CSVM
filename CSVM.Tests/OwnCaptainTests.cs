@@ -227,10 +227,6 @@ public class OwnCaptainTests
         Assert.Empty(CaptainPictures.In(null));
     }
 
-    /// <summary>Binds <see cref="CaptainStory.Shipped"/> to the repository's file before any test runs.</summary>
-    [ModuleInitializer]
-    internal static void BindShipped() => CaptainStory.Shipped = CaptainStory.Load(StoryPath);
-
     [Fact]
     public void EveryInterview_GivesEightPoints_AndTheFourPlacedFitUnderTheCap()
     {
@@ -280,6 +276,10 @@ public class OwnCaptainTests
         static CareerState Reloaded(CareerState state) => CareerStore.Deserialize(CareerStore.Serialize(state))!;
         static string Ratings(CareerState state) => string.Join(' ', Enum.GetValues<PilotSkill>().Select(s => state.Hands.Captain[s]));
     }
+
+    /// <summary>Binds <see cref="CaptainStory.Shipped"/> to the repository's file before any test runs.</summary>
+    [ModuleInitializer]
+    internal static void BindShipped() => CaptainStory.Shipped = CaptainStory.Load(StoryPath);
 
     private static CareerState Gang() =>
         CareerState.New("Night Herons", Seed, Enumerable.Range(0, 3).Select(i => CareerState.Starter(0, i, null)), people: ModPeople.None);

@@ -174,14 +174,14 @@ internal sealed class Relaunch
     }
 
     /// <summary>zeppelin-travel decision 15: the roll is made at the down, so a badly hurt captain is refused the relaunch. Its
-    /// effect is the career's, after the sortie. Keyed by the contract's seed and the plane.</summary>
-    internal InjuryOutcome InjuryAtDown(CareerSeatSpec seat, IEnumerable<int> zoneDamage, bool bailed, bool captain)
+    /// effect is the career's, after the sortie. Keyed by the contract's seed and the plane. <paramref name="share"/> is the captain's <see cref="PilotBonus.Injury"/>.</summary>
+    internal InjuryOutcome InjuryAtDown(CareerSeatSpec seat, IEnumerable<int> zoneDamage, bool bailed, bool captain, float share)
     {
         var tunes = _tunes;
         int capacity = Enum.GetValues<ArmourZone>().Sum(new PlaneInstance(seat.Build).ZoneCapacity);
         bool heavy = Hands.HeavyDamage(zoneDamage.Sum(), capacity, tunes);
         double roll = CareerDice.For(_seed, "injury", seat.Plane).Unit(0);
-        var outcome = Hands.InjuryOf(roll, bailed, heavy, captain, tunes);
+        var outcome = Hands.InjuryOf(roll, bailed, heavy, captain, tunes, share);
         Log.Info("core", $"career: plane {seat.Plane}'s flier rolls {outcome} at the down ({(bailed ? "bailed" : "rode it down")}{(heavy ? ", shot to pieces" : "")})");
         return outcome;
     }

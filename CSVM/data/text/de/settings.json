@@ -45,6 +45,7 @@
   "ground_cover_original": "Nur mit Erweiterter Grafik: Die Originalwelt zeichnet kein Gras.",
   "head_tracking_detail": "Steuere deinen Blick im Cockpit mit opentrack.",
   "others_decals_detail": "Zeigt andere Spieler mit Standardabzeichen und statt einer Lackierung mit Fortune Hunters in ihren eigenen Farben.",
+  "pilot_stats_detail": "Die Werte eines Karriere-Kapitäns verändern, wie dein Flugzeug fliegt und kämpft. Im Koop zählt die Wahl des Hosts.",
   "post_processing_detail": "Verstärkt Kontrast und Farben der beleuchteten Welt. Gilt sofort.",
   "post_processing_original": "Nur mit Erweiterter Grafik: Die Originalwelt hat keine Farbkorrektur.",
   "crosshair_pick_range": "Am nächsten",

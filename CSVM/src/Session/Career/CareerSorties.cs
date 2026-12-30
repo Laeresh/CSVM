@@ -703,7 +703,37 @@ public static class CareerSorties
         var wing = seated.World.CareerSortie!.Value;
         var captain = seated.Aircraft;
         return RaceSpec(spec, race, captain.PlaneName, captain.MenuLoadouts.ElementAtOrDefault(0), captain.MenuCustomPlanes.ElementAtOrDefault(0),
-            CareerTunes.Default, wing.Seats).WithCareerRace(secondChances: true, wing.Sky, wing.Weather);
+            CareerTunes.Default, wing.Seats).WithCareerRace(secondChances: true, wing.Sky, wing.Weather, wing);
+    }
+
+    /// <summary>What a person's plane gains from its pilot's six <paramref name="ratings"/> (<see cref="CareerSortieSpec.FeltRatings"/>).
+    /// A point gives a ninth of <see cref="CareerTunes.FullPilotBonus"/>, and the marker's reading has a table of its own.
+    /// <see cref="PilotBonus.None"/> for no ratings, or for none above 0. Traits are not felt.</summary>
+    public static PilotBonus BonusOf(IReadOnlyList<int>? ratings, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        if (ratings == null || ratings.All(r => r <= 0))
+        {
+            return PilotBonus.None;
+        }
+
+        var full = tunes.FullPilotBonus;
+        float At(PilotSkill skill, float value, float none = 1f) => none + ((value - none) * Math.Clamp(ratings[(int)skill], 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
+        return new PilotBonus
+        {
+            Scatter = At(PilotSkill.DeadEye, full.Scatter),
+            FlashSeconds = At(PilotSkill.DeadEye, full.FlashSeconds),
+            FireRate = At(PilotSkill.QuickDraw, full.FireRate),
+            Turn = At(PilotSkill.NaturalTouch, full.Turn),
+            TopSpeed = At(PilotSkill.NaturalTouch, full.TopSpeed),
+            HitShake = At(PilotSkill.SteadyHand, full.HitShake),
+            AimCatchup = At(PilotSkill.SteadyHand, full.AimCatchup),
+            NitroSeconds = At(PilotSkill.Constitution, full.NitroSeconds),
+            Injury = At(PilotSkill.Constitution, full.Injury),
+            SonicSeconds = At(PilotSkill.Constitution, full.SonicSeconds),
+            Dodge = At(PilotSkill.SixthSense, full.Dodge, 0f),
+            StatusStep = tunes.SixthSenseStatusSteps[Math.Clamp(ratings[(int)PilotSkill.SixthSense], 0, CrewMember.MaxSkill)],
+        };
     }
 
     /// <summary>A wingman's nine original stats from its pilot. Each of the six tabletop stats sets the AI stat of its

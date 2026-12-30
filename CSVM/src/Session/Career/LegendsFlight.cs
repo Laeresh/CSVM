@@ -171,12 +171,14 @@ internal sealed class LegendsFlight
         private readonly int[] _gunsFired;
         private readonly int[] _pylonsFired;
         private readonly int[] _zones = new int[Zones.Length];
+        private readonly float _injuryShare;
         private bool _frozen;
         private bool _bailed;
 
         public Seated(CareerSeatSpec seat, FlightController aircraft)
         {
             _seat = seat;
+            _injuryShare = aircraft.Bonus.Injury;
             Aircraft = aircraft;
             Remote = aircraft.RemoteOwned;
             aircraft.Downed += (_, _) =>
@@ -309,6 +311,7 @@ internal sealed class LegendsFlight
                 ZoneDamage = (int[])_zones.Clone(),
                 Crashed = Crashed,
                 Bailed = _bailed,
+                InjuryShare = _injuryShare,
                 Kills = kills,
                 RoundsFired = rounds,
                 RocketsFired = rockets,
