@@ -524,7 +524,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 2. ☑ A2 Separate the logbook's standing board from its moving pictures
 3. ☑ A3 Remove the remaining measured flight allocations
 4. ☑ A4 Hold the per-frame `StringName`s as constants
-5. ◐ A5 Take LINQ out of the career's simulation tick
+5. ☑ A5 Take LINQ out of the career's simulation tick
 6. ☑ A6 Build a menu screen's rows only when they can have changed
 
 ### Wave B, dependencies
@@ -777,7 +777,7 @@ flight, means without the first `gc` window. This is A3's second scenario too.
 
 The last `[perf] alloc` row has `HumanAircraft` at 1,215 bytes per tick and `AnimAdvance` at 373 and 368.
 
-## A5 ◐ Take LINQ out of the career's simulation tick
+## A5 ☑ Take LINQ out of the career's simulation tick
 
 **Landed.** A career step in which nothing happens allocates no managed memory on the host. `CareerDirector.Step`,
 `Opposition`, `Site`, `GangFlight`, `Mooring`, `CrateHook` and `ExhibitionShow` walk their lists by index. What a step
@@ -807,12 +807,24 @@ out, the traitor and the prize's boarding, some of them only a few times. An idl
 Units `Tier!=Release` 10,560 passed and 417 skipped for want of game data; `tier:ci` 195 of 195; `tier:quick` 7 passed
 and 6 skipped. 86 more suites report the same as before D33 over the synthetic data.
 
-Over the game's files the complete gate passes on the Steam Deck at `0ebf21ce`, `career-scenario-waves` and
-`career-recon-nets` in it.
+Over the game's files the complete gate passes on the Steam Deck at `81a1f9a9c`, `career-scenario-waves` and
+`career-recon-nets` in it. The other four suites under "Verify", which only `RunTests.ps1 -Release` runs, pass there too,
+each in a process of its own.
 
-**Open.** The other four suites under "Verify", which only `RunTests.ps1 -Release` runs and which the Steam Deck has no
-memory for, and the `[perf] alloc` row over the game's files. The ray that a ground sample casts goes through the engine
-and was not measured.
+**Measured on the Steam Deck.** The strike under "Verify", three minutes with the load, in Original graphics and without
+the shader warm list, on optimised builds of `81fef3122` (without) and `5df5693e3` (with):
+
+| Build | MB/s | GC pause, ms per second | Finalisable objects/s | Heap, MB | Career step, bytes per tick: median | highest |
+|---|---|---|---|---|---|---|
+| Without, flight 1 | 1.428 | 2.05 | 684 | 639.4 | 11,384 | 68,552 |
+| Without, flight 2 | 1.447 | 2.23 | 715 | 637.5 | 11,384 | 68,552 |
+| With, flight 1 | 0.782 | 1.90 | 697 | 641.9 | 0 | 62,064 |
+| With, flight 2 | 0.806 | 1.81 | 683 | 641.6 | 0 | 61,944 |
+
+That is 45 % less allocated and 13 % less pause. The finalisable objects stay as they were. The highest step is one that
+releases a wave, which still allocates.
+
+**Left as it is.** The ray that a ground sample casts goes through the engine and was not measured.
 
 **Original item.**
 
@@ -840,7 +852,7 @@ and `CareerTrainDefenceTests` cover the ending. The user runs this before and af
 .\scripts\RunProbe.ps1 -TimeoutSec 120 --career-contract-seed=1 --career-job=strike --perf
 ```
 
-**No figure before the change yet.** The load fits the Steam Deck's 16 GB. In Enhanced graphics, which the Deck's saved
+**The load's memory.** The load fits the Steam Deck's 16 GB. In Enhanced graphics, which the Deck's saved
 options use, the career flight peaks at 8,619 MB with the 144-shader warm list and at 6,685 to 7,344 MB without one, where
 it flies at 60 fps. In Original the two peaks are 3,522 and 3,027 MB.
 
