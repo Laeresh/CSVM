@@ -279,7 +279,7 @@ than the one this machine draws its store on.
 
 - The key, folder and name rules are `Extraction/HdModels.cs` and `Extraction/PackIndex.cs`, covered
   by `CSVM.Tests/HdModelsTests.cs` and `PackIndexTests.cs`; the import, merge and scope rules are
-  `Mech3/HdModelMeshes.cs`, and the material, draw-order and never-replaced rules are
+  `Mech3/Files/HdModelMeshes.cs`, and the material, draw-order and never-replaced rules are
   `Mech3/SceneBuilder.cs` and `Mech3/WorldBuilder.cs`, covered by the `hd-model-mesh-import` and
   `hd-model-swap` suites. The interior's scope is `Mech3/PlaneBuilder.cs`, covered by the
   `hd-model-cockpit1` suite, which also binds the cockpit gauges over a replaced gauge face on the
@@ -291,7 +291,7 @@ than the one this machine draws its store on.
   interior node. A cockpit-view shot of that pack differs from the original in 9 pixels, by at most
   8 levels. Without the one-for-one surface rule, the canopy rims, worn at priorities 0 and 5, draw
   all at 5 over the padding at the frame's bottom rows.
-  The rig rules are `Mech3/PlaneRig.cs` and `Mech3/PlaneRigPatch.cs`, covered
+  The rig rules are `Mech3/Files/PlaneRig.cs` and `Mech3/PlaneRigPatch.cs`, covered
   by `CSVM.Tests/PlaneRigTests.cs` and the `plane-rig` suite. The gauge table is
   `Mech3/CockpitTransplant.cs`, covered by `CSVM.Tests/CockpitTransplantTests.cs` and the
   `plane-rig-cockpit-gauges` (body cockpit) and `plane-rig-cockpit-inside` (inside `cockpit1`)
@@ -319,7 +319,7 @@ than the one this machine draws its store on.
   (`Vegetation`), covered by `CSVM.Tests/VegetationModelsTests.cs` and `HdModelsTests.cs`.
 - The `rig.json` schema and its checks are CSVM's own; the marker frame and pylon sides are the
   original's ([markers.md](markers.md)).
-- The `paint/` folder and the `tint` section are CSVM's own (`Mech3/AirframeLivery.cs`). The
+- The `paint/` folder and the `tint` section are CSVM's own (`Mech3/Paint/AirframeLivery.cs`). The
   `hd-model-livery` suite paints one pack's materials over a synthetic crimson.rof of four patterns
   and checks each step of the precedence, and `paint-skin-alpha` reads the transparency of skins
   painted at 1x, 2x and 4x; `CSVM.Tests/HdModelsTests.cs` covers which pack paths are

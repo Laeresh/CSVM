@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu;

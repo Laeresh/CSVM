@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using Godot;
 using Xunit;
 using static CSVM.Tests.PaintProjectionTests;

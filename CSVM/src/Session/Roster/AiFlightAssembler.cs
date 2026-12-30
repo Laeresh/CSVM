@@ -8,6 +8,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 using Godot;
 
@@ -457,7 +458,7 @@ internal sealed class AiFlightAssembler
             return null;
         }
 
-        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName), PaintModel.Under(scheme, _aircraft.PlanesGamez, _aircraft.Textures, planeName));
+        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName), PaintModels.Under(scheme, _aircraft.PlanesGamez, _aircraft.Textures, planeName));
         _painters[key] = made;
         Log.Info("world", $"[paint] {planeName} ({prefix}): {scheme}{(made.PatternMissesAircraft ? $": pattern '{scheme.FolderName}' ships no {prefix} skins, decals only" : "")}");
         return made;

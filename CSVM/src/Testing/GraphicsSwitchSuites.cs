@@ -2794,7 +2794,7 @@ internal static class GraphicsSwitchSuites
         foreach (var atlas in Effects.Puffer.AtlasesOf(textures))
             atlases.Add(AlphaHash(atlas));
         atlases.Sort(StringComparer.Ordinal);
-        foreach (var tex in Mech3.PlanePainter.LiveOver(textures).SelectMany(p => p.Painted))
+        foreach (var tex in Mech3.Paint.PlanePainter.LiveOver(textures).SelectMany(p => p.Painted))
             painted.Add(AlphaHash(tex));
         ulong histogramHash = 14695981039346656037UL;
         foreach (long count in histogram)

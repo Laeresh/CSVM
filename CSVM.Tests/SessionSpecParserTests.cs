@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Threading;
 using CSVM;
 using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Menu;

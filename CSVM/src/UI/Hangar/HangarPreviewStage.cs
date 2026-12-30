@@ -8,6 +8,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -232,7 +233,7 @@ public sealed partial class HangarPreviewStage : SubViewport
         _pending = null;
         if (_rebuilding.Pose != pose || _rebuilding.Jobs != PaintJobs.Current)
         {
-            var model = PaintJobs.Current.Covering(pose.Job, pose.Node) == null ? null : PaintModel.For(_planes, _textures, pose.Node);
+            var model = PaintJobs.Current.Covering(pose.Job, pose.Node) == null ? null : PaintModels.For(_planes, _textures, pose.Node);
             _rebuilding = (pose, PaintJobs.Current, PaintJobs.Current.Prepare(pose.Job, pose.Node, model));
         }
 
@@ -298,7 +299,7 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// them. Empty for a node the game data lacks.</summary>
     public IReadOnlyList<PaintSkinSize> Skins(string node)
     {
-        if (PaintModel.For(_planes, _textures, node) is { } model)
+        if (PaintModels.For(_planes, _textures, node) is { } model)
         {
             return model.Skins();
         }
@@ -326,7 +327,7 @@ public sealed partial class HangarPreviewStage : SubViewport
         }
 
         var drawn = _builder.DrawnTriangles();
-        var surfaces = PaintModel.SurfacesOf(_planes, _textures, root);
+        var surfaces = PaintModels.SurfacesOf(_planes, _textures, root);
         return Task.Run(() =>
         {
             var plane = new PaintedPlane(drawn, surfaces.Of, sizes, surfaces.Stock);

@@ -198,7 +198,7 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 
 | Family | Order | Exceptions |
 |---|---|---|
-| `Mech3` | `Files` < `Mech3` < `Anim`, until D31 adds the other parts | 0 |
+| `Mech3` | `Files` < `Paint` < `Mech3` < `Anim`, until D31 adds the other parts | 0 |
 | `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Rigs` < `Hangar` | 0 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
@@ -367,7 +367,7 @@ takes 22 parameters, `TurretController`'s 15.
 | `Session.Career.Site` | 1527 | 42 | 39 | 89 / 7 | Start 115 |
 | `UI.Menu.CampaignFeature` | 1526 | 70 | 40 | 47 / 13 | ContinuePlayer 49 |
 | `UI.Boards.ComposedBoardView` | 1516 | 57 | 27 | 33 / 8 | DrawText 74 |
-| `Mech3.PaintDocument` | 1503 | 51 | 14 | 20 / 16 | Settle 79 |
+| `Mech3.Paint.PaintDocument` | 1503 | 51 | 14 | 20 / 16 | Settle 79 |
 | `UI.Labs.NodeLab` | 1498 | 52 | 32 | 14 / 1 | BuildUi 95 |
 | `UI.Labs.MeshLab` | 1492 | 52 | 54 | 6 / 1 | BuildUi 92 |
 | `Mech3.GeneratedLines` | 1484 | 70 | 16 | 6 / 23 | PlanRiver 99 |
@@ -449,7 +449,7 @@ tables in the list are text and need no split.
 | `Session.Roster.AiFlightAssembler.Assemble` | 210 | 34 | `Session/Roster/AiFlightAssembler.cs:106` |
 | `Mech3.GeneratedFarms.LayBlock` | 212 | 83 | `Mech3/GeneratedFarms.cs:305` |
 | `Flight.Airframe.FlightController._Process` | 211 | 59 | `Flight/Airframe/FlightController.cs:2250` |
-| `Mech3.PaintProjection.Cover` | 205 | 60 | `Mech3/PaintProjection.cs:159` |
+| `Mech3.Paint.PaintProjection.Cover` | 205 | 60 | `Mech3/Paint/PaintProjection.cs:159` |
 | `Mech3.GeneratedWater.AddRibbon` | 202 | 65 | `Mech3/GeneratedWater.cs:153` |
 | `Session.Career.CareerDirector.TryCreate` | 191 | 80 | `Session/Career/CareerDirector.cs:422` |
 | `Session.InstantAction.InstantActionDirector.WireEndConditions` | 183 | 46 | `Session/InstantAction/InstantActionDirector.cs:552` |
@@ -546,7 +546,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, organisation
 
-31. ◐ D31 Split `Mech3`, one part at a time (the readers and the animation are out, painting is next)
+31. ◐ D31 Split `Mech3`, one part at a time (the readers, the painting and the animation are out, the generated world and the scene are left)
 32. ◐ D32 Leave `Testing` out of the players' build (the release run is open)
 33. ☑ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
@@ -1587,30 +1587,30 @@ the spend, the kill, the event.
 **Goal.** The file readers, the animation, the painting, the generated world and the scene are namespaces of
 their own.
 
-**Landed.** Two parts. Nothing in either names a type above it, so `FamilyOrderTests` holds the order
-`Mech3.Files` < `Mech3` < `Mech3.Anim` without an exception.
+**Landed.** Three parts. Nothing in them names a type above it, so `FamilyOrderTests` holds the order
+`Mech3.Files` < `Mech3.Paint` < `Mech3` < `Mech3.Anim` without an exception.
 
-- `Mech3.Files`, 46 files: the readers of the game's files, and what they hold. Three references pointed up. `GameZ`
+- `Mech3.Files`, 52 files: the readers of the game's files, and what they hold. Three references pointed up. `GameZ`
   keeps what a generator laid as an untyped slot, which `GeneratedWorld.Generated(gamez)` reads as its `Grid`.
-  `IsFogVolumeNode` went to `FogVolumeSpec`, and `SceneBuilder.ClassifySurface` is `SurfaceClass.Of`.
+  `IsFogVolumeNode` went to `FogVolumeSpec`, and `SceneBuilder.ClassifySurface` is `SurfaceClass.Of`. Six of the files
+  came with the painting, which reads them: `HdModelMeshes`, `ModAirframes`, `PlaneRig`, and the rules for what the name
+  of an aircraft's node means (`AirframeParts`, `ControlSurfaces`, `PropParts`).
+- `Mech3.Paint`, 40 files: the painting of a plane, with `AirframeLivery`. `PaintModels` builds a plane to read its
+  `PaintModel`, so it stays beside `PlaneBuilder`. A plane mod's paint is given to `AirframeLivery.Bring` after its
+  graft, which no longer carries it.
 - `Mech3.Anim` has the rest of the animation: the interpreter (`SequenceRunner`, `AnimInstance`, `ISequenceHost`,
   `EventDispatch`), `LandingApproaches`, `EffectCycles` and `ScriptedPath`. No cut was needed.
 
-The largest cycle of `Mech3` went from 73 types to 64, the generated world. The painting's has 33.
+The largest cycle of `Mech3` went from 73 types to 64, the generated world. The painting's went from 33 to 25.
 
-**The readers go before the painting.** The painting names the readers, and the scene names the painting. While both
-are still in `Mech3`, a `Mech3.Paint` would point both ways, 34 references one way and 18 the other. With the readers
-below, it stands between them and `Mech3`.
-
-**What is left (confidence: direction-sound).** The four parts still to come out of `Mech3`, lowest first, with the
-12 small moves below made:
+**What is left (confidence: direction-sound).** The three parts still in `Mech3`, lowest first, with the 8 small moves
+below made:
 
 | Part | Types | Lines | Types outside that use it |
 |---|---|---|---|
 | Shared helpers | 13 | 2,080 | 153 |
-| Paint | 71 | 10,470 | 91 |
 | Generated | 61 | 33,999 | 88 |
-| Scene | 64 | 21,122 | 173 |
+| Scene | 51 | 19,694 | 163 |
 
 The helpers read no file and stand below both the generated world and the scene, so they can stay in `Mech3` itself:
 `BuiltNode`, `CraterShape`, `CutoutCoverage`, `DestructibleRegistry`, `IDestructibleHost`, `INodeSwitches`, `LateStart`,
@@ -1619,21 +1619,18 @@ to the scene.
 
 | To | Types |
 |---|---|
-| Paint | `DrawnTriangle`, `FaceTree`, `PatternLibrary` |
 | Generated | `SurfaceTriangle` |
-| Scene | `AirframeLivery`, `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `SurfaceCopies`, `TerrainCarve`, `WorldMerge` |
+| Scene | `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `SurfaceCopies`, `TerrainCarve`, `WorldMerge` |
 
-29 references then point upward:
+23 references then point upward:
 
 | From, to | Count | Mostly |
 |---|---|---|
 | Generated to Scene | 21 | `ClutterBuilder` 9, `SceneBuilder` 4, `WorldBuilder` 3 |
-| Paint to Scene | 6 | `PaintModel`, `PlanePainter` and `PlaneSurfaces` to `AirframeLivery`, `ModAirframes`, `PlaneBuilder` |
 | Helpers to Scene | 2 | `DestructibleRegistry` and `ShaderTwins` to `SceneBuilder` |
 
-**Approach.** The painting next, between `Mech3.Files` and `Mech3`. The generated world and the scene come last, once
-the 21 references between them are cut. Each part is a merge of its own: cut its upward references, move the files and
-the namespace, add the namespace to B13's order.
+**Approach.** The generated world and the scene come last, once the 21 references between them are cut. Each part is a
+merge of its own: cut its upward references, move the files and the namespace, add the namespace to B13's order.
 
 **Model recommendation.** High for the cuts, medium for the moves.
 
@@ -1641,7 +1638,7 @@ the namespace, add the namespace to B13's order.
 unchanged.
 
 **⚠ Traps.**
-- 465 types name one that is still in `Mech3`, and `main` takes about four merges a day. Move a part only while no
+- 336 types name one that is still in `Mech3`, and `main` takes about four merges a day. Move a part only while no
   other branch with `Mech3` work is open, and merge it the same day.
 - The parts are sorted by name and the moves by a search over the references. Both are proposals. A type that
   reads wrong in its part stays where it makes sense, and its reference is cut instead.

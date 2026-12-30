@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Tooling;
 using CSVM.Utils;
 using Godot;

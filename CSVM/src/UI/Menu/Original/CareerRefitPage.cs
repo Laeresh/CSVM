@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Hangar;

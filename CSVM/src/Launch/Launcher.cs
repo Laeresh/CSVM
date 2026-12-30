@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
@@ -1171,7 +1172,7 @@ public partial class Launcher : Node3D
             UI.Hangar.DecalFolder.Current = UI.Hangar.DecalFolder.Open(dataRoot, decals);
         }
 
-        Mech3.DecalPixels.Named = name => System.Linq.Enumerable.FirstOrDefault(UI.Hangar.DecalFolder.Current.Pictures, p => p.Name == name)?.Pixels;
+        Mech3.Paint.DecalPixels.Named = name => System.Linq.Enumerable.FirstOrDefault(UI.Hangar.DecalFolder.Current.Pictures, p => p.Name == name)?.Pixels;
     }
 
     // The game's files, and what is built over them alone.

@@ -5,6 +5,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Tooling;
 using CSVM.Utils;
 using Godot;
@@ -250,7 +251,7 @@ internal static class PlaneSurfaceSuites
 
     // Those of the undamaged body, which PlaneSurfaces divides.
     private static List<PaintTriangle> Outside(List<PaintTriangle> triangles) =>
-        triangles.Where(t => !t.Path.Split('/').Any(PlaneBuilder.LeavesOutside)).ToList();
+        triangles.Where(t => !t.Path.Split('/').Any(AirframeParts.LeavesOutside)).ToList();
 
     private static void Near(TestContext ctx, float want, float got, string what) =>
         ctx.Check(MathF.Abs(want - got) < 0.05f, $"{got:0.00} of {want:0.00} {what}");

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;

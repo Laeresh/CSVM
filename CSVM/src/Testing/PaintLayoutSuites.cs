@@ -6,6 +6,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.UI.Paint;
 using CSVM.Utils;
 using Godot;
@@ -166,8 +167,9 @@ internal static class PaintLayoutSuites
             return;
         }
 
-        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!, mod.Livery());
-        var model = PaintModel.For(planes, textures, Mod);
+        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!);
+        AirframeLivery.Bring(mod.Id, mod.Livery());
+        var model = PaintModels.For(planes, textures, Mod);
         var skin = model?.Skins().FirstOrDefault(s => s.Skin == Panel) ?? default;
         ctx.Check(skin.Surfaces?.Count > 0, $"its own texture is a skin with surfaces ({skin})");
         var job = new PaintJob { Name = "Mod", Scale = 1, Colors = Stock(null).Colors };

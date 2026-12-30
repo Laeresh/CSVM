@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using Godot;
 
 namespace CSVM.UI.Paint;

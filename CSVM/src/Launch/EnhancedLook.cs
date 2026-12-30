@@ -2,6 +2,7 @@ using System.Diagnostics;
 using CSVM.Effects;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;

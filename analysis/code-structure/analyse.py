@@ -31,11 +31,9 @@ HELD = {
 # the first pattern their name matches, and unmatched is Scene.
 PARTS = ["Files", "Paint", "Generated", "Scene", "Anim"]
 PART_NAMES = [
-    ("Paint", r"Paint|SurfacePaint|ReceivedPaint|PlanePainter|ModTint|MilitiaPaint|DecalPixels|ShippedPaintCheck|SkippedPaintJob|ArtImage"
-              r"|SkinSurfaces|PlaneSurfaces|SurfaceCopies|AirframeLivery"),
     ("Generated", r"Generated|Biome|Canopy|City|ClumpTile|CloudPuffs|CoastProfile|CoverPick|CoverTriangle|ForestCover|GroundCover"
                   r"|GroundLayer|Vegetation|RailRoute|ParallelRidges|RockFace|TerrainCarve|TileSolver|WorldMerge|SetPieceKit"
-                  r"|PatternLibrary|TakenGround|SeamTiles|HangarFootprints|Corner|HorizonZone|TexturePack|TexturePick|SavedGrid"),
+                  r"|TakenGround|SeamTiles|HangarFootprints|Corner|HorizonZone|TexturePack|TexturePick|SavedGrid"),
 ]
 
 
