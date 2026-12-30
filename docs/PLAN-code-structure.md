@@ -860,8 +860,8 @@ Compiled shaders hold most of what the flights differ in. A C1 flight in Enhance
 warm list and at 5,805 to 5,858 MB with it, which is 21 to 22 MB per shader. Godot holds that memory, not the driver:
 4.9 of 5.8 GB is live `malloc` memory. Enhanced loads 28 variants per scene shader and Original 8. `ShaderTwins`' warm
 list therefore keeps one list per graphics mode and drops an entry after three loads that do not wear it, and the
-zeppelin rigger takes its shaders from `ShaderTwins.Pooled`. A trial of both on the Deck, with a 58-shader list, brought
-the career flight from 8,619 to 5,944 MB.
+zeppelin rigger takes its shaders from `ShaderTwins.Pooled`. With both, the career flight writes a list of 70 shaders and
+peaks at 5,908 to 5,987 MB on the Deck, over three flights.
 
 **⚠ Traps.** No unit test calls `StepWaves`; only `StageDue` has one. Write units for the order of the
 releases first, against the code as it is.
