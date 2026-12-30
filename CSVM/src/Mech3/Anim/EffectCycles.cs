@@ -4,7 +4,7 @@ using System.IO;
 using CSVM.Mech3.Files;
 using CSVM.Utils;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>
 /// The <c>EFFECTS</c> block of the shared <c>effects.zrd</c>: the original's second source of

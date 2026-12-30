@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
-using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
 using CSVM.Session.Roster;
 using Godot;

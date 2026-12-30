@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using CSVM.Mech3.Files;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>Which condition volume an approach node carries, named by the child node the trigger
 /// looks for under it.</summary>

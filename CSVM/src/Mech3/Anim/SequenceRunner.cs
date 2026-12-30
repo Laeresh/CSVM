@@ -5,7 +5,7 @@ using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
-namespace CSVM.Mech3;
+namespace CSVM.Mech3.Anim;
 
 /// <summary>The sequence interpreter's view of its host runtime, the exactly three points at
 /// which <see cref="SequenceRunner"/> reaches back into <c>AnimRuntime</c>. Kept a 3-member seam so

@@ -14,7 +14,7 @@ the addresses are given so any claim can be re-checked at source.
 divergences, is [`formats/anim-definitions.md`](../formats/anim-definitions.md), which states the
 mechanisms this page decoded but does not repeat the decode: every address, struct offset and
 handler trace for the animation runtime belongs here. Our
-implementation is `CSVM/src/Mech3/SequenceRunner.cs` (the interpreter, engine-free behind a
+implementation is `CSVM/src/Mech3/Anim/SequenceRunner.cs` (the interpreter, engine-free behind a
 3-member host seam), `CSVM/src/Mech3/Anim/AnimRuntime.cs` (the host: event dispatch, condition
 evaluation, instance lifetime) and `CSVM/src/Mech3/Files/AnimDefs.cs` (the reader-form normalizer). The
 headless charter that pins every rule on this page is `CSVM.Tests/SequenceRunnerTests.cs`. This

@@ -164,7 +164,7 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/Files/FogVolumes.cs`, the `fogvol.zrd` reader + the gamez `fvol*` volume census: what the ambient cloud field scatters, and where.
 - `src/Mech3/Files/Zrdr.cs`, the modding path's reader of unzbd's zrdr zip or folder + `ZrdrDict`, the key/[values…] view over a reader's list.
 - `src/Mech3/Files/GamePath.cs`, splits a path out of game data on `\` and `/` alike on every host, where `System.IO.Path` splits `\` on Windows only.
-- `src/Mech3/LandingApproaches.cs`, a chapter's `landings.zrd` approach table resolved against the gamez: volume, attitude cone, speed band.
+- `src/Mech3/Anim/LandingApproaches.cs`, a chapter's `landings.zrd` approach table resolved against the gamez: volume, attitude cone, speed band.
 - `src/Mech3/Files/Pickups.cs`, a mission's compact `pickups.zrd` sensor and radius table, the spheres the ladder switch tests against.
 - `src/Mech3/Files/MissionCutscenes.cs`, the animation names a mission's own `cutscenes\` reader files define: the authored mark of mid-mission choreography.
 - `src/Mech3/Files/AiNets.cs`, the chapter AI patrol nets: `ne0NNNNN` waypoint graphs, the `neindex` id to name table, tags and volumes.
@@ -220,9 +220,9 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/Anim/NameResolver.cs`, name to node resolution: the index, wildcard matcher, scope tier chain, symbol authority, anchors and the bind census.
 - `src/Mech3/Anim/CutsceneFastForward.cs`, the rate one cutscene episode's own definitions run at while the player holds a key through a scene that offers no skip.
 - `src/Mech3/Anim/RangeGateAuthority.cs`, which machine answers a `PLAYER_RANGE` gate: the host for one whose call closure raises a `CALLBACK`, each machine for the rest.
-- `src/Mech3/SequenceRunner.cs`, the engine-free sequence interpreter (event clock, LOOP, IF/ELSEIF, WAIT_FOR_COMPLETION) behind the `ISequenceHost` seam.
+- `src/Mech3/Anim/SequenceRunner.cs`, the engine-free sequence interpreter (event clock, LOOP, IF/ELSEIF, WAIT_FOR_COMPLETION) behind the `ISequenceHost` seam.
 - `src/Mech3/DestructibleRegistry.cs`, live per-instance HP for `HEALTH>0` anim defs, one pool per `(def, anchor)`; `Resolve` maps a struck collider back.
-- `src/Mech3/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
+- `src/Mech3/Anim/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
 - `src/Mech3/Files/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
 - `src/Mech3/Files/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
 - `src/Mech3/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
@@ -239,7 +239,7 @@ GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`
 - `src/Mech3/Files/SoundDefs.cs`, sounds.json parser: SETS `snd_*` → `SoundDef`; `LoadGroups` → the weighted-random `SOUND_GROUPS` + their dialogue chains.
 - `src/Mech3/Files/CombatVoice.cs`, the combat-voice chain: roster `accentID` → `voice.zrd` pool → pilot VO id → clip defs, plus the mission's voice prewarm set.
 - `src/Mech3/Anim/TemplateStage.cs`, the effect-template stage as one module: pool-slot arithmetic, placement and following, copy identity, reveal and retire.
-- `src/Mech3/EffectCycles.cs`, the `EFFECTS` block of the shared `effects.zrd`: the second source of animated material cycles.
+- `src/Mech3/Anim/EffectCycles.cs`, the `EFFECTS` block of the shared `effects.zrd`: the second source of animated material cycles.
 - `src/Mech3/SurfaceRegistry.cs`, the original's surface-name registry: a material's `soil` id to its name, and the direction back.
 
 ### `src/Flight/`, the flying aircraft

@@ -31,8 +31,6 @@ HELD = {
 # the first pattern their name matches, and unmatched is Scene.
 PARTS = ["Files", "Paint", "Generated", "Scene", "Anim"]
 PART_NAMES = [
-    ("Anim", r"AnimRuntime|AnimInstance|SequenceRunner|ISequenceHost|EventDispatch|LateStart|ModelAnimations|DestructibleRegistry"
-             r"|EffectCycles|HookApproach|LandingApproach|ApproachShape|ScriptedPath|NodeFrame|MissionCutscenes"),
     ("Paint", r"Paint|SurfacePaint|ReceivedPaint|PlanePainter|ModTint|MilitiaPaint|DecalPixels|ShippedPaintCheck|SkippedPaintJob|ArtImage"
               r"|SkinSurfaces|PlaneSurfaces|SurfaceCopies|AirframeLivery"),
     ("Generated", r"Generated|Biome|Canopy|City|ClumpTile|CloudPuffs|CoastProfile|CoverPick|CoverTriangle|ForestCover|GroundCover"

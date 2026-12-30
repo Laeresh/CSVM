@@ -117,7 +117,7 @@ public class BoardingTests
         var down = Boarding.Touchdown(Dock);
         var over = Dock.AffineInverse() * down.Origin;
         Assert.True(Mathf.Abs(over.X) < 1e-3f && Mathf.Abs(over.Z) < 1e-3f && over.Y > 0.5f && over.Y < 3f, $"{over}");
-        Assert.True(CSVM.Mech3.LandingApproaches.AngleBetween(Dock.Basis, down.Basis) < 1e-3f);
+        Assert.True(CSVM.Mech3.Anim.LandingApproaches.AngleBetween(Dock.Basis, down.Basis) < 1e-3f);
     }
 
     [Fact]

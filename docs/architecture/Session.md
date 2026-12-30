@@ -479,7 +479,7 @@ body, or hands it to the caller's `setPose` where a simulation of its own owns t
 finished vehicle raises its handoff callback with the velocity the path left it at and leaves the
 registry. One the caller's `lost` reports gone leaves it with no handoff: `CampaignDirector` says so of a
 downed aircraft once its destroy def has the hull. The following law is `Flight/Ai/PathFollower.cs`,
-the route `Mech3/ScriptedPath.cs`.
+the route `Mech3/Anim/ScriptedPath.cs`.
 
 ## src/Session/World/SurfaceVehicleRuntime.cs
 Builds and steps a mission's surface vehicles, the `mode ship` blocks (`patrolboat`, `t_truck`)

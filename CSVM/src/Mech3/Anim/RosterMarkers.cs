@@ -5,12 +5,12 @@ using Godot;
 namespace CSVM.Mech3.Anim;
 
 /// <summary>The marker scaffolding a chapter authors on a vehicle it never places. A mission's
-/// roster spawns its aircraft from the shared airframe record, so the chapter's own copy of that
-/// vehicle stays a library root with no parent and the world build never reaches it. Everything
+/// roster spawns its aircraft from the shared airframe record. The chapter's own copy of that
+/// vehicle stays a library root with no parent, so the world build never reaches it. Everything
 /// the chapter added to that copy goes with it: the approach volumes of
-/// <c>Mech3/LandingApproaches.cs</c> and any other mark an index-addressed definition writes.
+/// <c>Mech3/Anim/LandingApproaches.cs</c> and any other mark an index-addressed definition writes.
 /// This grafts those additions onto the spawned rig, under the airframe's own mark of the same
-/// name, so they move with the aircraft they belong to and carry the chapter gamez indices a
+/// name. They move with the aircraft they belong to, and carry the chapter gamez indices a
 /// compiled definition's symbol table binds by.</summary>
 public static class RosterMarkers
 {

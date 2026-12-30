@@ -728,7 +728,7 @@ alike on every host: `FileName` for the leaf, `HasFolder` for a folder segment. 
 splits `\` on Windows only, so it keeps our own disk paths and never a game one. Callers:
 `MissionCutscenes` (the `cutscenes\` entries), `AnimProgram` (the scope gates' stems).
 
-## src/Mech3/LandingApproaches.cs
+## src/Mech3/Anim/LandingApproaches.cs
 A chapter's `landings.zrd` approach table resolved against the gamez: each row names an animation
 and a world node, and that node carries a `cone`, `half_cone` or `sphere` child whose single
 authored triangle IS the condition volume, plus a `land_on` child a mission definition activates to
@@ -980,7 +980,7 @@ because the archives load first, and the winner takes over the twin's reader-onl
 Runs the gamez material `cycle` flipbooks (water, surf, wakes, crowds) by swapping `albedo_tex`;
 frames resolve at build time while the TextureArchive is open, so an incomplete flipbook stays static.
 
-## src/Mech3/EffectCycles.cs
+## src/Mech3/Anim/EffectCycles.cs
 The `EFFECTS` block of the shared `effects.zrd`: the second source of material flipbooks, and the one
 that lights C1's refinery vent. An entry names a node but animates that node's MATERIAL, so this pass
 resolves each entry (node → first mesh under it → surface 0's material) and writes the frame list
@@ -1079,7 +1079,7 @@ through the definition's support arrays (`AnimZbdNames`, repeated node names spe
 An event type no archive ships is refused. Payload layouts:
 [../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
 
-## src/Mech3/ScriptedPath.cs
+## src/Mech3/Anim/ScriptedPath.cs
 One authored waypoint path, resolved against the BUILT world through the runtime's own name
 resolver rather than out of the gamez: the roster names `pp1`, the chapter carries the transform-only
 subtree `pp1_aipath`, and its `pp1_aipN` children are the waypoints in ordinal order. Ten vehicles in
@@ -1245,7 +1245,7 @@ node-identity maps keep a freed call site as a KEY: `DropFreed` rebuilds them, `
 what one leaves, on `NameResolver`'s terms above. Generic, hooks late-bound via `Wire`; charter
 `CSVM.Tests/TemplateStageTests.cs`; `AnimRuntime.cs` has the reset and `RetireFreedNodes`.
 
-## src/Mech3/SequenceRunner.cs
+## src/Mech3/Anim/SequenceRunner.cs
 The engine-free sequence interpreter, extracted from `AnimRuntime` behind the `ISequenceHost` seam.
 `SequenceRunner` runs one sequence's event list against two clocks, its own and the owning
 `AnimInstance.Clock` a `START_TIME ANIMATION` gates on; its scope is per-event START_TIME gating,
