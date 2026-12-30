@@ -522,8 +522,8 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 1. ☑ A1 Drop five per-frame allocations in flight and on the career chart
 2. ☑ A2 Separate the logbook's standing board from its moving pictures
-3. ◐ A3 Remove the remaining measured flight allocations
-4. ◐ A4 Hold the per-frame `StringName`s as constants
+3. ☑ A3 Remove the remaining measured flight allocations
+4. ☑ A4 Hold the per-frame `StringName`s as constants
 5. ◐ A5 Take LINQ out of the career's simulation tick
 6. ☑ A6 Build a menu screen's rows only when they can have changed
 
@@ -635,7 +635,7 @@ few pixels. The audit named `ComposedBoardView.HoldMoving` as the ready answer.
 - Two costs stay: a moving pointer still composes the board, and an arrival composes every frame until it
   lands. A6 took the rows out of an idle frame.
 
-## A3 ◐ Remove the remaining measured flight allocations
+## A3 ☑ Remove the remaining measured flight allocations
 
 **Landed.** The HUD's points and colours lie on the stack, and Godot's span overloads draw them, so no buffer
 can be longer than its picture (`HorizonGauge`, `HeadingTape`, `InstrumentInk`, `TargetHud`).
@@ -657,8 +657,20 @@ pictures: the horizon compass at frame 240, and the new instruments with the hor
 edge arrows in a bank at frames 300 and 301. The suite `pads-roster` holds the roster's rules, and the units,
 `tier:ci` and `tier:quick` pass.
 
-**Open.** The two flights below on the Steam Deck for the figures after, the goldens on a machine with the game
-data, and a pad plugged in and out by hand, in the menu and in flight. No machine without a pad can test that.
+**Measured on the Steam Deck.** The flight under "Before", on optimised builds of `b8914945` (without A3 and A4) and
+`c50f2f65` (with both), flown in turn:
+
+| Build | MB/s | Finalisable objects/s | GC pause, ms per second | Heap, MB |
+|---|---|---|---|---|
+| Without, flight 1 | 0.669 | 499 | 1.34 | 16.8 |
+| Without, flight 2 | 0.675 | 489 | 1.33 | 18.5 |
+| With, flight 1 | 0.483 | 362 | 1.14 | 17.8 |
+| With, flight 2 | 0.477 | 364 | 1.18 | 17.3 |
+
+That is 29 % less allocated, 27 % fewer finalisable objects and 13 % less pause. `HumanAircraft` falls from 526 to 366
+bytes per tick. The complete gate passes at `0ebf21ce`, and no golden moves that its commit does not declare.
+
+**Not tested.** A second pad plugged in and out by hand, in the menu and in flight. `pads-roster` holds the rules only.
 
 **Original item.**
 
@@ -697,7 +709,7 @@ The last `[perf] alloc` row has `Projectiles` at 3,021 and 3,005 bytes per tick,
 is exact. A longer buffer draws its stale tail. `Pads.Listed` must also be right before the first signal
 arrives.
 
-## A4 ◐ Hold the per-frame `StringName`s as constants
+## A4 ☑ Hold the per-frame `StringName`s as constants
 
 **Landed.** Every name a frame or a tick writes is a `static readonly StringName` beside its user. `WeatherRig` and
 `WorldFlareRig` keep theirs in a nested class, since unit tests read those types' other statics with no engine.
@@ -718,8 +730,18 @@ showed sites that the table did not have:
 same with and without A3 and A4 over the synthetic data: 32 pass, 43 skip and 11 fail. The gate over the game's files
 decides those 54. A3's two scripted flights draw byte-identical pictures with A4 too.
 
-**Open.** The two flights below on the Steam Deck for the figures after. `GeneratedForest` still converts one name per
-frame while its lab holds a haze.
+**Measured on the Steam Deck.** The storm race under "Verify", on the same two builds as in A3:
+
+| Build | MB/s | Finalisable objects/s | GC pause, ms per second | Heap, MB |
+|---|---|---|---|---|
+| Without, flight 1 | 1.873 | 1,541 | 2.85 | 427.1 |
+| Without, flight 2 | 1.734 | 1,490 | 3.01 | 428.8 |
+| With, flight 1 | 1.546 | 799 | 2.15 | 428.1 |
+| With, flight 2 | 1.545 | 749 | 2.23 | 428.2 |
+
+That is 14 % less allocated, 49 % fewer finalisable objects and 25 % less pause.
+
+**Left as it is.** `GeneratedForest` still converts one name per frame while its lab holds a haze.
 
 **Original item.**
 
@@ -785,8 +807,12 @@ out, the traitor and the prize's boarding, some of them only a few times. An idl
 Units `Tier!=Release` 10,560 passed and 417 skipped for want of game data; `tier:ci` 195 of 195; `tier:quick` 7 passed
 and 6 skipped. 86 more suites report the same as before D33 over the synthetic data.
 
-**Open.** The six suites under "Verify" and the `[perf] alloc` row over the game's files. The ray that a ground sample
-casts goes through the engine and was not measured.
+Over the game's files the complete gate passes on the Steam Deck at `0ebf21ce`, `career-scenario-waves` and
+`career-recon-nets` in it.
+
+**Open.** The other four suites under "Verify", which only `RunTests.ps1 -Release` runs and which the Steam Deck has no
+memory for, and the `[perf] alloc` row over the game's files. The ray that a ground sample casts goes through the engine
+and was not measured.
 
 **Original item.**
 
@@ -819,6 +845,10 @@ within 50 s and no `[perf]` row comes, on `main` (`6beb7d2`) as on this branch, 
 contract seed too. The
 managed heap was 428 MB in A4's flight, so most of the memory is outside it. Whether the load levels off just above
 that or leaks is not known. Measure on a machine with more memory, or find what the load holds first.
+
+Compiled shaders are the first suspect. A C1 flight under Original graphics on the Steam Deck reaches 4,050 MB with 55
+shaders and no warm list, 4,629 MB with 73, and 6,598 MB with the 154 that a full warm list makes. That is 26 to 32 MB
+per shader, held after the load.
 
 **⚠ Traps.** No unit test calls `StepWaves`; only `StageDue` has one. Write units for the order of the
 releases first, against the code as it is.
