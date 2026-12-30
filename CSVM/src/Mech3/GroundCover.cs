@@ -187,8 +187,8 @@ public static class GroundCover
         // Two lattices, one per row direction; a point stands only on the one its patch's rows follow. Rows a pick
         // spaces are in the picture's metres, so they stay on its painted rows on a slope too. Their cards close up
         // along the row, so a field holds as many cards as the shared rows would.
-        double rowU = onRows ? g.RowM / GeneratedWorld.MetresPerRepeat : RowSpacingM / metresU;
-        double rowV = onRows ? g.RowM / GeneratedWorld.MetresPerRepeat : RowSpacingM / metresV;
+        double rowU = onRows ? g.RowM / ILaidGround.MetresPerRepeat : RowSpacingM / metresU;
+        double rowV = onRows ? g.RowM / ILaidGround.MetresPerRepeat : RowSpacingM / metresV;
         double step = onRows ? CropStepM * RowSpacingM / g.RowM : CropStepM;
         return Lattice(rowU, step / metresV, 1, true)
             + Lattice(step / metresU, rowV, 2, false);
@@ -304,7 +304,7 @@ public static class GroundCover
         var overlays = OverlaysFor(gamez, entry);
         Log.Info("world", $"ground cover: {chapter} {kept} picked triangles over {index.Count} cells of {CellM:0} m from {string.Join(", ", surfaces.Where(s => s.Value != null).Select(s => s.Key))}, crop band {Band(Cover.Crop).X:0}-{Band(Cover.Crop).Y:0} m, grass band {Band(Cover.Grass).X:0}-{Band(Cover.Grass).Y:0} m, indexed in {watch.ElapsedMilliseconds} ms");
         // A generated world's mask is its density noise, not a brush: its bare patches would clear whole fields.
-        return new Field(index, overlays, gamez.Generated() == null ? mask : null, hangars ?? HangarFootprints.None);
+        return new Field(index, overlays, gamez.LaidGround == null ? mask : null, hangars ?? HangarFootprints.None);
     }
 
     /// <summary>A picked texture's <see cref="Surface"/>: the gate and the rows from the authored image, the colour from
@@ -329,7 +329,7 @@ public static class GroundCover
     /// world's tracks and yards are painted passes on the field's own polygons, so its grid adds them (<see cref="GeneratedWorld.Grid.Bare"/>).</summary>
     public static VegetationGround.Overlays OverlaysFor(GameZ gamez, VegetationEntry entry, string worldName = "world1") =>
         new(VegetationGround.Painted(gamez, tex => !(entry.CoverFor(tex) != null || VegetationGround.IsTransition(tex)), worldName)
-            .Concat(gamez.Generated()?.Bare(VegetationGround.OverlayReachM, BareLiftM) ?? Array.Empty<Vector3>()).ToArray());
+            .Concat(gamez.LaidGround?.Bare(VegetationGround.OverlayReachM, BareLiftM) ?? Array.Empty<Vector3>()).ToArray());
 
     private static int Cell(float v) => (int)MathF.Floor(v / CellM);
 
@@ -524,7 +524,7 @@ public static class GroundCover
                 float h = fract((p3.x + p3.y) * p3.z);
                 v_alpha = clamp((v_alpha - h * (1.0 - thin)) / thin, 0.0, 1.0);
             }
-        {{ClutterBuilder.LeanLines}}    vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+        {{VegetationShaderText.LeanLines}}    vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
             world += vec3(breeze.x, 0.0, breeze.y) * (lean * sway * (world.y - origin.y));
             world = mix(origin, world, step(0.004, v_alpha));
             {{(Utils.ShadowQualitySetting.TerrainShadows ? "v_terrain_sun = csky_terrain_sun(world);\n    v_origin = origin;" : "")}}

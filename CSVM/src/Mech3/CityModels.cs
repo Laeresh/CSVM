@@ -386,7 +386,7 @@ public static class CityModels
                 v_far = csky_clutter_fade_alpha(origin, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM);
                 v_box = v_far;
                 if ({{VegetationModels.BandParam}}.y > 0.0) {
-                    v_box *= {{ClutterBuilder.ModelShare}};
+                    v_box *= {{VegetationShaderText.ModelShare}};
                 }
                 VERTEX *= {{keep}};
                 v_dark = csky_clutter_dark_lit(origin, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM);

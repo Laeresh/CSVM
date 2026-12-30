@@ -15,7 +15,7 @@ gives a plausible but wrong metre figure with nothing to flag it (WORLD-15, docs
     indices, each subtree walked from `Transform3D.Identity` independently — `PlaceOnWorld`
     does not deduplicate between the two lists and does not apply `world1`'s own transform first
     (it has none in the shipped data).
-  - Every node in the walk is skipped, subtree included, when `WorldBuilder.SkipWorldNode` matches
+  - Every node in the walk is skipped, subtree included, when `WorldParts.SkipWorldNode` matches
     its name (`horizon`/`dzpaths`/`fvol*`) or it is a non-nearest `Lod` level — exactly
     `PlaceOnWorld`'s `Walk` local function. Unlike `WorldBuilder`'s own placed-node walk (see
     `analysis/collider-probe/probe.py`), `PlaceOnWorld` does NOT check the `active` flag at any

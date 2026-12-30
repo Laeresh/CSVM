@@ -114,7 +114,7 @@ public static class CockpitInstruments
 
     // The gamez mesh a built node draws itself, or null where it draws none or a pack's.
     private static MeshInstance3D? Drawn(Node3D? node) =>
-        node?.GetNodeOrNull<MeshInstance3D>("mesh") is { Mesh: not null } drawn && !drawn.HasMeta(SceneBuilder.GamezMeshMeta) ? drawn : null;
+        node?.GetNodeOrNull<MeshInstance3D>("mesh") is { Mesh: not null } drawn && !drawn.HasMeta(BuiltNode.GamezMeshMeta) ? drawn : null;
 
     // A model file's nodes, each mesh in the original's winding, read once.
     private static List<Part>? Read(string file)

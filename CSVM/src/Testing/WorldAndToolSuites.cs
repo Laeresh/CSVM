@@ -1839,9 +1839,9 @@ internal static class WorldAndToolSuites
                 && !original.Contains("csky_time", System.StringComparison.Ordinal)
                 && !original.Contains("v_sun", System.StringComparison.Ordinal)
                 && original.Length > 0
-                && richCode.Replace(ClutterBuilder.RichDecls, "", System.StringComparison.Ordinal)
-                    .Replace(ClutterBuilder.RichVertexLines, "", System.StringComparison.Ordinal)
-                    .Replace(ClutterBuilder.RichFragmentLines, "", System.StringComparison.Ordinal) == original;
+                && richCode.Replace(VegetationShaderText.RichDecls, "", System.StringComparison.Ordinal)
+                    .Replace(VegetationShaderText.RichVertexLines, "", System.StringComparison.Ordinal)
+                    .Replace(VegetationShaderText.RichFragmentLines, "", System.StringComparison.Ordinal) == original;
             shaded += carries ? 1 : 0;
             ctx.Check(carries, $"{b.Texture}'s Rich card shader is its Original text plus the Rich sway and sun-side lines");
             ctx.Check(variant.Placements.Count == b.Placements.Count && variant.Colors?.Count == b.Placements.Count,

@@ -1624,7 +1624,7 @@ internal sealed partial class VolumetricClouds : Node3D
         // front of a cloud covers it, and one behind shows only through its gaps. The rain draws last.
         MultiMeshEmitterRenderer.DrawPriority = HeadLockedQuads.OverSlabPriority;
         // The world's blended surfaces join them, each fragment dimmed the same way.
-        SceneBuilder.OverSlabPriority = HeadLockedQuads.OverSlabPriority;
+        DrawOrder.OverSlabPriority = HeadLockedQuads.OverSlabPriority;
         Precipitation.DrawPriority = HeadLockedQuads.RainOverSlabPriority;
         var quad = new MeshInstance3D
         {
@@ -1828,7 +1828,7 @@ internal sealed partial class VolumetricClouds : Node3D
             RenderingServer.FramePreDraw -= FollowCamera;
             StereoEyes.Located -= _aimEyes;
             MultiMeshEmitterRenderer.DrawPriority = 0;
-            SceneBuilder.OverSlabPriority = 0;
+            DrawOrder.OverSlabPriority = 0;
             Precipitation.DrawPriority = 0;
             // The trace's target goes with the slab.
             RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, Vector4.Zero);

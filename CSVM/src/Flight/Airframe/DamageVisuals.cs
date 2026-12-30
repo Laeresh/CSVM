@@ -303,7 +303,7 @@ public sealed class DamageVisuals
         bool any = false;
         void Walk(Node node)
         {
-            if (node is MeshInstance3D mi && Mech3.SceneBuilder.GameplayMesh(mi) is { } mesh)
+            if (node is MeshInstance3D mi && Mech3.BuiltNode.GameplayMesh(mi) is { } mesh)
             {
                 var box = RelativeTo(mi, root) * mesh.GetAabb();
                 merged = any ? merged.Merge(box) : box;

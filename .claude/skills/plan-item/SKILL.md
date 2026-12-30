@@ -68,7 +68,7 @@ Do the reading yourself; no Explore subagent. The item text and code need to sta
    cites, the commits `git log --grep=BL-NNN` finds. Plan items summarise and delegate — "Full
    evidence: #12" — so the counts, the rejected fixes, and the real traps live there.
 3. **Only what the item names** — the code files and symbols (`FromToMotion.cs:109-111`,
-   `WorldBuilder.NoCollisionNode`), the doc sections (a module's entry in
+   `WorldParts.NoCollisionNode`), the doc sections (a module's entry in
    `docs/architecture/<Namespace>.md`, found through the index in `docs/architecture.md`;
    `docs/verification.md` rule IDs), and any `analysis/*/FINDINGS.md` it cites. Read them to confirm
    the claim still holds.

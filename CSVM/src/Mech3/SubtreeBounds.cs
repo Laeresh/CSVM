@@ -36,7 +36,7 @@ public static class SubtreeBounds
             }
             if (n is MeshInstance3D { Mesh: not null } mi)
             {
-                var local = SceneBuilder.GameplayAabb(mi);
+                var local = BuiltNode.GameplayAabb(mi);
                 if (local.Size.LengthSquared() > 1e-9f)
                 {
                     var box = mi.GlobalTransform * local;

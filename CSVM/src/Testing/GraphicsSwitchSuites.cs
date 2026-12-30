@@ -2403,7 +2403,7 @@ internal static class GraphicsSwitchSuites
         string sheet = "";
         foreach (var (material, texture) in rig.Session.WorldScene?.TexturedMaterials ?? Array.Empty<(ShaderMaterial, string)>())
         {
-            if (Mech3.SceneBuilder.IsOceanBaseTexture(texture) && material.Shader?.Code is { } code
+            if (SurfaceClass.IsOceanBaseTexture(texture) && material.Shader?.Code is { } code
                 && code.Contains(HideCall, StringComparison.Ordinal))
             {
                 sheet = code;
@@ -2492,7 +2492,7 @@ internal static class GraphicsSwitchSuites
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var material = mi.GetSurfaceOverrideMaterial(s) ?? mesh.SurfaceGetMaterial(s);
-                if (material == null || !names.TryGetValue(material, out var texture) || !Mech3.SceneBuilder.IsOceanBaseTexture(texture))
+                if (material == null || !names.TryGetValue(material, out var texture) || !SurfaceClass.IsOceanBaseTexture(texture))
                     continue;
                 var arrays = scene.SurfaceArrays(mesh, s);
                 var v = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();

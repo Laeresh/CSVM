@@ -134,13 +134,13 @@ public static class PlaneRigPatch
     }
 
     /// <summary>The plane-frame box of the gamez models under <paramref name="built"/>, as the hit hull
-    /// reads them (<see cref="SceneBuilder.GameplayAabb"/>), from local transforms alone; null with no mesh.</summary>
+    /// reads them (<see cref="BuiltNode.GameplayAabb"/>), from local transforms alone; null with no mesh.</summary>
     internal static Aabb? ModelBox(Node3D built)
     {
         Aabb? box = null;
         foreach (var mi in built.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>())
         {
-            var local = SceneBuilder.GameplayAabb(mi);
+            var local = BuiltNode.GameplayAabb(mi);
             if (local.Size.LengthSquared() > 1e-9f)
             {
                 var at = NodeFrame.Under(mi, built) * local;
@@ -317,10 +317,10 @@ public static class PlaneRigPatch
         return new FlareChoice(chosen, displaced);
     }
 
-    // The gamez triangles the hit hull reads under a node (SceneBuilder.GameplayMesh), itself included.
+    // The gamez triangles the hit hull reads under a node (BuiltNode.GameplayMesh), itself included.
     private static int Triangles(Node3D node) =>
         node.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).Append(node).OfType<MeshInstance3D>()
-            .Sum(mi => (SceneBuilder.GameplayMesh(mi)?.GetFaces().Length ?? 0) / 3);
+            .Sum(mi => (BuiltNode.GameplayMesh(mi)?.GetFaces().Length ?? 0) / 3);
 
     private static GameZNode? FindIn(GameZ gamez, GameZNode node, Predicate<GameZNode> match)
     {

@@ -215,8 +215,8 @@ public static class VegetationModels
                 () => CastingCode(ShaderCode(lit, fogged, canopy, gain, scaled)), "vegetation-model",
                 $"vegetation-model:{(lit ? "l" : "")}{(fogged ? "f" : "")}{(canopy ? "c" : "")}{(gain ? "g" : "")}{(scaled ? "s" : "")}");
         }
-        // A coverage cutout sorting with the blends paints over a truss in front of it (SceneBuilder.CutoutRenderPriority).
-        var material = ShaderTwins.Follow(new ShaderMaterial { RenderPriority = SceneBuilder.CutoutRenderPriority }, shader);
+        // A coverage cutout sorting with the blends paints over a truss in front of it (DrawOrder.CutoutRenderPriority).
+        var material = ShaderTwins.Follow(new ShaderMaterial { RenderPriority = DrawOrder.CutoutRenderPriority }, shader);
         material.SetShaderParameter("albedo_tex", model.Albedo);
         material.SetShaderParameter("grade", model.Grade);
         material.SetShaderParameter("half_width", Math.Max(cardWidth / 2f, 0.1f));
@@ -514,7 +514,7 @@ public static class VegetationModels
         #include "res://shaders/csky_mip_bias.gdshaderinc"{{VegetationBeams.Include}}
         {{CutoutCoverage.Include}}
         #include "res://shaders/csky_time.gdshaderinc"
-        {{ClutterBuilder.TerrainShadowDecl}}
+        {{VegetationShaderText.TerrainShadowDecl}}
         const float csky_fog_on = 1.0;
         uniform float half_width = 1.0;{{(gain ? $"\n        uniform float {GainParam} = 1.0;" : "")}}
         uniform bool {{FarSideParam}} = false;
@@ -527,8 +527,8 @@ public static class VegetationModels
         void vertex() {
             vec3 origin = MODEL_MATRIX[3].xyz;
             v_far = {{(canopy ? "1.0" : $"csky_clutter_fade_alpha_reach(origin, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM, {ReachParam})")}};
-        {{(canopy ? "" : $"    if ({CanopyClumps.HandoverParam}.y > 0.0) {{\n        v_far *= 1.0 - {ClutterBuilder.HandoverShare};\n    }}")}}
-            v_card = v_far * {{ClutterBuilder.ModelShare}};
+        {{(canopy ? "" : $"    if ({CanopyClumps.HandoverParam}.y > 0.0) {{\n        v_far *= 1.0 - {VegetationShaderText.HandoverShare};\n    }}")}}
+            v_card = v_far * {{VegetationShaderText.ModelShare}};
             float live = step(1e-12, dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz));
             float keep = live * step(0.004, {{FarSideParam}} ? v_card : v_far - v_card);
             uint h = (floatBitsToUint(origin.x) * 0x9E3779B1u) ^ (floatBitsToUint(origin.z) * 0x85EBCA77u);
@@ -540,16 +540,16 @@ public static class VegetationModels
             vec3 flip = vec3(MODEL_MATRIX[0].x < 0.0 ? -1.0 : 1.0, 1.0, 1.0);
             vec3 v = turn * (VERTEX * flip){{(canopy || scaled ? " * MODEL_MATRIX[1].y" : "")}};
             v_normal = turn * (NORMAL * flip);
-        {{ClutterBuilder.FaceBasisLines(false)}}
+        {{VegetationShaderText.FaceBasisLines(false)}}
             v_side = dot(v.xz, face[0].xz) / half_width;
-        {{(canopy ? ClutterBuilder.SunLineAt($"(origin + vec3(0.0, {SunLiftParam} * MODEL_MATRIX[1].y, 0.0))") : ClutterBuilder.SunLine)}}{{ClutterBuilder.LeanLines}}    v += vec3(breeze.x, 0.0, breeze.y) * (lean * v.y);
+        {{(canopy ? VegetationShaderText.SunLineAt($"(origin + vec3(0.0, {SunLiftParam} * MODEL_MATRIX[1].y, 0.0))") : VegetationShaderText.SunLine)}}{{VegetationShaderText.LeanLines}}    v += vec3(breeze.x, 0.0, breeze.y) * (lean * v.y);
             VERTEX = (VIEW_MATRIX * vec4(origin + v * keep, 1.0)).xyz;
         }
 
         void fragment() {
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{ShaderText.SampleAlbedo("UV")}};
             ALBEDO = col.rgb * grade{{(gain ? " * " + GainParam : " * csky_vegetation_light")}}{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : ClutterBuilder.RichFragmentLines)}}{{VegetationBeams.Lines(canopy ? CanopyClumps.Saturated("col.rgb * grade", CanopyClumps.CrownSaturation.ToString("0.###", CultureInfo.InvariantCulture)) : "col.rgb * grade")}}{{(fogged ? ClutterBuilder.FogLines : "")}}
+        {{(canopy ? CanopySunLitLines : SunLitLines)}}{{(canopy ? VegetationShaderText.RichFragmentLines.Replace("ALBEDO *= v_cloud;", FormattableString.Invariant($"ALBEDO *= mix(vec3({CanopyClumps.CrownShadeFloor:0.###}), vec3(1.0), v_cloud);"), StringComparison.Ordinal) : VegetationShaderText.RichFragmentLines)}}{{VegetationBeams.Lines(canopy ? CanopyClumps.Saturated("col.rgb * grade", CanopyClumps.CrownSaturation.ToString("0.###", CultureInfo.InvariantCulture)) : "col.rgb * grade")}}{{(fogged ? VegetationShaderText.FogLines : "")}}
             ALPHA = col.a;
         {{CutoutCoverage.Cut(covered: true)}}
             // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).

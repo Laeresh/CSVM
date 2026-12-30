@@ -117,7 +117,7 @@ public sealed class ObjectZoneGate
             bool any = false;
             foreach (var mesh in meshes)
             {
-                var local = (toRoot * mesh.GlobalTransform) * SceneBuilder.GameplayAabb(mesh);
+                var local = (toRoot * mesh.GlobalTransform) * BuiltNode.GameplayAabb(mesh);
                 extent = any ? extent.Merge(local) : local;
                 any = true;
             }

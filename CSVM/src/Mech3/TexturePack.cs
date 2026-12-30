@@ -20,16 +20,7 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class TexturePack
 {
-    /// <summary>The cloud puff pictures' folder.</summary>
-    public const string CloudFolder = "res://data/cloud_puffs";
-
-    private const string Png = ".png.bin";
-
     private const string CityFolder = "res://data/city_models";
-
-    /// <summary>The packed copy's path beside the picture <paramref name="pngPath"/> names.</summary>
-    public static string PackedPath(string pngPath) =>
-        pngPath.EndsWith(Png, StringComparison.Ordinal) ? pngPath[..^Png.Length] + ".bc.bin" : pngPath + ".bc.bin";
 
     /// <summary>Packs into <paramref name="outDir"/>, mirroring <c>res://</c>, and lists the PNGs the release leaves out in its
     /// <c>replaced.txt</c>. A copy newer than its sources is kept. False when an encode fails.</summary>
@@ -39,16 +30,16 @@ public static class TexturePack
         var replaced = new ConcurrentBag<string>();
         int packed = 0, kept = 0, failed = 0;
         long pngBytes = 0, bcBytes = 0;
-        var folders = new[] { (GeneratedWorld.TextureFolder, false), ($"{GeneratedWorld.TextureFolder}/hd", false), (CloudFolder, true) }
+        var folders = new[] { (GeneratedWorld.TextureFolder, false), ($"{GeneratedWorld.TextureFolder}/hd", false), (CloudPuffs.Folder, true) }
             .Concat(DirAccess.GetDirectoriesAt(CityFolder).Select(c => ($"{CityFolder}/{c}/ground", true)));
         foreach (var (folder, alphaToo) in folders)
         {
-            var files = DirAccess.GetFilesAt(folder).Where(f => f.EndsWith(Png, StringComparison.Ordinal)).ToHashSet();
+            var files = DirAccess.GetFilesAt(folder).Where(f => f.EndsWith(PackedPictures.Png, StringComparison.Ordinal)).ToHashSet();
             Parallel.ForEach(files.Where(f => !IsLevel(f, files)), file =>
             {
-                string stem = file[..^Png.Length], path = $"{folder}/{file}";
-                var levels = new[] { 1, 2 }.Select(l => $"{stem}_{l}{Png}").Where(files.Contains).Select(l => $"{folder}/{l}").ToList();
-                string target = Path.Combine(outDir, PackedPath(path)["res://".Length..]);
+                string stem = file[..^PackedPictures.Png.Length], path = $"{folder}/{file}";
+                var levels = new[] { 1, 2 }.Select(l => $"{stem}_{l}{PackedPictures.Png}").Where(files.Contains).Select(l => $"{folder}/{l}").ToList();
+                string target = Path.Combine(outDir, PackedPictures.PackedPath(path)["res://".Length..]);
                 if (!Fresh(target, levels.Append(path)) && !Pack(path, levels, target, alphaToo))
                 {
                     Interlocked.Increment(ref File.Exists(target + ".alpha") ? ref kept : ref failed);
@@ -67,25 +58,11 @@ public static class TexturePack
         return failed == 0;
     }
 
-    /// <summary>Makes <paramref name="images"/> one format, for a texture array. Where packed and PNG layers or opaque and
-    /// alpha layers meet, the compressed ones are decompressed to RGBA8, as the PNGs decode.</summary>
-    public static void Uniform(IReadOnlyList<Image> images)
-    {
-        if (images.Select(i => i.GetFormat()).Distinct().Count() <= 1)
-            return;
-        foreach (var image in images)
-        {
-            if (image.IsCompressed())
-                image.Decompress();
-            image.Convert(Image.Format.Rgba8);
-        }
-    }
-
     // stem_1 / stem_2 beside a stem: a drawn mip level, packed into its base.
     private static bool IsLevel(string file, HashSet<string> files)
     {
-        string stem = file[..^Png.Length];
-        return (stem.EndsWith("_1", StringComparison.Ordinal) || stem.EndsWith("_2", StringComparison.Ordinal)) && files.Contains(stem[..^2] + Png);
+        string stem = file[..^PackedPictures.Png.Length];
+        return (stem.EndsWith("_1", StringComparison.Ordinal) || stem.EndsWith("_2", StringComparison.Ordinal)) && files.Contains(stem[..^2] + PackedPictures.Png);
     }
 
     private static bool Fresh(string target, IEnumerable<string> sources) =>
@@ -96,7 +73,7 @@ public static class TexturePack
     private static bool Pack(string path, List<string> levels, string target, bool alphaToo)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        if (GeneratedWorld.ReadPng(path) is not { } image)
+        if (PackedPictures.ReadPng(path) is not { } image)
         {
             GD.PrintErr($"texture pack: {path} does not decode");
             return false;
@@ -114,9 +91,9 @@ public static class TexturePack
         var used = new List<string>();
         foreach (string levelPath in levels)
         {
-            int level = levelPath[^(Png.Length + 1)] - '0';
+            int level = levelPath[^(PackedPictures.Png.Length + 1)] - '0';
             // A level of any other size is not this picture's; the box filter's stays, as AddGenerated keeps it.
-            if (GeneratedWorld.ReadPng(levelPath) is not { } drawn || drawn.GetWidth() != image.GetWidth() >> level || drawn.GetHeight() != image.GetHeight() >> level)
+            if (PackedPictures.ReadPng(levelPath) is not { } drawn || drawn.GetWidth() != image.GetWidth() >> level || drawn.GetHeight() != image.GetHeight() >> level)
                 continue;
             drawn.Convert(format);
             drawn.GetData().CopyTo(data, image.GetMipmapOffset(level));
@@ -124,7 +101,7 @@ public static class TexturePack
         }
         image.SetData(image.GetWidth(), image.GetHeight(), true, format, data);
         // Normal maps and alpha take BC7, as the runtime cache encodes them; opaque colour BC1.
-        var mode = alpha || path.EndsWith("_normal" + Png, StringComparison.Ordinal) ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
+        var mode = alpha || path.EndsWith("_normal" + PackedPictures.Png, StringComparison.Ordinal) ? Image.CompressMode.Bptc : Image.CompressMode.S3Tc;
         if (image.Compress(mode, Image.CompressSource.Generic) != Error.Ok)
         {
             GD.PrintErr($"texture pack: {path} does not compress (an export build has no encoder)");

@@ -31,7 +31,7 @@ public static class VegetationVariation
     /// <paramref name="v"/>) of <paramref name="tri"/>, which must contain it. The jitter moves it
     /// by up to <c>JitterUv</c> per UV axis, halved back inside the triangle where it would leave.
     /// A stamp mirrors with probability <c>YawDeg</c>/180.</summary>
-    public static Stamp Draw(ClutterBuilder.UvTriangle tri, double u, double v, VegetationKind kind, Random rng)
+    public static Stamp Draw(UvTriangle tri, double u, double v, VegetationKind kind, Random rng)
     {
         double du = Spread(rng) * kind.JitterUv;
         double dv = Spread(rng) * kind.JitterUv;

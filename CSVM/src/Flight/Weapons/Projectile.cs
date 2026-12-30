@@ -55,7 +55,7 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
     /// returns whether the carve landed. The faithful rule asks only for a collider whose node carries
-    /// <see cref="SceneBuilder.CanModifyMeta"/>, which no shipped node does; the remake-only
+    /// <see cref="BuiltNode.CanModifyMeta"/>, which no shipped node does; the remake-only
     /// option asks for any rocket. Wired to <c>CraterField.TryCarve</c> in a collidable flight.</summary>
     public System.Func<Vector3, Node?, bool>? CraterSink;
 
@@ -607,13 +607,13 @@ public sealed partial class ProjectilePool : Node3D
     }
 
     /// <summary>The struck collider's surface id, the <c>IMPACT</c> row index
-    /// (<see cref="ImpactOutcome.Resolve"/>), off the <see cref="SceneBuilder.SurfaceIdMeta"/> tag
+    /// (<see cref="ImpactOutcome.Resolve"/>), off the <see cref="BuiltNode.SurfaceIdMeta"/> tag
     /// the crash and graze cascades read. An untagged collider answers <c>default</c>(0).
     /// ⚠ A struck aircraft answers <c>default</c>, never <c>player</c>(6): no plane material carries 6.
     /// The decode is in docs/org/weaponImpact.md.</summary>
     public static int SurfaceIdOf(Node? collider) =>
-        collider != null && collider.HasMeta(SceneBuilder.SurfaceIdMeta)
-            ? collider.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32()
+        collider != null && collider.HasMeta(BuiltNode.SurfaceIdMeta)
+            ? collider.GetMeta(BuiltNode.SurfaceIdMeta).AsInt32()
             : SurfaceRegistry.Default;
 
     /// <summary>Whether a struck collider is water, <c>water</c>(1) and nothing else. Its own read
@@ -1841,7 +1841,7 @@ public sealed partial class ProjectilePool : Node3D
         // faithful one refuses every played round as the original does (docs/org/craters.md).
         var ask = shapeIdx >= 0 && collider is not IAircraftBody
             && (suppression & ImpactSuppression.Effects) == 0
-            ? CraterGate.For(weapon, SceneBuilder.CanModify(collider), CraterGate.Enabled)
+            ? CraterGate.For(weapon, BuiltNode.CanModify(collider), CraterGate.Enabled)
             : CraterAsk.None;
         bool carved = ask != CraterAsk.None && (CraterSink?.Invoke(point, collider) ?? false);
         // ⚠ Only the faithful carve suppresses the burst. The option is remake-only chrome and adds
@@ -2030,7 +2030,7 @@ public sealed partial class ProjectilePool : Node3D
         {
             if (node is Node3D n3d && node != model)
                 xf *= n3d.Transform;
-            if (node is MeshInstance3D mi && SceneBuilder.GameplayMesh(mi) is { } mesh)
+            if (node is MeshInstance3D mi && BuiltNode.GameplayMesh(mi) is { } mesh)
             {
                 var local = xf * mesh.GetAabb();
                 box = any ? box.Merge(local) : local;

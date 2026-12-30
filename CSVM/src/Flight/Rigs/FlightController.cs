@@ -1498,9 +1498,9 @@ public partial class FlightController : Node3D
 
     /// <summary>--crash[=frame]: forces this player's crash outside any live collision. No struck
     /// body by default, so the selection cascade takes its null-material arm and resolves slot 0
-    /// (<c>player_crash_default</c>) however the plane is posed. <paramref name="killer"/> lets
-    /// <c>--debug-scoreboard --vs</c> show a real, attributed kill. <paramref name="struckBody"/>
-    /// lets a suite pass a real <see cref="SceneBuilder.SurfaceIdMeta"/> stamp instead.</summary>
+    /// (<c>player_crash_default</c>) however the plane is posed. A <paramref name="killer"/> gives
+    /// <c>--debug-scoreboard --vs</c> a real, attributed kill. A suite passes a
+    /// <paramref name="struckBody"/> with a real <see cref="BuiltNode.SurfaceIdMeta"/> stamp.</summary>
     public void DebugForceCrash(int? killer = null, Node? struckBody = null)
     {
         // An INERT wave-parked plane is not in the fight; --crash sweeps every spawned AI plane.
@@ -2342,14 +2342,13 @@ public partial class FlightController : Node3D
             ? 180f
             : Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(a.Normalized().Dot(b.Normalized()), -1f, 1f)));
 
-    // The struck body's numeric surface id (SceneBuilder.SurfaceIdMeta,
-    // stamped on every collider), or null when there is no struck body, the headless
-    // `--crash` force, which is the original's null-material arm and so resolves slot 0.
-    // The weapon IMPACT table is read at this same id (ProjectilePool.SurfaceIdOf),
-    // which answers `0` where this answers null, because that path has no null to carry.
+    // The struck body's numeric surface id (BuiltNode.SurfaceIdMeta, on every collider), or null
+    // with no struck body. That is the headless `--crash` force, the original's null-material
+    // arm, which resolves slot 0. The weapon IMPACT table is read at this same id
+    // (ProjectilePool.SurfaceIdOf). It answers `0` for null, having no null to carry.
     private static int? SurfaceIdOf(Node? hitBody) =>
-        hitBody != null && hitBody.HasMeta(SceneBuilder.SurfaceIdMeta)
-            ? hitBody.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32()
+        hitBody != null && hitBody.HasMeta(BuiltNode.SurfaceIdMeta)
+            ? hitBody.GetMeta(BuiltNode.SurfaceIdMeta).AsInt32()
             : null;
 
     // The attitude facing from one point to another. A zero-length aim, which LookingAt cannot

@@ -160,13 +160,6 @@ public sealed class ClutterInstances
         return (layout.Attach(proto), instances);
     }
 
-    /// <summary>The visibility range of a node whose stamps lie within <paramref name="radius"/> of its
-    /// bounds' centre. Past it every stamp has faded, the farthest at squared fade
-    /// <paramref name="far2"/>. It is 0, no range, on the faithful path or where a stamp never
-    /// fades.</summary>
-    public static float RangeEnd(bool enhanced, bool neverFades, float far2, float radius, float fadeScaleSq) =>
-        enhanced && !neverFades && fadeScaleSq > 0f ? Mathf.Sqrt(far2 / fadeScaleSq) + radius : 0f;
-
     /// <summary>Draws the kind under the mode and the fade scale standing now, whole or in cells, as
     /// a fresh build draws it. A layout made before is drawn again from its kept buffers, and only
     /// the stamps the world has moved since are written. A stamp the world has hidden or a crater has
@@ -560,7 +553,7 @@ public sealed class ClutterInstances
                 if (group != null)
                 {
                     var cell = Instance(proto, variant.Material, $"{proto.Name}_{c}", meshes[c], offsets[c]);
-                    cell.VisibilityRangeEnd = RangeEnd(true, neverFades[c], far2[c], radius[c], nodesAt!.Value);
+                    cell.VisibilityRangeEnd = EffectsLevel.RangeEnd(true, neverFades[c], far2[c], radius[c], nodesAt!.Value);
                     group.AddChild(cell);
                 }
             }
@@ -579,7 +572,7 @@ public sealed class ClutterInstances
         {
             for (int c = 0; c < Meshes.Length; c++)
             {
-                Ranges[c] = RangeEnd(true, NeverFades[c] || fadeScaleSq <= 0f, Far2[c], Radius[c], fadeScaleSq);
+                Ranges[c] = EffectsLevel.RangeEnd(true, NeverFades[c] || fadeScaleSq <= 0f, Far2[c], Radius[c], fadeScaleSq);
                 if (Node != null && Node.GetChild(c) is MultiMeshInstance3D cell)
                     cell.VisibilityRangeEnd = Ranges[c];
             }

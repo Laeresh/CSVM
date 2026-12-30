@@ -52,7 +52,7 @@ public static class GeneratedWorld
     /// chapter's own middle, <see cref="Grid.Centre"/>; this is the one a reader without a grid assumes.</summary>
     public static readonly Vector2 Centre = new(-6144f, -6144f);
 
-    internal const float MetresPerRepeat = 256f;
+    internal const float MetresPerRepeat = ILaidGround.MetresPerRepeat;
 
     // The dirt track picture's metres across, centred on the line, and along per repeat (track() in plains_ground.py draws it
     // to these). A track draws only over the pieces within half its width of the line, so its texels are not spread over a quad.
@@ -192,7 +192,7 @@ public static class GeneratedWorld
 
     /// <summary>The cells of the outer strip the map edge repeats over <paramref name="profile"/>'s borrowed chapter, where no
     /// multi-cell tile stands.</summary>
-    public static int BorderCells(BiomeProfile profile) => MapEdgeExtender.DefaultBlockCells(profile.Chapter);
+    public static int BorderCells(BiomeProfile profile) => WorldPartitionGrid.DefaultBlockCells(profile.Chapter);
 
     /// <summary>The middle of <paramref name="profile"/>'s borrowed chapter's <c>world1</c> area, where its grid lays. C3's area
     /// is 16 km, -16384..0 on both axes; every other chapter's is <see cref="Centre"/>'s.</summary>
@@ -258,23 +258,23 @@ public static class GeneratedWorld
         foreach (var (name, generated) in grounds)
         {
             string folder = GroundFolder;
-            if (ReadPacked($"{folder}{generated}.png.bin") is { } packed)
+            if (PackedPictures.ReadPacked($"{folder}{generated}.png.bin") is { } packed)
             {
-                var packedNormal = ReadPacked($"{folder}{generated}_normal.png.bin");
+                var packedNormal = PackedPictures.ReadPacked($"{folder}{generated}_normal.png.bin");
                 archive.AddPacked(name, generated, packed, packedNormal, grid.Profile.Grounds.Detail);
                 added++;
                 normals += packedNormal != null ? 1 : 0;
                 continue;
             }
-            if (ReadPng($"{folder}{generated}.png.bin") is not { } image)
+            if (PackedPictures.ReadPng($"{folder}{generated}.png.bin") is not { } image)
             {
                 Log.Warn("world", $"generated world: no readable {folder}{generated}.png.bin, {name} keeps the chapter's texture");
                 continue;
             }
             // The edge overlays ship none and keep the plain arm.
-            var normal = ReadPng($"{folder}{generated}_normal.png.bin");
+            var normal = PackedPictures.ReadPng($"{folder}{generated}_normal.png.bin");
             // A field's rows fade in its own drawn far levels, where a recipe draws them (ground_textures.py fade_rows).
-            Image?[] Levels(string stem) => new[] { ReadPng($"{folder}{stem}_1.png.bin"), ReadPng($"{folder}{stem}_2.png.bin") };
+            Image?[] Levels(string stem) => new[] { PackedPictures.ReadPng($"{folder}{stem}_1.png.bin"), PackedPictures.ReadPng($"{folder}{stem}_2.png.bin") };
             archive.AddGenerated(name, generated, image, normal, Levels(generated), Levels($"{generated}_normal"), grid.Profile.Grounds.Detail);
             added++;
             normals += normal != null ? 1 : 0;
@@ -283,7 +283,7 @@ public static class GeneratedWorld
         // The cover reads where a yard's or the waste's edge overlay shows (Grid.Bare), from the original-resolution picture either set matches.
         (float[], int, int)? Alpha(string? stem)
         {
-            if (stem == null || ReadPng($"{TextureFolder}/{stem}.png.bin") is not { } edge)
+            if (stem == null || PackedPictures.ReadPng($"{TextureFolder}/{stem}.png.bin") is not { } edge)
                 return null;
             edge.Convert(Image.Format.Rgba8);
             byte[] rgba = edge.GetData();
@@ -328,7 +328,7 @@ public static class GeneratedWorld
             return gamez;
         }
         // The chapter's sea: the texture the Enhanced ocean takes for the sea-level sheet it replaces.
-        int water = MostUsedMaterial(gamez, SceneBuilder.IsOceanBaseTexture);
+        int water = MostUsedMaterial(gamez, SurfaceClass.IsOceanBaseTexture);
         string layout = LayoutOf(profile, coast);
         if (water < 0 && layout != BiomeProfile.Landlocked)
         {
@@ -349,7 +349,7 @@ public static class GeneratedWorld
         }
         // The surf ring along the shore, at the tint the chapter draws it with. It is the profile's surf texture, else the
         // chapter's srf ring (C2's srf0001), else none. C3 draws its foam with shore1, a painted coast strip.
-        int surf = profile.Surf.Texture.Length > 0 ? MostUsedMaterial(gamez, profile.Surf.Texture) : MostUsedMaterial(gamez, SceneBuilder.IsSurfTexture);
+        int surf = profile.Surf.Texture.Length > 0 ? MostUsedMaterial(gamez, profile.Surf.Texture) : MostUsedMaterial(gamez, SurfaceClass.IsSurfTexture);
         // A lagoon's shallows draw the chapter's painted shallows (C3's shore2); the reef's surf is the ring's.
         int shallows = profile.Reefs.Metres > 0f && profile.Reefs.ShallowsTexture.Length > 0 ? MostUsedMaterial(gamez, profile.Reefs.ShallowsTexture) : -1;
         var palette = new Palette(sand, scrub, rock, AddMaterial(gamez, g.Scrub.Edge!, scrub), AddMaterial(gamez, g.Rock.Edge!, rock),
@@ -437,19 +437,19 @@ public static class GeneratedWorld
         float highZ = terrain.Centre.Y + half;
         int shipped = gamez.Nodes.Count;
         var cells = new List<List<int>>(ChunksPerSide * ChunksPerSide);
-        var palms = new List<ClutterBuilder.TemplateTriangle>();
+        var palms = new List<TemplateTriangle>();
         // Each chunk reads the solved grid alone, so the chunks build in parallel and join in row order as before.
         bool farTwins = profile.GroundEdges.FarMetres.Any(m => m > 0f);
         int firstNode = gamez.Nodes.Count, chunks = ChunksPerSide * ChunksPerSide;
-        var built = new (GameZMesh Near, GameZMesh? Far, List<ClutterBuilder.TemplateTriangle> Palms)[chunks];
+        var built = new (GameZMesh Near, GameZMesh? Far, List<TemplateTriangle> Palms)[chunks];
         var lamps = GeneratedSettlements.Lamps(terrain);
         var lampSpots = lamps.Select(l => new Vector2(l.Position.X, l.Position.Z)).ToArray();
         System.Threading.Tasks.Parallel.For(0, chunks, k =>
         {
             int col = k % ChunksPerSide, row = k / ChunksPerSide;
-            var own = new List<ClutterBuilder.TemplateTriangle>();
+            var own = new List<TemplateTriangle>();
             var near = BuildChunk(terrain, col, row, palette, own, firstNode + k, lamps: lampSpots);
-            var far = farTwins ? BuildChunk(terrain, col, row, palette, new List<ClutterBuilder.TemplateTriangle>(), firstNode + k, far: true) : null;
+            var far = farTwins ? BuildChunk(terrain, col, row, palette, new List<TemplateTriangle>(), firstNode + k, far: true) : null;
             built[k] = (near, far, own);
         });
         for (int k = 0; k < chunks; k++)
@@ -1063,37 +1063,9 @@ public static class GeneratedWorld
         return new Transform3D(basis, new Vector3(o.Position.X, low, o.Position.Z) - (basis * pivot));
     }
 
-    /// <summary>A PNG read from <paramref name="path"/>, or null where none is readable. A release ships some pictures
-    /// block-compressed in place of their PNG (<see cref="TexturePack"/>); one of those reads back decompressed, without mips.</summary>
-    internal static Image? ReadPng(string path) => DecodePicture(ReadPicture(path));
-
-    /// <summary>The file bytes of the picture <paramref name="path"/> names: the PNG, else its packed copy, else null.</summary>
-    internal static byte[]? ReadPicture(string path) =>
-        FileAccess.FileExists(path) ? FileAccess.GetFileAsBytes(path)
-        : FileAccess.FileExists(TexturePack.PackedPath(path)) ? FileAccess.GetFileAsBytes(TexturePack.PackedPath(path)) : null;
-
-    /// <summary>The picture in <paramref name="bytes"/>, a PNG or a packed copy, uncompressed and without mips.</summary>
-    internal static Image? DecodePicture(byte[]? bytes)
-    {
-        if (bytes == null)
-            return null;
-        if (BlockCompression.Unpack(bytes) is { } packed)
-        {
-            packed.Decompress();
-            packed.ClearMipmaps();
-            return packed;
-        }
-        var image = new Image();
-        return image.LoadPngFromBuffer(bytes) == Error.Ok ? image : null;
-    }
-
-    /// <summary>The packed copy of the picture <paramref name="path"/> names, compressed with its mips, or null where the PNG ships.</summary>
-    internal static Image? ReadPacked(string path) =>
-        FileAccess.FileExists(TexturePack.PackedPath(path)) ? BlockCompression.Unpack(FileAccess.GetFileAsBytes(TexturePack.PackedPath(path))) : null;
-
     /// <summary>The chapter's own objects off its partition: <paramref name="world"/>'s children with geometry the build does not skip.</summary>
     internal static List<int> ChapterObjects(GameZ gamez, GameZNode world) =>
-        world.Children.Where(c => HasGeometry(gamez, c) && !WorldBuilder.SkipWorldNode(gamez.Nodes[c])).ToList();
+        world.Children.Where(c => HasGeometry(gamez, c) && !WorldParts.SkipWorldNode(gamez.Nodes[c])).ToList();
 
     /// <summary>Moves every subtree with geometry that <paramref name="placed"/> does not name (any case) from
     /// <paramref name="world"/>'s children to an inactive <see cref="UnbuiltNode"/>, and returns how many. Those are the chapter's
@@ -1187,7 +1159,7 @@ public static class GeneratedWorld
         tiles is { Profile: not null } && tiles.CellMetres == ChunkMetres && tiles.Quads * MeshMetres == ChunkMetres && (tiles.Samples - 1) % tiles.Quads == 0;
 
     // A far chunk keeps the ground's kinds, fields and outlines but cuts no ledges or fine pieces and lays no edge strip.
-    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<ClutterBuilder.TemplateTriangle> palms, int owner, bool far = false,
+    private static GameZMesh BuildChunk(Grid t, int col, int row, Palette palette, List<TemplateTriangle> palms, int owner, bool far = false,
         Vector2[]? lamps = null)
     {
         var strip = t.Profile.BeachPalms;
@@ -1580,7 +1552,7 @@ public static class GeneratedWorld
                             Vector2 Uv(Vector3 p) => new(p.X / strip.RepeatMetres, p.Z / strip.RepeatMetres);
                             for (int k = 1; k + 1 < kept.Count; k++)
                             {
-                                palms.Add(new ClutterBuilder.TemplateTriangle(palmTexture, kept[0].P, kept[k].P, kept[k + 1].P, Uv(kept[0].P), Uv(kept[k].P), Uv(kept[k + 1].P), owner));
+                                palms.Add(new TemplateTriangle(palmTexture, kept[0].P, kept[k].P, kept[k + 1].P, Uv(kept[0].P), Uv(kept[k].P), Uv(kept[k + 1].P), owner));
                             }
                         }
                         if (blend && pieceGround is Ground.Sand or Ground.Scrub)
@@ -2854,7 +2826,7 @@ public static class GeneratedWorld
 
     /// <summary>The solved tiles laid into one world grid of heights and quad grounds, index 0 at
     /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
-    public sealed class Grid
+    public sealed class Grid : ILaidGround
     {
         private readonly float[] _h;
         private readonly float[] _wash;
@@ -3410,7 +3382,7 @@ public static class GeneratedWorld
 
         /// <summary>The beach palm strip (<see cref="BiomeProfile.BeachPalmTune"/>) the clutter's templates stamp though nothing
         /// draws it, laid by <see cref="Apply"/>. It is empty on a grid laid with no mesh or a profile with no strip.</summary>
-        public IReadOnlyList<ClutterBuilder.TemplateTriangle> TemplateGround { get; internal set; } = Array.Empty<ClutterBuilder.TemplateTriangle>();
+        public IReadOnlyList<TemplateTriangle> TemplateGround { get; internal set; } = Array.Empty<TemplateTriangle>();
 
         /// <summary>The other chapters' textures the world's copies and paints draw with, which <see cref="AddTextures"/>
         /// borrows from each chapter's archive. Empty on a grid laid with no mesh.</summary>
@@ -3582,6 +3554,111 @@ public static class GeneratedWorld
 
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
+
+        /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
+        /// tracked side's and road's strip and each junction's rounded inside corner. It is also the yards' gravel to its
+        /// outline and its overlay's half opaque reach. A paint is opaque out to <see cref="TrackHalfAt"/>, so a strip stops
+        /// <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
+        public Vector3[] Bare(float reach, float lift)
+        {
+            var corners = new List<Vector3>();
+            if (_tracks == null && _yards == null)
+            {
+                return corners.ToArray();
+            }
+            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
+            Vector3 At(float x, float z) => new(x, HeightAt(x, z) + lift, z);
+            void Quad(float xa, float za, float xb, float zb)
+            {
+                Vector3 a = At(xa, za), b = At(xb, za), c = At(xb, zb), d = At(xa, zb);
+                corners.AddRange(new[] { a, b, c, a, c, d });
+            }
+            for (int qz = 0; qz < _quads; qz++)
+            {
+                for (int qx = 0; qx < _quads; qx++)
+                {
+                    float lx = x0 + (qx * MeshMetres), lz = z0 + (qz * MeshMetres), hx = lx + MeshMetres, hz = lz + MeshMetres;
+                    if (GravelAt(qx, qz) && Outline(qx, qz) == null)
+                    {
+                        Quad(lx, lz, hx, hz);
+                    }
+                    else if (Outline(qx, qz) != null)
+                    {
+                        // The gravel's outline beside a yard, in runs of 2 m cells along x each stopping `reach` short, as a track's strip does.
+                        const float Cell = 2f;
+                        int cells = (int)(MeshMetres / Cell);
+                        for (int j = 0; j < cells; j++)
+                        {
+                            float cz = lz + ((j + 0.5f) * Cell);
+                            for (int i = 0, from = -1; i <= cells; i++)
+                            {
+                                bool on = i < cells && Spilled(lx + ((i + 0.5f) * Cell), cz);
+                                if (on && from < 0)
+                                {
+                                    from = i;
+                                }
+                                else if (!on && from >= 0)
+                                {
+                                    Quad(lx + (from * Cell) + reach, lz + (j * Cell) + reach, lx + (i * Cell) - reach, lz + ((j + 1) * Cell) - reach);
+                                    from = -1;
+                                }
+                            }
+                        }
+                    }
+                    foreach (var (dx, dz) in Sides)
+                    {
+                        if (!TrackAt(qx, qz, dx, dz))
+                        {
+                            continue;
+                        }
+                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f, w = TrackHalfAt(qx, qz, dx, dz) - reach;
+                        if (dx != 0)
+                        {
+                            Quad(Math.Min(ex, ex - (dx * w)), lz, Math.Max(ex, ex - (dx * w)), hz);
+                        }
+                        else
+                        {
+                            Quad(lx, Math.Min(ez, ez - (dz * w)), hx, Math.Max(ez, ez - (dz * w)));
+                        }
+                    }
+                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py
+                    // draws it. The town road's rounds on a 7 m arc about (11.4, 11.4).
+                    foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                    {
+                        if (!TrackAt(qx, qz, sx, 0) || !TrackAt(qx, qz, 0, sz))
+                        {
+                            continue;
+                        }
+                        float cx = sx > 0 ? hx : lx, cz = sz > 0 ? hz : lz;
+                        var (about, round) = TownCorner(qx, qz, sx > 0, sz > 0) ? (11.4f, 7f) : (7.8f, 5f);
+                        const int Steps = 6;
+                        for (int k = 0; k < Steps; k++)
+                        {
+                            Vector3 Arc(int i)
+                            {
+                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = round + reach;
+                                return At(cx - (sx * (about + (r * MathF.Cos(a)))), cz - (sz * (about + (r * MathF.Sin(a)))));
+                            }
+                            corners.AddRange(new[] { At(cx, cz), Arc(k), Arc(k + 1) });
+                        }
+                    }
+                }
+            }
+            foreach (var piece in Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())))
+            {
+                // In lengths short enough to lie on the ground.
+                int steps = (int)MathF.Ceiling(piece.A.DistanceTo(piece.B) / 8f);
+                float narrow = (piece.Half - reach) / piece.Half;
+                for (int k = 0; k < steps; k++)
+                {
+                    float s = (float)k / steps, e = (k + 1f) / steps;
+                    Vector2 a = piece.A.Lerp(piece.B, s), b = piece.A.Lerp(piece.B, e), sa = piece.SideA.Lerp(piece.SideB, s) * narrow, sb = piece.SideA.Lerp(piece.SideB, e) * narrow;
+                    Vector3 p = At(a.X - sa.X, a.Y - sa.Y), q = At(b.X - sb.X, b.Y - sb.Y), r = At(b.X + sb.X, b.Y + sb.Y), t = At(a.X + sa.X, a.Y + sa.Y);
+                    corners.AddRange(new[] { p, q, r, p, r, t });
+                }
+            }
+            return corners.ToArray();
+        }
 
         /// <summary>Whether a world point lies on a base pad's level ground, out to its ragged rim's middle (C15).</summary>
         internal bool PadAt(float x, float z) => Pads.Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < 1.15f * p.Radius);
@@ -4098,111 +4175,6 @@ public static class GeneratedWorld
         /// <summary>Whether the quad under a world point is a settlement's yard.</summary>
         internal bool YardUnder(float x, float z) => _yards != null
             && YardAt((int)MathF.Floor((x - Centre.X + HalfExtent) / MeshMetres), (int)MathF.Floor((z - Centre.Y + HalfExtent) / MeshMetres));
-
-        /// <summary>The ground no cover grows on, three corners each lifted <paramref name="lift"/> over the mesh. That is each
-        /// tracked side's and road's strip and each junction's rounded inside corner. It is also the yards' gravel to its
-        /// outline and its overlay's half opaque reach. A paint is opaque out to <see cref="TrackHalfAt"/>, so a strip stops
-        /// <paramref name="reach"/> short of that and the overlays' own reach meets the paint.</summary>
-        internal Vector3[] Bare(float reach, float lift)
-        {
-            var corners = new List<Vector3>();
-            if (_tracks == null && _yards == null)
-            {
-                return corners.ToArray();
-            }
-            float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
-            Vector3 At(float x, float z) => new(x, HeightAt(x, z) + lift, z);
-            void Quad(float xa, float za, float xb, float zb)
-            {
-                Vector3 a = At(xa, za), b = At(xb, za), c = At(xb, zb), d = At(xa, zb);
-                corners.AddRange(new[] { a, b, c, a, c, d });
-            }
-            for (int qz = 0; qz < _quads; qz++)
-            {
-                for (int qx = 0; qx < _quads; qx++)
-                {
-                    float lx = x0 + (qx * MeshMetres), lz = z0 + (qz * MeshMetres), hx = lx + MeshMetres, hz = lz + MeshMetres;
-                    if (GravelAt(qx, qz) && Outline(qx, qz) == null)
-                    {
-                        Quad(lx, lz, hx, hz);
-                    }
-                    else if (Outline(qx, qz) != null)
-                    {
-                        // The gravel's outline beside a yard, in runs of 2 m cells along x each stopping `reach` short, as a track's strip does.
-                        const float Cell = 2f;
-                        int cells = (int)(MeshMetres / Cell);
-                        for (int j = 0; j < cells; j++)
-                        {
-                            float cz = lz + ((j + 0.5f) * Cell);
-                            for (int i = 0, from = -1; i <= cells; i++)
-                            {
-                                bool on = i < cells && Spilled(lx + ((i + 0.5f) * Cell), cz);
-                                if (on && from < 0)
-                                {
-                                    from = i;
-                                }
-                                else if (!on && from >= 0)
-                                {
-                                    Quad(lx + (from * Cell) + reach, lz + (j * Cell) + reach, lx + (i * Cell) - reach, lz + ((j + 1) * Cell) - reach);
-                                    from = -1;
-                                }
-                            }
-                        }
-                    }
-                    foreach (var (dx, dz) in Sides)
-                    {
-                        if (!TrackAt(qx, qz, dx, dz))
-                        {
-                            continue;
-                        }
-                        float ex = dx > 0 ? hx : dx < 0 ? lx : 0f, ez = dz > 0 ? hz : dz < 0 ? lz : 0f, w = TrackHalfAt(qx, qz, dx, dz) - reach;
-                        if (dx != 0)
-                        {
-                            Quad(Math.Min(ex, ex - (dx * w)), lz, Math.Max(ex, ex - (dx * w)), hz);
-                        }
-                        else
-                        {
-                            Quad(lx, Math.Min(ez, ez - (dz * w)), hx, Math.Max(ez, ez - (dz * w)));
-                        }
-                    }
-                    // The junction overlay's inside corner rounds on a 5 m arc about (7.8, 7.8) m from the corner, as plains_ground.py
-                    // draws it. The town road's rounds on a 7 m arc about (11.4, 11.4).
-                    foreach (var (sx, sz) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
-                    {
-                        if (!TrackAt(qx, qz, sx, 0) || !TrackAt(qx, qz, 0, sz))
-                        {
-                            continue;
-                        }
-                        float cx = sx > 0 ? hx : lx, cz = sz > 0 ? hz : lz;
-                        var (about, round) = TownCorner(qx, qz, sx > 0, sz > 0) ? (11.4f, 7f) : (7.8f, 5f);
-                        const int Steps = 6;
-                        for (int k = 0; k < Steps; k++)
-                        {
-                            Vector3 Arc(int i)
-                            {
-                                float a = MathF.PI * (1f + (0.5f * i / Steps)), r = round + reach;
-                                return At(cx - (sx * (about + (r * MathF.Cos(a)))), cz - (sz * (about + (r * MathF.Sin(a)))));
-                            }
-                            corners.AddRange(new[] { At(cx, cz), Arc(k), Arc(k + 1) });
-                        }
-                    }
-                }
-            }
-            foreach (var piece in Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())))
-            {
-                // In lengths short enough to lie on the ground.
-                int steps = (int)MathF.Ceiling(piece.A.DistanceTo(piece.B) / 8f);
-                float narrow = (piece.Half - reach) / piece.Half;
-                for (int k = 0; k < steps; k++)
-                {
-                    float s = (float)k / steps, e = (k + 1f) / steps;
-                    Vector2 a = piece.A.Lerp(piece.B, s), b = piece.A.Lerp(piece.B, e), sa = piece.SideA.Lerp(piece.SideB, s) * narrow, sb = piece.SideA.Lerp(piece.SideB, e) * narrow;
-                    Vector3 p = At(a.X - sa.X, a.Y - sa.Y), q = At(b.X - sb.X, b.Y - sb.Y), r = At(b.X + sb.X, b.Y + sb.Y), t = At(a.X + sa.X, a.Y + sa.Y);
-                    corners.AddRange(new[] { p, q, r, p, r, t });
-                }
-            }
-            return corners.ToArray();
-        }
 
         /// <summary>Whether a yard quad draws the profile's yard ground rather than bare prairie.</summary>
         internal bool GravelAt(int qx, int qz) => YardAt(qx, qz) && _gravel![(qz * _quads) + qx];

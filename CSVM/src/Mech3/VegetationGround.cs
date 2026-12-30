@@ -71,7 +71,7 @@ public static class VegetationGround
                     corners.Add(xf * mesh.Vertices[c]);
                 }
             }
-        }, n => WorldBuilder.NoCollisionNode(gamez, n));
+        }, n => WorldParts.NoCollisionNode(gamez, n));
         return corners.ToArray();
     }
 
@@ -293,7 +293,7 @@ public static class VegetationGround
             if (nodeIndex < 0 || nodeIndex >= gamez.Nodes.Count)
                 return;
             var node = gamez.Nodes[nodeIndex];
-            if (WorldBuilder.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f) || prune?.Invoke(node) == true)
+            if (WorldParts.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f) || prune?.Invoke(node) == true)
                 return;
             if (node.Local is { } local)
                 xf *= local;

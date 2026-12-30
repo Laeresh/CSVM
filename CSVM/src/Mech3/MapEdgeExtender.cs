@@ -10,12 +10,12 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// Map-edge continuation: a rolling window of repeated border-cell terrain + clutter that
-/// follows the plane past the map edge, so the world continues under the fog instead of
-/// ending in a void, matching the original's own tile-reload behaviour at the controls.
-/// ⚠ Repeats a border-cell BLOCK, never the map interior, see <see cref="RepeatInsteadOfMirror"/>
-/// and <see cref="DefaultBlockCells"/> for the per-chapter constants and their traps, and
-/// <see cref="AdoptComplements"/> for the border-strip trap. Decode: docs/formats/world-structure.md.
+/// Map-edge continuation: a rolling window of repeated border-cell terrain and clutter that
+/// follows the plane past the map edge. The world continues under the fog instead of ending in a
+/// void, which matches the original's own tile reload.
+/// ⚠ Repeats a border-cell BLOCK, never the map interior. The per-chapter constants are at
+/// <see cref="RepeatInsteadOfMirror"/> and <see cref="WorldPartitionGrid.DefaultBlockCells"/>, the
+/// border strips at <see cref="AdoptComplements"/>. Decode: docs/formats/world-structure.md.
 /// </summary>
 public sealed partial class MapEdgeExtender : Node3D
 {
@@ -201,7 +201,7 @@ public sealed partial class MapEdgeExtender : Node3D
     public int Rings { get; private set; } = BaseRings;
 
     /// <summary>How many border cells deep the repeated block is; per chapter, see
-    /// <see cref="DefaultBlockCells"/>.</summary>
+    /// <see cref="WorldPartitionGrid.DefaultBlockCells"/>.</summary>
     public int BlockCells => _blockCells;
 
     /// <summary>Translate the block rather than alternately reflecting it. ⚠ True by default,
@@ -234,16 +234,6 @@ public sealed partial class MapEdgeExtender : Node3D
     internal Vector3 BeyondCorner => new(_x0 - (_tileX * 0.5f), 0f, _z0 - (_tileZ * 0.5f));
 
     // ---------------------------------------------------------------- fold mapping
-
-    /// <summary>How many border cells deep this chapter's repeated block is, all eight measured
-    /// by A/B against the original at the controls. ⚠ Do not size this from a video-derived
-    /// period; fly it. An unknown chapter falls back to 1. Decode: docs/formats/world-structure.md.
-    /// </summary>
-    public static int DefaultBlockCells(string? chapter) => chapter?.ToUpperInvariant() switch
-    {
-        "C1" or "C2" or "C4" => 2,
-        _ => 1,
-    };
 
     /// <summary>The window radius for a fog far of <paramref name="fogFarM"/> metres over tiles of
     /// <paramref name="tileM"/>: that many tiles, rounded up, plus one margin ring. Clamped and pure.</summary>
@@ -308,10 +298,10 @@ public sealed partial class MapEdgeExtender : Node3D
         float spanX = span.X, spanZ = span.Z;
         // Before the span gate: the cloudlayer deck tiles are cell-sized too, so
         // size alone cannot tell them from ground. Node names are unreliable here (cloud layers
-        // ship under generic names like 'g27517'), WorldBuilder.IsCloudOrSkyTexture is the rule.
+        // ship under generic names like 'g27517'), WorldParts.IsCloudOrSkyTexture is the rule.
         foreach (var tex in polygonTextures)
         {
-            if (tex != null && WorldBuilder.IsCloudOrSkyTexture(tex))
+            if (tex != null && WorldParts.IsCloudOrSkyTexture(tex))
             {
                 return TileVerdict.SkyOrCloud;
             }
@@ -986,7 +976,7 @@ public sealed partial class MapEdgeExtender : Node3D
             if (idx < 0 || idx >= _gamez.Nodes.Count)
                 return;
             var node = _gamez.Nodes[idx];
-            if (WorldBuilder.SkipWorldNode(node))
+            if (WorldParts.SkipWorldNode(node))
                 return;
             if (node.Kind == "Lod" && node.LodRangeMin != 0f)
                 return;
@@ -1307,7 +1297,7 @@ public sealed partial class MapEdgeExtender : Node3D
             if (Near)
                 Node.Visible = VegetationModels.On;
             Node.VisibilityRangeEnd = Near ? VegetationModels.Band.Y + Radius
-                : ClutterInstances.RangeEnd(GraphicsMode.Enhanced, NeverFades, Far2, Radius,
+                : EffectsLevel.RangeEnd(GraphicsMode.Enhanced, NeverFades, Far2, Radius,
                     EffectsLevel.RegisteredScaleSq * (Rich ? VegetationModels.ReachSq : 1f));
         }
     }

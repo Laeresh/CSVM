@@ -137,7 +137,7 @@ public sealed class PlaneCollider
             {
                 // GetFaces yields triangle surfaces only (3 verts per face), so the
                 // point-sprite "lights" instances contribute nothing anyway.
-                if (SceneBuilder.GameplayMesh(mi) is { } mesh)
+                if (BuiltNode.GameplayMesh(mi) is { } mesh)
                 {
                     var faces = mesh.GetFaces();
                     for (int i = 0; i + 2 < faces.Length; i += 3)

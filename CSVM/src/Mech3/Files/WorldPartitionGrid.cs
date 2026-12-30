@@ -49,6 +49,16 @@ public sealed class WorldPartitionGrid
         return new WorldPartitionGrid(world);
     }
 
+    /// <summary>How many border cells deep this chapter's repeated block is, all eight measured
+    /// by A/B against the original at the controls. ⚠ Do not size this from a video-derived
+    /// period; fly it. An unknown chapter falls back to 1. Decode: docs/formats/world-structure.md.
+    /// </summary>
+    public static int DefaultBlockCells(string? chapter) => chapter?.ToUpperInvariant() switch
+    {
+        "C1" or "C2" or "C4" => 2,
+        _ => 1,
+    };
+
     /// <summary>The distinct gamez node indices the rectangle's cells hold, in cell order. Corner
     /// order does not matter: each coordinate becomes a cell index, is clamped into the grid, and
     /// the two are then sorted. ⚠ The rectangle is HALF-OPEN in cell space, so the maximum row and

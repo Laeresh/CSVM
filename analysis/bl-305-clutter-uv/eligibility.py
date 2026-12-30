@@ -37,7 +37,7 @@ Remake (`ClutterBuilder`, `CSVM/src/Mech3/Clutter.cs`):
 
   PlaceOnWorld (:635-667)   walks `world.Children` + `world.PartitionNodes`, recursing through
                             EVERY child node with no active-flag check and no node-type check at
-                            all -- only `WorldBuilder.SkipWorldNode` (name `horizon`/`dzpaths`/
+                            all -- only `WorldParts.SkipWorldNode` (name `horizon`/`dzpaths`/
                             `fvol*`) and a non-nearest-LOD skip.
   PlaceOnMesh (:669-699)    matches only `poly.MaterialIndex` -- i.e. texture LAYER 0 ONLY; a
                             second/third material entry (`docs/formats/gamez.md`'s "a polygon's

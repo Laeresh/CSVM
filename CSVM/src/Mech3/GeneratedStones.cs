@@ -34,7 +34,7 @@ public sealed class GeneratedStones
     // TUNE. The clutter fade band in authored metres, which the View Distance scales as every stamp's.
     private static readonly Vector2 FadeMin = new(90f, 130f), FadeMax = new(120f, 170f);
 
-    private readonly SceneBuilder _scene;
+    private readonly Func<int, ArrayMesh?> _mesh;
     private readonly GeneratedWorld.Grid _grid;
     private readonly int[] _meshes;
     private readonly ArrayMesh?[] _drawn = new ArrayMesh?[Variants];
@@ -43,9 +43,9 @@ public sealed class GeneratedStones
     private List<Stone> _stones = new();
     private bool _built;
 
-    private GeneratedStones(SceneBuilder scene, GeneratedWorld.Grid grid, int[] meshes)
+    private GeneratedStones(Func<int, ArrayMesh?> mesh, GeneratedWorld.Grid grid, int[] meshes)
     {
-        _scene = scene;
+        _mesh = mesh;
         _grid = grid;
         _meshes = meshes;
     }
@@ -57,8 +57,9 @@ public sealed class GeneratedStones
     public IReadOnlyList<Stone> Stones => _stones;
 
     /// <summary>The stones over a generated world, null over a chapter's own world or one built with no stone meshes.</summary>
-    public static GeneratedStones? Create(GameZ gamez, SceneBuilder scene) =>
-        gamez.Generated() is { StoneMeshes.Count: Variants } grid ? new GeneratedStones(scene, grid, grid.StoneMeshes.ToArray()) : null;
+    /// <param name="mesh">The drawn mesh of a gamez mesh index, faded as clutter is.</param>
+    public static GeneratedStones? Create(GameZ gamez, Func<int, ArrayMesh?> mesh) =>
+        gamez.Generated() is { StoneMeshes.Count: Variants } grid ? new GeneratedStones(mesh, grid, grid.StoneMeshes.ToArray()) : null;
 
     /// <summary>Adds the stone shapes to <paramref name="gamez"/> on <paramref name="material"/>, the biome's rock,
     /// and returns their mesh indices. No node draws them; <see cref="Follow"/> instances them.</summary>
@@ -267,7 +268,7 @@ public sealed class GeneratedStones
     // The cell's range past its bounds at the standing fade scale, or a fixed reach where the clutter never fades.
     private static float RangeEnd(float radius)
     {
-        float end = ClutterInstances.RangeEnd(true, false, FadeMax.Y * FadeMax.Y, radius, EffectsLevel.RegisteredScaleSq);
+        float end = EffectsLevel.RangeEnd(true, false, FadeMax.Y * FadeMax.Y, radius, EffectsLevel.RegisteredScaleSq);
         return end > 0f ? end : NeverFadesM + radius;
     }
 
@@ -279,7 +280,7 @@ public sealed class GeneratedStones
         _stones = Place(_grid);
         long placed = System.Diagnostics.Stopwatch.GetTimestamp();
         for (int v = 0; v < Variants; v++)
-            _drawn[v] = _scene.SharedMesh(_meshes[v], clutterFade: true);
+            _drawn[v] = _mesh(_meshes[v]);
         float cell = GeneratedWorld.ChunkMetres;
         float x0 = _grid.Centre.X - _grid.HalfExtent, z0 = _grid.Centre.Y - _grid.HalfExtent;
         foreach (var group in _stones.GroupBy(s => ((int)MathF.Floor((s.At.X - x0) / cell), (int)MathF.Floor((s.At.Z - z0) / cell))))

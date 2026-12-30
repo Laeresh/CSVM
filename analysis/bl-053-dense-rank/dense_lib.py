@@ -30,7 +30,7 @@ NORM_TOL = 1e-4
 D_TOL = 1e-3
 MIN_OVERLAP = 1.0        # m^2 — same threshold item9 used
 
-# WorldBuilder.SkipWorldNode
+# WorldParts.SkipWorldNode
 SKIP_EXACT = {"horizon", "dzpaths"}
 SKIP_PREFIX = ("fvol",)
 

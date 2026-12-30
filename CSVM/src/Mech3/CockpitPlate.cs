@@ -112,7 +112,7 @@ public static class CockpitPlate
         int cut = 0;
         foreach (var instance in interior.FindChildren("*", "MeshInstance3D", recursive: true, owned: false).OfType<MeshInstance3D>())
         {
-            if (!instance.HasMeta(SceneBuilder.GamezMeshMeta) || instance.Mesh is not ArrayMesh mesh)
+            if (!instance.HasMeta(BuiltNode.GamezMeshMeta) || instance.Mesh is not ArrayMesh mesh)
             {
                 continue;
             }

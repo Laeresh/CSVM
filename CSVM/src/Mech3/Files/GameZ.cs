@@ -89,8 +89,8 @@ public sealed class GameZ
     internal List<string> TextureNames => _textureNames;
 
     /// <summary>What a generator laid in place of the chapter's ground, null on a chapter's own world. The reader stands
-    /// below its generators and does not know the type: <see cref="GeneratedWorld.Generated"/> reads it.</summary>
-    internal object? LaidGround { get; set; }
+    /// below its generators and knows no more of it than <see cref="ILaidGround"/>.</summary>
+    internal ILaidGround? LaidGround { get; set; }
 
     /// <summary>The mission's own number inside its chapter, which is what indexes a node's
     /// ownership slots: the digits ending the mission folder name (<c>m05</c>, <c>mp3</c>,

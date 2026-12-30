@@ -198,7 +198,7 @@ per the plan, but it is not a case any chapter exercises.
 ## (ii) in full: the world side
 
 Walk mirrors `PlaceOnWorld` (`Clutter.cs:635-667`): `world1`'s `child_indices` then its
-spatial-partition grid's referenced nodes, accumulated local transforms, `WorldBuilder.SkipWorldNode`
+spatial-partition grid's referenced nodes, accumulated local transforms, `WorldParts.SkipWorldNode`
 (`horizon` / `dzpaths` / `fvol*`) and non-nearest-`Lod` skipped. Every texture layer is examined, not
 just layer 0 (`FUN_004de190` iterates them all). Exclusions, per LOG-5:
 

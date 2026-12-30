@@ -60,7 +60,7 @@ internal sealed class ClearGround
                     clear.Add(xf * mesh.Vertices[poly.VertexIndices[a]], xf * mesh.Vertices[poly.VertexIndices[b]], xf * mesh.Vertices[poly.VertexIndices[c]], bare);
                 }
             }
-        }, n => WorldBuilder.NoCollisionNode(gamez, n));
+        }, n => WorldParts.NoCollisionNode(gamez, n));
         return clear;
     }
 

@@ -55,13 +55,13 @@ public sealed class MeshColliders
             // right IMPACT variant. 'default' (terrain / anything unclassified) is the
             // common case and stamps nothing.
             if (surface != null)
-                body.SetMeta(SceneBuilder.SurfaceMeta, surface);
+                body.SetMeta(BuiltNode.SurfaceMeta, surface);
             // Every body carries the original's numeric surface id too, a different name space
-            // from the class string above (see SceneBuilder.SurfaceIdMeta).
-            body.SetMeta(SceneBuilder.SurfaceIdMeta, surfaceId);
+            // from the class string above (see BuiltNode.SurfaceIdMeta).
+            body.SetMeta(BuiltNode.SurfaceIdMeta, surfaceId);
             // The node's own crater gate, stamped per body since a weapon reads the body it struck.
             if (canModify)
-                body.SetMeta(SceneBuilder.CanModifyMeta, true);
+                body.SetMeta(BuiltNode.CanModifyMeta, true);
             parent.AddChild(body);
             Count++;
             tracked = true;

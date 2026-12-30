@@ -40,29 +40,6 @@ public sealed class ClutterBuilder
     /// <summary>The node the city's restamped lots stand under, hidden while the original is drawn (<see cref="Restamp"/>).</summary>
     internal const string RestampedRootName = "clutter_restamped";
 
-    // How far into the handover band the stamp's origin is, 0 inside it and 1 past it. It is the clumps'
-    // alpha and the share the card fades by.
-    internal const string HandoverShare = "clamp((distance(origin, CAMERA_POSITION_WORLD) - " + CanopyClumps.HandoverParam
-        + ".x) / max(" + CanopyClumps.HandoverParam + ".y - " + CanopyClumps.HandoverParam + ".x, 1.0), 0.0, 1.0)";
-
-    // The breeze's lean at a stamp's origin, which the card and its near model share so the swap does not jump.
-    internal const string LeanLines = "    vec2 breeze = vec2(0.9397, 0.3420);\n"
-        + "    float gust = 0.5 + 0.5 * sin(csky_time * 0.5235988 - dot(origin.xz, breeze) * 0.05);\n"
-        + "    float flutter = sin(csky_time * 2.0943951 + dot(origin.xz, vec2(0.071, 0.113)));\n"
-        + "    float lean = 0.012 + gust * (0.024 + 0.020 * flutter);\n";
-
-    // The sprite shader's distance-fog block, emitted only into the fogged variant.
-    internal const string FogLines =
-        "    vec3 fog_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;\n"
-        + "    float fog_amt = csky_fog_amount(fog_world, CAMERA_POSITION_WORLD);\n"
-        + "    ALBEDO = mix(ALBEDO, csky_fog_color_at(CAMERA_POSITION_WORLD), csky_fog_on * fog_amt);\n";
-
-    // How far into the near models' band the stamp's origin is: 0 inside it, where the model alone draws.
-    // A spyglass disc's camera (ShaderText.FlatSeaEye) reads 1, past the band. It draws no model
-    // (VegetationModels.Layer), so the card and the clumps draw whole there, as with no models.
-    internal static readonly string ModelShare = "(" + ShaderText.FlatSeaEye + " ? 1.0 : clamp((distance(origin, CAMERA_POSITION_WORLD) - "
-        + VegetationModels.BandParam + ".x) / max(" + VegetationModels.BandParam + ".y - " + VegetationModels.BandParam + ".x, 1.0), 0.0, 1.0))";
-
     // The SphericalY pose, single-sourced with every other facade population so the law cannot
     // drift. Emitted into the spherical variant alone; a CylindricalY card poses off its own
     // vertical and calls nothing from it.
@@ -190,72 +167,6 @@ public sealed class ClutterBuilder
         _mask = mask;
         _modelChapter = modelChapter;
     }
-
-    /// <summary>Why <see cref="UvTriangle.Build"/> refused a triangle. The two faults are
-    /// independent: a fan or strip artifact of an n-gon with repeated or collinear corners has
-    /// zero WORLD area and a perfectly ordinary UV area, so a UV-area guard alone lets it through
-    /// and its meaningless affine map, both axes collapsed onto a line, plants a row of trees
-    /// along that line. There are 1,655 of them on C1's <c>terpat02</c> alone.</summary>
-    public enum UvTriangleFault
-    {
-        /// <summary>The triangle has world-space area but no invertible UV map.</summary>
-        ZeroUvArea,
-
-        /// <summary>The triangle's three world vertices are collinear or coincident.</summary>
-        ZeroWorldArea,
-    }
-
-    /// <summary>The Rich card's declarations: the sim clock its sway reads, the terrain shadow's
-    /// include and its sun-side varyings. The handover band to the canopy clumps
-    /// (CanopyClumps.Handover) is zero while none stand. The near models' band (VegetationModels)
-    /// is zero on a card with no model. The Rich lines are emitted into the Rich variant alone, so
-    /// the Original card's text never changes.</summary>
-    public static string RichDecls => "\n#include \"res://shaders/csky_time.gdshaderinc\"\n" + TerrainShadowDecl
-        + "varying float v_side;\nvarying flat float v_sun;\n"
-        + "uniform vec2 " + CanopyClumps.HandoverParam + ";\nuniform vec2 " + VegetationModels.BandParam + ";\n"
-        + "uniform float " + VegetationModels.ReachParam + " = 1.0;";
-
-    /// <summary>The half of a Rich card facing the sun's bearing gains, whatever its height.
-    /// Red gains more than blue, so it reads as lit foliage rather than grey. The cards are near black,
-    /// so a smaller gain moved only a few sRGB levels. The gain is full a sixth of the card's width off
-    /// its axis. No base darkening: the ground already paints a dark blob under each original tree.
-    /// Unshaded, so the cloud and terrain shadows reach it as a gain (v_cloud, from SunLine), never through AO.</summary>
-    public static string RichFragmentLines =>
-        "    ALBEDO *= 1.0 + max(v_sun * clamp(v_side * 3.0, -1.0, 1.0), 0.0) * vec3(1.6, 1.5, 1.2);\n"
-        + (Utils.ShadowQualitySetting.TerrainShadows ? "    ALBEDO *= v_cloud;\n" : "");
-
-    /// <summary>The baked terrain shadow's include and the cloud gain's varying, for the three Rich
-    /// vertex stages that read them (<see cref="SunLine"/>); empty under <c>--terrain-shadows=off</c>.</summary>
-    public static string TerrainShadowDecl =>
-        Utils.ShadowQualitySetting.TerrainShadows ? ShaderText.TerrainShadowInclude + "\nvarying flat vec3 v_cloud;\n" : "";
-
-    /// <summary>How much the card's half facing the sun's bearing gains, before its side; the
-    /// clumps and the models share it. Under a cliff's baked shadow the stamp's origin reads no
-    /// sun, so no gain, and its colour darkens to the ambient share. Both shadows' gain is read once
-    /// per stamp, at its origin, so a tree across a shadow's edge is all lit or all dark.</summary>
-    public static string SunLine => SunLineAt("MODEL_MATRIX[3].xyz");
-
-    /// <summary>The Rich card's vertex lines. The mirror reads a negative X axis off the instance
-    /// basis. A card has vertices only at its base and top, so the sway is a lean about the base
-    /// along a fixed breeze. It goes back through the face, so a hidden stamp's keep still
-    /// collapses it. Periods of 12 s and 3 s divide ShaderTime.RolloverSecs, so the wrap shows no
-    /// jump. The phase comes from the stamp's origin.</summary>
-    public static string RichVertexLines =>
-        "    v_alpha = csky_clutter_fade_alpha_reach(origin, CAMERA_POSITION_WORLD, INSTANCE_CUSTOM, " + VegetationModels.ReachParam + ");\n"
-        + "    keep = step(0.004, v_alpha) * live;\n"
-        + "    VERTEX.x *= MODEL_MATRIX[0].x < 0.0 ? -1.0 : 1.0;\n"
-        + "    v_side = sign(VERTEX.x);\n"
-        + SunLine
-        + "    if (" + CanopyClumps.HandoverParam + ".y > 0.0) {\n"
-        + "        v_alpha *= 1.0 - " + HandoverShare + ";\n"
-        + "        keep *= step(0.004, v_alpha);\n"
-        + "    }\n"
-        + "    if (" + VegetationModels.BandParam + ".y > 0.0) {\n"
-        + "        v_alpha *= " + ModelShare + ";\n"
-        + "        keep *= step(0.004, v_alpha);\n"
-        + "    }\n"
-        + LeanLines
-        + "    VERTEX += transpose(face) * vec3(breeze.x, 0.0, breeze.y) * (lean * VERTEX.y);\n";
 
     /// <summary>The vegetation entry the Rich variant was last baked from, null on a chapter with none.</summary>
     public VegetationEntry? Vegetation => _vegetation;
@@ -483,7 +394,7 @@ public sealed class ClutterBuilder
 
         void Walk(GameZNode node, Transform3D xf)
         {
-            if (WorldBuilder.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f))
+            if (WorldParts.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f))
                 return;
             var here = node.Local is { } local ? xf * local : xf;
             if (node.MeshIndex >= 0 && node.MeshIndex < gamez.Meshes.Count
@@ -529,13 +440,13 @@ public sealed class ClutterBuilder
             // tree by an ulp: invisible in an instance count, enough to move the c1-flight golden.
             double[] e1 = { b.X - (double)a.X, b.Y - (double)a.Y, b.Z - (double)a.Z };
             double[] e2 = { c.X - (double)a.X, c.Y - (double)a.Y, c.Z - (double)a.Z };
-            double[] n = Cross(e1, e2);
+            double[] n = UvTriangle.Cross(e1, e2);
             double d = (n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2]);
             if (d < 1e-9)
                 continue;   // a degenerate first triangle carries no plane and no UV map
             // The reciprocal basis of {e1, e2, n}. A gradient built from it is perpendicular to n,
             // which is the projection along the quad normal, and it carries the mirroring sign.
-            double[] f1 = Cross(e2, n), f2 = Cross(n, e1);
+            double[] f1 = UvTriangle.Cross(e2, n), f2 = UvTriangle.Cross(n, e1);
             for (int k = 0; k < 3; k++)
             {
                 f1[k] /= d;
@@ -818,7 +729,7 @@ public sealed class ClutterBuilder
         if (_world == null)
             return null;
         var off = new HashSet<int>();
-        foreach (var (index, node) in BuiltByIndex(_world))
+        foreach (var (index, node) in BuiltNode.ByIndex(_world))
         {
             if (!node.Visible)
                 off.Add(index);
@@ -836,7 +747,7 @@ public sealed class ClutterBuilder
         if (_world == null)
             return;
         var holders = VegetationGround.Holders(_gamez, picked);
-        foreach (var (index, node) in BuiltByIndex(_world))
+        foreach (var (index, node) in BuiltNode.ByIndex(_world))
         {
             if (!holders.Contains(index))
                 continue;
@@ -881,45 +792,6 @@ public sealed class ClutterBuilder
         }
     }
 
-    // SunLine reading both shadows at the world position `at`.
-    // ⚠ Pass a point on the ground: one sunk under it reads the bake as shaded on lit ground.
-    internal static string SunLineAt(string at) =>
-        "    v_sun = dot(face[0].xz, normalize(csky_sun_dir.xz + vec2(1e-4, 0.0))) * clamp(csky_sun_light.y, 0.0, 1.0)"
-        + (Utils.ShadowQualitySetting.TerrainShadows
-            ? $" * csky_terrain_sun({at}) * csky_terrain_facing_at({at}, csky_sun_dir);\n"
-                + $"    v_cloud = csky_terrain_unlit({at}, csky_vegetation_sun, csky_sun_dir);\n"
-            : ";\n");
-
-    // The basis a card's vertices are turned by, the rendering half of its decoration model's own
-    // FacadeMode (docs/org/vertexLighting.md, "Facades: the same gate, a different N").
-    // A SphericalY glow takes the world-up facade look-at, which reads the eye's position and
-    // never its basis, so a roll leaves it alone. A CylindricalY card spins about its planted
-    // point's vertical alone, so a tree or a lamp post stays upright.
-    internal static string FaceBasisLines(bool spherical) => spherical
-        ? "    mat3 face = csky_facade_spherical(origin, CAMERA_POSITION_WORLD);"
-        : "    vec2 to_cam = CAMERA_POSITION_WORLD.xz - origin.xz;\n"
-            + "    float len = length(to_cam);\n"
-            + "    vec2 dir = len > 1e-4 ? to_cam / len : vec2(0.0, 1.0);\n"
-            + "    mat3 face = mat3(\n"
-            + "        vec3(dir.y, 0.0, -dir.x),\n"
-            + "        vec3(0.0, 1.0, 0.0),\n"
-            + "        vec3(dir.x, 0.0, dir.y));";
-
-    // The first built node per gamez index in tree order, the claimant ClutterActivation binds.
-    internal static Dictionary<int, Node3D> BuiltByIndex(Node world)
-    {
-        var built = new Dictionary<int, Node3D>();
-        void Collect(Node node)
-        {
-            if (node is Node3D n3d && n3d.HasMeta(BuiltNode.IndexMeta))
-                built.TryAdd(n3d.GetMeta(BuiltNode.IndexMeta).AsInt32(), n3d);
-            for (int i = 0, count = node.GetChildCount(); i < count; i++)
-                Collect(node.GetChild(i));
-        }
-        Collect(world);
-        return built;
-    }
-
     // The kind's Rich variant, null for a kind the entry does not list. Its material is made on first
     // use, so a session that never lists the kind compiles no Rich card shader for it.
     private static ClutterInstances.Stamps? RichVariantOf(Kind kind)
@@ -935,8 +807,8 @@ public sealed class ClutterBuilder
     // SphericalY poleflare glows beside their CylindricalY lightpole posts.
     private static bool IsSpriteCard(GameZMesh mesh)
     {
-        if (SceneBuilder.ClassifyBillboard(mesh) is { } kind)
-            return kind != SceneBuilder.BillboardKind.None;
+        if (WorldParts.ClassifyBillboard(mesh) is { } kind)
+            return kind != BillboardKind.None;
 
         // Legacy v0.6.1 extraction (no ModelType): keep the original shape heuristic, or a
         // rollback tree would place no clutter at all.
@@ -1150,13 +1022,6 @@ public sealed class ClutterBuilder
         return oneSided;
     }
 
-    private static double[] Cross(double[] p, double[] q) => new[]
-    {
-        (p[1] * q[2]) - (p[2] * q[1]),
-        (p[2] * q[0]) - (p[0] * q[2]),
-        (p[0] * q[1]) - (p[1] * q[0]),
-    };
-
     private static string? FirstTexture(GameZ gamez, GameZMesh mesh)
     {
         foreach (var poly in mesh.Polygons)
@@ -1226,11 +1091,11 @@ public sealed class ClutterBuilder
         return composed;
     }
 
-    // A billboard card, turned toward the camera by FaceBasisLines because the source decorations
-    // are one-sided quads that would vanish edge-on. Fullbright, SceneBuilder's cylindrical fog, and
-    // the archive's own blend-or-scissor verdict. `lit` and `fogged` are the decoration model's own
-    // authored flags, emitted as variants so a lit, fogged kind gets the base form.
-    // ⚠ A blended card takes depth_prepass_alpha, never depth_draw_never: a kind is one MultiMesh,
+    // A billboard card, turned toward the camera by VegetationShaderText.FaceBasisLines because the
+    // source decorations are one-sided quads that would vanish edge-on. It is fullbright, with SceneBuilder's
+    // cylindrical fog and the archive's own blend-or-scissor verdict. The flags `lit` and `fogged`
+    // are the decoration model's own. A lit, fogged kind gets the base form.
+    // ⚠ A blended card takes depth_prepass_alpha, never depth_draw_never. A kind is one MultiMesh,
     // one draw in buffer order, so a card writing no depth is painted over by every later card.
     private static string ShaderCode(bool lit, bool fogged, bool clampUv, bool spherical, bool blend, bool rich = false, bool veg = false)
     {
@@ -1265,7 +1130,7 @@ public sealed class ClutterBuilder
         #include "res://shaders/csky_instance_uniforms.gdshaderinc"
 
         varying flat float v_alpha;
-        {{volumeDecls}}{{(rich ? RichDecls : "")}}
+        {{volumeDecls}}{{(rich ? VegetationShaderText.RichDecls : "")}}
 
         void vertex() {
             vec3 origin = MODEL_MATRIX[3].xyz;
@@ -1276,14 +1141,14 @@ public sealed class ClutterBuilder
             // basis, so it is read off here, or the card keeps drawing.
             float live = step(1e-12, dot(MODEL_MATRIX[1].xyz, MODEL_MATRIX[1].xyz));
             float keep = step(0.004, v_alpha) * live;
-        {{FaceBasisLines(spherical)}}
-        {{(rich ? RichVertexLines : "")}}    VERTEX = (VIEW_MATRIX * vec4(origin + face * VERTEX * keep, 1.0)).xyz;
+        {{VegetationShaderText.FaceBasisLines(spherical)}}
+        {{(rich ? VegetationShaderText.RichVertexLines : "")}}    VERTEX = (VIEW_MATRIX * vec4(origin + face * VERTEX * keep, 1.0)).xyz;
         }
 
         void fragment() {
             vec4 col = vec4(csky_srgb_to_linear(COLOR.rgb), COLOR.a) * {{ShaderText.SampleAlbedo("UV")}};
             ALBEDO = col.rgb{{(lit ? " * csky_world_light_at(CAMERA_POSITION_WORLD)" : "")}};
-        {{(rich ? RichFragmentLines : "")}}{{vegLight}}{{(fogged ? FogLines : "")}}{{volumeFragment}}{{ShaderText.TintLine}}
+        {{(rich ? VegetationShaderText.RichFragmentLines : "")}}{{vegLight}}{{(fogged ? VegetationShaderText.FogLines : "")}}{{volumeFragment}}{{ShaderText.TintLine}}
             ALPHA = col.a;
         {{(blend ? "" : CutoutCoverage.Cut(GraphicsMode.Enhanced) + "\n")}}    // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if (!csky_clutter_dither_keep(FRAGCOORD.xy, v_alpha)) {
@@ -1384,8 +1249,8 @@ public sealed class ClutterBuilder
                 Label = s.Texture,
                 Width = s.Width,
                 Height = s.Height,
-                Billboard = SceneBuilder.ClassifyBillboard(_gamez.Meshes[meshNode.MeshIndex])
-                    ?? SceneBuilder.BillboardKind.CylindricalY,
+                Billboard = WorldParts.ClassifyBillboard(_gamez.Meshes[meshNode.MeshIndex])
+                    ?? BillboardKind.CylindricalY,
                 Lit = _gamez.Meshes[meshNode.MeshIndex].Lighting,
                 Fogged = _gamez.Meshes[meshNode.MeshIndex].Fog,
             };
@@ -1889,7 +1754,7 @@ public sealed class ClutterBuilder
     }
 
     // Only genuine sprite cards billboard, decided by the gamez model through the shared
-    // SceneBuilder.ClassifyBillboard rather than a local shape guess. A Default model is not
+    // WorldParts.ClassifyBillboard rather than a local shape guess. A Default model is not
     // skipped here; it takes the solid path in IsSolidDecoration.
     private (string Texture, float Width, float Height)? SpriteInfo(int meshIndex)
     {
@@ -2005,7 +1870,7 @@ public sealed class ClutterBuilder
             if (nodeIndex < 0 || nodeIndex >= _gamez.Nodes.Count)
                 return;
             var node = _gamez.Nodes[nodeIndex];
-            if (WorldBuilder.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f))
+            if (WorldParts.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f))
                 return;
             if (node.Local is { } local)
                 xf *= local;
@@ -2111,7 +1976,7 @@ public sealed class ClutterBuilder
         // SceneBuilder's world surfaces; wrapping bleeds the texture's opposite edge in at the
         // UV border (the hairline-seam / tracer-tail artifact).
         bool clampUv = SceneBuilder.UvsWithinUnitSquare(_gamez.Meshes[kind.MeshIndex].Polygons, pass: 0);
-        bool spherical = kind.Billboard == SceneBuilder.BillboardKind.Spherical;
+        bool spherical = kind.Billboard == BillboardKind.Spherical;
         bool veg = !kind.Solid && _vegetation?.Find(kind.Model) != null;
         var mat = ShaderTwins.Follow(new ShaderMaterial(), SpriteShader(kind.Lit, kind.Fogged, clampUv, spherical, blend, veg: veg));
         if (tex != null)
@@ -2313,10 +2178,6 @@ public sealed class ClutterBuilder
         return arrayMesh;
     }
 
-    /// <summary>A world triangle the templates stamp though no polygon draws it (<see cref="TemplateGround"/>). It carries the
-    /// texture a template keys on, its corners and UVs, and the node whose stamps hide with it.</summary>
-    public readonly record struct TemplateTriangle(string Texture, Vector3 A, Vector3 B, Vector3 C, Vector2 UvA, Vector2 UvB, Vector2 UvC, int Owner);
-
     /// <summary>One decoration kind of the last Build, exported so <see cref="MapEdgeExtender"/>
     /// can mirror it past the map edge and continue the forest, or in C5 the city.
     /// <c>Placements</c> carries full transforms because a building's authored basis is part of
@@ -2324,15 +2185,11 @@ public sealed class ClutterBuilder
     /// SceneBuilder's per-surface materials. <c>CollisionShape</c> is the kind's shared shape in
     /// its own local space, which is what lets the extender attach it for one BodyAddShape
     /// call.</summary>
-    public sealed class KindExport
+    public sealed class KindExport : ICardKind
     {
-        public string Texture = "";
-        public string Model = "";   // the decoration model name the vegetation sidecar keys on
         public ArrayMesh Mesh = null!;
         public Material? Material;
-        public bool Solid;
         public float NodeBias;      // solid kinds: the `node_bias` instance uniform value
-        public float Width, Height;
         public float CullMargin;    // Width grown by the largest scale_range draw these got
         public Shape3D? CollisionShape;
         public IReadOnlyList<Transform3D> Placements = null!;
@@ -2359,10 +2216,6 @@ public sealed class ClutterBuilder
         // are the unvaried points, which nothing draws.
         public bool Added;
 
-        // Whether the kept Rich stamps count as forest for the canopy mask, the clumps and the handover.
-        // Every original kind does; an added one does when its set says so (VegetationSet.Mass).
-        public bool Mass = true;
-
         // The placements on squeezed ground (CityGround.Squeezed), which stand only while the original is drawn, null for
         // none. A Restamped kind holds the lots that take their place, and stands only while the city is.
         public IReadOnlySet<int>? Squeezed;
@@ -2372,170 +2225,29 @@ public sealed class ClutterBuilder
         // shape slot each placement's shared shape was attached at.
         public (Rid Body, int Shape)?[]? Colliders;
 
+        public string Texture { get; set; } = "";
+
+        // The decoration model name the vegetation sidecar keys on.
+        public string Model { get; set; } = "";
+
+        public bool Solid { get; set; }
+
+        public float Width { get; set; }
+
+        public float Height { get; set; }
+
+        // Whether the kept Rich stamps count as forest for the canopy mask, the clumps and the handover.
+        // Every original kind does; an added one does when its set says so (VegetationSet.Mass).
+        public bool Mass { get; set; } = true;
+
+        public IReadOnlyList<Transform3D>? RichPlacements => Rich?.Placements;
+
+        public IReadOnlyList<Material?> RichMaterials => new[] { Rich?.Material, Near?.Material };
+
         // Whether some placements stand in one look only, and whether placement i stands in the look drawn now.
         public bool FollowsCity => Restamped || Squeezed != null;
 
         public bool Stands(int i) => Restamped ? CityModels.On : Squeezed?.Contains(i) != true || !CityModels.On;
-    }
-
-    /// <summary>One world triangle as the original's stamper sees it: the integer UV lattice its
-    /// texture coordinates span, a containment test in UV space, and the affine map back to a
-    /// world position.
-    /// ⚠ Keep everything double and round exactly once, in <see cref="World"/>. A float
-    /// intermediate moves a tree by an ulp, which is enough to move a forest golden.
-    /// ⚠ Never reuse one triangle's map for the next. Neighbouring triangles of one polygon carry
-    /// different UV frames, so that is a wrong answer rather than an optimisation.</summary>
-    public sealed class UvTriangle
-    {
-        // Below this the world triangle is a sliver with no usable plane. 1e-4 m² is a square
-        // 1 cm on a side; the artifacts this catches are exactly zero-area, not merely small.
-        private const double MinWorldArea2 = 1e-8;
-
-        // Likewise in UV space, where the quantity is the map's determinant.
-        private const double MinUvArea2 = 1e-12;
-
-        private readonly double _u0, _v0, _u1, _v1, _u2, _v2;
-        private readonly double _p0X, _p0Y, _p0Z;
-        private readonly double _aX, _aY, _aZ;   // world displacement per +1 U
-        private readonly double _bX, _bY, _bZ;   // world displacement per +1 V
-        private readonly double _sign;           // the UV winding, for the edge test
-
-        private UvTriangle(Vector3 a, Vector2 uva, Vector2 uvb, Vector2 uvc,
-            double[] axisU, double[] axisV, double det)
-        {
-            _u0 = uva.X;
-            _v0 = uva.Y;
-            _u1 = uvb.X;
-            _v1 = uvb.Y;
-            _u2 = uvc.X;
-            _v2 = uvc.Y;
-            _p0X = a.X;
-            _p0Y = a.Y;
-            _p0Z = a.Z;
-            _aX = axisU[0];
-            _aY = axisU[1];
-            _aZ = axisU[2];
-            _bX = axisV[0];
-            _bY = axisV[1];
-            _bZ = axisV[2];
-            _sign = det > 0 ? 1.0 : -1.0;
-            LowU = Math.Min(_u0, Math.Min(_u1, _u2));
-            HighU = Math.Max(_u0, Math.Max(_u1, _u2));
-            LowV = Math.Min(_v0, Math.Min(_v1, _v2));
-            HighV = Math.Max(_v0, Math.Max(_v1, _v2));
-            MinU = (int)Math.Floor(LowU);
-            MaxU = (int)Math.Floor(HighU);
-            MinV = (int)Math.Floor(LowV);
-            MaxV = (int)Math.Floor(HighV);
-        }
-
-        /// <summary>The UV bounding box, unrounded.</summary>
-        public double LowU { get; }
-
-        /// <inheritdoc cref="LowU"/>
-        public double HighU { get; }
-
-        /// <inheritdoc cref="LowU"/>
-        public double LowV { get; }
-
-        /// <inheritdoc cref="LowU"/>
-        public double HighV { get; }
-
-        /// <summary>The UV bounding box floored to integers (step 4), inclusive on both ends.</summary>
-        public int MinU { get; }
-
-        /// <inheritdoc cref="MinU"/>
-        public int MaxU { get; }
-
-        /// <inheritdoc cref="MinU"/>
-        public int MinV { get; }
-
-        /// <inheritdoc cref="MinU"/>
-        public int MaxV { get; }
-
-        /// <summary>Integer lattice cells the walk would visit. <c>long</c> because a corrupt UV
-        /// array could overflow an <c>int</c> before the caller's bound ever saw it.</summary>
-        public long CellCount => ((long)MaxU - MinU + 1) * ((long)MaxV - MinV + 1);
-
-        /// <summary>World displacement per +1 of U. Public for the test that pins
-        /// the worked example; the walk uses <see cref="World"/>.</summary>
-        public Vector3 AxisU => new((float)_aX, (float)_aY, (float)_aZ);
-
-        /// <summary>World displacement per +1 of V.</summary>
-        public Vector3 AxisV => new((float)_bX, (float)_bY, (float)_bZ);
-
-        /// <summary>The ground one texture repeat covers on this triangle's plane, in m².</summary>
-        public double RepeatArea
-        {
-            get
-            {
-                double x = (_aY * _bZ) - (_aZ * _bY), y = (_aZ * _bX) - (_aX * _bZ), z = (_aX * _bY) - (_aY * _bX);
-                return Math.Sqrt((x * x) + (y * y) + (z * z));
-            }
-        }
-
-        /// <summary>Null when the triangle is degenerate in either space, with
-        /// <paramref name="fault"/> saying which, the caller counts both, because they are
-        /// different defects in the source mesh and netting them hides one.</summary>
-        public static UvTriangle? Build(Vector3 a, Vector3 b, Vector3 c,
-            Vector2 uva, Vector2 uvb, Vector2 uvc, out UvTriangleFault fault)
-        {
-            double[] e1 = { b.X - (double)a.X, b.Y - (double)a.Y, b.Z - (double)a.Z };
-            double[] e2 = { c.X - (double)a.X, c.Y - (double)a.Y, c.Z - (double)a.Z };
-            double[] n = Cross(e1, e2);
-            if ((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2]) < MinWorldArea2)
-            {
-                fault = UvTriangleFault.ZeroWorldArea;
-                return null;
-            }
-
-            double du1 = uvb.X - (double)uva.X, dv1 = uvb.Y - (double)uva.Y;
-            double du2 = uvc.X - (double)uva.X, dv2 = uvc.Y - (double)uva.Y;
-            double det = (du1 * dv2) - (du2 * dv1);
-            if (Math.Abs(det) < MinUvArea2)
-            {
-                fault = UvTriangleFault.ZeroUvArea;
-                return null;
-            }
-
-            // Solve A·du1 + B·dv1 = e1 and A·du2 + B·dv2 = e2 for the two world axes. This is
-            // the same map step 7 builds, written as a 2×2 inverse rather than a ray-cast.
-            var axisU = new double[3];
-            var axisV = new double[3];
-            for (int k = 0; k < 3; k++)
-            {
-                axisU[k] = ((e1[k] * dv2) - (e2[k] * dv1)) / det;
-                axisV[k] = ((e2[k] * du1) - (e1[k] * du2)) / det;
-            }
-
-            fault = UvTriangleFault.ZeroUvArea;   // unused on the success path
-            return new UvTriangle(a, uva, uvb, uvc, axisU, axisV, det);
-        }
-
-        /// <summary>Step 6: the three edge cross-products in UV space, on the side the triangle's
-        /// own winding calls inside.
-        /// ⚠ Keep this strict on the edge, matching the original. A candidate on the diagonal two
-        /// triangles share must be claimed by neither; an inclusive test double-stamps it.
-        /// ⚠ Keep it in double. A float32 boundary evaluation produces off-by-one instances in
-        /// C5.</summary>
-        public bool Contains(double u, double v)
-        {
-            double w0 = (((_u1 - _u0) * (v - _v0)) - ((_v1 - _v0) * (u - _u0))) * _sign;
-            double w1 = (((_u2 - _u1) * (v - _v1)) - ((_v2 - _v1) * (u - _u1))) * _sign;
-            double w2 = (((_u0 - _u2) * (v - _v2)) - ((_v0 - _v2) * (u - _u2))) * _sign;
-            return w0 > 0 && w1 > 0 && w2 > 0;
-        }
-
-        /// <summary>Step 7: the world position at a texture coordinate. The single rounding of
-        /// the whole walk happens here.</summary>
-        public Vector3 World(double u, double v)
-        {
-            double du = u - _u0, dv = v - _v0;
-            return new Vector3(
-                (float)(_p0X + (_aX * du) + (_bX * dv)),
-                (float)(_p0Y + (_aY * du) + (_bY * dv)),
-                (float)(_p0Z + (_aZ * du) + (_bZ * dv)));
-        }
     }
 
     /// <summary>A template's ground quad, reduced to what placement needs: which terrain
@@ -2658,7 +2370,7 @@ public sealed class ClutterBuilder
         // The decoration model's own FacadeMode, which picks the sprite shader's face basis.
         // ⚠ Never guess it from the card's shape. A legacy extraction carries no ModelType, and
         // CylindricalY is what the whole install's clutter is apart from C5's lamp glows.
-        public SceneBuilder.BillboardKind Billboard = SceneBuilder.BillboardKind.CylindricalY;
+        public BillboardKind Billboard = BillboardKind.CylindricalY;
 
         // templates.zrd's `scale_range` for THIS kind's model, (1,1) when it authors none or no
         // spec was supplied. ⚠ It is the SOURCE kind's range that scales a substituted stamp,

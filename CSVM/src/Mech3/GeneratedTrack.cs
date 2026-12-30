@@ -78,7 +78,7 @@ public sealed partial class GeneratedTrack : Node3D
             });
             var body = new StaticBody3D { Name = $"track_col_{cx}_{cz}" };
             body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = piece.Collider(), BackfaceCollision = true } });
-            body.SetMeta(SceneBuilder.SurfaceIdMeta, SurfaceRegistry.Default);
+            body.SetMeta(BuiltNode.SurfaceIdMeta, SurfaceRegistry.Default);
             AddChild(body);
         }
         var pole = PoleMesh();
@@ -496,9 +496,9 @@ public sealed partial class GeneratedTrack : Node3D
     // The picture at path with its mips: a release's packed copy as shipped, else the PNG's chain built here.
     private static ImageTexture? Mipmapped(string path)
     {
-        if (GeneratedWorld.ReadPacked(path) is { } packed)
+        if (PackedPictures.ReadPacked(path) is { } packed)
             return TextureUpload.Create(packed);
-        if (GeneratedWorld.ReadPng(path) is not { } image)
+        if (PackedPictures.ReadPng(path) is not { } image)
             return null;
         image.GenerateMipmaps();
         return TextureUpload.Create(image);

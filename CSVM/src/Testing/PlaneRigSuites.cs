@@ -1115,7 +1115,7 @@ internal static class PlaneRigSuites
         try
         {
             var interior = builder.CockpitInterior!;
-            static bool Replaced(Node3D n) => n.GetChildren().OfType<MeshInstance3D>().Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta));
+            static bool Replaced(Node3D n) => n.GetChildren().OfType<MeshInstance3D>().Any(m => m.HasMeta(BuiltNode.GamezMeshMeta));
             var gauge = Named(interior, "gungauge").FirstOrDefault();
             var meshed = gauge == null ? new List<Node3D>() : gauge.FindChildren("*", "Node3D", recursive: true, owned: false).OfType<Node3D>().Prepend(gauge)
                 .Where(n => n.HasMeta(BuiltNode.NameMeta) && n.GetChildren().OfType<MeshInstance3D>().Any()).ToList();

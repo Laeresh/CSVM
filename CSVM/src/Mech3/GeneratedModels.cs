@@ -486,7 +486,7 @@ public sealed partial class GeneratedModels : Node
             bool baked = FileAccess.FileExists($"{Folder}/{stem}.jpg.bin");
             string path = baked ? $"{Folder}/{stem}.jpg.bin"
                 : $"{(GeneratedEffects.IsStem(stem) ? GeneratedEffects.Folder : Folder)}/{stem}.png.bin";
-            if ((baked ? ReadJpg(path) : GeneratedWorld.ReadPng(path)) is not { } image)
+            if ((baked ? ReadJpg(path) : PackedPictures.ReadPng(path)) is not { } image)
             {
                 Log.Warn("world", $"generated models: no readable {path}");
                 continue;

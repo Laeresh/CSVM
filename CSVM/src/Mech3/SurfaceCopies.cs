@@ -81,7 +81,7 @@ internal sealed class SurfaceCopies
                 instance.SetSurfaceOverrideMaterial(s, null);
             instance.Mesh = whole;
             if (marked)
-                instance.RemoveMeta(SceneBuilder.GamezMeshMeta);
+                instance.RemoveMeta(BuiltNode.GamezMeshMeta);
         }
 
         _divided.Clear();
@@ -298,9 +298,9 @@ internal sealed class SurfaceCopies
 
             instance.Mesh = divided;
             // A hull read off the mesh must not follow the paint.
-            bool mark = !instance.HasMeta(SceneBuilder.GamezMeshMeta);
+            bool mark = !instance.HasMeta(BuiltNode.GamezMeshMeta);
             if (mark)
-                instance.SetMeta(SceneBuilder.GamezMeshMeta, whole);
+                instance.SetMeta(BuiltNode.GamezMeshMeta, whole);
             _divided[instance] = (whole, mark);
         }
     }

@@ -1723,7 +1723,7 @@ fit carries a bomb, so no other flight draws it.
 
 ## src/Flight/Airframe/PlaneCollider.cs
 Derives up to sixteen plane-frame convex hulls from the built model's gamez mesh triangles alone
-(`SceneBuilder.GameplayMesh`, never a pack's replacement), with no per-plane data: region clipping
+(`BuiltNode.GameplayMesh`, never a pack's replacement), with no per-plane data: region clipping
 partitioning the airframe on x and z (fuselage out to the wing band, tail inside that band and aft,
 wing outboard), greedy volume-guided refinement cutting one or two parallel planes per axis (the
 double cut separates twin fins), then one `ConvexHull` per refined piece, judged on the pieces'
@@ -1884,7 +1884,7 @@ its whole range resolves inside these tables. Read `Session/Roster/EffectTemplat
 ## src/Flight/Airframe/SurfaceDefTable.cs
 One of the original's per-surface anim-def vectors (`"player_crash_" + name`, `"ai_crash_" +
 name` or `"touchdown_" + name` over every `SurfaceRegistry` slot) plus the cascade that indexes
-it with a struck material's numeric surface id (`SceneBuilder.SurfaceIdMeta`). Built once per
+it with a struck material's numeric surface id (`BuiltNode.SurfaceIdMeta`). Built once per
 bind from a caller-supplied "does this def exist" test, so `PlayableDefs` is what a runtime binds
 and `DefForSurfaceId` is what an impact asks. Engine-free and pure; the fallback cascade and its
 empty-slot arm carry their prohibition at the type itself. The AI family runs the same cascade
@@ -2212,7 +2212,7 @@ overload writes into a caller's buffer, for the per-frame raster.
 
 ## src/Flight/Airframe/GroundShadowSilhouette.cs
 One caster's shape: the triangles of the node the original rasterises, read off the gamez model
-under a model pack replacement (`SceneBuilder.GameplayMesh`), or a pack's own
+under a model pack replacement (`BuiltNode.GameplayMesh`), or a pack's own
 `planes/<airframe>/shadow` mesh in place of the still airframe, taken once, and the 64x64 coverage
 texture rebuilt from them each frame. Each propeller or rotor blur disc is its own group, re-posed
 from its live node so it turns in the shadow without re-reading the model. Pose, flattening and the

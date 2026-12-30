@@ -83,6 +83,13 @@ public static class EffectsLevel
         return scaleSq / (fogScale * fogScale);
     }
 
+    /// <summary>The visibility range of a node whose stamps lie within <paramref name="radius"/> of its
+    /// bounds' centre. Past it every stamp has faded, the farthest at squared fade
+    /// <paramref name="far2"/>. It is 0, no range, on the faithful path or where a stamp never
+    /// fades.</summary>
+    public static float RangeEnd(bool enhanced, bool neverFades, float far2, float radius, float fadeScaleSq) =>
+        enhanced && !neverFades && fadeScaleSq > 0f ? Mathf.Sqrt(far2 / fadeScaleSq) + radius : 0f;
+
     /// <summary>The configured scale, saying so when the level word is one the original does not
     /// know, pushed by <paramref name="fogScale"/> as <see cref="ClutterFadeScaleSq(bool, string, float)"/>
     /// describes.</summary>

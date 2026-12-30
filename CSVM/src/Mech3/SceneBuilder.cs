@@ -73,57 +73,6 @@ public sealed class SceneBuilder
     /// from every pane's, which never stands two and a half chase distances ahead of the nose.</summary>
     public const float PhotoEyeReach = 0.5f;
 
-    /// <summary>The render priority of a blended world surface lying on the ground: a terrain
-    /// transition strip, a road, a shadow decal. The ground layer draws ahead of every other
-    /// transparent draw, so a clutter card standing on it composites over it.
-    /// ⚠ Not the depth sort. A card kind is one chapter-wide MultiMesh sorted on the forest's
-    /// centre, and a strip sorted nearer paints over the card's soft edge.</summary>
-    public const int GroundLayerRenderPriority = CutoutRenderPriority - 1;
-
-    /// <summary>The render priority of a scissored world surface. Enhanced's alpha-to-coverage puts a
-    /// cutout in the transparent pass, where it writes depth and still sorts with the blends. Drawn
-    /// ahead of them, it rejects a blend behind it and takes one in front over it. That is the
-    /// order it had in the opaque pass.
-    /// ⚠ Not the depth sort. The puff field is one MultiMesh sorted on its centre, so a zeppelin's
-    /// windows sorted nearer painted over every cloud in front of them (#317).</summary>
-    public const int CutoutRenderPriority = -1;
-
-    /// <summary>The render priority of an opaque painted ramp, which Enhanced blends out over the waves. Below
-    /// the ground layer, so it draws before every strip and decal laid over it, as it did opaque.</summary>
-    public const int CoastRampRenderPriority = GroundLayerRenderPriority - 1;
-
-    /// <summary>Meta key a collider carries when its surface class is water or buildings.
-    /// StringName, not <c>const string</c>, as every meta key here (see <c>BuiltNode.NameMeta</c>).</summary>
-    public static readonly StringName SurfaceMeta = "csky_surface";
-
-    /// <summary>Meta key a replaced mesh instance holds its gamez model under, read through
-    /// <see cref="GameplayMesh"/>.</summary>
-    public static readonly StringName GamezMeshMeta = "csvm_gamez_mesh";
-
-    /// <summary>Meta key EVERY collider carries: an <c>int</c>, the original's numeric surface
-    /// type id (<see cref="GameZMaterial.SoilId"/>). Every polygon in the body shares it, since
-    /// bodies are split by soil as well as class (<see cref="MeshColliders"/>). A different
-    /// name space from <see cref="SurfaceMeta"/>'s texture-derived class, so it is never spelled
-    /// as that string.</summary>
-    public static readonly StringName SurfaceIdMeta = "csky_surface_id";
-
-    /// <summary>Meta key a collider carries when its node authors <see cref="GameZNode.CanModify"/>:
-    /// a <c>bool</c>, always true where present. The crater carve is refused on any collider without
-    /// it, and no shipped node sets it (docs/org/craters.md). Read by <see cref="CanModify"/>.</summary>
-    public static readonly StringName CanModifyMeta = "csky_can_modify";
-
-    /// <summary>Meta key a mission-structure node carries when the mission being built is one it
-    /// authors an owner for. The value is an <c>int</c>, that owner's team
-    /// (<see cref="GameZNode.MissionStructureTeam"/>). A flagged node authoring no owner for this
-    /// mission carries none, since an unowned object is nobody's target either way. Read by
-    /// <see cref="DestructibleRegistry.Register"/>.</summary>
-    public static readonly StringName MissionStructureTeamMeta = "csky_mstruct_team";
-
-    /// <summary>Meta key every flagged mission-structure node that is a gasbag carries: a
-    /// <c>bool</c>, always true where present. A turret's candidate pass drops these; the player's
-    /// own selection keeps them.</summary>
-    public static readonly StringName MissionStructureGasbagMeta = "csky_mstruct_gasbag";
-
     public static readonly StringName OpacityParam = "csky_opacity";
 
     /// <summary>The original's painted cast shadows, by texture, in every chapter that has them. Each is
@@ -424,13 +373,9 @@ void fragment() {
     // distance leaves the authored +-49 range intact at that scale and cannot approach the near
     // plane. No unscaled surface comes near it (49 levels is 0.0098), so scale 1 is untouched.
     private const float MaxScaledBias = 0.25f;
-    // Every builder's blended materials by instance id, so OverSlabPriority reaches a plane or an effect
-    // built by another builder. An id whose material is gone is dropped on the next change.
-    private static readonly HashSet<ulong> Blended = new();
 
     // Every builder's edge-filled copies by source texture, the mode each was made under beside it.
     private static readonly ConditionalWeakTable<ImageTexture, EdgeFill> EdgeFills = new();
-    private static int _overSlabPriority;
 
     private readonly GameZ _gamez;
     private readonly TextureArchive _textures;
@@ -550,11 +495,6 @@ void fragment() {
         _glowTexture = glowTexture;
     }
 
-    /// <summary>How the original engine spins one model toward the camera: not at all, fully
-    /// (a light-source glow), or about one fixed axis (an upright tree card, a flame on a
-    /// horizontal pipe). This is the gamez model's OWN classification, not a guess of ours.</summary>
-    public enum BillboardKind { None, Spherical, CylindricalY, CylindricalX }
-
     /// <summary>What a drawn thing does with its texture's alpha, split by what draws it. A world
     /// surface and a clutter card at the same verdict still take different shaders and different
     /// depth modes. An isolation capture therefore has to name the two separately.</summary>
@@ -635,7 +575,7 @@ void fragment() {
     /// <inheritdoc cref="BlendSurfaceCount"/>
     public int ScissorSurfaceCount { get; private set; }
 
-    /// <summary>The blended world surfaces drawn as the ground layer (<see cref="GroundLayerRenderPriority"/>),
+    /// <summary>The blended world surfaces drawn as the ground layer (<see cref="DrawOrder.GroundLayerRenderPriority"/>),
     /// a subset of <see cref="BlendSurfaceCount"/>, counted the same way.</summary>
     public int GroundLayerSurfaceCount { get; private set; }
 
@@ -661,62 +601,6 @@ void fragment() {
     /// <summary>The textured materials built here, each with its source texture name, so a
     /// caller can re-resolve and swap them without a rebuild. See <see cref="Repaint"/>.</summary>
     public IReadOnlyList<(ShaderMaterial Material, string TextureName)> TexturedMaterials => _texturedMaterials;
-
-    /// <summary>Gets or sets the render priority a blended surface otherwise at 0 draws at. It is 0, or past
-    /// the volumetric slab while one draws (<c>Session.World.VolumetricClouds</c>). The slab reads opaque depth
-    /// alone, so drawn later it paints its cloud over a blended surface in front of it. A cutout writes
-    /// its depth ahead of the slab and stays.</summary>
-    internal static int OverSlabPriority
-    {
-        get => _overSlabPriority;
-        set
-        {
-            int was = _overSlabPriority;
-            _overSlabPriority = value;
-            lock (Blended)
-            {
-                Blended.RemoveWhere(id => GodotObject.InstanceFromId(id) is not Material);
-                foreach (ulong id in Blended)
-                    FollowSlab((Material)GodotObject.InstanceFromId(id)!, was);
-            }
-        }
-    }
-
-    /// <summary>Whether a struck collider's node accepts a crater, the original's
-    /// <c>CAN_MODIFY</c> gate read off <see cref="CanModifyMeta"/>.</summary>
-    public static bool CanModify(Node? collider) => collider != null && collider.HasMeta(CanModifyMeta);
-
-    /// <summary>The mesh a plane's hulls and a shootable round's box read from <paramref name="instance"/>.
-    /// It is the gamez model a replacement draws over, else the drawn mesh. ⚠ Never read a hull or hit box off <c>Mesh</c>; a pack would reshape it.</summary>
-    public static Mesh? GameplayMesh(MeshInstance3D instance) =>
-        instance.HasMeta(GamezMeshMeta) ? instance.GetMeta(GamezMeshMeta).As<Mesh>() : instance.Mesh;
-
-    /// <summary>The local box a site, a zone, a range gate or an effect measures
-    /// <paramref name="instance"/> by: its gamez model's under a replacement, else its own.</summary>
-    public static Aabb GameplayAabb(VisualInstance3D instance) =>
-        instance.HasMeta(GamezMeshMeta) && instance.GetMeta(GamezMeshMeta).As<Mesh>() is { } gamez
-            ? gamez.GetAabb() : instance.GetAabb();
-
-    /// <summary>The one billboard rule, read straight from the gamez model: is this a flat card the
-    /// engine turns toward the camera? Every caller goes through this. Null when the extraction
-    /// carries no <c>ModelType</c> (a legacy tree) and means "apply your own fallback", which the
-    /// callers do differently because they encode different intents.
-    /// ⚠ Gate on <c>ModelType=="Facade"</c>, never on <c>FacadeMode</c> alone. A Default-typed
-    /// model can carry a stale <c>FacadeMode</c>, and every 3D city block in C2/C5 does.</summary>
-    public static BillboardKind? ClassifyBillboard(GameZMesh mesh)
-    {
-        if (mesh.ModelType == null)
-            return null; // legacy extraction, caller falls back
-        if (mesh.ModelType != "Facade")
-            return BillboardKind.None;
-        return mesh.FacadeMode switch
-        {
-            "SphericalY" => BillboardKind.Spherical,
-            "CylindricalY" => BillboardKind.CylindricalY,
-            "CylindricalX" => BillboardKind.CylindricalX,
-            _ => BillboardKind.None,
-        };
-    }
 
     /// <summary>Which UV axes of this surface stay inside the unit square, i.e. map the texture once
     /// on that axis and never tile it, which is what makes a CLAMPed edge safe for it. The hairline
@@ -902,24 +786,6 @@ void fragment() {
             edgeClamp |= UvClampAxes.V;
         return (false, edgeClamp);
     }
-
-    /// <summary>Whether a water texture is the open-sea base sheet the Enhanced wave ocean
-    /// (<c>Effects.Ocean</c>) replaces. A coastline blend, surf ring or wake drawn over it is not.
-    /// ⚠ Match C1's <c>water1</c> exactly: its <c>water1_trans1/2</c> coast tiles are opaque land.</summary>
-    internal static bool IsOceanBaseTexture(string texName)
-    {
-        if (texName.StartsWith("wtr", StringComparison.OrdinalIgnoreCase))
-            return true;
-        int dot = texName.IndexOf('.');
-        var stem = dot < 0 ? texName.AsSpan() : texName.AsSpan(0, dot);
-        return stem.Equals("water1", StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Whether a water texture is the authored surf ring along a coast (C1B's
-    /// <c>srf0001</c>..<c>srf0016</c> cycle, C2's <c>srf0001</c>). Its U runs from the land edge
-    /// to its seaward edge.</summary>
-    internal static bool IsSurfTexture(string texName) =>
-        texName.StartsWith("srf", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether a texture is a flat painted coast that gives way to the waves. The ocean mask
     /// splits these at their waterline (<see cref="TextureArchive.PaintedCoasts"/>,
@@ -1141,7 +1007,7 @@ void fragment() {
         _builtArrays.TryGetValue(mesh, out var kept) && surface < kept.Count
             ? kept[surface] : mesh.SurfaceGetArrays(surface);
 
-    private static SceneShaders.CylAxis GetCylindricalAxis(GameZMesh mesh) => ClassifyBillboard(mesh) switch
+    private static SceneShaders.CylAxis GetCylindricalAxis(GameZMesh mesh) => WorldParts.ClassifyBillboard(mesh) switch
     {
         BillboardKind.CylindricalY => SceneShaders.CylAxis.Y,
         BillboardKind.CylindricalX => SceneShaders.CylAxis.X,
@@ -1333,12 +1199,12 @@ void fragment() {
         {
             if (_gamez.WorldObjectTeam(node, MissionSlot) is var team && team != 0)
             {
-                n3d.SetMeta(MissionStructureTeamMeta, team);
+                n3d.SetMeta(BuiltNode.MissionStructureTeamMeta, team);
             }
 
             if (node.IsGasbagStructure)
             {
-                n3d.SetMeta(MissionStructureGasbagMeta, true);
+                n3d.SetMeta(BuiltNode.MissionStructureGasbagMeta, true);
             }
         }
         // Root transform is the node's OWN Local, not its world transform, a caller slicing a
@@ -1450,7 +1316,7 @@ void fragment() {
                 {
                     ReplacedMeshCount++;
                     if (GetMesh(node.MeshIndex, forceDoubleSided, forceLit, node: node) is { } gamezMesh)
-                        mi.SetMeta(GamezMeshMeta, gamezMesh);
+                        mi.SetMeta(BuiltNode.GamezMeshMeta, gamezMesh);
                 }
                 if (collidable)
                     Colliders.Attach(n3d, node.MeshIndex, _meshPivotCache.GetValueOrDefault(node.MeshIndex), node.CanModify);
@@ -2005,7 +1871,7 @@ void fragment() {
         var alpha = _materialAlpha.TryGetValue(material, out var known) ? known : TransparencyClass.None;
         if (alpha == TransparencyClass.BlendSurface)
             BlendSurfaceCount++;
-        if (alpha == TransparencyClass.BlendSurface && material.RenderPriority == GroundLayerRenderPriority)
+        if (alpha == TransparencyClass.BlendSurface && material.RenderPriority == DrawOrder.GroundLayerRenderPriority)
             GroundLayerSurfaceCount++;
         else if (alpha == TransparencyClass.ScissorSurface)
             ScissorSurfaceCount++;
@@ -2052,13 +1918,13 @@ void fragment() {
     }
 
     // A glow flare SPRITE, the lamp and beacon light quads: billboards fully toward the camera,
-    // never night-dimmed, since a light source is not lit scenery. That is ClassifyBillboard's
+    // never night-dimmed, since a light source is not lit scenery. That is WorldParts.ClassifyBillboard's
     // Spherical case minus the cloud sprites, which are routed through _billboardTexture instead.
     // ⚠ The legacy branch (one polygon plus a "flare"-ish texture name) is not the real rule. It
     // under-matches, and is kept only so the documented v0.6.1 rollback still works.
     private bool IsGlowSpriteMesh(GameZMesh mesh)
     {
-        if (ClassifyBillboard(mesh) is { } kind)
+        if (WorldParts.ClassifyBillboard(mesh) is { } kind)
             return kind == BillboardKind.Spherical && !UsesBillboardTexture(mesh);
 
         // Legacy fallback (no ModelType data in this extraction).
@@ -2167,8 +2033,8 @@ void fragment() {
         if (!_groundLayerCache.TryGetValue(key, out var layered))
         {
             layered = BuildMaterial(materialIndex, priority, rank, noClutter, doubleSided, scroll, clampUv, lit, fogged, pass, edgeClamp, clutterFade, floor);
-            layered.RenderPriority = GroundLayerRenderPriority;
-            FollowSlab(layered, 0);
+            layered.RenderPriority = DrawOrder.GroundLayerRenderPriority;
+            DrawOrder.FollowSlab(layered, 0);
             _groundLayerCache[key] = layered;
         }
         return layered;
@@ -2281,8 +2147,8 @@ void fragment() {
                 return billboard;
             }
             bool water = SurfaceClass.Of(texName) == "water";
-            bool oceanBase = water && !blend && !scissor && IsOceanBaseTexture(texName);
-            bool oceanSurf = water && IsSurfTexture(texName);
+            bool oceanBase = water && !blend && !scissor && SurfaceClass.IsOceanBaseTexture(texName);
+            bool oceanSurf = water && SurfaceClass.IsSurfTexture(texName);
             bool paintedCoast = IsPaintedCoastTexture(texName);
             var drawn = filled != null && GraphicsMode.Enhanced ? filled : tex;
             var textured = BiasMaterial(priority, rank, noClutter, doubleSided, drawn, null, blend, scissor, scroll, clampUv, lit, fogged, pass, edgeClamp, clutterFade, water, oceanBase,
@@ -2292,7 +2158,7 @@ void fragment() {
                 _edgeFilledSwaps.Add((textured, tex, filled));
             // Opaque under Original, where a priority only orders the opaque pass.
             if (paintedCoast && !water && !blend && !scissor)
-                textured.RenderPriority = CoastRampRenderPriority;
+                textured.RenderPriority = DrawOrder.CoastRampRenderPriority;
             // The glTF export names its material from this, so a pack built from it maps back here.
             textured.ResourceName = texName;
             if (keyed != null)
@@ -2338,46 +2204,19 @@ void fragment() {
             : scissor ? TransparencyClass.ScissorSurface : TransparencyClass.None;
         // A sky sprite's live mode switch turns a cutout into a blend, which takes the default back.
         if (scissor)
-            mat.RenderPriority = CutoutRenderPriority;
-        else if (mat.RenderPriority == CutoutRenderPriority)
+            mat.RenderPriority = DrawOrder.CutoutRenderPriority;
+        else if (mat.RenderPriority == DrawOrder.CutoutRenderPriority)
             mat.RenderPriority = 0;
         // The cockpit pass draws in its own viewport, which holds no slab, so its panel keeps its order.
         if (NoAlphaCoverage)
             return;
         if (blend && !wasBlend)
         {
-            lock (Blended)
-                Blended.Add(mat.GetInstanceId());
+            DrawOrder.NoteBlended(mat);
         }
         if (blend || wasBlend)
-            FollowSlab(mat, 0);
+            DrawOrder.FollowSlab(mat, 0);
     }
-
-    // Moves a blended material from priority `was` to the slab's, and veils it only while it draws there.
-    // The ground layer, a cutout and the stereo interior hold another priority and keep it.
-#pragma warning disable SA1204
-    private static void FollowSlab(Material mat, int was)
-    {
-        if (mat is not ShaderMaterial shaded)
-            return;
-        if (mat.RenderPriority == was)
-            mat.RenderPriority = _overSlabPriority;
-        shaded.SetShaderParameter("over_slab", _overSlabPriority != 0 && mat.RenderPriority == _overSlabPriority);
-    }
-
-#pragma warning disable SA1202
-    /// <summary>Has <paramref name="copy"/>, a duplicate of <paramref name="source"/> holding its priority,
-    /// follow the slab as its source does. A fading effect wears such a copy.</summary>
-    internal static void FollowSlabAs(Material source, Material copy)
-    {
-        lock (Blended)
-        {
-            if (Blended.Contains(source.GetInstanceId()))
-                Blended.Add(copy.GetInstanceId());
-        }
-    }
-#pragma warning restore SA1202
-#pragma warning restore SA1204
 
     // A ShaderMaterial that pulls the geometry toward the eye (or pushes it away, negative
     // priority) by a fraction of its view distance.
@@ -2413,7 +2252,7 @@ void fragment() {
         if (XrPreciseInterior && (blend || XrUnderInterior))
         {
             mat.RenderPriority = XrInteriorBlendPriority;
-            FollowSlab(mat, 0);
+            DrawOrder.FollowSlab(mat, 0);
         }
         float bias = Mathf.Clamp(priority * DepthBiasPerLevel, -0.05f, 0.05f) + rank * SurfaceRankBias;
         if (noClutter)

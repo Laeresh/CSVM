@@ -60,7 +60,7 @@ the file is vestigial.
 
 Every chapter that scatters anything carries `fvol1`…`fvol34`: parentless-in-effect volumes
 directly under the `World` node, each with its own model of 8–56 vertices, invisible (the world
-walk has always skipped them, `WorldBuilder.SkipWorldNode`, now via `IsFogVolumeNode`, which the
+walk has always skipped them, `WorldParts.SkipWorldNode`, now via `IsFogVolumeNode`, which the
 volume census shares so the two sets cannot drift). **Their mesh is the volume**, not its
 bounding box, which is the same thing only for C1/C2B/C4 (see the footprint entry below).
 

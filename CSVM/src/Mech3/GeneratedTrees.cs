@@ -89,7 +89,7 @@ public sealed class GeneratedTrees
         float band = VegetationModels.Band.Y, scaleSq = EffectsLevel.RegisteredScaleSq;
         foreach (var (_, node, far, radius) in _nodes)
         {
-            float faded = ClutterInstances.RangeEnd(true, false, FadeMax.Y * FadeMax.Y, radius, scaleSq);
+            float faded = EffectsLevel.RangeEnd(true, false, FadeMax.Y * FadeMax.Y, radius, scaleSq);
             faded = faded > 0f ? faded : FadeMax.Y + radius;
             node.VisibilityRangeEnd = far ? faded : MathF.Min(faded, band + radius);
         }

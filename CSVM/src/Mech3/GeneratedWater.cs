@@ -67,8 +67,8 @@ public sealed partial class GeneratedWater : Node3D
             {
                 var body = new StaticBody3D { Name = $"water_col_{cx}_{cz}" };
                 body.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { Data = faces, BackfaceCollision = true } });
-                body.SetMeta(SceneBuilder.SurfaceMeta, "water");
-                body.SetMeta(SceneBuilder.SurfaceIdMeta, SurfaceRegistry.Water);
+                body.SetMeta(BuiltNode.SurfaceMeta, "water");
+                body.SetMeta(BuiltNode.SurfaceIdMeta, SurfaceRegistry.Water);
                 AddChild(body);
             }
         }
@@ -411,9 +411,9 @@ public sealed partial class GeneratedWater : Node3D
     // The picture at path with its mips: a release's packed copy as shipped, else the PNG's chain built here.
     private static ImageTexture? Mipmapped(string path)
     {
-        if (GeneratedWorld.ReadPacked(path) is { } packed)
+        if (PackedPictures.ReadPacked(path) is { } packed)
             return TextureUpload.Create(packed);
-        if (GeneratedWorld.ReadPng(path) is not { } image)
+        if (PackedPictures.ReadPng(path) is not { } image)
             return null;
         image.GenerateMipmaps();
         return TextureUpload.Create(image);

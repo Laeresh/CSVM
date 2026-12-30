@@ -257,7 +257,7 @@ public static class ZeppelinRigger
         bool any = false;
         foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
         {
-            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            var local = to * mesh.GlobalTransform * BuiltNode.GameplayAabb(mesh);
             box = any ? box.Merge(local) : local;
             any = true;
         }

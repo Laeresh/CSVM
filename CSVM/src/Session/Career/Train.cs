@@ -150,7 +150,7 @@ internal sealed partial class Train : Node
         for (int k = 0; k < consist.Count; k++)
         {
             if (kit.Template(consist[k]) is not { } template
-                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
             {
                 Log.Warn("core", $"train {number}: no '{consist[k]}' to copy, not built");
                 parent.RemoveChild(holder);

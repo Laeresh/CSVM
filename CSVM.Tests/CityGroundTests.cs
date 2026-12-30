@@ -195,7 +195,7 @@ public sealed class CityGroundTests
         static bool Squeezed(Vector2 u, Vector2 v)
         {
             static Vector3 At(Vector2 xz) => new(xz.X, 5f, xz.Y);
-            var tri = ClutterBuilder.UvTriangle.Build(At(Vector2.Zero), At(u), At(v), Vector2.Zero, new Vector2(1f, 0f), new Vector2(0f, 1f), out _);
+            var tri = UvTriangle.Build(At(Vector2.Zero), At(u), At(v), Vector2.Zero, new Vector2(1f, 0f), new Vector2(0f, 1f), out _);
             return CityGround.Squeezed(tri!);
         }
 

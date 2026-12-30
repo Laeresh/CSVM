@@ -109,7 +109,7 @@ public static class GeneratedFences
     internal static ShaderMaterial Material(string texture, Color fallback)
     {
         var material = NewMaterial();
-        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
+        if (PackedPictures.ReadPng($"{GeneratedModels.Folder}/{texture}.png.bin") is { } image)
             material.SetShaderParameter("albedo_tex", TextureUpload.Create(image));
         else
             material.SetShaderParameter("albedo", fallback);

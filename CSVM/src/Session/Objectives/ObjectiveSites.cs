@@ -265,7 +265,7 @@ public sealed class ObjectiveSites
     {
         if (node is MeshInstance3D { Mesh: not null } mesh)
         {
-            var box = mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            var box = mesh.GlobalTransform * BuiltNode.GameplayAabb(mesh);
             merged = merged?.Merge(box) ?? box;
         }
 
@@ -297,7 +297,7 @@ public sealed class ObjectiveSites
     {
         if (node is MeshInstance3D { Mesh: not null } mesh)
         {
-            into.Add((mesh, SceneBuilder.GameplayAabb(mesh)));
+            into.Add((mesh, BuiltNode.GameplayAabb(mesh)));
         }
 
         int children = node.GetChildCount();

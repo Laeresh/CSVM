@@ -120,7 +120,7 @@ flags and 229 bullet lines**.
 - `--debug-classoverlay` (open the **F21** colour-by-class overlay at launch, in
   `--freecam`/`--anim-lab`/`--fly`/`--stunt`. It tints every world mesh by what it is rather than what it looks like: destructible red, from the `DestructibleRegistry.Resolve` climb a weapon hit takes, so a door that only looks breakable
   reads as scenery; facade pink; clutter green;
-  everything else scenery blue. It is rebuilt on every H press, so a death never tints a freed node, and it is not keyed on `SceneBuilder.SurfaceMeta`, which answers what a bullet does here. Debug-only: goldens are unaffected)
+  everything else scenery blue. It is rebuilt on every H press, so a death never tints a freed node, and it is not keyed on `BuiltNode.SurfaceMeta`, which answers what a bullet does here. Debug-only: goldens are unaffected)
 - `--debug-tilegrid` (open the map-edge tile-grid overlay at launch. Flag-only, and built wherever a map-edge continuation exists (`--fly`, `--freecam`, a `--sky-zone` viewer). It
   tints every ground tile at 20 % by how it was folded, neutral in-map and one hue per fold parity
   (`copied`, `x-mirrored`, `z-mirrored`, `xz-mirrored`); one colour band is one block depth. Ground only. Pair it with `--no-fog` (SHOT-14). It paints only the tiles the extender accepted, so refused
@@ -144,7 +144,7 @@ flags and 229 bullet lines**.
   flag for a border cell short of ground. Implies `--freecam`, where the extender it reports on is
   built)
 - `--map-edge-block=N` (how many border cells deep the repeated block past the map edge is.
-  **Default is per chapter** (`MapEdgeExtender.DefaultBlockCells`): **2** on C1/C2/C4, **1** on C5
+  **Default is per chapter** (`WorldPartitionGrid.DefaultBlockCells`): **2** on C1/C2/C4, **1** on C5
   and on C1B/C1C/C2B/C3, whose borders carry only water tiles, which fixes them at 1 and makes the
   depth moot there. An unknown chapter falls back to 1. Clamped to the chapter's grid, at which
   point the continuation repeats the whole map. ⚠ **Do not size this from a video-derived period**

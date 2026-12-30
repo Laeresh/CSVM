@@ -76,13 +76,13 @@ public static class VegetationScatter
 
     /// <summary>Candidates a repeat takes on <paramref name="tri"/> for a set of <paramref name="density"/> a hectare:
     /// twice the stamps its ground holds, since a neutral mask keeps half. Fractional; the last candidate is weighted.</summary>
-    public static double PerRepeat(float density, ClutterBuilder.UvTriangle tri) => 2.0 * density * tri.RepeatArea / HectareM2;
+    public static double PerRepeat(float density, UvTriangle tri) => 2.0 * density * tri.RepeatArea / HectareM2;
 
     /// <summary>Every candidate <paramref name="tri"/> holds, in lattice order. Each integer repeat its UVs span
     /// takes the first <paramref name="perRepeat"/> of <paramref name="points"/>, a set's <see cref="Scatter"/>.
     /// A point stands where the strict edge test holds it. The dedup set refuses one within a quarter metre of a
     /// stamp of its member's key, and the count of those comes back.</summary>
-    public static List<Candidate> OnTriangle(ClutterBuilder.UvTriangle tri, IReadOnlyList<Point> points, double perRepeat,
+    public static List<Candidate> OnTriangle(UvTriangle tri, IReadOnlyList<Point> points, double perRepeat,
         IReadOnlyList<int> keys, HashSet<(int, int, int)> seen, ref int deduped)
     {
         var found = new List<Candidate>();
@@ -102,7 +102,7 @@ public static class VegetationScatter
     /// <summary>The candidates the list form finds on <paramref name="tri"/>, in its order, from the first points of
     /// <paramref name="scatter"/>. Each repeat tests only the points near the triangle's UV box. A 64 m quad's half
     /// over a 256 m repeat holds about a thirtieth of the repeat's points.</summary>
-    public static List<Candidate> OnTriangle(ClutterBuilder.UvTriangle tri, Scatter scatter, double perRepeat,
+    public static List<Candidate> OnTriangle(UvTriangle tri, Scatter scatter, double perRepeat,
         IReadOnlyList<int> keys, HashSet<(int, int, int)> seen, ref int deduped)
     {
         var found = new List<Candidate>();
@@ -130,7 +130,7 @@ public static class VegetationScatter
         VegetationMask.Keeps(density * candidate.Weight, draw, added: true);
 
     // Point j of the repeat at (uInt, vInt), kept where the strict edge test holds it and the dedup lets it pass.
-    private static void TryAdd(ClutterBuilder.UvTriangle tri, IReadOnlyList<Point> points, int uInt, int vInt, int j,
+    private static void TryAdd(UvTriangle tri, IReadOnlyList<Point> points, int uInt, int vInt, int j,
         double perRepeat, IReadOnlyList<int> keys, HashSet<(int, int, int)> seen, ref int deduped, List<Candidate> found)
     {
         double cu = uInt + points[j].U, cv = vInt + points[j].V;

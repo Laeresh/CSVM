@@ -65,7 +65,7 @@ internal static class GeneratedModelSuites
             var scene = new SceneBuilder(gamez, textures, generateCollision: true);
             foreach (int r in roots.Where(r => r >= 0))
             {
-                if (scene.BuildSubtree(gamez.Nodes[r], collisionSkip: n => WorldBuilder.NoCollisionNode(gamez, n), applyActive: true) is { } built)
+                if (scene.BuildSubtree(gamez.Nodes[r], collisionSkip: n => WorldParts.NoCollisionNode(gamez, n), applyActive: true) is { } built)
                     stage.AddChild(built);
             }
             ctx.Check(stage.FindChild("pm_glow", recursive: true, owned: false)?.FindChild("lights", recursive: false, owned: false) is MeshInstance3D,
@@ -409,7 +409,7 @@ internal static class GeneratedModelSuites
                 var scene = new SceneBuilder(gamez, textures, generateCollision: true);
                 foreach (int r in roots.Where(r => r >= 0))
                 {
-                    if (scene.BuildSubtree(gamez.Nodes[r], collisionSkip: n => WorldBuilder.NoCollisionNode(gamez, n), applyActive: true) is { } built)
+                    if (scene.BuildSubtree(gamez.Nodes[r], collisionSkip: n => WorldParts.NoCollisionNode(gamez, n), applyActive: true) is { } built)
                         stage.AddChild(built);
                 }
                 runtime.Bind(stage, new AnimProgram());

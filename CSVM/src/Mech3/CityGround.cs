@@ -212,7 +212,7 @@ public sealed class CityGround
                 var listed = new List<string>();
                 foreach (string file in index.TryGetValue($"{paint}-{set}", out var named) ? named : new List<string>())
                 {
-                    if (FileAccess.FileExists($"{dir}/{file}") || FileAccess.FileExists(TexturePack.PackedPath($"{dir}/{file}")))
+                    if (FileAccess.FileExists($"{dir}/{file}") || FileAccess.FileExists(PackedPictures.PackedPath($"{dir}/{file}")))
                         listed.Add($"{dir}/{file}");
                     else
                         Log.Warn("world", $"city ground {dir}/{file}: no such file, left out");
@@ -283,7 +283,7 @@ public sealed class CityGround
                 }
                 layers.Add(image);
             }
-            TexturePack.Uniform(layers);
+            PackedPictures.Uniform(layers);
             alpha |= layers.Any(l => l.GetFormat() == Image.Format.Rgba8);
             foreach (var image in layers)
             {
@@ -437,7 +437,7 @@ public sealed class CityGround
 
     /// <summary>Whether the paint's repeat covers less than half as much ground along one axis as along the other. C5
     /// holds nine such clear polygons, whose one lot stands again every 16 m (docs/org/clutter.md).</summary>
-    internal static bool Squeezed(ClutterBuilder.UvTriangle tri)
+    internal static bool Squeezed(UvTriangle tri)
     {
         float u = tri.AxisU.Length(), v = tri.AxisV.Length();
         return MathF.Min(u, v) < 0.5f * MathF.Max(u, v);
@@ -606,7 +606,7 @@ public sealed class CityGround
         if (index < 0 || index >= gamez.Nodes.Count)
             return false;
         var node = gamez.Nodes[index];
-        if (WorldBuilder.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f))
+        if (WorldParts.SkipWorldNode(node) || (node.Kind == "Lod" && node.LodRangeMin != 0f))
             return false;
         return (node.MeshIndex >= 0 && node.MeshIndex < gamez.Meshes.Count) || node.Children.Any(c => CarriesMesh(gamez, c));
     }
@@ -628,7 +628,7 @@ public sealed class CityGround
     // keeps the paint. A release's packed copy as shipped, BC1 or BC7 (TexturePack). Null where it does not read.
     private static Image? ReadImage(string path)
     {
-        if (GeneratedWorld.ReadPacked(path) is { } packed)
+        if (PackedPictures.ReadPacked(path) is { } packed)
             return packed;
         var image = new Image();
         if (!FileAccess.FileExists(path) || image.LoadPngFromBuffer(FileAccess.GetFileAsBytes(path)) != Error.Ok)

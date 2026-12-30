@@ -2278,7 +2278,7 @@ public partial class GameSession : Node3D
             long edgeMark = StartupProfile.Mark();
             // Block depth is per chapter (A/B'd against the original); --map-edge-block= overrides
             // it, which is why the spec keeps it nullable rather than pre-defaulted.
-            int block = _spec.Look.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.World.Chapter);
+            int block = _spec.Look.MapEdgeBlock ?? WorldPartitionGrid.DefaultBlockCells(_spec.World.Chapter);
             _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.Look.MapEdgeRepeat,
                 census: _spec.Probes.DumpTileGrid);
             StartupProfile.Record("edge", edgeMark);

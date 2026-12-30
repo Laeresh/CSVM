@@ -42,6 +42,7 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
 - `src/Mech3/Files/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
 - `src/Mech3/Files/SurfaceClass.cs`, the surface class a texture's name gives: water, buildings or none.
+- `src/Mech3/Files/WorldParts.cs`, what a world node or texture is by name, flags and model: skipped, passed through, sky, sprite.
 - `src/Mech3/MeshColliders.cs`, a gamez mesh's collision: one trimesh body per surface class and soil, solid from the side each polygon is seen from.
 - `src/Mech3/SceneShaders.cs`, the scene's three shader families, one shader per key and graphics mode: the depth-biased surface, the sprite and the one-axis card.
 - `src/Mech3/ShaderText.cs`, the shader source several generators share: the includes, the common lines and terms, and the globals' names.
@@ -116,6 +117,8 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/MapEdgeExtender.cs`, rolling window of repeated border tiles and clutter continuing the world past the map edge, one per session.
 - `src/Mech3/Clutter.cs`, stamps the boot-script clutter templates onto matching-textured terrain at the polygon's own UV lattice.
 - `src/Mech3/CutoutCoverage.cs`, the shader text that ends an alpha cutout: the scissor, or Enhanced's edge through the MSAA samples.
+- `src/Mech3/DrawOrder.cs`, the render priorities of the world's materials, and the slab every blended one draws past.
+- `src/Mech3/PackedPictures.cs`, CSVM's own pictures read from the PNG or from the packed copy a release ships.
 - `src/Mech3/ClutterActivation.cs`, draws each clutter stamp only while the world node it was stamped from is visible.
 - `src/Mech3/ClutterInstances.cs`, a clutter kind's drawn instances: one MultiMesh, or under Enhanced one range-culled node per map cell, and under Rich its near model's cells or a building's city box and near variants.
 - `src/Mech3/Files/ClutterTemplates.cs`, the `templates.zrd` reader: each clutter decoration model's authored substitution table, scale range and fade distances.
@@ -126,6 +129,9 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/VegetationGround.cs`, the ground textures under a world point and the coplanar layer among them that takes stamps, what the vegetation lab's texture pick names.
 - `src/Mech3/CanopyMask.cs`, where forest mass is drawn under Rich: a 32 m grid of canopy density, ground and tree-top height, baked from the Rich card stamps or from ground picked as painted canopy.
 - `src/Mech3/CanopyClumps.cs`, forest mass under Rich on C1 and C3: cards of a few trees composed at load from the listed card textures, placed per canopy-mask cell at the cards' trees per area, taking over from the cards past 1000 to 1600 m and past the map edge; on C3, crowns cut from the painted jungle's own texture rising out of it past 700 to 1300 m, and 3D crown models inside 700 m that dither over to them. A species with a clump tile rendered from its model fills its share of the atlas with it.
+- `src/Mech3/ICardKind.cs`, a decoration kind as the canopy clumps read it.
+- `src/Mech3/UvTriangle.cs`, one world triangle as the stamper sees it: the map between its texture and its plane.
+- `src/Mech3/VegetationShaderText.cs`, the shader lines a card, a clump and a near model share.
 - `src/Mech3/ClumpTile.cs`, a species' clump tiles and their sidecar, read from a model pack before the ones shipped beside the vegetation model, else none.
 - `src/Mech3/GroundCover.cs`, the Ground Cover word's `cards`, the default under Rich: new-art grass tufts and crop rows on the sidecar's cover textures near the camera, placed on the ground's texture lattice, coloured and lit as the ground under them, built per 64 m cell as the cameras come near.
 - `src/Mech3/VegetationBeams.cs`, the lit headlights on the unshaded Enhanced vegetation: packs them into the `csky_beam_data` texture before each draw and gives each vegetation shader its beam lines.
@@ -226,6 +232,7 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/DestructibleRegistry.cs`, live per-instance HP for `HEALTH>0` anim defs, one pool per `(def, anchor)`; `Resolve` maps a struck collider back.
 - `src/Mech3/Anim/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
 - `src/Mech3/Files/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
+- `src/Mech3/Files/ILaidGround.cs`, what a generator laid in place of a chapter's ground, as the vegetation asks it.
 - `src/Mech3/Files/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
 - `src/Mech3/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
 - `src/Mech3/Files/DecodeCache.cs`, the opt-in store of decoded, read-only world inputs keyed by chapter or by chapter and mission, so one chapter built many times is decoded once.

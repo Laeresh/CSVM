@@ -772,10 +772,10 @@ internal static class GunHitRateSuites
                 bool any = false;
                 Walk(model, model.Transform, (mi, xf) =>
                 {
-                    if (mi.HasMeta(SceneBuilder.GamezMeshMeta))
+                    if (mi.HasMeta(BuiltNode.GamezMeshMeta))
                         replaced++;
                     var d = xf * mi.GetAabb();
-                    var g = xf * SceneBuilder.GameplayAabb(mi);
+                    var g = xf * BuiltNode.GameplayAabb(mi);
                     drawn = any ? drawn.Merge(d) : d;
                     gameplay = any ? gameplay.Merge(g) : g;
                     any = true;

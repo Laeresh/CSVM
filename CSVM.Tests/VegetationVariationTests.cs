@@ -12,7 +12,7 @@ namespace CSVM.Tests;
 /// </summary>
 public class VegetationVariationTests
 {
-    private static readonly ClutterBuilder.UvTriangle Tri = ClutterBuilder.UvTriangle.Build(
+    private static readonly UvTriangle Tri = UvTriangle.Build(
         new Vector3(0f, 0f, 0f), new Vector3(100f, 0f, 0f), new Vector3(0f, 0f, 100f),
         new Vector2(0f, 0f), new Vector2(1.3f, 0.2f), new Vector2(0.1f, 1.1f), out _)!;
 

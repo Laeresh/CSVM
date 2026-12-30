@@ -122,7 +122,7 @@ public sealed record LookSpec
     // ---- Map-edge continuation: the fold past the map boundary ---------------------------------
 
     /// <summary><c>--map-edge-block=N</c>: how many border cells deep the repeated block is.
-    /// Null = not given, which resolves to <c>MapEdgeExtender.DefaultBlockCells</c> for the
+    /// Null = not given, which resolves to <c>WorldPartitionGrid.DefaultBlockCells</c> for the
     /// chapter (2 on C1/C2/C4, 1 elsewhere). It stays nullable, not defaulted here, so "the
     /// user asked for 2" stays apart from "this chapter is 2". A plain int would erase that. <c>MapEdgeExtender</c> clamps it to the chapter's grid, so an
     /// out-of-range value is not an error.</summary>

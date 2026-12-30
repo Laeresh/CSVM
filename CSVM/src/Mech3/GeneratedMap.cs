@@ -194,7 +194,7 @@ public static class GeneratedMap
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         var (folder, hd) = GroundFolder();
         var (cells, files) = CellsOf(tiles, grid);
-        var laid = LaidFiles(grid.Profile).Select(f => (Name: f, Bytes: GeneratedWorld.ReadPicture($"{folder}{f}.png.bin"))).ToList();
+        var laid = LaidFiles(grid.Profile).Select(f => (Name: f, Bytes: PackedPictures.ReadPicture($"{folder}{f}.png.bin"))).ToList();
         var keys = cells.ConvertAll(c => c.Key);
         var (drawn, tile) = VertexHeights(grid, cells.ConvertAll(c => c.Heights), tiles.Samples, tiles.Quads);
         // The lines' own drawing joins the key, so a course that keeps the ground's heights still draws anew.
@@ -477,7 +477,7 @@ public static class GeneratedMap
     private static (List<(string Key, float[] Heights, byte[] Ground)> Cells, List<byte[]?> Files) CellsOf(SeamTiles tiles, GeneratedWorld.Grid grid)
     {
         var (folder, hd) = GroundFolder();
-        var files = GroundFiles(grid.Profile).Select(f => GeneratedWorld.ReadPicture($"{folder}{f}.png.bin")).ToList();
+        var files = GroundFiles(grid.Profile).Select(f => PackedPictures.ReadPicture($"{folder}{f}.png.bin")).ToList();
         string textures = TexturesKey(hd, files);
         var cells = grid.Placements.Select(p => CellOf(tiles, p)).Select(c => (TileKey(c.Heights, c.Ground, textures), c.Heights, c.Ground)).ToList();
         return (cells, files);
@@ -634,7 +634,7 @@ public static class GeneratedMap
         var sea = profile.Map.SeaColour;
         return files.Select(Material? (bytes, k) =>
         {
-            if (GeneratedWorld.DecodePicture(bytes) is not { } image)
+            if (PackedPictures.DecodePicture(bytes) is not { } image)
             {
                 Log.Warn("world", $"generated map: no readable {GroundFiles(profile)[k]}, its quads draw nothing");
                 return null;

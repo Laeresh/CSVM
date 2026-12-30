@@ -44,7 +44,7 @@ field, and is lifted from `analysis/bl-305-clutter-uv/uv_repeat.py` rather than 
     subtree walked from identity. `PlaceOnWorld` deduplicates neither list, and applies no
     transform of `world1`'s own (it has none in the shipped data). Polygons reachable twice are
     deduplicated HERE by (node index, polygon index) so a quad is not counted as its own partner.
-  - `WorldBuilder.SkipWorldNode` (`horizon` / `dzpaths` / `fvol*`) and non-nearest `Lod` levels are
+  - `WorldParts.SkipWorldNode` (`horizon` / `dzpaths` / `fvol*`) and non-nearest `Lod` levels are
     skipped, subtree included. The `active` flag is NOT checked — `PlaceOnWorld` does not check it.
   - Each node's local transform composes onto the accumulated one BEFORE recursing, so a mesh is
     measured in the transform state at its own point in the walk (`xf *= local;`).

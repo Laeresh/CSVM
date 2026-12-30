@@ -50,7 +50,7 @@ internal static class PlaneSurfaceSuites
         {
             var before = Shape(plainModel);
             ctx.Check(before.Count > 0 && before.SequenceEqual(Shape(noneModel)), $"a paint that has no copy builds the {before.Count} meshes a pattern does, surface for surface");
-            ctx.Check(!Meshes(noneModel).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)), $"and keeps each mesh it was built with");
+            ctx.Check(!Meshes(noneModel).Any(m => m.HasMeta(BuiltNode.GamezMeshMeta)), $"and keeps each mesh it was built with");
 
             var top = Worn(model, copied, WingTop);
             float outside = Outside(top).Sum(Area);
@@ -85,7 +85,7 @@ internal static class PlaneSurfaceSuites
             Near(ctx, AreaOf(WingTop), Outside(Worn(model, copied, WingTop)).Sum(Area), $"square metres in the new paint's copy");
             copied.Repaint(Scheme(null));
             ctx.Check(before.SequenceEqual(Shape(model)) && twins.All(t => t.Twin.Mesh == t.Original.Mesh), $"a repaint without copies puts the undivided meshes back");
-            ctx.Check(!Meshes(model).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)), $"and leaves no mark of them");
+            ctx.Check(!Meshes(model).Any(m => m.HasMeta(BuiltNode.GamezMeshMeta)), $"and leaves no mark of them");
             copied.Repaint(Scheme(new HashSet<string> { WingTop }));
             Near(ctx, AreaOf(WingTop), Outside(Worn(model, copied, WingTop)).Sum(Area), $"square metres in a copy a repaint adds");
 
@@ -99,7 +99,7 @@ internal static class PlaneSurfaceSuites
             try
             {
                 var replaced = Build(planes, textures, new HashSet<string> { WingTop }, out packed);
-                ctx.Check(Meshes(packed).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)), $"the pack's file draws {Meshes(packed).Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta))} of the meshes");
+                ctx.Check(Meshes(packed).Any(m => m.HasMeta(BuiltNode.GamezMeshMeta)), $"the pack's file draws {Meshes(packed).Count(m => m.HasMeta(BuiltNode.GamezMeshMeta))} of the meshes");
                 Near(ctx, AreaOf(WingTop), Outside(Worn(packed, replaced, WingTop)).Sum(Area), $"square metres of the pack's mesh in the copy");
             }
             finally

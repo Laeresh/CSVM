@@ -886,7 +886,7 @@ public sealed class CityDressing
         float band = VegetationModels.Band.Y;
         foreach (var (node, far, far2, radius) in _ranged)
         {
-            float faded = ClutterInstances.RangeEnd(true, false, far2, radius, scaleSq);
+            float faded = EffectsLevel.RangeEnd(true, false, far2, radius, scaleSq);
             node.VisibilityRangeEnd = far ? faded : faded > 0f ? MathF.Min(faded, band + radius) : band + radius;
         }
     }

@@ -323,16 +323,16 @@ public static class CanopyClumps
     /// <summary>Hands the listed cards over to the clumps, or back. Their Rich material fades them out over the
     /// band while <paramref name="on"/>, and draws them at every distance otherwise. An added kind that is not
     /// forest keeps every distance, since no clump carries it.</summary>
-    public static void Handover(IReadOnlyList<ClutterBuilder.KindExport>? kinds, bool on)
+    public static void Handover(IReadOnlyList<ICardKind>? kinds, bool on)
     {
-        foreach (var kind in kinds ?? Array.Empty<ClutterBuilder.KindExport>())
+        foreach (var kind in kinds ?? Array.Empty<ICardKind>())
         {
             if (!kind.Mass)
                 continue;
             // The near model hands over with its card, so a Very Far or Extreme band never draws it under a clump.
             var band = on ? HandoverBand : Vector2.Zero;
-            (kind.Rich?.Material as ShaderMaterial)?.SetShaderParameter(HandoverParam, band);
-            (kind.Near?.Material as ShaderMaterial)?.SetShaderParameter(HandoverParam, band);
+            foreach (var material in kind.RichMaterials.OfType<ShaderMaterial>())
+                material.SetShaderParameter(HandoverParam, band);
         }
     }
 
@@ -344,15 +344,15 @@ public static class CanopyClumps
     /// <paramref name="kinds"/> where <paramref name="tileFor"/> gives a species no tile, their colour spread
     /// from <paramref name="entry"/>. Hands the cards over to them. Null when no listed card resolves. No clump reaches
     /// over <paramref name="hangars"/>, and no crown stands on one.</summary>
-    public static Field? Build(CanopyMask mask, IReadOnlyList<ClutterBuilder.KindExport> kinds, VegetationEntry entry,
+    public static Field? Build(CanopyMask mask, IReadOnlyList<ICardKind> kinds, VegetationEntry entry,
         TextureArchive textures, Func<string, ClumpTile?> tileFor, string? chapter = null, HangarFootprints? hangars = null)
     {
         hangars ??= HangarFootprints.None;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         bool painted = entry.Picks.Any(p => CanopyMask.IsCanopy(entry, p.Texture));
-        // A set the remake adds counts only as forest (KindExport.Mass): scattered bushes raise no clumps.
-        var cards = painted ? Crowns(entry, textures) : kinds.Where(k => k.Rich != null && !k.Solid && k.Height > 0f && k.Mass)
-            .Select(k => (Kind: k, Kept: k.Rich!.Placements.Count(p => p.Basis.Y.LengthSquared() > 0f)))
+        // A set the remake adds counts only as forest (ICardKind.Mass): scattered bushes raise no clumps.
+        var cards = painted ? Crowns(entry, textures) : kinds.Where(k => k.RichPlacements != null && !k.Solid && k.Height > 0f && k.Mass)
+            .Select(k => (Kind: k, Kept: k.RichPlacements!.Count(p => p.Basis.Y.LengthSquared() > 0f)))
             .Where(k => k.Kept > 0)
             .GroupBy(k => k.Kind.Texture, StringComparer.OrdinalIgnoreCase)
             .Select(g => (Texture: g.Key, Size: new Vector2(g.First().Kind.Width, g.First().Kind.Height), Weight: (float)g.Sum(k => k.Kept),
@@ -371,8 +371,8 @@ public static class CanopyClumps
         float tileHeight = used.Select(t => t.HeightM).Append(TileHeight(sizes)).Max();
         float cardHeight = cards.Sum(c => c.Weight * c.Size.Y) / stamps;
         float meanTrees = MeanTrees(slots, strips.Select(t => t?.Tile.Trees).ToList(), weights, sizes);
-        var rate = painted ? Rate(mask, CrownsPerCell * FarCrownGain, meanTrees) : Rate(mask, kinds.Where(k => k.Rich != null && !k.Solid && k.Height > 0f && k.Mass)
-            .SelectMany(k => k.Rich!.Placements.Where(p => p.Basis.Y.LengthSquared() > 0f).Select(p => p.Origin)), meanTrees);
+        var rate = painted ? Rate(mask, CrownsPerCell * FarCrownGain, meanTrees) : Rate(mask, kinds.Where(k => k.RichPlacements != null && !k.Solid && k.Height > 0f && k.Mass)
+            .SelectMany(k => k.RichPlacements!.Where(p => p.Basis.Y.LengthSquared() > 0f).Select(p => p.Origin)), meanTrees);
         // The crown strip bakes the near crowns' spread per crown: one tint over a clump's crowns would patch the hill.
         float brightness = painted ? 0f : cards.Sum(c => c.Weight * (c.Look?.Brightness ?? 0f)) / stamps;
         float tint = painted ? 0f : cards.Sum(c => c.Weight * (c.Look?.Tint ?? 0f)) / stamps;
@@ -705,7 +705,7 @@ public static class CanopyClumps
         #include "res://shaders/csky_clutter_fade.gdshaderinc"
         #include "res://shaders/csky_mip_bias.gdshaderinc"{{VegetationBeams.Include}}
         #include "res://shaders/csky_instance_uniforms.gdshaderinc"
-        {{ClutterBuilder.TerrainShadowDecl}}
+        {{VegetationShaderText.TerrainShadowDecl}}
         varying flat float v_alpha;
         varying flat float v_mirror;
         varying flat float v_sun;
@@ -713,18 +713,18 @@ public static class CanopyClumps
 
         void vertex() {
             vec3 origin = MODEL_MATRIX[3].xyz;
-            v_model = {{ClutterBuilder.ModelShare}};
-            v_alpha = {{ClutterBuilder.HandoverShare}};
+            v_model = {{VegetationShaderText.ModelShare}};
+            v_alpha = {{VegetationShaderText.HandoverShare}};
             // A spyglass disc draws no crown model, so its clumps rise as with no models.
             float hold = {{ShaderText.FlatSeaEye}} ? 0.0 : {{HeldParam}};
             float stand = hold > 0.0 ? hold : v_alpha;
             float keep = step(0.004, mix(v_alpha, hold > 0.0 ? v_model : v_alpha, grow));
             origin.y -= MODEL_MATRIX[1].y * (1.0 - stand) * grow;
             v_alpha = mix(v_alpha, 1.0, grow);
-        {{ClutterBuilder.FaceBasisLines(false)}}
+        {{VegetationShaderText.FaceBasisLines(false)}}
             v_mirror = MODEL_MATRIX[0].x;
             vec3 local = vec3(VERTEX.x * MODEL_MATRIX[0].x, VERTEX.y * MODEL_MATRIX[1].y, 0.0);
-        {{ClutterBuilder.SunLine}}    UV.x = (UV.x + INSTANCE_CUSTOM.x) / variants;
+        {{VegetationShaderText.SunLine}}    UV.x = (UV.x + INSTANCE_CUSTOM.x) / variants;
             VERTEX = (VIEW_MATRIX * vec4(origin + face * local * keep, 1.0)).xyz;
         }
 
@@ -734,7 +734,7 @@ public static class CanopyClumps
             vec2 halves = v_mirror < 0.0 ? texture(side_tex, UV).gr : texture(side_tex, UV).rg;
             float v_side = (v_sun >= 0.0 ? halves.x : -halves.y) / 3.0;
             ALBEDO = {{Saturated("ALBEDO", "saturation")}};
-        {{ClutterBuilder.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{VegetationBeams.Lines(Saturated("col.rgb * grade", "saturation"))}}{{ClutterBuilder.FogLines}}{{ShaderText.TintLine}}
+        {{VegetationShaderText.RichFragmentLines.Replace("ALBEDO *= v_cloud;", "ALBEDO *= mix(vec3(shade_floor), vec3(1.0), v_cloud);", StringComparison.Ordinal)}}{{VegetationBeams.Lines(Saturated("col.rgb * grade", "saturation"))}}{{VegetationShaderText.FogLines}}{{ShaderText.TintLine}}
             ALPHA = col.a * v_alpha;
             // Last: a discard leaves the reads above without a mip level (Utils.ShaderOrder).
             if ({{VegetationModels.BandParam}}.y > 0.0 && !csky_clutter_dither_keep(FRAGCOORD.xy, v_model)) {

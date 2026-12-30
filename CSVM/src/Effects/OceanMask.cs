@@ -129,7 +129,7 @@ internal sealed class OceanMask
 
     public int EdgeTriangles { get; private set; }
 
-    /// <summary>The surf ring's triangles at sea level (<see cref="SceneBuilder.IsSurfTexture"/>),
+    /// <summary>The surf ring's triangles at sea level (<see cref="SurfaceClass.IsSurfTexture"/>),
     /// open sea in the mask, not counted in <see cref="EdgeTriangles"/>.</summary>
     public int SurfTriangles { get; private set; }
 
@@ -611,8 +611,8 @@ internal sealed class OceanMask
         {
             var (mesh, s, tex, xf, material, layers, movers) = surface;
             bool water = SurfaceClass.Of(tex) == "water";
-            bool isBase = water && SceneBuilder.IsOceanBaseTexture(tex);
-            bool isSurf = water && SceneBuilder.IsSurfTexture(tex);
+            bool isBase = water && SurfaceClass.IsOceanBaseTexture(tex);
+            bool isSurf = water && SurfaceClass.IsSurfTexture(tex);
             // The mask's own predicate: SurfaceClass.Of keeps calling these land or edge water,
             // since the colliders and the tile census read it.
             string stem = System.IO.Path.GetFileNameWithoutExtension(tex);

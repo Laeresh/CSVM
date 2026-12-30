@@ -52,7 +52,7 @@ only. Exit code: 0 = ran clean, 2 = a self-check failed or the extraction is mis
 The world walk mirrors `ClutterBuilder.PlaceOnWorld` (`CSVM/src/Mech3/Clutter.cs`) field for
 field and is lifted from `flag_geometry.py` in this directory rather than reinvented: `world1`'s
 `child_indices` plus its partition grid's referenced node indices, each subtree from identity;
-`WorldBuilder.SkipWorldNode` (`horizon`/`dzpaths`/`fvol*`) and non-nearest `Lod` levels skipped,
+`WorldParts.SkipWorldNode` (`horizon`/`dzpaths`/`fvol*`) and non-nearest `Lod` levels skipped,
 subtree included; the `active` flag NOT checked; each node's local transform composed before
 recursing; WORLD space throughout (WORLD-15).
 
