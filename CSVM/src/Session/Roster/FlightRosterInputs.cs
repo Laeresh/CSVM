@@ -95,6 +95,9 @@ internal sealed class FlightRosterPolicy
 
     /// <summary>Whether the launch flies a career sortie or air race, whose seats each carry their own fit.</summary>
     public bool CareerSeats { get; init; }
+
+    /// <summary>What the pilot of each roster seat gives the plane a person flies there.</summary>
+    public Func<int, PilotBonus> PilotBonusOf { get; init; } = static _ => PilotBonus.None;
     public bool NoAssist { get; init; }
     public bool WeaponLab { get; init; }
 
@@ -166,6 +169,7 @@ internal sealed class FlightRosterPolicy
         InfiniteAmmo = spec.Aircraft.InfiniteAmmo,
         NoDamage = spec.Aircraft.NoDamage,
         CareerSeats = spec.World.Career || spec.World.CareerRace != null,
+        PilotBonusOf = seat => Career.CareerSorties.BonusOf(spec.World.FeltRatings(seat), Career.CareerTunes.Default),
         NoAssist = spec.Aircraft.NoAssist,
         WeaponLab = spec.Labs.WeaponLab,
         // The display is read here, a property of the launch, not the seat; the hidden test desktop is a

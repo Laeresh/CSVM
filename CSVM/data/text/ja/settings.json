@@ -45,6 +45,7 @@
   "ground_cover_original": "拡張グラフィック専用：オリジナルの世界に草は描かれない。",
   "head_tracking_detail": "opentrackでコックピット内の視線を動かす。",
   "others_decals_detail": "他のプレイヤーを標準のデカールで表示し、自作の塗装は本人の色のフォーチュン・ハンターズに替える。",
+  "pilot_stats_detail": "キャリアの船長の能力を自機の飛行と戦闘に反映する。協力プレイではホストの設定に従う。",
   "post_processing_detail": "世界のコントラストと色彩を強める。すぐに反映。",
   "post_processing_original": "拡張グラフィック専用：オリジナルの世界は色調補正されない。",
   "crosshair_pick_range": "最も近い",

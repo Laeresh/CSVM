@@ -227,6 +227,56 @@ public class OwnCaptainTests
         Assert.Empty(CaptainPictures.In(null));
     }
 
+    [Fact]
+    public void EveryInterview_GivesEightPoints_AndTheFourPlacedFitUnderTheCap()
+    {
+        var story = CaptainStory.Shipped;
+        var keys = Asked.Select(q => story.Answers(q).Select(a => a.Key).ToList()).ToList();
+        for (int i = 0; i < 625; i++)
+        {
+            var stats = story.Stats(Edna with { Answers = Asked.Take(4).ToDictionary(q => q, q => keys[(int)q][i / (int)Math.Pow(5, (int)q) % 5]) });
+            Assert.Equal((CrewMember.StatCount + 8, 1), (stats.Sum(), Math.Min(1, stats.Min())));
+            var placed = CaptainStory.Place(CareerDice.For(Seed, "own-captain", i), stats);
+            Assert.Equal(CaptainStory.OwnPoints, placed.Sum());
+            Assert.True(stats.Zip(placed, (a, b) => a + b).Max() <= CaptainStory.MostFirst);
+        }
+
+        // The parting words give none.
+        Assert.Equal(CrewMember.StatCount, story.Stats(Edna with { Answers = new Dictionary<CaptainQuestion, string> { [CaptainQuestion.Words] = "taller" } }).Sum());
+    }
+
+    [Fact]
+    public void ARunningCareersCaptain_SettlesOnce_AndIsPaidForTheSortiesFlown()
+    {
+        var state = Gang();
+        var fliers = new Dictionary<int, int> { [0] = state.Hands.Captain.Id };
+        var sortie = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Kills = 1 } } };
+        state.Hands.AwardExperience(sortie, fliers);
+        state.Hands.AwardExperience(sortie, fliers);
+
+        // Until then 1 in each and nothing banked, also after a change of name alone.
+        state.MakeCaptain(Edna);
+        state = Reloaded(state);
+        Assert.Equal((false, 0, "1 1 1 1 1 1"), (state.Hands.Captain.Settled, state.Hands.Captain.Experience, Ratings(state)));
+
+        // Two sorties and two kills are 40: the first level's 30, and 10 banked toward the next.
+        state.MakeCaptain(Edna, new[] { 2, 3, 6, 3, 3, 1 });
+        Assert.Equal((1, 10, 2, "2 3 6 3 3 1"), (state.Hands.Captain.Level, state.Hands.Captain.Experience, state.Hands.Captain.StatPoints, Ratings(state)));
+        state.MakeCaptain(Edna, new[] { 6, 6, 3, 1, 1, 1 });
+        state = Reloaded(state);
+        state.MakeCaptain(Edna, new[] { 6, 6, 3, 1, 1, 1 });
+        Assert.Equal((1, 10, 2, "2 3 6 3 3 1"), (state.Hands.Captain.Level, state.Hands.Captain.Experience, state.Hands.Captain.StatPoints, Ratings(state)));
+
+        // From here a sortie pays the captain, and a point raises no wage.
+        state.Hands.AwardExperience(sortie, new Dictionary<int, int> { [0] = state.Hands.Captain.Id });
+        Assert.Equal(30, state.Hands.Captain.Experience);
+        Assert.True(state.Hands.RaiseSkill(state.Hands.Captain.Id, PilotSkill.SixthSense));
+        Assert.Equal((0, 1, "2 3 6 3 3 2"), (state.Hands.Captain.Wage, state.Hands.Captain.StatPoints, Ratings(state)));
+
+        static CareerState Reloaded(CareerState state) => CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        static string Ratings(CareerState state) => string.Join(' ', Enum.GetValues<PilotSkill>().Select(s => state.Hands.Captain[s]));
+    }
+
     /// <summary>Binds <see cref="CaptainStory.Shipped"/> to the repository's file before any test runs.</summary>
     [ModuleInitializer]
     internal static void BindShipped() => CaptainStory.Shipped = CaptainStory.Load(StoryPath);

@@ -2842,6 +2842,7 @@ public sealed partial class ProjectilePool : Node3D
             bool applied;
             if (rig.IsHumanPiloted)
             {
+                stunSeconds *= weapon.Sonic ? rig.Bonus.SonicSeconds : rig.Bonus.FlashSeconds;
                 WashSink?.Invoke(rig.PlayerIndex, weapon.Sonic ? SonicWashColour : FlashWashColour,
                     intensity, stunSeconds, DisablingWashStartDelay);
                 applied = WashSink != null;

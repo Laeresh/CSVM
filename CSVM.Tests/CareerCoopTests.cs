@@ -336,6 +336,14 @@ public class CareerCoopTests
         ulong stamp = CareerCoop.Stamp(host.Snapshot()!);
         Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { pilot.Id, 6 }, Stamp: stamp)) }));
         Assert.Equal(1, pilot.StatPoints);
+
+        // The captain is the host's own: their point stays theirs, however the request came about.
+        var captain = host.Current.Hands.Captain;
+        captain.SetSkills(new[] { 3, 3, 3, 3, 3, 3 });
+        captain.StatPoints = 1;
+        stamp = CareerCoop.Stamp(host.Snapshot()!);
+        Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { captain.Id, 0 }, Stamp: stamp)) }));
+        Assert.Equal((3, 1), (captain[PilotSkill.Constitution], captain.StatPoints));
     }
 
     [Fact]

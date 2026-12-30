@@ -1479,7 +1479,7 @@ internal static class CareerSuites
                 $"over PLAINS-1 the race flies the course laid on that world ({generated.Kind.Course}, {generated.World.Stage})");
 
             launcher.LaunchedFrom(new CareerSortieExit(CareerSorties.DirectContract(JobType.AirRace, seed, world), 0, Array.Empty<MenuSeatChoice>()));
-            var spec = launcher.SeedRace(Flags($"--chapter={world}", "--career-wingmen=2", "--plane=player_fury", "--loadout=pbloodhawk", "--infinite-ammo", "--no-damage"));
+            var spec = launcher.SeedRace(Flags($"--chapter={world}", "--career-wingmen=2", "--plane=player_fury", "--loadout=pbloodhawk", "--infinite-ammo", "--no-damage", "--career-captain-skill=9"));
             ctx.Check(launcher.CareerOrders(spec) is { ChartAt: not null }, $"the race's launch carries the contract's chart and orders");
 
             var net = new NetFlight(_ => { }, () => { });
@@ -1515,6 +1515,8 @@ internal static class CareerSuites
             string wingStock = stock.All.First(d => d.Value.Model == starter).Key;
             ctx.Check(spec.Aircraft.PlaneName == "player_fury" && Guns(seats[0]) == Stock("pbloodhawk") && Guns(seats[0]) != Stock("pfury") && Guns(seats[1]) == Stock(wingStock),
                 $"--plane= and --loadout= hold on the captain alone (captain's guns {Guns(seats[0])}, a wingman's {Guns(seats[1])})");
+            ctx.Check(seats[0].Bonus == tunes.FullPilotBonus && seats.Skip(1).All(s => ReferenceEquals(s.Bonus, PilotBonus.None)) && spec.ScoresThrowaway,
+                $"--career-captain-skill=9 is felt by the captain alone, and the race's times are kept from the player's course records");
             ctx.Check(seats[0] is { NoDamage: true, Weapons.InfiniteAmmo: true } && seats.Skip(1).All(s => !s.NoDamage),
                 $"--infinite-ammo and --no-damage hold on the captain, and no bot is spared damage");
         }

@@ -239,6 +239,8 @@ public partial class FlightController : Node3D
     private const float FallbackSpawnThrottle = 0.5f;
     private const float FallbackSpawnSpeed = 53.6f;
 
+    private const float DodgedShare = 0.5f;    // what a dodged rocket or blast still costs
+
     // The speed a cutscene's re-placement flies out at, along the placed nose. The original writes
     // it straight into the vehicle's velocity at the re-placing callback, as the placed rotation's
     // own forward axis times this literal (docs/formats/anim-definitions/cutscenes.md).
@@ -323,6 +325,7 @@ public partial class FlightController : Node3D
     private double _sinceTelemetry;
     private float _sinceUnderMapReport;          // s since the under-map backstop last reported
     private int _underMapResets;                 // its running count, which is how a loop reads
+    private Random? _dodgeRng;                  // the sixth sense's own draws, null until its first
     private WarningShotCue? _warningShots;       // the incoming-fire shield's shipped accumulator
     private CanopyHoleCue? _canopyHoles;         // the canopy-glass cue's decoded cadence
     private System.Random? _canopyRng;           // built on the first round that lands, not at Setup
@@ -682,6 +685,9 @@ public partial class FlightController : Node3D
     /// before <see cref="Setup"/> has bound a flight model, which is a bare suite rig; a caller
     /// that wants a name falls back to the node's.</summary>
     public PlaneStats? Stats => _model?.Stats;
+
+    /// <summary>What this seat's pilot gives the plane beyond <see cref="Stats"/>, which carries its share already.</summary>
+    public PilotBonus Bonus { get; internal set; } = PilotBonus.None;
 
     /// <summary>Whether the pilot got out of the last down, decided once just before
     /// <see cref="Downed"/> fires, so the death cry and the career's result read one fact. The rule
@@ -1069,7 +1075,10 @@ public partial class FlightController : Node3D
             // The state machine sees the loadout through its node-free slot views; --gun-select
             // (0-based group index, clamped) seeds its cursor.
             Weapons.Fire = new FireControl(_firableGuns, Weapons.Loadout.Hardpoints,
-                Weapons.AutoFireRockets, Weapons.InfiniteAmmo, Weapons.InitialGunSelect, Weapons.Loadout.PylonStepOrder);
+                Weapons.AutoFireRockets, Weapons.InfiniteAmmo, Weapons.InitialGunSelect, Weapons.Loadout.PylonStepOrder)
+            {
+                RateFactor = Bonus.FireRate,
+            };
             _gunLoggedFirst = new bool[n];
 
             // One aim-assist slot per muzzle, seeded to "no assist" (both directions local
@@ -1674,6 +1683,13 @@ public partial class FlightController : Node3D
         // marker, no kill test.
         if (absorbed)
             return;
+        // A dodged rocket still bursts at the plane, so it shakes and rumbles whole and costs half.
+        if (!weapon.IsCannon && Dodges())
+        {
+            damageScale *= DodgedShare;
+            Log.Info("weapons", $"P{PlayerIndex + 1} dodges half of {weapon.Id}");
+        }
+
         if (Damage == null)
             return;
         // The sim pose, not GlobalTransform: the render half may hold an interpolated frame.
@@ -2718,12 +2734,12 @@ public partial class FlightController : Node3D
             return;
         }
         if (weapon.IsCannon)
-            Presentation.Shake?.BulletHit(weapon.Caliber ?? 0, weapon.HighExplosive);
+            Presentation.Shake?.BulletHit((weapon.Caliber ?? 0) * Bonus.HitShake, weapon.HighExplosive);
         else if (weapon.ShakesCamera && !weapon.HighExplosive)
-            Presentation.Shake?.ExplosionAt(damageScale);
+            Presentation.Shake?.ExplosionAt(damageScale * Bonus.HitShake);
         else
-            Presentation.Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale,
-                (weapon.HealthDamage ?? 0f) * damageScale, weapon.HighExplosive);
+            Presentation.Shake?.MissileHit((weapon.ArmorDamage ?? 0f) * damageScale * Bonus.HitShake,
+                (weapon.HealthDamage ?? 0f) * damageScale * Bonus.HitShake, weapon.HighExplosive);
     }
 
     // The slot's engine-out edges, off the model's own state, so the choke, its extension and its
@@ -4012,6 +4028,11 @@ public partial class FlightController : Node3D
             _pilotHud.Flash(flash);
     }
 
+    // Whether this pilot's sixth sense dodges the hit now landing. ⚠ A draw stream of its own, made at the first hit a rated
+    // pilot takes, so no other draw moves.
+    private bool Dodges() =>
+        Bonus.Dodge > 0f && (_dodgeRng ??= Rng.NewSystemRandom(Rng.Dodge)).NextDouble() < Bonus.Dodge;
+
     // One gun round landed on this pilot. It always counts toward the block's interval, and the
     // shield decides which of the two cues answers it: while the shield is armed the round is
     // absorbed and the pass cue rings, otherwise the ricochet does and the damage goes on to be
@@ -4024,13 +4045,14 @@ public partial class FlightController : Node3D
         // ⚠ A Dogfight pane carries no shield, which is the original's own networked-session rule:
         // one that ate the other pilot's gunfire would decide the fight. Co-op keeps it on every
         // human pane, the AI's warning shots being what it exists for. docs/org/weaponFire.md.
-        if (Modes.Match == null && _warningShots is { Absorbs: true })
+        bool shielded = Modes.Match == null && _warningShots is { Absorbs: true };
+        if (shielded || Dodges())
         {
             string? pass = Presentation.Audio?.OnWarningShot();
             // The breadcrumb the cue otherwise leaves only in the speakers: which pilot, how full
             // the shield is, and which of the three pass samples drew.
             if (LogsCannonHit())
-                Log.Info("weapons", $"warning shot P{PlayerIndex + 1} intensity={_warningShots.Intensity:0.00} snd={pass ?? "none"}");
+                Log.Info("weapons", $"{(shielded ? "warning shot" : "dodged round")} P{PlayerIndex + 1} intensity={_warningShots?.Intensity ?? 0f:0.00} snd={pass ?? "none"}");
             return true;
         }
         if (Presentation.Audio?.OnBulletHit() is { } variant && LogsCannonHit())

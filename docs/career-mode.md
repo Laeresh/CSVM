@@ -491,8 +491,7 @@ career with stock decals and the livery's logo. Its next save drops the pictures
 
 ### Pilots
 
-The captain is the player's own pilot: they gain fame but no skills, since the player's hands are
-the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
+The captain is the player's own pilot. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
 tabletop game's six pilot stats, 0 to 9, each setting the original AI's stat of the same name:
 
 | Stat | Crew page | Effect in flight |
@@ -509,6 +508,34 @@ StunRecovery (recovering from a hit) and Talker (how often it speaks, and how qu
 order and how close a Cover escort holds). Each pilot rolls them once when they join, in 3 to 7, and
 keeps them for life; the crew page never shows them and nothing trains them. A wingman's stats take
 no difficulty shift, as the original's own side never does.
+
+**The captain's stats.** The captain has the same six stats, and no hidden ones, traits or wage. Each
+starts at 1. The first four answers of the interview on the captain page give two points each, and the
+player places four more, so a captain starts with 18 and with no stat above 6. RANDOM places them too.
+They are settled when the career starts, and EDIT changes the name, the picture and the answers but
+never a stat. The captain then gains experience and levels as a pilot does and spends the points in
+their file, where each stat says what it does for the plane the player flies. A captain made before
+there were stats, or never made, has 1 in each until the first edit, which also pays the experience of
+every sortie and kill flown so far. A co-op guest sees the captain's stats and raises none of them.
+
+**Stats in the player's hands.** A stat of the captain also improves the plane the player flies, and a co-op
+guest flies with the stats of the wingman whose seat they take. An AI wingman and every enemy fly as the
+first table says. A 0 is the plane as it is, and each point adds a ninth of the full effect:
+
+| Stat | For the plane a player flies | At 9 |
+|---|---|---|
+| Constitution | Nitro lasts longer, a crash injures less often, a sonic burst's wash ends sooner | 30 % longer, 30 % fewer, half as long |
+| QuickDraw | Guns and rockets fire faster, and so empty sooner | 15 % faster |
+| DeadEye | Rounds scatter less, a flash burst's blinding ends sooner | half the scatter, half as long |
+| SteadyHand | A hit shakes the plane less, the aim assist settles faster | half the shake, 50 % faster |
+| NaturalTouch | Stronger roll, pitch and rudder, a little more top speed | 10 % more torque, 5 % faster |
+| SixthSense | A chance to dodge a hit: a gun round does nothing, a rocket or blast half its damage | 20 % |
+
+From 5 points, SixthSense also shows the armour (AP) and hull (HP) of a red target under its name on the
+marker, in steps of 50, 25, 10, 5 and 1 percent at 5 to 9, rounded up, a "~" before a rough figure. A
+target with no health figure, such as a gun emplacement, shows none. A wingman's Constitution already
+decides the bail-out, so it eases no injury for a guest. Traits are not felt. The game option Pilot Stats
+turns all of it off, and the host's word holds for every guest.
 
 Pilots gain experience per sortie and per kill. Each level reached gives two stat points, which the
 player spends on the crew page one point at a time on the stats of their choice, each level dearer
@@ -1519,6 +1546,7 @@ hundred weeks) and then at the controls.
 | Rescue | 4 % of the board's offers (`RescueChance`) at 1.3 times the fee band (`RescueFeeFactor`); a wingman down behind the lines is offered one at 20 % (`RescueOfferChance`), posted 4 days (`RescueExpiryDays`), and leaves the crew 7 days after he went down (`RescueMaxDays`); the pickup's landing run is the `Rescue*` geometry tunes |
 | Train defence | 5 % of a railed biome port's offers (`TrainDefenceChance`) at the client defence's 1.3 times the fee band; the train runs at 15 m/s (`Train.Speed`), at most 8 minutes (`TrainRunMostMinutes`), a route under 4 (`TrainRunLeastMinutes`) down to its 3 km shortest as it is |
 | Train attack | 5 % of what a railed biome port's offers leave after the train defence (`TrainAttackChance`) at the fee band; its run as the train defence's; each gun car costs one flak battery's value (`FlakBatteryValue`) out of the budget |
+| Pilot stats in flight | the effects at 9 (`FullPilotBonus`), SixthSense's marker steps by rating (`SixthSenseStatusSteps`); "Pilots" above |
 | Air race | a tenth of the offers where the world has a course (`AirRaceChance`), three rival bots (`AirRaceRivals`) in a 5-minute window (`AirRaceMinutes`), a stake in $500 steps (`AirRaceStakeStep`) up to $5,000 (`AirRaceMaxStake`); first pays four times the stake, second twice, third the stake back (`AirRacePurses`) |
 | Unique contracts | offered from 10 fame (`UniqueFameThreshold`), the fee the middle of the threat's band times the job's factor and 1.5 (`UniqueFeeFactor`); an exhibition brings 3 fame (`ExhibitionFame`) by the share of its zones flown; with no preset left an empty unique place draws a scenario on 0.25 of refreshes (`ScenarioOfferChance`) |
 | Rival strength | a living ace adds 5 (`RivalStrengthPerAce`), each rival plane downed takes 2 off at once (`RivalStrengthPerDown`); from week 4 (`AllyFromWeek`) a gang under 50 (`AllyWeakBelow`) allies with one from 70 (`AllyStrongFrom`), and an ally's flight joins a sortie against its partner at 50 % (`AllyJoinChance`), 4 km beyond the centre (`AllyDistance`) |

@@ -38,6 +38,10 @@ public sealed class NitroSystem
     /// <c>nitro</c> slot for an AI. Nothing engages without it.</summary>
     public bool Installed { get; set; }
 
+    /// <summary>How long a boost lasts against the original's, 1 for as long (<see cref="PilotBonus.NitroSeconds"/>). It eases
+    /// the burn alone, so the tank, the refill and both lines stay the original's.</summary>
+    public float BoostLength { get; set; } = 1f;
+
     /// <summary>Tank contents in the original's units, spawning full.</summary>
     public float Charge { get; private set; } = Capacity;
 
@@ -127,7 +131,7 @@ public sealed class NitroSystem
     public void Advance(float dt, bool engineOut)
     {
         if (Boosting)
-            Charge -= dt * BurnRate;
+            Charge -= dt * (((BurnRate - RechargeRate) / BoostLength) + RechargeRate);
         Charge = Mathf.Clamp(Charge + dt * RechargeRate, 0f, Capacity);
         if (Charge < CutoffFraction * Capacity)
             Set(false, engineOut, dt);

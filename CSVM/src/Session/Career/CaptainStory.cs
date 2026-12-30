@@ -31,6 +31,10 @@ public sealed partial class CaptainStory
     /// <summary>The committed file, read through Godot so it reaches the pck in an exported build.</summary>
     public const string DefaultPath = "res://data/career_captain.json";
 
+    /// <summary>What each of the captain's stats starts at, the points the player places over the answers', and the most a stat starts
+    /// at with both.</summary>
+    public const int FirstRating = 1, OwnPoints = 4, MostFirst = 6;
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter() } };
 
     private static CaptainStory? _shipped;
@@ -81,6 +85,21 @@ public sealed partial class CaptainStory
         return captain with { Photo = files.PilotPhotos(captain.Pronoun == CaptainPronoun.She).FirstOrDefault(p => !inUse.Contains(p)) };
     }
 
+    /// <summary>Where <paramref name="dice"/> places the captain's <see cref="OwnPoints"/> over <paramref name="stats"/>, the answers' own.</summary>
+    public static int[] Place(CareerDice dice, IReadOnlyList<int> stats)
+    {
+        ArgumentNullException.ThrowIfNull(stats);
+        var placed = new int[stats.Count];
+        for (int i = 0; i < OwnPoints; i++)
+        {
+            // Draws 17 on: Roll's end at 16.
+            var open = Enumerable.Range(0, placed.Length).Where(s => stats[s] + placed[s] < MostFirst).ToList();
+            placed[open[dice.Range(17 + i, 0, open.Count - 1)]]++;
+        }
+
+        return placed;
+    }
+
     /// <summary>What the reporter asks for <paramref name="question"/>.</summary>
     public string Ask(CaptainQuestion question) => _doc.Questions.GetValueOrDefault(question)?.Ask ?? string.Empty;
 
@@ -91,6 +110,20 @@ public sealed partial class CaptainStory
     {
         ArgumentNullException.ThrowIfNull(captain);
         return captain.Answers.TryGetValue(question, out string? key) ? Answers(question).FirstOrDefault(a => a.Key == key) : null;
+    }
+
+    /// <summary>The stats <paramref name="captain"/>'s answers give, in <see cref="PilotSkill"/> order: <see cref="FirstRating"/> in each and
+    /// each answer's points.</summary>
+    public int[] Stats(OwnCaptain captain)
+    {
+        var stats = new int[CrewMember.StatCount];
+        Array.Fill(stats, FirstRating);
+        foreach (var skill in Enum.GetValues<CaptainQuestion>().SelectMany(q => Given(captain, q)?.Stats ?? []))
+        {
+            stats[(int)skill]++;
+        }
+
+        return stats;
     }
 
     /// <summary>The article about <paramref name="captain"/>. A question without an answer leaves its sentence empty, so the page can

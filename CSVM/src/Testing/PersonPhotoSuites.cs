@@ -159,6 +159,11 @@ internal static class PersonPhotoSuites
                 Press(CareerCaptainPage.AnswerPrefix + "0");
             }
 
+            for (int i = 0; i < CaptainStory.OwnPoints; i++)
+            {
+                Press(CareerCaptainPage.StatUpPrefix + "2");
+            }
+
             Sentences(ctx, shell, Press);
             Press(CareerCaptainPage.StartKey);
             Directory.Delete(folder, recursive: true);

@@ -131,10 +131,10 @@ public class SortieOrderTests
         second.Injury = InjuryState.Wounded;
         Assert.Equal(second.Name + " cannot fly", Refusal(career, Flown(0, null), Flown(1, second.Id)));
 
-        // Seat 0 is the captain's whatever it names.
+        // Seat 0 is the captain's whatever it names, who has 1 in each stat until the first edit.
         var order = SortieOrder.Create(career, new[] { Flown(2, first.Id), Flown(0, first.Id) }, Cluster, out _)!;
         Assert.Equal(career.Hands.Captain.Id, order.Seats[0].Pilot.Id);
-        Assert.Equal(new[] { 0, 0, 0, 0, 0, 0 }, order.Seats[0].Pilot.Skills);
+        Assert.Equal(new[] { 1, 1, 1, 1, 1, 1 }, order.Seats[0].Pilot.Skills);
         Assert.Equal(first.Id, order.Seats[1].Pilot.Id);
         Assert.Equal(Enum.GetValues<PilotSkill>().Select(s => first[s]), order.Seats[1].Pilot.Skills);
         Assert.Equal((int)PilotTraits.Hothead, order.Seats[1].Pilot.Traits);

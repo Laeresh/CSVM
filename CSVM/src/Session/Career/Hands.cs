@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
@@ -176,7 +177,7 @@ public sealed class Hands
     /// <summary>
     /// Credits a flown sortie to its crew. <paramref name="pilotByPlane"/> maps a plane index to the
     /// id of its flier. That member adds the plane's sortie and kills, and a crash for each plane of theirs that went down. A pilot also banks the
-    /// tunes' experience for both, crashed or not; the captain banks none. A plane with no entry, or
+    /// tunes' experience for both, crashed or not, and so does a captain who is <see cref="CrewMember.Settled"/>. A plane with no entry, or
     /// an id no longer on the crew, credits nobody.
     /// </summary>
     public void AwardExperience(SortieResult result, IReadOnlyDictionary<int, int> pilotByPlane)
@@ -197,7 +198,7 @@ public sealed class Hands
             member.Sorties += first ? 1 : 0;
             member.Kills += report.Kills;
             member.Crashes += report.Crashed ? 1 : 0;
-            if (member.IsPilot)
+            if (member.IsPilot || member.Settled)
             {
                 member.Experience += (first ? Tunes.ExperiencePerSortie : 0) + (Tunes.ExperiencePerKill * report.Kills);
                 member.LevelUp(Tunes);
@@ -205,14 +206,26 @@ public sealed class Hands
         }
     }
 
-    /// <summary>Raises pilot <paramref name="id"/>'s <paramref name="skill"/> by one point, spending one of the
-    /// stat points their levels gave. The asking wage rises by
+    /// <summary>Gives the captain their first <paramref name="stats"/>, in <see cref="PilotSkill"/> order, and the experience of the
+    /// sorties and kills already flown. Only the first call counts, so changing the captain later moves nothing.</summary>
+    public void SettleCaptain(IReadOnlyList<int> stats)
+    {
+        if (Captain is { Settled: false } captain)
+        {
+            captain.SetSkills(stats);
+            captain.Experience = (captain.Sorties * Tunes.ExperiencePerSortie) + (captain.Kills * Tunes.ExperiencePerKill);
+            captain.LevelUp(Tunes);
+        }
+    }
+
+    /// <summary>Raises <paramref name="skill"/> of pilot <paramref name="id"/>, or of the captain, by one point, spending one of the
+    /// stat points their levels gave. A pilot's asking wage rises by
     /// <see cref="CareerTunes.RaiseWageShare"/> of the step a recruit's wage takes for that point.
-    /// Refused for anyone but a pilot, a stat already at <see cref="CrewMember.MaxSkill"/>, or no point to spend.</summary>
+    /// Refused for the ground crew, a stat already at <see cref="CrewMember.MaxSkill"/>, or no point to spend.</summary>
     public bool RaiseSkill(int id, PilotSkill skill)
     {
         var pilot = _crew.Find(c => c.Id == id);
-        if (pilot is not { IsPilot: true, StatPoints: > 0 } || pilot[skill] >= CrewMember.MaxSkill)
+        if (pilot is not { IsGroundCrew: false, StatPoints: > 0 } || pilot[skill] >= CrewMember.MaxSkill)
         {
             return false;
         }
@@ -220,7 +233,7 @@ public sealed class Hands
         int before = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average());
         pilot.StatPoints--;
         pilot[skill]++;
-        int step = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average()) - before;
+        int step = pilot.IsPilot ? Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average()) - before : 0;
         pilot.Wage += (int)Math.Round(step * Tunes.RaiseWageShare, MidpointRounding.AwayFromZero);
         return true;
 
@@ -229,9 +242,11 @@ public sealed class Hands
 
     /// <summary>What an injury draw <paramref name="roll"/> in [0, 1) comes to on the odds row the
     /// bail-out and a <paramref name="heavy"/> plane pick. A captain is killed only on <see cref="CareerTunes.CaptainMortal"/>
-    /// tunes; otherwise that roll is badly hurt. Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
-    internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes)
+    /// tunes; otherwise that roll is badly hurt. <paramref name="share"/> scales the odds of every hurt (<see cref="PilotBonus.Injury"/>).
+    /// Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
+    internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes, double share = 1)
     {
+        roll /= share;
         var odds = (bailed, heavy) switch
         {
             (true, false) => tunes.BailedInjuryOdds,
@@ -297,7 +312,7 @@ public sealed class Hands
             && HeavyDamage(report.ZoneDamage.Sum(), Enum.GetValues<ArmourZone>().Sum(_career.Planes[report.Plane].ZoneCapacity), Tunes);
         var dice = CareerDice.For(_career.Seed, "injury", _career.Day, report.Plane);
         // A roll the session made at the down stands; the days and the skill point are rolled here.
-        var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes);
+        var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes, report.InjuryShare);
         if (outcome == InjuryOutcome.Killed && member.Role == CrewRole.Captain)
         {
             if (!Tunes.CaptainMortal)

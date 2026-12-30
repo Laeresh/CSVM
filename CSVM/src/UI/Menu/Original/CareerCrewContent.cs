@@ -27,11 +27,26 @@ internal static class CareerCrewContent
     /// <summary>Skill <paramref name="s"/>'s word (an index into <see cref="Skills"/>), as the raise rows write it.</summary>
     public static string SkillWord(int s) => SkillWords[s];
 
-    /// <summary>Skill <paramref name="s"/>'s tag: its full name, then what a higher rating does.</summary>
+    /// <summary>What skill <paramref name="s"/> does for the plane a player flies, the captain or a co-op guest in the pilot's seat.
+    /// Null with <see cref="PilotStatsSetting"/> off, when it does nothing.</summary>
+    public static string? PlayerTip(int s) => !PilotStatsSetting.Active ? null : Lines.Text(Skills[s] switch
+    {
+        PilotSkill.Constitution => "career_crew.constitution_player",
+        PilotSkill.QuickDraw => "career_crew.quick_draw_player",
+        PilotSkill.DeadEye => "career_crew.dead_eye_player",
+        PilotSkill.SteadyHand => "career_crew.steady_hand_player",
+        PilotSkill.NaturalTouch => "career_crew.natural_touch_player",
+        _ => "career_crew.sixth_sense_player",
+    });
+
+    /// <summary>Skill <paramref name="s"/>'s tag on the captain's file: its full name, then what it does in the player's hands.</summary>
+    public static string[] CaptainTip(int s) => new[] { SkillTip(s)[0], PlayerTip(s) ?? Lines.Text("career_crew.stats_off") };
+
+    /// <summary>Skill <paramref name="s"/>'s tag on a pilot's file: its full name, what a higher rating does, and what it does for a guest.</summary>
     public static string[] SkillTip(int s)
     {
         var (_, name, tip) = PilotStats.Single(p => p.Skill == Skills[s]);
-        return new[] { name, tip };
+        return PlayerTip(s) is { } felt ? new[] { name, tip, Lines.Format("career_crew.guest_player", felt) } : new[] { name, tip };
     }
 
     /// <summary>The tag of a line that writes all six skills: each one's word and what a higher rating does.</summary>
@@ -93,12 +108,17 @@ internal static class CareerCrewContent
         {
             case CrewRole.Captain:
                 lines.Add(Lines.Format("career_crew.captain", Record(member)));
+                if (member.Settled)
+                {
+                    lines.Add(LevelLine(state, member));
+                }
+
                 break;
             case CrewRole.Pilot:
                 // The traits stand at this line's end, each a cell of its own with its tag (CareerCrewSpread).
                 lines.Add(Lines.Format("career_crew.pilot_a_week", Money(wage)));
                 lines.Add(Lines.Format("career_crew.record", Record(member)));
-                lines.Add(Lines.Format("career_crew.level_exp_of_points", member.Level, member.Experience, member.NextLevelCost(state.Tunes), member.StatPoints));
+                lines.Add(LevelLine(state, member));
                 break;
             default:
                 lines.Add(GroundLine(member, wage));
@@ -217,6 +237,9 @@ internal static class CareerCrewContent
         };
         return body.Prepend(Words(trait)).ToArray();
     }
+
+    private static string LevelLine(CareerState state, CrewMember member) =>
+        Lines.Format("career_crew.level_exp_of_points", member.Level, member.Experience, member.NextLevelCost(state.Tunes), member.StatPoints);
 
     private static string Record(CrewMember member) =>
         Lines.Format("career_crew.sorties_kills_crashes", member.Sorties, member.Kills, member.Crashes);

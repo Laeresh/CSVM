@@ -89,6 +89,9 @@ internal sealed class FlightControllerBuild
     public bool Inert;
     public int? Team;
     public PlaneShake Shake = null!;
+
+    /// <summary>What the seat's pilot gives the plane (<see cref="FlightController.Bonus"/>).</summary>
+    public PilotBonus Bonus = PilotBonus.None;
 }
 
 #pragma warning disable SA1202 // This partial declares the controller's internal construction seam.
@@ -196,6 +199,8 @@ public partial class FlightController
         IsHumanPiloted = build.IsHumanPiloted;
         IsBotSeat = build.IsBotSeat;
         Pilot = build.Pilot;
+        Bonus = build.Bonus;
+        Nitro.BoostLength = Bonus.NitroSeconds;
         _holdSegments = build.HoldSegments;
         _controls.ScheduleLever(build.LeverSteps);
         _suppliedInputSource = build.InputSource;

@@ -25,6 +25,7 @@ public static class Rng
     // open a second, differently-seeded stream instead of failing.
     public const string Weapons = "weapons";
     public const string FlightAudio = "flightaudio";
+    public const string Dodge = "dodge";
     public const string Spawn = "spawn";
     public const string Paint = "paint";
     public const string Anim = "anim";

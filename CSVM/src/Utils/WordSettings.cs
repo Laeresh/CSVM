@@ -35,6 +35,7 @@ public static class WordSettings
         TextureCompressionSetting.Lookup,
         FlagMarksSetting.Lookup,
         OthersDecalsSetting.Lookup,
+        PilotStatsSetting.Lookup,
         ReduceFlashingSetting.Lookup,
         HeadTrackingSetting.Lookup,
         SpyglassScaleSetting.Lookup,
