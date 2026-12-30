@@ -75,9 +75,10 @@ Original graphics reads a point light at the ground's corners alone. Each
 Appalachia lumber camp and hideout and each Plains pirate base stands one such pole lamp by its tents or cookhouse. A
 struck airfield's runway shows a row of edge light glow points down each side, 64 m apart, under a `dusk` or `night`
 state only; they light no ground. Its control tower lights every window then, as it is manned wherever it stands, and a red
-obstruction light on its mast, which lights no ground either. Apart from an airfield, the desert and the islands light nothing on their ground. A race course over a generated world holds
-its gates lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as
-by day.
+obstruction light on its mast, which lights no ground either. A harbour lights its street lamps, some of the windows
+of its sheds, cranes, ships, quarters and offices, and a green light on its pier's end. A fort lights its pole lamps and some of its barracks' windows. Apart from an airfield, a fort and a
+harbour, the desert and the islands light nothing on their ground. A race course over a generated world holds its gates
+lit at dusk and, dimmer, at night (`CourseVisuals.LitFloor`); over a chapter they are drawn as by day.
 
 To add a state, add its name and time to `sky.states`, write `<biome>_<state>_weather.zrd.json`, and file its Enhanced
 light in the lighting tune as `"<STATE>": { "ZONE1": { ... } }`, the state's name in capitals. It sits over the biome's
@@ -184,6 +185,7 @@ Copy the values from the biome in the last column.
 | Tumbleweeds rolling downwind about the camera | `tumbleweeds.count` above 0 | A model in `tumbleweeds.folder` and `model` | Plains, desert |
 | Valley farms: blocks of strip fields with a stone farmstead | `farms.farms_max` above 0 | A line to follow (`farms.lines`), `farms.kits`, the field grounds, a yard, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
 | Roads: lanes, camp tracks, coal town roads | `roads` | Farms or camps, whose roads they are | Appalachia |
+| A dirt road from the harbour to the nearer fort or ruin | `roads.width` above 0 | A harbour, a fort or a ruin, and a track picture | desert's coast and islands, where the ground lets one through |
 | Level crossings: section tracks carried over the rail | `roads.width` above 0 | The survey grid and an open rail (`lines.rail_route` `open`) | Plains |
 | Coal towns | `coal_towns.towns_max` above 0 | A rail with sidings (`lines.sidings_max`), `coal_towns.kits`, `grounds.waste` or `grounds.yard` | Appalachia |
 | Lumber camps | `camps.camps_max` above 0 | `camp_search`, `camp_kits`, `camps.dirt_texture`, `farms.fringe_texture`, `roads.width` and a track picture | Appalachia |
@@ -196,6 +198,10 @@ Copy the values from the biome in the last column.
 | Section tracks down through the breaks, fording the river | `breaks.crossing_share` above 0 | The survey grid, `breaks` and `breaks.crossing_grade` | Plains |
 | A timber trestle where the town road crosses the river | Those three together | Nothing more | Plains |
 | Base pads | `pads` | Flat ground | all |
+| A dam with its lake and creek, one block of hills | `set_pieces.dam_share` above 0 | `parallel_ridges`, and the block's tile with its wall's line, length, crest and level | Appalachia, on half the worlds |
+| A harbour, one block of shore | `set_pieces.harbour_share` above 0 | A sea, `grounds.yard`, and a tile for each shape of coast in `set_pieces.harbour_tiles` | islands, on half the worlds, and desert's coast, on about a third, since fewer of its shores fit one |
+| A fort, a walled compound of 256 x 192 m | `set_pieces.fort_share` above 0 | `grounds.yard`, and flat ground for it | all, on about a third of the worlds, islands on a fifth |
+| A ruin of the biome's own, on the ground as it grows | `set_pieces.ruin_share` above 0 | `set_pieces.ruin`, one of `SetPieceKit.Ruins` (`mission`, `temple`, `grain_town`, `ironworks`), and flat ground for it | every biome, on half the worlds |
 
 No shipped biome lays everything its land could take. The unit tests solve mixes that do (`MixedBiomes`): the Plains
 with valley farms on section lines and a forest, the desert with coal towns, camps, a survey grid and a forest, the
@@ -266,7 +272,8 @@ itself and enters nothing it gave up.
 The survey grid's fields and tracks are in `Survey`, which the valley farms, camps, coal towns and the forest ask,
 their clearance being inside the plots. Ask it with `Survey.Holds(p, 0f)` where the points lie closer together than the
 9 m a track takes there, and with `Survey.Overlaps(plot)` for a whole box, since a track passes between points 16 m apart.
-Pads, pins, rivers, the rail and yard quads keep their own records, which a placer asks too.
+Pads, pins, set pieces, rivers, the rail and yard quads keep their own records, which a placer asks too. `Grid.Blocks`
+holds the boxes of the pins and the set pieces together; `Grid.Pinned` holds the pins alone, which a strike reads as its site.
 
 ### The two farm layouts
 
@@ -277,12 +284,12 @@ set of inputs, and a profile may lay either or both:
   `hay_share`, stubble the rest) and its picture and cover from the kind's `grounds` entry. Corn and hay need theirs
   named; `field_ground.py` draws both (`field_corn`, `field_hay`), and no biome owns them. Pasture is each layout's own
   (`fields.pasture_share` per quarter section, `farms.pasture_share` per field).
-- **Yards.** `grounds.yard` is the farmyard of both, and `grounds.waste` a coal town's ground beside it. A biome whose
+- **Yards.** `grounds.yard` is the farmyard of both, a harbour's yard and a fort's ground, and `grounds.waste` a coal town's ground beside it. A biome whose
   coal towns take `grounds.yard` names the valley farms' own in `farms.yard_texture`, with its edge under the same stem
   and `_edge`.
 - **Tracks.** `fields.track_edge` or `roads.texture` names the one picture of every track, lane and road. It is a
   whole track, 10 m across and 64 m along a repeat, its middle on the line, its paint within 3.5 m of it;
-  `plains_ground.py` draws the one there is. `fields.track_junction` is a crossing 24 m each way, centred on it.
+  `plains_ground.py` draws the Plains' and its `track` any other in its own colours (`desert_track`, `island_track`). `fields.track_junction` is a crossing 24 m each way, centred on it.
 - **Town road.** `fields.town_road` names the picture of the road between a survey grid's towns, empty for none. It is
   16 m across and 64 m along a repeat, its paint within 7 m of the line. Two more pictures share its stem: `_street`, the
   road with no ditches, its paint within 4.4 m, and `_junction`, a crossing 32 m each way.
@@ -335,7 +342,15 @@ how it plans them. Corners round on arcs, a T junction's mouth flares, and a roa
 mesh cuts as it cuts a field, its picture running in metres along and across it, so no curve or joint shows a seam. The
 farms' lanes and the coal towns' and camps' tracks are its roads. A town or camp road no straight way reaches runs
 beside the rail and over it square at a level crossing; no road crosses a river. The survey grid's tracks are its own,
-on quad edges. A biome without roads carries the block with every value 0.
+on quad edges. A biome without roads carries the block with every value 0. `keep` is the metres beside a road where no
+crop and no wild growth stands, the islands' jungle crowns included.
+
+`GeneratedPortRoad` lays the harbour's road, from an end of the port's back street to the front of the nearer fort or
+ruin. In a world with a harbour those two first look for ground such a road reaches, and turn their front to suit it.
+The road is up to about 6 km long and follows the land: its search climbs at most 15 m in 100, on dry open ground off
+rock, washes, reefs, pads and the rail. The ground along it is then cut or filled by a few metres toward 12 in 100,
+fading out 230 m to each side, and no 16 m of the road is left steeper than one in five. A harbour whose way is barred by the
+sea, by rock or by such a pitch has no road, and the world is otherwise the same.
 
 A survey track stops short of an open rail's earthwork on both sides, about 200 m from the rail. Where a biome has a
 `roads.width`, `GeneratedCrossings` joins the two ends with a road in the track's own picture. The road runs straight
@@ -496,7 +511,8 @@ Rivers run down the valleys of `parallel_ridges`, with creeks, or down the floor
 seeded stream over the ridge field before the heights solve. A line regrades its valleys and cuts its gaps into the
 field, then carves a bed the 64 m mesh can show. Its water is its own ribbon drawn over the ground in the bed and
 bank textures, never painted ground quads. Its width swings (`width_swing`, `width_metres`) so wide shallow reaches
-alternate with narrow pools. The water over it is its own flowing surface (`GeneratedWater`): its
+alternate with narrow pools. A dam's creek runs from its wall's foot to the next lower water or off the map, and its
+lake lies in a bare gravel rim. The water over a line is its own flowing surface (`GeneratedWater`): its
 edge past the bed (`water_edge_metres`, `creek_water_edge_metres`), its shelf and gravel bars (`shelf_share`,
 `bar_share`) and its speed in pools and rapids (`pool_speed`, `rapid_speed`) are in the same group, a collider the
 plane, bullets, AI and altimeter read as the sea.
@@ -682,6 +698,9 @@ at its own distance.
   a large pad that is the 2 x 2 `base-flat` set piece. The profile's `pads` group sets their counts; natural flats
   count too, such as a dormant caldera's floor or a cone's top.
 - A pinned set piece (the airfield) stays level: every field is held off pins.
+- A job can be about a dam, harbour, fort or ruin the biome lays. `SetPieceWorlds` lists the seeds known to hold each,
+  and the two world sweeps (`AppalachiaSweepTests`, `RailedWorldSweepTests`) check the list against the solver. A changed
+  share, tile or placer needs a new list.
 - A river a mission can follow: its course, water height and width (`GeneratedLines.River`, `At`), the water gaps
   it passes with the bench left for a rail (`Gaps`), and its narrowest valley reach for a dam (`Narrowest`). A dam
   floods a level lake behind it (`Flood`), read back by `Lakes`, `LakeAt` and `WaterAt`; `--debug-lake` shows one.

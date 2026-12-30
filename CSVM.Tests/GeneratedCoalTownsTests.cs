@@ -87,15 +87,17 @@ public class GeneratedCoalTownsTests
     [Fact]
     public void EveryTownHasAMainStreet() => Assert.Equal(One.Value.CoalTowns.Count, MainStreets(One.Value, _out));
 
-    /// <summary>Seeds 1 to 20 hold the main street's rules, and most streets meet a road out.</summary>
+    /// <summary>Seeds 1 to 20 hold the main street's rules, and most streets meet a road out. They are solved with no set piece:
+    /// one town in forty takes a street before its first row or none, and a piece moves which.</summary>
     [Fact]
     [Trait("Tier", "Release")]
     public void MainStreetsHoldOverTwentySeeds()
     {
+        var tiles = MixedBiomes.Pieceless("appalachia");
         var counts = new (int Towns, int Joined)[21];
         System.Threading.Tasks.Parallel.ForEach(Enumerable.Range(1, 20), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 4 }, seed =>
         {
-            var g = ParallelRidgesTests.Solve(seed);
+            var g = GeneratedWorld.Solve(tiles, seed)!;
             counts[seed] = (g.CoalTowns.Count, MainStreets(g, _out));
         });
         _out.WriteLine($"{counts.Sum(c => c.Joined)} of {counts.Sum(c => c.Towns)} main streets meet a road out");

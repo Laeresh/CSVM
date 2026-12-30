@@ -703,6 +703,10 @@ internal sealed class OppositionStage
         // ⚠ Into the tree AFTER the zeppelin runtime. The physics tick follows tree order, which
         // lets a slung mount read its ride's moved pose on a realtime clock.
         _in.WorldRoot.AddChild(turrets);
+        // A generated world's own guns are nobody's until a job takes them, so a fort no job names is no target.
+        // ⚠ Before the hulls' fan, which gives an airship's guns its team.
+        if (spec.World.GeneratedBiome != null)
+            Log.Info("flight", $"turrets: {turrets.SetTeamUnder(_in.WorldRoot, AimAssist.NeutralTeam)} emplacement(s) of the generated world stand neutral");
         // The rest of the zeppelin record's team fan: its guns, which do not exist until here.
         zeppelins?.FanTeamsOntoTurrets(turrets);
         PaceZeppelinGuns(zeppelins, spec, state.Zrdr);

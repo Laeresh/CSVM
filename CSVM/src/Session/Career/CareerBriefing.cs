@@ -93,17 +93,37 @@ public static class CareerBriefing
         int flak = spec.Targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab);
         int light = Site.FlakModels(spec, sortie)?.Count(m => m == sortie!.Gun) ?? 0;
         string guard = string.Join(", ", new[] { (MissionGenerator.FlakPrefab, flak - light), (LightGun, light) }.Where(g => g.Item2 > 0).Select(g => Noun(g.Item1, g.Item2)));
+        if (Works(spec) is { } works)
+        {
+            targets.Add(works);
+        }
+
+        bool fort = spec.Place == "fort" && targets.Count > 0;
+        if (fort && spec.Job == JobType.Strike)
+        {
+            guard = Utils.Lines.Text("career_sortie.the_forts_own_guns");
+        }
+
         if (targets.Count > 0 && spec.Job == JobType.GroundDefence)
         {
             lines.Add(flak > 0
                 ? Utils.Lines.Format("career_sortie.the_clients_site_with", string.Join(", ", targets), guard)
                 : Utils.Lines.Format("career_sortie.the_clients_site", string.Join(", ", targets)));
+            if (fort)
+            {
+                lines.Add(Utils.Lines.Text("career_sortie.its_guns_fire_on"));
+            }
         }
         else if (targets.Count > 0)
         {
-            lines.Add(flak > 0
+            lines.Add(guard.Length > 0
                 ? Utils.Lines.Format("career_sortie.targets_guarded_by", string.Join(", ", targets), guard)
                 : Utils.Lines.Format("career_sortie.targets", string.Join(", ", targets)));
+        }
+
+        if (spec.Place != null && spec.Job is JobType.Patrol or JobType.Recon)
+        {
+            lines.Insert(2, Utils.Lines.Format(spec.Job == JobType.Patrol ? "career_sortie.the_route_circles" : "career_sortie.the_first_checkpoint_is", Place(spec.Place)));
         }
 
         // B16: what the event sortie adds to its job.
@@ -246,6 +266,27 @@ public static class CareerBriefing
         string plural = count == 1 ? name : name.EndsWith('y') ? name[..^1] + "ies" : name + "s";
         return Inv($"{count} {plural}");
     }
+
+    // The set piece's works a strike destroys or a ground defence keeps, null for a job about none.
+    private static string? Works(MissionSpec spec) => spec.Job is not (JobType.Strike or JobType.GroundDefence) ? null : spec.Place switch
+    {
+        "dam" => Utils.Lines.Text("career_sortie.works_dam"),
+        "harbour" => Utils.Lines.Text("career_sortie.works_harbour"),
+        "fort" => Utils.Lines.Text("career_sortie.works_fort"),
+        _ => null,
+    };
+
+    // A set piece as a sentence names it.
+    private static string Place(string place) => place switch
+    {
+        "dam" => Utils.Lines.Text("career_sortie.place_dam"),
+        "harbour" => Utils.Lines.Text("career_sortie.place_harbour"),
+        "fort" => Utils.Lines.Text("career_sortie.place_fort"),
+        "mission" => Utils.Lines.Text("career_sortie.place_mission"),
+        "temple" => Utils.Lines.Text("career_sortie.place_temple"),
+        "grain_town" => Utils.Lines.Text("career_sortie.place_grain_town"),
+        _ => Utils.Lines.Text("career_sortie.place_ironworks"),
+    };
 
     private static string Inv(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 

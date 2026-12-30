@@ -54,9 +54,10 @@ public sealed class SeamTiles
         }
         string path = $"{BiomeProfile.Folder}/{profile.Biome}.json";
         // One instance per shipped set, as BiomeProfile.Named keeps its profiles, so GeneratedWorld.Solve can know it again.
+        // A lab's Apply replaces the profile, and the set is read anew for it.
         lock (Loaded)
         {
-            if (Loaded.TryGetValue(path, out var known))
+            if (Loaded.TryGetValue(path, out var known) && ReferenceEquals(known.Profile, profile))
             {
                 return known;
             }
@@ -238,6 +239,10 @@ public sealed class SeamTiles
         var t = Tiles[tile];
         return t.Paths.Select(line => line.Select(p => TurnPoint(t, CellMetres, rotation, p.X, p.Z)).ToArray());
     }
+
+    /// <summary>A point <paramref name="x"/>, <paramref name="z"/> metres from the low corner of the unturned box of <paramref name="tile"/>,
+    /// in the box turned <paramref name="rotation"/> quarter turns, as <see cref="ObjectsOf"/> turns an object.</summary>
+    public (float X, float Z) Turned(int tile, int rotation, float x, float z) => TurnPoint(Tiles[tile], CellMetres, rotation, x, z);
 
     /// <summary>A point <paramref name="x"/>, <paramref name="z"/> metres from the low corner of <paramref name="tile"/>'s box
     /// turned <paramref name="rotation"/> quarter turns, in the unturned box: the inverse of the turn <see cref="ObjectsOf"/> makes.</summary>

@@ -865,7 +865,7 @@ public static class GeneratedFarms
                 return false;
         }
         if (g.PadAt(p.X, p.Y) || g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Y).Length() < (1.15f * pad.Radius) + PadKeepMetres)
-            || g.Pinned.Any(b => b.Grow(60f).HasPoint(p)) || Rock(g, p))
+            || g.Blocks.Any(b => b.Grow(60f).HasPoint(p)) || Rock(g, p))
             return false;
         int qx = (int)MathF.Floor((p.X - g.Centre.X + g.HalfExtent) / GeneratedWorld.MeshMetres), qz = (int)MathF.Floor((p.Y - g.Centre.Y + g.HalfExtent) / GeneratedWorld.MeshMetres);
         if (g.YardAt(qx, qz) || g.Taken.Near(p, t.TownKeep) || g.Taken.Survey.Holds(p, 0f))

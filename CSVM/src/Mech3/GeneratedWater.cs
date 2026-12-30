@@ -38,6 +38,13 @@ public sealed partial class GeneratedWater : Node3D
     // The depth under which the shader draws nothing, its shoals' wander included.
     private const float DryUnder = -0.75f;
 
+    // A creek's water runs on into its stem past the stem's shoals and bars, or they lie dry across the mouth. Full to the
+    // first share of the stem's half width from its middle, gone at the second. The drawn water ends at GoneDepth.
+    private const float MouthFull = 0.45f, MouthGone = 0.2f, GoneDepth = -0.4f;
+
+    // The metres before a creek's end that can lie in its stem.
+    private const float MouthReach = 200f;
+
     // Each cell's mesh, which its copies past the edge share; the tier's material lies on the mesh so they follow it.
     private readonly Dictionary<(int, int), ArrayMesh> _cells = new();
     private readonly GeneratedWorld.Grid _grid;
@@ -294,6 +301,10 @@ public sealed partial class GeneratedWater : Node3D
                     depth = e < 0f ? 0.1f * e : deepest * Mathf.SmoothStep(0f, Math.Max(t.ShelfShare * half, 2f), e);
                 }
                 var at = p[k].At + (o * side);
+                if (stem != null && p[^1].Along - p[k].Along < MouthReach && lines.NearestOn(stem, at.X, at.Y) is { } into)
+                {
+                    depth = Mathf.Lerp(GoneDepth, depth, Mathf.SmoothStep(MouthGone, MouthFull, 2f * into.Distance / into.Point.Width));
+                }
                 var sky = new Vector4(horizon[k].X, horizon[k].Y, p[k].Along - ledge.Along - (ledge.Skew * o), (o / Math.Max(hw, 1f)) - ledge.Chute);
                 var v = new Vertex(new Vector3(at.X, drawn[k], at.Y), new Vector3(dir[k].X, 0f, dir[k].Y), new Vector2(tau[k], o), new Vector2(depth, e),
                     new Color(rapid[k], speed[k] / 4f, Riffle(k), river ? 0f : 0.5f), sky);
@@ -312,10 +323,10 @@ public sealed partial class GeneratedWater : Node3D
                     continue;
                 var mid = corners.Aggregate(Vector3.Zero, (s, i) => s + pool[i].Position) / 4f;
                 float water = Math.Min(drawn[k], drawn[k + 1]);
-                // Under a lake the line's water is drowned; a creek's mouth inside its stem's water is the stem's.
+                // Under a lake the line's water is drowned; a creek's mouth over its stem's middle is the stem's.
                 if (corners.Any(i => lines.LakeAt(pool[i].Position.X, pool[i].Position.Z) is { } lake && water < lake.Level + 0.01f))
                     continue;
-                if (stem != null && lines.NearestOn(stem, mid.X, mid.Z) is { } s && s.Distance < 0.5f * s.Point.Width)
+                if (stem != null && lines.NearestOn(stem, mid.X, mid.Z) is { } s && s.Distance < 0.5f * MouthGone * s.Point.Width)
                     continue;
                 // Drawn on the bed the carve folds out of the line, and in the border block on its mirror too.
                 bool borderX = corners.Any(i => lines.InBorder(pool[i].Position.X - grid.Centre.X)), borderZ = corners.Any(i => lines.InBorder(pool[i].Position.Z - grid.Centre.Y));
@@ -518,7 +529,7 @@ void fragment() {{
     vec3 n1 = texture(normal_tex, q1).xyz * 2.0 - 1.0;
     vec3 n2 = texture(normal_tex, q2).xyz * 2.0 - 1.0;
     // Ripples flatten with distance, or the grazing fresnel turns far water to frost.
-    float waves = mix(1.0, 0.35, smoothstep(80.0, 700.0, length(CAMERA_POSITION_WORLD - v_world))) * mix(0.15, 1.0, wind) * mix(1.0, 2.2, onrapid) * mix(1.0, 0.25, tongue) * mix(1.0, 0.6, lake);
+    float waves = mix(1.0, 0.35, smoothstep(80.0, 700.0, length(CAMERA_POSITION_WORLD - v_world))) * mix(0.15, 1.0, wind) * mix(1.0, 2.2, onrapid) * mix(1.0, 0.25, tongue) * mix(1.0, mix(0.6, 0.2, smoothstep(150.0, 900.0, eye_metres)), lake);
     vec2 slope = (n1.xy * 0.7 + n2.xy * 0.5) * waves;
     NORMAL_MAP = normalize(vec3(slope, 1.0)) * 0.5 + 0.5;
     NORMAL_MAP_DEPTH = 1.0;
@@ -532,7 +543,7 @@ void fragment() {{
     vec3 r = reflect(-eye, nw);
     vec2 rh = r.xz / max(length(r.xz), 1e-4);
     float across = dot(rh, vec2(-v_flow.z, v_flow.x));
-    float rise = mix(across < 0.0 ? v_sky.x : v_sky.y, 0.5 * min(v_sky.x, v_sky.y), pow(abs(dot(rh, v_flow.xz)), 8.0));
+    float rise = mix(across < 0.0 ? v_sky.x : v_sky.y, 0.5 * min(v_sky.x, v_sky.y), pow(abs(dot(rh, v_flow.xz)), 8.0) * (1.0 - lake));
     float elev = r.y / max(length(r.xz), 1e-3);
     float light = csky_world_light_at(CAMERA_POSITION_WORLD);
     vec3 sky = csky_fog_color_at(CAMERA_POSITION_WORLD) * mix(vec3(1.0), vec3(0.78, 0.87, 1.08), smoothstep(0.05, 0.6, elev)) * light;
@@ -541,7 +552,11 @@ void fragment() {{
     sky = mix(sky, mix(csky_fog_color_at(CAMERA_POSITION_WORLD), zenith.rgb, 0.93 - 0.93 * pow(1.0 - clamp(r.y, 0.0, 1.0), 4.0)), low_sun);
     fres = max(fres, 0.35 * low_sun);
     col *= 1.0 - fres * low_sun;
-    vec3 refl = mix(vec3(0.05, 0.06, 0.03) * light, sky, smoothstep(rise - 0.015, rise + 0.03, elev));
+    vec3 hill = vec3(0.05, 0.06, 0.03) * light;
+    // A lake is wide enough to see far over. Its ripples smear the hills' line into a long gradient and show sky in the
+    // ruffled patches, and the hills across it stand in haze.
+    hill = mix(hill, mix(hill, csky_fog_color_at(CAMERA_POSITION_WORLD) * light, 0.22 + 0.22 * wind), lake);
+    vec3 refl = mix(hill, sky, smoothstep(rise - 0.015 - 0.85 * rise * lake, rise + 0.03 + 0.06 * lake, elev));
     refl *= mix(0.55, 1.0, smoothstep(0.0, 15.0, edge));
     col = mix(col, vec3(0.08, 0.075, 0.065), rock);
     alpha = max(alpha, rock);

@@ -6,9 +6,9 @@ using Godot;
 namespace CSVM.Mech3;
 
 /// <summary>
-/// The set pieces as a kit of <c>data/generated_models/setpieces.py</c>'s fixed piece files. It says which stand where
-/// for a viaduct, a tunnel or a dam of a given length over a given ground. A span differs per world, so pieces are
-/// laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
+/// The set pieces as a kit of the fixed piece files <c>setpieces.py</c>, <c>harbour.py</c>, <c>fort.py</c>, <c>ruins.py</c>
+/// and <c>derelicts.py</c> bake. A harbour, a fort and a ruin are fixed layouts. A viaduct, a tunnel and a dam span a given
+/// length and ground, so their pieces are laid whole and the leftover is earthwork. Each piece is placed by its origin (<see cref="GeneratedWorld.PlacedObject.Origin"/>).
 /// The numbers here are the generator's; keep them in step.
 /// Module entry: docs/architecture/Mech3.md on src/Mech3/SetPieceKit.cs.
 /// </summary>
@@ -45,6 +45,22 @@ public static class SetPieceKit
     /// alternating from +Z. The glass hangs at this height, this far out from the wall.</summary>
     public const float LampFirst = 6f, LampPitch = 12f, LampHeight = 4.0f, LampOff = 0.75f;
 
+    /// <summary>The middle of a harbour's level apron, metres from its block's low corner.</summary>
+    public static readonly Vector2 ApronMiddle = new(1024f, 1216f);
+
+    /// <summary>The ground a fort takes, along its front and back from it, in whole ground quads. All of it is gravel.</summary>
+    public static readonly Vector2 FortSize = new(256f, 192f);
+
+    /// <summary>The ruins by the name a biome's profile gives (<c>set_pieces.ruin</c>). Each has the ground it takes, in whole ground
+    /// quads and left as it grows, and its pieces on it.</summary>
+    public static readonly IReadOnlyDictionary<string, (Vector2 Size, Func<List<Piece>> Lay)> Ruins = new Dictionary<string, (Vector2 Size, Func<List<Piece>> Lay)>(StringComparer.Ordinal)
+    {
+        ["mission"] = (new Vector2(128f, 128f), Mission),
+        ["temple"] = (new Vector2(128f, 192f), Temple),
+        ["grain_town"] = (new Vector2(192f, 128f), GrainTown),
+        ["ironworks"] = (new Vector2(192f, 128f), Ironworks),
+    };
+
     // The dam's downstream face: plumb this far out for CrestDrop, then battered Slope across per metre down.
     private const float CrestZ = 7f, CrestDrop = 4f, Slope = 0.75f;
 
@@ -54,12 +70,41 @@ public static class SetPieceKit
     // Where the viaduct's and tunnel's works stand, metres from the abutment or portal, and across the line.
     private const float BoxBack = 30f, BoxAcross = 13f, TowerBack = 64f, TowerAcross = -15f;
 
+    // The harbour's quay along its block (tile_core.py's HARBOUR_APRON and HARBOUR_DECK): its ends, its line at the apron
+    // and the deck over the sea. A bay's length and depth and the cranes' middle from the face are harbour.py's
+    // QUAY_BAY, QUAY_DEEP, and CRANE_FRONT with half of GAUGE. Then the finger pier's middle along the quay and its half width.
+    private const float QuayFrom = 512f, QuayTo = 1536f, QuayLine = 1024f, QuayDeck = 5f, QuayBay = 32f, QuayDeep = 64f, CraneMiddle = 8f;
+    private const float PierAt = 1090f, PierHalf = 18f;
+    private const int PierBays = 7;
+
+    // The yard behind the quay: its two streets' middles, half a street with its kerbs (harbour.py's STREET_HALF) and a
+    // siding's rail head over the gravel. The streets lie two bays apart, kerb to kerb.
+    private const float StreetHalf = 5.5f, FrontStreet = QuayLine + 14f, BackStreet = FrontStreet + (2f * StreetHalf) + (2f * QuayBay), RailTop = 0.62f;
+
+    // A fort's wall bay (fort.py's BAY), and how many run along its front and down each side. The gate is the front's
+    // middle one.
+    private const float FortBay = 16f;
+    private const int FortFront = 13, FortSide = 10;
+
     // The most ramp bays at a trestle's end, 12 m of fall.
     private const int RampMost = 8;
 
     private static readonly int[] PierHeights = { 4, 8, 12, 16, 20, 24, 28, 32 };
     private static readonly int[] BlockHeights = { 10, 20, 30, 40, 50 };
     private static readonly int[] SpillwayHeights = { 30, 40, 50 };
+
+    /// <summary>The ends of the harbour's back street in its block's frame, alike in a mirrored port.</summary>
+    public static (Vector2 Low, Vector2 High) BackStreetEnds => (new Vector2(528f, BackStreet), new Vector2(1520f, BackStreet));
+
+    /// <summary>The models a strike on a set piece destroys and a ground defence keeps standing. A ruin has none, so no such job
+    /// names one.</summary>
+    public static IReadOnlyList<string> WorksOf(SetPieceKind kind) => kind switch
+    {
+        SetPieceKind.Dam => new[] { "hydro_powerhouse", "transformer_yard", "pylon" },
+        SetPieceKind.Harbour => new[] { "freighter", "oil_tank" },
+        SetPieceKind.Fort => new[] { "fort_magazine", "fort_barracks" },
+        _ => Array.Empty<string>(),
+    };
 
     /// <summary>The tunnel bores: half the clear width, the wall's height and the crown's rise, metres. The large
     /// one passes the Balmoral (27.2 m span) with 6.4 m a side; the small one the fighters up to the Kestrel.</summary>
@@ -195,7 +240,7 @@ public static class SetPieceKit
     /// -across. The samples in <paramref name="ground"/> are the valley's depth under the crest at even steps along it. An abutment
     /// closes each end. <see cref="SpillwayBays"/> spillway bays stand over the deepest run with the intake tower
     /// beside them. Every other module is a block reaching its ground. The powerhouse stands at the
-    /// toe beside the spillway's basin, the transformer yard beside it and two pylons carry its line away downstream.</summary>
+    /// toe beside the spillway's basin, the transformer yard below it, and two pylons carry its line away downstream.</summary>
     public static List<Piece> Dam(float crest, IReadOnlyList<float> ground)
     {
         int modules = Math.Max(3, (int)(crest / Module));
@@ -225,11 +270,228 @@ public static class SetPieceKit
         float middle = first + ((side < 0 ? spill : spill + bays) * Module) + (side * PowerhouseAside);
         float toe = Toe(Depth(ground, crest, middle));
         pieces.Add(new Piece("hydro_powerhouse", middle, toe + 4f, float.NaN, 0f));
-        pieces.Add(new Piece("transformer_yard", middle + (side * 52f), toe + 34f, float.NaN, 0f));
+        // The yard stands on the valley floor between the tailrace and the outflow, since a hillside would bury it.
+        pieces.Add(new Piece("transformer_yard", middle - (side * 23f), toe + 87f, float.NaN, 0f));
         pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 110f, float.NaN, 90f));
         pieces.Add(new Piece("pylon", middle + (side * 52f), toe + 290f, float.NaN, 90f));
         return pieces;
     }
+
+    /// <summary>The harbour in its block's frame: along from the block's low corner, across from the open sea to the land, heights from
+    /// the quay's deck. The quay covers the slope before the yard, and the finger pier runs out from it with a shed on it. One
+    /// steamer lies at the quay under the cranes, and one or two (<paramref name="ships"/> less that one) at the pier. A
+    /// <paramref name="mirrored"/> port has its pier left of the middle. Only places are mirrored, as every piece's front keeps its side.</summary>
+    public static List<Piece> Harbour(int ships, bool mirrored)
+    {
+        const float face = QuayLine - QuayDeep, water = -QuayDeck, crane = face + CraneMiddle, sidings = QuayLine - 46f;
+        var pieces = Row("quay_bay", QuayFrom, QuayTo, QuayLine);
+        pieces.AddRange(Enumerable.Range(0, PierBays).Select(k => new Piece("pier_bay", PierAt, face - ((k + 0.5f) * QuayBay), 0f, 270f)));
+        float end = face - (PierBays * QuayBay);
+        pieces.Add(new Piece("pier_head", PierAt, end - 8f, 0f, 270f));
+
+        // A steamer's middle lies this far off a face: half her beam, the fenders and a metre of water.
+        const float off = 9f, berth = 740f;
+        var berths = new[]
+        {
+            new Piece("freighter", berth, face - off, water, 0f),
+            new Piece("freighter", PierAt + PierHalf + off, end + 84f, water, 270f),
+            new Piece("freighter", PierAt - PierHalf - off, end + 118f, water, 90f),
+        };
+        pieces.AddRange(berths.Take(ships));
+        // Two cranes work the quay's steamer at a hold either end of her, clear of her masts. The others stand idle.
+        foreach (float along in new[] { berth - 16f, berth + 19f, 960f, 1330f })
+            pieces.Add(new Piece("harbour_crane", along, crane, 0f, 0f));
+
+        // The transit sheds: a row on the quay behind its sidings, a second across the front street, one on the pier.
+        foreach (float along in new[] { 600f, 684f, 768f, 852f, 1240f, 1324f })
+            pieces.Add(new Piece("transit_shed", along, QuayLine - 18f, 0f, 0f));
+        foreach (float along in new[] { 600f, 684f, 768f, 1324f })
+            pieces.Add(new Piece("transit_shed", along, QuayLine + 42f, float.NaN, 0f));
+        pieces.Add(new Piece("transit_shed", PierAt, face - 116f, 0f, 270f));
+
+        // The front and back streets, joined by two short ones that part the yard's sidings.
+        pieces.AddRange(Row("yard_street", 528f, 1520f, FrontStreet).Concat(Row("yard_street", 528f, 1520f, BackStreet)));
+        foreach (float along in new[] { 904f, 1200f })
+        {
+            for (int k = 0; k < 2; k++)
+                pieces.Add(new Piece("yard_street", along, FrontStreet + StreetHalf + ((k + 0.5f) * QuayBay), 0f, 90f));
+        }
+        foreach (float line in new[] { QuayLine + 67f, QuayLine + 74f })
+        {
+            foreach (var (from, to) in new[] { (560f, 880f), (928f, 1184f), (1216f, 1504f) })
+            {
+                pieces.AddRange(Row("yard_track", from, to, line));
+                pieces.Add(new Piece("buffer_stop", from + 2f, line, 0.3f, 0f));
+                pieces.Add(new Piece("buffer_stop", to - 2f, line, 0.3f, 0f));
+            }
+        }
+
+        // The wagons on the quay's flush sidings and on the yard's, whose rails stand higher.
+        foreach (var (model, first, count, line, rail) in new[]
+        {
+            ("boxcar", 640f, 6, sidings, 0f), ("boxcar", 900f, 3, sidings, 0f), ("boxcar", 1200f, 4, sidings + 5.5f, 0f),
+            ("hopper_loaded", 600f, 7, QuayLine + 67f, RailTop), ("boxcar", 760f, 5, QuayLine + 74f, RailTop), ("hopper_empty", 960f, 6, QuayLine + 74f, RailTop),
+            ("locomotive", 1246f, 1, QuayLine + 67f, RailTop), ("boxcar", 1266f, 5, QuayLine + 67f, RailTop), ("caboose", 1332f, 1, QuayLine + 67f, RailTop),
+            ("hopper_loaded", 1390f, 5, QuayLine + 74f, RailTop),
+        })
+        {
+            pieces.AddRange(Enumerable.Range(0, count).Select(k => new Piece(model, first + (k * (model == "boxcar" ? 14.4f : 12.6f)), line, rail, 0f)));
+        }
+
+        // The tank farm at the back, a bund's breadth and a road between each two, and its drums.
+        foreach (float along in new[] { 1336f, 1382f, 1428f })
+        {
+            foreach (float across in new[] { 152f, 198f })
+                pieces.Add(new Piece("oil_tank", along, QuayLine + across, float.NaN, 0f));
+        }
+        foreach (float along in new[] { 1296f, 1302f, 1308f })
+            pieces.Add(new Piece("dump_drums", along, QuayLine + 104f, float.NaN, 0f));
+
+        // Along the back street, fronts to it: the seamen's quarters, the port's power and water, and its offices.
+        foreach (var (model, along, across) in new[]
+        {
+            ("bunkhouse", 836f, 107f), ("bunkhouse", 862f, 107f), ("cookhouse", 888f, 107f), ("powerhouse", 976f, 124f), ("water_tower", 1024f, 112f),
+            ("company_store", 1104f, 112f), ("store_a", 1134f, 106f), ("store_b", 1146f, 108f), ("store_c", 1158f, 109f), ("tie_stack", 1230f, 106f), ("tie_stack", 1252f, 106f),
+        })
+        {
+            pieces.Add(new Piece(model, along, QuayLine + across, float.NaN, 180f));
+        }
+
+        // The timber yard, and the open storage between the sheds.
+        for (int k = 0; k < 16; k++)
+            pieces.Add(new Piece("lumber_stacks", 604f + (k % 8 * 20f), QuayLine + 108f + (k / 8 * 22f), float.NaN, k % 3 == 1 ? 90f : 0f));
+        foreach (float along in new[] { 616f, 650f, 690f })
+            pieces.Add(new Piece("log_deck", along, QuayLine + 160f, float.NaN, 0f));
+        for (int k = 0; k < 14; k++)
+            pieces.Add(new Piece(k % 4 == 1 ? "dump_tarp" : k % 4 == 3 ? "lumber_stacks" : "crate_stack", 940f + (k % 7 * 36f), QuayLine + 32f + (k / 7 * 18f), float.NaN, k % 3 == 0 ? 90f : 0f));
+        foreach (var (along, across) in new[] { (642f, -18f), (726f, -14f), (726f, -22f), (810f, -18f), (960f, -20f), (970f, -26f), (1180f, -20f), (1282f, -18f) })
+            pieces.Add(new Piece("crate_stack", along, QuayLine + across, 0f, 0f));
+        foreach (float out_ in new[] { 40f, 66f, 170f, 192f })
+            pieces.Add(new Piece("crate_stack", PierAt + (out_ > 100f ? 8f : -8f), face - out_, 0f, 90f));
+
+        for (float along = 570f; along < QuayTo; along += 60f)
+        {
+            if (MathF.Abs(along - PierAt) > PierHalf)
+                pieces.Add(new Piece("street_lamp", along, QuayLine - 34f, 0f, 0f));
+        }
+        for (float along = 560f; along < QuayTo; along += 64f)
+        {
+            pieces.Add(new Piece("street_lamp", along, FrontStreet + StreetHalf + 1f, 0f, 0f));
+            pieces.Add(new Piece("street_lamp", along + 24f, BackStreet + StreetHalf + 1f, 0f, 0f));
+        }
+        for (float at = 24f; at < PierBays * QuayBay; at += 50f)
+            pieces.Add(new Piece("street_lamp", PierAt + PierHalf - 2f, face - at, 0f, 0f));
+        return mirrored ? pieces.ConvertAll(p => p with { Along = (2f * ApronMiddle.X) - p.Along }) : pieces;
+
+        static List<Piece> Row(string model, float from, float to, float across) =>
+            Enumerable.Range(0, (int)((to - from) / QuayBay)).Select(k => new Piece(model, from + ((k + 0.5f) * QuayBay), across, 0f, 0f)).ToList();
+    }
+
+    /// <summary>The harbour's gravel yard in its block's frame, in whole ground quads. It runs from under the quay's deck to past the
+    /// back street, with the timber yard and the tank farm behind.</summary>
+    public static Rect2[] HarbourYard(bool mirrored) =>
+        new[] { new Rect2(512f, 960f, 1024f, 192f), new Rect2(576f, 1152f, 896f, 64f), new Rect2(576f, 1216f, 192f, 64f), new Rect2(1280f, 1216f, 192f, 64f) }
+            .Select(r => mirrored ? new Rect2((2f * ApronMiddle.X) - r.End.X, r.Position.Y, r.Size) : r).ToArray();
+
+    /// <summary>The fort in its ground's frame, along from the low corner and across toward its gate. A wall with a gun tower at
+    /// each corner stands round a parade ground. Barracks lie on two sides of that. The magazine is in the far corner from
+    /// them, banked and apart, and two flak pits stand between it and the gate.</summary>
+    public static List<Piece> Fort()
+    {
+        var middle = 0.5f * FortSize;
+        const float x = 0.5f * FortFront * FortBay, z = 0.5f * FortSide * FortBay;
+        var pieces = new List<Piece>();
+        void Put(string model, float along, float across, float heading = 0f) => pieces.Add(new Piece(model, middle.X + along, middle.Y + across, 0f, heading));
+        for (int k = 0; k < FortFront; k++)
+        {
+            float along = ((k + 0.5f) * FortBay) - x;
+            Put(k == FortFront / 2 ? "fort_gate" : "fort_wall", along, z);
+            Put("fort_wall", along, -z, 180f);
+        }
+        for (int k = 0; k < FortSide; k++)
+        {
+            float across = ((k + 0.5f) * FortBay) - z;
+            Put("fort_wall", x, across, 270f);
+            Put("fort_wall", -x, across, 90f);
+        }
+
+        // Each tower's door opens into the fort.
+        foreach (float side in new[] { -x, x })
+        {
+            Put("fort_tower", side, z);
+            Put("fort_tower", side, -z, 180f);
+        }
+        foreach (var (model, along, across, heading) in new[]
+        {
+            // The quarters face each other across a lane; the headquarters stands at the parade ground's head, facing the gate.
+            ("fort_barracks", -84f, -28f, 270f), ("fort_barracks", -84f, 12f, 270f), ("fort_barracks", -56f, -28f, 90f), ("fort_barracks", -56f, 12f, 90f),
+            ("fort_barracks", -8f, -58f, 0f), ("water_tower", -70f, -64f, 0f), ("cookhouse", -78f, 54f, 270f), ("radio_mast", 24f, -60f, 0f),
+            ("fort_magazine", 76f, -54f, 0f), ("dump_stack", 54f, -34f, 0f), ("dump_stack", 54f, -28f, 0f), ("dump_tarp", 62f, -31f, 90f),
+            ("flak_pit", 38f, -6f, 0f), ("flak_pit", 78f, 0f, 0f), ("mg_nest", -20f, 87f, 0f), ("mg_nest", 20f, 87f, 0f),
+            // The carts by the wall, the fuel beside them, and a company under canvas.
+            ("wagon_shed", 88f, 22f, 90f), ("wagon_shed", 88f, 40f, 90f), ("fuel_dump", 84f, 62f, 0f),
+            ("tent_wall", 28f, 46f, 0f), ("tent_wall", 37f, 46f, 0f), ("tent_wall", 46f, 46f, 0f), ("tent_wall", 55f, 46f, 0f), ("tent_wall", 28f, 58f, 0f),
+            ("tent_wall", 37f, 58f, 0f), ("tent_wall", 46f, 58f, 0f), ("tent_wall", 55f, 58f, 0f), ("tent_bell", 66f, 46f, 0f), ("tent_bell", 66f, 58f, 0f),
+            ("crate_stack", -40f, 62f, 0f), ("crate_stack", -48f, 62f, 90f), ("lumber_stacks", -56f, 48f, 0f), ("dump_drums", 74f, 66f, 0f),
+            ("pole_lamp", -12f, 66f, 0f), ("pole_lamp", 12f, 66f, 0f), ("pole_lamp", -70f, -8f, 270f), ("pole_lamp", 8f, -44f, 0f), ("pole_lamp", 60f, 32f, 180f),
+        })
+        {
+            Put(model, along, across, heading);
+        }
+        return pieces;
+    }
+
+    /// <summary>The desert's adobe mission in its ground's frame. The church fronts a forecourt with a cross. Three ranges close
+    /// a court with the well beside it, and a low wall keeps a burial ground and a garden.</summary>
+    public static List<Piece> Mission() => Around(new Vector2(128f, 128f), new[]
+    {
+        ("mission_church", -35f, 24f, 0f), ("mission_cross", -35f, 55f, 0f), ("mission_well", 8f, 11f, 0f),
+        ("mission_arcade", -13.5f, 36f, 0f), ("mission_arcade", 2.5f, 36f, 0f), ("mission_arcade", 18.5f, 36f, 0f), ("mission_cells", 34.5f, 36f, 0f),
+        ("mission_cells", 46.5f, 32f, 90f), ("mission_arcade", 46.5f, 16f, 90f), ("mission_cells", 46.5f, 0f, 90f),
+        ("mission_cells", -3.9f, -12f, 0f), ("mission_arcade", 12.1f, -12f, 0f), ("mission_cells", 28.1f, -12f, 0f), ("mission_cells", 44.1f, -12f, 0f),
+        ("mission_wall", -58f, 36f, 90f), ("mission_wall", -58f, 20f, 90f), ("mission_wall", -58f, -12f, 90f), ("mission_wall", -50f, -20f, 180f), ("mission_wall", -34f, -20f, 180f),
+        ("mission_wall", -26f, -28f, 90f), ("mission_wall", -26f, -44f, 90f), ("mission_wall", -18f, -52f, 180f), ("mission_wall", -2f, -52f, 180f),
+        ("mission_wall", 30f, -52f, 180f), ("mission_wall", 46f, -52f, 180f), ("mission_wall", 54f, -44f, 270f),
+    });
+
+    /// <summary>The islands' stone temple in its ground's frame. A paved way runs from the gate past idols and two shrines to the
+    /// pyramid's stair, inside a wall the jungle has breached.</summary>
+    public static List<Piece> Temple() => Around(new Vector2(128f, 192f), new[]
+    {
+        ("temple_pyramid", 0f, -44f, 0f), ("temple_gate", 0f, 62f, 0f),
+        ("temple_causeway", 0f, 1f, 0f), ("temple_causeway", 0f, 17f, 180f), ("temple_causeway", 0f, 33f, 0f), ("temple_causeway", 0f, 49f, 180f), ("temple_causeway", 0f, 78f, 0f),
+        ("temple_idol", -9f, 6f, 270f), ("temple_idol", 9f, 6f, 90f), ("temple_idol", -9f, 44f, 270f), ("temple_idol", 9f, 44f, 90f),
+        ("temple_shrine", -35f, 24f, 270f), ("temple_shrine", 35f, 24f, 90f),
+        ("temple_wall", -23.6f, 62f, 0f), ("temple_wall", -39.6f, 62f, 0f), ("temple_wall", 23.6f, 62f, 0f), ("temple_wall", 39.6f, 62f, 0f),
+        ("temple_wall", -48.5f, 53f, 270f), ("temple_wall", -48.5f, 21f, 270f), ("temple_wall", -48.5f, 5f, 270f), ("temple_wall", -48.5f, -27f, 270f),
+        ("temple_wall", 48.5f, 53f, 90f), ("temple_wall", 48.5f, 37f, 90f), ("temple_wall", 48.5f, 5f, 90f),
+    });
+
+    /// <summary>The Plains' burnt-out grain town in its ground's frame. The bank and the stores face each other over the main
+    /// street and houses stand behind them. The street ends at two elevators on a dead siding.</summary>
+    public static List<Piece> GrainTown() => Around(new Vector2(192f, 128f), new[]
+    {
+        ("burnt_street", -48f, 0f, 0f), ("burnt_street", -32f, 0f, 180f), ("burnt_street", -16f, 0f, 0f), ("burnt_street", 0f, 0f, 180f),
+        ("burnt_street", 16f, 0f, 0f), ("burnt_street", 32f, 0f, 180f), ("burnt_street", 48f, 0f, 0f),
+        ("burnt_bank", -54f, -17.5f, 0f), ("burnt_store", -36f, -16.4f, 0f), ("burnt_store", -20f, -16.4f, 0f), ("burnt_store", 16f, -16.4f, 0f),
+        ("burnt_store", -44f, 16.4f, 180f), ("burnt_store", -12f, 16.4f, 180f), ("burnt_store", 4f, 16.4f, 180f), ("burnt_church", 32f, 24f, 180f),
+        ("burnt_house", -74f, -30f, 0f), ("burnt_house", -36f, -48f, 0f), ("burnt_house", 0f, -46f, 0f), ("burnt_house", -68f, 28f, 180f),
+        ("burnt_house", -32f, 46f, 180f), ("burnt_house", 6f, 48f, 180f), ("burnt_tank", 38f, -34f, 180f),
+        ("burnt_elevator", 70f, -26f, 90f), ("burnt_crib", 70f, 24f, 90f), ("yard_track", 82f, -32f, 90f), ("yard_track", 82f, 0f, 90f), ("yard_track", 82f, 32f, 90f),
+        ("buffer_stop", 82f, -46f, 90f), ("buffer_stop", 82f, 46f, 90f),
+        ("grain_bin_derelict", 54f, 44f, 0f), ("windmill_derelict", -84f, 50f, 0f),
+    });
+
+    /// <summary>Appalachia's abandoned ironworks in its ground's frame. The furnace stands over its foundry, its stoves and
+    /// blowing engine beside it and the coke ovens behind. The first stone stack and the slag heap lie apart.</summary>
+    public static List<Piece> Ironworks() => Around(new Vector2(192f, 128f), new[]
+    {
+        ("iron_furnace", 2f, -16f, 0f), ("iron_stoves", 34f, -18f, 0f), ("iron_engine", 62f, -18f, 0f), ("iron_hall", -2f, 14f, 0f),
+        ("iron_ovens", -4f, -50f, 0f), ("iron_ovens", 12f, -50f, 0f), ("iron_ovens", 28f, -50f, 0f), ("iron_ovens", 44f, -50f, 0f),
+        ("iron_chimney", 40f, 8f, 0f), ("iron_chimney", 80f, -34f, 90f), ("iron_stack", -46f, -34f, 0f), ("iron_slag", -62f, 34f, 0f),
+        ("yard_track", -4f, 34f, 0f), ("yard_track", 28f, 34f, 0f), ("yard_track", 60f, 34f, 0f),
+        ("buffer_stop", -18f, 34f, 0f), ("buffer_stop", 74f, 34f, 0f),
+    });
 
     /// <summary>Metres downstream of the dam's upstream face its toe stands, <paramref name="depth"/> under the crest.</summary>
     public static float Toe(float depth) => CrestZ + (Slope * Math.Max(depth - CrestDrop, 0f));
@@ -270,6 +532,10 @@ public static class SetPieceKit
         int i = Math.Min((int)f, samples.Count - 2);
         return samples[i] + ((samples[i + 1] - samples[i]) * (f - i));
     }
+
+    // Pieces laid about the middle of their ground, all on its one level.
+    private static List<Piece> Around(Vector2 size, (string Model, float Along, float Across, float Heading)[] pieces) =>
+        pieces.Select(p => new Piece(p.Model, (0.5f * size.X) + p.Along, (0.5f * size.Y) + p.Across, 0f, p.Heading)).ToList();
 
     // The shortest piece reaching the need, else the tallest there is.
     private static int Fit(int[] heights, float need) => heights.FirstOrDefault(h => h >= need, heights[^1]);

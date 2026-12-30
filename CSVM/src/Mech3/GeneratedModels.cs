@@ -170,6 +170,9 @@ public sealed partial class GeneratedModels : Node
     // The flak pit's gunner rig (sortie.py's BATTERY_RIG): the traverse pivot, the trunnions and the muzzle.
     private static readonly Rig BatteryRig = new(new Vector3(0f, 0.9f, 0f), new Vector3(0f, 1.75f, 0f), new Vector3(0f, 1.75f, -4.05f), "aagun");
 
+    // A fort tower's (fort.py's TOWER_RIG): the nest's gun 8.4 m up on its roof.
+    private static readonly Rig TowerRig = new(new Vector3(0f, 9.35f, 0f), new Vector3(0f, 9.6f, 0f), new Vector3(0f, 9.6f, -1.45f), NestSite);
+
     // The train's gun cars' rigs (sortie.py's FLAK_CAR_RIG and QUAD_CAR_RIG). The four-barrel car's site binds the original's
     // train gunner (ai.zrd MSG_TUR_TRAIN: NODES tcargun**, its slug gun held between 20 and 80 degrees of elevation).
     private static readonly Rig FlakCarRig = new(new Vector3(0f, 2.65f, 0f), new Vector3(0f, 3.925f, 0f), new Vector3(0f, 3.925f, -6.075f), "aagun");
@@ -184,11 +187,19 @@ public sealed partial class GeneratedModels : Node
     // A mast or a tower tips over whole (StartTopple), throws dust where it lands and burns little. It sounds as C1's radio tower.
     private static readonly ModelEffects Mast = Ours(Prop, GeneratedEffects.DebrisDust, GeneratedEffects.SmallFire) with { Topple = true, Sounds = new[] { (0.6f, AirBoom) } };
 
+    // A ruin's bare masonry falls in dust. Nothing in it burns, so it smokes in place of the fire stage too.
+    private static readonly ModelEffects Stone = Ours(Building with { Fire = Building.Smoke }, GeneratedEffects.DebrisDust,
+        GeneratedEffects.CollapseDust) with
+    { Sounds = new[] { (0f, GroundBoom) } };
+
+    // A tall ruin, a chimney or a water tower, tips over whole and falls in the same dust.
+    private static readonly ModelEffects TallRuin = Stone with { Topple = true, Sounds = Mast.Sounds };
+
     // A set piece's landmark: no hit points, so it is never registered and always stands (decision 12).
     private static readonly Spec Landmark = new(0f, 0f, 0f, Building);
 
-    // TUNE. An obstruction light's red. A purer one goes orange past the tonemap's shoulder.
-    private static readonly Color ObstructionRed = new(1f, 0.06f, 0.03f);
+    // TUNE. An obstruction light's red, and the green of a pier's end. A purer one shifts its hue past the tonemap's shoulder.
+    private static readonly Color ObstructionRed = new(1f, 0.06f, 0.03f), HarbourGreen = new(0.05f, 1f, 0.35f);
 
     // Hit points, blast, effects and footprint per model, the one place each is stated. Hit points follow the comparable
     // chapter destructible's HEALTH (docs/formats/destructibles.md, "Generated models"). A hideout keeps a rounded-up reach
@@ -301,6 +312,55 @@ public sealed partial class GeneratedModels : Node
         ["dam_spillway_50"] = Landmark,
         ["dam_abutment"] = Landmark,
         ["dam_intake"] = Landmark,
+        ["quay_bay"] = Landmark,
+        ["pier_bay"] = Landmark,
+        // Its lantern's glass is harbour.py's, 9 m over the deck: a harbour light, green to starboard of the way in.
+        ["pier_head"] = Landmark with { Lamp = new(new Vector3(5f, 9.03f, 0f), 0.36f, 0.4f, HarbourGreen) },
+        ["yard_street"] = Landmark,
+        ["yard_track"] = Landmark,
+        ["buffer_stop"] = Landmark,
+        // The harbour's works (harbour.py), all TUNE. The tank has C4's helium dock tanks' 60 hit points. The steamer has
+        // twice the 75 of C1B's freighter, whose hold alone they are.
+        ["transit_shed"] = new(80f, 0f, 0f, House, Foot: new(-32.6f, 32.6f, -14.8f, 14.8f)),
+        ["harbour_crane"] = new(60f, 0f, 0f, Small, Foot: Centred(5.6f, 6f)),
+        ["oil_tank"] = new(60f, 35f, 40f, Fuel, Foot: Centred(19f, 18f)),
+        ["freighter"] = new(150f, 0f, 0f, Works, Foot: Centred(51f, 7.2f)),
+        // The fort (fort.py), all TUNE. The magazine goes up as twice a fuel dump.
+        ["fort_wall"] = new(60f, 0f, 0f, House, Foot: new(-8f, 8f, -0.45f, 1.55f)),
+        ["fort_gate"] = new(80f, 0f, 0f, House, Foot: new(-8f, 8f, -3f, 2f)),
+        ["fort_tower"] = new(80f, 0f, 0f, House, Gun: TowerRig, Foot: Centred(4.6f, 4.6f)),
+        ["fort_barracks"] = new(60f, 0f, 0f, House, Foot: new(-16f, 16f, -4.5f, 6.9f)),
+        ["fort_magazine"] = new(100f, 50f, 40f, Ammo, Foot: new(-10f, 10f, -9f, 13.9f)),
+        // The ruins (ruins.py), all TUNE. The pyramid is a hill of rubble no gun takes down.
+        ["mission_church"] = new(150f, 0f, 0f, Stone, Foot: new(-14.2f, 12.5f, -32.4f, 20f)),
+        ["mission_arcade"] = new(60f, 0f, 0f, Stone, Foot: new(-8f, 8f, -5.6f, 4f)),
+        ["mission_cells"] = new(40f, 0f, 0f, Stone, Foot: new(-8f, 8f, -5.6f, 4f)),
+        ["mission_wall"] = new(20f, 0f, 0f, Stone, Foot: new(-8f, 8f, -0.5f, 0.5f)),
+        ["mission_well"] = new(20f, 0f, 0f, Stone, Foot: Centred(3.4f, 3.4f)),
+        ["mission_cross"] = new(10f, 0f, 0f, Stone, Foot: Centred(1.7f, 1.7f)),
+        ["temple_pyramid"] = Landmark with { Foot = new(-30f, 48f, -48f, 37.4f) },
+        ["temple_causeway"] = Landmark,
+        ["temple_gate"] = new(100f, 0f, 0f, Stone, Foot: new(-15.6f, 15.6f, -3.7f, 3.7f)),
+        ["temple_idol"] = new(30f, 0f, 0f, Stone, Foot: Centred(2.3f, 2.1f)),
+        ["temple_shrine"] = new(60f, 0f, 0f, Stone, Foot: new(-7f, 7f, -7f, 9.2f)),
+        ["temple_wall"] = new(30f, 0f, 0f, Stone, Foot: new(-8f, 8f, -0.9f, 0.9f)),
+        // The burnt-out grain town and the abandoned ironworks (derelicts.py), all TUNE.
+        ["burnt_elevator"] = new(150f, 0f, 0f, Stone, Foot: new(-17f, 10.7f, -5f, 8f)),
+        ["burnt_crib"] = new(40f, 0f, 0f, Stone, Foot: Centred(6.4f, 5.4f)),
+        ["burnt_store"] = new(60f, 0f, 0f, Stone, Foot: new(-8f, 8f, -8.1f, 8.3f)),
+        ["burnt_bank"] = new(80f, 0f, 0f, Stone, Foot: new(-6.7f, 6.7f, -6.7f, 8.9f)),
+        ["burnt_house"] = new(20f, 0f, 0f, Stone, Foot: new(-5.3f, 8f, -4.5f, 5.3f)),
+        ["burnt_church"] = new(30f, 0f, 0f, Stone, Foot: new(-4.9f, 4.9f, -10.3f, 10.7f)),
+        ["burnt_tank"] = new(20f, 0f, 0f, TallRuin, Foot: Centred(4.1f, 4.1f)),
+        ["burnt_street"] = Landmark,
+        ["iron_furnace"] = new(150f, 0f, 0f, Stone, Foot: new(-22f, 13.7f, -6f, 8f)),
+        ["iron_stack"] = new(120f, 0f, 0f, Stone, Foot: Centred(5.8f, 5.8f)),
+        ["iron_chimney"] = new(60f, 0f, 0f, TallRuin, Foot: Centred(2.8f, 2.8f)),
+        ["iron_hall"] = new(120f, 0f, 0f, Stone, Foot: Centred(20.2f, 7.9f)),
+        ["iron_ovens"] = new(60f, 0f, 0f, Stone, Foot: new(-8f, 8f, -8f, 6.4f)),
+        ["iron_stoves"] = new(80f, 0f, 0f, Stone, Foot: new(-11.2f, 12.4f, -3.3f, 7.2f)),
+        ["iron_engine"] = new(60f, 0f, 0f, Stone, Foot: Centred(6.7f, 5.2f)),
+        ["iron_slag"] = Landmark with { Foot = new(-26f, 26f, -15f, 15f) },
         // The towns' street lamps (setpieces.py), a pump trough's hit points; each tips over whole. Lamp is the lantern's
         // glass, just over the generator's lantern (STREET_LAMP_H less 0.6 to 0.15) or bulb (POLE_LAMP_H less 0.95 to 0.85).
         ["street_lamp"] = new(5f, 0f, 0f, Mast, Foot: Centred(0.3f, 0.3f), Lamp: new(new Vector3(0f, 4.22f, 0f), 0.3f, 0.2f)),
@@ -806,6 +866,10 @@ public sealed partial class GeneratedModels : Node
             below += Lights[++light].Share;
         return ((int)(seed >> 16) % WindowSets, light);
     }
+
+    /// <summary>Whether a node groups a model's wreck. A marker's or an aim point's box leaves it out: a toppled wreck lies
+    /// well clear of the standing model.</summary>
+    internal static bool IsWreck(Node node) => node.Name.ToString() == DestroyedName;
 
     /// <summary>Whether window <paramref name="window"/> of <paramref name="count"/> is lit in window set
     /// <paramref name="set"/>. A set lights its share by a draw per window, and always its own first one. A manned model's

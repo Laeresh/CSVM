@@ -157,7 +157,7 @@ internal sealed class VegetationStage
             || Clutter?.ExportedKinds is not { } kinds || Clutter.Vegetation is not { } entry || Clutter.Canopy() is not { } mask)
             return;
         string chapter = _spec.World.Chapter?.ToUpperInvariant() ?? "";
-        CanopyClumpField = Mech3.CanopyClumps.Build(mask, kinds, entry, _textures, card => Mech3.CanopyClumps.TileFor(chapter, card), chapter, Clutter.Hangars);
+        CanopyClumpField = Mech3.CanopyClumps.Build(mask, kinds, entry, _textures, card => Mech3.CanopyClumps.TileFor(chapter, card), chapter, Clutter.Hangars, Clutter.Ways);
         if (CanopyClumpField == null)
             return;
         _plane.AddChild(CanopyClumpField.Root);

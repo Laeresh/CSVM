@@ -24,7 +24,7 @@ public class CoalTownModelsTests
     };
 
     // The models carrying a gun: the flak pit, the machine-gun nest and the train's two gun cars.
-    private static readonly string[] Gunned = { "flak_pit", "mg_nest", "flak_car", "quad_car" };
+    private static readonly string[] Gunned = { "flak_pit", "mg_nest", "fort_tower", "flak_car", "quad_car" };
 
     /// <summary>Every coal-town model is placeable with hit points and effects. A company-house paint is the company house.</summary>
     [Fact]
@@ -142,7 +142,7 @@ public class CoalTownModelsTests
         var shipped = defs.All.ToList();
         defs.AddNest(WeaponDefs.Load(TestZrdr.Root, null), PlaneStats.Load(TestZrdr.Root, AircraftSpec.DefaultPlane).GunRefireSeconds);
         Assert.Equal(shipped, defs.All.Take(shipped.Count));
-        foreach (var (model, title) in new[] { ("flak_pit", "MSG_TUR_AAA"), ("mg_nest", "MSG_TUR_AAA"), ("flak_car", "MSG_TUR_AAA"), ("quad_car", "MSG_TUR_TRAIN") })
+        foreach (var (model, title) in new[] { ("flak_pit", "MSG_TUR_AAA"), ("mg_nest", "MSG_TUR_AAA"), ("fort_tower", "MSG_TUR_AAA"), ("flak_car", "MSG_TUR_AAA"), ("quad_car", "MSG_TUR_TRAIN") })
         {
             string site = GeneratedModels.RigOf(model)!.Site!;
             bool Takes(string pattern) => System.Text.RegularExpressions.Regex.IsMatch(site,
@@ -150,7 +150,7 @@ public class CoalTownModelsTests
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             var def = Assert.Single(defs.All.Where(d => d.NodePatterns.Any(p => p.Count == 1 && Takes(p[0]))));
             Assert.Equal(title, def.Title);
-            Assert.Equal(model == "mg_nest" ? "wep_130" : model == "quad_car" ? "wep_60" : "wep_27", def.WeaponName);
+            Assert.Equal(model is "mg_nest" or "fort_tower" ? "wep_130" : model == "quad_car" ? "wep_60" : "wep_27", def.WeaponName);
             Assert.Equal(("turret", "gun"), (def.YawNode, def.PitchNode));
             Assert.Equal(new[] { "firepoint" }, def.Firepoints);
             Assert.Null(def.YawMinDeg);

@@ -32,6 +32,8 @@ internal static class NetCoopCareerSuites
 
     // The pinned C3 strike that keeps its three targets and two of its four flak (CareerSuites' strike seed).
     private const ulong StrikeSeed = 70;
+    // A strike whose first wave flies apart: on some seeds two of its planes meet on the ring, which the touching check would report.
+    private const ulong PieceSeed = 3;
 
     // The pinned C3 duel (CareerSuites' duel seed).
     private const ulong DuelSeed = 129;
@@ -191,6 +193,19 @@ internal static class NetCoopCareerSuites
             ctx.Check(host.Ending is { CaptainDown: true, PrimaryMet: false } && guest.Ending is { PrimaryMet: false },
                 $"the guest's down, every human down, ends the strike on both ends ({host.Ending}, {guest.Ending})");
         }, dress: s => s with { PilotStats = true });
+
+    [Suite("net-coop-career-piece",
+        "a strike on the fort of the plains world 11 built as a co-op career by a host and one guest over a lossy loopback: the guest "
+        + "builds the host's world and takes the same buildings and guns of the fort as the site, on the same team, awake on both")]
+    internal static void BCoopCareerPiece(TestContext ctx) =>
+        FlyPair(ctx, PieceSeed, 2418, spare: false, (_, host, guest, hostEnd, guestEnd, _, _) =>
+        {
+            SameSortie(ctx, host, guest, hostEnd, guestEnd);
+            string Placed(CareerDirector career) => string.Join(", ", career.Site.Targets.Select(t => FormattableString.Invariant(
+                $"{t.Prefab} {t.Copy.Name} at {t.Copy.GlobalPosition:F1} team {t.Pool?.Team} guns {t.Guns.Count(g => g.Activated)}/{t.Guns.Count} of {string.Join("/", t.Guns.Select(g => g.Team).Distinct())}")));
+            ctx.Check(host.Mission.Place == "fort" && host.Site.Targets.Count(t => t.Guns.Count > 0) == 8 && Placed(host) == Placed(guest),
+                $"the guest takes the host's {host.Site.Targets.Count} buildings and guns of the fort (host [{Placed(host)}] | guest [{Placed(guest)}])");
+        }, contract: CareerSorties.DirectContract(JobType.Strike, PieceSeed, BiomeProfile.Named("plains")!.Chapter) with { Generated = new GeneratedStage("plains", 11, false, Piece: SetPieceKind.Fort) });
 
     [Suite("net-coop-career-duel",
         "the --career-seed=129 C3 duel flown as a co-op career by a host and one guest over a lossy loopback, twice. The guest "
@@ -924,11 +939,11 @@ internal static class NetCoopCareerSuites
         }
     }
 
-    // A host and one guest on a co-op career sortie of the pinned seed. Both sessions are built and handed to a leg
+    // A host and one guest on a co-op career sortie of the pinned seed, or of the contract given. Both sessions are built and handed to a leg
     // after the host's launch film. A spare plane rides past the flown seats when asked.
     private static void FlyPair(TestContext ctx, ulong seed, int meshSeed, bool spare,
         Action<CareerSortieSpec, CareerDirector, CareerDirector, Ends, Ends, Ends[], NetPlayFeature[]> leg, bool keepFilm = false, Action? beforeGuest = null,
-        int wingmen = 1, CareerDefenceSpec? defence = null, Func<CareerSortieSpec, CareerSortieSpec>? dress = null, bool share = false)
+        int wingmen = 1, CareerDefenceSpec? defence = null, Func<CareerSortieSpec, CareerSortieSpec>? dress = null, bool share = false, Contract? contract = null)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
         var stock = StockLoadouts.Load();
@@ -959,12 +974,13 @@ internal static class NetCoopCareerSuites
             var launch = host.BuildLaunch()!;
             var fresh = CareerSorties.ResolveSpec(CareerSorties.SeatFreshGang(
                 SessionSpec.Parse(new[] { $"--career-seed={seed}", $"--career-wingmen={wingmen}", "--mute", "--no-pads" }), () => stock));
-            if (defence != null)
+            if (defence != null || contract != null)
             {
-                // A base defence is no seed's own job, so it flies as a menu's sortie does.
-                var defending = fresh.World.CareerSortie!.Value with { Job = (int)JobType.Defence, Defence = defence };
+                // A base defence or a contract of the suite's own is no seed's first offer, so it flies as a menu's sortie does.
+                var crew = fresh.World.CareerSortie!.Value;
+                var defending = contract != null ? CareerSorties.SortieOf(contract, wingmen) with { Seats = crew.Seats } : crew with { Job = (int)JobType.Defence, Defence = defence };
                 var lead = defending.Seats![0];
-                fresh = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), Hawaii, defending,
+                fresh = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--mute", "--no-pads" }), contract?.Chapter ?? Hawaii, defending,
                     new[] { StockAirframes.Node(lead.Build.Airframe) }, new[] { lead.Fit }, new CustomPlaneDef?[] { lead.Build });
             }
 

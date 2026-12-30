@@ -82,6 +82,53 @@ public class GeneratedWaterTests
         Assert.True(reach > grid.HalfExtent - 64f, $"the river's water ends {grid.HalfExtent - reach:0} m short of the map's edge");
     }
 
+    /// <summary>A creek's water reaches its stem's with no dry strip between them. The river's drawn bank wanders in
+    /// from its line's edge and carries gravel bars.</summary>
+    [Fact]
+    public void NoDryStripLiesAcrossACreeksMouth()
+    {
+        var grid = ParallelRidgesTests.SeedOne.Value;   // without the lake, which drowns most mouths
+        var (lines, pieces) = (grid.Lines!, GeneratedWater.Build(grid));
+        int mouths = 0;
+        var dry = new List<string>();
+        foreach (var creek in lines.All.Where(l => l.Into >= 0))
+        {
+            var (stem, mouth) = (lines.All[creek.Into], creek.Points[^1].At);
+            var last = creek.Points.Where(p => creek.Points[^1].Along - p.Along < 130f).ToList();
+            if (last.Any(p => lines.InBorder(p.At.X - grid.Centre.X) || lines.InBorder(p.At.Y - grid.Centre.Y)))
+            {
+                continue;
+            }
+            mouths++;
+            var near = pieces.Values.SelectMany(p => Enumerable.Range(0, p.Indices.Count / 3).Select(k => (A: p.Vertices[p.Indices[3 * k]], B: p.Vertices[p.Indices[(3 * k) + 1]], C: p.Vertices[p.Indices[(3 * k) + 2]])))
+                .Where(q => new Vector2(q.A.Position.X, q.A.Position.Z).DistanceTo(mouth) < 160f).ToList();
+            for (int k = 0; k < 8 * (last.Count - 1); k++)
+            {
+                var at = last[k / 8].At.Lerp(last[(k / 8) + 1].At, k % 8 / 8f);
+                // A creek reads as deep from its edge on, the river from about a metre.
+                if (!near.Any(q => Depth(q.A, q.B, q.C, at) > (q.A.Look.A > 0.25f ? 0.1f : 0.8f)))
+                {
+                    dry.Add(FormattableString.Invariant($"creek {creek.Id} at {at}, {lines.DistanceTo(stem, at.X, at.Y):0} m from the middle of line {stem.Id}"));
+                }
+            }
+        }
+        Assert.True(mouths >= 4, $"only {mouths} mouths");
+        Assert.True(dry.Count == 0, $"{dry.Count} dry places: {string.Join("; ", dry.Take(12))}");
+
+        // The depth a triangle draws at a point, or a dry one where it does not cover it.
+        static float Depth(GeneratedWater.Vertex a, GeneratedWater.Vertex b, GeneratedWater.Vertex c, Vector2 at)
+        {
+            Vector2 F(GeneratedWater.Vertex v) => new(v.Position.X, v.Position.Z);
+            float whole = (F(b) - F(a)).Cross(F(c) - F(a));
+            if (MathF.Abs(whole) < 1e-3f)
+            {
+                return -9f;
+            }
+            float u = (at - F(a)).Cross(F(c) - F(a)) / whole, w = (F(b) - F(a)).Cross(at - F(a)) / whole;
+            return u < -1e-3f || w < -1e-3f || u + w > 1.001f ? -9f : a.Depth.X + (u * (b.Depth.X - a.Depth.X)) + (w * (c.Depth.X - a.Depth.X));
+        }
+    }
+
     /// <summary>The white water stands in each gap's rapid, which falls on the gap's downstream flank. It is seldom in a
     /// pool far from the gaps, where a riffle steps a metre.</summary>
     [Fact]

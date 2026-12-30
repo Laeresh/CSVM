@@ -1167,6 +1167,10 @@ public sealed record CareerTunes
     /// those the train defence leaves. Provisional, the user to confirm.</summary>
     public double TrainAttackChance { get; init; } = 0.05;
 
+    /// <summary>TUNE. The share of a biome port's strikes, ground defences, recons and patrols that are about a set piece
+    /// (<see cref="ContractBoard.SetPieceStream"/>). Provisional, the user to confirm.</summary>
+    public double SetPieceChance { get; init; } = 0.3;
+
     /// <summary>Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
     public int RescueExpiryDays { get; init; } = 4;
 

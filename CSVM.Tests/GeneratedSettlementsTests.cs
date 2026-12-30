@@ -27,7 +27,9 @@ public class GeneratedSettlementsTests
             var g = GeneratedWorld.Solve(plains, seed)!;
             var s = g.Profile.Settlements;
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);
-            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name)).Select(o => (o.Name, Box: Box(o))).ToList();
+            // A ruin borrows a farm's derelict bin and windmill, on ground of its own.
+            var models = g.Objects.Where(o => o.Kind == SeamTiles.TileObject.ModelKind && GeneratedSettlements.Lays(o.Name)
+                && !g.SetPieces.Any(p => p.Box.HasPoint(new Vector2(o.Position.X, o.Position.Z)))).Select(o => (o.Name, Box: Box(o))).ToList();
             Assert.NotEmpty(models);
             for (int i = 0; i < models.Count; i++)
             {

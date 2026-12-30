@@ -139,7 +139,8 @@ public class GeneratedOpenRailTests
     [InlineData("appalachia", 41, false, 19742f)]
     public void AShortBoreHolds(string biome, int seed, bool coast, float from)
     {
-        var (g, ground) = GeneratedTunnelTests.Applied(seed, biome, coast);
+        // A dam turns the rail aside, so these bores are named in worlds without one.
+        var (g, ground) = GeneratedTunnelTests.Applied(seed, biome, coast, GeneratedWorld.Solve(MixedBiomes.Pieceless(biome), seed, coast: coast));
         Assert.Contains(g.Lines!.Rail!.Tunnels, s => s.Pieces != null && MathF.Abs(s.From - from) < 1f);
         Assert.NotEmpty(GeneratedTunnelTests.Check(g, ground, s => MathF.Abs(s.From - from) < 1f));
     }

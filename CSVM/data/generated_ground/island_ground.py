@@ -16,6 +16,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ground_textures  # noqa: E402
+import plains_ground  # noqa: E402
 from ground_textures import band, paint, relief  # noqa: E402
 
 BIOME = "islands"
@@ -89,6 +90,9 @@ def beach(rng):
 
 GROUNDS = {"sand": grass, "scrub": jungle, "rock": rock, "paved": paved, "beach": beach}
 GROUPS = (("sand", "scrub", "rock", "paved", "beach"),)
+# The Plains' dirt track in red-brown earth, for a harbour's road. TUNE.
+TRACK = {"crown": (0.400, 0.345, 0.205), "rut": (0.480, 0.340, 0.235), "dust": (0.640, 0.480, 0.345), "verge": (0.300, 0.300, 0.165)}
+OVERLAYS = {"island_track": lambda rng: plains_ground.track(rng, TRACK)}
 
 if __name__ == "__main__":
     ground_textures.main(sys.modules[__name__], sys.argv[1:])

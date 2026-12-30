@@ -147,7 +147,7 @@ public class CareerCoopTests
             Shown = 2,
             Defence = new CareerDefenceSpec(6, 1.25, 1.5, 0.5, 2),
             Ace = new CareerAceSpec(9, "Ace Name", 3, "medusa", new[] { 7, 8, 6, 5 }, 1),
-            Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" })),
+            Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" }), SetPieceKind.Harbour),
             Ironman = true,
             SecondChances = false,
             ZeppelinName = "Night Heron",
