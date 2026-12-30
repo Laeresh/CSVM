@@ -167,7 +167,7 @@ public readonly record struct EnemyFlight(int Airframe, SkillTier Skill, Vector3
     int Team = InstantActionRuntime.EnemyTeam, string? Faction = null, float Arrives = 0f, int Rebel = -1, bool Camera = false, int Leg = -1,
     string? Livery = null, // A unique contract's wave paints in its own militia's livery, over the sortie's.
     ThirdParty? Party = null, int Net = -1, int Stage = 0,
-    Mech3.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
+    Mech3.Files.AiSkillVector? Stats = null, // B13: a scenario flight's own ratings, flown over Skill's; Skill is then the nearest tier, for value.
     int GuestAce = -1, IReadOnlyList<Vector3>? TakeOff = null, float TakeOffDelay = 0f,
     float Ring = 0f, // A scenario plane circles at this radius where its Route finds no net, 0 for no patrol (Opposition.StepRings).
     float Engage = 0f, float Leash = 0f, // A patrolling scenario plane's ranges off its patrol, Engage 0 the default, Leash 0 for none (Opposition.StepLeashes).

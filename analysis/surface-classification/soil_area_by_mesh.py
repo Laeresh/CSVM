@@ -5,7 +5,7 @@ PLAN-crash-surface-id A1: what would faithful `player_crash_<name>` selection ac
 hit, and how much of each chapter falls back to slot 0 (`player_crash_default`)?
 
 Distinct from class_area_share.py, which answers the analogous question for
-`SceneBuilder.ClassifySurface`'s TEXTURE-NAME classifier -- a different name space that drives
+`SurfaceClass.Of`'s TEXTURE-NAME classifier -- a different name space that drives
 the weapon IMPACT table, not the crash/touchdown table. Conflating the two is the exact mistake
 this plan exists to undo (see the plan's Constraints), so this script never imports classify()
 and never reads texture names.

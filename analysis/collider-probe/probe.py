@@ -27,7 +27,7 @@ run (unified-shape extraction only — every chapter under `extracted/` ships th
   - A collidable node with a mesh does not yield ONE collider — it yields one per DISTINCT
     surface class its own polygons carry (`SceneBuilder.CollidersForMesh`, :809-840): water /
     buildings / untagged-default, each polygon's own texture deciding
-    (`SceneBuilder.ClassifySurface`, :543-561), and a class contributes nothing if every polygon
+    (`SurfaceClass.Of`, :543-561), and a class contributes nothing if every polygon
     routed to it is degenerate (< 3 vertex indices — `EmitCollisionFaces`, :660-664). This is
     the detail a naive "count collidable nodes" probe misses, and the reason this script exists
     rather than a five-line census.

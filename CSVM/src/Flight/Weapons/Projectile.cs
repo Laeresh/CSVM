@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CSVM.Effects;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Utils;
 using Godot;

@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Flight.Hangar;
 

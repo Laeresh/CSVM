@@ -10,6 +10,7 @@ using CSVM.Flight.Hud;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
@@ -1705,7 +1706,7 @@ internal static class GraphicsSwitchSuites
     // clump or crown reaches one. Without them the footprints are empty, and the stamp check below has nothing to reach.
     private static void AirfieldClear(TestContext ctx, Rig live)
     {
-        if (!live.Built || live.Session.Vegetation is not { Clutter: { ExportedKinds: not null } clutter } stage || clutter.Gamez.Generated is not { } grid)
+        if (!live.Built || live.Session.Vegetation is not { Clutter: { ExportedKinds: not null } clutter } stage || clutter.Gamez.Generated() is not { } grid)
         {
             ctx.Check(false, $"the Enhanced generated islands flight builds with its clutter");
             return;
@@ -1764,7 +1765,7 @@ internal static class GraphicsSwitchSuites
     // from buildings, keeps vegetation. A lining's hull plus the clearance would strip the forest off the hill.
     private static void BoreHillKept(TestContext ctx, Rig live)
     {
-        if (!live.Built || live.Session.Vegetation is not { Clutter: { } clutter } || clutter.Gamez.Generated is not { Lines.Rail: { } rail } grid)
+        if (!live.Built || live.Session.Vegetation is not { Clutter: { } clutter } || clutter.Gamez.Generated() is not { Lines.Rail: { } rail } grid)
         {
             ctx.Check(false, $"the Enhanced generated appalachia seed 1 flight builds with its clutter and rail");
             return;

@@ -109,7 +109,7 @@ public sealed class DamageVisuals
     /// the `pdpN` nodes the `pdpanelN` defs activate. What the defs do NOT encode is which torn
     /// panel hides which skin, no def ever deactivates an `_h` node, so the co-location match
     /// (<see cref="PairHealthySkins"/>) still assigns pairs, scoped to these sets.</summary>
-    public static PanelPairing? PanelPairingSets(IEnumerable<Mech3.AnimDefinition> defs)
+    public static PanelPairing? PanelPairingSets(IEnumerable<Mech3.Files.AnimDefinition> defs)
     {
         var hideable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var torn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

@@ -178,7 +178,7 @@ internal static class MouseFlightSuites
         try
         {
             // An empty program answers "ended" on the next tick, which is the definition's own exit.
-            runtime.Bind(world, new Mech3.AnimProgram());
+            runtime.Bind(world, new Mech3.Files.AnimProgram());
             host.BindWorld(runtime);
             host.BindRigs(
                 new[]

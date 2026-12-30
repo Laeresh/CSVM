@@ -11,7 +11,7 @@ namespace CSVM.Extraction;
 /// <summary>
 /// Builds <c>ui_strings.json</c> from the rows of the original's string-table DLLs. Each row is
 /// joined to its <c>IDS_</c> symbol from <c>RESOURCE.H</c> and split from its <c>[FONTID]</c> tag.
-/// The row shape and the join are in docs/formats/strings.md; <c>Mech3/UiStrings.cs</c> is the
+/// The row shape and the join are in docs/formats/strings.md; <c>Mech3/Files/UiStrings.cs</c> is the
 /// runtime reader.
 /// </summary>
 public static class UiStringTable

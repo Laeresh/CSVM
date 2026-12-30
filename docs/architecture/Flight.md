@@ -1976,7 +1976,7 @@ only by `SetLoadout` and left alone by `Clamp`; `AwaitingExport` is the export g
 pickers read. `ModAirframe` is a mod build's string id beside its parent's stock id in `Airframe`; `ModIn` resolves it against a `ModPlanes` (null, with one warning per id, when the mod is not installed) and `FlownNode` is the node the build flies as. Record layout: [../formats/paint.md](../formats/paint.md).
 
 ## src/Flight/Hangar/StockAirframes.cs
-The airframe id 0-10 to `planes.zbd` node table and its inverse, read off `Mech3/AirframeRegistry.cs`'s
+The airframe id 0-10 to `planes.zbd` node table and its inverse, read off `Mech3/Files/AirframeRegistry.cs`'s
 stock rows: `Node` clamps like the def's own fields, `IdOf` answers null for a node none of the
 eleven fly as (a mod airframe included), and `Nodes` the eleven in id order, a network session's
 first eleven airframe rows. The int id for the plane pickers, the campaign director's own and wingman planes and saves.

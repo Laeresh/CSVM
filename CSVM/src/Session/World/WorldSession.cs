@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -233,9 +234,9 @@ public sealed class WorldSession
             bool listsVegetation = VegetationSidecar.Chapters.Contains(o.Chapter, StringComparer.OrdinalIgnoreCase);
             var entry = listsVegetation ? vegetation.For(o.Chapter) : null;
             // A generated world thickens its own scrub, and its density noise is the mask.
-            if (entry != null && gamez.Generated is { } laid)
+            if (entry != null && gamez.Generated() is { } laid)
                 entry = GeneratedWorld.Vegetation(laid.Profile, entry);
-            var mask = entry != null && gamez.Generated is { } generated ? GeneratedWorld.DensityMask(generated)
+            var mask = entry != null && gamez.Generated() is { } generated ? GeneratedWorld.DensityMask(generated)
                 : entry != null && gamez.FindByName("world1") is { HasArea: true } area
                 ? VegetationMask.Load(entry.Mask, area.AreaLeft, area.AreaTop, area.AreaRight, area.AreaBottom) : null;
             // Every chapter is a model chapter: C5 lists no vegetation, and its buildings read their hulls (CityModels).
@@ -247,11 +248,11 @@ public sealed class WorldSession
             clutterBuilder = new ClutterBuilder(gamez, textures, builder.Scene, clutterProps, fogVolumes, entry, mask, o.Chapter)
             {
                 Hangars = hangars,
-                Ways = gamez.Generated is { } ways ? new HangarFootprints(ways.Ways()) : HangarFootprints.None,
-                Along = entry != null && gamez.Generated is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
-                AlongReach = gamez.Generated is { } reach ? reach.BedReaches : null,
-                TemplateGround = gamez.Generated?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),
-                Dropped = gamez.Generated?.Profile.Plants.DropModels ?? Array.Empty<string>(),
+                Ways = gamez.Generated() is { } ways ? new HangarFootprints(ways.Ways()) : HangarFootprints.None,
+                Along = entry != null && gamez.Generated() is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
+                AlongReach = gamez.Generated() is { } reach ? reach.BedReaches : null,
+                TemplateGround = gamez.Generated()?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),
+                Dropped = gamez.Generated()?.Profile.Plants.DropModels ?? Array.Empty<string>(),
             };
             if (clutterBuilder.Build(clutterNames, collision: o.Collision) is { } clutter)
             {
@@ -341,7 +342,7 @@ public sealed class WorldSession
         {
             s.Landings = LandingApproaches.Resolve(
                 chapterZrdr, gamez, name => animProgram.ByAnimName(name).Count > 0);
-            s.Pickups = CSVM.Mech3.Pickups.Load(o.MissionZrdr);
+            s.Pickups = CSVM.Mech3.Files.Pickups.Load(o.MissionZrdr);
             s.MissionCutsceneAnims = MissionCutscenes.AnimNames(o.MissionZrdr);
             s.LandingCutsceneAnims = CutsceneAnimsOf(animProgram, s.Landings, s.MissionCutsceneAnims);
         }
@@ -389,7 +390,7 @@ public sealed class WorldSession
             // and lets generic ANIMATION_ROOT_NAMEs anchor definitions that have nothing to do
             // with it. Refused here so the lab's picker lists what actually belongs to the stage.
             SuppressRootLift = o.NodeSubtree != null,
-            PufferMove = gamez.Generated is { Volcano: { } volcano } laidVolcano ? (laidVolcano.Profile.Volcanoes.Anim, volcano.Position) : null,
+            PufferMove = gamez.Generated() is { Volcano: { } volcano } laidVolcano ? (laidVolcano.Profile.Volcanoes.Anim, volcano.Position) : null,
         };
         s.Runtime = animRuntime;
         animRuntime.CallbackHost = o.CallbackHost;
@@ -546,7 +547,7 @@ public sealed class WorldSession
             Log.Info("anim", $"{line}");
         }
         // After the bootstrap, as a zeppelin's code-built pools are: no chapter definition binds these.
-        if (gamez.Generated is { } placedModels)
+        if (gamez.Generated() is { } placedModels)
         {
             s.Models = GeneratedModels.Wire(animRuntime, root, placedModels.Models, placedModels.Seed);
             foreach (var town in placedModels.CoalTowns)

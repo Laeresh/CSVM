@@ -3,6 +3,7 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 

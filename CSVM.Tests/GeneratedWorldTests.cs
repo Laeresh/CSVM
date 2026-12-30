@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 using Xunit;
 
@@ -96,7 +97,7 @@ public class GeneratedWorldTests
         var plains = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", "plains.json")), BiomeProfile.Named("plains"));
         var gz = HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 2, plains);
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         var f = g.Profile.Fields;
         Assert.True(g.Fielded && !g.Drought);
         foreach (var lines in new[] { g.SurveyX, g.SurveyZ })
@@ -252,7 +253,7 @@ public class GeneratedWorldTests
     {
         var gz = HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, SeamTiles.Parse(File.ReadAllText(Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile));
-        var faces = gz.Generated!.Lines!.Rail!.Faces;
+        var faces = gz.Generated()!.Lines!.Rail!.Faces;
         Assert.NotEmpty(faces);
         var (steep, stretched) = SteepStretched(gz, 2f, v => faces.Any(f => f.At.DistanceTo(new Vector2(v.X, v.Z)) < 120f));
         Assert.True(steep > 50, $"{steep} steep ground triangles by the faces");
@@ -265,7 +266,7 @@ public class GeneratedWorldTests
     public void APlateauWithNoEdgeInReachTakesNoOverlay()
     {
         var gz = IslandSeedOne.Value;
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         float q = GeneratedWorld.MeshMetres, x0 = g.Centre.X - g.HalfExtent, z0 = g.Centre.Y - g.HalfExtent;
         // Reach: the fade, plus a triangle's diagonal on each side, as a cut piece's corner lies within one of the contour.
         float reach = TileSolverTests.Islands.Profile!.GroundEdges.Fade + (3f * q);
@@ -420,7 +421,7 @@ public class GeneratedWorldTests
         gz.Meshes.Add(sea);
 
         GeneratedWorld.Apply(gz, 2, TileSolverTests.Desert, null, coast: true);
-        var grid = gz.Generated!;
+        var grid = gz.Generated()!;
         Assert.True(grid.WaterQuads > 0);
         int quads = 0;
         foreach (var idx in world.PartitionNodes!.Where(i => i != marker))
@@ -768,7 +769,7 @@ public class GeneratedWorldTests
     {
         var gz = HandBuiltWorld(out var world, out _, out int marker);
         GeneratedWorld.Apply(gz, 3, TileSolverTests.Desert);
-        var grid = gz.Generated!;
+        var grid = gz.Generated()!;
 
         Assert.Equal(GeneratedStones.Variants, grid.StoneMeshes.Count);
         foreach (int index in grid.StoneMeshes)
@@ -890,7 +891,7 @@ public class GeneratedWorldTests
 
         var tiles = SeamTiles.Parse(ObjectTiles(width: 1, objects: """[{"kind":"node","name":"hut","x":100,"z":300},{"kind":"node","name":"nothere","x":500,"z":500}]"""), TileSolverTests.DesertProfile);
         GeneratedWorld.Apply(gz, 3, tiles, new[] { new TileSolver.Pin(1, 1, 5, 7) });
-        var grid = gz.Generated!;
+        var grid = gz.Generated()!;
 
         // A quarter turn carries (100, 300) to (1024 - 300, 100) in the box at cell (5, 7).
         Assert.Equal(2, grid.Objects.Count(o => o.Kind == SeamTiles.TileObject.NodeKind));
@@ -1016,7 +1017,7 @@ public class GeneratedWorldTests
         Assert.Equal("tower.tif", gz.Materials[mesh.Polygons[0].MaterialIndex].TextureName);
         Assert.Equal(
             new[] { new GeneratedWorld.Borrowing("C1", "stripe", true), new GeneratedWorld.Borrowing("C1", "tower", false) },
-            gz.Generated!.Borrowed.OrderBy(b => b.Texture));
+            gz.Generated()!.Borrowed.OrderBy(b => b.Texture));
         var textures = world.PartitionNodes!.Where(i => gz.Nodes[i].Name.StartsWith("gen_", StringComparison.Ordinal))
             .SelectMany(i => gz.Meshes[gz.Nodes[i].MeshIndex].Polygons).Select(p => gz.Materials[p.MaterialIndex].TextureName).ToHashSet();
         Assert.Contains("stripe.tif", textures);
@@ -1109,7 +1110,7 @@ public class GeneratedWorldTests
         var islands = TileSolverTests.Islands;
         var p = islands.Profile!;
         var gz = IslandWorld(islands, 1);
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         var strip = g.TemplateGround;
         Assert.NotEmpty(strip);
         var chunks = gz.Nodes.Where(n => n.Name.StartsWith("gen_", StringComparison.Ordinal)).Select(n => n.Index).ToHashSet();
@@ -1131,7 +1132,7 @@ public class GeneratedWorldTests
         Assert.InRange(6 * repeats, 200, 1500);
         var desert = HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(desert, 1, TileSolverTests.Desert, null, true);
-        Assert.Empty(desert.Generated!.TemplateGround);
+        Assert.Empty(desert.Generated()!.TemplateGround);
     }
 
     /// <summary>A Plains survey track and its junctions draw their pictures at their own scale on every piece they cover. A
@@ -1417,7 +1418,7 @@ public class GeneratedWorldTests
         {
             var gz = HandBuiltWorld(out _, out _, out _);
             GeneratedWorld.Apply(gz, seed, plains);
-            var g = gz.Generated!;
+            var g = gz.Generated()!;
             int mat = gz.Materials.FindIndex(m => m.TextureName == "plains_scoured.tif");
             var fields = new[] { "wheat_ripe", "wheat_young", "fallow", "stubble" }.ToDictionary(f => gz.Materials.FindIndex(m => m.TextureName == $"field_{f}.tif"), f => f.Replace("_", string.Empty));
             var low = new Vector2(g.Centre.X - g.HalfExtent, g.Centre.Y - g.HalfExtent);

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;

@@ -9,6 +9,7 @@ using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -1504,10 +1505,10 @@ public sealed class TestContext
     // Disposing twice restores nothing a second time, so a nested scope cannot outlive its owner.
     private sealed class SoundRangeScope : IDisposable
     {
-        private readonly float _previous = Mech3.SoundFalloff.RangeScale;
+        private readonly float _previous = Mech3.Files.SoundFalloff.RangeScale;
         private bool _restored;
 
-        internal SoundRangeScope(float scale) => Mech3.SoundFalloff.SetRangeScale(scale);
+        internal SoundRangeScope(float scale) => Mech3.Files.SoundFalloff.SetRangeScale(scale);
 
         public void Dispose()
         {
@@ -1516,7 +1517,7 @@ public sealed class TestContext
                 return;
             }
             _restored = true;
-            Mech3.SoundFalloff.SetRangeScale(_previous);
+            Mech3.Files.SoundFalloff.SetRangeScale(_previous);
         }
     }
 }

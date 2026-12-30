@@ -53,7 +53,7 @@ public class GeneratedTunnelTests
                 }
             }
         }
-        return (gz.Generated!, triangles);
+        return (gz.Generated()!, triangles);
     }
 
     internal static string Check(GeneratedWorld.Grid g, List<Vector3[]> ground, Func<GeneratedRail.Span, bool>? which = null)

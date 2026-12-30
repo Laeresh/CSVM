@@ -79,7 +79,7 @@ internal static class StereoPaneSuites
         ctx.RequireInterp();
         var root = new Node3D { Name = "world-flare-layers" };
         ctx.Host.AddChild(root);
-        using var textures = new Mech3.TextureArchive(texturesPath);
+        using var textures = new Mech3.Files.TextureArchive(texturesPath);
         try
         {
             uint main = SplitScreen.OwnViewCullMask(SplitScreen.PaneCullMask(Mech3.ZoneGate.OpenCullMask(0xFFFFFu)), 0);
@@ -171,7 +171,7 @@ internal static class StereoPaneSuites
     }
 
     // One flare per pane mask, each quad checked against every pane and picture mask.
-    private static void Layers(TestContext ctx, Node3D parent, Mech3.TextureArchive textures, uint[] paneMasks, string label)
+    private static void Layers(TestContext ctx, Node3D parent, Mech3.Files.TextureArchive textures, uint[] paneMasks, string label)
     {
         var root = new Node3D { Name = label.Replace(' ', '_') };
         parent.AddChild(root);

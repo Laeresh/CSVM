@@ -1175,7 +1175,7 @@ public sealed class OriginalLobbyScreen : IOriginalScreenModule
     /// its id; empty for a stock row.</summary>
     internal static string ModName(NetModSet mods, int row) =>
         row >= DogfightLobby.AirframeCount && mods.NodeOf(row) is { Length: > 0 } id
-            ? CSVM.Mech3.AirframeRegistry.Shared.Find(id)?.DisplayName ?? id
+            ? CSVM.Mech3.Files.AirframeRegistry.Shared.Find(id)?.DisplayName ?? id
             : string.Empty;
 
     /// <summary>Whether a mission rule's radio or checkbox stands ticked under

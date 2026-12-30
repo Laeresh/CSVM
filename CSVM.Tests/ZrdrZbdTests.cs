@@ -6,7 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 using Xunit.Abstractions;
 

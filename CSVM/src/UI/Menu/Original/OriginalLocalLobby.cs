@@ -441,7 +441,7 @@ public sealed class OriginalLocalLobby : IOriginalScreenModule
             if (slot >= seats.Count)
             {
                 var bot = bots[slot - seats.Count];
-                string mod = bot.ModAirframe is { } id ? Mech3.AirframeRegistry.Shared.Find(id)?.DisplayName ?? id : string.Empty;
+                string mod = bot.ModAirframe is { } id ? Mech3.Files.AirframeRegistry.Shared.Find(id)?.DisplayName ?? id : string.Empty;
                 _lobby.ComposePlayerRow(layers, slot, bot.Callsign, PlaneText(mod, bot.Airframe, true), false, 0f, true, false);
                 continue;
             }

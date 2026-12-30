@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -230,6 +231,9 @@ public static class GeneratedWorld
             System.Globalization.CultureInfo.InvariantCulture, out int seed) ? new GeneratedStage(profile.Biome, seed, coast) : null;
     }
 
+    /// <summary>The ground <see cref="Apply"/> laid in place of the chapter's, null on a chapter's own world.</summary>
+    public static Grid? Generated(this GameZ gamez) => (Grid?)gamez.LaidGround;
+
     /// <summary>Puts <paramref name="grid"/>'s biome's own ground textures into <paramref name="archive"/>. The 1024 px
     /// set goes in while an HD pack is loaded, else the original-resolution one. A ground's
     /// <c>_normal</c> map goes in beside it. Returns how many loaded; a missing file leaves the chapter's texture.
@@ -422,16 +426,12 @@ public static class GeneratedWorld
         int repeat = BorderCells(profile);
         terrain.StoneMeshes = GeneratedStones.AddMeshes(gamez, rock);
         if (profile.GroundEdges.EdgeMetres.Any(m => m > 0f))
-        {
             terrain.EdgeMaterials = new[] { palette.RockEdge, palette.ScrubEdge, palette.BeachEdge, palette.Talus, palette.Bank, palette.PlotFringe }
                 .Where(m => m >= 0).ToHashSet();
-        }
-        gamez.Generated = terrain;
+        gamez.LaidGround = terrain;
         long generated = System.Diagnostics.Stopwatch.GetTimestamp();
         foreach (var area in terrain.Pinned)
-        {
             Log.Info("world", $"generated world: a pinned tile covers x {area.Position.X:0}..{area.End.X:0} z {area.Position.Y:0}..{area.End.Y:0}");
-        }
 
         float left = terrain.Centre.X - half;
         float highZ = terrain.Centre.Y + half;

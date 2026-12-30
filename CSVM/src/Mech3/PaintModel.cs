@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using CSVM.Extraction;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 

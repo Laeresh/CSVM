@@ -6,6 +6,7 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Rigs;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;

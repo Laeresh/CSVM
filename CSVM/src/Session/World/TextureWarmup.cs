@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;

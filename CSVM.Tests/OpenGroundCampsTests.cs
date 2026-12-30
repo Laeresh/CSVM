@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -107,7 +108,7 @@ public class OpenGroundCampsTests
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 2, MixedBiomes.Tiles("desert", Profile("desert")));
-        var p = gz.Generated!.Profile;
+        var p = gz.Generated()!.Profile;
         int Material(string texture) => gz.Materials.FindIndex(m => m.TextureName == texture + ".tif");
         int dirt = Material(p.Camps.DirtTexture), edge = Material(p.Grounds.Scrub.Edge!);
         bool Edged(GameZPolygon q) => q.OverlayPasses?.Any(o => o.MaterialIndex == edge) ?? false;

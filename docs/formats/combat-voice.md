@@ -250,7 +250,7 @@ The extraction shows:
   seven dead single-id rows ([instant-action.md](instant-action.md), "The player and the
   wingmen"); its other four slots and all thirteen militia wave accents reach live ids.
 
-**Runtime (`CSVM/src/Mech3/CombatVoice.cs`).** The chain above is a queryable service:
+**Runtime (`CSVM/src/Mech3/Files/CombatVoice.cs`).** The chain above is a queryable service:
 `accentID` → pool → `PilotFor(accent, turn)` (the deal above, a dealt id with no clip def
 answering null) → `PlayableFor(voId, family)`,
 which returns the `_random` group when authored, else the bare def; both feed

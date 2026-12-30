@@ -158,7 +158,7 @@ struck material, and the shipped chapters spend it sparingly:
   `blacksmokepuffer` puff are the wall debris of `OriginalScreenshots/Videos/30 Slu building.mp4`.
   That clip is this hangar (the zeppelin inside it, 30 cal slug), not the Hollywood film lot.
 
-`SceneBuilder.ClassifySurface`'s `buildings` string is a separate, cosmetic classification and does
+`SurfaceClass.Of`'s `buildings` string is a separate, cosmetic classification and does
 not select the impact. The original reads the id per polygon (the hit record's material pointer,
 [weaponRay.md](weaponRay.md)); `MeshColliders` matches that by splitting a mesh's
 colliders by soil as well as by class, so every polygon of a body shares one `SoilId`, which

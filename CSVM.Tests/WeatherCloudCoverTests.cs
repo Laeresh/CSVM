@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using Godot;
 using Xunit;

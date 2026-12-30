@@ -8,6 +8,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.World;
@@ -342,17 +343,17 @@ internal sealed class Site
 
         // The placer keeps the spec's flak order, so a dropped place drops its model too.
         var unplaced = placement.Dropped.ToList();
-        _flakModels = FlakModels(_director.Mission, gamez.Generated?.Profile.Sortie) is { } models
+        _flakModels = FlakModels(_director.Mission, gamez.Generated()?.Profile.Sortie) is { } models
             ? _director.Mission.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).Zip(models).Where(p => !unplaced.Remove(p.First)).Select(p => p.Second).ToList()
             : Array.Empty<string>();
 
         // Our own dumps stand on one ground each, never across a yard's or a field's edge. On a chapter world they stand
         // clear of its painted rails, roads and water, and of the city's streets.
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var chapter = gamez.Generated == null
+        var chapter = gamez.Generated() == null
             ? ClearGround.Of(gamez, scene.Ground is { } city ? CityTraffic.Streets(gamez, city) : Array.Empty<CityTraffic.Run>()) : null;
         double indexed = clock.Elapsed.TotalMilliseconds;
-        var standing = gamez.Generated is { } grid && SupplyDump.Buildable(gamez)
+        var standing = gamez.Generated() is { } grid && SupplyDump.Buildable(gamez)
             ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, grid, Ground!, CareerTunes.Default), Ground!, CareerTunes.Default)
             : chapter != null ? SupplyDump.Follow(placement.Placed, SupplyDump.Settle(placement.Placed, (x, z) => chapter.Clear(x, z, SupplyDump.PenReach), Ground!, CareerTunes.Default, ClearGround.DumpReach, spaced: true), Ground!, CareerTunes.Default)
             : placement.Placed;
@@ -1017,7 +1018,7 @@ internal sealed class Site
 
         // A generated biome's own battery, or its light gun (FlakModels). The chapter's AA gun is the fallback.
         string? biomeGun = placed.Prefab != MissionGenerator.FlakPrefab ? null
-            : _flakSlot < _flakModels.Count ? _flakModels[_flakSlot++] : gamez.Generated?.Profile.Sortie.Battery;
+            : _flakSlot < _flakModels.Count ? _flakModels[_flakSlot++] : gamez.Generated()?.Profile.Sortie.Battery;
         if (biomeGun != null && PlaceBattery(placed, team, world, parent, scene, gamez, guns, biomeGun) is { } own)
         {
             return own;
@@ -1045,7 +1046,7 @@ internal sealed class Site
         {
             // A world that ships no AA gun, or whose ground replaced the chapter's, stands our own battery.
             parent.AddChild(holder);
-            if (FlakBattery.Build(holder, world, gamez.Generated?.Seed ?? 0, _targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)) is not { } battery)
+            if (FlakBattery.Build(holder, world, gamez.Generated()?.Seed ?? 0, _targets.Count(t => t.Prefab == MissionGenerator.FlakPrefab)) is not { } battery)
             {
                 parent.RemoveChild(holder);
                 holder.QueueFree();
@@ -1178,7 +1179,7 @@ internal sealed class Site
         var holder = dump.Copy;
         var tunes = CareerTunes.Default;
         Func<float, float, bool> clear = chapter != null ? (x, z) => chapter.Clear(x, z, ClearGround.CrateReach)
-            : gamez.Generated is { } grid ? (x, z) => !GeneratedSettlements.TrackNear(grid, new Vector2(x, z), ClearGround.CrateReach) : (_, _) => true;
+            : gamez.Generated() is { } grid ? (x, z) => !GeneratedSettlements.TrackNear(grid, new Vector2(x, z), ClearGround.CrateReach) : (_, _) => true;
         if (Ground is not { } probe
             || ClearGround.CrateSpot(new Vector2(holder.Position.X, holder.Position.Z), new Vector2(holder.Basis.X.X, holder.Basis.X.Z).Normalized(), clear, probe, placed, tunes) is not { } spot)
         {
@@ -1236,7 +1237,7 @@ internal sealed class Site
 
         bool client = _director.TrainDefence;
         string whose = client ? "the client's" : "the enemy";
-        if (world == null || scene == null || gamez.Generated?.Lines?.Rail is not { } rail
+        if (world == null || scene == null || gamez.Generated()?.Lines?.Rail is not { } rail
             || Train.Spawn(world, gamez, scene, rail, run.From, run.To, Train.Speed, client ? Train.Consist : Train.Armed, 1) is not { } train)
         {
             Log.Warn("core", $"career: {whose} train did not build, the {CareerBriefing.Title(_director.Contract.Job).ToLowerInvariant()} cannot be won");

@@ -88,7 +88,7 @@ public sealed class AiGunner : IGunnerAim
     /// against candidate node names by <see cref="AiTargetRanking.ObjectiveBiasFor"/>. An
     /// <c>--ai</c>/egen spawn carries no roster block and so no biases, the documented gap
     /// until mission spawns attach roster identities.</summary>
-    public System.Collections.Generic.IReadOnlyList<Mech3.AiRatingBias>? RatingBiases;
+    public System.Collections.Generic.IReadOnlyList<Mech3.Files.AiRatingBias>? RatingBiases;
 
     /// <summary>Whether the ranking gives a human-piloted candidate the decoded player weight
     /// (<see cref="AiTargetRanking.PlayerWeight"/>) over the base one. The campaign, Instant Action

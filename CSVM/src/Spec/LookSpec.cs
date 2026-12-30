@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Spec;
 
@@ -72,7 +73,7 @@ public sealed record LookSpec
     public float TerrainShadowCell { get; private set; } = 4f;
 
     /// <summary><c>--debug-clutterflag</c>: recolour the built world by each polygon's decoded
-    /// <c>no_clutter</c> flag (raw polygon bit <c>0x800</c>, <see cref="Mech3.GameZPolygon.NoClutter"/>)
+    /// <c>no_clutter</c> flag (raw polygon bit <c>0x800</c>, <see cref="Mech3.Files.GameZPolygon.NoClutter"/>)
     ///, flagged red, clear green, clutter blue. A build-time recolour, so there is no runtime
     /// toggle. See <c>docs/cli.md</c>.</summary>
     public bool DebugClutterFlag { get; private set; }
@@ -114,7 +115,7 @@ public sealed record LookSpec
 
     /// <summary><c>--mips=authored|generated</c>: whether a texture's levels 1 and 2 come from the
     /// archive's hand-authored <c>_1</c>/<c>_2</c> siblings (the default). The other choice box-filters
-    /// them from the base like every level below them. See <see cref="Mech3.TextureArchive.MipSource"/>.</summary>
+    /// them from the base like every level below them. See <see cref="Mech3.Files.TextureArchive.MipSource"/>.</summary>
     public TextureArchive.MipSource Mips { get; private set; } = TextureArchive.MipSource.Authored;
     public int AnimLod { get; private set; } = AnimDefs.HighLod;
 

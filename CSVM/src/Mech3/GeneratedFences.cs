@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -51,7 +52,7 @@ public static class GeneratedFences
     /// <summary>The node every farmstead's fence stands under, over a generated world whose profile fences any, else null.</summary>
     public static Node3D? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { } g || !g.Farmsteads.Any(f => f.Fenced))
+        if (gamez.Generated() is not { } g || !g.Farmsteads.Any(f => f.Fenced))
             return null;
         var steads = Lay(g, GeneratedTrees.Stands(g.Profile.Trees) ? GeneratedTrees.Place(g) : Array.Empty<GeneratedTrees.Tree>());
         var root = new Node3D { Name = "generated_fences" };

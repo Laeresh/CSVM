@@ -5,7 +5,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Spec;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -165,7 +166,7 @@ internal sealed partial class Train : Node
 
         world.IndexNames(holder);
         // The name query claims each root, which keeps the moving cars out of the world merge.
-        var models = GeneratedModels.Wire(world, holder, placed, gamez.Generated?.Seed ?? 0);
+        var models = GeneratedModels.Wire(world, holder, placed, gamez.Generated()?.Seed ?? 0);
         var cars = new List<Car>();
         float offset = 0f;
         for (int k = 0; k < consist.Count; k++)

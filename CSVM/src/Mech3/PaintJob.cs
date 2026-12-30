@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using CSVM.Extraction;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 
 namespace CSVM.Mech3;

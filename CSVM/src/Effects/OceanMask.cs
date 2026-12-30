@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 using Kind = CSVM.Effects.OceanMaskRaster.Kind;
@@ -490,7 +491,7 @@ internal sealed class OceanMask
         }
 
         // Places each painted coast's waterline from its texture's profile, then drops the moving
-        // hulls. A coast whose texture has no profile marks what ClassifySurface calls it.
+        // hulls. A coast whose texture has no profile marks what SurfaceClass.Of calls it.
         public void Finish(IReadOnlyDictionary<string, CoastProfile> profiles)
         {
             foreach (var c in _coasts)
@@ -609,10 +610,10 @@ internal sealed class OceanMask
         private void Read(Surface surface)
         {
             var (mesh, s, tex, xf, material, layers, movers) = surface;
-            bool water = SceneBuilder.ClassifySurface(tex) == "water";
+            bool water = SurfaceClass.Of(tex) == "water";
             bool isBase = water && SceneBuilder.IsOceanBaseTexture(tex);
             bool isSurf = water && SceneBuilder.IsSurfTexture(tex);
-            // The mask's own predicate: ClassifySurface keeps calling these land or edge water,
+            // The mask's own predicate: SurfaceClass.Of keeps calling these land or edge water,
             // since the colliders and the tile census read it.
             string stem = System.IO.Path.GetFileNameWithoutExtension(tex);
             bool seaTile = TextureArchive.IsPaintedSeaTile(stem);

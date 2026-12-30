@@ -31,7 +31,7 @@ public sealed partial class PausePreferences : Control
     private IMenuAudio? _audio;
     private Action<OptionsApplyExit>? _applied;
     private string _dataRoot = string.Empty;
-    private Mech3.TextureSet _rimage = Mech3.TextureSet.Empty;
+    private Mech3.Files.TextureSet _rimage = Mech3.Files.TextureSet.Empty;
     private BoardPalette _palette = BoardPalette.Chalk;
     private ComposedBoardView? _view;
     private PointerSeat? _seat;
@@ -75,7 +75,7 @@ public sealed partial class PausePreferences : Control
     /// <paramref name="audio"/> sounds its cues.</summary>
     public static PausePreferences? Build(
         string dataRoot,
-        Mech3.TextureSet rimage,
+        Mech3.Files.TextureSet rimage,
         MenuLayout? layout,
         ControlsFeature? controls,
         Action<OptionsApplyExit> applied,

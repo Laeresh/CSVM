@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -152,7 +153,7 @@ public sealed partial class GeneratedForest : Node3D
     /// <summary>The forest over a generated world whose profile lays one, else null.</summary>
     public static GeneratedForest? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { } grid)
+        if (gamez.Generated() is not { } grid)
             return null;
         long start = Stopwatch.GetTimestamp();
         if (ForestCover.Of(grid) is not { } cover)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -466,7 +467,7 @@ public sealed partial class GeneratedModels : Node
     /// <summary>The template a placed model is copied from: the first root of <paramref name="model"/> a generated
     /// world built, or null where none stands.</summary>
     public static GameZNode? TemplateOf(GameZ gamez, string model) =>
-        gamez.Generated?.Models.FirstOrDefault(p => p.Model == model) is { } p ? gamez.FindByName(p.Root) : null;
+        gamez.Generated()?.Models.FirstOrDefault(p => p.Model == model) is { } p ? gamez.FindByName(p.Root) : null;
 
     /// <summary>The local transform standing <paramref name="model"/>'s footprint centre at <paramref name="at"/>
     /// facing <paramref name="heading"/> degrees, as a world build stands it on level ground.</summary>

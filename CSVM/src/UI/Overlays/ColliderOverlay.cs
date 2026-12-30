@@ -113,10 +113,9 @@ public sealed partial class ColliderOverlay : Node
         Array.Empty<(Node3D, PlaneCollider)>();
 
     /// <summary>What each surface id resolves to on contact against this session's program,
-    /// <see cref="EffectCatalogue.ResolvedSurfaceIds(Mech3.AnimProgram)"/>, index == id. Null only
-    /// when the session has no world program, which is also the only case in which nothing carries
-    /// a stamped id: <see cref="ResolveId"/> then shows the raw one rather than inventing a
-    /// resolution nothing measured.</summary>
+    /// <see cref="EffectCatalogue.ResolvedSurfaceIds(Mech3.Files.AnimProgram)"/>, index == id. Null only
+    /// when the session has no world program, and then nothing carries a stamped id either. In that
+    /// case <see cref="ResolveId"/> shows the raw one, since no resolution was measured.</summary>
     public IReadOnlyList<int>? ResolvedSurfaceIds { get; init; }
 
     public override void _Process(double delta)

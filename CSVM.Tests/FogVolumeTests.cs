@@ -4,6 +4,7 @@ using System.Globalization;
 using CSVM;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using Godot;
 using Xunit;
@@ -419,7 +420,7 @@ public class FogVolumeTests
         int polygons = 0, flagged = 0;
         foreach (var node in gamez.Nodes)
         {
-            if (!WorldBuilder.IsFogVolumeNode(node) || node.MeshIndex < 0)
+            if (!FogVolumeSpec.IsFogVolumeNode(node) || node.MeshIndex < 0)
             {
                 continue;
             }

@@ -1,12 +1,12 @@
 # Mech3
 
-Everything that turns the player's install into a live scene: the game-file readers, the GameZ to Godot builders, and the animation runtime that drives the world (in `Mech3/Anim/`, a namespace above the rest).
+Everything that turns the player's install into a live scene: the game-file readers, the GameZ to Godot builders, and the animation runtime that drives the world. The readers of the game's files and what they hold are in `Mech3/Files/`, a namespace below the rest, and the runtime is in `Mech3/Anim/`, one above it.
 
 One `## src/...` entry per module, body at most 8 lines, 12 for the highest-traffic modules.
 
 Traps do not live here; the rule is in `docs/architecture.md`.
 
-## src/Mech3/GameZ.cs
+## src/Mech3/Files/GameZ.cs
 The GameZ model (nodes, models, materials, textures). `GameZZbd` builds it from the game files;
 `Load` reads unzbd's output (zip or unpacked dir) in the fork's shape, the modding path. It carries
 the fields the builders read: `IntersectSurface`, `Active`, `ZoneId`, `MissionTargetWord`,
@@ -16,7 +16,7 @@ query needs. It also answers what the JSON cannot: `WorldTransformOf`, `IsMarker
 `VertexColorsRestateMaterialColor`, and `MissionStructureTeam`/`MissionSlotOf`/`WorldObjectTeam`. `TablesGrew` drops the lazy parent, placement and gizmo maps after `ModAirframes.cs` appends a mod airframe. `CopySubtree` appends a copy of one of its own subtrees; `CopySubtreeFrom` copies another archive's, appending each donor mesh and material once and rewriting the taken meshes' material indices, so the donor is let go after (`GeneratedWorld`).
 Fields: [../formats/gamez.md](../formats/gamez.md), [../formats/world-structure.md](../formats/world-structure.md); teams: [../org/targeting.md](../org/targeting.md). Read `SceneBuilder.cs` next.
 
-## src/Mech3/TextureArchive.cs
+## src/Mech3/Files/TextureArchive.cs
 Texture lookup over one decoded archive, a `TextureSet` of `TextureZbd` records, building each image with `ImageOf` (RGB8 or RGBA8, the format the PNG decode gave) the first time it is asked for. It absorbs the
 stored-name quirks (20-char truncation prefix match, the fork's trailing doubled period) and classifies each texture's alpha twice, for two unrelated readers:
 `LastHadAlpha`/`LastAlphaIsSoft`, off the decoded pixels and the named soft-alpha families (`IsNamedSoftAlpha`), which scissor-versus-blend keys on, and `LastAlphaClass` from the texture
@@ -27,7 +27,7 @@ bias for `Launcher`. HD replacements are looked up by the set's `Archive` name (
 ## src/Mech3/TexturePack.cs
 The release build's texture step, run by `ExportRelease.ps1` under the editor binary (`CSVM_TEXTURE_PACK=<dir>`), because Godot's encoder is editor-only. It turns CSVM's own generated ground (both resolutions), city floor and cloud puff PNGs into `.bc.bin` files: mip chain built, a ground's drawn `_1`/`_2` levels in place, BC1 when opaque and BC7 for alpha and normal maps. The generated ground's edge overlays keep their PNG, since the world reads their alpha. `replaced.txt` lists the PNGs the export leaves out; a copy newer than its sources is kept between runs. The file form is `Utils/BlockCompression.cs`'s `Pack`/`Unpack`, `PackedPath` the name beside a PNG, and `Uniform` makes a texture array's layers one format. A dev tree holds no `.bc.bin`; the loaders (`GeneratedWorld.ReadPng`/`ReadPacked`, `CityGround`, `CloudPuffs`, the track and water) take a packed copy where one ships and decompress it for a reader of pixels.
 
-## src/Mech3/CoastProfile.cs
+## src/Mech3/Files/CoastProfile.cs
 Where a painted-coast texture crosses from water to land, engine-free over a `TextureImage`'s pixels: the UV axis whose
 column or row means vary most, the water end, the crossing and the fade from the 10 % to the 90 % point, each profile
 box-filtered over 5 texels and its ends averaged over 8. An alpha strip's water end is the transparent end whose colour
@@ -38,7 +38,7 @@ caches it; `CoastProfileTests`. Figures: `analysis/painted-coasts/FINDINGS.md`.
 
 ## src/Mech3/SceneBuilder.cs
 Shared GameZ-subtree to MeshInstance3D builder: triangulation, material and mesh caches, nearest-LOD only, a skip predicate. It replicates the original's draw order as depth bias (priority,
-A generated tile (`GameZ.Generated`) draws its edge overlays (`Grid.EdgeMaterials`: edge strips, talus, bank mud, field fringes) on an `edges` instance beside its `mesh`, split out of the one build so ranks and biases hold, which stops at the 3D Scenery word's `EdgeMetres` with a fade over the last fifth. A tile with a far mesh (`GameZNode.FarMeshIndex`) gains a `far` twin past the word's `FarMetres` when the word has one at build time, and `WorldMerge` leaves a twinned tile whole. `FollowGroundRanges` applies a live word change to every tile built.
+A generated tile (`GeneratedWorld.Generated`) draws its edge overlays (`Grid.EdgeMaterials`: edge strips, talus, bank mud, field fringes) on an `edges` instance beside its `mesh`, split out of the one build so ranks and biases hold, which stops at the 3D Scenery word's `EdgeMetres` with a fade over the last fifth. A tile with a far mesh (`GameZNode.FarMeshIndex`) gains a `far` twin past the word's `FarMetres` when the word has one at build time, and `WorldMerge` leaves a twinned tile whole. `FollowGroundRanges` applies a live word change to every tile built.
 subface, overlay pass, within-mesh surface rank, then `NodeBiasOf`'s cross-node tie-break off the world's `ConflictRank` map), applies CLAMP per surface off `UvsWithinUnitSquare` rather than blanket (under Enhanced in the shader,
 `SceneShaders.MipInsetLines`: half a texel of the bound texture at the sampled mip, `uv_edge_inset` only picking the axes, since an HD replacement reports the original's size), and colours a surface `vertex colour x material` except where the two restate each other.
 `BuildSubtree`'s `zoneGate` flag moves each instance onto its `zone_id` visual layer
@@ -55,6 +55,10 @@ A matched node with no mesh below it is an empty mesh (draw nothing); with no ma
 stay separate with the file's materials, from the importer's uncompressed arrays, each triangle surface reversed back
 ([../formats/gotchas.md](../formats/gotchas.md)) except under a mirroring transform. `SurfacesOf` and `AlbedoOf` (a mip-mapped
 base-colour copy) feed `SceneBuilder.cs`, which draws its own copy; `Current` follows `HdModels.Current`. `Scoped` reads a node out of an ancestor's file: the glTF node of its name whose ancestors follow most of the gamez names between, with no whole-file fallback. `KeepChapter`, called as a world session builds, drops other chapters' files and imports, keeping the airframe and bare keys. `StateOf` hands the parsed file to `ModAirframes.cs`, which reads each node's own mesh through `ReversedSurfaces` and its name through `NameOf` and `WithoutRepeat`; `Models` is the lookup a builder resolves keys against.
+
+## src/Mech3/Files/SurfaceClass.cs
+The surface class a texture's name gives, `water`, `buildings` or none. `MeshColliders` sorts its bodies by it, `MapEdgeExtender`
+its `--dump-tilegrid` census, and `TextureArchive.IsSea`, `Effects/OceanMask.cs` and `ClearGround` the water. `SurfaceClassTests`.
 
 ## src/Mech3/MeshColliders.cs
 The collision bodies of one gamez's meshes, `SceneBuilder.Colliders`. `Attach` splits a mesh into one trimesh body per
@@ -518,7 +522,7 @@ replaced. The digit is not the side (`wing_flare1` is starboard on the Warhawk).
 ## src/Mech3/WorldBuilder.cs
 Builds a chapter world (fullbright): the World node's children plus every partition-referenced
 subtree, skipping `horizon` (`BuildHorizon` builds the camera-anchored skydome separately, marking where its sun and moon cards stand, `MarkSkyCards`),
-`fvol*` (`IsFogVolumeNode`, the one list `FogVolumeSpec.VolumesOf` also reads, so the skipped set
+`fvol*` (`FogVolumeSpec.IsFogVolumeNode`, the one list `FogVolumeSpec.VolumesOf` also reads, so the skipped set
 and the cloud-scatter set cannot drift apart) and `dzpaths`. Every node the walk builds is stamped
 with its own `zone_id` visual layer (`SceneBuilder`, `zoneGate: true`), so the camera's weather
 state culls it; the cloud deck and the dome are the two exceptions, camera-anchored per rig and
@@ -599,7 +603,7 @@ Reads and writes take the clutter root's frame and are mirrored here, which keep
 A listed vegetation kind's Rich variant (`Stamps`: transforms, instance colours, the Rich material) is cut into cells of its own and drawn while `VegetationQualitySetting.RichOn`, so the variant is part of the layout `Recut` compares. A hidden or flattened stamp is a zero basis at its authored origin and carries over to the other variant as one at that variant's origin, and `SetRich` replaces the variant. A Rich stamp the brush mask dropped has a zero authored basis, so a zero-basis write is always a move, a show is `Restore`, and `Moved` tells a stamp the world moved from one the mask dropped; the activation and the crater cull read it, so a stamp hidden or cratered under Rich stays so after a live move to Original. A kind with a near model (`Near`, `VegetationModels`) cuts the Rich variant again into `VegetationModels.CellM` cells drawing the model, ranged again at the word's far edge on every `Recut` and dropped at `off` and standing under the builder's `ModelRoot`, outside the clutter root, so a crater walk and the suites' censuses read each stamp once; they are drawn exactly while the Rich variant is, and every stamp write reaches them, so the model hides, craters and shows with its card.
 A building with a hull (`City`, `CityModels`) has a third layout while `CityModels.On`: its stamps cut at the kind's own cell edge with the far box in place of the mesh and the box material, so a distant kind cell draws one node where the original drew one per mesh of the building. Its near variants are the near model's cells, cut again at `CityModels.CellM` and keyed by cell and variant (`Near.Variants`, `Near.VariantOf`), shadows off. A further mesh of the building takes a `City` with no box: its layout stays and its node hides while the city is drawn. The Original and Faithful layouts keep their buffers, so a live move swaps nodes and rebuilds nothing. Read `Clutter.cs`.
 
-## src/Mech3/ClutterTemplates.cs
+## src/Mech3/Files/ClutterTemplates.cs
 The chapter's `templates.zrd` (`ClutterTemplateSpec.Load`/`.Parse`): one `ClutterKindProps` per
 clutter DECORATION MODEL, carrying `substitute`'s weighted roll, `scale_range`, `far_fade_range`
 and the jitter, rotation, slope and damage keys the retail data leaves at their defaults. Static
@@ -700,7 +704,7 @@ The moving cars on the Enhanced city's streets, built by `CityDressing` from its
 Every car drives a closed `Path` of straights and level turns. On the axis-aligned grid (`Grid`) `BlockLoops` tiles the blocks with rectangles: a right loop drives the kerb lanes inside one, a left loop the inner lanes outside it. Every other lane, and any grid lane stretch no block loop drives (`Undriven`), takes a `UTurnLoop` down its street and back. The highway deck carries no floor, so its loops come from `CityHighway`. A path's pieces share one car pattern whose `Period` divides the path's length and outlasts every piece, so a car hands over between pieces and the stream closes on itself.
 The shader moves each car on `csky_time`, so nothing steps on the CPU and nothing is synced in multiplayer: `DrivingCode` rewrites the city shader's text to drive and paint a car from its custom data, and an additive lamp set per car darkens into the night and fogs out like the blocks. `CityTrafficTests` pins the loops, the period, the packing and `Drives` against both shipped layouts. Read `CityDressing.cs` next.
 
-## src/Mech3/Zrdr.cs
+## src/Mech3/Files/Zrdr.cs
 The reader of unzbd's zrdr output (zip or unpacked dir), kept as the modding path: `ReadScope`
 turns one into the `ZrdrFile` list `ZrdrSet.FromExtracted` wraps, and the path forms of `LoadFile`,
 `LoadFileOrEmpty`, content-sniffing `LoadMatchingFiles`, name-predicate `LoadFilesNamed` and
@@ -708,7 +712,7 @@ turns one into the `ZrdrFile` list `ZrdrSet.FromExtracted` wraps, and the path f
 (`vehicle.zrd.json` for a request of `vehicle.json`); v0.6.1's `vehicle.json` entries are not.
 `ZrdrDict` is the key/[values…] view over a reader's alternating list.
 
-## src/Mech3/ZrdrSet.cs
+## src/Mech3/Files/ZrdrSet.cs
 One reader scope (root, chapter or mission) as the `ZrdrFile`s every consumer reads in place of a
 path: `GameData.Zrdr`, `ChapterData.ChapterZrdr`/`MissionZrdr`, built by `Load` from a `zrdr.zbd`,
 by `Tooling/SyntheticZrdr.cs` in code, or by `FromExtracted` from a zip or folder. Its reads keep
@@ -718,13 +722,13 @@ for a string holding the filter, `LoadFilesNamed` sees `Key + ".json"`; both ski
 Every read is a deep copy, so a consumer's edit (an anim def keeps reader sub-lists) reaches no
 other session. `None` is an absent scope; a suite skips on it through `TestContext.RequireData`.
 
-## src/Mech3/GamePath.cs
+## src/Mech3/Files/GamePath.cs
 Splits a path the game's data names (`..\data\c1\m02\zrdr\cutscenes\cabpickup.zrd`) on `\` and `/`
 alike on every host: `FileName` for the leaf, `HasFolder` for a folder segment. `System.IO.Path`
 splits `\` on Windows only, so it keeps our own disk paths and never a game one. Callers:
 `MissionCutscenes` (the `cutscenes\` entries), `AnimProgram` (the scope gates' stems).
 
-## src/Mech3/LandingApproaches.cs
+## src/Mech3/Anim/LandingApproaches.cs
 A chapter's `landings.zrd` approach table resolved against the gamez: each row names an animation
 and a world node, and that node carries a `cone`, `half_cone` or `sphere` child whose single
 authored triangle IS the condition volume, plus a `land_on` child a mission definition activates to
@@ -734,7 +738,7 @@ resolved row holds its volume in the approach node's own frame, its attitude con
 band, and the geodesic attitude test beside them; the geometry is engine-free and
 `Session/Campaign/LandingApproachRuntime.cs` flies a player against it. Decode: [../formats/anim-definitions/cutscenes.md](../formats/anim-definitions/cutscenes.md).
 
-## src/Mech3/Pickups.cs
+## src/Mech3/Files/Pickups.cs
 A mission's compact `pickups.zrd` sensor table as `PickupSpec` (node name, radius in metres): the
 spheres `Session/Campaign/LadderSwitchRuntime.cs` tests the player against every frame. An absent or
 unreadable file resolves to an empty list rather than throwing. Nothing here starts the pickup
@@ -750,7 +754,7 @@ discarded, as `FUN_005ad630` discards it), which is how a weapon's `IMPACT` bloc
 Ids 0–5 are compiled into `crimson.exe`; ids 6–13 are the `LoadSoils`-loaded list from `ZBD/zrdr.zbd`
 `0xe631c`, reproduced by `analysis/surface-classification/soils_list.py`.
 
-## src/Mech3/AiNets.cs
+## src/Mech3/Files/AiNets.cs
 The chapter patrol-net reader ([../formats/ai-nets.md](../formats/ai-nets.md)): every `ne0NNNNN.zrd.json` in a chapter
 zrdr scope joined with its `neindex.zrd.json` name: nodes, the explicit edge list, raw per-node
 tags, the trailer attach target, and the net's own three volumes (`Volumes`, record elements 2–10
@@ -760,7 +764,7 @@ spelling), and `ChapterFirst` (the net an Instant Action actor is given). Consum
 `UI/Overlays/AiNetsOverlay.cs` and `Flight/Airframe/AiNetFollower.cs`. Golden counts asserted in
 `CSVM.Tests/AiNetsTests.cs`.
 
-## src/Mech3/Maneuvers.cs
+## src/Mech3/Files/Maneuvers.cs
 The shared maneuver-library reader ([../formats/ai-rosters.md](../formats/ai-rosters.md)): `zrdr/maneuvers.zrd`'s 17
 entries as `Maneuver` (name, `natural_touch` difficulty, timed attitude steps, the
 autogyro/relative/nitro/bias flags), plus the selection cull (`EligibleFor`: difficulty ≤ the
@@ -768,7 +772,7 @@ pilot's 1–9 `natural_touch`, with no interpolation table, the stat having no `
 entry by design) and the roster `signature_maneuvers` bitmask decode (`SignatureNames`, over
 `ExeTableOrder`). Consumers: `Flight/Ai/ManeuverExecutor.cs`; goldens in `ManeuversTests`.
 
-## src/Mech3/EnemyGenerators.cs
+## src/Mech3/Files/EnemyGenerators.cs
 The mission `egen.zrd.json` reader ([../formats/mission-entities.md](../formats/mission-entities.md)): the enemy generators that
 feed AI aircraft into a live mission, typed as `EnemyGeneratorDef` in the three shipped shapes
 (zeppelin launch 17, plain spawner 5, moving spawner 1); a `[null]` file reads as an empty list.
@@ -778,7 +782,7 @@ the close being the open name, as the original's loader has it. `DropDirection` 
 the career's cargo-bay wingmen. Consumed by `Session/AiGeneratorRuntime`; golden counts in
 `CSVM.Tests/EnemyGeneratorsTests.cs`.
 
-## src/Mech3/Zeppelins.cs
+## src/Mech3/Files/Zeppelins.cs
 The mission `zeppelins.zrd.json` reader ([../formats/mission-entities.md](../formats/mission-entities.md)): the 58 zeppelin
 instances typed as `ZeppelinDef`: motion limits, net name, targets, healthy zones plus
 `num_healthy_required` (defaulted to 1 and clamped to the healthy count, the decoded load
@@ -787,7 +791,7 @@ rule), engines, gasbags, cannons and `cannon_health`. Motion keys feed
 `Session/ZeppelinRuntime.WireDamage` (F18). Fixture units + install goldens
 in `CSVM.Tests/ZeppelinsTests.cs`.
 
-## src/Mech3/ZeppelinClass.cs
+## src/Mech3/Files/ZeppelinClass.cs
 Reads one zeppelin class file under `CSVM/data/zeppelins/` and resolves it, through
 `Mech3/ZeppelinRules`, into one `ZeppelinClass` record of final game numbers: length, top speed, gas
 bags, engines, armor grade, hit points, turrets, batteries, reserve and motion limits, and the hooks and hangar bays its
@@ -795,7 +799,7 @@ bags, engines, armor grade, hit points, turrets, batteries, reserve and motion l
 [../formats/zeppelin-classes.md](../formats/zeppelin-classes.md). `Session/World/ZeppelinRigger`
 turns the record into a `ZeppelinDef`. Tests in `CSVM.Tests/ZeppelinClassTests.cs`.
 
-## src/Mech3/ZeppelinRules.cs
+## src/Mech3/Files/ZeppelinRules.cs
 The shared `CSVM/data/zeppelins/rules.json` that every class resolves through: speed bands, unit
 factors, the gas bag rule, base hit points and the armor factor, weapon id to penetration tier,
 calibre to gun weapon, siege calibre to damage factor, size class and lift band limits, the role
@@ -813,7 +817,7 @@ path a real chapter's does; the wizard overlays only the fields a pilot can conf
 chosen environment's own `Load` result. `Militias` is the decoded militia table, each militia's aircraft and accent, read by the wizard and by the bot seats. `Presets` is the 19 Table of Contents presets, read by the setup screen (`UI.Menu.InstantActionPresets`) and the career's unique contracts. A row names its environment by chapter code and its mission type, aircraft, militias and skills by name, never by the record's dropdown indices, so no roster reordering invalidates it; the record layout, the offsets, the sentinel substitution and each preset's configuration are in [../formats/instant-action.md](../formats/instant-action.md), "Table of Contents presets". `spawn_points` and `dzones` stay in `Flight/Modes/SpawnPoints`
 and `Flight/Modes/StuntMission`, and the wingmen's fit rides beside the def (`WorldSpec.IaWingmanLoadout`) since it is a flight type. Two fields no `ia.json` key carries are the remake's own rules: `Lives`, and `RaceWindowMinutes`, the split screen stunt race's window, which only the wizard sets and which defaults to 5. Every optional key's default: [../formats/instant-action.md](../formats/instant-action.md).
 
-## src/Mech3/AiSkills.cs
+## src/Mech3/Files/AiSkills.cs
 The AI pilot-skill constants from `player.json`: the `ai_skill_parameters` block as
 `[value@1, value@9]` endpoint pairs indexed by the 1 to 9 rating (`At`), plus the accessors that
 read one aiv roster block's slots, every one defensive over a short block. `RosterSkills` is the
@@ -823,7 +827,7 @@ single-slot reads, and the spawn-facing `Roster*` readers cover the rest. `LoadR
 per-mission loader; `LoadGeneratorRoster` adds the positional-header join exposing disabled
 generator blocks. Slot numbers and meanings: [../formats/ai-rosters.md](../formats/ai-rosters.md).
 
-## src/Mech3/AiVolumes.cs
+## src/Mech3/Files/AiVolumes.cs
 `AiVolume` (radius, upper, lower) and `AiVolumeSet` (activation, attack, return): the one shape
 both authors of an AI's range volumes are read into, a roster block's twelve slots 8–19
 (`FromRosterSlots`, three named per volume plus a flag no block authors) and a net record's nine
@@ -842,7 +846,7 @@ index-addressed definition a node to write and a condition volume that moves wit
 (`AnimRuntime.IndexSpawnedVehicle`), so a definition posed `AT_NODE` the vehicle reaches the
 aeroplane the mission actually spawned. Read `LandingApproaches.cs` next.
 
-## src/Mech3/VehicleDefs.cs
+## src/Mech3/Files/VehicleDefs.cs
 The `vehicle.json` def table as an index, next to `Flight/Airframe/PlaneStats.cs`'s full read of one def:
 `DefForBlock` strips a block name's trailing `_N` ordinals until a def matches, `ModeOf` walks
 `kind_of` to the nearest authored `mode` (`jet` at the root, the engine's zero default),
@@ -852,7 +856,7 @@ of the nearest ancestor, else of the chain's `nodename`), `BaseDefForPlayerNode`
 `TitleOf`, `WeaponsOf` and `AttackOf` return the nearest authored value up that chain, `TitleOf` naming a hull whose block authors no slot 20 and the last two arming a hull with its def's own gun (an `AiWeaponSlot`, defined here) and giving it the radius its scorer admits candidates inside, `DefaultAttackRadiusM` the decoded 400 m both surface defs fall to for want of an authored `attack` ([../org/aiPilot.md](../org/aiPilot.md)).
 Pure over `FromRoot`, pinned in `CampaignRosterPlanTests`.
 
-## src/Mech3/FogVolumes.cs
+## src/Mech3/Files/FogVolumes.cs
 The chapter's `fogvol.zrd` (`FogVolumeSpec.Load`/`Parse`) plus `VolumesOf`, the gamez census of
 `fvol*` volumes: the two authored halves of the ambient cloud field `Effects/FogVolumeClutter`
 renders. `FogVolumeBox` carries the authored shape twice: as face planes, so `SignedDistance`
@@ -862,7 +866,7 @@ walks the real geometry, and as `FogVolumeFace` polygons (every mesh face not fl
 one consumer; `FindMapSpanningSlab` the test for a chapter's map-edge-continuation slab. Both
 halves pin off engine for all eight chapters (`CSVM.Tests/FogVolumeTests.cs`); schema in [../formats/fogvol.md](../formats/fogvol.md).
 
-## src/Mech3/Messages.cs
+## src/Mech3/Files/Messages.cs
 The game's localized string table, a case-insensitive key→value map resolving the `MSG_*` keys
 missions reference. `Load(IGameFileSource?)` reads the install's `strings.dll` (`FromStringsDll`: the
 `.data` key table joined to the `STRINGTABLE` by id through `Extraction/PeStringTable.cs`), empty
@@ -871,7 +875,7 @@ object. `Of` builds a table from pairs, for `Tooling/SyntheticMessages.cs`; `Fro
 `ParseExtracted` read unzbd's `messages.json`, the modding path. `Fill`/`Format` substitute a
 template's `%1`…`%9` placeholders (the HUD strings' format).
 
-## src/Mech3/UiStrings.cs
+## src/Mech3/Files/UiStrings.cs
 The original's UI string table by id, from `ui_strings.json` (`Extraction/RofFiles.cs`). Only the
 `langui` rows are kept: ids repeat across the two merged tables, and every menu range read is
 langui's. `FormatMessage` placeholders (`%1!d!`) convert to composite format, and a leading
@@ -881,7 +885,7 @@ extraction. `Language` is the rows' resource language ID, and `IsTranslation` ho
 primary language is not English, which turns the menus' chapter names to the game's own words.
 Ids and rows: [../formats/strings.md](../formats/strings.md).
 
-## src/Mech3/TgaImage.cs
+## src/Mech3/Files/TgaImage.cs
 The engine-free TGA decoder behind the hangar's art under the UI archive's `ASSETS/GRAPHICS`, and the
 decoded-image type the whole menu art seam is written against: types 2 and 10 (RLE) truecolour at
 24 or 32 bits, both row orders, to top-down RGBA8. Anything else, or a malformed or absent file,
@@ -889,14 +893,14 @@ decodes as null rather than throwing, because menu art is optional by design and
 not take a screen down. `FromRgba` wraps an already-decoded buffer as one of these, which is how
 `PngImage.cs` reaches the same art path. Read `ArtImage.cs` next.
 
-## src/Mech3/PngImage.cs
+## src/Mech3/Files/PngImage.cs
 The engine-free PNG decoder behind menu art, returning a `TgaImage` so both decoders feed one seam:
 8 bits per channel, non-interlaced, truecolour with (colour type 6) or without (type 2) alpha, all
 five row filters, and the `gAMA` transfer curve normalized to the UI baseline. A palette,
 16-bit channel, Adam7 file or malformed input decodes as null rather than throwing. `DecodeAny` is for files of other
 programs: every colour type and depth by its raw numbers, with each checksum read, so a half-written file is null. Read `ArtImage.cs` next.
 
-## src/Mech3/HdArt.cs
+## src/Mech3/Files/HdArt.cs
 The engine half of `Extraction/HdTextures.cs`. `Decode` reads a replacement and blackens every
 texel under alpha 0, where the pack leaves its green-screen key for filtering to bleed onto the
 edges. `Texture` uploads 2D art with `SetSizeOverride` at the original's size, and `Rimage` does it for one
@@ -945,7 +949,7 @@ picks the flare set by each original's plane-frame x, a rig flare stamped with t
 `CheckCockpit` checks cockpit names on the gamez tree, so an interior-less build rejects the same rig: hide names are airframe nodes, gauges are children of `cockpit1`'s `gauges`, and `glass` needs a `cockpit6` or `crosshair` polygon and fails beside a named assembly that holds it (the Brigand's `g730`, the Firebrand's `g184`).
 `PlayerNotice`, set by the launcher's menu entry, makes `Build` report it and build without the rig. Rigs come from `HdModels.RigFor`.
 
-## src/Mech3/CompiledAnim.cs
+## src/Mech3/Files/CompiledAnim.cs
 Reader for the fork's compiled `cam_anim`/`mis_anim` extraction (zip or dir), the modding path beside `AnimZbd.cs`: typed definitions,
 events, and the SI-script pool, where `Script(index)` parses lazily in `metadata.json` order.
 `AnimDefinition.Parse` restores the loader's record order: the extraction's first sequence beside an
@@ -955,7 +959,7 @@ into `AnimDefinition.PrereqNodes` beside the anim-list form's `PrereqAnims`, and
 reads the reader spelling into the same list. Decode, including the `active_raw` bit a leaf's state
 is read from: [../formats/anim-definitions.md](../formats/anim-definitions.md), [../formats/destructibles.md](../formats/destructibles.md).
 
-## src/Mech3/AnimDefs.cs
+## src/Mech3/Files/AnimDefs.cs
 The zrdr front-end: ANIMATION_DEFINITIONS reader files normalized into CompiledAnim's
 `AnimDefinition` model (op key SNAKE_CASE→PascalCase IS the compiled tag; unclaimed bodies stay
 under `raw`). Exists because compiled archives are incomplete: `zepstate`/`startanims` are reader-only.
@@ -963,7 +967,7 @@ Unit normalization happens HERE so handlers see one convention: reader rotations
 (ROTATE_STATE, FROM_TO rotate, XYZ_ROTATION → radians), PLAYER_RANGE metres (→ m²), ANIMATION_LOD
 tokens (to numbers). See [../formats/anim-definitions.md](../formats/anim-definitions.md).
 
-## src/Mech3/AnimProgram.cs
+## src/Mech3/Files/AnimProgram.cs
 Merges the compiled and reader front-ends for one mission plus `StartAnims` (`Load`: zrdr scopes as
 paths, the two compiled archives as models); `ScriptFor` resolves an event slot to its archive SI script. Two gates run first, both only with a compiled mission
 manifest present so a reader-only extraction is untouched: the mission-scope gate against that
@@ -976,7 +980,7 @@ because the archives load first, and the winner takes over the twin's reader-onl
 Runs the gamez material `cycle` flipbooks (water, surf, wakes, crowds) by swapping `albedo_tex`;
 frames resolve at build time while the TextureArchive is open, so an incomplete flipbook stays static.
 
-## src/Mech3/EffectCycles.cs
+## src/Mech3/Anim/EffectCycles.cs
 The `EFFECTS` block of the shared `effects.zrd`: the second source of material flipbooks, and the one
 that lights C1's refinery vent. An entry names a node but animates that node's MATERIAL, so this pass
 resolves each entry (node → first mesh under it → surface 0's material) and writes the frame list
@@ -993,7 +997,7 @@ an emitter is `Display/SplitScreen.cs`'s per-pane model, fed by `SetListeners`: 
 nearest and levels every player from `SoundFalloff.cs`, never Godot's; a definition without `3D`
 keeps its `VOLUME` level at any distance, unpanned. Each player sits on its definition's `SoundDef.Bus`. Under Enhanced Sound `Attach` and the one-shot path play `enhanced_sound.json`'s `swap` replacement for a sound at a node under its host (the Spruce Goose's engine loop and starts), read through `SoundDefs.EnhancedBlocks`. Next: `SoundFalloff.cs`.
 
-## src/Mech3/SoundFalloff.cs
+## src/Mech3/Files/SoundFalloff.cs
 The original's positional gain law, engine-free: what a listener distance, a definition's `RANGE`
 pair and its `VOLUME` come to in decibels. `AttenuationDb` is the distance term alone, `VolumeDb`
 the linear-gain conversion (ten decibels per doubling, not `20 log10`), `GainDb` the sum with the
@@ -1022,7 +1026,7 @@ while the gamez is in hand, and `Apply`'s `setActiveByIndex` delegate switches t
 world. Without the bind the verb is counted unapplied. `Switches(gamez, built)` runs the same decode dry over the gamez
 records, for a bake that must know the mission's switches before the bootstrap applies them. Through the bootstrap's `NameResolver`, over the built nodes alone, it leaves them as `Apply` does (`MissionSetupTests`): read `HangarFootprints.cs` next. Decode: [../formats/interp.md](../formats/interp.md).
 
-## src/Mech3/InterpScripts.cs
+## src/Mech3/Files/InterpScripts.cs
 The engine boot scripts, read from `ZBD/interp.zbd` through the session's game-file source
 (`BasePaths.Game`): every script's name and lines in file order, looked up by name without regard
 to case. `Load` returns null without a source or without the file, and each consumer reads that as
@@ -1032,14 +1036,14 @@ to case. `Load` returns null without a source or without the file, and each cons
 and the suites (`TestContext.RequireInterp`) read it from. `Read` refuses a file whose table
 and bodies do not tile it; `FromExtracted` reads unzbd's `interp.json`, the modding path. Layout: [../formats/interp.md](../formats/interp.md).
 
-## src/Mech3/TextureZbd.cs
+## src/Mech3/Files/TextureZbd.cs
 The reader for the texture archives `texture.zbd`, `rtextureN.zbd` and `rimage.zbd`, engine-free:
 `Read` decodes a whole file into `TextureImage`s in file order (name, collision rename, size, the header's alpha class and render-flags word, and the pixels as RGB8 or RGBA8, the layout the extracted PNG had).
 `Load(game, path)` returns null without a source or without the file, and `Read` refuses a file whose textures do not tile it. `TextureSet` holds one archive's records by `Key` without case, with the `Archive` name an HD pack files them under;
 `TextureSet.ForChapter` picks a chapter's highest `rtextureN` tier, else `texture.zbd`, the set `Spec/GameData.cs` loads per chapter beside `rimage`, and `Rgba` expands a record for the menus' engine-free art. `ChapterArchive` names that tier's install path, and `FromExtracted`/`ReadExtracted` read unzbd's texture zip or folder (manifest plus PNGs), the modding path.
 Layout, pixel decode and the alpha class: [../formats/texture-archive.md](../formats/texture-archive.md).
 
-## src/Mech3/GameZZbd.cs
+## src/Mech3/Files/GameZZbd.cs
 The reader for a chapter's `gamez.zbd` and the root `planes.zbd`, engine-free: `Read` decodes a
 whole file into the same `GameZ` model `GameZ.Load` builds from the extraction (nodes, meshes,
 materials and the texture table behind `GameZ.TextureNames`), and `Load(game, path)` returns null
@@ -1048,7 +1052,7 @@ models, not the file's sparse slot. Nothing in the engine calls it yet; the swit
 to the session in place of the zip path. `Read` refuses a file whose regions do not meet where its
 header says. Layout and the matrix-or-rotation rule: [../formats/gamez-zbd.md](../formats/gamez-zbd.md).
 
-## src/Mech3/ZrdrZbd.cs
+## src/Mech3/Files/ZrdrZbd.cs
 The reader for the root, chapter and mission `zrdr.zbd`, engine-free: `Read` opens the container
 through `Extraction/ZbdArchive.cs` and decodes every entry into a `ZrdrFile` in table order (stored
 name, collision rename, and the root list in the shape `Zrdr.LoadFile` returns, every number a
@@ -1058,7 +1062,7 @@ or today's zip spelling, case ignored, the first `player.zrd` for `player.json`.
 its files through `ZrdrSet.Load`.
 Value encoding and lookup rule: [../formats/zrdr.md](../formats/zrdr.md#binary-encoding).
 
-## src/Mech3/AnimZbd.cs
+## src/Mech3/Files/AnimZbd.cs
 The reader for a chapter's `cam_anim.zbd` and a mission's `mis_anim.zbd`, engine-free: `Read`
 decodes a whole file into the same `AnimArchive` model `AnimArchive.Load` builds from the
 extraction, every SI script decoded up front, and `Load(game, path, label)` returns null without a
@@ -1068,14 +1072,14 @@ is the one entry it adds. Of the call table it keeps each entry's kind (`AnimEve
 `Spec/GameData.cs`'s chapter loader calls it for a session's two archives. `Read` refuses a file
 whose records do not tile it. Layout: [../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
 
-## src/Mech3/AnimZbdEvents.cs
+## src/Mech3/Files/AnimZbdEvents.cs
 The sequence events of a compiled anim archive for `AnimZbd`: each of the 35 shipped event types'
 payload, as the bag `AnimEvent.Data` holds, with node, light, puffer and sound indices resolved
 through the definition's support arrays (`AnimZbdNames`, repeated node names spelled `~2`, `~3`).
 An event type no archive ships is refused. Payload layouts:
 [../formats/anim-definitions/compiled-archives.md](../formats/anim-definitions/compiled-archives.md).
 
-## src/Mech3/ScriptedPath.cs
+## src/Mech3/Anim/ScriptedPath.cs
 One authored waypoint path, resolved against the BUILT world through the runtime's own name
 resolver rather than out of the gamez: the roster names `pp1`, the chapter carries the transform-only
 subtree `pp1_aipath`, and its `pp1_aipN` children are the waypoints in ordinal order. Ten vehicles in
@@ -1083,7 +1087,7 @@ three missions carry one. A missing subtree, or fewer than two waypoints, resolv
 caller reports it instead of inventing a route. Where the name comes from:
 [../formats/ai-rosters.md](../formats/ai-rosters.md)'s `taxiPath` slot.
 
-## src/Mech3/WorldPartitionGrid.cs
+## src/Mech3/Files/WorldPartitionGrid.cs
 The world's spatial cell grid as a query: which gamez nodes does a world-space XZ rectangle cover?
 Built from `GameZNode.PartitionCellNodes` (the per-cell membership `PartitionNodes` flattens away)
 and the cells' own bounds. Its one reader is `MissionSetup`'s area verb. The rectangle is half-open
@@ -1241,7 +1245,7 @@ node-identity maps keep a freed call site as a KEY: `DropFreed` rebuilds them, `
 what one leaves, on `NameResolver`'s terms above. Generic, hooks late-bound via `Wire`; charter
 `CSVM.Tests/TemplateStageTests.cs`; `AnimRuntime.cs` has the reset and `RetireFreedNodes`.
 
-## src/Mech3/SequenceRunner.cs
+## src/Mech3/Anim/SequenceRunner.cs
 The engine-free sequence interpreter, extracted from `AnimRuntime` behind the `ISequenceHost` seam.
 `SequenceRunner` runs one sequence's event list against two clocks, its own and the owning
 `AnimInstance.Clock` a `START_TIME ANIMATION` gates on; its scope is per-event START_TIME gating,
@@ -1261,12 +1265,12 @@ carries its `Centre` (the damage node's gamez box centre, a replacement's ignore
 `Velocity` (stepped by `ZeppelinRuntime` for a zeppelin's zones, else zero), a mission record's fields (`Team`,
 `Owner`, `Gasbag`, `DiesBelowZero`, `Dormant`, `Reseed`), and the anchor's name and gamez ancestors for `TargetPool`, cached under the parent's id. Schema: docs/formats/destructibles.md; teams, position and velocity docs/org/targeting.md.
 
-## src/Mech3/WavFile.cs
+## src/Mech3/Files/WavFile.cs
 Pure-C# WAV parser with an MS ADPCM to PCM16 decoder (`DecodeMsAdpcm`), no Godot dependencies:
 Godot cannot load the game's WAV format (see docs/formats/sounds.md). A sound pack's 24-bit PCM and
 32-bit float files, plain or `WAVE_FORMAT_EXTENSIBLE` (not 24-bit samples in 32-bit words), are narrowed to PCM16 as well; `ParseMonoOrStereo` refuses a pack file of more than two channels.
 
-## src/Mech3/WavCues.cs
+## src/Mech3/Files/WavCues.cs
 The RIFF `cue ` chunk of a WAV as times in seconds, read from bytes already in hand. The briefing narration is the one consumer, reading its bytes
 out of `GameData.Sounds`: a reveal state's
 `WaitForMarker n` blocks on cue point `n`, and the durations around it are authored constants, so
@@ -1275,7 +1279,7 @@ is what `n` indexes. A file with no cue chunk, a non-WAV or a truncated one yiel
 rather than a failure. Kept apart from `SoundArchive.cs`, which decodes to a Godot stream, so a
 menu page needing only timings stays engine-free. Decode: docs/formats/briefing.md.
 
-## src/Mech3/SoundZbd.cs
+## src/Mech3/Files/SoundZbd.cs
 The reader for `soundsh.zbd` and `soundsl.zbd`, engine-free: `Load(game, path)` (null without a
 source or the file) or `Read(stream, name)` opens the table through `Extraction/ZbdArchive.cs`
 into `Sounds`, one `SoundFile` per entry in table order (the entry and its collision rename,
@@ -1285,7 +1289,7 @@ stream, and `Dispose` ends it; reads lock the stream, so any thread may read. Th
 `soundsh.zbd` once as `GameData.Sounds` (`Spec/GameData.cs`) and never closes it; every session,
 the score and the briefing read that one. `FromExtracted` stands unzbd's sound zip or folder in for the archive (the modding path, through `SoundArchive`, `Sounds` empty). Lookup rule: [../formats/sounds.md](../formats/sounds.md#the-sound-archives).
 
-## src/Mech3/SoundArchive.cs
+## src/Mech3/Files/SoundArchive.cs
 WAV lookup over the launch's `SoundZbd`, or over a soundsh/soundsl extraction (zip or directory,
 the modding path, which nothing opens by default), decoded through `WavFile` into cached
 streams; `Find(name, looped)` marks a forward loop when asked and caches per
@@ -1320,13 +1324,13 @@ Engine-free: where a run of back-to-back clips stands once started a given time 
 index and the offset into it, or past the end. `MissionRadio` joins a late radio call there, and
 `CSVM.Tests/NetDirectorLinkTests.cs` pins it.
 
-## src/Mech3/SoundDefs.cs
+## src/Mech3/Files/SoundDefs.cs
 sounds.json SETS parser: `snd_*` name to `SoundDef` (wav name, flags, range, volume, and the bus its `VOICE`/`MUSIC`/`SFX` flag picks, Voice when it carries none); the entry
 grammar and flag/key meanings are in docs/formats/sounds.md. `LoadGroups` parses the sibling
 `SOUND_GROUPS` block into `SoundGroup`s, the weighted random destruction/impact sounds a one-shot
 `SOUND` event resolves through (`air_mixed_exp_sg` to `snd_exp_hit*`).
 
-## src/Mech3/CombatVoice.cs
+## src/Mech3/Files/CombatVoice.cs
 The combat-voice resolver: roster `accentID` (slot 65) to a `voice.zrd` ACCENT row, to a pilot VO
 id pool dealt in order by `PilotFor(accent, turn)`, to clip defs. `PlayableFor(voId, family)` returns the one name to hand
 `MissionRadio.Speak`: the shipped `snd_<FAMILY>-A_id<N>_random` variant group where one is
@@ -1335,7 +1339,7 @@ set, reached through `WorldSession.Options.VoiceClipNames` with CLI and Instant 
 sits above this seam, in `Flight/Ai/AiVoiceDispatcher.cs` (the rules) and `Session/Roster/AiVoiceRuntime.cs`
 (the wiring), never in it. Decode: docs/formats/combat-voice.md.
 
-## src/Mech3/MissionCutscenes.cs
+## src/Mech3/Files/MissionCutscenes.cs
 Which of a mission's `mis_anim.zrd` `ANIMATION_DEFINITION_FILE` entries sit under its own
 `cutscenes\` directory, and the `ANIMATION_NAME`s those reader files define. That directory is the
 authored classifier for mid-mission choreography: the ambient world furniture (the zeppelin wiring,
@@ -1345,7 +1349,7 @@ entry, and one whose reader is missing or unreadable, resolves to nothing, so a 
 cutscene host and to `AnimRuntime.RangeGatedCalls`. Decode:
 docs/formats/anim-definitions/cutscenes.md.
 
-## src/Mech3/CampaignSequence.cs
+## src/Mech3/Files/CampaignSequence.cs
 The shared `cm_sequence.zrd` reader: the campaign's 24 flat mission entries in file order, each
 one's storage address (world folder, mission folder, `Persist.NNN`/`Mission.NNN` save id) and
 whether it flies with a wingman. `PreviousInSameChapter` is the engine's own backwards walk to the
@@ -1355,7 +1359,7 @@ which is why `Session/Campaign/CampaignProgression.cs` models a single integer p
 numberings one mission carries, and the folder-number-is-not-the-act rule, are on their own members; `ChapterNumber` inverts `ChapterFolder`, which is the environment digit an Instant Action pause dialog is keyed by.
 Decode: docs/formats/campaign-sequence.md.
 
-## src/Mech3/PufferState.cs
+## src/Mech3/Files/PufferState.cs
 One decoded `PUFFER_STATE` block: emission mode and cadence, velocity, size, lifetime, the texture
 flipbook and the fade bands, read by `Load` from an effects reader or by `FromAnimEvent` from a
 compiled anim event. Data only, so the animation layer can carry it across the `IEmitterFactory`
@@ -1377,7 +1381,7 @@ names it. All carry a rebased gamez index (`PointerBaseOf`) a compiled cross-arc
 binds; `StageFlown` puts the one flown airframe in the node table, with the cockpit interior the cockpit pass lifted out of it, and parks its hook, taking the airframe it replaces back out, but no chapter node hung on it unless that airframe is queued for deletion, so a second human's aeroplane cannot answer for the first's name. A skinned subtree gets its own
 builder, so `Paint` gives it its stand-in's livery; `ParkMarker` parks the marker and `IsParkedMarker`, the one parked test, says it holds no aircraft pose. Decode: docs/formats/anim-definitions/cutscenes.md.
 
-## src/Mech3/DecodeCache.cs
+## src/Mech3/Files/DecodeCache.cs
 The decoded inputs a world build can reuse: `Gamez(chapter, load)`, keyed by chapter since one store serves one launch's game
 data, and `Anim(chapter, mission, load)`, keyed by the pair for the same reason; collision, mute, the emitter factory and the
 prewarm list all act after the decode, on objects this never holds. It owns nothing disposable and nothing Godot. **Everything
@@ -1426,7 +1430,7 @@ round), and the `Solution` says where they landed. An `allow` bars placements pe
 ## src/Mech3/GeneratedWorld.cs
 The `--stage=generated:<biome>[-coast],<seed>` prototype. `Parse` reads the spec into a `GeneratedStage`, the biome found by `BiomeProfile.Named`; an unknown biome, or `-coast` where the profile's `sea.layouts` offers no coast, reads as null. The chapter, ground names and tuning are the biome profile's, which `Solve` and `Apply` take from the tile set (`SeamTiles.Profile`) and the `Grid` keeps (`Grid.Profile`); the static helpers take it too (`BorderCells(profile)`, `SeaCorners`, `DensityFactor`, `Vegetation`). A grid lays at its chapter's `world1` middle, `Grid.Centre` from `CentreOf(profile)`: C3's 16 km area puts it at (-8192, -8192), every other chapter's 12 km one at `Centre`, (-6144, -6144), which readers without a grid still take (`GeneratedMap.Extent`, the briefing chart's window); `GeneratedMap.ExtentOf(grid)` is a grid's own, and `GeneratedSites.From` lays its lanes over `Grid.Centre`. The numbers below are the desert's. `Apply` rewrites a private decode of C2's gamez (`ChapterData.FreshGamez`) before `WorldSession.Build`: partition entries with geometry
 leave `world1`'s grid, mesh-less markers stay, and 16 x 16 chunks of 1024 m meshed at 64 m from the desert tiles `TileSolver` lays (with any pins) take the grid. The chapter's own objects off the grid (`ChapterObjects`, `world1`'s children with geometry: its zeppelins, ships, trucks and flag bases) stand on its own ground, so only those `Apply`'s `placed` names are built (a career sortie's hulls, which `GameSession` passes); `DropChapterObjects` moves the rest under an inactive `UnbuiltNode`, where none reads as a library root an animation could call up. Each tile object (`Grid.Objects`) is its chapter's node of its name (C2's unless the tile names another) copied (`GameZ.CopySubtree`, or `CopySubtreeFrom` out of another chapter's world read once through `GameData.ReadChapterGamez` and let go; no mission-target word) into the cell under it, its own transform dropped and its footprint stood on the lowest ground under it (`Stand`), so it builds solid and destructible as world content; a missing name warns once. `Grid.ObjectNodes` holds the node index of each building stood, a copy or a generated model's root but no line work (`SetPieceKit.IsWork`: tunnel, viaduct and dam pieces and pylons, whose hulls span a hill or valley), and `Grid.PavedOutlines` the paved quads as one rectangle per run along a row, each grown by 200 m in `Grid.AirfieldClearing`: the buildings and the clearing are footprints `HangarFootprints.Of` keeps vegetation clear of. A `model` object stands one of our generated models (`GeneratedModels.Builder`, listed in `Grid.Models`), and `--debug-models` appends a row of them at the first pad. It leaves its `Grid` on the
-gamez (`GameZ.Generated`) with the stone shapes (`GeneratedStones.AddMeshes`). Chunks carry C2's `terpat04`, `terpat01` and `cliff01`, mapped top-down, a quad steeper than 45 degrees off a face's reach on `RockFace.Map`'s tilted plane, as is each steep piece of a portal's quad by its own heading (sand and scrub mirrored per 256 m
+gamez (`GeneratedWorld.Generated`) with the stone shapes (`GeneratedStones.AddMeshes`). Chunks carry C2's `terpat04`, `terpat01` and `cliff01`, mapped top-down, a quad steeper than 45 degrees off a face's reach on `RockFace.Map`'s tilted plane, as is each steep piece of a portal's quad by its own heading (sand and scrub mirrored per 256 m
 column and row of repeats), which `AddTextures` answers with the desert's own (`data/generated_ground`, each ground with a `_normal` map the Enhanced lit arm reads), edged by 4:1 overlays.
 World noise (`FoldBorder` keeps the edge repeats joined) swells the ground about 25 m (level within 0.7 of a pinned tile's half-size on both axes, fading out below 60 m). Where the profile's `swell.inland_rise` is above 0 (the islands) the land rises with the swell by that much as `BoxShare` finds the ground within `inland_metres` turning from half sea (a straight shore) to all land, held on a pin with it, so a coastal plain climbs inland and a small island stays low; the hills grow in by the same share (`Inward`), so a coast is plain and the hills stand inland. The swell darkens and warms the vertex colours, and
 paints `_bare` sand and scrub. Hill country (`Grid.Hill`, plan B19) adds ridged hills up to 130 m where a regional channel picks, thinned out where `BoxShare` finds rising tile ground near (so buttes and plateaus keep their cliffs), laid on the tile height by `HillWeight` (all of it on the basin, none at the beach top), held over a pinned tile and 600 m past it (`hills.hold_beyond`) at `hills.hold_mean` times the mean the hills and highlands carry on the land in the band one more `hold_beyond` out, so a pad among high ground meets it rather than sitting in a pit (0 on the desert, which holds them flat; 1 on the islands); sand and scrub it tips past the tool's 0.7 rock rule draw as rock (`Grid.SteepQuads`). Highlands (`Grid.Highland`, the profile's `ridges`, PLAN-generated-biomes B9) lift the land `lift` metres where their own region noise picks and carry ridges in the hills' crest shape (`Crests`) on their own noise channels. They grow in over the first `cliff_tile` metres of tile height above the sea, not by the inland share, so a highland meets the sea in a cliff. Under a highland the rock rule takes only quads reaching below `beach_top` plus `cliff_tile`, the cliff, which draws as rock rather than beach; its slopes keep their jungle and grass. A sea quad with no waterline piece within the quads `ShoreDistance` would read (`Grid.NoWaterlineNear`) and all four corners under the sea skips the surf ring's corner reads. They are held off pins as the hills are, and lay nothing where `lift` and `depth` are 0 (the desert). Volcanic cones (the profile's `volcanoes`, PLAN-generated-biomes B10) take up to `cones` sites from samples 256 m apart in a seeded order, each where `BoxShare` finds all tile ground within its foot land, no `Highland` reaches its middle or 64 points round half its foot and its foot, it clears every pin by its foot and `hills.hold_beyond`, and it stands `spacing` from earlier cones. A cone stands over the ground (`Math.Max`) up to `summit`, its flanks falling at `slope` and running on below the sea past its foot, so the sea floor keeps its depth, and a cone with no crater rounding its top over the crater's width; one with a crater (the active volcano, and `caldera_share` of the others) falls inside a `crater_metres` rim to a vent `crater_depth` lower, as C3's `volcano1` is modelled. A crater's lip square (`Grid.CraterLip`, its radius in whole 64 m quads round the vent) is rock ground drawn in `crater_texture` (`Grid.CraterVent`, `Grid.CraterAt`, C3's `crateredge`), its UVs mirrored four ways round the vent as model 751 lays them, with no rock edge overlay on the quads round it, and a cone's flanks keep the tile's ground, off the hills' rock rule. `active_share` of the seeds make the first cone the active volcano. `Grid.Landmarks` lists the cones (`Landmark`: `VolcanoKind` at the vent or `ConeKind` at the top, the foot's radius, and `PadRadius`, out to which a dormant cone's top or caldera floor is level at the position's height, `pad_metres` capped at 0.9 of the rim, 0 on the volcano), the volcano first, and `Grid.Volcano` is the active one or null: the hand-over a mission's site catalogue names. On a volcano seed `Apply` adds an empty node named `anim` in the vent's cell, since the chapter def binds on its root node and C3's `volcano1` left with the chapter's ground, and `WorldSession` hands the vent to `AnimRuntime.PufferMove`, which moves that def's `PUFFER_STATE` offset (a world point off `world1`) to the vent. A seed without a volcano has no such node, so the def never runs. Plateau tops with no rim, sink or upper mesa within 320 m carry channels as deep and wide as the basin's arroyos (`Grid.Channel`: the kept edges between the cells of a warped, jittered lattice, so they branch and join), held off pins as the hills are, and paired with their mirrored twins in the border block so its two sides match. The ground under them stays the tile's; `BedPlants` lines each bed with C2's sand bushes thickening toward its middle and C2's spruce and palms in the middle alone (`ClutterBuilder.Along`, weighed by `Grid.Bed`). Ground code 4 (`Ground.Paved`, an airfield's runway, taxiway and apron) takes `airfield_paved`, a texture no clutter template, Rich pick or stone keys on, mapped in world space; where the tile paints a paved quad (`Grid.PaintsAt`, read in the tile's unturned frame so markings turn with it) it takes the paint's texture instead, a later overlay paint as an overlay pass. A paint from a chapter the install lacks leaves the plain paving. `Grid.Borrowed` lists the other chapters' textures the copies and paints draw, which `AddTextures` takes from each chapter's archive (`GameData.ReadChapterTextures`), a paint's taking its name over. `Grid.PavedNear` answers whether paving meets a circle. Its density channel `DensityFactor` (0 bare, 1 neutral, 2 densest) is the Rich brush mask (`DensityMask`), 0 on a farm's plots, a camp, a strip's runs and a coal town and thinned by the forest's cover where the profile grows plants, with C2's entry through `Vegetation` (the profile's `plants`). Parallel ridges (`ParallelRidges`, the profile's `parallel_ridges`) are added after the breaks on their own hash layers 700 to 726 and noise channels 70 to 76, so no other field moves. They are held off pins and off the square each large pad offers (`pads.large_metres` round its middle, `RidgeHolds`, not the pad's whole two-cell box) by `ParallelRidges.Keep`, and faded toward the sea as the swell is. Their relief counts as carved, and a carved quad turns rock only where `ParallelRidges.Rock` says so as well (the steep flank's ledge band and the deepest steep hollows), so rock never covers a whole flank. `Grid.RidgeGaps` lists the gaps the field cut. `Grid.RidgeLines` and `Grid.ValleyLines` read the crest and floor lines back from the solved heights, and `Grid.RockTurn`, the profile's `rock_turn` plus the strike, turns the rock texture's UV in `BuildChunk`. Over the ridges the grid lays its lines (`GeneratedLines`, `Grid.Lines`, see its entry): planned right after the field, read in the sample pass as the floors' fall, carved after it, kept off by the field pads and the density mask, a water gap's walls passing the rock rule, and each chunk quad's bed ribbon added by `AddBed` after its ground. `Shade` is a ground vertex's baked colour, which the ribbon shares.
@@ -1554,7 +1558,7 @@ vertices, each scaled by the drawn ground's shade over the tile picture's baked 
 The paint a replacement airframe brings from its `paint/` folder and tint block: per-pattern `.BM` files (`Mask`), and per material and pattern the `ModTint.cs` it paints through (`TintFor`: the pattern's part mask, the all-pattern part mask, then the tint block). `For` answers a plane mod's (`ModAirframes.LiveryFor`, built by `Flight/Hangar/ModPlanes.cs`'s `Livery`) or else the model pack's (`FromPack`: `Extraction/HdModels.PaintFiles` and `rig.json`'s `tint`), cached per pack.
 `PlanePainter.cs` consults it before `PatternLibrary.cs`. Format: [../formats/model-packs.md](../formats/model-packs.md), "Liveries". Coverage: the `hd-model-livery` and `mod-plane-paint` suites.
 
-## src/Mech3/AirframeRegistry.cs
+## src/Mech3/Files/AirframeRegistry.cs
 The one list of player airframes: the eleven stock ones in airframe-id order (`Stock`, with the
 display names that key `camparam.json`), then the mod airframes registered at run time (`All`),
 each a string id with a stock parent. `Register(id, displayName, parentNode)` rejects an id that is

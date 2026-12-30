@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
 using CSVM.Utils;

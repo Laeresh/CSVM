@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -72,8 +72,8 @@ public sealed class SessionArchives
         StartupProfile.Record("sounds", mark);
 
         mark = StartupProfile.Mark();
-        var loadedSoundDefs = haveSounds ? Mech3.SoundDefs.Load(zrdr) : null;
-        var loadedSoundGroups = haveSounds ? Mech3.SoundDefs.LoadGroups(zrdr) : null;
+        var loadedSoundDefs = haveSounds ? Mech3.Files.SoundDefs.Load(zrdr) : null;
+        var loadedSoundGroups = haveSounds ? Mech3.Files.SoundDefs.LoadGroups(zrdr) : null;
         StartupProfile.Record("zrdr", mark);
 
         if (!mute && !haveSounds)

@@ -276,7 +276,7 @@ because they share the same frame sets (`fire101-112` etc.), so:
    surface 0's material record, which is the same per-material cycle block as (2); the draw loop
    then tests the material's own cycled bit per polygon. Materials are one record per texture, so
    `fire1.flt` is a **proxy** exactly like the interp's `watersetup`/`surfsetup`, and the cycle
-   reaches every polygon on that material. `src/Mech3/EffectCycles.cs` implements this,
+   reaches every polygon on that material. `src/Mech3/Anim/EffectCycles.cs` implements this,
    which applies both entries to their gamez materials before the world build so the existing
    `TextureCycler` picks them up. It needs no `OBJECT_ADD_CHILD` and no burn site.
 

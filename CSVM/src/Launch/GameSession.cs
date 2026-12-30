@@ -17,6 +17,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
@@ -1679,7 +1680,7 @@ public partial class GameSession : Node3D
     {
         // --debug-train: a train on the generated rail outside a contract, before --destroy so that can kill a car.
         if (_spec.Labs.DebugTrain is { } route && state.WorldRuntime is { } trainWorld && state.WorldScene is { } trainScene
-            && state.Gamez is { Generated.Lines.Rail: { } rail } trainGamez)
+            && state.Gamez is { } trainGamez && trainGamez.Generated() is { Lines.Rail: { } rail })
         {
             float end = rail.Line.Points[^1].Along;
             // A plane-less freecam builds no world-effects runtime, and the stack smoke plays through it.
@@ -1747,7 +1748,7 @@ public partial class GameSession : Node3D
         if (state.NodeSubtree == null)
             _labs!.BuildLightingLab(state, _sky?.Weather, _liveryResolver, SetGlobalIlluminationForFlight);
         var gamez = state.Gamez;
-        if (state.Gamez?.Generated is { } laid)
+        if (state.Gamez?.Generated() is { } laid)
             _labs!.BuildBiomeLab(laid.Profile, _restartSession);
         // The labs' ground under the cursor, built on the first ray, so a session that never asks never pays for it.
         var ground = new Lazy<Vector3[]>(() =>
@@ -1758,7 +1759,7 @@ public partial class GameSession : Node3D
             return triangles;
         });
         // A generated world's entry and noise mask are not C2's, so its lab would save them over C2's.
-        if (_vegetation is { Clutter: { Vegetation: { } vegetation } clutter } stage && gamez.Generated == null)
+        if (_vegetation is { Clutter: { Vegetation: { } vegetation } clutter } stage && gamez.Generated() == null)
         {
             _labs!.BuildVegetationLab(vegetation, stage.Apply, clutter.Mask, stage.Apply,
                 p => VegetationGround.LayersAt(gamez, p), (from, dir) => VegetationGround.RayHit(ground.Value, from, dir));
@@ -1824,7 +1825,7 @@ public partial class GameSession : Node3D
                 state.Data.ReadChapterGamez, contract?.Generated?.Grid, models, _career?.Hulls.Select(h => h.Def.Node),
                 lit: _spec.World.SkyTime is BiomeProfile.SkyTime.Dusk or BiomeProfile.SkyTime.Night);
             // --debug-lake: F17's reservoir by hand, behind the river's narrowest valley.
-            if (_spec.Labs.DebugLake is { } rise && gz?.Generated?.Lines is { River: { } river } lines)
+            if (_spec.Labs.DebugLake is { } rise && gz?.Generated()?.Lines is { River: { } river } lines)
             {
                 var (dam, width) = lines.Narrowest(river, rise);
                 var lake = lines.Flood(dam, dam.Water + rise);
@@ -1840,7 +1841,7 @@ public partial class GameSession : Node3D
             gamez, state.Chapter.Textures, state.Data.Sounds, state.Zrdr, state.Mute);
         state.Gamez = archives.Gamez;
         state.Textures = archives.Textures;
-        if (state.Gamez?.Generated is { } generated)
+        if (state.Gamez?.Generated() is { } generated)
         {
             GeneratedWorld.AddTextures(state.Textures, generated, state.Data.ReadChapterTextures);
         }
@@ -2127,7 +2128,7 @@ public partial class GameSession : Node3D
                 // program never references (D33). A class hull, a hull's hits, a generated model and a
                 // generated world's train come after the build, so their sounds are prewarmed too.
                 ExtraPrewarmNames = [.. _campaign?.Script.SoundGroupNames() ?? [], .. Session.World.ZeppelinRigger.SoundNames, Effects.HullHitSounds.MetalSource, .. GeneratedModels.SoundNames,
-                    .. state.Gamez.Generated == null ? [] : new[] { Session.Career.Train.RunningSound, Session.Career.Train.DerailSound }],
+                    .. state.Gamez.Generated() == null ? [] : new[] { Session.Career.Train.RunningSound, Session.Career.Train.DerailSound }],
                 // The lab's quiet stage: ambient playback deferred to its A toggle, staged templates
                 // relocated onto the call site. Safe this early, since a quiet-stage bootstrap
                 // dispatches only RESET_STATEs and never consults it.
@@ -3514,7 +3515,7 @@ public partial class GameSession : Node3D
         if (tex.AuthoredMipsAvailable > 0)
         {
             string refused = tex.AuthoredMipsRefused > 0 ? $", {tex.AuthoredMipsRefused} REFUSED" : "";
-            Log.Info("world", $"[textures] authored mip levels: {(Mech3.TextureArchive.Mips == Mech3.TextureArchive.MipSource.Authored ? $"{tex.AuthoredMipsInstalled} installed on {tex.AuthoredMipTextures} texture(s), of {tex.AuthoredMipsAvailable} this archive ships{refused}" : $"off (--mips=generated); this archive ships {tex.AuthoredMipsAvailable}")}");
+            Log.Info("world", $"[textures] authored mip levels: {(Mech3.Files.TextureArchive.Mips == Mech3.Files.TextureArchive.MipSource.Authored ? $"{tex.AuthoredMipsInstalled} installed on {tex.AuthoredMipTextures} texture(s), of {tex.AuthoredMipsAvailable} this archive ships{refused}" : $"off (--mips=generated); this archive ships {tex.AuthoredMipsAvailable}")}");
         }
         if (state.Textures.MissingTextures.Count > 0)
             Log.Info("world", $"[textures] {state.Textures.MissingTextures.Count} referenced texture(s) absent from this install: {string.Join(", ", state.Textures.MissingTextures)}");

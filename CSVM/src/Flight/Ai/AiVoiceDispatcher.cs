@@ -258,7 +258,7 @@ public sealed class AiVoiceDispatcher
     // DeathCry's), so availability tests see any death clip the pilot owns.
     private static string FamilyOf(Speaker speaker, int triggerId) =>
         triggerId >= 0 && triggerId < TriggerCount
-            ? Mech3.CombatVoice.TriggerFamilies[triggerId]
+            ? Mech3.Files.CombatVoice.TriggerFamilies[triggerId]
             : "";
 
     private Decision Gate(Speaker speaker, int triggerId, string family, float now, bool force)

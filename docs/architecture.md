@@ -32,15 +32,16 @@ differ.
 
 ### `src/Mech3/`, extraction readers, world and scene building
 
-Everything that turns the player's install into a live scene: the game-file readers, the
-GameZ→Godot builders, and the animation runtime that drives the world.
+Everything that turns the player's install into a live scene: the game-file readers (`Files/`), the
+GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`).
 
-- `src/Mech3/GameZ.cs`, the GameZ model and its reader of unzbd's output (zip or dir, the fork's shape): nodes/models/materials/textures JSON → C# objects.
-- `src/Mech3/TextureArchive.cs`, texture lookup over one decoded archive: resolves the name quirks, classifies each texture's alpha (soft vs hard).
+- `src/Mech3/Files/GameZ.cs`, the GameZ model and its reader of unzbd's output (zip or dir, the fork's shape): nodes/models/materials/textures JSON → C# objects.
+- `src/Mech3/Files/TextureArchive.cs`, texture lookup over one decoded archive: resolves the name quirks, classifies each texture's alpha (soft vs hard).
 - `src/Mech3/TexturePack.cs`, the release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures, and the packed file form the loaders read.
-- `src/Mech3/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
+- `src/Mech3/Files/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
 - `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
 - `src/Mech3/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
+- `src/Mech3/Files/SurfaceClass.cs`, the surface class a texture's name gives: water, buildings or none.
 - `src/Mech3/MeshColliders.cs`, a gamez mesh's collision: one trimesh body per surface class and soil, solid from the side each polygon is seen from.
 - `src/Mech3/SceneShaders.cs`, the scene's three shader families, one shader per key and graphics mode: the depth-biased surface, the sprite and the one-axis card.
 - `src/Mech3/ShaderText.cs`, the shader source several generators share: the includes, the common lines and terms, and the globals' names.
@@ -115,7 +116,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/CutoutCoverage.cs`, the shader text that ends an alpha cutout: the scissor, or Enhanced's edge through the MSAA samples.
 - `src/Mech3/ClutterActivation.cs`, draws each clutter stamp only while the world node it was stamped from is visible.
 - `src/Mech3/ClutterInstances.cs`, a clutter kind's drawn instances: one MultiMesh, or under Enhanced one range-culled node per map cell, and under Rich its near model's cells or a building's city box and near variants.
-- `src/Mech3/ClutterTemplates.cs`, the `templates.zrd` reader: each clutter decoration model's authored substitution table, scale range and fade distances.
+- `src/Mech3/Files/ClutterTemplates.cs`, the `templates.zrd` reader: each clutter decoration model's authored substitution table, scale range and fade distances.
 - `src/Mech3/VegetationSidecar.cs`, the shipped per-chapter vegetation list in `CSVM/data/vegetation.json`: the Rich variation per listed model, the sets the texture picks stamp and the textures that grow ground cover, read with warnings, one chapter's entry written by the vegetation lab.
 - `src/Mech3/VegetationMask.cs`, a chapter's vegetation brush mask over the world area, raw bytes beside the sidecar: sampled per listed stamp, painted by the lab's brush, and the density rule that keeps or drops a stamp under Rich.
 - `src/Mech3/GroundCoverShells.cs`, the Ground Cover word's `shells`: stacked shells drawing grass tufts and crop rows over the sidecar's cover textures near the camera, never on a brush-mask texel at 0 (C1's landing strips).
@@ -160,47 +161,47 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
 - `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
-- `src/Mech3/FogVolumes.cs`, the `fogvol.zrd` reader + the gamez `fvol*` volume census: what the ambient cloud field scatters, and where.
-- `src/Mech3/Zrdr.cs`, the modding path's reader of unzbd's zrdr zip or folder + `ZrdrDict`, the key/[values…] view over a reader's list.
-- `src/Mech3/GamePath.cs`, splits a path out of game data on `\` and `/` alike on every host, where `System.IO.Path` splits `\` on Windows only.
-- `src/Mech3/LandingApproaches.cs`, a chapter's `landings.zrd` approach table resolved against the gamez: volume, attitude cone, speed band.
-- `src/Mech3/Pickups.cs`, a mission's compact `pickups.zrd` sensor and radius table, the spheres the ladder switch tests against.
-- `src/Mech3/MissionCutscenes.cs`, the animation names a mission's own `cutscenes\` reader files define: the authored mark of mid-mission choreography.
-- `src/Mech3/AiNets.cs`, the chapter AI patrol nets: `ne0NNNNN` waypoint graphs, the `neindex` id to name table, tags and volumes.
-- `src/Mech3/AiVolumes.cs`, `AiVolume`/`AiVolumeSet`: the activation, attack and return volumes both authors write, plus the overlay.
-- `src/Mech3/VehicleDefs.cs`, the `vehicle.json` def index a roster spawn resolves a block against, and its airframe-node inverse.
-- `src/Mech3/Maneuvers.cs`, the shared maneuver library (`zrdr/maneuvers.zrd`): timed attitude-step programs and their gates.
-- `src/Mech3/CampaignSequence.cs`, the shared `cm_sequence.zrd` reader: the campaign's 24 flat mission entries and each one's storage address.
-- `src/Mech3/EnemyGenerators.cs`, the mission `egen.zrd.json` reader: the enemy generators in their three authored shapes.
-- `src/Mech3/Zeppelins.cs`, the mission `zeppelins.zrd.json` reader: each instance's motion, net, damage zones and cannons.
-- `src/Mech3/ZeppelinClass.cs`, a zeppelin class file resolved through `ZeppelinRules` into one record of final game numbers, engine-free.
-- `src/Mech3/ZeppelinRules.cs`, the zeppelin classes' shared `rules.json`: bands, factors, weapon tables and role templates.
+- `src/Mech3/Files/FogVolumes.cs`, the `fogvol.zrd` reader + the gamez `fvol*` volume census: what the ambient cloud field scatters, and where.
+- `src/Mech3/Files/Zrdr.cs`, the modding path's reader of unzbd's zrdr zip or folder + `ZrdrDict`, the key/[values…] view over a reader's list.
+- `src/Mech3/Files/GamePath.cs`, splits a path out of game data on `\` and `/` alike on every host, where `System.IO.Path` splits `\` on Windows only.
+- `src/Mech3/Anim/LandingApproaches.cs`, a chapter's `landings.zrd` approach table resolved against the gamez: volume, attitude cone, speed band.
+- `src/Mech3/Files/Pickups.cs`, a mission's compact `pickups.zrd` sensor and radius table, the spheres the ladder switch tests against.
+- `src/Mech3/Files/MissionCutscenes.cs`, the animation names a mission's own `cutscenes\` reader files define: the authored mark of mid-mission choreography.
+- `src/Mech3/Files/AiNets.cs`, the chapter AI patrol nets: `ne0NNNNN` waypoint graphs, the `neindex` id to name table, tags and volumes.
+- `src/Mech3/Files/AiVolumes.cs`, `AiVolume`/`AiVolumeSet`: the activation, attack and return volumes both authors write, plus the overlay.
+- `src/Mech3/Files/VehicleDefs.cs`, the `vehicle.json` def index a roster spawn resolves a block against, and its airframe-node inverse.
+- `src/Mech3/Files/Maneuvers.cs`, the shared maneuver library (`zrdr/maneuvers.zrd`): timed attitude-step programs and their gates.
+- `src/Mech3/Files/CampaignSequence.cs`, the shared `cm_sequence.zrd` reader: the campaign's 24 flat mission entries and each one's storage address.
+- `src/Mech3/Files/EnemyGenerators.cs`, the mission `egen.zrd.json` reader: the enemy generators in their three authored shapes.
+- `src/Mech3/Files/Zeppelins.cs`, the mission `zeppelins.zrd.json` reader: each instance's motion, net, damage zones and cannons.
+- `src/Mech3/Files/ZeppelinClass.cs`, a zeppelin class file resolved through `ZeppelinRules` into one record of final game numbers, engine-free.
+- `src/Mech3/Files/ZeppelinRules.cs`, the zeppelin classes' shared `rules.json`: bands, factors, weapon tables and role templates.
 - `src/Mech3/InstantAction.cs`, `InstantActionDef` and its three producers: a chapter's file, `--ia=`, and the launchscreen wizard.
-- `src/Mech3/AiSkills.cs`, `player.json`'s `ai_skill_parameters` endpoint pairs by rating, plus the aiv roster block accessors.
-- `src/Mech3/Messages.cs`, the game's localized string table: the key→value map behind every `MSG_*` key, read from `strings.dll`.
-- `src/Mech3/UiStrings.cs`, the original's UI string table by id: `langui` rows, with its placeholders converted for composite format.
-- `src/Mech3/TgaImage.cs`, the engine-free TGA decoder behind the hangar's art, and the decoded-image type the art seam uses.
-- `src/Mech3/PngImage.cs`, the engine-free PNG decoder behind the menus' `rimage` art, returning a `TgaImage` into the same seam.
+- `src/Mech3/Files/AiSkills.cs`, `player.json`'s `ai_skill_parameters` endpoint pairs by rating, plus the aiv roster block accessors.
+- `src/Mech3/Files/Messages.cs`, the game's localized string table: the key→value map behind every `MSG_*` key, read from `strings.dll`.
+- `src/Mech3/Files/UiStrings.cs`, the original's UI string table by id: `langui` rows, with its placeholders converted for composite format.
+- `src/Mech3/Files/TgaImage.cs`, the engine-free TGA decoder behind the hangar's art, and the decoded-image type the art seam uses.
+- `src/Mech3/Files/PngImage.cs`, the engine-free PNG decoder behind the menus' `rimage` art, returning a `TgaImage` into the same seam.
 - `src/Mech3/ArtImage.cs`, the one door menu art is loaded through: a path in, a decoded image or null out, decoder by extension.
-- `src/Mech3/AirframeRegistry.cs`, every player airframe: the eleven stock ones in id order, then mods registered by string id with a stock parent.
+- `src/Mech3/Files/AirframeRegistry.cs`, every player airframe: the eleven stock ones in id order, then mods registered by string id with a stock parent.
 - `src/Mech3/ModAirframes.cs`, a plane mod's `plane.glb` grafted into planes.zbd as an airframe of its own, drawn from the file.
 - `src/Mech3/ModTint.cs`, a plane mod's livery tint: mask and detail map, and the per-texel composite of the scheme's three colours over its base texture.
 - `src/Mech3/MarkerRig.cs`, a plane's firepoint/pylon/target rig from planes.zbd: plane-frame positions + co-located mounts; feeds `--dump-markers` and its `rig.json` template, body cockpit included.
 - `src/Mech3/PlaneRig.cs`, one airframe's `rig.json`: moved markers, prop, surface and flare overrides and the cockpit section, validated loudly at load.
 - `src/Mech3/PlaneRigPatch.cs`, applies a `PlaneRig` to the built plane before any marker read: moves and adds markers, stamps prop/surface overrides, picks flares.
-- `src/Mech3/CompiledAnim.cs`, reader for the compiled `cam_anim`/`mis_anim` archives: anim defs, sequences/events, lazy SI-script pool.
-- `src/Mech3/AnimDefs.cs`, the zrdr front-end: ANIMATION_DEFINITIONS reader files, normalized into one `AnimDefinition` model.
-- `src/Mech3/AnimProgram.cs`, merges the compiled + reader defs for one mission, holds `startanims`, resolves SI-script slots.
+- `src/Mech3/Files/CompiledAnim.cs`, reader for the compiled `cam_anim`/`mis_anim` archives: anim defs, sequences/events, lazy SI-script pool.
+- `src/Mech3/Files/AnimDefs.cs`, the zrdr front-end: ANIMATION_DEFINITIONS reader files, normalized into one `AnimDefinition` model.
+- `src/Mech3/Files/AnimProgram.cs`, merges the compiled + reader defs for one mission, holds `startanims`, resolves SI-script slots.
 - `src/Mech3/TextureCycler.cs`, runs the gamez material `cycle` flipbooks (water, surf, wakes) by swapping `albedo_tex`.
 - `src/Mech3/WorldSounds.cs`, `SOUND_NODE` ambient 3D emitters (one pooled player per host node) + `PlayOneShot` for destruction/impact audio.
 - `src/Mech3/WorldLights.cs`, packs the world's `LIGHT_STATE` point lights into the `csky_light_data` texture the fullbright world shader reads.
-- `src/Mech3/InterpScripts.cs`, the engine boot scripts read from `interp.zbd` in the game files, looked up by script name.
-- `src/Mech3/TextureZbd.cs`, the engine-free reader for `texture`/`rtextureN`/`rimage.zbd`: each texture's name, alpha class, flags and pixels, and `TextureSet`, one archive's records by name.
-- `src/Mech3/GameZZbd.cs`, the engine-free reader for `gamez.zbd`/`planes.zbd` into the `GameZ` model.
-- `src/Mech3/ZrdrZbd.cs`, the engine-free reader for `zrdr.zbd` into each reader file's list, with the lookup by name.
-- `src/Mech3/ZrdrSet.cs`, one reader scope (root, chapter or mission) as the lookup every consumer reads, each read a fresh copy.
-- `src/Mech3/AnimZbd.cs`, the engine-free reader for `cam_anim.zbd`/`mis_anim.zbd` into the `AnimArchive` model.
-- `src/Mech3/AnimZbdEvents.cs`, the compiled anim archive's sequence-event payloads, for `AnimZbd`.
+- `src/Mech3/Files/InterpScripts.cs`, the engine boot scripts read from `interp.zbd` in the game files, looked up by script name.
+- `src/Mech3/Files/TextureZbd.cs`, the engine-free reader for `texture`/`rtextureN`/`rimage.zbd`: each texture's name, alpha class, flags and pixels, and `TextureSet`, one archive's records by name.
+- `src/Mech3/Files/GameZZbd.cs`, the engine-free reader for `gamez.zbd`/`planes.zbd` into the `GameZ` model.
+- `src/Mech3/Files/ZrdrZbd.cs`, the engine-free reader for `zrdr.zbd` into each reader file's list, with the lookup by name.
+- `src/Mech3/Files/ZrdrSet.cs`, one reader scope (root, chapter or mission) as the lookup every consumer reads, each read a fresh copy.
+- `src/Mech3/Files/AnimZbd.cs`, the engine-free reader for `cam_anim.zbd`/`mis_anim.zbd` into the `AnimArchive` model.
+- `src/Mech3/Files/AnimZbdEvents.cs`, the compiled anim archive's sequence-event payloads, for `AnimZbd`.
 - `src/Mech3/Anim/`, the animation runtime, its dispatch-axis modules and its motion value types, and what fills its node table; `Mech3` below it names none of them.
 - `src/Mech3/Anim/AnimRuntime.cs`, the animation engine: bootstrap, live def instances, event dispatch, motions, conditions, lights, puffers, world effects.
 - `src/Mech3/Anim/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
@@ -219,26 +220,26 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/Anim/NameResolver.cs`, name to node resolution: the index, wildcard matcher, scope tier chain, symbol authority, anchors and the bind census.
 - `src/Mech3/Anim/CutsceneFastForward.cs`, the rate one cutscene episode's own definitions run at while the player holds a key through a scene that offers no skip.
 - `src/Mech3/Anim/RangeGateAuthority.cs`, which machine answers a `PLAYER_RANGE` gate: the host for one whose call closure raises a `CALLBACK`, each machine for the rest.
-- `src/Mech3/SequenceRunner.cs`, the engine-free sequence interpreter (event clock, LOOP, IF/ELSEIF, WAIT_FOR_COMPLETION) behind the `ISequenceHost` seam.
+- `src/Mech3/Anim/SequenceRunner.cs`, the engine-free sequence interpreter (event clock, LOOP, IF/ELSEIF, WAIT_FOR_COMPLETION) behind the `ISequenceHost` seam.
 - `src/Mech3/DestructibleRegistry.cs`, live per-instance HP for `HEALTH>0` anim defs, one pool per `(def, anchor)`; `Resolve` maps a struck collider back.
-- `src/Mech3/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
-- `src/Mech3/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
-- `src/Mech3/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
+- `src/Mech3/Anim/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
+- `src/Mech3/Files/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
+- `src/Mech3/Files/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
 - `src/Mech3/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
-- `src/Mech3/DecodeCache.cs`, the opt-in store of decoded, read-only world inputs keyed by chapter or by chapter and mission, so one chapter built many times is decoded once.
+- `src/Mech3/Files/DecodeCache.cs`, the opt-in store of decoded, read-only world inputs keyed by chapter or by chapter and mission, so one chapter built many times is decoded once.
 - `src/Mech3/EmptyStage.cs`, the `--stage=empty` test stage: a collidable ground plane under a code-generated grid, standing in for a chapter world.
-- `src/Mech3/WavFile.cs`, pure-C# WAV parser + MS ADPCM→PCM16 decoder (the game's format; Godot can't load it).
-- `src/Mech3/WavCues.cs`, a WAV's RIFF `cue ` chunk as ascending times in seconds, the marker clock the briefing narration's reveal script waits on.
-- `src/Mech3/SoundZbd.cs`, the engine-free reader for `soundsh`/`soundsl.zbd`: each WAV keyed by today's zip name, read on demand.
-- `src/Mech3/SoundArchive.cs`, WAV lookup over the launch's `SoundZbd` (or a sounds extraction) → cached stream (forward loop when LOOPED), a sound pack's file standing in under Enhanced Sound.
-- `src/Mech3/SoundFalloff.cs`, the original's positional gain law: a distance, a `RANGE` pair and a `VOLUME` to decibels, pure and engine-free.
+- `src/Mech3/Files/WavFile.cs`, pure-C# WAV parser + MS ADPCM→PCM16 decoder (the game's format; Godot can't load it).
+- `src/Mech3/Files/WavCues.cs`, a WAV's RIFF `cue ` chunk as ascending times in seconds, the marker clock the briefing narration's reveal script waits on.
+- `src/Mech3/Files/SoundZbd.cs`, the engine-free reader for `soundsh`/`soundsl.zbd`: each WAV keyed by today's zip name, read on demand.
+- `src/Mech3/Files/SoundArchive.cs`, WAV lookup over the launch's `SoundZbd` (or a sounds extraction) → cached stream (forward loop when LOOPED), a sound pack's file standing in under Enhanced Sound.
+- `src/Mech3/Files/SoundFalloff.cs`, the original's positional gain law: a distance, a `RANGE` pair and a `VOLUME` to decibels, pure and engine-free.
 - `src/Mech3/MusicPlayer.cs`, the state-driven score: one 2D streaming channel for menu, cabin and mission, with the decoded battle hold.
 - `src/Mech3/MissionRadio.cs`, the mission radio queue: the non-positional voice channel the campaign's objective callouts, VO dialogue chains and combat voice lines speak on.
 - `src/Mech3/LateStart.cs`, engine-free: the clip and offset a run of back-to-back clips stands at when started late.
-- `src/Mech3/SoundDefs.cs`, sounds.json parser: SETS `snd_*` → `SoundDef`; `LoadGroups` → the weighted-random `SOUND_GROUPS` + their dialogue chains.
-- `src/Mech3/CombatVoice.cs`, the combat-voice chain: roster `accentID` → `voice.zrd` pool → pilot VO id → clip defs, plus the mission's voice prewarm set.
+- `src/Mech3/Files/SoundDefs.cs`, sounds.json parser: SETS `snd_*` → `SoundDef`; `LoadGroups` → the weighted-random `SOUND_GROUPS` + their dialogue chains.
+- `src/Mech3/Files/CombatVoice.cs`, the combat-voice chain: roster `accentID` → `voice.zrd` pool → pilot VO id → clip defs, plus the mission's voice prewarm set.
 - `src/Mech3/Anim/TemplateStage.cs`, the effect-template stage as one module: pool-slot arithmetic, placement and following, copy identity, reveal and retire.
-- `src/Mech3/EffectCycles.cs`, the `EFFECTS` block of the shared `effects.zrd`: the second source of animated material cycles.
+- `src/Mech3/Anim/EffectCycles.cs`, the `EFFECTS` block of the shared `effects.zrd`: the second source of animated material cycles.
 - `src/Mech3/SurfaceRegistry.cs`, the original's surface-name registry: a material's `soil` id to its name, and the direction back.
 
 ### `src/Flight/`, the flying aircraft

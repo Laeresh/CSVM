@@ -121,7 +121,7 @@ internal static class ShaderText
         + "global uniform vec3 " + XrEyeRightGlobal + ";\n"
         + "global uniform vec3 " + XrOriginGlobal + ";";
 
-    // Enhanced mode only: what a surface SceneBuilder.ClassifySurface calls water gets instead of
+    // Enhanced mode only: what a surface SurfaceClass.Of calls water gets instead of
     // the matte world values. Screen-space reflection then has a glossy surface to march against.
     // TUNE, judged at the controls: roughness sets how far a reflection smears, specular how much
     // of it survives at a glancing angle. Roughness is also what quiets a per-texel reflection

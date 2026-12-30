@@ -5311,8 +5311,8 @@ public class OriginalLogbookTests
             "Right Wing Guns", "Left Wing Guns", "Outer Wing Guns 2", "Inner Wing Guns 2", "Nose Guns", "Nose Guns 2", "Rear Turret",
             "Low Inner Wing Guns", "Low Outer Wing Guns", "Upper Inner Wing Guns", "Upper Outer Wing Guns", "Center Guns 2", "Middle Wing Guns",
         };
-        var strings = CSVM.Mech3.UiStrings.Parse(System.Text.Json.JsonSerializer.Serialize(
-            names.Select((text, i) => new { id = 3060 + i, dll = CSVM.Mech3.UiStrings.Table, text })));
+        var strings = CSVM.Mech3.Files.UiStrings.Parse(System.Text.Json.JsonSerializer.Serialize(
+            names.Select((text, i) => new { id = 3060 + i, dll = CSVM.Mech3.Files.UiStrings.Table, text })));
         var shell = Bridge(out var career, hangar: true, strings: strings);
         var stats = HangarEconomy.StatsFor(career.Current!.Planes[0].Build);
         shell.Logbook!.ShowBlueprint(0);
@@ -7697,7 +7697,7 @@ public class OriginalLogbookTests
     }
 
     private static OriginalShell Bridge(
-        out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null, Func<StockLoadouts?>? stock = null)
+        out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.Files.UiStrings? strings = null, Func<StockLoadouts?>? stock = null)
     {
         var shell = Shell(out career, out _, nations, hangar, strings, stock);
         Press(shell, OriginalShell.CareerKey);
@@ -7721,11 +7721,11 @@ public class OriginalLogbookTests
         shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
     }
 
-    private static OriginalShell Shell(out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null) =>
+    private static OriginalShell Shell(out CareerFeature career, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.Files.UiStrings? strings = null) =>
         Shell(out career, out _, nations, hangar, strings);
 
     private static OriginalShell Shell(
-        out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.UiStrings? strings = null,
+        out CareerFeature career, out CareerStore store, Func<CareerNations>? nations = null, bool hangar = false, CSVM.Mech3.Files.UiStrings? strings = null,
         Func<StockLoadouts?>? stock = null, Spec.GameData? data = null)
     {
         store = new CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
@@ -7735,7 +7735,7 @@ public class OriginalLogbookTests
         setup.SetRoster(OriginalPresentation.Roster(Array.Empty<CustomPlaneDef>()));
         setup.Join(new ScriptedMenuSeat());
         return new OriginalShell(MenuLayoutReaderTests.OriginalLayout(), new FreeFlightFeature(), setup, _ => null,
-            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.UiStrings.Empty, StockAirframes.Node) : null, career: career, data: data);
+            hangar: hangar ? new HangarFeature(strings ?? CSVM.Mech3.Files.UiStrings.Empty, StockAirframes.Node) : null, career: career, data: data);
     }
 
     private static OriginalRow Row(OriginalShell shell, string key) => shell.Rows.Single(r => r.Key == key);
@@ -7745,7 +7745,7 @@ public class OriginalLogbookTests
     {
         Messages = TestExtracted.Data(TestData.DataRoot).Messages,
         Rimage = TestExtracted.Rimage(TestData.DataRoot),
-        Sounds = sounds ? CSVM.Mech3.SoundZbd.Load(GameFilesData.Source, Spec.GameData.SoundsPath) : null,
+        Sounds = sounds ? CSVM.Mech3.Files.SoundZbd.Load(GameFilesData.Source, Spec.GameData.SoundsPath) : null,
     });
 
     // FLY pressed on a contract over a generated world whose making waits for `gate` and then fails: the Loading box stands.

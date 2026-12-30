@@ -10,6 +10,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;

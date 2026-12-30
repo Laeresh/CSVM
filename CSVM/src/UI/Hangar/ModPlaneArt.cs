@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;

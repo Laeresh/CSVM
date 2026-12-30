@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -429,7 +430,7 @@ public class GeneratedSitesTests
 
                 // The vegetation keeps off the airfield's clearing: each base point within its reach of paving is kept clear.
                 // The grid's own quad test judges the paving, not the outlines.
-                Assert.NotEmpty(gz.Generated!.PavedOutlines());
+                Assert.NotEmpty(gz.Generated()!.PavedOutlines());
                 var floors = HangarFootprints.Of(gz, clearance: HangarFootprints.DefaultClearanceM);
                 for (float x = site.Position.X; x <= site.End.X; x += 8f)
                 {

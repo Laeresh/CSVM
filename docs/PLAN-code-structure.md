@@ -49,7 +49,7 @@ Nothing in this table is open.
 | 11 | How far is `FlightController` thinned out? | **Presence only.** Weapon handling and damage get a fresh decision once C21 to C23 have landed (C24) |
 | 12 | May a capped size grow? | **Only with a reason**: a `Size-Cap:` line in the commit message, as `Goldens:` does for a moved shot (C25) |
 | 13 | How far does the list of exceptions shrink? | **To zero, in stages** that merge on their own (B14) |
-| 14 | How is `Mech3` split? | **One part at a time**: painting, then the file readers, then the animation; the generated world and the scene last (D31) |
+| 14 | How is `Mech3` split? | **One part at a time**: the file readers with the rest of the animation, then painting; the generated world and the scene last (D31) |
 | 15 | `SessionSpec` or `CareerTunes`? | **Both.** 13 readers take the parts of `SessionSpec` they read, and `CareerTunes` gets six nested groups (D33) |
 | 16 | Which order holds inside the families? | The one under "The order inside the families", with `Flight.Weapons` below `Flight.Airframe` |
 | 17 | How does the work reach main? | **Item by item**, starting with A1, A2 and this plan. The user runs the complete `RunTests.ps1` with the goldens on their machine before each merge |
@@ -198,7 +198,7 @@ The families keep the ranks they have in `FamilyOrderTests`. Inside a family, lo
 
 | Family | Order | Exceptions |
 |---|---|---|
-| `Mech3` | `Mech3` < `Mech3.Anim`, until D31 adds the other parts | 0 |
+| `Mech3` | `Files` < `Mech3` < `Anim`, until D31 adds the other parts | 0 |
 | `Flight` | `Weapons` < `Modes` < `Airframe` < `Camera` < `Audio` < `Ai` < `Hud` < `Rigs` < `Hangar` | 0 |
 | `Session` | `Objectives` < `Roster` < `World` < `Campaign` < `InstantAction` < `Career` | 0 |
 | `UI` | `Menu` < `Hangar` < `Campaign` < `Paint` < `Screens` < `Menu.Original` < `Overlays` < `Labs`; `UI.Boards` is a family of its own | 0 |
@@ -385,7 +385,7 @@ takes 22 parameters, `TurretController`'s 15.
 | `Flight.Hud.TargetHud` | 1174 | 51 | 30 | 34 / 11 | WorldMarks 71 |
 | `Flight.Hud.GaugeCluster` | 1156 | 44 | 43 | 13 / 8 | _Draw 85 |
 | `Mech3.CityDressing` | 1152 | 29 | 12 | 12 / 4 | Slots 129 |
-| `Mech3.TextureArchive` | 1149 | 50 | 25 | 15 / 61 | Build 90 |
+| `Mech3.Files.TextureArchive` | 1149 | 50 | 25 | 15 / 61 | Build 90 |
 | `Flight.Hud.FlightHud` | 1147 | 49 | 42 | 53 / 16 | Draw 51 |
 | `Flight.Weapons.TurretController` | 1126 | 42 | 48 | 30 / 23 | SimStep 113 |
 | `Session.World.WorldSession` | 1108 | 11 | 19 | 69 / 3 | Build 489 |
@@ -464,7 +464,7 @@ tables in the list are text and need no split.
 | `Mech3.ClutterBuilder.PlaceAdded` | 163 | 14 | `Mech3/Clutter.cs:1583` |
 | `Session.Campaign.CampaignRosterPlan.Build` | 160 | 34 | `Session/Campaign/CampaignRoster.cs:231` |
 | `Tooling.Probes.Ai` | 160 | 25 | `Tooling/Probes.cs:426` |
-| `Mech3.AnimDefs.ToEvent` | 159 | 56 | `Mech3/AnimDefs.cs:256` |
+| `Mech3.Files.AnimDefs.ToEvent` | 159 | 56 | `Mech3/Files/AnimDefs.cs:256` |
 | `Extraction.MenuLayoutDecoder.Decode` | 159 | 23 | `Extraction/MenuLayoutDecoder.cs:68` |
 | `UI.Menu.Original.ScenarioEditorScreen.BuildOrders` | 157 | 32 | `UI/Menu/Original/ScenarioEditorScreen.cs:1070` |
 | `Spec.LabSpec.Take` | 155 | 103 | `Spec/LabSpec.cs:351` |
@@ -546,7 +546,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 
 ### Wave D, organisation
 
-31. ☐ D31 Split `Mech3`, one part at a time
+31. ◐ D31 Split `Mech3`, one part at a time (the readers and the animation are out, painting is next)
 32. ◐ D32 Leave `Testing` out of the players' build (the release run is open)
 33. ☑ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
@@ -1582,47 +1582,58 @@ the spend, the kill, the event.
 
 # Wave D, organisation
 
-## D31 ☐ Split `Mech3`, one part at a time
+## D31 ◐ Split `Mech3`, one part at a time
 
 **Goal.** The file readers, the animation, the painting, the generated world and the scene are namespaces of
 their own.
 
-**Evidence (confidence: direction-sound).** `Mech3` holds about 94,000 lines and cycles of 73 and
-33 types. `Mech3.Anim` is a namespace of its own since B14's third stage. Sorted by their names
-(`analyse.py parts`), the types fall into five parts, lowest first:
+**Landed.** Two parts. Nothing in either names a type above it, so `FamilyOrderTests` holds the order
+`Mech3.Files` < `Mech3` < `Mech3.Anim` without an exception.
+
+- `Mech3.Files`, 46 files: the readers of the game's files, and what they hold. Three references pointed up. `GameZ`
+  keeps what a generator laid as an untyped slot, which `GeneratedWorld.Generated(gamez)` reads as its `Grid`.
+  `IsFogVolumeNode` went to `FogVolumeSpec`, and `SceneBuilder.ClassifySurface` is `SurfaceClass.Of`.
+- `Mech3.Anim` has the rest of the animation: the interpreter (`SequenceRunner`, `AnimInstance`, `ISequenceHost`,
+  `EventDispatch`), `LandingApproaches`, `EffectCycles` and `ScriptedPath`. No cut was needed.
+
+The largest cycle of `Mech3` went from 73 types to 64, the generated world. The painting's has 33.
+
+**The readers go before the painting.** The painting names the readers, and the scene names the painting. While both
+are still in `Mech3`, a `Mech3.Paint` would point both ways, 34 references one way and 18 the other. With the readers
+below, it stands between them and `Mech3`.
+
+**What is left (confidence: direction-sound).** The four parts still to come out of `Mech3`, lowest first, with the
+12 small moves below made:
 
 | Part | Types | Lines | Types outside that use it |
 |---|---|---|---|
-| Files | 105 | 13,964 | 370 |
-| Paint | 70 | 10,697 | 92 |
-| Generated | 65 | 36,488 | 93 |
-| Scene | 67 | 19,812 | 188 |
-| Anim | 48 | 12,920 | 99 |
+| Shared helpers | 13 | 2,080 | 153 |
+| Paint | 71 | 10,470 | 91 |
+| Generated | 61 | 33,999 | 88 |
+| Scene | 64 | 21,122 | 173 |
 
-101 of the 442 references between the parts point upward. 39 small types sit in the wrong part, and moving them
-leaves 38:
+The helpers read no file and stand below both the generated world and the scene, so they can stay in `Mech3` itself:
+`BuiltNode`, `CraterShape`, `CutoutCoverage`, `DestructibleRegistry`, `IDestructibleHost`, `INodeSwitches`, `LateStart`,
+`ModeShader`, `NodeFrame`, `ShaderText`, `ShaderTwins`, `SurfaceRegistry`, `WorldLights`. `analyse.py parts` counts them
+to the scene.
 
 | To | Types |
 |---|---|
-| Files | `CoastProfile`, `CraterShape`, `DestructibleRegistry`, `FogClutter`, `FogClutterNode`, `FogVolumeBox`, `FogVolumeFace`, `HdArt`, `HookApproach`, `IDestructibleHost`, `INodeSwitches`, `LateStart`, `MapSpanningSlab`, `MissionCutscenes`, `ModeShader`, `NodeFrame`, `ShaderTwins`, `SurfaceRegistry`, `WorldLights` |
 | Paint | `DrawnTriangle`, `FaceTree`, `PatternLibrary` |
-| Generated | `SavedGrid`, `SurfaceTriangle`, `TexturePack` |
-| Scene | `AirframeLivery`, `ClutterTemplateSpec`, `FogVolumeSpec`, `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `InstantAction`, `InstantActionDef`, `MilitiaFits`, `ModAirframes`, `SurfaceCopies`, `TerrainCarve`, `WorldMerge` |
+| Generated | `SurfaceTriangle` |
+| Scene | `AirframeLivery`, `GeneratedFences`, `GeneratedStones`, `GeneratedTrees`, `GeneratedTumbleweeds`, `SurfaceCopies`, `TerrainCarve`, `WorldMerge` |
 
-The 38 that are left:
+29 references then point upward:
 
 | From, to | Count | Mostly |
 |---|---|---|
-| Generated to Scene | 28 | the generated world reads `SceneBuilder`, `ClutterBuilder` and `WorldBuilder` |
+| Generated to Scene | 21 | `ClutterBuilder` 9, `SceneBuilder` 4, `WorldBuilder` 3 |
 | Paint to Scene | 6 | `PaintModel`, `PlanePainter` and `PlaneSurfaces` to `AirframeLivery`, `ModAirframes`, `PlaneBuilder` |
-| Files to Scene | 3 | `DestructibleRegistry`, `ShaderTwins` and `TextureArchive` to `SceneBuilder` |
-| Files to Generated | 1 | `GameZ` to `GeneratedWorld` |
+| Helpers to Scene | 2 | `DestructibleRegistry` and `ShaderTwins` to `SceneBuilder` |
 
-**Approach.** Painting first, then the file readers. The generated world and the scene come last, once the 28
-references between them are cut. The animation's part is done but for the interpreter (`SequenceRunner`,
-`AnimInstance`, `ISequenceHost`, `EventDispatch`), the landing approaches, `EffectCycles` and `ScriptedPath`.
-Nothing else in `Mech3` names those, so they can follow into `Mech3.Anim` without a cut. Each part is a merge
-of its own: cut its upward references, move the files and the namespace, add the namespace to B13's order.
+**Approach.** The painting next, between `Mech3.Files` and `Mech3`. The generated world and the scene come last, once
+the 21 references between them are cut. Each part is a merge of its own: cut its upward references, move the files and
+the namespace, add the namespace to B13's order.
 
 **Model recommendation.** High for the cuts, medium for the moves.
 
@@ -1630,10 +1641,11 @@ of its own: cut its upward references, move the files and the namespace, add the
 unchanged.
 
 **⚠ Traps.**
-- 966 files have `using CSVM.Mech3;`, and `main` takes about four merges a day. Move a part only while no other
-  branch with `Mech3` work is open, and merge it the same day.
+- 465 types name one that is still in `Mech3`, and `main` takes about four merges a day. Move a part only while no
+  other branch with `Mech3` work is open, and merge it the same day.
 - The parts are sorted by name and the moves by a search over the references. Both are proposals. A type that
   reads wrong in its part stays where it makes sense, and its reference is cut instead.
+- A comment whose qualified name changes counts as edited, so the commit hook holds it to the sentence cap.
 
 ## D32 ◐ Leave `Testing` out of the players' build
 

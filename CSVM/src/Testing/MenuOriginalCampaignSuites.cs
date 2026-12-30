@@ -77,7 +77,7 @@ internal static class MenuOriginalCampaignSuites
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
         MenuSuiteHost.RequireLayout(ctx);
-        ctx.RequireZrdrEntry(ctx.Zrdr, Mech3.CampaignSequence.FileName);
+        ctx.RequireZrdrEntry(ctx.Zrdr, Mech3.Files.CampaignSequence.FileName);
         var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
         ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
         if (layout == null)
@@ -158,7 +158,7 @@ internal static class MenuOriginalCampaignSuites
     {
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
         MenuSuiteHost.RequireLayout(ctx);
-        ctx.RequireZrdrEntry(ctx.Zrdr, Mech3.CampaignSequence.FileName);
+        ctx.RequireZrdrEntry(ctx.Zrdr, Mech3.Files.CampaignSequence.FileName);
         _ = ctx.Sounds;
         var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
         ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");

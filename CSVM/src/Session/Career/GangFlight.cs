@@ -7,7 +7,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;

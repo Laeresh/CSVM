@@ -445,7 +445,7 @@ public class SessionSpecParserTests
     public void AnUnreadableMipSourceIsRefused()
     {
         var s = SessionSpec.Parse(new[] { "--mips=generated", "--mips=sharp" });
-        Assert.Equal(Mech3.TextureArchive.MipSource.Generated, s.Look.Mips);
+        Assert.Equal(Mech3.Files.TextureArchive.MipSource.Generated, s.Look.Mips);
         Assert.Contains(s.Warnings, w => w.Category == "world" && w.Message.StartsWith("--mips='sharp'", System.StringComparison.Ordinal));
     }
 

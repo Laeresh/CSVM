@@ -124,7 +124,7 @@ public class FarmLayoutsTests
         }).ToJson());
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, MixedBiomes.Tiles("appalachia", alone));
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         _out.WriteLine($"{string.Join("/", g.Camps.Select(c => c.Kind))}");
         Assert.NotEmpty(g.Camps);
         Assert.Empty(g.Farmsteads);

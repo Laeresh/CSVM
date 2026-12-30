@@ -3,6 +3,7 @@ using System.IO;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Spec;
 using CSVM.UI.Hangar;

@@ -15,7 +15,7 @@ per-zone `ZONE<n>` blocks, the precipitation block, the per-chapter zone-naming 
 [`formats/gamez.md`](../formats/gamez.md). Our implementation is `CSVM/src/Effects/Weather.cs`
 (the reader and the state machine), `CSVM/src/Session/World/WeatherRig.cs` (the per-frame rig: fog
 apply, whiteout, deck, dome, band flicker), `CSVM/src/Mech3/ZoneGate.cs` (the visibility gate) and
-`CSVM/src/Mech3/FogVolumes.cs` (the volumes and their whiteout). This page is the original's
+`CSVM/src/Mech3/Files/FogVolumes.cs` (the volumes and their whiteout). This page is the original's
 runtime: what the engine does with those keys.
 
 ⚠ **This page is a decode, not a proposal.** Where it disagrees with a footage measurement, the

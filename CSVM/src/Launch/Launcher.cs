@@ -10,6 +10,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
@@ -1077,18 +1078,18 @@ public partial class Launcher : Node3D
         AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
         // Logged on every launch, not only when a flag moved it, so a run's record says what reach
         // it played at. The flag wins over config.json's key.
-        float? configScale = Config.FloatOverride("sound.rangeScale", Mech3.SoundFalloff.DefaultRangeScale);
+        float? configScale = Config.FloatOverride("sound.rangeScale", Mech3.Files.SoundFalloff.DefaultRangeScale);
         bool configUsable = configScale > 0f;
         if (_spec.Host.SoundRangeScale == null && configScale != null && !configUsable)
         {
             Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
         }
 
-        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
-            ?? (configUsable ? configScale : null) ?? Mech3.SoundFalloff.DefaultRangeScale);
+        Mech3.Files.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
+            ?? (configUsable ? configScale : null) ?? Mech3.Files.SoundFalloff.DefaultRangeScale);
         string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
             : configUsable ? "config.json sound.rangeScale" : "default";
-        Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
+        Log.Info("sound", $"sound range scale=x{Mech3.Files.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
     }
 
     // The options read once per launch. A --det run reads none of them.
@@ -1868,7 +1869,7 @@ public partial class Launcher : Node3D
     /// <paramref name="offerLeave"/>, Esc asks to leave, and a Yes leaves a guest's start or calls a
     /// host's off for every machine. Internal for the suite that drives a held start.</summary>
     internal static StartHoldFrame HoldLoadBoard(
-        UI.Screens.LoadBoard? board, GameSession session, Mech3.Messages messages, bool offerLeave = false)
+        UI.Screens.LoadBoard? board, GameSession session, Mech3.Files.Messages messages, bool offerLeave = false)
     {
         if (session.Wire.StartCancelled)
         {
@@ -1987,7 +1988,7 @@ public partial class Launcher : Node3D
         LoadProgress.Report(LoadStep.RenderState);
         // Set per launch, not once at startup: a relaunch can change chapter, and the original
         // re-sources the new chapter's adjust.gw at the same point.
-        float mipBias = Mech3.TextureArchive.MipBias(_paths.Data.Interp, _spec.World.Chapter);
+        float mipBias = Mech3.Files.TextureArchive.MipBias(_paths.Data.Interp, _spec.World.Chapter);
         RenderingServer.GlobalShaderParameterSet("csky_mip_bias", mipBias);
         Log.Info("world", $"mip bias: {_spec.World.Chapter} adjust.gw MipBias={mipBias.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
         LoadProgress.Report(LoadStep.ChapterPaths);
@@ -3025,5 +3026,5 @@ public sealed record LauncherContext
     /// <summary>A decode store shared with other builds in this process, or null to decode afresh.
     /// The test harness hands its own in, so a suite's sessions decode a chapter once. A launch
     /// leaves it null, so a session retains nothing of a chapter it has left.</summary>
-    public Mech3.DecodeCache? Decode { get; init; }
+    public Mech3.Files.DecodeCache? Decode { get; init; }
 }

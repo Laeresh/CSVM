@@ -6,6 +6,7 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.Objectives;
 using CSVM.Session.World;

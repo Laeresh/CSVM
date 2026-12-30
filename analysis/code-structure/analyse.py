@@ -27,22 +27,15 @@ HELD = {
     "UI": [("Menu", "Hangar")] + [(n, "Labs") for n in ("Menu", "Hangar", "Campaign", "Paint", "Screens", "Menu.Original", "Overlays")],
 }
 
-# Mech3's five parts, lowest first, by the first pattern a type's name matches. Unmatched is Scene.
+# Mech3's five parts, lowest first. A part that has a namespace is that namespace. The types still in Mech3 are sorted by
+# the first pattern their name matches, and unmatched is Scene.
 PARTS = ["Files", "Paint", "Generated", "Scene", "Anim"]
 PART_NAMES = [
-    ("Anim", r"AnimRuntime|AnimInstance|SequenceRunner|ISequenceHost|EventDispatch|LateStart|ModelAnimations|DestructibleRegistry"
-             r"|EffectCycles|HookApproach|LandingApproach|ApproachShape|ScriptedPath|NodeFrame|MissionCutscenes"),
     ("Paint", r"Paint|SurfacePaint|ReceivedPaint|PlanePainter|ModTint|MilitiaPaint|DecalPixels|ShippedPaintCheck|SkippedPaintJob|ArtImage"
               r"|SkinSurfaces|PlaneSurfaces|SurfaceCopies|AirframeLivery"),
     ("Generated", r"Generated|Biome|Canopy|City|ClumpTile|CloudPuffs|CoastProfile|CoverPick|CoverTriangle|ForestCover|GroundCover"
                   r"|GroundLayer|Vegetation|RailRoute|ParallelRidges|RockFace|TerrainCarve|TileSolver|WorldMerge|SetPieceKit"
-                  r"|PatternLibrary|TakenGround|SeamTiles|HangarFootprints|Corner|HorizonZone"),
-    ("Files", r"GameZ|AnimZbd|AnimArchive|AnimBytes|AnimData|AnimDef|AnimEvent|AnimProgram|AnimSequence|AnimNodePrereq|TextureArchive"
-              r"|TextureZbd|TextureImage|TexturePack|TextureDropIn|TextureSet|TexturePick|Sound|Zrdr|PngImage|TgaImage|Wav|SavedGrid"
-              r"|Interp|Messages|UiStrings|Si[A-Z]|JsonConvert|GamePath|VehicleDefs|AiNet|AiVolume|AiSkill|AiRating|AiWeapon|Zeppelin"
-              r"|Maneuver|MissionSetup|InstantAction|Enemy|Militia|CampaignMission|CampaignSequence|Airframe|ArmorGrade|DecodeCache"
-              r"|ArchiveIntent|SessionArchives|RosterMarkers|Pickup|FogVolumeSpec|Destructible|ModAirframes|CombatVoice"
-              r"|ClutterTemplateSpec|PufferState|WorldPartitionGrid|EnhancedSoundBlocks"),
+                  r"|PatternLibrary|TakenGround|SeamTiles|HangarFootprints|Corner|HorizonZone|TexturePack|TexturePick|SavedGrid"),
 ]
 
 
@@ -242,8 +235,9 @@ def users(argv):
 
 
 def part(type_name):
-    if under(namespace(type_name), "CSVM.Mech3.Anim"):
-        return "Anim"
+    own = next((p for p in PARTS if under(namespace(type_name), f"CSVM.Mech3.{p}")), None)
+    if own:
+        return own
     return next((p for p, names in PART_NAMES if re.match(names, short(type_name))), "Scene")
 
 

@@ -304,7 +304,7 @@ public sealed record EnhancedSoundTuning
         bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
         if (keepBytes)
         {
-            Mech3.SoundDefs.ShippedEnhanced = null;
+            Mech3.Files.SoundDefs.ShippedEnhanced = null;
         }
         if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
         {
@@ -317,7 +317,7 @@ public sealed record EnhancedSoundTuning
             byte[] bytes = viaGodot ? Godot.FileAccess.GetFileAsBytes(path) : File.ReadAllBytes(path);
             if (keepBytes)
             {
-                Mech3.SoundDefs.ShippedEnhanced = bytes;
+                Mech3.Files.SoundDefs.ShippedEnhanced = bytes;
             }
             return bytes;
         }, baseline);

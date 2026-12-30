@@ -10,6 +10,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -3977,7 +3978,7 @@ internal static class OrdnanceSuites
             mesh.Polygons.Any(p => a03.Contains(p.MaterialIndex))
             && mesh.Polygons.Any(p => p.MaterialIndex >= 0 && p.MaterialIndex < gamez.Materials.Count
                 && gamez.Materials[p.MaterialIndex].SoilId == SurfaceRegistry.Buildings
-                && SceneBuilder.ClassifySurface(gamez.Materials[p.MaterialIndex].TextureName) == SceneBuilder.ClassifySurface("aphagar03"));
+                && SurfaceClass.Of(gamez.Materials[p.MaterialIndex].TextureName) == SurfaceClass.Of("aphagar03"));
         var sheds = gamez.Nodes
             .Where(n => n.MeshIndex >= 0 && n.MeshIndex < gamez.Meshes.Count && Mixed(gamez.Meshes[n.MeshIndex]))
             .ToList();

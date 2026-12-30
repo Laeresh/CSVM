@@ -7,7 +7,7 @@ using CSVM.Display;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Rigs;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;

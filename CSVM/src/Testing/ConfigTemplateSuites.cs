@@ -19,7 +19,7 @@ internal static class ConfigTemplateSuites
         int leaves = Leaves(doc.RootElement);
         ctx.Check(leaves == Config.RegisteredCount, $"the template holds every registered key leaves={leaves} registered={Config.RegisteredCount}");
         float scale = doc.RootElement.GetProperty("sound").GetProperty("rangeScale").GetSingle();
-        ctx.Check(scale == Mech3.SoundFalloff.DefaultRangeScale, $"a key the launcher reads itself carries its default sound.rangeScale={scale}");
+        ctx.Check(scale == Mech3.Files.SoundFalloff.DefaultRangeScale, $"a key the launcher reads itself carries its default sound.rangeScale={scale}");
     }
 
     private static int Leaves(JsonElement node)

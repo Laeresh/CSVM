@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -353,7 +354,7 @@ public sealed class WorldBuilder
         int? common = null;
         foreach (var n in gamez.Nodes)
         {
-            if (!IsFogVolumeNode(n))
+            if (!FogVolumeSpec.IsFogVolumeNode(n))
                 continue;
             if (common is { } got && got != n.ZoneId)
                 return -1; // mixed, ungated is the only reading that cannot hide authored content
@@ -652,7 +653,7 @@ public sealed class WorldBuilder
     internal static bool SkipWorldNode(GameZNode n) =>
         n.Name.Equals("horizon", StringComparison.OrdinalIgnoreCase)
         || n.Name.Equals("dzpaths", StringComparison.OrdinalIgnoreCase)
-        || IsFogVolumeNode(n);
+        || FogVolumeSpec.IsFogVolumeNode(n);
 
     // Rendered but not solid, subtree-inherited: sky/cloud surfaces, billboards, and any node the
     // gamez flags `intersect_surface` false. That flag is the original's own collision-participation
@@ -675,7 +676,7 @@ public sealed class WorldBuilder
         bool wall = false;
         foreach (var t in textures)
         {
-            string? surface = SceneBuilder.ClassifySurface(t);
+            string? surface = SurfaceClass.Of(t);
             allWater &= surface == "water";
             wall |= surface == "buildings" && !t!.StartsWith("cblock", StringComparison.OrdinalIgnoreCase);
         }
@@ -694,7 +695,7 @@ public sealed class WorldBuilder
     {
         bool allWater = textures.Count > 0;
         foreach (var t in textures)
-            allWater &= SceneBuilder.ClassifySurface(t) == "water";
+            allWater &= SurfaceClass.Of(t) == "water";
         if (allWater)
             return true;
         var verdict = MapEdgeExtender.ClassifyGroundMesh(vertices, textures, tileX, tileZ, out _, out var span);
@@ -739,13 +740,6 @@ public sealed class WorldBuilder
     /// gated together by camera altitude.</summary>
     internal static bool IsCloudClusterName(string name) =>
         name.StartsWith("cloudparent", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>A <c>fvol1</c>…<c>fvol34</c> fog-volume node: an invisible box the world walk
-    /// skips (above) and <see cref="FogVolumeSpec.VolumesOf"/> measures. One predicate for both,
-    /// so the set that is excluded from the render and the set that is filled with cloud clutter
-    /// can never drift apart.</summary>
-    internal static bool IsFogVolumeNode(GameZNode n) =>
-        n.Name.StartsWith("fvol", StringComparison.OrdinalIgnoreCase);
 
     // A cloud- or sky-textured surface, classified by texture because node names are unreliable
     // here (cloud layers turn up under generic names like 'g27517'). Shared by three callers: the

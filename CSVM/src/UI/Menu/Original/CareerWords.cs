@@ -22,7 +22,7 @@ internal static class CareerWords
     internal static string NoMechanic => Lines.Text("career.no_mechanic_aboard");
     internal static string QuartersFull => Lines.Text("career.the_crew_quarters_are");
 
-    /// <summary>The AI pilot's nine stats in <see cref="Mech3.AiSkillVector"/>'s order: the career's skill, the name, and what a
+    /// <summary>The AI pilot's nine stats in <see cref="Mech3.Files.AiSkillVector"/>'s order: the career's skill, the name, and what a
     /// higher rating does. Three stats have no career skill.</summary>
     internal static (PilotSkill? Skill, string Name, string Tip)[] PilotStats => new (PilotSkill?, string, string)[]
     {

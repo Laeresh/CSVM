@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using Godot;
 using Xunit;

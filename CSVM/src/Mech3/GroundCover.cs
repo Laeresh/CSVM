@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -303,7 +304,7 @@ public static class GroundCover
         var overlays = OverlaysFor(gamez, entry);
         Log.Info("world", $"ground cover: {chapter} {kept} picked triangles over {index.Count} cells of {CellM:0} m from {string.Join(", ", surfaces.Where(s => s.Value != null).Select(s => s.Key))}, crop band {Band(Cover.Crop).X:0}-{Band(Cover.Crop).Y:0} m, grass band {Band(Cover.Grass).X:0}-{Band(Cover.Grass).Y:0} m, indexed in {watch.ElapsedMilliseconds} ms");
         // A generated world's mask is its density noise, not a brush: its bare patches would clear whole fields.
-        return new Field(index, overlays, gamez.Generated == null ? mask : null, hangars ?? HangarFootprints.None);
+        return new Field(index, overlays, gamez.Generated() == null ? mask : null, hangars ?? HangarFootprints.None);
     }
 
     /// <summary>A picked texture's <see cref="Surface"/>: the gate and the rows from the authored image, the colour from
@@ -328,7 +329,7 @@ public static class GroundCover
     /// world's tracks and yards are painted passes on the field's own polygons, so its grid adds them (<see cref="GeneratedWorld.Grid.Bare"/>).</summary>
     public static VegetationGround.Overlays OverlaysFor(GameZ gamez, VegetationEntry entry, string worldName = "world1") =>
         new(VegetationGround.Painted(gamez, tex => !(entry.CoverFor(tex) != null || VegetationGround.IsTransition(tex)), worldName)
-            .Concat(gamez.Generated?.Bare(VegetationGround.OverlayReachM, BareLiftM) ?? Array.Empty<Vector3>()).ToArray());
+            .Concat(gamez.Generated()?.Bare(VegetationGround.OverlayReachM, BareLiftM) ?? Array.Empty<Vector3>()).ToArray());
 
     private static int Cell(float v) => (int)MathF.Floor(v / CellM);
 

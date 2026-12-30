@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -81,7 +82,7 @@ public sealed partial class GeneratedWater : Node3D
     /// <summary>The water over a generated world's lines and lakes, null over a world with none.</summary>
     public static GeneratedWater? Create(GameZ gamez)
     {
-        if (gamez.Generated is not { Lines: { All.Count: > 0 } } grid)
+        if (gamez.Generated() is not { Lines: { All.Count: > 0 } } grid)
             return null;
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var pieces = Build(grid);

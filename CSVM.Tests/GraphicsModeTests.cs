@@ -354,9 +354,9 @@ public class GraphicsModeTests
     [Fact]
     public void ACoastFadeComesFromItsProfile()
     {
-        var fade = CSVM.Mech3.SceneBuilder.CoastFade(new CSVM.Mech3.CoastProfile(true, true, 0.75f, 0.6f));
+        var fade = CSVM.Mech3.SceneBuilder.CoastFade(new CSVM.Mech3.Files.CoastProfile(true, true, 0.75f, 0.6f));
         Assert.Equal(new Godot.Vector4(1f, 1f, 0.75f, 0.25f * CSVM.Mech3.SceneBuilder.CoastFadeShare), fade);
-        var strip = CSVM.Mech3.SceneBuilder.CoastFade(new CSVM.Mech3.CoastProfile(false, false, 0.25f, 0.1f));
+        var strip = CSVM.Mech3.SceneBuilder.CoastFade(new CSVM.Mech3.Files.CoastProfile(false, false, 0.25f, 0.1f));
         Assert.Equal(new Godot.Vector4(0f, 0f, 0.25f, 0.25f * CSVM.Mech3.SceneBuilder.CoastFadeShare), strip);
         Assert.Equal(1f, CSVM.Mech3.SceneBuilder.CoastFadeShare);
         Assert.True(CSVM.Mech3.SceneBuilder.IsFadedStrip("beach1.tif"));
@@ -368,9 +368,9 @@ public class GraphicsModeTests
     [Fact]
     public void PaintedShallowsFadeOutWhole()
     {
-        var profiles = new System.Collections.Generic.Dictionary<string, CSVM.Mech3.CoastProfile>
+        var profiles = new System.Collections.Generic.Dictionary<string, CSVM.Mech3.Files.CoastProfile>
         {
-            ["shore1"] = new CSVM.Mech3.CoastProfile(false, false, 0.188f, 0.1f),
+            ["shore1"] = new CSVM.Mech3.Files.CoastProfile(false, false, 0.188f, 0.1f),
         };
         Assert.True(CSVM.Mech3.SceneBuilder.IsPaintedCoastTexture("shore2.tif") && CSVM.Mech3.SceneBuilder.IsFadedStrip("shore2.tif"));
         var fade = CSVM.Mech3.SceneBuilder.FadeFor("shore2.tif", profiles);
@@ -387,10 +387,10 @@ public class GraphicsModeTests
     [Fact]
     public void OnlyTheProfiledCoastsTakeTheSwash()
     {
-        var profiles = new System.Collections.Generic.Dictionary<string, CSVM.Mech3.CoastProfile>(StringComparer.OrdinalIgnoreCase)
+        var profiles = new System.Collections.Generic.Dictionary<string, CSVM.Mech3.Files.CoastProfile>(StringComparer.OrdinalIgnoreCase)
         {
-            ["shore1"] = new CSVM.Mech3.CoastProfile(false, false, 0.188f, 0.1f),
-            ["cliff01_trans2"] = new CSVM.Mech3.CoastProfile(false, false, 0.398f, 0.1f),
+            ["shore1"] = new CSVM.Mech3.Files.CoastProfile(false, false, 0.188f, 0.1f),
+            ["cliff01_trans2"] = new CSVM.Mech3.Files.CoastProfile(false, false, 0.398f, 0.1f),
         };
         Assert.True(CSVM.Mech3.SceneBuilder.TakesSwash("shore1.tif", profiles));
         Assert.True(CSVM.Mech3.SceneBuilder.TakesSwash("CLIFF01_TRANS2", profiles));
