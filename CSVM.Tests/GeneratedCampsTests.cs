@@ -90,11 +90,12 @@ public class GeneratedCampsTests
     public void SeedOneLinksEveryTown() => Assert.True(TownRoads(One.Value, _out) > 0, "seed 1 lays no level crossing");
 
     /// <summary>Seed 94's three lumber camps all join the lanes. The camp at (-3081,-9081) has a track that ends just short
-    /// of a lane, which joins it there. Seed 1 has a camp no lane reaches: its nearest lies 138 m past a line too wide to ford.</summary>
+    /// of a lane, which joins it there. Seed 1 has a camp no lane reaches: its nearest lies 138 m past a line too wide to ford.
+    /// The world is solved with no set piece, which would draw other farm lanes.</summary>
     [Fact]
     public void SeedNinetyFourLinksEveryCamp()
     {
-        var g = ParallelRidgesTests.Solve(94);
+        var g = GeneratedWorld.Solve(MixedBiomes.Pieceless("appalachia"), 94)!;
         Assert.Contains(g.Camps, c => c.Strip == null && c.Origin.DistanceTo(new Vector2(-3081.4f, -9081.4f)) < 1f);
         Assert.All(g.Camps.Where(c => c.Strip == null), c => Assert.True(c.Plots.Count > 2, $"the lumber camp at ({c.Origin.X:0},{c.Origin.Y:0}) keeps its unjoined track"));
     }

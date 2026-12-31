@@ -104,7 +104,18 @@ public static class TileSolver
         {
             return solved;
         }
+        var rng = new Random(unchecked((seed * 7919) + 101));
+        var order = Enumerable.Range(0, n * n).ToArray();
+        rng.Shuffle(order);
+        // Drawn one at a time, since the turns and the ring's tiles share the stream.
+        return LayAt(set, solved, n, repeat, order.Select(low => (tile, rng.Next(4), low)), count, rng, allow);
+    }
 
+    /// <summary><see cref="Lay"/> over <paramref name="sites"/>, each a tile, its turn and the box's low cell, tried in their order
+    /// until <paramref name="count"/> lie. Returns <paramref name="solved"/> itself where none fits.</summary>
+    internal static Solution LayAt(SeamTiles set, Solution solved, int n, int repeat, IEnumerable<(int Tile, int Rotation, int Low)> sites, int count, Random rng,
+        Func<int, Placement, bool>? allow = null)
+    {
         var placed = (Placement[])solved.Cells.Clone();
         var held = new bool[n * n];
         foreach (var pin in solved.Pins)
@@ -131,13 +142,9 @@ public static class TileSolver
         bool Free(int col, int row) => col >= repeat && row >= repeat && col < n - repeat && row < n - repeat
             && !held[(row * n) + col] && set.Tiles[placed[(row * n) + col].Tile].Cells.Count == 1;
 
-        var rng = new Random(unchecked((seed * 7919) + 101));
-        var order = Enumerable.Range(0, n * n).ToArray();
-        rng.Shuffle(order);
         int laid = 0;
-        foreach (int low in order)
+        foreach (var (tile, rotation, low) in sites)
         {
-            int rotation = rng.Next(4);
             var (width, depth) = set.SizeOf(tile, rotation);
             int col = low % n, row = low / n;
             var cells = set.CellsOf(tile, rotation).Select(c => (Col: col + c.Dx, Row: row + c.Dz, c.Dx, c.Dz)).ToList();
@@ -184,7 +191,7 @@ public static class TileSolver
                 break;
             }
         }
-        return new Solution(placed, solved.Pins);
+        return laid == 0 ? solved : new Solution(placed, solved.Pins);
     }
 
     /// <summary>Every pair of edges that must match: (cell, side, other cell, other side). Grid

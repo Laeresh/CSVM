@@ -148,10 +148,10 @@ public class IslandSitesTests
         var grid = GeneratedWorld.Solve(Tiles, 1)!;
         var volcano = grid.Volcano!.Value;
         var catalogue = GeneratedSites.From(grid, hulls: Borrowed);
-        Assert.Equal(grid.Landmarks.Select(l => l.Kind), catalogue.Landmarks.Select(l => l.Kind));
+        Assert.Equal(grid.Landmarks.Select(l => l.Kind), catalogue.Landmarks.Select(l => l.Kind).Where(k => GeneratedSites.PieceOf(k) == null));
         var mark = catalogue.Landmarks[0];
         Assert.Equal(GeneratedWorld.VolcanoKind, mark.Kind);
-        Assert.All(catalogue.Landmarks.Skip(1), l => Assert.Null(l.Route));
+        Assert.All(catalogue.Landmarks.Skip(1), l => Assert.Equal(GeneratedSites.PieceOf(l.Kind) == null, l.Route == null));
         var route = Assert.Single(catalogue.Routes, r => r.Net == mark.Route);
         var vent = new Vector2(volcano.Position.X, volcano.Position.Z);
         var ring = route.Points.Where(p => MathF.Abs(new Vector2(p.X, p.Z).DistanceTo(vent) - volcano.Radius) < 1f).ToList();
@@ -163,7 +163,7 @@ public class IslandSitesTests
         Assert.All(spec.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.Equal(mark.Route, e.Route));
 
         var quiet = GeneratedSites.From(GeneratedWorld.Solve(Tiles, 2)!, hulls: Borrowed);
-        Assert.All(quiet.Landmarks, l => Assert.Null(l.Route));
+        Assert.All(quiet.Landmarks, l => Assert.Equal(GeneratedSites.PieceOf(l.Kind) == null, l.Route == null));
         Assert.All(CareerSorties.Generate(Chapter, patrol, quiet, 1)!.Enemies.Where(e => e.Wave == EnemyWave.Initial), e => Assert.Equal(MissionGenerator.LoopNet, e.Route));
         Assert.Empty(GeneratedSites.From(GeneratedWorld.Solve(TileSolverTests.Desert, 1)!).Landmarks);
         Assert.Equal("the Garden Isles", CareerPorts.PlaceOf(new GeneratedStage("islands", 1, false)));

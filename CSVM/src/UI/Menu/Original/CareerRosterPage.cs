@@ -5,8 +5,8 @@ namespace CSVM.UI.Menu.Original;
 
 /// <summary>
 /// The gang roster's keys and presses, which <see cref="CareerRosterShelf"/> draws. A press on a saved gang opens it.
-/// An option row's arrows step the new gang's options, and START starts the typed gang on them. The name rule and the
-/// steps are <see cref="CareerRosterContent"/>'s.
+/// An option row's arrows step the new gang's options. START goes on to the captain (<see cref="CareerCaptainPage"/>), whose
+/// own START starts the gang. The name rule and the steps are <see cref="CareerRosterContent"/>'s.
 /// </summary>
 internal sealed class CareerRosterPage : CareerActionPage
 {
@@ -52,10 +52,9 @@ internal sealed class CareerRosterPage : CareerActionPage
             return;
         }
 
-        if (row.Key == StartKey && Career.Start(Draft, Options))
+        if (row.Key == StartKey && Career.NameRefusal(Draft) == null)
         {
-            (Draft, Options) = (string.Empty, CareerOptions.Default);
-            Router.OpenBridge();
+            Router.OpenCaptain();
         }
     }
 

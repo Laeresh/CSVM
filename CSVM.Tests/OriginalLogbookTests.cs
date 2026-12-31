@@ -1010,6 +1010,10 @@ public class OriginalLogbookTests
         Assert.Equal("Rusty Gulls", Row(shell, CareerRosterPage.NameKey).Label);
         Assert.True(Row(shell, CareerRosterPage.StartKey).Enabled);
         Press(shell, CareerRosterPage.StartKey);
+        Assert.Equal(OriginalScreen.CareerCaptain, shell.Screen);
+        Assert.Empty(career.Careers);
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.StartKey);
         Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
         Assert.Equal(new[] { "Rusty Gulls" }, career.Careers);
 
@@ -1084,12 +1088,311 @@ public class OriginalLogbookTests
         Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
         Press(shell, CareerRosterPage.StartKey);
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.StartKey);
         Assert.Equal(new CareerOptions(CareerRegion.Northwest, StartingPosition.Privateer, CareerEconomy.Harsh, PilotDeath: false, Ironman: true), career.Current!.Options);
         shell.Step(new MenuCommands { Back = true });
         Press(shell, OriginalShell.DialogYesKey);
         Press(shell, CareerRosterShelf.BlankKey);
         Assert.Contains("Region: Hawaii", Lines(shell));
         Assert.Contains("Ironman: off", Lines(shell));
+    }
+
+    [Fact]
+    public void TheCaptainPage_OnTheController_AsksFiveQuestions_PlacesFourPoints_AndItsStartSavesTheGang()
+    {
+        var shell = Captain(out var career, out var store);
+        Assert.Equal(CareerCaptainPage.AnswerPrefix + "0", shell.FocusedKey);
+        Assert.False(Row(shell, CareerCaptainPage.StartKey).Enabled);
+        Assert.NotEmpty(Row(shell, CareerCaptainPage.FirstKey).Label);
+        Assert.NotEmpty(Row(shell, CareerCaptainPage.LastKey).Label);
+
+        // Drawn, the article's sentences take a press, and the cursor stays where it was.
+        Article(shell).Light((_, _) => 20f);
+        Assert.Contains(shell.Rows, r => r.Key == CareerCaptainPage.SentencePrefix + "0");
+        Assert.Equal(CareerCaptainPage.AnswerPrefix + "0", shell.FocusedKey);
+
+        // Down to the second answer, which prints lit before it is picked, and Accept goes on to the next question.
+        shell.Step(new MenuCommands { MoveY = 1 });
+        Assert.Equal(CareerCaptainPage.AnswerPrefix + "1", shell.FocusedKey);
+        var print = Article(shell);
+        Assert.Equal(1, print.Lit!.Value.Entry);
+        Assert.Contains("harbour", print.Entries[1], StringComparison.Ordinal);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Contains("QUESTION 2 OF 5", Lines(shell));
+        Assert.Contains("harbour", Article(shell).Entries[1], StringComparison.Ordinal);
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(CareerCaptainPage.AnswerPrefix + "0", shell.FocusedKey);
+            shell.Step(new MenuCommands { Accept = true });
+        }
+
+        // The stats follow. The answers gave Constitution 4 of the 6 a stat may start at, so two points more shut it.
+        Assert.Equal(CareerCaptainPage.StatUpPrefix + "0", shell.FocusedKey);
+        Assert.Contains("Points to place: 4", Lines(shell));
+        Assert.False(Row(shell, CareerCaptainPage.StatDownPrefix + "0").Enabled);
+        shell.Step(new MenuCommands { Accept = true });
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.False(Row(shell, CareerCaptainPage.StatUpPrefix + "0").Enabled);
+
+        // The cursor goes on to the next stat, and a point taken back leaves it beside where it was.
+        Assert.Equal(CareerCaptainPage.StatUpPrefix + "1", shell.FocusedKey);
+        shell.Step(new MenuCommands { Accept = true });
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.StatDownPrefix + "1");
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCaptainPage.StatUpPrefix + "1", shell.FocusedKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.False(Row(shell, CareerCaptainPage.StartKey).Enabled);
+        shell.Step(new MenuCommands { Accept = true });
+
+        // The last point lands on START, which writes the save.
+        Assert.Equal(CareerCaptainPage.StartKey, shell.FocusedKey);
+        Assert.Empty(career.Careers);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(OriginalScreen.CareerBridge, shell.Screen);
+        var captain = store.Load("Rusty Gulls")!.OwnCaptain!;
+        Assert.Equal(new[] { "harbour", "mail", "unpaid", "hero", "debts" }, Enum.GetValues<CaptainQuestion>().Select(q => captain.Answers[q]));
+        Assert.Equal(captain.Name, career.Current!.Hands.Captain.Name);
+        Assert.Equal(new[] { 6, 4, 1, 2, 3, 2 }, Enum.GetValues<PilotSkill>().Select(s => store.Load("Rusty Gulls")!.Hands.Captain[s]));
+    }
+
+    [Fact]
+    public void TheCaptainsPoints_ComeBackWhereAnAnswerFillsTheStat_AndRandomPlacesThemAll()
+    {
+        var shell = Captain(out var career, out _);
+
+        // The mine, the militia and the friend give Dead eye 4, and the menace the fifth. Two points on 4 are one too many then.
+        foreach (string answer in new[] { "3", "2", "3", "1", "0" })
+        {
+            Press(shell, CareerCaptainPage.AnswerPrefix + answer);
+        }
+
+        Assert.Contains("Points to place: 4", Lines(shell));
+        Press(shell, CareerCaptainPage.StatUpPrefix + "2");
+        Assert.False(Row(shell, CareerCaptainPage.StatUpPrefix + "2").Enabled);
+        Press(shell, CareerCaptainPage.StatDownPrefix + "2");
+        Press(shell, CareerCaptainPage.QuestionBackKey);
+        Press(shell, CareerCaptainPage.QuestionBackKey);
+        Press(shell, CareerCaptainPage.AnswerPrefix + "0");
+        Press(shell, CareerCaptainPage.QuestionOnKey);
+        Press(shell, CareerCaptainPage.StatUpPrefix + "2");
+        Press(shell, CareerCaptainPage.StatUpPrefix + "2");
+        Assert.Contains("Points to place: 2", Lines(shell));
+        Press(shell, CareerCaptainPage.QuestionBackKey);
+        Press(shell, CareerCaptainPage.QuestionBackKey);
+        Press(shell, CareerCaptainPage.AnswerPrefix + "1");
+        Press(shell, CareerCaptainPage.QuestionOnKey);
+        Assert.Contains("Points to place: 3", Lines(shell));
+
+        // By pad the cursor stays on RANDOM, which leaves nothing to place.
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.RandomKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCaptainPage.RandomKey, shell.FocusedKey);
+        Assert.Contains("Points to place: 0", Lines(shell));
+        Press(shell, CareerCaptainPage.StartKey);
+        var captain = career.Current!.Hands.Captain;
+        Assert.Equal(18, Enum.GetValues<PilotSkill>().Sum(s => captain[s]));
+    }
+
+    [Fact]
+    public void TheCaptainsFile_RaisesTheirStats_AndEditNeverMovesThem()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        int Rating(PilotSkill skill) => career.Current!.Hands.Captain[skill];
+        string Raise(PilotSkill skill) => CareerCrewPage.RaiseRowPrefix + (int)skill;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        Press(shell, CareerCrewSpread.MemberRowPrefix + "0");
+        Assert.False(Row(shell, Raise(PilotSkill.SixthSense)).Enabled);
+        state.Hands.Captain.StatPoints = 1;
+        int before = Rating(PilotSkill.SixthSense);
+        Press(shell, Raise(PilotSkill.SixthSense));
+        Assert.Equal((before + 1, 0), (Rating(PilotSkill.SixthSense), career.Current!.Hands.Captain.StatPoints));
+
+        // The tag says what the stat does in the player's hands. A pilot's says it of a guest, after what the pilot does with it.
+        foreach (var skill in Enum.GetValues<PilotSkill>())
+        {
+            ((IOriginalScreenHost)shell).FocusKey(CareerCrewSpread.FileSkillKey(skill));
+            AssertTagLinesWhole(shell, CareerCrewContent.CaptainTip((int)skill));
+        }
+
+        Assert.EndsWith(CareerCrewContent.PlayerTip(5), CareerCrewContent.SkillTip(5)[2], StringComparison.Ordinal);
+
+        // Other answers change the article alone, and the page shows the stats without arrows.
+        Press(shell, CareerCrewSpread.EditKey);
+        for (int i = 0; i < 5; i++)
+        {
+            Press(shell, CareerCaptainPage.AnswerPrefix + "0");
+        }
+
+        Press(shell, CareerCaptainPage.QuestionOnKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCaptainPage.StatUpPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(shell), l => l.StartsWith("Points to place", StringComparison.Ordinal));
+        var stats = Enum.GetValues<PilotSkill>().Select(Rating).ToArray();
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.StartKey);
+        Assert.Equal(stats, Enum.GetValues<PilotSkill>().Select(Rating));
+
+        // A guest's copy shows them, and raises nothing.
+        career.Current!.Hands.Captain.StatPoints = 1;
+        Assert.True(career.Follow(CareerStore.Serialize(career.Current!, _ => null)));
+        Assert.Equal(stats, Enum.GetValues<PilotSkill>().Select(Rating));
+        Assert.False(Row(shell, Raise(PilotSkill.SixthSense)).Enabled);
+    }
+
+    [Fact]
+    public void TheCaptainPage_TakesTypedNamesAndWords_AndNeedsAName()
+    {
+        var shell = Captain(out var career, out _);
+        Press(shell, CareerCaptainPage.RandomKey);
+        Assert.Contains("SKILLS", Lines(shell));
+        Assert.True(Row(shell, CareerCaptainPage.StartKey).Enabled);
+        foreach (string box in new[] { CareerCaptainPage.FirstKey, CareerCaptainPage.CallKey, CareerCaptainPage.LastKey })
+        {
+            Press(shell, box);
+            Assert.True(shell.CapturingText);
+            for (int i = 0; i < OwnCaptain.MaxLast; i++)
+            {
+                shell.Step(new MenuCommands { Erase = true });
+            }
+        }
+
+        // A question gone back to shows its picked answer marked, and another pick replaces the sentence.
+        for (int i = 0; i < 5; i++)
+        {
+            Press(shell, CareerCaptainPage.QuestionBackKey);
+        }
+
+        foreach (var (answer, word) in new[] { ("0", "farm"), ("1", "harbour") })
+        {
+            Press(shell, CareerCaptainPage.AnswerPrefix + answer);
+            Press(shell, CareerCaptainPage.QuestionBackKey);
+            var row = Row(shell, CareerCaptainPage.AnswerPrefix + answer);
+            Assert.Single(shell.Compose().Overlays.SelectMany(o => o.Fills), f => (f.X, f.Y, f.R, f.G, f.B) == (row.X, row.Y, 230, 212, 154));
+            Assert.Contains(word, Article(shell).Entries[1], StringComparison.Ordinal);
+        }
+
+        for (int i = 0; i < 4; i++)
+        {
+            Press(shell, CareerCaptainPage.QuestionOnKey);
+        }
+
+        // Nobody without a name starts, and the page still draws. A name is cut to its box, and Enter goes down the card.
+        Assert.False(Row(shell, CareerCaptainPage.StartKey).Enabled);
+        Assert.StartsWith("... has taken", Article(shell).Entries[0], StringComparison.Ordinal);
+        Press(shell, CareerCaptainPage.FirstKey);
+        shell.Step(new MenuCommands { Typed = "J\u00f6rg-Maximilian" });
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCaptainPage.CallKey, shell.FocusedKey);
+        Press(shell, CareerCaptainPage.PronounPrefix + "2");
+        Press(shell, CareerCaptainPage.WordsKey);
+        shell.Step(new MenuCommands { Typed = "Mind the {gang}." });
+        Assert.Contains("\"Mind the {gang}.\"", Article(shell).Entries[5], StringComparison.Ordinal);
+
+        // Enter goes on to the stats. Picking an answer drops the player's own words.
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.WordsKey);
+        PlaceRest(shell);
+        Press(shell, CareerCaptainPage.QuestionBackKey);
+        Press(shell, CareerCaptainPage.AnswerPrefix + "2");
+        Press(shell, CareerCaptainPage.QuestionBackKey);
+        Assert.Empty(Row(shell, CareerCaptainPage.WordsKey).Label);
+        Press(shell, CareerCaptainPage.StartKey);
+        Assert.Equal(("J\u00f6rg-Maximil", CaptainPronoun.They, null, "taller"),
+            (career.Current!.OwnCaptain!.Name, career.Current.OwnCaptain.Pronoun, career.Current.OwnCaptain.Words, career.Current.OwnCaptain.Answers[CaptainQuestion.Words]));
+    }
+
+    [Fact]
+    public void TheCaptainPage_BackKeepsTheCaptainAndTheOptions_AndTheNextGangStartsFresh()
+    {
+        var shell = Captain(out var career, out _);
+        string First() => Row(shell, CareerCaptainPage.FirstKey).Label + Row(shell, CareerCaptainPage.LastKey).Label;
+        string rolled = First();
+        Press(shell, CareerCaptainPage.RandomKey);
+        string random = First();
+        Assert.NotEqual(rolled, random);
+
+        // A click on the bare wood changes nothing.
+        Click(shell, 625f, 300f);
+        Assert.Equal(OriginalScreen.CareerCaptain, shell.Screen);
+        string photo = Photo(shell);
+        Press(shell, CareerCaptainPage.PhotoOnKey);
+        Assert.NotEqual(photo, Photo(shell));
+        Press(shell, CareerCaptainPage.PhotoBackKey);
+        Assert.Equal(photo, Photo(shell));
+
+        // Back finds the gang's log open as it was left, and START the same captain.
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Equal((OriginalScreen.CareerRoster, CareerRosterPage.StartKey), (shell.Screen, shell.FocusedKey));
+        Assert.Equal("Rusty Gulls", Row(shell, CareerRosterPage.NameKey).Label);
+        Assert.Empty(career.Careers);
+        Press(shell, CareerRosterPage.StartKey);
+        Assert.Equal((random, photo), (First(), Photo(shell)));
+        Press(shell, CareerCaptainPage.StartKey);
+
+        // The next gang's log is shut and its captain another, with nothing answered.
+        shell.Step(new MenuCommands { Back = true });
+        Press(shell, OriginalShell.DialogYesKey);
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerRosterPage.NameKey);
+        Press(shell, CareerRosterShelf.BlankKey);
+        Press(shell, CareerRosterPage.NameKey);
+        shell.Step(new MenuCommands { Typed = "Red Mesa Flyers" });
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.NotEqual(random, First());
+        Assert.False(Row(shell, CareerCaptainPage.StartKey).Enabled);
+        Assert.Contains("QUESTION 1 OF 5", Lines(shell));
+    }
+
+    [Fact]
+    public void TheCaptainPagesSentences_OpenTheirQuestionsOnThePickedAnswer()
+    {
+        var shell = Captain(out _, out _);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCaptainPage.SentencePrefix, StringComparison.Ordinal));
+        shell.Step(new MenuCommands { MoveY = 1 });
+        shell.Step(new MenuCommands { Accept = true });
+
+        // Drawn at 20 a sentence, the first stands under the opening. By pad it opens on its picked answer, by a click it only opens.
+        Article(shell).Light((_, _) => 20f);
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.SentencePrefix + "0");
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Contains("QUESTION 1 OF 5", Lines(shell));
+        Assert.Equal(CareerCaptainPage.AnswerPrefix + "1", shell.FocusedKey);
+        Press(shell, CareerCaptainPage.SentencePrefix + "3");
+        Assert.Contains("QUESTION 4 OF 5", Lines(shell));
+        Assert.Contains("harbour", Article(shell).Entries[1], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCaptainPagesRows_StandOnTheirPapersAndApart()
+    {
+        var shell = Captain(out _, out _);
+        Press(shell, CareerCaptainPage.RandomKey);
+        Article(shell).Light((_, _) => 60f);
+        Apart(30);
+
+        // By pad the arrow back stays under the cursor, and the arrow on leaves it there once it is shut on the last card.
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.QuestionBackKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Contains("QUESTION 5 OF 5", Lines(shell));
+        Assert.Equal(CareerCaptainPage.QuestionBackKey, shell.FocusedKey);
+        Apart(24);
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.QuestionOnKey);
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCaptainPage.QuestionBackKey, shell.FocusedKey);
+
+        void Apart(int count)
+        {
+            var rows = shell.Rows;
+            Assert.Equal(count, rows.Count);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Assert.True(rows[i].X >= 0f && rows[i].X + rows[i].Width <= BoardFit.WideWidth && rows[i].Y + rows[i].Height <= BoardFit.AuthoredHeight, rows[i].Key);
+                for (int j = i + 1; j < rows.Count; j++)
+                {
+                    Assert.True(rows[i].X + rows[i].Width <= rows[j].X || rows[j].X + rows[j].Width <= rows[i].X
+                        || rows[i].Y + rows[i].Height <= rows[j].Y || rows[j].Y + rows[j].Height <= rows[i].Y, rows[i].Key + " on " + rows[j].Key);
+                }
+            }
+        }
     }
 
     [Fact]
@@ -6110,15 +6413,133 @@ public class OriginalLogbookTests
         Assert.Contains("Skill", Lines(shell));
         Assert.Contains(Biography(career.Current.Hands.Crew[mechanic]), Lines(shell));
 
-        // The captain's file keeps its empty photo box and rules.
+        // The captain is on no list of files, and theirs has nothing to fire.
         Press(shell, CareerCrewSpread.MemberRowPrefix + "0");
-        Assert.Contains("PHOTO", Lines(shell));
         Assert.Null(career.Current.Hands.Captain.File);
+        Assert.DoesNotContain(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.FireRowPrefix, StringComparison.Ordinal));
         var blank = (X: CareerLogbookChrome.TextX(right: false) + 20f, Y: shell.Rows.Where(r => r.Key.StartsWith(CareerCrewSpread.MemberRowPrefix, StringComparison.Ordinal)).Max(r => r.Y + r.Height) + 20f);
         shell.Step(new MenuCommands { Pointer = new MenuPointer(blank.X, blank.Y, true, true) });
         shell.Step(new MenuCommands { Pointer = new MenuPointer(blank.X, blank.Y, false, false) });
         Assert.Contains(shell.Rows, r => r.Key.StartsWith(CareerCrewPage.HireRowPrefix, StringComparison.Ordinal));
         Assert.DoesNotContain("PERSONNEL FILE", Lines(shell));
+    }
+
+    [Fact]
+    public void TheCaptainsFile_HoldsTheClipping_WhichOpensTheArticle()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var captain = state.OwnCaptain!;
+        var article = CaptainStory.Shipped.Print(captain, state.Name, state.Options);
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+
+        // By pad the pick goes on to the clipping, which stands in the biography's place beside the captain's photo.
+        ((IOriginalScreenHost)shell).FocusKey(CareerCrewSpread.MemberRowPrefix + "0");
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCrewSpread.ClippingKey, shell.FocusedKey);
+        Assert.Contains(article.Headline, Lines(shell));
+        Assert.DoesNotContain("BIOGRAPHY", Lines(shell));
+        Assert.Contains(captain.Photo!, Photo(shell), StringComparison.Ordinal);
+
+        // The article lies over the log with every sentence, and only its CLOSE and the rail take a press.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCrewSpread.CloseKey, shell.FocusedKey);
+        Assert.Equal(article.Sentences, Article(shell).Entries);
+        Assert.All(shell.Rows.Where(r => r.Enabled), r => Assert.True(r.Key == CareerCrewSpread.CloseKey || r.Y < CareerLogbookChrome.LogY, r.Key));
+
+        // CLOSE, Back and a click anywhere on the log put it back into the file, which stays open.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(CareerCrewSpread.ClippingKey, shell.FocusedKey);
+        Assert.DoesNotContain(shell.Compose().Overlays, o => o.Notes.Count > 0);
+        shell.Step(new MenuCommands { Accept = true });
+        shell.Step(new MenuCommands { Back = true });
+        Assert.Contains(shell.Rows, r => r.Key == CareerCrewSpread.EditKey && r.Enabled);
+        Press(shell, CareerCrewSpread.ClippingKey);
+        Click(shell, CareerLogbookChrome.LogX + 40f, CareerLogbookChrome.PageY + 60f);
+        Assert.Contains(shell.Rows, r => r.Key == CareerCrewSpread.EditKey && r.Enabled);
+        Assert.Equal(OriginalScreen.CareerCrew, shell.Screen);
+    }
+
+    [Fact]
+    public void EditInTheCaptainsFile_ChangesTheCaptainOnDoneAlone()
+    {
+        var shell = Bridge(out var career);
+        var state = career.Current!;
+        var before = state.OwnCaptain!;
+        string worn = state.Hands.Crew.First(c => c.IsPilot).File!.Photo!;
+        void Edit()
+        {
+            Press(shell, OriginalLogbookScreen.TabKey(3));
+            Press(shell, CareerCrewSpread.MemberRowPrefix + "0");
+            Press(shell, CareerCrewSpread.EditKey);
+            Assert.Equal(OriginalScreen.CareerCaptain, shell.Screen);
+        }
+
+        // The page opens on the captain as they are, and Back changes nothing.
+        Edit();
+        Assert.Contains(before.Photo!, Photo(shell), StringComparison.Ordinal);
+        Assert.Equal(CaptainStory.Shipped.Print(before, state.Name, state.Options).Sentences, Article(shell).Entries);
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.BackKey);
+        Assert.Equal((OriginalScreen.CareerCrew, CareerCrewSpread.EditKey), (shell.Screen, shell.FocusedKey));
+        Assert.Same(before, state.OwnCaptain);
+
+        // No photo the crew wears is on offer.
+        Edit();
+        var offered = new System.Collections.Generic.HashSet<string>();
+        while (offered.Add(Photo(shell)))
+        {
+            Press(shell, CareerCaptainPage.PhotoOnKey);
+        }
+
+        Assert.DoesNotContain(offered, p => p.Contains(worn, StringComparison.Ordinal));
+        ((IOriginalScreenHost)shell).FocusKey(CareerCaptainPage.CallKey);
+        for (int i = 0; i < OwnCaptain.MaxCall; i++)
+        {
+            shell.Step(new MenuCommands { Erase = true });
+        }
+
+        shell.Step(new MenuCommands { Typed = "Magpie" });
+        Assert.Equal("DONE", Row(shell, CareerCaptainPage.StartKey).Label);
+        Press(shell, CareerCaptainPage.StartKey);
+        Assert.Equal((OriginalScreen.CareerCrew, CareerCrewSpread.EditKey), (shell.Screen, shell.FocusedKey));
+        Assert.Equal("Magpie", career.Peek(state.Name)!.Value.State.OwnCaptain!.Call);
+        Assert.Contains("'Magpie'", Row(shell, CareerCrewSpread.MemberRowPrefix + "0").Label, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARolledCaptainsFile_StaysEmpty_UntilTheirFirstEdit()
+    {
+        var shell = Bridge(out var career);
+        Assert.True(career.Start("Old Hands"));
+        string name = career.Current!.Hands.Captain.Name;
+        Press(shell, OriginalLogbookScreen.TabKey(3));
+        ((IOriginalScreenHost)shell).FocusKey(CareerCrewSpread.MemberRowPrefix + "0");
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Contains("PHOTO", Lines(shell));
+        Assert.DoesNotContain(shell.Rows, r => r.Key == CareerCrewSpread.ClippingKey);
+        Assert.Equal(CareerCrewSpread.EditKey, shell.FocusedKey);
+
+        // Their name stands on the page, and DONE waits for the interview.
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Contains(name, Lines(shell));
+        Assert.False(Row(shell, CareerCaptainPage.StartKey).Enabled);
+        for (int i = 0; i < 5; i++)
+        {
+            Press(shell, CareerCaptainPage.AnswerPrefix + "0");
+        }
+
+        PlaceRest(shell);
+        Press(shell, CareerCaptainPage.StartKey);
+        Assert.True(career.Current!.Hands.Captain.Settled);
+        Assert.Equal(name, career.Peek("Old Hands")!.Value.State.OwnCaptain!.Name);
+        Assert.Contains(shell.Rows, r => r.Key == CareerCrewSpread.ClippingKey);
+
+        // A guest reads the host's clipping and edits nothing.
+        Assert.True(career.Follow(career.Snapshot()!));
+        Assert.True(Row(shell, CareerCrewSpread.ClippingKey).Enabled);
+        Assert.False(Row(shell, CareerCrewSpread.EditKey).Enabled);
+        Assert.False(career.EditCaptain(career.Current!.OwnCaptain! with { Words = "Mine." }));
     }
 
     [Fact]
@@ -7746,14 +8167,49 @@ public class OriginalLogbookTests
         return shell;
     }
 
-    // On the logbook's roster: the blank book opened, the name typed into its box and Enter, the roster's START.
+    // On the logbook's roster: the blank book opened, the name typed into its box and Enter, then a random captain and START.
     private static void StartGang(OriginalShell shell, string gang)
     {
         Press(shell, CareerRosterShelf.BlankKey);
         Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = gang });
         shell.Step(new MenuCommands { Accept = true });
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.StartKey);
     }
+
+    // The captain page of a new gang named Rusty Gulls.
+    private static OriginalShell Captain(out CareerFeature career, out CareerStore store)
+    {
+        var shell = Shell(out career, out store);
+        Press(shell, OriginalShell.CareerKey);
+        Press(shell, CareerRosterShelf.BlankKey);
+        Press(shell, CareerRosterPage.NameKey);
+        shell.Step(new MenuCommands { Typed = "Rusty Gulls" });
+        shell.Step(new MenuCommands { Accept = true });
+        Assert.Equal(OriginalScreen.CareerCaptain, shell.Screen);
+        return shell;
+    }
+
+    // The points left to place on the captain page, on whichever stats take them.
+    private static void PlaceRest(OriginalShell shell)
+    {
+        while (shell.Rows.All(r => !r.Key.StartsWith(CareerCaptainPage.StatUpPrefix, StringComparison.Ordinal)))
+        {
+            Press(shell, CareerCaptainPage.QuestionOnKey);
+        }
+
+        while (shell.Rows.FirstOrDefault(r => r.Enabled && r.Key.StartsWith(CareerCaptainPage.StatUpPrefix, StringComparison.Ordinal)) is { } up)
+        {
+            Press(shell, up.Key);
+        }
+    }
+
+    // The captain page's article and the shipped photo beside it.
+    private static BoardNote Article(OriginalShell shell) => shell.Compose().Overlays.SelectMany(o => o.Notes).Single();
+
+    private static string Photo(OriginalShell shell) =>
+        shell.Compose().Overlays.SelectMany(o => o.Pictures).Single(p => p.Art.Name.Contains("crew_photos", StringComparison.Ordinal)).Art.Name;
 
     // A pointer press and release at an authored point.
     private static void Click(OriginalShell shell, float x, float y)

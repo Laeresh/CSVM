@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Flight.Airframe;
 
 namespace CSVM.Session.Career;
 
@@ -253,6 +254,27 @@ public sealed record CareerTunes
     /// <summary>Rating points a Gunslinger adds to its QuickDraw, the cone it opens fire in. It takes
     /// more oblique shots, so it spends more rounds and rolls its rockets more often.</summary>
     public int GunslingerQuickDrawBonus { get; init; } = 2;
+
+    /// <summary>What a person's plane gains from a pilot rated 9 in every stat (<see cref="CareerSorties.BonusOf"/>). TUNE, felt
+    /// at the controls.</summary>
+    public PilotBonus FullPilotBonus { get; init; } = new()
+    {
+        Scatter = 0.5f,
+        AimCatchup = 1.5f,
+        FireRate = 1.15f,
+        Turn = 1.10f,
+        TopSpeed = 1.05f,
+        HitShake = 0.5f,
+        FlashSeconds = 0.5f,
+        SonicSeconds = 0.5f,
+        NitroSeconds = 1.3f,
+        Injury = 0.7f,
+        Dodge = 0.2f,
+        StatusStep = 1,
+    };
+
+    /// <summary>The <see cref="PilotBonus.StatusStep"/> of each Sixth Sense rating from 0 to 9. TUNE.</summary>
+    public IReadOnlyList<int> SixthSenseStatusSteps { get; init; } = new[] { 0, 0, 0, 0, 0, 50, 25, 10, 5, 1 };
 
     /// <summary>A crashed pilot's odds of each hurt outcome after bailing out of a plane that lost
     /// less than <see cref="HeavyDamageShare"/> of its armour; the rest is unhurt. The chute makes it
@@ -1292,6 +1314,10 @@ public sealed record CareerTunes
     /// <summary>TUNE. The share of a railed biome port's offers a train attack takes (<see cref="ContractBoard.TrainAttackStream"/>), of
     /// those the train defence leaves. Provisional, the user to confirm.</summary>
     public double TrainAttackChance { get; init; } = 0.05;
+
+    /// <summary>TUNE. The share of a biome port's strikes, ground defences, recons and patrols that are about a set piece
+    /// (<see cref="ContractBoard.SetPieceStream"/>). Provisional, the user to confirm.</summary>
+    public double SetPieceChance { get; init; } = 0.3;
 
     /// <summary>Days a downed wingman's rescue stays on the moored board after the sortie's days. Provisional, the user to confirm.</summary>
     public int RescueExpiryDays { get; init; } = 4;

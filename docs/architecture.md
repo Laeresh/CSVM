@@ -139,6 +139,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedCrossings.cs`, level crossings: the rule for where a road may cross a rail, and the roads that carry a survey grid's tracks over an open one.
 - `src/Mech3/GeneratedDescents.cs`, the section tracks that go down through the breaks, graded into the ground, and ford the river.
 - `src/Mech3/GeneratedTrestles.cs`, the timber trestles that carry that road over the river, laid from the set-piece kit.
+- `src/Mech3/GeneratedPortRoad.cs`, the dirt road from a harbour inland to its world's fort or ruin, found over a lattice and evened into the ground.
 - `src/Mech3/GeneratedTownRoads.cs`, the gravel road between a survey grid's towns, the cheapest tree over its tracks and crossings, and the streets inside them.
 - `src/Mech3/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
 - `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
@@ -150,6 +151,7 @@ GameZ→Godot builders, and the animation runtime that drives the world.
 - `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
 - `src/Mech3/ModelAnimations.cs`, a generated hull's own animations from its model file, stepped on the sim clock, and the seam the shared runtimes play a hull animation by name through.
 - `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
+- `src/Mech3/GeneratedSetPieces.cs`, where a generated world lays its set pieces: a dam or a harbour as a block, a fort or a ruin on open ground.
 - `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
 - `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
 - `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
@@ -245,6 +247,7 @@ rows).
 **`Flight.Airframe`**, the flying node, its physics, collision, damage and the weapon-effect registries it carries.
 
 - `src/Flight/Airframe/PlaneStats.cs`, typed per-plane stats from vehicle/engines/player.json: dynamics, engine sound, destroyable parts.
+- `src/Flight/Airframe/PilotBonus.cs`, what a person's plane gains from its career pilot's ratings: factors on the plane's own values, a dodge chance and the target marker's reading step.
 - `src/Flight/Airframe/PlaneRoster.cs`, pure display-name lookups: an aircraft's readable name from its stats, and a humanized scenario name.
 - `src/Flight/Airframe/ZeppelinBroadside.cs`, the pure broadside law: the decoded side arc, the per-cannon deploy machine and re-fire timer, the lead and gasbag picks.
 - `src/Flight/Airframe/ZeppelinDamage.cs`, the pure zeppelin kill arithmetic: the survivor count over the `healthy` list, the engine recount, the gasbag gate, stages.
@@ -323,6 +326,7 @@ rows).
 - `src/Flight/Weapons/Ballistics.cs`, the VELOCITY/ACCELERATION/GRAVITY integration step, shared by `ProjectilePool` and the reticle's projected impact point.
 - `src/Flight/Weapons/TanglerChoke.cs`, the choker's engine-dead duration and the `ENGINE_DEAD` globals it reads; the squared-over-raw radius mismatch, reproduced.
 - `src/Flight/Weapons/ImpactOutcome.cs`, what a weapon×surface hit should do (effect, sound, stand-in, damage) as a value; `Resolve` is pure and engine-free.
+- `src/Flight/Weapons/GunBarrel.cs`, where the drawn barrel of a gun ends, read off the mesh: the point Enhanced's flash, smoke and tracers start at.
 - `src/Flight/Weapons/Projectile.cs`, `ProjectilePool`, the weapon-fire subsystem: ballistics, guidance, fuses, the hit ray, tracers, impact and splash damage.
 - `src/Flight/Weapons/ProjectileFlyoutAnim.cs`, `ProjectilePool`'s `FLYOUT MODEL_ANIMATION` half: every ordnance round runs its own def on the sequence interpreter.
 - `src/Flight/Weapons/IncomingFire.cs`, `--incoming`: the incoming-fire test rig, a phantom shooter on each player's six, so the cues are reachable without an AI gunner.
@@ -527,7 +531,8 @@ rows).
 - `src/Effects/WindStreaks.cs`, the enhanced presentation's camera-local wind streaks, keyed to airspeed and load factor, over the authored speed cue.
 - `src/Effects/AirBlasts.cs`, the enhanced presentation's planes blown up in the air and its weapons' blasts: sprite fire inside baked, sun-lit smoke, the wreck's trails, and the pool every redrawn puffer is lent from.
 - `src/Effects/BakedSmoke.cs`, the baked, six-way lit smoke flipbook as one draw list, and the `IEmitterRenderer` that draws a `Puffer`'s particles with it.
-- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a high-explosive rocket or a torpedo: a ball of bent light, mist and dust in place of the data's flat rings.
+- `src/Effects/BlastWave.cs`, the enhanced presentation's pressure wave of a rocket or a torpedo: a ball of bent light, mist and dust in place of the data's flat rings.
+- `src/Effects/GunfireLook.cs`, the enhanced presentation's meshes for a gun's shot: tracer, tip, muzzle flash and barrel smoke, by ammunition, plain or bright.
 - `src/Effects/WaterSplash.cs`, the enhanced presentation's splash of a plane or a torpedo: spray, mist, and foam laid on the waves by the depth buffer.
 - `src/Effects/HeatShimmer.cs`, the enhanced presentation's refracting quads over a fireball: one pooled MultiMesh reading the screen texture while the burst burns.
 - `src/Effects/WorldWind.cs`, the mission's global wind (static vector plus random-walk gust) and `EffectAmbience`, the seam a `Puffer` reads it through.
@@ -805,6 +810,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerSortieHost.cs`, the career's sortie state: the draft FLY opens with its ammo content, LAUNCH's exit and the debrief and its way on, and each co-op guest's seat, result and debrief.
 - `src/UI/Menu/Original/CareerBridgePage.cs`, the bridge's keys and presses: WAIT A DAY, the skip, the event sortie, a pending event's box and SCUTTLE's question.
 - `src/UI/Menu/Original/CareerBridgeContent.cs`, what the bridge's rows say: the skip row's label, the event sortie's row, WAIT A DAY's state and the event box's text.
+- `src/UI/Menu/Original/CareerCaptainPage.cs`, a captain made on the table, a new gang's or, by EDIT, a running career's: the newspaper with the photo and the article, the name card and the interview.
+- `src/UI/Menu/Original/CareerNewspaper.cs`, the newspaper with the captain's article as drawn: the front page and the folded clipping.
 - `src/UI/Menu/Original/CareerRosterPage.cs`, the gang roster's keys and presses: a saved gang opened, the typed name and START.
 - `src/UI/Menu/Original/CareerRosterContent.cs`, the roster's words and name rule: a gang's label, the name's refusal and the typed draft.
 - `src/UI/Menu/Original/CareerRosterShelf.cs`, the logbook's gang roster: the gangs' logs standing spine out on a bookshelf, the last flown one leaning out on a ribbon, a picked one lying open with its figures, what's next, OPEN and SCUTTLE, the blank log last, opening on the name box.
@@ -827,7 +834,7 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Menu/Original/CareerRefitBlueprint.cs`, REFIT's blueprint on the table: the plane's smoothed top view with its pins, the work order's slot lit, a one-line parts list and the armour and hardpoints.
 - `src/UI/Menu/Original/CareerRefitPage.cs`, REFIT's visit on the Hangar tab: the blueprint and the work order's clipboard, its parts, presses and paint sheets, the name box, BOOK THE WORK and SCRAP IT.
 - `src/UI/Menu/Original/CareerStandingSpread.cs`, the logbook's Standing tab: a gauge row per faction, the rival gangs with their aces on the right page, each page's list scrolled, on the reputation page's standing keys.
-- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's, captive's or recruit's personnel file laid over them with its photo, notes and actions, on the crew page's keys.
+- `src/UI/Menu/Original/CareerCrewSpread.cs`, the logbook's Crew tab: the crew, scrolled, over the Articles and CHANGE on the left page, the recruits with HIRE on the right, or a picked member's, captive's or recruit's personnel file laid over them with its photo, notes and actions, on the crew page's keys. The captain's holds the newspaper clipping and EDIT.
 - `src/UI/Menu/Original/PersonPhotos.cs`, the pictures of the player's own people, cropped and toned as the personnel file's photos.
 - `src/UI/Menu/Original/CareerMarketSpread.cs`, the logbook's Market tab: one Hold, Item, Shelf and Price table under four filter tabs on the left page, the picked line's text, figures, facts and BUY, BUY ALL, SELL and SELL ALL on the right, with the double-click and Shift-click trades.
 - `src/UI/Menu/Original/CareerMarketContent.cs`, what the Market tab trades and says: one line a stock across the shelf and the hold, its prices, buys and sales, flavour text, figures and fits.
@@ -938,6 +945,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/VrRenderScaleSetting.cs`, the headset's render scale: the flag/saved `WordSetting` lookup over 50 to 125 percent of the runtime's eye size, applied live as OpenXR's multiplier.
 - `src/Utils/VrVignetteSetting.cs`, the headset's comfort vignette (off, mild, strong): the flag/saved `WordSetting` lookup over off and the level the comfort quads read.
 - `src/Utils/OthersDecalsSetting.cs`, whether other players' own decal pictures and paint jobs are drawn: the flag/saved `WordSetting` lookup over show, read as a seat's build is made.
+- `src/Utils/PilotStatsSetting.cs`, whether a career pilot's stats change the plane a person flies (off, on): the flag/saved/config `WordSetting` lookup over on, read as a career launch is made.
 - `src/Utils/HeadTrackingSetting.cs`, the Head Tracking option (off, on) and its port key: the flag/saved/config `WordSetting` lookup that lets opentrack aim the cockpit head.
 - `src/Utils/SpyglassScaleSetting.cs`, the player's spyglass size (100 to 200 percent): the registered `WordSetting` and the factor the flat disc is drawn at.
 - `src/Utils/BracketScaleSetting.cs`, the player's bracket size (100 to 200 percent): the registered `WordSetting` and the factor the flat on-screen target box is drawn at.
@@ -978,6 +986,7 @@ determinism repo-wide; read `docs/verification.md` first.
 - `src/Utils/GlobalIlluminationSetting.cs`, whether Enhanced lights with SDFGI plus SSIL (off, on): the flag/saved/config `WordSetting` lookup over on, off on an integrated GPU or under `--det`, applied live, with an unsaved lab word.
 - `src/Utils/GroundCoverSetting.cs`, how the Rich vegetation draws grass and crops near the camera (off, shells, cards): the flag/saved/config `WordSetting` lookup over cards (off on an integrated GPU), applied live.
 - `src/Utils/CloudGlowSetting.cs`, whether Enhanced's volumetric clouds glow round the frame's most significant point lights (off, on): the flag/saved/config `WordSetting` lookup over on (off on an integrated GPU), read every frame.
+- `src/Utils/BrightTracersSetting.cs`, whether Enhanced draws its long, bright tracers (off, on): the flag/saved/config `WordSetting` lookup over off, read every frame; Original keeps its own.
 - `src/Utils/SpeedWispsSetting.cs`, whether Enhanced draws the authored speed cue wisps (off, on): the flag/saved/config `WordSetting` lookup over off, read every step; Original always draws them.
 - `src/Utils/ReduceFlashingSetting.cs`, the Reduce Flashing accessibility option (off, on): the flag/saved/config `WordSetting` lookup that keeps the muzzle, round and gun-hit lights dark and a storm's lightning calm, and the one rule that softens explosion lights and screen flashes.
 - `src/Utils/WordSetting.cs`, one word setting's descriptor: words, key, flag, options-file field, row, fallback, store and live-apply hook, and the flag/saved/config/fallback lookup they share.
@@ -1195,6 +1204,9 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/CrewMember.cs`, one crew member: the captain, a pilot with six stats, three hidden ones, a level and its points, traits and injury, or ground crew with one skill; each with an asking wage and morale.
 - `src/Session/Career/PersonnelFile.cs`, a hand's photo and three file notes: the saved picks, and the committed remake-authored lists they are drawn from by seed and name.
 - `src/Session/Career/ModPeople.cs`, the player's own people from `Mods/People`: the JSON files checked, the people skipped and the mistakes put right, each with its reason.
+- `src/Session/Career/OwnCaptain.cs`, the captain the player made: name, pronoun, answers, photo or own picture in a decal's bytes, cut to size however they came.
+- `src/Session/Career/CaptainStory.cs`, the interview with a new captain and the newspaper article its answers print, from committed remake-authored texts.
+- `src/Session/Career/CaptainPictures.cs`, the player's pictures in `Mods/Captains` that a captain may take.
 - `src/Session/Career/Casting.cs`, puts those people into one career as recruits, rival aces and captives, each once, on dice of its own.
 - `src/Session/Career/Articles.cs`, how the crew is paid (wages, shares or mixed) and the morale lines: the paid wage and share, the low-morale skill step, leaving, anger and the traitor chance.
 - `src/Session/Career/Heat.cs`, heat's and fame's rules: a sortie's heat and fame, the four heat lines, lawful ports and their fee, the hunted trip's roll, and fame's lift on the board and the recruits.
@@ -1238,6 +1250,7 @@ The session-build clusters `GameSession` delegates to, in six sub-namespaces, on
 - `src/Session/Career/Pickup.cs`, a rescue's pickup plane: landed at the site on the path follower, held for its wait, and flown away.
 - `src/Session/Career/Train.cs`, a train on a generated world's rail: the rolling stock's copies posed car by car along the line, each a target, stopped by a dead locomotive.
 - `src/Session/Career/TrainWorlds.cs`, the generated worlds a train job may fly per biome: a table of the seeds whose solved rail gives a route.
+- `src/Session/Career/SetPieceWorlds.cs`, the generated worlds that hold a dam, a harbour, a fort or a ruin, per kind and biome: a table of seeds.
 - `src/Session/Career/GangFlight.cs`, a career sortie's gang in the air: the captain's and wingmen's planes, their carried damage and the part rolls of each hit, stock and kills, the captain's orders and the traitor.
 - `src/Session/Career/FlightOrders.cs`, the captain's orders to a sortie's AI wingmen: each wingman's standing order, the Talker delay before it obeys, the Hothead's refusal of Cover.
 - `src/Session/Career/CareerBriefing.cs`, a campaign-style briefing written from a `MissionSpec`: job, bearing, waves, targets, objectives.

@@ -94,6 +94,12 @@ public class OriginalCoverageTests : IDisposable
 
     private static readonly string[] Cabin ={ OriginalShell.CampaignKey, "Continue" };
 
+    // A new gang named on the roster's blank log, whose START opens the captain page.
+    private static readonly string[] NewCaptain =
+    {
+        OriginalShell.CareerKey, CareerRosterShelf.BlankKey, CareerRosterPage.NameKey, TypeStep + "New Gang", CareerRosterPage.StartKey,
+    };
+
     // The career's Chart: the roster's spine picks the scratch store's one gang's log, OPEN opens it.
     private static readonly string[] LogbookChart = { OriginalShell.CareerKey, CareerRosterPage.GangRowPrefix + "0", CareerRosterShelf.OpenKey };
 
@@ -136,8 +142,11 @@ public class OriginalCoverageTests : IDisposable
         // The career's screens. The roster's Back leaves the career; a spread's Back closes it onto the Chart.
         new("career-roster", OriginalScreen.CareerRoster, new[] { OriginalShell.CareerKey }, new[] { SeatBackStep }),
         new("career-start", OriginalScreen.CareerBridge,
-            new[] { OriginalShell.CareerKey, CareerRosterShelf.BlankKey, CareerRosterPage.NameKey, TypeStep + "New Gang", CareerRosterPage.StartKey },
-            LeaveChart),
+            Then(NewCaptain, CareerCaptainPage.RandomKey, CareerCaptainPage.StartKey), LeaveChart),
+
+        // Back from the captain finds the gang's log open, Back again shuts it, and a third leaves the career.
+        new("career-captain", OriginalScreen.CareerCaptain, Then(NewCaptain, CareerCaptainPage.AnswerPrefix + "0", CareerCaptainPage.QuestionBackKey),
+            new[] { SeatBackStep, SeatBackStep, SeatBackStep }),
         new("career-chart", OriginalScreen.CareerBridge, LogbookChart, LeaveChart),
         new("career-contracts", OriginalScreen.CareerContracts, Then(LogbookChart, OriginalLogbookScreen.TabKey(1)), LeaveSpread),
 

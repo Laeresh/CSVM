@@ -1936,6 +1936,18 @@ internal static class OrdnanceSuites
             Advance(7f);
             ctx.Check(Clear(0) && Clear(1) && Pristine(human0), $"and it clears; the ledger is still untouched");
 
+            // 2a. A pilot's stats shorten each burst's wash by its own factor, at the same weight.
+            float flashed = washes[^1].Duration;
+            human0.Bonus = new PilotBonus { SonicSeconds = 0.5f, FlashSeconds = 0.8f };
+            Fire(sonic, Tail(human0), Vector3.Forward);
+            ctx.Check(Mathf.Abs(washes[^1].Duration - 2.5f) < 0.01f && washes[^1].Weight > 0.999f,
+                $"a wep_08 lasts a tough pilot half as long at the same weight ({washes[^1].Duration:0.00} s, w={washes[^1].Weight:0.00})");
+            Fire(flashRocket, Nose(human0), Vector3.Back);
+            ctx.Check(Mathf.Abs(washes[^1].Duration - (flashed * 0.8f)) < 0.05f,
+                $"a wep_09 blinds a dead eye for its own share ({flashed:0.00} s, then {washes[^1].Duration:0.00} s)");
+            human0.Bonus = PilotBonus.None;
+            Advance(7f);
+
             // 2b. The shooter is not exempt from their own burst. P2's sonic into the AI 20 m off
             // their wing stuns the AI and washes pane 2. The original's self-hit guard sits below
             // the no-damage arms and spares the damage pair alone.

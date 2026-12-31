@@ -218,6 +218,11 @@ public class ParallelRidgesTests
         {
             foreach (var p in l.Crest)
             {
+                // Beside a gap the rail's cut takes the ridge's end away under the line, at most this far from the rail.
+                if (g.HeightAt(p.X, p.Z) < p.Y && (g.Lines?.Rail?.Near(p.X, p.Z, 200f) ?? false))
+                {
+                    continue;
+                }
                 Assert.Equal(g.HeightAt(p.X, p.Z), p.Y, 0.01f);
             }
             for (int k = 0; k < l.Crest.Count; k += 4)
@@ -295,7 +300,7 @@ public class ParallelRidgesTests
     // A held box reaches its hold metres past a large pad's set piece, up to three cells across.
     private static bool NearPad(GeneratedWorld.Grid g, Vector3 p) =>
         g.Pads.Any(pad => new Vector2(pad.Position.X - p.X, pad.Position.Z - p.Z).Length() < pad.Radius + 2800f)
-        || g.Pinned.Any(box => box.Grow(1000f).HasPoint(new Vector2(p.X, p.Z)));
+        || g.Blocks.Any(box => box.Grow(1000f).HasPoint(new Vector2(p.X, p.Z)));
 }
 
 /// <summary>The gaps the ridge field cuts where a ridge meets a held box. Seed 8's large pad needs one.</summary>

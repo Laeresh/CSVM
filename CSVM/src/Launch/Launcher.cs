@@ -629,6 +629,7 @@ public partial class Launcher : Node3D
         if (modsFolder is { Length: > 0 })
         {
             Session.Career.ModPeople.Current = Session.Career.ModPeople.Open(Session.Career.ModPeople.FolderIn(dataRoot, modsFolder));
+            Session.Career.CaptainPictures.Folder = Session.Career.CaptainPictures.FolderIn(dataRoot, modsFolder);
         }
         _probeRunner = new Tooling.ProbeRunner(_paths);
         // --dump: the game files' models into a folder for analysis scripts, then quit.
@@ -2547,11 +2548,12 @@ public partial class Launcher : Node3D
             var wing = sortie.Order is { } raced && gang != null
                 ? Session.Career.CareerSorties.SortieOf(raced with { Spares = System.Array.Empty<Session.Career.SeatOrder>() }, gang)
                 : Session.Career.CareerSorties.SortieOf(sortie.Contract, 0);
+            wing = wing with { PilotStats = Utils.PilotStatsSetting.Active };
             // A co-op host seats each joined guest in a wingman's place, as a sortie's; the other wingmen race as bots.
             wing = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, wing, sortie.GuestSeats, sortie.Spares) : wing;
             _careerRace = (tunes, Session.Career.CareerSorties.RaceWingmen(wing.Seats));
             _spec = Session.Career.CareerSorties.RaceSpec(_cli, sortie.Contract, planes[0], fits[0], customs[0], tunes, wing.Seats)
-                .WithCareerRace(secondChances, wing.Sky, wing.Weather);
+                .WithCareerRace(secondChances, wing.Sky, wing.Weather, wing);
             _net.SeatRaceBots(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
             _net.TellCareer(_spec);
             StepSortieSeed();
@@ -2563,6 +2565,7 @@ public partial class Launcher : Node3D
         var spec = sortie.Order is { } order && OpenCareer()?.Current is { } career
             ? Session.Career.CareerSorties.SortieOf(order, career)
             : Session.Career.CareerSorties.SortieOf(sortie.Contract, sortie.Wingmen);
+        spec = spec with { PilotStats = Utils.PilotStatsSetting.Active };
         // A co-op host seats each joined guest in an AI wingman's place, else on a spare or loaner in an added seat after
         // them. It tells the guests the sortie it flies.
         spec = sortie.Net != null ? _net.TakeCareerCoopLaunch(sortie.Net, planes, fits, customs, spec, sortie.GuestSeats, sortie.Spares) : spec;
@@ -2584,9 +2587,10 @@ public partial class Launcher : Node3D
         _careerLaunch = OpenCareer()?.RestartSnapshot() is { } snapshot ? (snapshot, null, _exitDestination) : null;
 
         // A co-op host seats each joined guest in its spare (B14), and tells the guests the mission it flies.
-        var sortie = legends.Net != null
-            ? _net.TakeCareerCoopLaunch(legends.Net, planes, fits, customs, legends.Sortie, null, legends.Spares ?? System.Array.Empty<CareerSeatSpec>())
-            : legends.Sortie;
+        var sortie = legends.Sortie with { PilotStats = Utils.PilotStatsSetting.Active };
+        sortie = legends.Net != null
+            ? _net.TakeCareerCoopLaunch(legends.Net, planes, fits, customs, sortie, null, legends.Spares ?? System.Array.Empty<CareerSeatSpec>())
+            : sortie;
         // ⚠ Saved before the world's build, as a contract's is, so a crash while loading still counts (decision 18).
         _ = legends.Order is { } order ? OpenCareer()?.MarkLaunch(order, legends.MissionSeq) : OpenCareer()?.MarkLaunch(legends.MissionSeq, sortie);
         _spec = SessionSpec.FromLegends(_cli, legends.MissionSeq, sortie, planes, fits, customs);

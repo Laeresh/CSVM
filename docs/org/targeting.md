@@ -1251,6 +1251,13 @@ rows 871–879, a 15-pixel line pitch and the same ~3 px leading. Both label blo
 their box to within a pixel (Kestrel ink centre 1953 against box centre 1953; zeppelin 1848.5
 against 1849).
 
+**Remake-only rule: a career pilot who senses it reads the target's damage on the label.** From 5 points of
+SixthSense (`PilotBonus.StatusStep`), a red marker gains a line under the name with the target's armour (AP) and
+hull (HP) in percent ([`../career-mode.md`](../career-mode.md), "Pilots"). On screen it takes line 3's place, which
+only the off-screen clock bearing fills, so the anchor and the flip stay as decoded. Off screen it stands between
+the name and the bearing, and a label with a category, four lines then, is raised by one more pitch above the
+marker. With no such pilot the label is the original's.
+
 ### Off screen
 
 `FUN_0049d940` also computes a clamped **edge position** and stores it at `DAT_0071d284 + 0x200` /

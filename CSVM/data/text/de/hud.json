@@ -22,5 +22,7 @@
   "relaunch_tail": " für ein Ersatzflugzeug, {0} s",
   "relaunch": "Neustart",
   "launching": "{0} startet",
-  "clock": "{0} Uhr"
+  "clock": "{0} Uhr",
+  "target_armor_hull": "AP {0}  HP {1}",
+  "target_hull": "HP {0}"
 }

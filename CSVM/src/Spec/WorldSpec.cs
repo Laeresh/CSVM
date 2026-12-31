@@ -75,9 +75,15 @@ public sealed record WorldSpec
     /// all four skills at this rating, to compare a poor pilot with a top one. Null keeps the fresh
     /// gang's rolled skills.</summary>
     public int? CareerWingmanSkill { get; private set; }
+    /// <summary><c>--career-captain-skill=&lt;0-9&gt;</c>: a <see cref="CareerSeed"/> sortie's captain has all six stats at this
+    /// rating, and every person feels their pilot's. Null flies the plane as it is.</summary>
+    public int? CareerCaptainSkill { get; private set; }
     /// <summary><c>--career-job=&lt;job&gt;</c>: a <see cref="CareerSeed"/> sortie flies this job, a job type's name in kebab case, in place
     /// of its first offer's, as given. Null when the flag was absent.</summary>
     public string? CareerJob { get; private set; }
+    /// <summary><c>--career-piece=&lt;dam|harbour|fort|ruin&gt;</c>: the <see cref="CareerJob"/> is about that set piece of the launch's
+    /// generated world. Null when the flag was absent or named none.</summary>
+    public SetPieceKind? CareerPiece { get; private set; }
     /// <summary><c>--career-contract-seed=&lt;n&gt;</c>: the <see cref="CareerSeed"/> launch flies a contract built straight from
     /// its job, the launch's world and seed n at <see cref="Session.Career.CareerSorties.DirectThreat"/>, with no board behind it. False for <c>--career-seed=</c>.</summary>
     public bool CareerDirect { get; private set; }
@@ -108,6 +114,9 @@ public sealed record WorldSpec
     /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: the weather kind a career air race's contract rolled, as
     /// <see cref="CareerSortieSpec.Weather"/> names a sortie's. Null on every other launch.</summary>
     public string? RaceWeather { get; private set; }
+    /// <summary>Set only by <see cref="SessionSpec.WithCareerRace"/>: the wing a career air race seats, whose pilots' ratings its
+    /// people feel. Null on every other launch.</summary>
+    public CareerSortieSpec? RaceWing { get; private set; }
 
     /// <summary>The aeroplane the cabin settled for the wingman when a human holds its saved plane.
     /// Null when the wingman flies that saved plane. Only a campaign launch from the menu sets it;
@@ -267,6 +276,10 @@ public sealed record WorldSpec
     internal bool HasContentArg =>
         ChapterGiven || Stage != null || NodeName != null || Zep != null || CampaignProfile != null || CareerSeed != null;
 
+    /// <summary>The six ratings a person in network seat <paramref name="seat"/> feels on this launch
+    /// (<see cref="CareerSortieSpec.FeltRatings"/>): a career sortie's, a Legends act's or an air race's. Null on any other.</summary>
+    public IReadOnlyList<int>? FeltRatings(int seat) => (CareerSortie ?? Legends ?? RaceWing)?.FeltRatings(seat);
+
     /// <summary>This world with its zeppelin guns firing at <paramref name="share"/> of a plane gun's rate.</summary>
     public WorldSpec WithZeppelinGunShare(float share) => this with { ZeppelinGunShare = share };
 
@@ -344,20 +357,26 @@ public sealed record WorldSpec
 
     /// <summary>A copy that is a career air race (<see cref="CareerRace"/>) under the contract's <paramref name="sky"/> (<see cref="RaceSky"/>)
     /// and <paramref name="weather"/> (<see cref="RaceWeather"/>).</summary>
-    internal WorldSpec WithCareerRace(bool secondChances, string? sky, string? weather) => this with { CareerRace = secondChances, RaceSky = sky, RaceWeather = weather };
+    internal WorldSpec WithCareerRace(bool secondChances, string? sky, string? weather, CareerSortieSpec? wing) =>
+        this with { CareerRace = secondChances, RaceSky = sky, RaceWeather = weather, RaceWing = wing };
 
     /// <summary>A copy flying <paramref name="sortie"/>, which <c>--career-seed=</c> fills with a
     /// fresh gang's seats; the seed stays, so the contract is still its board's first offer. On a seed
-    /// launch, <see cref="CareerWingmanSkill"/> sets every stat, hidden ones too, of each pilot past the captain's to its rating.</summary>
-    internal WorldSpec WithCareerSortie(CareerSortieSpec sortie) => this with
+    /// launch, <see cref="CareerWingmanSkill"/> sets every stat, hidden ones too, of each pilot past the captain's to its rating.
+    /// The captain's six come from <see cref="CareerCaptainSkill"/>, which also has people feel their pilots' ratings.</summary>
+    internal WorldSpec WithCareerSortie(CareerSortieSpec sortie)
     {
-        CareerSortie = CareerSeed != null && CareerWingmanSkill is { } skill && sortie.Seats is { } seats
-            ? sortie with
-            {
-                Seats = seats.Select((s, i) => i > 0 && s.Pilot is { } p ? s with { Pilot = p with { Skills = Enumerable.Repeat(skill, p.Skills.Count).ToArray(), Hidden = new HiddenStats(skill, skill, skill) } } : s).ToList(),
-            }
-            : sortie,
-    };
+        if (CareerSeed != null && sortie.Seats is { } seats)
+        {
+            sortie = sortie with { Seats = seats.Select(Rated).ToList(), PilotStats = sortie.PilotStats || CareerCaptainSkill != null };
+        }
+
+        return this with { CareerSortie = sortie };
+
+        CareerSeatSpec Rated(CareerSeatSpec s, int i) => (i == 0 ? CareerCaptainSkill : CareerWingmanSkill) is { } skill && s.Pilot is { } p
+            ? s with { Pilot = p with { Skills = Enumerable.Repeat(skill, p.Skills.Count).ToArray(), Hidden = i == 0 ? p.Hidden : new HiddenStats(skill, skill, skill) } }
+            : s;
+    }
 
     /// <summary>A copy keeping a co-op host's <c>--career-seed=</c>, so a guest resolves the seed's contract and ace as
     /// its host does.</summary>
@@ -456,6 +475,18 @@ public sealed record WorldSpec
             }
         }
         else if (arg.StartsWith("--career-job=")) { CareerJob = arg["--career-job=".Length..]; }
+        else if (arg.StartsWith("--career-piece="))
+        {
+            string val = arg["--career-piece=".Length..];
+            if (!int.TryParse(val, out _) && Enum.TryParse(val, ignoreCase: true, out SetPieceKind piece))
+            {
+                CareerPiece = piece;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-piece={val} is no set piece (dam, harbour, fort or ruin), ignoring it"));
+            }
+        }
         else if (arg.StartsWith("--career-own-zep=")) { CareerOwnZep = arg["--career-own-zep=".Length..]; }
         else if (arg.StartsWith("--career-enemy-zep="))
         {
@@ -472,6 +503,18 @@ public sealed record WorldSpec
             else
             {
                 notes.Add(new SessionSpec.Note("core", $"--career-wingmen={val} is not a count of wingmen, ignoring it"));
+            }
+        }
+        else if (arg.StartsWith("--career-captain-skill="))
+        {
+            string val = arg["--career-captain-skill=".Length..];
+            if (int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int skill) && skill is >= 0 and <= 9)
+            {
+                CareerCaptainSkill = skill;
+            }
+            else
+            {
+                notes.Add(new SessionSpec.Note("core", $"--career-captain-skill={val} is not a rating from 0 to 9, ignoring it"));
             }
         }
         else if (arg.StartsWith("--career-wingman-skill="))

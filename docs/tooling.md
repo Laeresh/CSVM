@@ -1096,7 +1096,7 @@ contract for the destructible path:
 - `*.cutout` materials are alpha-masked and double-sided, as in the city models.
 - A house that lights its windows at dusk and night has `<model>.panes.json`: per window, the quads of
   its glass lifted 6 mm off the wall, in the model frame. The generator's `LIT` tuple names those
-  models in `farm_town.py`, `farms.py`, `coal_town.py` and `airfield.py`, and `model_kit.write_panes` cuts them from
+  models in `farm_town.py`, `farms.py`, `coal_town.py`, `airfield.py`, `harbour.py` and `fort.py`, and `model_kit.write_panes` cuts them from
   the window faces' UV cells. `MakeVegetationModel.ps1 -Folder generated_models -Species <group> -Panes`
   writes only the panes files, so no model, texture or photo is touched; a derelict variant has none.
 - A new material goes at the end of `farm_town.py`'s `MATS`, so every earlier material keeps its index and
@@ -1187,6 +1187,31 @@ mast with a windsock and an obstruction light. It adds its materials to `coal_to
 script's own `main()` over a model list of one, so its lines start `COAL_TOWN` and its cells land in
 `<folder>/coal_town/`. Its checks repeat the hangar roofs' of C1, which stand beside it on the tile
 (`AIRFIELD_OBJECTS` in `tile_core.py`). `GeneratedModels.Specs` repeats its `LIGHT_Y` as the lit glass.
+
+The generated harbour is `harbour.py` beside it (`-Species harbour`), on `setpieces.py`'s material table
+and `main()`, so its lines start `SETPIECES` and its cells land in `<folder>/setpieces/`: the quay and the
+finger pier with the yard's street and siding as a kit on one atlas (`quay_bay`, `pier_bay`, `pier_head`,
+`yard_street`, `yard_track`, `buffer_stop`), and `transit_shed`, `harbour_crane`, `oil_tank` and `freighter`,
+each with a wreck. `-Panes` writes the lit windows of its `LIT` works alone. The freighter's y = 0 is her waterline, and
+her wreck lies on the harbour's bed 8 m under it.
+
+The generated fort is `fort.py` beside it (`-Species fort`), on `sortie.py`'s node contract, bake and `main()`
+with a material table of its own, so its lines start `SORTIE` and its cells land in `<folder>/sortie/`: a 16 m bay
+of limewashed wall (`fort_wall`), the gate's bay (`fort_gate`), a corner tower with a twin machine gun on its deck
+(`fort_tower`), `fort_barracks` and an earth-covered `fort_magazine`, each with a wreck and a far stand-in. The wall's
+foot is sunk 1.5 m. `-Panes` writes the barracks' lit windows alone.
+
+The ruins are `ruins.py` beside it (`-Species ruins`), on `setpieces.py`'s bake and `main()`, so its lines start
+`SETPIECES`. The desert's adobe mission is `mission_church`, `mission_arcade` and `mission_cells` (a whole and a fallen
+16 m bay of its ranges), `mission_wall`, `mission_well` and `mission_cross`. The islands' temple is `temple_pyramid` and
+`temple_causeway` on one atlas, which stand for good, and `temple_gate`, `temple_idol`, `temple_shrine` and
+`temple_wall`. All but those two have a wreck. None has a lit window.
+
+The ruins of trade are `derelicts.py` beside it (`-Species derelicts`), on `ruins.py`'s walls and the same bake, its lines
+starting `SETPIECES`. The Plains' burnt-out grain town is `burnt_elevator`, `burnt_crib` (the timber elevator's), `burnt_store`
+(a 16 m bay of the main street), `burnt_bank`, `burnt_house`, `burnt_church` and `burnt_tank`. Appalachia's ironworks is
+`iron_furnace`, `iron_stoves`, `iron_engine`, `iron_hall`, `iron_ovens` (a 16 m bay), `iron_chimney` and `iron_stack`. Each
+has a wreck. `burnt_street` and `iron_slag` share one atlas and stand for good. The tank's and the chimney's wrecks lie along +X.
 
 ## Cargo hull (`MakeVegetationModel.ps1 -Folder generated_models -Species cargo_hull`)
 

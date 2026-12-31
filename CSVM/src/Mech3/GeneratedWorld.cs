@@ -130,6 +130,9 @@ public static class GeneratedWorld
     // How far under the land the ring keeps its parts: two of the ocean mask's 8 m texels.
     private const float SurfUnderLandMetres = 16f;
 
+    // A lake rim's gravel runs out into the meadow over this many metres.
+    private const float LakeFade = 16f;
+
     // Clutter stamps at integer UV points under a strict edge test. Offset from the vertex grid,
     // or every stamp would fall on an edge.
     private static readonly Vector2 UvOffset = new(0.37f, 0.61f);
@@ -393,9 +396,6 @@ public static class GeneratedWorld
                     AddMaterial(gamez, g.Fallow!.Texture, sand), AddMaterial(gamez, g.Stubble!.Texture, sand),
                     profile.Fields.CornShare > 0 ? AddMaterial(gamez, g.Corn!.Texture, sand) : -1, profile.Fields.HayShare > 0 ? AddMaterial(gamez, g.Hay!.Texture, sand) : -1 },
                 Scoured = AddMaterial(gamez, g.Scoured!.Texture, sand),
-                Yard = g.Yard != null ? AddMaterial(gamez, g.Yard.Texture, sand) : -1,
-                YardEdge = g.Yard?.Edge != null ? AddMaterial(gamez, g.Yard.Edge, sand) : -1,
-                TrackEdge = AddMaterial(gamez, profile.TrackPicture, sand),
                 TrackJunction = AddMaterial(gamez, profile.Fields.TrackJunction, sand),
             };
             if (terrain.TownRoad.Count > 0)
@@ -408,6 +408,14 @@ public static class GeneratedWorld
                     TownJunction = AddMaterial(gamez, road + JunctionSuffix, sand),
                 };
             }
+        }
+        if (terrain.Fielded || terrain.Roads.Count > 0)
+        {
+            palette = palette with { TrackEdge = AddMaterial(gamez, profile.TrackPicture, sand) };
+        }
+        if (terrain.Gravelled && g.Yard is { } gravel)
+        {
+            palette = palette with { Yard = AddMaterial(gamez, gravel.Texture, sand), YardEdge = gravel.Edge != null ? AddMaterial(gamez, gravel.Edge, sand) : -1 };
         }
         if (terrain.CoalTowns.Count > 0 && profile.Waste is { } waste)
         {
@@ -431,6 +439,10 @@ public static class GeneratedWorld
         foreach (var area in terrain.Pinned)
         {
             Log.Info("world", $"generated world: a pinned tile covers x {area.Position.X:0}..{area.End.X:0} z {area.Position.Y:0}..{area.End.Y:0}");
+        }
+        foreach (var (kind, box) in terrain.SetPieces.Select(p => (p.Kind, p.Box)))
+        {
+            Log.Info("world", $"generated world: a {kind} covers x {box.Position.X:0}..{box.End.X:0} z {box.Position.Y:0}..{box.End.Y:0}");
         }
 
         float left = terrain.Centre.X - half;
@@ -760,7 +772,12 @@ public static class GeneratedWorld
             int col = c % n, row = c / n;
             want[c] = (Sea(col + 1, row) ? 1 : 0) | (Sea(col + 1, row + 1) ? 2 : 0) | (Sea(col, row + 1) ? 4 : 0) | (Sea(col, row) ? 8 : 0);
         }
-        return (cell, p) => corners[(p.Tile * 4) + p.Rotation] == want[cell];
+        // A block with a shore of its own answers for the corners its outer edges end at, not for those inside it.
+        var shore = tiles.Tiles.Select(t => t.Cells.Count > 1 && t.Edges.Any(e => e.Contains('S', StringComparison.Ordinal))).ToArray();
+        return (cell, p) => shore[p.Tile]
+            ? Enumerable.Range(0, 4).All(k => tiles.EdgeOf(p.Tile, p.Rotation, k, p.Dx, p.Dz) is not { } e
+                || (e[0] == 'S' == ((want[cell] >> k & 1) != 0) && e[1] == 'S' == ((want[cell] >> ((k + 1) % 4) & 1) != 0)))
+            : corners[(p.Tile * 4) + p.Rotation] == want[cell];
     }
 
     /// <summary>The lattice corners [x, z] a coastal world's sea covers: the open-sea strip, and coast cell corners where
@@ -1131,6 +1148,7 @@ public static class GeneratedWorld
             int large = new Random(unchecked((seed * 7919) + 43)).Next(pads.LargeMin, Math.Max(pads.LargeMin, pads.LargeMax) + 1);
             kept = TileSolver.Lay(tiles, TileSolver.Solve(tiles, ChunksPerSide, seed, border, pins, allow), ChunksPerSide, border,
                 tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile), large, seed, allow);
+            kept = GeneratedSetPieces.Lay(tiles, kept, ChunksPerSide, border, seed, coast, allow, solved => Grid.RidgesOf(tiles, solved, seed, border));
         }
         return new Grid(tiles, kept, seed, border);
     }
@@ -1449,19 +1467,29 @@ public static class GeneratedWorld
                 bool RanIn(int m) => runIn && (m == palette.Scoured || palette.Fields!.Contains(m));
                 bool Edged(int m, Ground g) => edges && vent == null && field == Field.None && !RanIn(m) && !Plotted(m) && m != palette.Waste
                     && g is Ground.Sand or Ground.Scrub or Ground.Beach;
-                // The rock's, the scrub's and the beach's fade, each where it applies to the piece, 0 where not.
-                float[] Fades(int m, Ground g) => far ? new float[3] : new[]
+                float? lakeTop = palette.Bed >= 0 ? t.Lines?.ShoreTop(mesh.Vertices[corners[0]].X + (MeshMetres / 2f), mesh.Vertices[corners[0]].Z + (MeshMetres / 2f)) : null;
+                // The rock's, the scrub's, the beach's and a lake rim's fade, each where it applies to the piece, 0 where not.
+                float[] Fades(int m, Ground g) => far ? new float[4] : new[]
                 {
                     Edged(m, g) && fall == Vector2.Zero ? t.Profile.GroundEdges.Fade : 0f,
                     Edged(m, g) && g == Ground.Sand ? t.Profile.GroundEdges.Fade : 0f,
                     blend && g is Ground.Sand or Ground.Scrub ? t.Profile.BeachBlend : 0f,
+                    lakeTop != null && Soft(m) ? LakeFade : 0f,
                 };
+                bool Soft(int m) => m == palette.Sand || m == palette.SandBare || m == palette.Scrub || m == palette.ScrubBare;
+                if (lakeTop is { } rim)
+                {
+                    // A lake lies in the river's gravel, bare to its rim. A whole quad is cut as the two triangles it draws.
+                    pieces = pieces.SelectMany(p => (p.Piece.SequenceEqual(corners) ? Triangles(corners) : new[] { p.Piece }).Select(q => (Piece: q, p.Material, p.Ground)))
+                        .SelectMany(p => !Soft(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > rim) ? new[] { p }
+                        : new[] { (Piece: Cut(mesh, p.Piece, rim, true), Material: palette.Bed, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, rim, false), p.Material, p.Ground) })
+                        .Where(p => p.Piece.Length >= 3).ToList();
+                }
                 if (blend)
                 {
                     // Land under the beach top is beach, as on a beach quad, where the beach's fade would lie opaque as one row's stripes.
                     float top = t.Profile.BeachTop;
-                    bool natural(int m) => m == palette.Sand || m == palette.SandBare || m == palette.Scrub || m == palette.ScrubBare;
-                    pieces = pieces.SelectMany(p => !natural(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > top) ? new[] { p }
+                    pieces = pieces.SelectMany(p => !Soft(p.Material) || p.Piece.All(c => mesh.Vertices[c].Y > top) ? new[] { p }
                         : p.Piece.All(c => mesh.Vertices[c].Y <= top) ? new[] { (p.Piece, Material: palette.Beach, Ground: Ground.Beach) }
                         : new[] { (Piece: Cut(mesh, p.Piece, top, true), Material: palette.Beach, Ground: Ground.Beach), (Piece: Cut(mesh, p.Piece, top, false), p.Material, p.Ground) })
                         .Where(p => p.Piece.Length >= 3).ToList();
@@ -1496,6 +1524,7 @@ public static class GeneratedWorld
                 {
                     FieldMetres(t, mesh.Vertices[c], true), FieldMetres(t, mesh.Vertices[c], false),
                     (t.Profile.BeachTop - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]),
+                    ((lakeTop ?? 0f) - mesh.Vertices[c].Y) / Steepness(mesh.Normals[c]),
                 }).Select(q => (Piece: q, p.Material, p.Ground))).ToList();
                 // No ground is drawn inside a built bore, so neither it nor its collider blocks the bore.
                 if (t.BoreAt(qx, qz) && t.Lines?.Rail is { } bored)
@@ -1589,6 +1618,10 @@ public static class GeneratedWorld
                             // height, a steep shore packed the overlay's patches into a few metres, which drew as a comb.
                             AddFade(poly, mesh, palette.BeachEdge, c => ramps[c][2], t.Profile.BeachBlend);
                         }
+                        if (lakeTop != null && Soft(pieceMaterial))
+                        {
+                            AddFade(poly, mesh, palette.Bank, c => ramps[c][3], LakeFade);
+                        }
                         if (benches.TryGetValue(piece, out int bench) && palette.ScrubEdge >= 0)
                         {
                             // Scrub on a bench, thinning to bare rock a metre under the bench's top, so its upper edge is ragged.
@@ -1630,6 +1663,7 @@ public static class GeneratedWorld
                         }
                     }
                     AddSurvey(poly, mesh, origin, t, qx, qz, palette);
+                    AddRoads(poly, mesh, t, qx, qz, palette);
                     foreach (var (paint, uv) in paints?.Where(p => p.Paint.Overlay && painted != null) ?? Enumerable.Empty<(SeamTiles.TilePaint, Func<float, float, Vector2>)>())
                     {
                         (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass
@@ -2473,7 +2507,7 @@ public static class GeneratedWorld
 
     // The survey grid's overlays on a quad: drift sand along a drought field's edges near its scour, then each side's track.
     // Next comes the town road, over the tracks it meets. A worn junction follows at each corner where two tracked sides meet,
-    // the town road's own where it runs through. A T needs no rule of its own. Last come the roads that carry either over the rail.
+    // the town road's own where it runs through. A T needs no rule of its own.
     private static void AddSurvey(GameZPolygon poly, GameZMesh mesh, Vector3 origin, Grid t, int qx, int qz, Palette palette)
     {
         if (!t.Fielded)
@@ -2513,6 +2547,11 @@ public static class GeneratedWorld
                 TrackV(mesh.Vertices[c].X - corner.X, span), TrackV(mesh.Vertices[c].Z - corner.Y, span))).ToList();
             (poly.OverlayPasses ??= new List<GameZPolygonPass>()).Add(new GameZPolygonPass { MaterialIndex = picture, UvCoords = uv });
         }
+    }
+
+    // The roads on a quad, over the survey's tracks: those that carry a track over the rail, and a harbour's way inland.
+    private static void AddRoads(GameZPolygon poly, GameZMesh mesh, Grid t, int qx, int qz, Palette palette)
+    {
         var middle = poly.VertexIndices.Aggregate(Vector3.Zero, (s, c) => s + mesh.Vertices[c]) / poly.VertexIndices.Count;
         foreach (var road in t.RoadsOn(qx, qz).Where(r => r.Holds(middle.X, middle.Z)))
         {
@@ -2856,19 +2895,22 @@ public static class GeneratedWorld
     /// the low x, low z corner. Neighbouring tiles write the same heights along a shared edge.</summary>
     public sealed class Grid
     {
+        // Metres a valley farm keeps off the survey's fields, its tracks and any road.
+        private const float SurveyKeep = 1f;
+
         private readonly float[] _h;
-        private readonly float[] _wash;
+        private readonly float[] _wash = Array.Empty<float>();
         private readonly byte[] _ground;
 
         // Each quad's ground as its tile wrote it, before the beach, rock and crater rules.
-        private readonly byte[] _tileGround;
+        private readonly byte[] _tileGround = Array.Empty<byte>();
         private readonly int _quads;
         private readonly int _fold;
         private readonly SeamTiles _tiles;
         private readonly BiomeProfile _profile;
 
         // The volcanic cones the grid laid (B10), empty where the profile lays none.
-        private readonly List<Cone> _cones;
+        private readonly List<Cone> _cones = new();
 
         // The mean height round each sample within the jungle's valley metres, the sea as 0 (B12); null where the profile lays none.
         private readonly float[]? _valley;
@@ -2944,22 +2986,10 @@ public static class GeneratedWorld
         private float _scourCut = float.NaN;
 
         internal Grid(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat)
+            : this(tiles, solved, (seed, repeat))
         {
-            _tiles = tiles;
-            _profile = tiles.Profile!;
-            Centre = CentreOf(_profile);
             int per = tiles.Samples - 1;
-            Seed = seed;
-            Spacing = tiles.CellMetres / per;
-            Samples = (ChunksPerSide * per) + 1;
-            HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
-            _quads = ChunksPerSide * tiles.Quads;
-            _fold = repeat * per;
-            _h = new float[Samples * Samples];
-            _ground = new byte[_quads * _quads];
             var placed = solved.Cells;
-            Placements = placed;
-            Solved = solved;
             for (int cell = 0; cell < placed.Length; cell++)
             {
                 // A multi-cell tile's cell reads its own part of the tile's box.
@@ -2982,35 +3012,8 @@ public static class GeneratedWorld
                     }
                 }
             }
-            var pinned = new List<Rect2>();
-            foreach (var pin in solved.Pins)
-            {
-                var (w, d) = tiles.SizeOf(pin.Tile, pin.Rotation);
-                pinned.Add(new Rect2(Centre.X - HalfExtent + (pin.Col * tiles.CellMetres), Centre.Y - HalfExtent + (pin.Row * tiles.CellMetres),
-                    w * tiles.CellMetres, d * tiles.CellMetres));
-            }
-            Pinned = pinned;
-
-            // Each large pad TileSolver.Lay laid, by its box's low cell. The fields hold off it as off a pin.
-            int padTile = tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile);
-            var pads = new List<Pad>();
-            _held = new List<Rect2>(pinned);
-            for (int cell = 0; cell < placed.Length; cell++)
-            {
-                var (tile, rot, dx, dz) = placed[cell];
-                if (tile != padTile || dx != 0 || dz != 0)
-                {
-                    continue;
-                }
-                var (w, d) = tiles.SizeOf(tile, rot);
-                var box = new Rect2(Centre.X - HalfExtent + (cell % ChunksPerSide * tiles.CellMetres), Centre.Y - HalfExtent + (cell / ChunksPerSide * tiles.CellMetres),
-                    w * tiles.CellMetres, d * tiles.CellMetres);
-                if (!pinned.Contains(box))
-                {
-                    _held.Add(box);
-                    pads.Add(new Pad(PadSize.Large, new Vector3(box.GetCenter().X, 0f, box.GetCenter().Y), _profile.Pads.LargeMetres));
-                }
-            }
+            var pads = new List<Pad>(Pads);
+            var dams = SetPieces.Where(s => s.Kind == SetPieceKind.Dam).ToList();
 
             // A world-scale swell and hill country over the tiles, functions of position and the tile height, so every
             // seam still meets. The swell is too gentle to change any quad's ground. Both fade out toward sea level.
@@ -3021,7 +3024,10 @@ public static class GeneratedWorld
             float Inward(int i, int j) => inland == null ? 1f : Mathf.SmoothStep(0.5f, 1f, inland[(Math.Clamp(j, 0, Samples - 1) * Samples) + Math.Clamp(i, 0, Samples - 1)]);
             float Rise(int i, int j) => inland == null ? 0f : swell.InlandRise * Inward(i, j);
             int Sample(float metres, float centre) => (int)MathF.Round((metres - centre + HalfExtent) / Spacing);
-            var held = _held.ConvertAll(a => Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
+            // A harbour's quay is built to stand at its tile's height over the sea, so its block takes no swell and no hill's level.
+            var harbours = SetPieces.Where(s => s.Kind == SetPieceKind.Harbour).ToList();
+            bool Quayed(Rect2 box) => harbours.Exists(h => h.Box == box);
+            var held = _held.ConvertAll(a => Quayed(a) ? 0f : Swell(a.GetCenter().X, a.GetCenter().Y) + Rise(Sample(a.GetCenter().X, Centre.X), Sample(a.GetCenter().Y, Centre.Y))).ToArray();
             // Hills thin out where the ground within their clear metres stands over the basin (ramped over 40 m), so buttes and
             // cliffs keep their feet.
             var hills = _profile.Hills;
@@ -3038,6 +3044,8 @@ public static class GeneratedWorld
             var level = new float[held.Length];
             for (int k = 0; k < level.Length && hills.HoldMean > 0f; k++)
             {
+                if (Quayed(_held[k]))
+                    continue;
                 double sum = 0.0;
                 int count = 0;
                 float band = 2f * holdBeyond;
@@ -3067,10 +3075,8 @@ public static class GeneratedWorld
             {
                 _breaks = PlanBreaks(holdBeyond);
             }
-            // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
-            _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges, RidgeHolds(pinned.Count)) : null;
             // The lines plan over the ridge field and cut their gaps before the heights solve; they draw on layers 800 and up.
-            _lines = GeneratedLines.Plan(this, _ridged, _profile.Lines, RidgeHolds(pinned.Count));
+            _lines = GeneratedLines.Plan(this, _ridged, _profile.Lines, RidgeHolds(Blocks.Count));
             _carve = _breaks != null || butte || mesas || _ridged != null ? new float[Samples * Samples] : null;
 
             // Each sample reads its own tile height and pure noise alone, so the rows run in parallel.
@@ -3207,6 +3213,8 @@ public static class GeneratedWorld
                     objects.Add(new PlacedObject(o.Kind, o.Name, new Vector3(x, HeightAt(x, z), z), o.Heading, o.Radius, o.Chapter));
                 }
             }
+            objects.AddRange(dams.SelectMany(LayDam));
+            objects.AddRange(harbours.SelectMany(LayHarbour));
             Objects = objects;
             TileObjects = objects.Count;
             Paths = paths;
@@ -3215,6 +3223,22 @@ public static class GeneratedWorld
             if (_ridged != null)
             {
                 (RidgeLines, ValleyLines) = _ridged.Lines(this);
+            }
+            // Before everything people built, which then keeps off their boxes as off a designed block's.
+            var port = new Lazy<GeneratedPortRoad?>(() => GeneratedPortRoad.From(this));
+            if (GeneratedSetPieces.Stand(this, SetPieceKind.Fort, SetPieceKit.FortSize, _profile.SetPieces.FortShare, 237, port) is { } fort)
+            {
+                Enter(fort);
+                Gravel(fort, new[] { new Rect2(Vector2.Zero, SetPieceKit.FortSize) });
+                float ground = HeightAt(fort.Box.GetCenter().X, fort.Box.GetCenter().Y);
+                objects.AddRange(SetPieceKit.Fort().ConvertAll(p => Placed(fort, p, ground)));
+            }
+            if (SetPieceKit.Ruins.TryGetValue(_profile.SetPieces.Ruin, out var kit)
+                && GeneratedSetPieces.Stand(this, SetPieceKind.Ruin, kit.Size, _profile.SetPieces.RuinShare, 249, port) is { } ruin)
+            {
+                Enter(ruin, bare: false);
+                float ground = HeightAt(ruin.Box.GetCenter().X, ruin.Box.GetCenter().Y);
+                objects.AddRange(kit.Lay().ConvertAll(p => Placed(ruin, p, ground)));
             }
             bool camped = _profile.Camps.CampsMax + _profile.Camps.HideoutsMax > 0;
             if (Hash(Seed, 0, 360) < _profile.Fields.SeedShare)
@@ -3247,6 +3271,13 @@ public static class GeneratedWorld
                 {
                     EnterSurvey();
                 }
+            }
+            // On the ground the fort and the ruin levelled, and off the towns and the survey where a biome has both.
+            if (GeneratedPortRoad.Lay(this) is { } portRoad)
+            {
+                Roads = Roads.Append(portRoad).ToList();
+                _roads = GeneratedFarms.Index(this, Roads.SelectMany(r => GeneratedCrossings.Ribbon(r, r.Half.Max())).Select(GeneratedFarms.Plot.Of));
+                EnterRoads(new[] { portRoad });
             }
             if (_profile.CoalTowns.TownsMax > 0 && _lines?.Rail is { } rail)
             {
@@ -3302,6 +3333,65 @@ public static class GeneratedWorld
             }
         }
 
+        // What the ridges stand on, before any height: the frame, the boxes every field holds off, and the ridges themselves.
+        private Grid(SeamTiles tiles, TileSolver.Solution solved, (int Seed, int Repeat) of)
+        {
+            var (seed, repeat) = of;
+            _tiles = tiles;
+            _profile = tiles.Profile!;
+            Centre = CentreOf(_profile);
+            int per = tiles.Samples - 1;
+            Seed = seed;
+            Spacing = tiles.CellMetres / per;
+            Samples = (ChunksPerSide * per) + 1;
+            HalfExtent = ChunksPerSide * tiles.CellMetres * 0.5f;
+            _quads = ChunksPerSide * tiles.Quads;
+            _fold = repeat * per;
+            _h = new float[Samples * Samples];
+            _ground = new byte[_quads * _quads];
+            var placed = solved.Cells;
+            Placements = placed;
+            Solved = solved;
+            var pinned = new List<Rect2>();
+            foreach (var pin in solved.Pins)
+            {
+                var (w, d) = tiles.SizeOf(pin.Tile, pin.Rotation);
+                pinned.Add(new Rect2(Centre.X - HalfExtent + (pin.Col * tiles.CellMetres), Centre.Y - HalfExtent + (pin.Row * tiles.CellMetres),
+                    w * tiles.CellMetres, d * tiles.CellMetres));
+            }
+            Pinned = pinned;
+            SetPieces = GeneratedSetPieces.Read(tiles, placed, ChunksPerSide, new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent));
+            var dams = SetPieces.Where(s => s.Kind == SetPieceKind.Dam).ToList();
+            var blocks = pinned.Concat(SetPieces.Select(s => s.Box)).ToList();
+            Blocks = blocks;
+
+            // Each large pad TileSolver.Lay laid, by its box's low cell. The fields hold off it as off a pin.
+            int padTile = tiles.Tiles.Select(t => t.Name).ToList().IndexOf(PadTile);
+            var pads = new List<Pad>();
+            _held = new List<Rect2>(blocks);
+            for (int cell = 0; cell < placed.Length; cell++)
+            {
+                var (tile, rot, dx, dz) = placed[cell];
+                if (tile != padTile || dx != 0 || dz != 0)
+                {
+                    continue;
+                }
+                var (w, d) = tiles.SizeOf(tile, rot);
+                var box = new Rect2(Centre.X - HalfExtent + (cell % ChunksPerSide * tiles.CellMetres), Centre.Y - HalfExtent + (cell / ChunksPerSide * tiles.CellMetres),
+                    w * tiles.CellMetres, d * tiles.CellMetres);
+                if (!pinned.Contains(box))
+                {
+                    _held.Add(box);
+                    pads.Add(new Pad(PadSize.Large, new Vector3(box.GetCenter().X, 0f, box.GetCenter().Y), _profile.Pads.LargeMetres));
+                }
+            }
+            Pads = pads;
+
+            // The parallel ridges draw on their own layers (700 and up, noise channels 70 to 75), so no other field moves.
+            _ridged = Hash(Seed, 0, 700) < _profile.ParallelRidges.SeedShare ? new ParallelRidges(this, _profile.ParallelRidges,
+                RidgeHolds(blocks.Count).Where(b => !dams.Exists(d => d.Box == b)).ToList(), dams.ConvertAll(d => GeneratedSetPieces.DamCore(d, _profile.SetPieces))) : null;
+        }
+
         /// <summary>The lumber camps and pirate hideouts, with their models, plots and landing strips; empty where the profile lays none.</summary>
         public IReadOnlyList<GeneratedCamps.Camp> Camps { get; } = Array.Empty<GeneratedCamps.Camp>();
 
@@ -3335,6 +3425,9 @@ public static class GeneratedWorld
         /// streets. Each draws in the picture of its half width: a track's, or the town road's or street's.</summary>
         public IReadOnlyList<GeneratedRoads.Road> Roads { get; } = Array.Empty<GeneratedRoads.Road>();
 
+        /// <summary>Whether any quad is gravelled, a farmyard's, a harbour's or a coal town's.</summary>
+        public bool Gravelled => _gravel != null;
+
         /// <summary>Whether the seed lays the survey grid.</summary>
         public bool Fielded => _fields != null;
 
@@ -3342,10 +3435,10 @@ public static class GeneratedWorld
         public bool Drought => !float.IsNaN(_scourCut);
 
         /// <summary>The placed tiles' AI path pieces as world (x, z) polylines, port to hub. Meeting tiles' ports coincide.</summary>
-        public IReadOnlyList<Vector2[]> Paths { get; }
+        public IReadOnlyList<Vector2[]> Paths { get; } = Array.Empty<Vector2[]>();
 
         /// <summary>The objects the placed tiles stand on the ground, at their world positions and headings.</summary>
-        public IReadOnlyList<PlacedObject> Objects { get; }
+        public IReadOnlyList<PlacedObject> Objects { get; } = Array.Empty<PlacedObject>();
 
         /// <summary>The generated models <see cref="Apply"/> built, for <see cref="GeneratedModels.Wire"/>; empty on a
         /// grid laid with no mesh.</summary>
@@ -3398,6 +3491,9 @@ public static class GeneratedWorld
         /// <summary>The world area (x, z) each pinned tile's box covers, where the solve laid it.</summary>
         public IReadOnlyList<Rect2> Pinned { get; }
 
+        /// <summary>The set pieces this world holds, at most one of each kind.</summary>
+        public IReadOnlyList<SetPiece> SetPieces { get; private set; }
+
         /// <summary>The quads along one side of the grid.</summary>
         public int Quads => _quads;
 
@@ -3427,7 +3523,7 @@ public static class GeneratedWorld
 
         /// <summary>The volcanic cones as landmarks a mission can name, the active volcano first on a seed that has one
         /// (PLAN-generated-biomes B10). Empty where the profile lays no cone.</summary>
-        public IReadOnlyList<Landmark> Landmarks { get; }
+        public IReadOnlyList<Landmark> Landmarks { get; } = Array.Empty<Landmark>();
 
         /// <summary>The flat base pads the world laid (PLAN-generated-biomes C15), the large ones first, then medium and small.
         /// A cone's pad is its landmark's, not listed here.</summary>
@@ -3437,7 +3533,7 @@ public static class GeneratedWorld
         public ButteSite? Butte { get; }
 
         /// <summary>The caprock mesas the grid laid, empty on a seed with none.</summary>
-        public IReadOnlyList<ButteSite> Mesas { get; }
+        public IReadOnlyList<ButteSite> Mesas { get; } = Array.Empty<ButteSite>();
 
         /// <summary>The parallel ridges' field on a seed that lays them (its strike and steep side), null elsewhere.</summary>
         public ParallelRidges? ParallelRidges => _ridged;
@@ -3460,6 +3556,9 @@ public static class GeneratedWorld
 
         /// <summary>The active volcano, its position the vent its puffers emit at; null on a seed without one.</summary>
         public Landmark? Volcano => Landmarks.Count > 0 && Landmarks[0].Kind == VolcanoKind ? Landmarks[0] : null;
+
+        /// <summary>Every box a feature keeps off: the pinned tiles', then the set pieces'.</summary>
+        internal IReadOnlyList<Rect2> Blocks { get; private set; }
 
         /// <summary>The section tracks' ways down through the breaks (<see cref="GeneratedDescents"/>). Empty where none are open.</summary>
         internal IReadOnlyList<GeneratedDescents.Descent> Descents { get; } = Array.Empty<GeneratedDescents.Descent>();
@@ -3583,18 +3682,22 @@ public static class GeneratedWorld
         /// <summary>Whether a world point is under the sea: a sea quad, or a shore quad's ground below y = 0.</summary>
         public bool WaterAt(float x, float z) => GroundUnder(x, z) == Ground.Water || HeightAt(x, z) < 0f;
 
+        /// <summary>The ridges of the world <paramref name="solved"/> gives, uncut by its river, without building the rest of it.</summary>
+        internal static ParallelRidges? RidgesOf(SeamTiles tiles, TileSolver.Solution solved, int seed, int repeat) => new Grid(tiles, solved, (seed, repeat))._ridged;
+
         /// <summary>Whether a world point lies on a base pad's level ground, out to its ragged rim's middle (C15).</summary>
         internal bool PadAt(float x, float z) => Pads.Any(p => new Vector2(p.Position.X - x, p.Position.Z - z).Length() < 1.15f * p.Radius);
 
-        /// <summary>World points 256 m apart in an order seeded by <paramref name="layer"/>, each <paramref name="clear"/> metres or
-        /// more inside the border strip. The pads look for ground there, as does a camp with no valley or cut-over.</summary>
-        internal IEnumerable<Vector2> SeededSites(float clear, int layer)
+        /// <summary>World points <paramref name="step"/> samples (256 m) apart in an order seeded by <paramref name="layer"/>, each
+        /// <paramref name="clear"/> metres or more inside the border strip. The pads look for ground there, as does a camp
+        /// with no valley or cut-over.</summary>
+        internal IEnumerable<Vector2> SeededSites(float clear, int layer, int step = 8)
         {
             int margin = _fold + (int)MathF.Ceiling(clear / Spacing);
             var sites = new List<(float Rank, Vector2 At)>();
-            for (int j = margin; j < Samples - margin; j += 8)
+            for (int j = margin; j < Samples - margin; j += step)
             {
-                for (int i = margin; i < Samples - margin; i += 8)
+                for (int i = margin; i < Samples - margin; i += step)
                 {
                     sites.Add((Hash(i, j, layer), new Vector2(Centre.X - HalfExtent + (i * Spacing), Centre.Y - HalfExtent + (j * Spacing))));
                 }
@@ -3608,8 +3711,10 @@ public static class GeneratedWorld
 
         /// <summary>Whether a world point is dry ground as a pad's, off the landforms and <paramref name="keep"/> metres off every
         /// model standing there. A pin's or a large pad's open ground counts.</summary>
-        internal bool UnbuiltAt(float x, float z, float keep) => DryAt(x, z, HeightAt(x, z)) && !NearLandform(x, z, 0f)
-            && !Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < o.Radius + keep);
+        internal bool UnbuiltAt(float x, float z, float keep) => DryAt(x, z, HeightAt(x, z)) && !NearLandform(x, z, 0f) && StandsClear(x, z, keep);
+
+        /// <summary>Whether a world point lies <paramref name="keep"/> metres or more off every model standing there.</summary>
+        internal bool StandsClear(float x, float z, float keep) => !Objects.Any(o => new Vector2(o.Position.X - x, o.Position.Z - z).Length() < o.Radius + keep);
 
         /// <summary>A world point's signed distance to the drawn waterline, metres: below 0 on land, above under the sea. Exact
         /// within two quads of the waterline, <see cref="float.MaxValue"/> (signed) past them.</summary>
@@ -4014,7 +4119,8 @@ public static class GeneratedWorld
         internal float TrackHalfAt(int qx, int qz, int dx, int dz) =>
             TownRoadAt(qx, qz, dx, dz) switch { TownWay.Road => TownRoadHalf, TownWay.Street => TownStreetHalf, _ => TrackHalf };
 
-        /// <summary>The outlines of the survey's tracks, a quad side each, and its roads, a straight each, to their paint's edges.</summary>
+        /// <summary>The outlines no wild growth stands on. A survey track gives a quad side each, to its paint's edges. A road
+        /// gives a straight each, with the metres the profile keeps clear beside it.</summary>
         internal IEnumerable<Vector2[]> Ways()
         {
             var low = new Vector2(Centre.X - HalfExtent, Centre.Y - HalfExtent);
@@ -4031,7 +4137,7 @@ public static class GeneratedWorld
             {
                 for (int i = 0; i + 1 < road.Line.Length; i++)
                 {
-                    yield return GeneratedFarms.Segment(road.Line[i], road.Line[i + 1], road.Half[i]).Corners;
+                    yield return GeneratedFarms.Segment(road.Line[i], road.Line[i + 1], road.Half[i] + _profile.Roads.Keep).Corners;
                 }
             }
         }
@@ -4726,18 +4832,23 @@ public static class GeneratedWorld
             return roads.Select((r, i) => over.Contains(i) ? r with { Half = r.Half.Select(_ => TownRoadHalf).ToArray() } : r).ToList();
         }
 
+        // Roads enter the taken ground, their outline holding the clearance a valley farm keeps off them.
+        private void EnterRoads(IEnumerable<GeneratedRoads.Road> roads)
+        {
+            foreach (var (a, b, half) in roads.SelectMany(r => r.Line.Zip(r.Line.Skip(1), (p, q) => (p, q, r.Half.Max()))))
+            {
+                // Run on past both ends, or a bend's outer side would lie between two boxes.
+                var on = (b - a).Normalized() * SurveyKeep;
+                Taken.Survey.Add(GeneratedFarms.Segment(a - on, b + on, half + SurveyKeep));
+            }
+        }
+
         // The fields, a row's run of quads each, the tracks and the roads enter the taken ground. Their outline holds the
         // clearance a valley farm keeps off another field.
         private void EnterSurvey()
         {
-            const float Keep = 1f;
             float x0 = Centre.X - HalfExtent, z0 = Centre.Y - HalfExtent;
-            foreach (var (a, b, half) in Roads.SelectMany(r => r.Line.Zip(r.Line.Skip(1), (p, q) => (p, q, r.Half.Max()))))
-            {
-                // Run on past both ends, or a bend's outer side would lie between two boxes.
-                var on = (b - a).Normalized() * Keep;
-                Taken.Survey.Add(GeneratedFarms.Segment(a - on, b + on, half + Keep));
-            }
+            EnterRoads(Roads);
             void Enter(Rect2 b, GeneratedFarms.Crop crop) => Taken.Survey.Add(GeneratedFarms.Plot.Of(
                 new[] { b.Position, new Vector2(b.End.X, b.Position.Y), b.End, new Vector2(b.Position.X, b.End.Y) }, crop, Colors.White, Vector2.Right));
             for (int qz = 0; qz < _quads; qz++)
@@ -4747,11 +4858,11 @@ public static class GeneratedWorld
                     float x = x0 + (qx * MeshMetres), z = z0 + (qz * MeshMetres);
                     if (TrackAt(qx, qz, 1, 0))
                     {
-                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalfAt(qx, qz, 1, 0) + Keep), GeneratedFarms.Crop.Lane);
+                        Enter(new Rect2(x + MeshMetres, z, 0f, MeshMetres).Grow(TrackHalfAt(qx, qz, 1, 0) + SurveyKeep), GeneratedFarms.Crop.Lane);
                     }
                     if (TrackAt(qx, qz, 0, 1))
                     {
-                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalfAt(qx, qz, 0, 1) + Keep), GeneratedFarms.Crop.Lane);
+                        Enter(new Rect2(x, z + MeshMetres, MeshMetres, 0f).Grow(TrackHalfAt(qx, qz, 0, 1) + SurveyKeep), GeneratedFarms.Crop.Lane);
                     }
                     var field = FieldAt(qx, qz);
                     if (field == Field.None || FieldAt(qx - 1, qz) == field)
@@ -4763,7 +4874,7 @@ public static class GeneratedWorld
                     {
                         end++;
                     }
-                    Enter(new Rect2(x, z, (end - qx) * MeshMetres, MeshMetres).Grow(Keep), (GeneratedFarms.Crop)field);
+                    Enter(new Rect2(x, z, (end - qx) * MeshMetres, MeshMetres).Grow(SurveyKeep), (GeneratedFarms.Crop)field);
                 }
             }
         }
@@ -4836,6 +4947,12 @@ public static class GeneratedWorld
                     float edge = ridges.RegionAbove - ridges.RegionSoft;
                     float high = ridges.Lift <= 0f && ridges.Depth <= 0f ? 0f : Mathf.SmoothStep(edge - r.RegionSoft, edge, Noise(x, z, ridges.RegionMetres, 16));
                     reach[(j * Samples) + i] = 2f * r.Metres * (share[(j * Samples) + i] - r.Share - 1f + (reef * (1f - high)));
+                    // A harbour's roads stay open: the reef line bends in to the shore each side of its block.
+                    foreach (var harbour in SetPieces.Where(s => s.Kind == SetPieceKind.Harbour))
+                    {
+                        var past = (new Vector2(x, z) - harbour.Box.GetCenter()).Abs() - (0.5f * harbour.Box.Size);
+                        reach[(j * Samples) + i] -= 4f * r.Metres * Mathf.SmoothStep(r.Metres, 0f, past.Max(Vector2.Zero).Length());
+                    }
                 }
             });
             return reach;
@@ -4885,8 +5002,9 @@ public static class GeneratedWorld
                     share[(b * n) + a] = (float)r / c;
                     // Held under a half, so the noise never raises a ground where none of its quads is, nor drops one inside.
                     rock[(b * n) + a] = ((float)r / c) - 0.5f + Warp(x, z, 21);
-                    // A jungle valley's border follows its own field, past the tile's; a pad keeps none.
-                    scrub[(b * n) + a] = Math.Max(((float)s / c) - 0.5f + Warp(x, z, 22),
+                    // A jungle valley's border follows its own field, past the tile's; a pad keeps none. The ground a set piece
+                    // was levelled on is cleared of both, its rim too, or the scrub's strip would streak its gravel.
+                    scrub[(b * n) + a] = SetPieces.Any(p => p.Tile == null && p.Box.Grow(1f).HasPoint(new Vector2(x, z))) ? -0.5f : Math.Max(((float)s / c) - 0.5f + Warp(x, z, 22),
                         PadAt(x, z) ? -0.5f : Math.Min(Jungle(x, z), 0.5f));
                 }
             });
@@ -4965,7 +5083,7 @@ public static class GeneratedWorld
                 float Ring(int k) => k == 0 ? 0f : k <= 32 ? 0.5f * foot : foot;
                 bool clear = cones.All(c => new Vector2(c.X - x, c.Z - z).Length() >= v.Spacing)
                     && Enumerable.Range(0, 65).All(k => Highland(x + (Ring(k) * MathF.Cos(k * MathF.PI / 16f)), z + (Ring(k) * MathF.Sin(k * MathF.PI / 16f))) <= 0f)
-                    && Enumerable.Range(0, _held.Count).All(k => Hold(k, x, z, foot + (k < Pinned.Count ? holdBeyond : 0f)) <= 0f);
+                    && Enumerable.Range(0, _held.Count).All(k => Hold(k, x, z, foot + (k < Blocks.Count ? holdBeyond : 0f)) <= 0f);
                 if (clear)
                 {
                     bool active = cones.Count == 0 && Hash(Seed, 0, 301) < v.ActiveShare;
@@ -5481,12 +5599,76 @@ public static class GeneratedWorld
             return high;
         }
 
-        // The boxes the parallel ridges hold off: each pin's box, and the square a large pad offers round its middle. A
-        // pad's whole tile is two cells, wider than a ridge gap should be.
-        private List<Rect2> RidgeHolds(int pins)
+        // Floods the dam's lake and gives its models: the wall's blocks at the crest's height, the works on the ground.
+        private List<PlacedObject> LayDam(SetPiece dam)
+        {
+            var t = _profile.SetPieces;
+            float half = 0.5f * t.DamLength;
+            var middle = dam.At(t.DamLineX, t.DamLineZ);
+            float floor = HeightAt(middle.X, middle.Y), crest = floor + t.DamCrest;
+            var depth = Enumerable.Range(0, (int)(t.DamLength / 5f) + 1).Select(i => dam.At(t.DamLineX - half + (i * 5f), t.DamLineZ)).Select(p => crest - HeightAt(p.X, p.Y)).ToArray();
+            _lines?.Flood(new GeneratedLines.LinePoint(middle, floor, 20f, dam.At(t.DamLineX, t.DamLineZ + 1f) - middle, 0f, 120f, false), floor + t.DamLevel, ownValley: true);
+            return SetPieceKit.Dam(t.DamLength, depth).ConvertAll(p => Placed(dam, p with { Along = t.DamLineX - half + p.Along, Across = t.DamLineZ + p.Across }, crest));
+        }
+
+        // Gravels the harbour's yard and gives its models. The quay, the pier and what stands on them lie at the deck's height, the
+        // rest on the yard.
+        private List<PlacedObject> LayHarbour(SetPiece harbour)
+        {
+            bool mirrored = Hash(Seed, 0, 232) < 0.5f;
+            Gravel(harbour, SetPieceKit.HarbourYard(mirrored));
+            var apron = harbour.At(SetPieceKit.ApronMiddle.X, SetPieceKit.ApronMiddle.Y);
+            float deck = HeightAt(apron.X, apron.Y);
+            return SetPieceKit.Harbour(2 + (int)(2f * Hash(Seed, 0, 231)), mirrored).ConvertAll(p => Placed(harbour, p, deck));
+        }
+
+        // Lays gravel on the quads of boxes in a set piece's frame.
+        private void Gravel(SetPiece piece, IEnumerable<Rect2> boxes)
+        {
+            foreach (var box in boxes)
+            {
+                for (var p = box.Position; p.Y < box.End.Y; p = p.X + MeshMetres < box.End.X ? new Vector2(p.X + MeshMetres, p.Y) : new Vector2(box.Position.X, p.Y + MeshMetres))
+                {
+                    var quad = (piece.At(p.X + (0.5f * MeshMetres), p.Y + (0.5f * MeshMetres)) - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
+                    Yard((int)quad.X, (int)quad.Y);
+                }
+            }
+        }
+
+        // Takes a piece standing on the world's own ground among the blocks. A bare one's scrub turns to sand as a pad's does.
+        private void Enter(SetPiece piece, bool bare = true)
+        {
+            // Half a quad smaller: a held box keeps a track a whole quad off, and one may run along the piece's ground.
+            _held.Insert(Blocks.Count, piece.Box.Grow(-0.5f * MeshMetres));
+            Blocks = Blocks.Append(piece.Box).ToList();
+            SetPieces = SetPieces.Append(piece).ToList();
+            if (!bare)
+            {
+                return;
+            }
+            _edges = null;
+            var low = (piece.Box.Position - Centre + new Vector2(HalfExtent, HalfExtent)) / MeshMetres;
+            for (int k = 0, wide = (int)(piece.Box.Size.X / MeshMetres); k < wide * (int)(piece.Box.Size.Y / MeshMetres); k++)
+            {
+                ref byte g = ref _ground[(((int)low.Y + (k / wide)) * _quads) + (int)low.X + (k % wide)];
+                g = g == (byte)Ground.Scrub ? (byte)Ground.Sand : g;
+            }
+        }
+
+        // A kit's piece in the world, its along and across metres from the block's low corner: over the datum, or on the ground.
+        private PlacedObject Placed(SetPiece block, SetPieceKit.Piece p, float datum)
+        {
+            var at = block.At(p.Along, p.Across);
+            bool ground = float.IsNaN(p.Y);
+            return new PlacedObject(SeamTiles.TileObject.ModelKind, p.Model, new Vector3(at.X, ground ? HeightAt(at.X, at.Y) : datum + p.Y, at.Y), block.Heading(p.Heading), 8f, Origin: !ground);
+        }
+
+        // The boxes the parallel ridges hold off: each pin's and set piece's box, and the square a large pad offers round its
+        // middle. A pad's whole tile is two cells, wider than a ridge gap should be.
+        private List<Rect2> RidgeHolds(int blocks)
         {
             float r = _profile.Pads.LargeMetres;
-            return _held.Select((box, k) => k < pins ? box : new Rect2(box.GetCenter() - new Vector2(r, r), new Vector2(2f * r, 2f * r))).ToList();
+            return _held.Select((box, k) => k < blocks ? box : new Rect2(box.GetCenter() - new Vector2(r, r), new Vector2(2f * r, 2f * r))).ToList();
         }
 
         // 1 within 0.7 of held box k's half-size on both axes, 0 past its box widened by `beyond` metres.
@@ -5583,6 +5765,7 @@ public static class GeneratedWorld
 
 /// <summary>
 /// The generated world a career contract flies (PLAN-generated-worlds decision 2). Its tiles solve from the seed, with a sea along -z on a
-/// coast. The grid is that first solve, saved once, so every later read lays the same world.
+/// coast. The grid is that first solve, saved once, so every later read lays the same world. The piece is the set piece the
+/// contract is about, null for a job that names none.
 /// </summary>
-public sealed record GeneratedStage(string Biome, int Seed, bool Coast, SavedGrid? Grid = null);
+public sealed record GeneratedStage(string Biome, int Seed, bool Coast, SavedGrid? Grid = null, SetPieceKind? Piece = null);

@@ -147,7 +147,7 @@ public class CareerCoopTests
             Shown = 2,
             Defence = new CareerDefenceSpec(6, 1.25, 1.5, 0.5, 2),
             Ace = new CareerAceSpec(9, "Ace Name", 3, "medusa", new[] { 7, 8, 6, 5 }, 1),
-            Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" })),
+            Generated = new GeneratedStage("desert", 41, true, new SavedGrid(new[] { "dune 1 0 0", "mesa 0 1 1" }, new[] { "base 2 3 4" }), SetPieceKind.Harbour),
             Ironman = true,
             SecondChances = false,
             ZeppelinName = "Night Heron",
@@ -336,6 +336,14 @@ public class CareerCoopTests
         ulong stamp = CareerCoop.Stamp(host.Snapshot()!);
         Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { pilot.Id, 6 }, Stamp: stamp)) }));
         Assert.Equal(1, pilot.StatPoints);
+
+        // The captain is the host's own: their point stays theirs, however the request came about.
+        var captain = host.Current.Hands.Captain;
+        captain.SetSkills(new[] { 3, 3, 3, 3, 3, 3 });
+        captain.StatPoints = 1;
+        stamp = CareerCoop.Stamp(host.Snapshot()!);
+        Assert.Equal(0, host.ApplyGuests(new[] { CareerCoop.WriteRequest(new CareerRequest(nameof(CareerFeature.RaiseSkill), new[] { captain.Id, 0 }, Stamp: stamp)) }));
+        Assert.Equal((3, 1), (captain[PilotSkill.Constitution], captain.StatPoints));
     }
 
     [Fact]

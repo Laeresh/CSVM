@@ -109,8 +109,9 @@ public static class MissionGenerator
     }
 
     /// <summary>The settlement <paramref name="contract"/>'s sortie names on <paramref name="catalogue"/>, null for the pads or the
-    /// ground as before. A strike draws a pirate base, a town, a set piece's works or neither, each offered kind as likely. A ground defence draws a
-    /// town or neither. Every other job, and a catalogue with no settlement (every chapter, the desert and the islands), names none.</summary>
+    /// ground as before. A strike draws a pirate base, a town, a rail's or a trestle's works or neither, each offered kind as likely. A
+    /// ground defence draws a town or neither. Either job about a set piece names that piece's works instead, which no other draws.
+    /// Every other job, and a catalogue with no settlement (every chapter), names none.</summary>
     public static SettlementSite? SettlementFor(Contract contract, SiteCatalogue catalogue)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -121,6 +122,13 @@ public static class MissionGenerator
             JobType.GroundDefence => new[] { GeneratedSettlements.Town },
             _ => Array.Empty<string>(),
         };
+        // A job about a set piece names its works and draws nothing.
+        if (wanted.Length > 0 && contract.Generated?.Piece is { } piece
+            && catalogue.Settlements.Where(s => s.Kind == GeneratedSites.KindOf(piece)).Select(s => (SettlementSite?)s).FirstOrDefault() is { } works)
+        {
+            return works;
+        }
+
         var kinds = wanted.Where(k => catalogue.Settlements.Any(s => s.Kind == k)).ToList();
         if (kinds.Count == 0)
         {
@@ -138,8 +146,10 @@ public static class MissionGenerator
         return offered[dice.Range(1, 0, offered.Count - 1)];
     }
 
-    /// <summary>Whether a strike on <paramref name="site"/> takes its own models as the targets: a pirate base or a set piece's works.</summary>
-    public static bool OwnTargets(SettlementSite? site) => site?.Kind is GeneratedSettlements.Base or GeneratedSettlements.Works;
+    /// <summary>Whether a job at <paramref name="site"/> takes its own models as the targets: at a pirate base, a rail's or
+    /// a trestle's works, or a set piece.</summary>
+    public static bool OwnTargets(SettlementSite? site) =>
+        site?.Kind is GeneratedSettlements.Base or GeneratedSettlements.Works || GeneratedSites.PieceOf(site?.Kind) != null;
 
     /// <summary>The yaw in degrees that noses an aircraft at <paramref name="from"/> toward
     /// <paramref name="to"/>, in the spawn convention: yaw 0 faces -Z.</summary>
@@ -498,14 +508,14 @@ public static class MissionGenerator
     /// <summary><paramref name="spec"/>, a patrol, flown along <see cref="CareerTunes.PatrolWaypoints"/> waypoints at <see cref="CareerTunes.WaypointPatrolChance"/>,
     /// each its own primary before the first wave's. A waypoint is a point of <paramref name="catalogue"/>'s routes a <see cref="CareerTunes.PatrolLeg"/>
     /// on from the last along the lanes (<see cref="SiteCatalogue.Follows"/>), the first ahead of the launch. None lies near its tail. The first wave already bought is shared over the legs, so
-    /// the budget stands. It draws on <see cref="WaypointsStream"/> alone. A patrol whose routes offer too few such points keeps its spec.</summary>
+    /// the budget stands. It draws on <see cref="WaypointsStream"/> alone. A patrol past a set piece, or one whose routes offer too few such points, keeps its spec.</summary>
     public static MissionSpec WithWaypoints(MissionSpec spec, SiteCatalogue catalogue, CareerTunes? tunes = null)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(catalogue);
         tunes ??= CareerTunes.Default;
         var draw = new Draws(CareerDice.For(spec.Seed, WaypointsStream));
-        if (spec.Job != JobType.Patrol || spec.Event != null || draw.Unit() >= tunes.WaypointPatrolChance)
+        if (spec.Job != JobType.Patrol || spec.Event != null || spec.Place != null || draw.Unit() >= tunes.WaypointPatrolChance)
         {
             return spec;
         }
@@ -955,11 +965,20 @@ public static class MissionGenerator
         int pick = draw.Range(0, catalogue.Routes.Count - 1);
         var route = catalogue.Routes[pick];
         // A route circling a landmark (a generated world's volcano or a town's elevator) is the patrol's, so the flight passes it.
-        // The drawn index picks among several; the draw stays, so every later draw is a chapter world's. A valley world's set
-        // pieces' circuits are routes among its valley lanes and passes, and the draw picks any of them.
-        var circuits = catalogue.Landmarks.Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).OfType<RouteSite>().ToList();
+        // The drawn index picks among several; the draw stays, so every later draw is a chapter world's. In a valley world
+        // the circuits are routes among its lanes and passes, and the draw picks any of them.
+        var circuits = catalogue.Landmarks.Where(l => GeneratedSites.PieceOf(l.Kind) == null).Select(l => catalogue.Routes.FirstOrDefault(r => r.Net == l.Route)).OfType<RouteSite>().ToList();
         route = circuits.Count > 0 && catalogue.LegReach == null ? circuits[pick % circuits.Count] : route;
-        var centre = route.Centre;
+        var (centre, posts) = (route.Centre, route.Points);
+        // A patrol about a set piece flies that piece's circuit in any world, its area the piece and its first wave on the ring. The
+        // circuit's lane runs on for kilometres, so its middle may lie far from the piece.
+        if (LandmarkOf(contract, catalogue) is { Route: { } round } about)
+        {
+            route = catalogue.Routes.First(r => r.Net == round);
+            centre = about.Position with { Y = route.Centre.Y };
+            posts = route.Points.Where(p => new Vector2(p.X - centre.X, p.Z - centre.Z).Length() < 2f * GeneratedSites.ElevatorRing).ToList();
+        }
+
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         var enemies = BuyAir(budget, contract, tunes, draw);
@@ -969,7 +988,7 @@ public static class MissionGenerator
         {
             if (wave == EnemyWave.Initial)
             {
-                var p = route.Points[onRoute++ % route.Points.Count];
+                var p = posts[onRoute++ % posts.Count];
                 var at = new Vector3(p.X, Mathf.Max(p.Y, tunes.MinStartAltitude), p.Z);
                 placed.Add(new EnemyFlight(airframe, skill, at, HeadingTo(at, centre), route.Net, wave, value));
             }
@@ -995,7 +1014,7 @@ public static class MissionGenerator
         // Every checkpoint out of the mooring's leave ring, so the flight home to the gang's hull also leaves the last one.
         float ring = tunes.ReconLeave + tunes.CheckpointRadius;
         if (Checkpoints(catalogue, draw.Range(tunes.ReconCheckpoints.Min, tunes.ReconCheckpoints.Max), tunes.ReconCheckpoints.Min, Array.Empty<Vector3>(), tunes, draw,
-            catalogue.Mooring is { } mooring ? p => new Vector2(p.X - mooring.Position.X, p.Z - mooring.Position.Z).Length() >= ring : null)
+            catalogue.Mooring is { } mooring ? p => new Vector2(p.X - mooring.Position.X, p.Z - mooring.Position.Z).Length() >= ring : null, LandmarkOf(contract, catalogue)?.Position)
             is not var (route, start, heading, _))
         {
             return null;
@@ -1131,7 +1150,7 @@ public static class MissionGenerator
     // the first drawn. Each later one lies within SiteReach of it, SiteSpacing from every other and clear of the launch; all are flown
     // nearest first. With ends, one of them free is drawn after the first and flown last. Null with fewer than least.
     private static (List<Vector3> Route, Vector3 Start, float Heading, float Bearing)? Checkpoints(SiteCatalogue catalogue, int wanted, int least,
-        IReadOnlyList<Vector3> ends, CareerTunes tunes, Draws draw, Func<Vector3, bool>? allowed = null)
+        IReadOnlyList<Vector3> ends, CareerTunes tunes, Draws draw, Func<Vector3, bool>? allowed = null, Vector3? first = null)
     {
         allowed ??= _ => true;
         var named = catalogue.Landmarks.Select(l => l.Position).Concat(catalogue.Settlements.Select(s => s.Position with { Y = s.Altitude })).Where(allowed).ToList();
@@ -1148,7 +1167,7 @@ public static class MissionGenerator
             end = false;
             while (sites.Count < wanted && (named.Where(Free).ToList() is { Count: > 0 } known ? known : ground.Where(Free).ToList()) is { Count: > 0 } open)
             {
-                var p = open[draw.Range(0, open.Count - 1)];
+                var p = sites.Count == 0 && first is { } about ? about : open[draw.Range(0, open.Count - 1)];
                 sites.Add(Raised(p));
                 if (sites.Count == 1)
                 {
@@ -1212,15 +1231,16 @@ public static class MissionGenerator
         // E49: the buildings stand at the rim of their pad or square, so one raider pass reaches one.
         float rim = tunes.GroundDefenceRim;
         var (cluster, centre, pads) = settlement is { } town ? OnSettlement(town, tunes, draw, rim) : OnPads(contract, catalogue, tunes, draw, rim);
-        if (cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
+        bool own = OwnTargets(settlement);
+        if (!own && cluster.Count == 0 && catalogue.GroundCandidates.Count == 0)
         {
             return null;
         }
 
-        (cluster, centre) = cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.GroundDefenceRadius, tunes, draw);
+        (cluster, centre) = own || cluster.Count > 0 ? (cluster, centre) : Cluster(catalogue, tunes.GroundDefenceRadius, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
-        var targets = Site(cluster, flak, 0, draw);
+        var targets = own ? Guard(settlement!.Value, flak, 0, draw) : Site(cluster, flak, 0, draw);
         return Raid(contract, centre, wingmen, tunes, draw) with { Targets = targets, Pads = pads, Settlement = settlement };
     }
 
@@ -1238,9 +1258,7 @@ public static class MissionGenerator
         var (start, heading, bearing) = Approach(centre, tunes, draw);
         int budget = contract.Threat * tunes.BudgetPerSkull;
         int flak = Math.Min(tunes.MaxFlakBatteries, (int)(budget * tunes.FlakShare) / tunes.FlakBatteryValue);
-        // A camp's or works' flak stands round its middle; its targets are its own models.
-        var targets = camp ? Site(new List<GroundCandidate> { new(centre.X, centre.Z, centre.Y, "base") }, flak, tunes.FlakBatteryValue, draw, dumps: false)
-            : Site(cluster, flak, tunes.FlakBatteryValue, draw);
+        var targets = camp ? Guard(settlement!.Value, flak, tunes.FlakBatteryValue, draw) : Site(cluster, flak, tunes.FlakBatteryValue, draw);
         int air = budget - (flak * tunes.FlakBatteryValue);
         var placed = new List<EnemyFlight>();
         var bought = BuyAir(air, contract, tunes, draw);
@@ -1430,6 +1448,15 @@ public static class MissionGenerator
         return targets;
     }
 
+    // The flak of a site whose own models are the targets, round its middle. A fort's own guns stand in for it, at its price.
+    private static List<TargetPlacement> Guard(SettlementSite site, int flak, int flakValue, Draws draw) =>
+        Site(new List<GroundCandidate> { new(site.Position.X, site.Position.Z, site.Altitude, "base") },
+            GeneratedSites.PieceOf(site.Kind) == SetPieceKind.Fort ? 0 : flak, flakValue, draw, dumps: false);
+
+    // The set piece's landmark a contract is about, or null for a contract about none.
+    private static LandmarkSite? LandmarkOf(Contract contract, SiteCatalogue catalogue) =>
+        contract.Generated?.Piece is { } piece ? catalogue.Landmarks.Where(l => l.Kind == GeneratedSites.KindOf(piece)).Select(l => (LandmarkSite?)l).FirstOrDefault() : null;
+
     // The flight starts StartDistance out on a drawn bearing, nosed at the centre.
     private static (Vector3 Start, float Heading, float Bearing) Approach(Vector3 centre, CareerTunes tunes, Draws draw)
     {
@@ -1457,6 +1484,7 @@ public static class MissionGenerator
             Threat = contract.Threat,
             Seed = contract.Seed,
             ChapterWorld = contract.Generated == null ? contract.Chapter : null,
+            Place = SetPieceWorlds.PlaceOf(contract.Generated),
             Centre = centre,
             PlayerStart = start,
             PlayerHeadingDeg = heading,

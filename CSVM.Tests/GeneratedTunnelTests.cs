@@ -124,7 +124,11 @@ public class GeneratedTunnelTests
                     }
                 }
                 var far = f.At - (f.In * 300f);
-                Assert.Equal(g.HeightAt(far.X, far.Y), rail.PortalGround(far.X, far.Y, g.HeightAt(far.X, far.Y)));
+                // The next tunnel's own cutting may lie there.
+                if (!rail.Faces.Any(o => o.At.DistanceTo(far) < 120f))
+                {
+                    Assert.Equal(g.HeightAt(far.X, far.Y), rail.PortalGround(far.X, far.Y, g.HeightAt(far.X, far.Y)));
+                }
             }
             Mouths(g, rail, s, at, near);
             float clear = half - (0.5f * PlaneSpan);

@@ -520,8 +520,10 @@ internal sealed class GangFlight
             plane.Crashed = true;
             plane.Bailed = aircraft.BailedOut;
             // A turned traitor's fate is the career's (killed or jailed), never an injury. A guest is no crew, so never one either.
+            // ⚠ A wingman's Constitution already decides whether they bail, so it eases the captain's roll alone.
+            bool isCaptain = !_wingmen.Contains(plane);
             plane.Injury = (_turned && plane == _traitor) || plane.Seat.Guest != null ? null
-                : _director.Relaunch.InjuryAtDown(plane.Seat, plane.Report().ZoneDamage, plane.Bailed, captain: !_wingmen.Contains(plane));
+                : _director.Relaunch.InjuryAtDown(plane.Seat, plane.Report().ZoneDamage, plane.Bailed, isCaptain, isCaptain ? aircraft.Bonus.Injury : 1f);
         };
 
         // ⚠ Do not damage, count or break a guest's copy: the guest's own machine does, and its words report it.

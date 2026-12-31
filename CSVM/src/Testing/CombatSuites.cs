@@ -8,11 +8,13 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
+using CSVM.Session.Career;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -1952,6 +1954,115 @@ internal static class CombatSuites
         }
     }
 
+    [Suite("pilot-stats-felt",
+        "what a career pilot's stats do on a person's plane under fire, at ratings 0, 5 and 9 on a fixed seed: a thousand gun rounds "
+        + "land in the shares the sixth sense leaves, a hundred rockets cost half for each one dodged, one round's kick on the "
+        + "camera scales with the steady hand, and a hundred rounds of the gun's own scatter lie inside the dead eye's cone. "
+        + "A rating of 0 draws nothing for the dodge. The pane's selected enemy carries its damage at 5 and 9 and none at 0, and a "
+        + "round that lands moves the exact reading")]
+    internal static void PilotStatsFelt(TestContext ctx)
+    {
+        ctx.RequireData(ctx.Data.Planes, $"planes gamez");
+        ctx.RequireData(ctx.Zrdr, $"zrdr archive");
+        TextureSet texturesPath = ctx.ChapterTextures("C1");
+        ctx.RequireData(texturesPath, $"C1 textures");
+        var weapons = WeaponDefs.Load(ctx.Zrdr, null);
+        var plain = PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
+        var stock = StockLoadouts.Load().All.Values.First(d => d.Model == ctx.PlaneName);
+        var rocket = weapons.All.First(w => w.IsRocket && !w.IsCannon && w.ArmorDamage > 0f);
+        var textures = new TextureArchive(texturesPath);
+        var pool = new ProjectilePool(textures, null, null);
+        var rigs = new List<FlightController>();
+        var seen = new List<(float Guns, float Rockets, float Kick, float Cone)>();
+        var (master, wasPinned) = (Rng.Master, Rng.Pinned);
+        var hud = TargetHud.Build(0, ctx.Camera, null!);
+        var marks = new List<WorldMark>();
+        var said = new List<string>();
+        try
+        {
+            foreach (int rating in new[] { 0, 5, 9 })
+            {
+                Rng.Reset(41UL, pinned: true);
+                var bonus = CareerSorties.BonusOf(Enumerable.Repeat(rating, 6).ToArray(), CareerTunes.Default);
+                var stats = plain.WithPilot(bonus);
+                var pos = new Vector3(rating * 100f, 3000f, 0f);
+                var rig = BuildParkedRig(ctx, ctx.Planes, textures, stats, 0, pos, pos + Vector3.Forward, pool, stock, weapons, null, bonus);
+                rigs.Add(rig);
+                rig.Presentation.Shake = new PlaneShake(ShakeDefs.Load(ctx.Zrdr), new System.Random(7));
+
+                // A match takes the shield of the first seconds away, so the dodge alone answers. The share keeps the plane up.
+                rig.Modes.Match = new VersusMatch(2, killTarget: 0, timeLimit: 0f);
+                var gun = rig.Weapons.Loadout!.FirableGuns.First().Weapon;
+                float Took(WeaponDef weapon, int times)
+                {
+                    const float share = 0.001f;
+                    float was = rig.Damage!.WholeArmor;
+                    for (int i = 0; i < times; i++)
+                    {
+                        rig.TakeProjectileHit(weapon, rig.WorldPosition, "fuselage", 1, share);
+                    }
+
+                    return (was - rig.Damage.WholeArmor) / (times * share * weapon.ArmorDamage!.Value);
+                }
+
+                float guns = Took(gun, 1000), rockets = Took(rocket, 100);
+                rig.Presentation.Shake.Reset();
+                rig.TakeProjectileHit(gun, rig.WorldPosition, "fuselage", 1, 0f);
+                rig.Presentation.Shake.Advance(1f / 60f);
+
+                var rng = new RandomNumberGenerator { Seed = 5 };
+                float cone = 0f;
+                for (int i = 0; i < 100; i++)
+                {
+                    GunAimSlot slot = default;
+                    var dir = AimAssist.FireDirection(ref slot, new AimScan { Forward = Vector3.Forward }, new AimCandidateSet(), Basis.Identity,
+                        0.0, stats.StickyBulletInaccuracy, rng, out _, AimAssistLevel.Off);
+                    cone = Mathf.Max(cone, dir.AngleTo(Vector3.Forward));
+                }
+
+                // The pane's own marker of an enemy hit once more between two looks.
+                var targeting = new TargetSelection();
+                rig.Targeting.Selection = targeting;
+                hud.Own = rig;
+                var bogey = new AimCandidate { Team = AimAssist.TeamOfPilot(100), Live = true, Source = new object(), Position = new Vector3(0f, 3000f, -300f) };
+                foreach (float armor in new[] { 0.62f, 0.58f })
+                {
+                    targeting.Pool.Clear();
+                    targeting.Pool.Add(TargetRef.ForAircraft(bogey, TargetClass.Enemy, "bogey", "Bogey", health: 1f, armor: armor));
+                    targeting.Resolve(Vector3.Zero, Basis.Identity);
+                    marks.Clear();
+                    hud.WorldMarks(marks);
+                    said.Add(marks.Find(m => m.Style == WorldMarkStyle.Selected).Tag);
+                }
+
+                seen.Add((guns, rockets, rig.Presentation.Shake.Sum.Length(), Mathf.RadToDeg(cone)));
+                ctx.Note($"rating {rating}: {guns:0.000} of the rounds and {rockets:0.000} of the rockets' damage land, kick {seen[^1].Kick:0.0000}, cone {seen[^1].Cone:0.000} deg");
+            }
+
+            string read = string.Join(" | ", said);
+            ctx.Check(said is ["", "", var rough, var still, var first, var second] && rough.Length > 0 && rough == still && first.Length > 0 && first != second,
+                $"the marker says nothing at 0, one rough reading at 5 and each hit at 9 ({read})");
+            var (none, some, full) = (seen[0], seen[1], seen[2]);
+            ctx.Check(Mathf.Abs(none.Guns - 1f) < 0.01f && Mathf.Abs(none.Rockets - 1f) < 0.01f, $"at 0 every round and rocket costs what it did ({none.Guns:0.000}, {none.Rockets:0.000})");
+            ctx.Check(Mathf.Abs(some.Guns - (1f - (0.2f * 5f / 9f))) < 0.04f && Mathf.Abs(full.Guns - 0.8f) < 0.04f, $"at 5 and 9 one round in nine and one in five is dodged ({some.Guns:0.000}, {full.Guns:0.000})");
+            ctx.Check(full.Rockets is > 0.84f and < 0.96f && some.Rockets < 1f, $"a dodged rocket costs half ({some.Rockets:0.000}, {full.Rockets:0.000})");
+            ctx.Check(none.Kick > 0f && Mathf.Abs((full.Kick / none.Kick) - 0.5f) < 0.01f && some.Kick < none.Kick, $"one round's kick halves at 9 ({none.Kick:0.0000}, {some.Kick:0.0000}, {full.Kick:0.0000})");
+            ctx.Check(none.Cone > 0f && Mathf.Abs((full.Cone / none.Cone) - 0.5f) < 0.02f && some.Cone < none.Cone, $"the cone of a hundred rounds halves at 9 ({none.Cone:0.000}, {some.Cone:0.000}, {full.Cone:0.000} deg)");
+        }
+        finally
+        {
+            Rng.Reset(master, wasPinned);
+            hud.Free();
+            foreach (var rig in rigs)
+            {
+                rig.Free();
+            }
+
+            pool.Free();
+            textures.Dispose();
+        }
+    }
+
     // What an opened hole DRAWS comes from the real derivation, not a hand-played def, once per
     // branch of the def's PLAYER_1ST_PERSON test. The parts are the crash-rig name set, the staged
     // template closure and the runtime's ON_CALL path. The sound half is incoming-fire-cues'
@@ -3787,11 +3898,12 @@ internal static class CombatSuites
     // ViewMode reads PinnedViewMode and a suite can choose the view outright.
     private static FlightController BuildParkedRig(TestContext ctx, GameZ planesGamez,
         TextureArchive textures, PlaneStats stats, int playerIndex, Vector3 pos, Vector3 lookAt,
-        ProjectilePool pool, LoadoutDef stock, WeaponDefs weapons, AiPilot? pilot)
+        ProjectilePool pool, LoadoutDef stock, WeaponDefs weapons, AiPilot? pilot, PilotBonus? bonus = null)
     {
         var model = new PlaneBuilder(planesGamez, textures).Build(ctx.PlaneName);
         var rig = new FlightController
         {
+            Bonus = bonus ?? PilotBonus.None,
             PlaneModel = model,
             Collider = PlaneCollider.Build(model),
             Damage = new PlaneDamage(stats.DestroyableParts),

@@ -389,10 +389,8 @@ public class CareerCrewTests
         Assert.False(state.Hands.RaiseSkill(pilot.Id, PilotSkill.SixthSense));
         Assert.Equal(1, pilot.StatPoints);
 
-        // Neither the captain nor ground crew have stats to raise.
-        state.Hands.Captain.StatPoints = 10;
+        // Ground crew have no stats to raise.
         state.Hands.Crew[2].StatPoints = 10;
-        Assert.False(state.Hands.RaiseSkill(state.Hands.Captain.Id, PilotSkill.DeadEye));
         Assert.False(state.Hands.RaiseSkill(state.Hands.Crew[2].Id, PilotSkill.DeadEye));
         Assert.False(state.Hands.RaiseSkill(99, PilotSkill.DeadEye));
     }

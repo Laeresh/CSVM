@@ -191,6 +191,9 @@ public enum OriginalScreen
 
     /// <summary>A career host's co-op page: the players, each guest's leave to act and the network door.</summary>
     CareerCoop,
+
+    /// <summary>The page a new gang's captain is made on, after its name and options.</summary>
+    CareerCaptain,
 }
 
 /// <summary>How a row draws and reacts.</summary>
@@ -1023,7 +1026,7 @@ public sealed partial class OriginalShell : IOriginalScreenHost
             OriginalScreen.Lobby => Lobby.TypeText(commands, cues),
             OriginalScreen.JoinBoard => JoinBoard.TypeText(commands),
             OriginalScreen.Dogfight => LocalLobby.TypeText(commands),
-            OriginalScreen.CareerRoster or OriginalScreen.CareerHangar or OriginalScreen.CareerZeppelin => Logbook?.TypeText(commands, cues) ?? false,
+            OriginalScreen.CareerRoster or OriginalScreen.CareerCaptain or OriginalScreen.CareerHangar or OriginalScreen.CareerZeppelin => Logbook?.TypeText(commands, cues) ?? false,
             _ => Hangar?.TypeName(commands, cues) ?? false,
         };
 

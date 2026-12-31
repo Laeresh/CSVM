@@ -84,7 +84,7 @@ public static class CareerCoop
         }
 
         var stage = spec.World.GeneratedSeed is { } seed && spec.World.GeneratedBiome is { } biome
-            ? new GeneratedStage(biome, seed, spec.World.GeneratedCoast, sortie.Generated?.Grid)
+            ? new GeneratedStage(biome, seed, spec.World.GeneratedCoast, sortie.Generated?.Grid, sortie.Generated?.Piece)
             : null;
         return new CareerCoopWord(spec.World.Chapter, spec.World.CareerSeed, sortie with { Generated = stage });
     }
@@ -104,7 +104,7 @@ public static class CareerCoop
         {
             return CareerSorties.RaceSpec(cli, word.Chapter, word.Sortie.Threat, word.Sortie.Seed, StockAirframes.Node(flown.Build.Airframe), flown.Fit, flown.Build,
                     CareerTunes.Default, world: word.Sortie.Generated)
-                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky, word.Sortie.Weather);
+                .WithCareerRace(word.Sortie.SecondChances, word.Sortie.Sky, word.Sortie.Weather, word.Sortie);
         }
 
         // A Legends guest flies the campaign co-op's launch over no profile, in its spare (B14).
@@ -176,6 +176,7 @@ public static class CareerCoop
                 w.WriteString("biome", g.Biome);
                 w.WriteNumber("seed", g.Seed);
                 w.WriteBoolean("coast", g.Coast);
+                WriteInt(w, "piece", (int?)g.Piece);
                 if (g.Grid is { } grid)
                 {
                     WriteStrings(w, "cells", grid.Cells);
@@ -188,6 +189,7 @@ public static class CareerCoop
             w.WriteBoolean("pilotDeath", s.PilotDeath);
             w.WriteBoolean("secondChances", s.SecondChances);
             w.WriteBoolean("ironman", s.Ironman);
+            w.WriteBoolean("pilotStats", s.PilotStats);
             w.WriteString("zeppelinName", s.ZeppelinName);
             w.WriteString("zeppelinClass", s.ZeppelinClass);
             w.WriteString("zeppelinLivery", s.ZeppelinLivery);
@@ -220,7 +222,7 @@ public static class CareerCoop
                 : (CareerDefenceSpec?)null;
             var stage = o.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
-                    g.TryGetProperty("cells", out var cells) ? new SavedGrid(Strings(cells), Strings(g.GetProperty("pins"))) : null)
+                    g.TryGetProperty("cells", out var cells) ? new SavedGrid(Strings(cells), Strings(g.GetProperty("pins"))) : null, (SetPieceKind?)Int(g, "piece"))
                 : null;
             var sortie = new CareerSortieSpec(o.GetProperty("job").GetInt32(), o.GetProperty("threat").GetInt32(), o.GetProperty("seed").GetUInt64(),
                 o.GetProperty("wingmen").GetInt32(), ReadSeats(o, "seats", picture), defence, o.GetProperty("shown").GetInt32(), Text(o, "livery"),
@@ -232,7 +234,7 @@ public static class CareerCoop
                 Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinName: ShipNames.Clean(Text(o, "zeppelinName")), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
                 ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"),
                 ZeppelinDecal: Int(o, "zeppelinLogo"), ZeppelinPicture: Text(o, "zeppelinPicture") is { } own ? picture(own) : null, Sky: Text(o, "sky"),
-                Haul: Int(o, "haul") ?? 0);
+                Haul: Int(o, "haul") ?? 0, PilotStats: o.TryGetProperty("pilotStats", out var felt) && felt.GetBoolean());
             // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
             string chapter = o.GetProperty("chapter").GetString() ?? string.Empty;
             sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie, chapter) };

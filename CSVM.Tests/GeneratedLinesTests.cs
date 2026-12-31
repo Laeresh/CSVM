@@ -96,8 +96,10 @@ public class GeneratedLinesTests
         }
         Assert.True(fall > 2f * Tune.RapidMin, $"seed {g.Seed} river falls {fall:F1} m");
         Assert.True(inGaps >= 0.5f * fall, $"seed {g.Seed} gaps take {inGaps:F1} of {fall:F1} m");
-        int dry = p.Count(q => g.HeightAt(q.At.X, q.At.Y) > q.Water + 1f);
-        Assert.True(dry < p.Count / 20, $"seed {g.Seed}: ground over the water at {dry} of {p.Count} river points");
+        // In the border block the fold bends the ground away from the bed, so only the map itself is held to a wet river.
+        float inner = g.HalfExtent - g.BorderMetres;
+        int dry = p.Count(q => Math.Max(Math.Abs(q.At.X - g.Centre.X), Math.Abs(q.At.Y - g.Centre.Y)) < inner && g.HeightAt(q.At.X, q.At.Y) > q.Water + 1f);
+        Assert.True(dry == 0, $"seed {g.Seed}: ground over the water at {dry} of {p.Count} river points");
     }
 
     internal static void AssertGaps(GeneratedWorld.Grid g)
@@ -123,7 +125,7 @@ public class GeneratedLinesTests
             var stem = lines.All[creek.Into];
             var at = GeneratedLines.At(stem, creek.IntoAlong);
             Assert.Equal(at.Water, creek.Points[^1].Water, 0.05f);
-            Assert.True(lines.DistanceTo(stem, creek.Points[^1].At.X, creek.Points[^1].At.Y) < 0.5f * at.Width, $"seed {g.Seed} creek {creek.Id} stops short of its stem");
+            Assert.True(at.At.DistanceTo(creek.Points[^1].At) < 0.5f * at.Width, $"seed {g.Seed} creek {creek.Id} stops short of its stem");
         }
     }
 

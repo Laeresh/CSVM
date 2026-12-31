@@ -57,7 +57,7 @@ public sealed class CareerStore
     /// <summary>The production store, <c>Careers/</c> in <see cref="UserData.Root"/>.</summary>
     public static CareerStore UserCareers() => new(Path.Combine(UserData.Root, "Careers"));
 
-    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal stands once, under its key, in the
+    /// <summary>The canonical JSON text for <paramref name="state"/>. Each own decal, the captain's picture too, stands once, under its key, in the
     /// <c>pictures</c> its wearers name. With <paramref name="picture"/> none stands in the text, and each wearer holds
     /// what that gives, null for the stock decal.</summary>
     public static string Serialize(CareerState state, Func<byte[], string?>? picture = null)
@@ -96,6 +96,7 @@ public sealed class CareerStore
 
             w.WriteEndArray();
             WriteCrew(w, state);
+            WriteCaptain(w, state.OwnCaptain, text);
 
             // Optional, written only when set: a file without them is on wages, nothing signed, no day away.
             if (state.Hands.ArticlesMode != ArticlesMode.Wages)
@@ -594,6 +595,11 @@ public sealed class CareerStore
                 }
             }
 
+            if (root.TryGetProperty("captain", out var captain))
+            {
+                state.MakeCaptain(ReadCaptain(captain, picture));
+            }
+
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
             state.Hands.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
             state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
@@ -1076,6 +1082,58 @@ public sealed class CareerStore
         w.WriteEndObject();
     }
 
+    // Optional, written only for a captain the player made. Its picture is named as an own decal is.
+    private static void WriteCaptain(Utf8JsonWriter w, OwnCaptain? captain, Func<byte[], string?> picture)
+    {
+        if (captain == null)
+        {
+            return;
+        }
+
+        w.WriteStartObject("captain");
+        w.WriteString("first", captain.First);
+        w.WriteString("call", captain.Call);
+        w.WriteString("last", captain.Last);
+        w.WriteString("pronoun", captain.Pronoun.ToString());
+        w.WriteStartObject("answers");
+        foreach (var (question, answer) in captain.Answers.OrderBy(a => a.Key))
+        {
+            w.WriteString(question.ToString(), answer);
+        }
+
+        w.WriteEndObject();
+        if (captain.Words is { } words)
+        {
+            w.WriteString("words", words);
+        }
+
+        if (captain.Photo is { } photo)
+        {
+            w.WriteString("photo", photo);
+        }
+
+        if (captain.Picture is { } own && picture(own) is { } key)
+        {
+            w.WriteString("picture", key);
+        }
+
+        w.WriteEndObject();
+    }
+
+    // Every text is cut as the page cuts it, since the save may be another machine's.
+    private static OwnCaptain ReadCaptain(JsonElement c, Func<string, byte[]?> picture)
+    {
+        string? Text(string key) => c.TryGetProperty(key, out var v) ? v.GetString() : null;
+        return new OwnCaptain(Text("first"), Text("call"), Text("last"), Enum.Parse<CaptainPronoun>(Text("pronoun") ?? string.Empty))
+        {
+            Answers = Enum.GetValues<CaptainQuestion>().Where(q => c.GetProperty("answers").TryGetProperty(q.ToString(), out _))
+                .ToDictionary(q => q, q => OwnCaptain.KeyOf(c.GetProperty("answers").GetProperty(q.ToString()).GetString())),
+            Words = ModPeople.Plain(Text("words"), OwnCaptain.MaxWords) is { Length: > 0 } words ? words : null,
+            Photo = Text("photo"),
+            Picture = Text("picture") is { } own ? picture(own) : null,
+        };
+    }
+
     // One hand whole: a crew member, or a player's own person on offer or in the brig.
     private static void WriteMember(Utf8JsonWriter w, CrewMember m)
     {
@@ -1126,7 +1184,8 @@ public sealed class CareerStore
             }
         }
 
-        if (m.IsPilot)
+        // A captain without them has the ratings of one who is not settled (CrewMember.Settled).
+        if (m.IsPilot || m.Settled)
         {
             w.WriteStartArray("skills");
             foreach (var skill in Enum.GetValues<PilotSkill>())
@@ -2031,6 +2090,11 @@ public sealed class CareerStore
             w.WriteString("biome", stage.Biome);
             w.WriteNumber("seed", stage.Seed);
             w.WriteBoolean("coast", stage.Coast);
+            if (stage.Piece is { } piece)
+            {
+                w.WriteString("piece", piece.ToString());
+            }
+
             if (stage.Grid is { } grid)
             {
                 w.WriteStartArray("cells");
@@ -2083,7 +2147,8 @@ public sealed class CareerStore
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)
                         ? new SavedGrid(cells.EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray(), g.GetProperty("pins").EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToArray())
-                        : null)
+                        : null,
+                    g.TryGetProperty("piece", out var piece) ? Enum.Parse<SetPieceKind>(piece.GetString() ?? string.Empty) : null)
                 : null,
         };
 

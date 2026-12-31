@@ -77,6 +77,8 @@
   "skills": "SKILLS",
   "skill": "Skill",
   "fire_caps": "FIRE",
+  "edit_caps": "EDIT",
+  "close_caps": "CLOSE",
   "skills_line": "Skills",
   "dare_devil": "Dare devil",
   "dare_devil_tip": "Flies through danger zones more often",
@@ -95,5 +97,13 @@
   "talker": "Talker",
   "talker_tip": "Speaks more often on the radio",
   "constitution": "Constitution",
-  "constitution_tip": "Bails out more often when shot down"
+  "constitution_tip": "Bails out more often when shot down",
+  "guest_player": "Co-op guest: {0}",
+  "stats_off": "Off in the game options",
+  "constitution_player": "Longer nitro, fewer injuries, sonic fades sooner",
+  "quick_draw_player": "Guns and rockets fire faster, and are empty sooner",
+  "dead_eye_player": "Shots scatter less, flash blinding ends sooner",
+  "steady_hand_player": "Hits shake less, the aim assist settles faster",
+  "natural_touch_player": "Rolls and turns faster, a little more top speed",
+  "sixth_sense_player": "Dodges hits. From 5, shows an enemy's damage"
 }

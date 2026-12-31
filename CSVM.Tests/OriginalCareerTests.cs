@@ -487,13 +487,15 @@ public class OriginalCareerTests
         return shell;
     }
 
-    // On the roster: the blank log opened, the name typed into its box and Enter, the roster's START.
+    // On the roster: the blank log opened, the name typed into its box and Enter, then a random captain and START.
     private static void StartGang(OriginalShell shell, string gang)
     {
         Press(shell, CareerRosterShelf.BlankKey);
         Press(shell, CareerRosterPage.NameKey);
         shell.Step(new MenuCommands { Typed = gang });
         shell.Step(new MenuCommands { Accept = true });
+        Press(shell, CareerCaptainPage.RandomKey);
+        Press(shell, CareerCaptainPage.StartKey);
     }
 
     // The first offer won with two bailed enemies the gang downed over land, applied and saved. Each leaves its

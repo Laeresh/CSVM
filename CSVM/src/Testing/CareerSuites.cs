@@ -15,6 +15,7 @@ using CSVM.Mech3;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
+using CSVM.Session.Objectives;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
@@ -65,6 +66,8 @@ internal static class CareerSuites
     // A threat 1 C3 rescue, the board's first offer on ContractBoard.RescueStream, and the plains world it is flown over too.
     private const ulong RescueSeed = 42;
     private const string RescueStage = "generated:plains,1";
+    private const ulong PieceSeed = 1;
+    private const int FortGunCount = 8;
     private const string AppalachiaRescueStage = "generated:appalachia,1";
 
     // A threat 3 train defence or attack over the Appalachia world 1, a train world whose rail has the built viaduct and tunnels.
@@ -1482,7 +1485,7 @@ internal static class CareerSuites
                 $"over PLAINS-1 the race flies the course laid on that world ({generated.Kind.Course}, {generated.World.Stage})");
 
             launcher.LaunchedFrom(new CareerSortieExit(CareerSorties.DirectContract(JobType.AirRace, seed, world), 0, Array.Empty<MenuSeatChoice>()));
-            var spec = launcher.SeedRace(Flags($"--chapter={world}", "--career-wingmen=2", "--plane=player_fury", "--loadout=pbloodhawk", "--infinite-ammo", "--no-damage"));
+            var spec = launcher.SeedRace(Flags($"--chapter={world}", "--career-wingmen=2", "--plane=player_fury", "--loadout=pbloodhawk", "--infinite-ammo", "--no-damage", "--career-captain-skill=9"));
             ctx.Check(launcher.CareerOrders(spec) is { ChartAt: not null }, $"the race's launch carries the contract's chart and orders");
 
             var net = new NetFlight(_ => { }, () => { });
@@ -1518,6 +1521,8 @@ internal static class CareerSuites
             string wingStock = stock.All.First(d => d.Value.Model == starter).Key;
             ctx.Check(spec.Aircraft.PlaneName == "player_fury" && Guns(seats[0]) == Stock("pbloodhawk") && Guns(seats[0]) != Stock("pfury") && Guns(seats[1]) == Stock(wingStock),
                 $"--plane= and --loadout= hold on the captain alone (captain's guns {Guns(seats[0])}, a wingman's {Guns(seats[1])})");
+            ctx.Check(seats[0].Bonus == tunes.FullPilotBonus && seats.Skip(1).All(s => ReferenceEquals(s.Bonus, PilotBonus.None)) && spec.ScoresThrowaway,
+                $"--career-captain-skill=9 is felt by the captain alone, and the race's times are kept from the player's course records");
             ctx.Check(seats[0] is { NoDamage: true, Weapons.InfiniteAmmo: true } && seats.Skip(1).All(s => !s.NoDamage),
                 $"--infinite-ammo and --no-damage hold on the captain, and no bot is spared damage");
         }
@@ -2056,6 +2061,32 @@ internal static class CareerSuites
         Contract Sortie(JobType job) => Job(job, TrainSeed, chapter) with { Generated = new GeneratedStage(TrainBiome, TrainWorld, false) };
         FlySortie(ctx, WorldSeed, DefendTheTrain, Flying(Sortie(JobType.TrainDefence)), chapter);
         FlySortie(ctx, WorldSeed, StopTheTrain, Flying(Sortie(JobType.TrainAttack)), chapter);
+    }
+
+    [Suite("career-piece-dam",
+        "jobs about the dam of the Appalachia world 9: a strike takes the powerhouse, the transformer yard and the pylons as its targets, "
+        + "with flak placed round them, and all of them down wins it; a ground defence has them on the player's team, is won with every "
+        + "raider down and lost with the works. The dam's wall is never a target")]
+    internal static void CareerPieceDam(TestContext ctx) => FlyPiece(ctx, SetPieceKind.Dam, "appalachia", 9);
+
+    [Suite("career-piece-harbour",
+        "jobs about the harbour of the islands world 1, as career-piece-dam flies them: the steamers and the oil tanks are the targets")]
+    internal static void CareerPieceHarbour(TestContext ctx) => FlyPiece(ctx, SetPieceKind.Harbour, "islands", 1);
+
+    [Suite("career-piece-fort",
+        "jobs about the fort of the plains world 11, as career-piece-dam flies them: the magazine and the barracks are the targets, and "
+        + "the fort's own eight guns fight on the site's team with no flak placed. A patrol that is about no piece leaves the same "
+        + "guns asleep on no team and none of the fort a target")]
+    internal static void CareerPieceFort(TestContext ctx)
+    {
+        FlyPiece(ctx, SetPieceKind.Fort, "plains", 11);
+        string plains = BiomeProfile.Named("plains")!.Chapter;
+        FlySortie(ctx, PieceSeed, (c, session, career, _) =>
+        {
+            var guns = FortGuns(session);
+            c.Check(guns.Count == FortGunCount && guns.All(g => !g.Activated && g.Team == AimAssist.NeutralTeam) && career.Site.Targets.Count == 0,
+                $"a {career.Mission.Job} about no piece leaves the fort's {guns.Count} guns asleep on no team ({guns.Count(g => g.Activated)} awake, teams {string.Join("/", guns.Select(g => g.Team).Distinct())}) with {career.Site.Targets.Count} targets");
+        }, Flying(Job(JobType.Patrol, PieceSeed, plains) with { Generated = new GeneratedStage("plains", 11, false) }), plains);
     }
 
     [Suite("career-ground-defence",
@@ -7565,6 +7596,123 @@ internal static class CareerSuites
         TrainUnmarked(ctx, captain, "the locomotive dead");
 
         static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
+    }
+
+    // A strike won, a ground defence won and one lost at the world's piece. A strike's loss is any strike's, which career-multi-site-strike quits.
+    private static void FlyPiece(TestContext ctx, SetPieceKind kind, string biome, int world)
+    {
+        string chapter = BiomeProfile.Named(biome)!.Chapter;
+        ctx.RequireData(ctx.ChapterGamez(chapter), $"{chapter}'s world");
+        Contract Sortie(JobType job) => Job(job, PieceSeed, chapter) with { Generated = new GeneratedStage(biome, world, false, Piece: kind) };
+        FlySortie(ctx, PieceSeed, StrikeThePiece, Flying(Sortie(JobType.Strike)), chapter);
+        FlySortie(ctx, PieceSeed, DefendThePiece, Flying(Sortie(JobType.GroundDefence)), chapter);
+        FlySortie(ctx, PieceSeed, LoseThePiece, Flying(Sortie(JobType.GroundDefence)), chapter);
+    }
+
+    // The turrets standing in a fort's gun models.
+    private static List<TurretController> FortGuns(GameSession session) => session.WorldRuntime!.Destructibles.All
+        .Where(p => new[] { "pm_fort_tower_", "pm_flak_pit_", "pm_mg_nest_" }.Any(m => p.Anchor.Name.ToString().StartsWith(m, StringComparison.Ordinal)))
+        .SelectMany(p => session.Emplacements.Where(t => t.Site is { } gun && p.Anchor.IsAncestorOf(gun))).Distinct().ToList();
+
+    // The piece's own works stand as the site's targets on its team, their pools whole, with the guns that guard them awake on it.
+    // Answers the works.
+    private static List<CareerTarget> CheckPiece(TestContext ctx, GameSession session, CareerDirector career, int team)
+    {
+        var piece = GeneratedSites.PieceOf(career.Mission.Settlement?.Kind);
+        var works = career.Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
+        var guns = career.Site.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
+        var listed = new AimCandidateSet();
+        listed.AddMissionStructures(session.WorldRuntime!.Destructibles);
+        ctx.Check(piece != null && works.Count >= 3 && works.All(t => SetPieceKit.WorksOf(piece.Value).Any(m => t.Prefab.StartsWith($"pm_{m}_", StringComparison.Ordinal)))
+                && works.All(t => t.Pool is { } pool && pool.Team == team && pool.Health == pool.MaxHealth && listed.Structures.Any(s => s.Source == pool)),
+            $"the {piece}'s {works.Count} works stand whole on team {team} in the AI's structure list: {string.Join(", ", works.Select(t => $"{t.Prefab} {t.Pool?.Health:0}/{t.Pool?.MaxHealth:0} HP team {t.Pool?.Team}"))}");
+        // The marker, and the point the AI fires at, against the middle of the model as it stands. A toppled wreck once pulled both 12 m aside.
+        float Off(CareerTarget t)
+        {
+            var stands = SubtreeBounds.WorldAabb((Node3D)t.Copy.FindChild(GeneratedModels.HealthyName, recursive: false, owned: false)).GetCenter();
+            return Mathf.Max(stands.DistanceTo(ObjectiveSites.SiteAnchor(t.Copy)), stands.DistanceTo(t.Pool!.Centre));
+        }
+
+        ctx.Check(works.All(t => Off(t) < 1f), $"each is marked and aimed at on its middle: {string.Join(", ", works.Select(t => $"{t.Prefab} {Off(t):0.0} m off"))}");
+        ctx.Check((piece == SetPieceKind.Fort ? guns.Count == FortGunCount : guns.Count == career.Mission.Targets.Count && guns.Count > 0)
+                && guns.All(g => g.Guns.Count > 0 && g.Guns.All(t => t.Activated && t.Team == team)),
+            $"its {guns.Count} gun position(s) ({career.Mission.Targets.Count} placed) are awake on team {team}: {string.Join(", ", guns.Select(g => $"{g.Copy.Name} {g.Guns.Count} gun(s)"))}");
+        return works;
+    }
+
+    private static void StrikeThePiece(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        PastTheLaunch(session);
+        var works = CheckPiece(ctx, session, career, InstantActionRuntime.EnemyTeam);
+        foreach (var target in works.Skip(1))
+        {
+            Destroy(session.WorldRuntime!, target);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending == null, $"one of the {works.Count} works standing flies on ({career.Ending?.ToString() ?? "none"})");
+        Destroy(session.WorldRuntime!, works[0]);
+        foreach (var (_, aircraft) in career.Opposition.Enemies)
+        {
+            aircraft.DebugForceCrash();
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false } && HudLines(captain).Contains("MISSION COMPLETED", StringComparison.Ordinal),
+            $"every one of its works down wins the strike ({career.Ending}): {HudLines(captain)}");
+    }
+
+    private static void DefendThePiece(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var works = CheckPiece(ctx, session, career, AimAssist.PlayerTeam);
+        if (works.Count == 0)
+        {
+            return;
+        }
+
+        // The raiders' bias has to name the works, or they fly past them for the guns.
+        var raider = career.Opposition.Enemies.First(e => e.Flight.Wave == EnemyWave.Initial).Aircraft;
+        var site = works[0].Pool!.Centre;
+        var from = site + new Vector3(900f, 250f, 0f);
+        raider.WarpTo(from, MissionGenerator.HeadingTo(from, site), 50f);
+        captain.Held = true;
+        captain.PlaceHeld(site + new Vector3(-400f, 200f, 0f), site);
+        bool On() => works.Any(w => ReferenceEquals(w.Pool, raider.Pilot?.Gunner?.Target));
+        float flown = 0f;
+        for (; flown < 5f && raider.InPlay && !On(); flown += GameClock.FixedDt)
+        {
+            StepLive(session);
+        }
+
+        ctx.Check(On(), $"a raider in reach holds one of the works, {TargetPool.TargetLabel(raider.Pilot?.Gunner?.Target)}, after {flown:0.0} s");
+        for (int wave = 0; wave < 2; wave++)
+        {
+            foreach (var plane in career.Opposition.Enemies.Select(e => e.Aircraft).Where(a => a.InPlay && !a.Inert).ToList())
+            {
+                plane.WarpTo(site + (Vector3.Up * 300f), 0f, 40f);
+                plane.DebugForceCrash(captain.PlayerIndex);
+            }
+
+            career.Step(GameClock.FixedDt);
+        }
+
+        ctx.Check(career.Ending is { PrimaryMet: true, CaptainDown: false }, $"every raider down wins the defence ({career.Ending}): {HudLines(captain)}");
+    }
+
+    private static void LoseThePiece(TestContext ctx, GameSession session, CareerDirector career, FlightController captain)
+    {
+        var works = CheckPiece(ctx, session, career, AimAssist.PlayerTeam);
+        int lostAt = Enumerable.Range(1, works.Count).FirstOrDefault(n => CareerSorties.SiteLost(works.Count, n, CareerTunes.Default));
+        foreach (var target in works.Take(lostAt - 1))
+        {
+            Destroy(session.WorldRuntime!, target);
+        }
+
+        career.Step(GameClock.FixedDt);
+        ctx.Check(lostAt > 0 && career.Ending == null, $"{lostAt - 1} of {works.Count} works down fly on ({career.Ending?.ToString() ?? "none"}): {HudLines(captain)}");
+        Destroy(session.WorldRuntime!, works[Math.Max(0, lostAt - 1)]);
+        career.Step(GameClock.FixedDt);
+        ctx.Check(career.Ending is { PrimaryMet: false, CaptainDown: false, Quit: false }, $"{lostAt} of {works.Count} works down lose the defence ({career.Ending}): {HudLines(captain)}");
     }
 
     // B19's site: the strike's copies on the player's team, the gang's rounds refused on every pool of them.

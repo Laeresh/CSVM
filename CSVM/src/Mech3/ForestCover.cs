@@ -36,6 +36,9 @@ public sealed class ForestCover
     // TUNE. Metres off a model the biome's own tiles stand the trees keep clear.
     private const float ModelClear = 8f;
 
+    // Metres a dam's wall and the works below it stand clear of the trees.
+    private const float DamClear = 70f;
+
     // TUNE. Metres above the beach's top over which the forest closes.
     private const float BeachFade = 6f;
 
@@ -750,9 +753,16 @@ public sealed class ForestCover
             if (cone.PadRadius > 0f)
                 clear = Math.Min(clear, SmoothStep(cone.PadRadius + _t.PadClear, cone.PadRadius + _t.PadClear + 20f, new Vector2(cone.Position.X - x, cone.Position.Z - z).Length()));
         }
-        for (int k = 0; k < _grid.Pinned.Count; k++)
+        for (int k = 0; k < _grid.Blocks.Count; k++)
         {
-            var box = _grid.Pinned[k];
+            var box = _grid.Blocks[k];
+            // The dam's hills are wooded; only its wall and the works below it stand clear.
+            if (_grid.SetPieces.FirstOrDefault(s => s.Kind == SetPieceKind.Dam && s.Box == box) is { } dam)
+            {
+                if (box.HasPoint(new Vector2(x, z)))
+                    clear = Math.Min(clear, SmoothStep(DamClear, DamClear + 40f, GeneratedSetPieces.DamDistance(dam, _grid.Profile.SetPieces, new Vector2(x, z))));
+                continue;
+            }
             float dx = Math.Max(Math.Max(box.Position.X - x, x - box.End.X), 0f), dz = Math.Max(Math.Max(box.Position.Y - z, z - box.End.Y), 0f);
             clear = Math.Min(clear, SmoothStep(_t.PinClear, _t.PinClear + 30f, MathF.Sqrt((dx * dx) + (dz * dz))));
         }

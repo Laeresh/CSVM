@@ -144,7 +144,8 @@ public readonly record struct ZeppelinDuelSpec(string A, string B, float RangeM,
 /// <c>Event</c> is a <c>Session.Career.EventSortieKind</c> value and <c>Rebels</c> the gang seats flown against it; <c>Generated</c>
 /// is the world <see cref="SessionSpec.FromCareer"/> stages under <c>Sky</c> and <c>Weather</c>. <c>Scenario</c> and <c>ScenarioHash</c> name a board
 /// scenario, <c>ScenarioText</c> a test flight's file, the <c>Zeppelin</c> fields the gang's hull (null for the mooring's or livery's own).
-/// <c>HullClass</c> is the job's client or enemy hull over the contract's pick, <c>HullFitting</c> the cargo hull's crane or deck, and <c>Haul</c> a tip's haul.</summary>
+/// <c>HullClass</c> is the job's hull over the contract's pick, <c>HullFitting</c> the cargo hull's crane or deck,
+/// <c>Haul</c> a tip's haul, and <c>PilotStats</c> the <see cref="FeltRatings"/> switch.</summary>
 public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, int Wingmen,
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
     string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
@@ -152,7 +153,15 @@ public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, 
     int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
     bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false, int? Preset = null, string? Ally = null, string? Scenario = null,
     string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinName = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, int? ZeppelinDecal = null, byte[]? ZeppelinPicture = null, string? Sky = null, string? Weather = null,
-    string? HullClass = null, string? HullFitting = null, int Haul = 0);
+    string? HullClass = null, string? HullFitting = null, int Haul = 0, bool PilotStats = false)
+{
+    /// <summary>The seat network seat <paramref name="seat"/> flies: the captain's at 0, else the one its guest was given. Null for neither.</summary>
+    public CareerSeatSpec? SeatFor(int seat) => seat == 0 ? Seats?.FirstOrDefault() : Seats?.FirstOrDefault(s => s.Guest == seat);
+
+    /// <summary>The six ratings a person in network seat <paramref name="seat"/> feels in flight, as
+    /// <see cref="CareerPilotSpec"/> orders them. Null with the switch off, and in a loaner or spare, which names no pilot.</summary>
+    public IReadOnlyList<int>? FeltRatings(int seat) => PilotStats ? SeatFor(seat)?.Pilot?.Skills : null;
+}
 
 /// <summary>A base defence's zeppelin as plain values: the best gunner's skill, 0 to 9. Then the
 /// gun deck's and gas cells' factors (<c>Session.Career.CareerState.GunDeckFactor</c>, <c>GasCellsHullFactor</c>).
@@ -194,7 +203,7 @@ public sealed record CareerSeatSpec(int Plane, CustomPlaneDef Build, IReadOnlyLi
 
 /// <summary>The crew member flying a career seat, as plain values. <c>Id</c> is their career crew id.
 /// <c>Skills</c> holds the six tabletop stats in <c>Session.Career.PilotSkill</c>
-/// order, 0 to 9, a seated ace's four ratings spread to six; the captain's are all 0. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
+/// order, 0 to 9, a seated ace's four ratings spread to six. <c>Traits</c> holds <c>Session.Career.PilotTraits</c>
 /// bits. <c>Name</c> is what the targeting readout and the radio call the wingman. <c>Hidden</c> is null for a
 /// pilot without them, a rolled ace.</summary>
 public sealed record CareerPilotSpec(int Id, IReadOnlyList<int> Skills, int Traits, string? Name = null, HiddenStats? Hidden = null);
@@ -799,7 +808,8 @@ public sealed record SessionSpec
 
     /// <summary>A copy that is a career air race, its restart allowed by <paramref name="secondChances"/> (<see cref="WorldSpec.CareerRace"/>),
     /// flying the contract's <paramref name="sky"/> (<see cref="WorldSpec.RaceSky"/>) under its <paramref name="weather"/> (<see cref="WorldSpec.RaceWeather"/>).</summary>
-    public SessionSpec WithCareerRace(bool secondChances, string? sky = null, string? weather = null) => this with { World = World.WithCareerRace(secondChances, sky, weather) };
+    public SessionSpec WithCareerRace(bool secondChances, string? sky = null, string? weather = null, CareerSortieSpec? wing = null) =>
+        this with { World = World.WithCareerRace(secondChances, sky, weather, wing) };
 
     /// <summary>A copy flying <paramref name="sortie"/> (<see cref="WorldSpec.WithCareerSortie"/>).</summary>
     public SessionSpec WithCareerSortie(CareerSortieSpec sortie) =>

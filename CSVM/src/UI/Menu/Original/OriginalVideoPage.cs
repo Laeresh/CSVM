@@ -80,6 +80,9 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
     /// <summary>The page's speed wisps dropdown, under Global Illumination in the scrolled window.</summary>
     public const string SpeedWispsKey = "SPEEDWISPS";
 
+    /// <summary>The page's bright tracers dropdown, under Speed Wisps in the scrolled window.</summary>
+    public const string BrightTracersKey = "BRIGHTTRACERS";
+
     /// <summary>The Compress Textures row's key.</summary>
     public const string TextureCompressionKey = "TEXTURECOMPRESSION";
 
@@ -182,6 +185,7 @@ public sealed class OriginalVideoPage : IOriginalOptionsPage
         Word(CloudGlowKey, CSVM.Utils.CloudGlowSetting.Lookup, "options.cloud_glow"),
         Word(GlobalIlluminationKey, CSVM.Utils.GlobalIlluminationSetting.Lookup, "options.gi"),
         Word(SpeedWispsKey, CSVM.Utils.SpeedWispsSetting.Lookup, "options.speed_wisps"),
+        Word(BrightTracersKey, CSVM.Utils.BrightTracersSetting.Lookup, "options.bright_tracers"),
         Word(TextureCompressionKey, CSVM.Utils.TextureCompressionSetting.Lookup, "options.texture_compression"),
         new(PrepareTexturesKey, "options.prepare_textures", null,
             _ => Lines.Text("options.prepare_textures_detail"),

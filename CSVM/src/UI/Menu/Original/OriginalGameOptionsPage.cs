@@ -90,6 +90,9 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     /// <summary>The page's Hide Others' Decals checkbox, a remake-only row.</summary>
     public const string OthersDecalsKey = "OTHERSDECALS";
 
+    /// <summary>The page's Pilot Stats checkbox, a remake-only row.</summary>
+    public const string PilotStatsKey = "PILOTSTATS";
+
     /// <summary>The page's Subtitles dropdown, a remake-only row shown only while a subtitle table is
     /// loaded.</summary>
     public const string SubtitlesKey = "SUBTITLES";
@@ -260,6 +263,11 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
             OriginalRowKind.Radio, _ => SwitchWords,
             c => c.At(CSVM.Utils.OthersDecalsSetting.Lookup),
             (c, i) => c.Pick(CSVM.Utils.OthersDecalsSetting.Lookup, c.Offered(CSVM.Utils.OthersDecalsSetting.Lookup)[i])),
+        new(PilotStatsKey, "options.pilot_stats",
+            _ => CSVM.Utils.PilotStatsSetting.Lookup.Detail(false),
+            OriginalRowKind.Radio, _ => SwitchWords,
+            c => c.At(CSVM.Utils.PilotStatsSetting.Lookup),
+            (c, i) => c.Pick(CSVM.Utils.PilotStatsSetting.Lookup, c.Offered(CSVM.Utils.PilotStatsSetting.Lookup)[i])),
         new(SubtitlesKey, "options.subtitles",
             _ => Lines.Text("options.subtitles_detail"),
             OriginalRowKind.Dropdown, _ => CSVM.Utils.SubtitlesSetting.Labels(),

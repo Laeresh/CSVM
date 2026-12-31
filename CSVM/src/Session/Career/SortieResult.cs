@@ -50,6 +50,9 @@ public sealed class PlaneReport
     /// applies; null where the session rolled none, and the career rolls it then.</summary>
     public InjuryOutcome? Injury { get; init; }
 
+    /// <summary>The factor on the odds of the roll the career then makes (<see cref="Flight.Airframe.PilotBonus.Injury"/>).</summary>
+    public float InjuryShare { get; init; } = 1f;
+
     public Dictionary<AmmoLine, int> RoundsFired { get; init; } = new();
 
     public Dictionary<string, int> RocketsFired { get; init; } = new();

@@ -228,6 +228,10 @@ puffer smoke ([`formats/weapon-effects.md`](../formats/weapon-effects.md), "FLYO
 `CSVM/src/Flight/Weapons/Projectile.cs` does not instance the prototype at all: it draws a hand-tuned sprite
 per round. The decode settles the numbers that tuning was standing in for.
 
+Under Enhanced graphics the tracer is a drawing of our own (`CSVM/src/Effects/GunfireLook.cs`): the head stands where the
+decode puts it, and the streak and a thread of smoke reach back from it, at most to the drawn barrel. The table below
+is about Original graphics.
+
 At the range-expiry branch (`Projectile.cs:897-912`) we agree with the original on the case that
 matters at the controls: a gun round dies silently, with no effect and no surface query, so nothing
 splashes when it runs out of range over water. Two details differ and are not yet reconciled.

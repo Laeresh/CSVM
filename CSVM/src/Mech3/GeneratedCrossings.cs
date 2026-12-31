@@ -83,6 +83,20 @@ internal static class GeneratedCrossings
         return true;
     }
 
+    /// <summary>Whether a road climbs no steeper than <paramref name="slope"/>, read every 16 m or less.</summary>
+    internal static bool Gentle(GeneratedWorld.Grid g, GeneratedRoads.Road road, float slope)
+    {
+        for (int i = 0; i + 1 < road.Line.Length; i++)
+        {
+            var (p, q) = (road.Line[i], road.Line[i + 1]);
+            int steps = (int)MathF.Ceiling(p.DistanceTo(q) / 16f);
+            var h = Enumerable.Range(0, steps + 1).Select(k => p.Lerp(q, (float)k / steps)).Select(c => g.HeightAt(c.X, c.Y)).ToArray();
+            if (h.Zip(h.Skip(1)).Any(e => MathF.Abs(e.Second - e.First) > slope * p.DistanceTo(q) / steps))
+                return false;
+        }
+        return true;
+    }
+
     /// <summary>Whether a point lies on the rail's bed or within its shoulder of the middle.</summary>
     internal static bool OnRail(GeneratedRail rail, Vector2 p) => rail.OnBed(p.X, p.Y) || rail.Within(p.X, p.Y, rail.HalfWidth + GeneratedRail.Shoulder);
 
@@ -137,7 +151,7 @@ internal static class GeneratedCrossings
         float half = 0.5f * g.Profile.Roads.Width, len = a.DistanceTo(b);
         var dir = (b - a) / len;
         bool Open(Vector2 p) => !(g.RockAt(p.X, p.Y) || g.PadAt(p.X, p.Y) || g.PavedNear(p.X, p.Y, half) || g.WaterAt(p.X, p.Y) || g.Lines!.OnLineBed(p.X, p.Y));
-        GeneratedRoads.Road? Drawn(List<(Vector2 At, Vector2 Heading)> between) => Plan(g, a, b, between) is { } road && Runs(g, road, Open) && Gentle(g, road) ? road : null;
+        GeneratedRoads.Road? Drawn(List<(Vector2 At, Vector2 Heading)> between) => Plan(g, a, b, between) is { } road && Runs(g, road, Open) && Gentle(g, road, g.Profile.Fields.TrackSlope) ? road : null;
 
         // The first and last places the line runs within RailSide of the rail.
         var near = Enumerable.Range(0, (int)(len / 4f) + 1).Select(k => a + (dir * 4f * k)).Select(p => rail.Nearest(p.X, p.Y, RailSide)).OfType<GeneratedLines.Nearby>().ToList();
@@ -213,20 +227,6 @@ internal static class GeneratedCrossings
         float start = MathF.Abs(dir.X) > 0.5f ? a.X : a.Y, straight = a.DistanceTo(b), length = road.Along[^1];
         float stretch = (dir.X + dir.Y) * (straight + (Repeat * MathF.Round((length - straight) / Repeat))) / length;
         return road with { Along = road.Along.Select(s => start + (s * stretch)).ToArray() };
-    }
-
-    // Whether the road climbs no steeper than a survey track may, read every 16 m or less.
-    private static bool Gentle(GeneratedWorld.Grid g, GeneratedRoads.Road road)
-    {
-        for (int i = 0; i + 1 < road.Line.Length; i++)
-        {
-            var (p, q) = (road.Line[i], road.Line[i + 1]);
-            int steps = (int)MathF.Ceiling(p.DistanceTo(q) / 16f);
-            var h = Enumerable.Range(0, steps + 1).Select(k => p.Lerp(q, (float)k / steps)).Select(c => g.HeightAt(c.X, c.Y)).ToArray();
-            if (h.Zip(h.Skip(1)).Any(e => MathF.Abs(e.Second - e.First) > g.Profile.Fields.TrackSlope * p.DistanceTo(q) / steps))
-                return false;
-        }
-        return true;
     }
 
     private static bool Square(GeneratedRail rail, Vector2 at, Vector2 dir) => rail.Nearest(at.X, at.Y, 30f) is { } n && MathF.Abs(dir.Dot(n.Point.Direction)) < SquareDot;

@@ -513,6 +513,28 @@ public sealed class PlaneStats
         return copy;
     }
 
+    /// <summary>The airframe under a rated pilot: scatter, aim catch-up, the three torques and the engine power that gives the top
+    /// speed. A shallow copy, as <see cref="WithEnginePower"/>'s. ⚠ <see cref="PilotBonus.None"/> returns THIS, uncopied.</summary>
+    public PlaneStats WithPilot(PilotBonus bonus)
+    {
+        if (bonus == PilotBonus.None)
+        {
+            return this;
+        }
+
+        // Level speed is where thrust meets drag. The power it takes grows by this exponent of the speed, between 2.57 for the
+        // slowest airframe and 2.72 for the fastest.
+        const float powerPerSpeed = 2.63f;
+        var copy = (PlaneStats)MemberwiseClone();
+        copy.StickyBulletInaccuracy *= bonus.Scatter;
+        copy.StickyBulletCatchupRate *= bonus.AimCatchup;
+        copy.PitchTorque *= bonus.Turn;
+        copy.RollTorque *= bonus.Turn;
+        copy.RudderTorque *= bonus.Turn;
+        copy.EnginePower *= Mathf.Pow(bonus.TopSpeed, powerPerSpeed);
+        return copy;
+    }
+
     /// <summary>Sets the def field a plane mod's override names (<c>fd_speed</c>, <c>nose_armor</c>)
     /// to the literal <paramref name="value"/>. A name that maps to no field answers false for the
     /// caller to report. A zone override on an AI load finds no part and changes nothing.

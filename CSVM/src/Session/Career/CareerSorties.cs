@@ -316,7 +316,7 @@ public static class CareerSorties
             return first;
         }
 
-        var stage = world.GeneratedBiome is { } biome && world.GeneratedSeed is { } at ? new GeneratedStage(biome, at, world.GeneratedCoast) : null;
+        var stage = world.GeneratedBiome is { } biome && world.GeneratedSeed is { } at ? new GeneratedStage(biome, at, world.GeneratedCoast, Piece: world.CareerPiece) : null;
         string chapter = stage != null || world.CareerDirect ? world.Chapter : first.Chapter;
         JobType? job = world.CareerJob is { } asked
             ? Enum.GetValues<JobType>().Select(j => (JobType?)j)
@@ -326,7 +326,7 @@ public static class CareerSorties
         {
             string flag = world.CareerJob is { } given ? $"--career-job={given}" : $"the offer's {first.Job}";
             Log.Warn("core", $"{flag} cannot fly on {(stage != null ? $"generated {stage.Biome} over {chapter}" : chapter)}: {why}; flying {(world.CareerDirect ? "a patrol" : "the plain offer")}");
-            return world.CareerDirect ? DirectContract(JobType.Patrol, seed, chapter, stage) : first;
+            return world.CareerDirect ? DirectContract(JobType.Patrol, seed, chapter, stage == null ? null : stage with { Piece = null }) : first;
         }
 
         return world.CareerDirect ? DirectContract(job!.Value, seed, chapter, stage) : first with { Job = job!.Value, Generated = stage };
@@ -339,6 +339,8 @@ public static class CareerSorties
         null => $"it is no job type ({string.Join(", ", Enum.GetValues<JobType>())})",
         JobType.TrainDefence or JobType.TrainAttack when stage == null || !TrainWorlds.WorldsOf(stage.Biome).Contains(stage) =>
             "a train job needs a train world's --stage=generated:<biome>,<seed>",
+        { } about when stage?.Piece is { } piece && (!SetPieceWorlds.KindsOf(about).Contains(piece) || !SetPieceWorlds.WorldsOf(piece, stage.Biome).Contains(stage)) =>
+            $"no {about} is about a {piece} there; one that is needs a world of that kind's table",
         JobType.AirRace => RaceFile(chapter, 0, stage) == null ? "the world has no race course" : null,
         JobType.Defence or JobType.Exhibition => "it is only ever a unique contract",
         { } other when !CanFly(chapter, other) => "the world ships no model for a strike's targets",
@@ -657,7 +659,9 @@ public static class CareerSorties
         var fliers = SortieOrder.DefaultPilots(gang, fit.Skip(1).Select(p => p.i).ToList()).Prepend(gang.Hands.Captain.Id).ToList();
         return fit.Select((p, seat) => SeatOf(p.plane, p.i, noRockets) with
         {
-            Pilot = gang.Hands.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier ? SortieOrder.PilotOf(flier) : null,
+            // ⚠ The captain at 0: a launch off the flags flies the plane as it is.
+            Pilot = gang.Hands.Crew.FirstOrDefault(c => c.Id == fliers[seat]) is { } flier
+                ? flier.IsPilot ? SortieOrder.PilotOf(flier) : SortieOrder.PilotOf(flier) with { Skills = new int[CrewMember.StatCount] } : null,
         }).ToList();
     }
 
@@ -701,7 +705,37 @@ public static class CareerSorties
         var wing = seated.World.CareerSortie!.Value;
         var captain = seated.Aircraft;
         return RaceSpec(spec, race, captain.PlaneName, captain.MenuLoadouts.ElementAtOrDefault(0), captain.MenuCustomPlanes.ElementAtOrDefault(0),
-            CareerTunes.Default, wing.Seats).WithCareerRace(secondChances: true, wing.Sky, wing.Weather);
+            CareerTunes.Default, wing.Seats).WithCareerRace(secondChances: true, wing.Sky, wing.Weather, wing);
+    }
+
+    /// <summary>What a person's plane gains from its pilot's six <paramref name="ratings"/> (<see cref="CareerSortieSpec.FeltRatings"/>).
+    /// A point gives a ninth of <see cref="CareerTunes.FullPilotBonus"/>, and the marker's reading has a table of its own.
+    /// <see cref="PilotBonus.None"/> for no ratings, or for none above 0. Traits are not felt.</summary>
+    public static PilotBonus BonusOf(IReadOnlyList<int>? ratings, CareerTunes tunes)
+    {
+        ArgumentNullException.ThrowIfNull(tunes);
+        if (ratings == null || ratings.All(r => r <= 0))
+        {
+            return PilotBonus.None;
+        }
+
+        var full = tunes.FullPilotBonus;
+        float At(PilotSkill skill, float value, float none = 1f) => none + ((value - none) * Math.Clamp(ratings[(int)skill], 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
+        return new PilotBonus
+        {
+            Scatter = At(PilotSkill.DeadEye, full.Scatter),
+            FlashSeconds = At(PilotSkill.DeadEye, full.FlashSeconds),
+            FireRate = At(PilotSkill.QuickDraw, full.FireRate),
+            Turn = At(PilotSkill.NaturalTouch, full.Turn),
+            TopSpeed = At(PilotSkill.NaturalTouch, full.TopSpeed),
+            HitShake = At(PilotSkill.SteadyHand, full.HitShake),
+            AimCatchup = At(PilotSkill.SteadyHand, full.AimCatchup),
+            NitroSeconds = At(PilotSkill.Constitution, full.NitroSeconds),
+            Injury = At(PilotSkill.Constitution, full.Injury),
+            SonicSeconds = At(PilotSkill.Constitution, full.SonicSeconds),
+            Dodge = At(PilotSkill.SixthSense, full.Dodge, 0f),
+            StatusStep = tunes.SixthSenseStatusSteps[Math.Clamp(ratings[(int)PilotSkill.SixthSense], 0, CrewMember.MaxSkill)],
+        };
     }
 
     /// <summary>A wingman's nine original stats from its pilot. Each of the six tabletop stats sets the AI stat of its

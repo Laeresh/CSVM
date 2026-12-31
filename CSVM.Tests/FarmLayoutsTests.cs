@@ -121,6 +121,7 @@ public class FarmLayoutsTests
             Fields = a.Fields with { CornShare = 0, HayShare = 0 },
             Farms = a.Farms with { FarmsMax = 0, Kits = none, YardTexture = string.Empty },
             CoalTowns = a.CoalTowns with { TownsMin = 0, TownsMax = 0, Kits = none },
+            SetPieces = a.SetPieces with { FortShare = 0 },
         }).ToJson());
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, MixedBiomes.Tiles("appalachia", alone));
@@ -160,7 +161,7 @@ public class FarmLayoutsTests
         var p = BiomeProfile.Named("plains")!;
         return BiomeProfile.Parse((a with
         {
-            Grounds = a.Grounds with { Scoured = p.Grounds.Scoured, Yard = p.Grounds.Yard, Waste = a.Grounds.Yard },
+            Grounds = a.Grounds with { Scoured = p.Grounds.Scoured, Yard = p.Grounds.Yard, Waste = a.Grounds.Waste },
             // Smaller fields on steeper ground than the Plains', so the survey takes part of each valley.
             Fields = p.Fields with { SectionMetres = 512f, MaxSlope = 0.3f, TrackSlope = 0.3f, BedAbove = 1f, KeepShare = 0.5f, PastureShare = 0,
                 WheatShare = 0.15, FallowShare = 0.1, CornShare = 0.35, HayShare = 0.3 },

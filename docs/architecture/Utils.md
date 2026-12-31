@@ -455,6 +455,9 @@ key, then `on`, or `off` on an integrated GPU (`FallbackFor`, as `GlobalIllumina
 `WorldLights.RankedHead` lights of the ranked texture, or none. The VIDEO page shows it as the Cloud Glow dropdown under
 Volumetric Clouds.
 
+## src/Utils/BrightTracersSetting.cs
+Whether Enhanced draws its long, bright tracers (`Effects/GunfireLook.cs`): `off` or `on`. It resolves as `SpeedWispsSetting` does: `--bright-tracers=`, the saved `brightTracers` word, the `graphics.brightTracers` key, then `off`. It has no live-apply hook: the rounds read `Drawn` every frame. The VIDEO page shows it as the Bright Tracers dropdown under Speed Wisps.
+
 ## src/Utils/SpeedWispsSetting.cs
 Whether Enhanced draws the authored speed cue wisps (`Flight/Hud/SpeedCue.cs`): `off` or `on`. It resolves as
 `CloudShadowSetting` does: `--speed-wisps=`, the saved `speedWisps` word, the `graphics.speedWisps` key, then `off`.
@@ -491,6 +494,12 @@ The gun aim assist level, `AimAssistLevel` Off, Original or Strong, and its word
 It is no registered word setting: the level reaches each human seat through the spec (`--aim-assist=`, then the
 saved `aimAssist` word, which `--det` ignores, then `original`) and a pause apply. The GAME OPTIONS page shows it as
 the Aim Assist dropdown. What each level fires is `Flight/Weapons/AimAssist.FireDirection`.
+
+## src/Utils/PilotStatsSetting.cs
+Whether a career pilot's stats change the plane a person flies: `off` or `on`. It resolves as `FlagMarksSetting` does:
+`--pilot-stats=`, the saved `pilotStats` word, the `career.pilotStats` key, then `on`. `Launch/Launcher.cs` writes `Active` into a career
+launch's `CareerSortieSpec.PilotStats`, so a flight keeps the word it began with and a co-op guest flies by the host's.
+The captain's page and file say nothing of an effect while it is off. The GAME OPTIONS page shows it as the Pilot Stats checkbox under Hide Others' Decals.
 
 ## src/Utils/ReduceFlashingSetting.cs
 The Reduce Flashing accessibility option: `off` or `on`, in both graphics modes. It resolves as `FlagMarksSetting` does:

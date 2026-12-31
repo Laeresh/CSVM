@@ -131,7 +131,7 @@ internal static class SeatFields
     /// <summary>The career seat network seat <paramref name="seat"/> flies in <paramref name="sortie"/>: the captain's
     /// at seat 0, else the one its guest was given. Null for neither.</summary>
     internal static CareerSeatSpec? CareerSeatFor(CareerSortieSpec sortie, int seat) =>
-        sortie.Seats is { } seats ? seat == 0 ? seats.FirstOrDefault() : seats.FirstOrDefault(s => s.Guest == seat) : null;
+        sortie.SeatFor(seat);
 
     /// <summary>A network Dogfight host's field and each seat's fit, by seat. Its own seats lead, then
     /// each guest's in <paramref name="owners"/> (one each when null), each in its seat's pick.

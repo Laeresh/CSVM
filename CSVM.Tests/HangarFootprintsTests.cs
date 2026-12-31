@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using Godot;
@@ -164,6 +165,34 @@ public sealed class HangarFootprintsTests
         Assert.False(floors.Covers(59f, 12f));
         Assert.Equal(1, HangarFootprints.Of(gamez, MissionSetupTests.Script("FindNode base", "NodeSetActive off"), isBuilding: listed.IsBuilding).Outlines.Count);
         Assert.Equal(2, HangarFootprints.Of(gamez).Outlines.Count);
+    }
+
+    /// <summary>A stood model clears one hull a mesh, its open middle with it. The hull kept for the next copy is turned and
+    /// moved with it, and a pitched copy takes its own.</summary>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.2f)]
+    public void AStoodModelClearsOneHull(float pitch)
+    {
+        var shed = new GameZMesh();
+        foreach (var at in new[] { new Vector3(0f, 0f, 0f), new Vector3(20f, 4f, 0f), new Vector3(0f, 0f, 10f) })
+        {
+            int first = shed.Vertices.Count;
+            shed.Vertices.AddRange(new[] { at, at + new Vector3(2f, 0f, 0f), at + new Vector3(2f, 0f, 2f), at + new Vector3(0f, 0f, 2f) });
+            var floor = new GameZPolygon();
+            floor.VertexIndices.AddRange(new[] { first, first + 1, first + 2, first + 3 });
+            shed.Polygons.Add(floor);
+        }
+        var known = new Dictionary<GameZMesh, Vector2[]>();
+        HangarFootprints.Whole(shed, Transform3D.Identity, known);
+        var xf = new Transform3D(new Basis(Vector3.Up, 0.7f) * new Basis(Vector3.Back, pitch), new Vector3(100f, 5f, -40f));
+        var hull = HangarFootprints.Whole(shed, xf, known);
+        var expected = HangarFootprints.Hull(shed.Vertices.Select(v => xf * v).Select(p => new Vector2(p.X, p.Z)));
+        // Rounding may leave a corner on a straight side out of either, so each holds the other's corners.
+        HangarFootprints Floor(Vector2[] outline) => new(System.Array.Empty<Vector2[]>(), new[] { outline });
+        Assert.All(expected, v => Assert.True(Floor(hull).Covers(v.X, v.Y, 0.001f)));
+        Assert.All(hull, v => Assert.True(Floor(expected).Covers(v.X, v.Y, 0.001f)));
+        Assert.True(Floor(hull).Covers(xf * new Vector3(6f, 0f, 5f)));
     }
 
     /// <summary>A pole, a piece that is a line in XZ, keeps a hull 0.5 m wide, so its clearance still rings it. A helper

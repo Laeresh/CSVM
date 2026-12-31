@@ -20,7 +20,7 @@ public class OpenRouteSweepTests
 
     /// <summary>About two inland worlds in three lay a rail, no span is left unbuilt, and every built viaduct holds
     /// <see cref="GeneratedViaductTests"/>' rules over dry ground. Each route runs built track between stops, and the train
-    /// table lists every routed world. On seeds 1 to 20 every railed world holds the open route's rules.</summary>
+    /// table lists every routed world, <see cref="SetPieceWorlds"/> every world with a block. On seeds 1 to 20 every railed world holds the open route's rules.</summary>
     [Fact]
     public void EveryOpenRouteWorldHolds()
     {
@@ -31,11 +31,14 @@ public class OpenRouteSweepTests
         {
             var tiles = RailedWorlds.Tiles(biome);
             string name = $"{biome}{(coast ? " coast" : string.Empty)}";
-            int railed = 0;
+            int railed = 0, roads = 0;
             var routed = new List<int>();
+            var blocks = new List<(SetPieceKind Kind, int Seed)>();
             for (int seed = 1; seed <= 60; seed++)
             {
                 var g = GeneratedWorld.Solve(tiles, seed, coast: coast)!;
+                blocks.AddRange(g.SetPieces.Select(p => (p.Kind, seed)));
+                roads += GeneratedPortRoadTests.AssertRoad(g, $"{name} {seed}") ? 1 : 0;
                 GeneratedOpenRailTests.AssertNoSpanUnbuilt(g, $"{name} {seed}");
                 if (RailedWorlds.AssertRoute(g, seed, $"{name} {seed}", _out))
                 {
@@ -65,10 +68,12 @@ public class OpenRouteSweepTests
                 GeneratedOpenRailTests.AssertSites(g);
                 GeneratedOpenRailTests.AssertMirrors(g);
             }
-            _out.WriteLine($"{name}: {routed.Count} of {railed} railed worlds get a route");
+            _out.WriteLine($"{name}: {routed.Count} of {railed} railed worlds get a route, {roads} have a road from the port");
+            Assert.True(!coast || roads >= 8, $"{roads} {name} worlds have a road from the port");
             Assert.True(coast || railed is >= 34 and <= 47, $"{biome}: {railed} of 60 worlds lay a rail");
             Assert.True(routed.Count > 0, $"no {name} world gets a route");
             RailedWorlds.AssertTableRow(biome, coast, routed, _out);
+            SetPieceWorldsTests.AssertRows(biome, coast, blocks, _out);
         }
         Assert.True(viaducts >= 20, $"{viaducts} open-route worlds build a viaduct");
     }

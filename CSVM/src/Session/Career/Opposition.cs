@@ -708,7 +708,8 @@ internal sealed class Opposition
             {
                 // The site's buildings or the train's cars stay ranked with the gang in reach, and the bias pulls the pick to them.
                 pilot.Gunner.StructuresWithAircraft = true;
-                pilot.Gunner.RatingBiases = new[] { new AiRatingBias(_director.TrainDefence ? Train.BiasPattern : Site.SiteBiasPattern, CareerTunes.Default.GroundDefenceSiteBias, null) };
+                pilot.Gunner.RatingBiases = (_director.TrainDefence ? new[] { Train.BiasPattern } : Site.BiasPatterns(_director.Mission.Settlement))
+                    .Select(p => new AiRatingBias(p, CareerTunes.Default.GroundDefenceSiteBias, null)).ToArray();
             }
         }
 

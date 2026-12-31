@@ -26,8 +26,8 @@ public readonly record struct LandmarkSite(string Kind, Vector3 Position, float 
 /// a middle on the level ground, the radius that ground is level to, and the height a flight clears it at.</summary>
 public readonly record struct PadSite(GeneratedWorld.PadSize Size, Vector3 Position, float Radius, float Altitude);
 
-/// <summary>A settlement on a generated world a strike or a ground defence can name: a grain town or a pirate base
-/// (<see cref="GeneratedSettlements.Town"/>, <see cref="GeneratedSettlements.Base"/>). It has its middle on the ground, the
+/// <summary>A site on a generated world a strike or a ground defence can name: a <see cref="GeneratedSettlements.Town"/>,
+/// a <see cref="GeneratedSettlements.Base"/> or a set piece's works. It has its middle on the ground, the
 /// radius its models stand within, and the height a flight clears it at. A site with a landing strip offers it as
 /// <paramref name="Strip"/>, its <see cref="GeneratedCamps.Strip.B"/> the end its planes take off toward.</summary>
 public readonly record struct SettlementSite(string Kind, Vector3 Position, float Radius, float Altitude, GeneratedCamps.Strip? Strip = null);
@@ -119,7 +119,7 @@ public sealed class SiteCatalogue
     /// <summary>A generated world's flat base pads, the large first; empty on a chapter's world.</summary>
     public IReadOnlyList<PadSite> Pads { get; }
 
-    /// <summary>A generated world's towns and pirate bases, in the order the world laid them; empty on a chapter's world.</summary>
+    /// <summary>A generated world's towns, pirate bases and works, in the order the world laid them; empty on a chapter's world.</summary>
     public IReadOnlyList<SettlementSite> Settlements { get; }
 
     /// <summary>How far a waypoint patrol's leg may stray from the routes' lanes, metres (<see cref="Follows"/>): a valley world's,

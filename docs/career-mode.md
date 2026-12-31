@@ -503,8 +503,7 @@ career with stock decals and the livery's logo. Its next save drops the pictures
 
 ### Pilots
 
-The captain is the player's own pilot: they gain fame but no skills, since the player's hands are
-the skill. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
+The captain is the player's own pilot. The other pilots are wingmen in the flight roster, flown by the AI pilot. Each pilot is rated on the
 tabletop game's six pilot stats, 0 to 9, each setting the original AI's stat of the same name:
 
 | Stat | Crew page | Effect in flight |
@@ -521,6 +520,34 @@ StunRecovery (recovering from a hit) and Talker (how often it speaks, and how qu
 order and how close a Cover escort holds). Each pilot rolls them once when they join, in 3 to 7, and
 keeps them for life; the crew page never shows them and nothing trains them. A wingman's stats take
 no difficulty shift, as the original's own side never does.
+
+**The captain's stats.** The captain has the same six stats, and no hidden ones, traits or wage. Each
+starts at 1. The first four answers of the interview on the captain page give two points each, and the
+player places four more, so a captain starts with 18 and with no stat above 6. RANDOM places them too.
+They are settled when the career starts, and EDIT changes the name, the picture and the answers but
+never a stat. The captain then gains experience and levels as a pilot does and spends the points in
+their file, where each stat says what it does for the plane the player flies. A captain made before
+there were stats, or never made, has 1 in each until the first edit, which also pays the experience of
+every sortie and kill flown so far. A co-op guest sees the captain's stats and raises none of them.
+
+**Stats in the player's hands.** A stat of the captain also improves the plane the player flies, and a co-op
+guest flies with the stats of the wingman whose seat they take. An AI wingman and every enemy fly as the
+first table says. A 0 is the plane as it is, and each point adds a ninth of the full effect:
+
+| Stat | For the plane a player flies | At 9 |
+|---|---|---|
+| Constitution | Nitro lasts longer, a crash injures less often, a sonic burst's wash ends sooner | 30 % longer, 30 % fewer, half as long |
+| QuickDraw | Guns and rockets fire faster, and so empty sooner | 15 % faster |
+| DeadEye | Rounds scatter less, a flash burst's blinding ends sooner | half the scatter, half as long |
+| SteadyHand | A hit shakes the plane less, the aim assist settles faster | half the shake, 50 % faster |
+| NaturalTouch | Stronger roll, pitch and rudder, a little more top speed | 10 % more torque, 5 % faster |
+| SixthSense | A chance to dodge a hit: a gun round does nothing, a rocket or blast half its damage | 20 % |
+
+From 5 points, SixthSense also shows the armour (AP) and hull (HP) of a red target under its name on the
+marker, in steps of 50, 25, 10, 5 and 1 percent at 5 to 9, rounded up, a "~" before a rough figure. A
+target with no health figure, such as a gun emplacement, shows none. A wingman's Constitution already
+decides the bail-out, so it eases no injury for a guest. Traits are not felt. The game option Pilot Stats
+turns all of it off, and the host's word holds for every guest.
 
 Pilots gain experience per sortie and per kill. Each level reached gives two stat points, which the
 player spends on the crew page one point at a time on the stats of their choice, each level dearer
@@ -794,6 +821,25 @@ Every number is a provisional tune.
 | **Air race wager** | The whole wing flies a shipped Stunt Race course against three rival bots of the threat's skill (threat 1 and 2 novices, 3 and 4 veterans, 5 aces) in a 5-minute window: the captain in its own plane, each co-op guest in the wingman's seat it took, and each other wingman as a bot of the rivals' skill in its plane's airframe. The flight check takes the stake before the launch, in $500 steps from $500 up to the cash on hand, never over $5,000. The purse pays by the best place any wing member holds with a finished run at the race's end: first four times the stake, second twice, third the stake back. The captain's crash or quit before the race's end ends it at once and loses the stake, since no place is final until the end. A guest who disconnects keeps its finished run on the board, and it counts for the wing. Under Ironman a quit stays the saved launch's failure. A tenth of the offers at a port of C1, C1B, C2, C3, C4 or C5, or of a biome some course was laid over, become air races on a dice stream of their own, each the world owner's, with no fee, target or terms. The course is drawn by the contract's seed from the world's shipped courses (C3 has two), and a biome port's from the courses over its biome's worlds (`GeneratedRaceCourses`), flown at a rolled time ([Time of day](#time-of-day)). A race moves no standing, heat, flier or plane damage, and dropping one costs no standing. Its Restart is a career sortie's, offered only under second chances, and its best times are not kept in the stunt scores. `--career-job=air-race` ([cli.md](cli.md)) flies the same race from the command line, for the fresh gang, over any chapter or generated world with a course. It has no stake and no debrief, so the captain's crash does not end it: the plane respawns and races on. On a co-op host the host settles the race, each guest's run reaching it through the network race | the stunt race, its course runner and bots |
 | **Duel** | An honour challenge: the captain alone against the contract's rolled ace, 2 km apart head-on, guns only (each co-op guest flies beside the captain against an ace of its own, see [Co-op](#co-op); the AI wingmen stay aboard and the captain's rockets on their racks); no relaunch, and losing pays nothing. Pays the fee band times 1.2 | Instant Action's `dogfight_ace` as the precedent, the career's enemy spawn as the single bot |
 | **Exhibition** | A unique contract's stunt show: fly the world's `IA1` danger zones in any order, all of them one primary, while the studio's two camera autogyros fly alongside on the gang's team and the preset's waves try to spoil it. The fee and 3 fame are paid by the share of zones flown, a met primary or not. A zone counts once one person has flown through both its gates; the gang's people share the zones flown, an AI wingman flies none, and a down drops a half-flown zone but no flown one. Offered only as a unique contract, a stunt preset's or a scenario's | Instant Action's `stunt_flying` zones, the camera plane's escort |
+
+### Jobs about a set piece
+
+A generated world may hold a dam, a cargo harbour, a militia fort or its biome's ruin
+([`generated-biomes.md`](generated-biomes.md)), at most one of each. At a biome port, three in ten paid strikes,
+ground defences, recons and patrols are about one (`CareerTunes.SetPieceChance`, provisional). A tip never is. The offer then flies a world known to
+hold it (`SetPieceWorlds`), and its story, briefing and markers name it. It is still the same job at the same fee.
+
+| Piece | Strike and ground defence | Recon and patrol |
+|---|---|---|
+| Dam | the powerhouse, the transformer yard and the pylons; the wall cannot be destroyed | the first checkpoint, or the loop the patrol flies |
+| Harbour | the steamers and the oil tanks | the same |
+| Fort | the magazine and the barracks | the same |
+| Ruin (mission, temple, grain town or ironworks) | never | the same |
+
+The piece's own buildings are the targets, so nothing else is placed but the flak a strike or a defence buys. A fort has
+eight guns of its own, which stand in for that flak at its price. They fight for whoever holds the fort: against the gang
+on a strike, against the raiders on a ground defence. On every other job, over the same world, they stay silent, and no
+building of a piece is a target.
 
 ### Hulls in job slots
 
@@ -1390,12 +1436,12 @@ authored wingmen and three guests fly seven planes. A duel scenario seats its gu
 the captain and meets each human with an ace of its own, as a duel contract does, its own named ace
 replacing only the contract's; a wingman it authors stays aboard, as it did before co-op.
 
-The planes' and the hull's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
+The planes', the hull's and the captain's own pictures reach the guests only where the host turns CUSTOM DECALS on, a
 switch on its CO-OP page while the network is open. It starts off, as Allow Custom Decals does in the
 Multiplayer Lobby, and ends when the host closes the network. The host sends each picture once to each
 guest, ahead of the saved career, draft or launch that first names it, so a guest that joins later has
 them before the logbook opens. Off, or where a guest has Hide Others' Decals on, that guest sees the
-stock decal under each picture and the livery's logo. A guest's refit offers the stock decals alone, so no picture goes
+stock decal under each picture and the livery's logo, and one of the shipped photos for the captain. A guest's refit offers the stock decals alone, so no picture goes
 from a guest to the host's career, and a picture the guest's machine does not show stays on the host's
 plane unless the guest picks another decal there.
 
@@ -1510,11 +1556,11 @@ career without touching its logic.
 
 | Screen | Role |
 |---|---|
-| Roster | The saved gangs' logs standing on a shelf; a picked log lies open with its figures, what's next, OPEN and SCUTTLE, and the blank log names a new gang |
+| Roster | The saved gangs' logs standing on a shelf; a picked log lies open with its figures, what's next, OPEN and SCUTTLE, and the blank log names a new gang, whose captain is made on the page after it |
 | Chart | The hub: the strategic map with a pin per port, a picked port's tag with its trip and TRAVEL, the standing orders, the coming events, the debt and each plane's state, heat and fame on two stopwatches, WAIT A DAY and the skip to the next event |
 | Contracts | The port's offers with threat rating, fee and expiry, what the radio reveals, the negotiation's points and terms, ACCEPT, FLY and ABANDON |
 | Hangar | The deck and the hold, the picked plane's condition and the shop queue's job tickets; REFIT lays the plane's blueprint on the table with the mechanic's work order, STRIP ALL strips it into the hold |
-| Crew | Pilots and crew with their skills, morale and personnel files, hire and fire, the Articles, and the brig's captives |
+| Crew | Pilots and crew with their skills, morale and personnel files, the captain's with their newspaper article and EDIT, hire and fire, the Articles, and the brig's captives |
 | Market | Ammunition and parts bought, and the hold's parts, rounds, rockets and cargo sold |
 | Aircraft | Planes on offer, new at their stock fit or used and worn, the gang's planes sold whole, and the found planes taken as prizes |
 | Zeppelin | Modules, upgrades and repairs of the hull, and the captured zeppelins |
@@ -1620,6 +1666,7 @@ hundred weeks) and then at the controls.
 | Rescue | 4 % of the board's offers (`RescueChance`) at 1.3 times the fee band (`RescueFeeFactor`); a wingman down behind the lines is offered one at 20 % (`RescueOfferChance`), posted 4 days (`RescueExpiryDays`), and leaves the crew 7 days after he went down (`RescueMaxDays`); the pickup's landing run is the `Rescue*` geometry tunes |
 | Train defence | 5 % of a railed biome port's offers (`TrainDefenceChance`) at the client defence's 1.3 times the fee band; the train runs at 15 m/s (`Train.Speed`), at most 8 minutes (`TrainRunMostMinutes`), a route under 4 (`TrainRunLeastMinutes`) down to its 3 km shortest as it is |
 | Train attack | 5 % of what a railed biome port's offers leave after the train defence (`TrainAttackChance`) at the fee band; its run as the train defence's; each gun car costs one flak battery's value (`FlakBatteryValue`) out of the budget |
+| Pilot stats in flight | the effects at 9 (`FullPilotBonus`), SixthSense's marker steps by rating (`SixthSenseStatusSteps`); "Pilots" above |
 | Air race | a tenth of the offers where the world has a course (`AirRaceChance`), three rival bots (`AirRaceRivals`) in a 5-minute window (`AirRaceMinutes`), a stake in $500 steps (`AirRaceStakeStep`) up to $5,000 (`AirRaceMaxStake`); first pays four times the stake, second twice, third the stake back (`AirRacePurses`) |
 | Unique contracts | offered from 10 fame (`UniqueFameThreshold`), the fee the middle of the threat's band times the job's factor and 1.5 (`UniqueFeeFactor`); an exhibition brings 3 fame (`ExhibitionFame`) by the share of its zones flown; with no preset left an empty unique place draws a scenario on 0.25 of refreshes (`ScenarioOfferChance`) |
 | Rival strength | a living ace adds 5 (`RivalStrengthPerAce`), each rival plane downed takes 2 off at once (`RivalStrengthPerDown`); from week 4 (`AllyFromWeek`) a gang under 50 (`AllyWeakBelow`) allies with one from 70 (`AllyStrongFrom`), and an ally's flight joins a sortie against its partner at 50 % (`AllyJoinChance`), 4 km beyond the centre (`AllyDistance`) |

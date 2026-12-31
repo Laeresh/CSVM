@@ -215,6 +215,10 @@ public sealed class ContractBoard
     /// <summary>The dice stream drawing a train job's world from its biome's <see cref="TrainWorlds.WorldsOf"/>, keyed by the contract's seed.</summary>
     public const string TrainWorldStream = "train world";
 
+    /// <summary>The dice stream deciding whether an offer is about a set piece, which and in which world of
+    /// <see cref="SetPieceWorlds.WorldsOf"/>, keyed by the contract's seed. Its job, terms and every other offer stay as rolled.</summary>
+    public const string SetPieceStream = "set piece world";
+
     /// <summary>The dice stream deciding whether an offer is a commission or a tip, keyed as <see cref="ReconStream"/>. Draw 1 picks
     /// the job of a tip whose rolled job has nothing to take, draw 2 whether its haul is a treasure.</summary>
     public const string TipStream = "board-tip";
@@ -276,7 +280,8 @@ public sealed class ContractBoard
 
     /// <summary>The generated world an offer of <paramref name="job"/> seeded <paramref name="seed"/> flies at <paramref name="port"/>, null at an
     /// original world's port. A train job flies one of its biome's <see cref="TrainWorlds.WorldsOf"/>, drawn on <see cref="TrainWorldStream"/>.
-    /// A rolled world's rail may give no route. Any other job flies <see cref="Port.StageFor"/>.</summary>
+    /// A rolled world's rail may give no route. At <see cref="CareerTunes.SetPieceChance"/> a job that can be about a set piece flies a world
+    /// that holds one and names it, on a coast where <see cref="Port.StageFor"/> rolled one. Any other flies that rolled world.</summary>
     public static GeneratedStage? WorldOf(Port port, JobType job, ulong seed, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
@@ -285,7 +290,16 @@ public sealed class ContractBoard
             return worlds[CareerDice.For(seed, TrainWorldStream).Range(0, 0, worlds.Count - 1)];
         }
 
-        return port.StageFor(seed, tunes);
+        var rolled = port.StageFor(seed, tunes);
+        var dice = CareerDice.For(seed, SetPieceStream);
+        if (rolled != null && dice.Unit(0) < tunes.SetPieceChance
+            && SetPieceWorlds.KindsOf(job).Select(k => SetPieceWorlds.WorldsOf(k, rolled.Biome).Where(w => w.Coast == rolled.Coast).ToList()).Where(w => w.Count > 0).ToList() is { Count: > 0 } kinds)
+        {
+            var holding = kinds[dice.Range(1, 0, kinds.Count - 1)];
+            return holding[dice.Range(2, 0, holding.Count - 1)];
+        }
+
+        return rolled;
     }
 
     /// <summary>Drops offers expired before <paramref name="day"/> and refills empty slots, each on its
@@ -521,6 +535,8 @@ public sealed class ContractBoard
             tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         }
 
+        // The gang's talk names a depot, so a tip is about no set piece.
+        offer = tip ? offer with { Generated = WorldOf(port, job, seed, tunes with { SetPieceChance = 0 }) } : offer;
         offer = offer with { DoubleCross = !tip && ContractModifiers.Crosses(offer, tier, tunes) };
         // A commission is as dangerous as its employer trusts the gang to be, on the same two draws.
         if (!tip && tunes.CommissionThreats is { } bands)
