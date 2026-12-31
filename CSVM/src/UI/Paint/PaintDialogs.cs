@@ -8,9 +8,10 @@ using Godot;
 
 namespace CSVM.UI.Paint;
 
-/// <summary>What the player chose to start a job or a plane with.</summary>
+/// <summary>What the player chose to start a job or more of its planes with.</summary>
+/// <param name="Planes">The plane, or with All Planes every one offered that has the pattern.</param>
 /// <param name="Pattern">The hangar's 0 to 13 index. A blank start has Fortune's, whose shading it keeps.</param>
-internal readonly record struct PaintStart(string Name, int Scale, string Plane, int Pattern, bool Blank);
+internal readonly record struct PaintStart(string Name, int Scale, IReadOnlyList<string> Planes, int Pattern, bool Blank);
 
 /// <summary>One place a faction's paint can be assigned in.</summary>
 /// <param name="Wears">Whether the faction at that place in the list wears the job there.</param>
@@ -22,6 +23,9 @@ internal sealed record PaintAssignTo(string Name, Func<int, bool> Wears, Func<in
 /// cancels. Godot embeds them in the game's window, so none is a window of the desktop.</summary>
 internal sealed class PaintDialogs(Control over, Func<int, string> patternName, Func<string, string> planeName)
 {
+    // The decals in a row of their grid: none and the fifty stock ones make four rows.
+    private const int Across = 13;
+
     private static readonly int[] Sizes = { 1, 2, 4 };
 
     /// <summary>Gets the dialog showing, or null.</summary>
@@ -55,7 +59,7 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
         Pop(dialog, field);
     }
 
-    /// <summary>Asks what to start with: for a new job when <paramref name="name"/> is given, else for one more of
+    /// <summary>Asks what to start with: for a new job when <paramref name="name"/> is given, else for more of
     /// <paramref name="planes"/>. The plane and the pattern open on <paramref name="plane"/> and <paramref name="pattern"/>.</summary>
     public void Start(string title, string? name, IReadOnlyList<string> planes, string? plane, int pattern, Action<PaintStart> done)
     {
@@ -68,8 +72,9 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
         {
             int at = start.GetSelectedId();
             bool blank = at == HangarPaintTables.PatternCount;
+            int worn = blank ? CustomPlaneDef.StockPattern : at;
             done(new PaintStart(
-                field?.Text.Trim() ?? string.Empty, size == null ? 0 : Sizes[size.Selected], planes[craft.Selected], blank ? CustomPlaneDef.StockPattern : at, blank));
+                field?.Text.Trim() ?? string.Empty, size == null ? 0 : Sizes[size.Selected], Picked().Where(p => Wears(p, worn)).ToList(), worn, blank));
         });
         if (name != null)
         {
@@ -90,6 +95,11 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
             craft.AddItem(planeName(node));
         }
 
+        if (planes.Count > 1)
+        {
+            craft.AddItem(Lines.Text("paint.all_planes"));
+        }
+
         craft.Selected = Math.Max(0, plane == null ? 0 : planes.ToList().IndexOf(plane));
         Row(Lines.Text("paint.plane"), craft);
         Row(Lines.Text("paint.pattern"), start);
@@ -105,12 +115,15 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
             grid.AddChild(control);
         }
 
-        // The patterns the plane has, as the hangar offers them, then the blank start.
+        IEnumerable<string> Picked() => craft.Selected < planes.Count ? new[] { planes[craft.Selected] } : planes;
+
+        static bool Wears(string node, int pattern) => HangarPaintTables.Default.Available(pattern, ModPlanes.Current.AirframeOf(node) ?? 0);
+
+        // The patterns the plane has, as the hangar offers them, then the blank start. For all planes, those any of them has.
         void ListPatterns(int pick)
         {
             start.Clear();
-            int airframe = ModPlanes.Current.AirframeOf(planes[craft.Selected]) ?? 0;
-            foreach (int p in UI.Menu.HangarPaint.WearablePatterns(airframe))
+            foreach (int p in Enumerable.Range(0, HangarPaintTables.PatternCount).Where(p => Picked().Any(n => Wears(n, p))))
             {
                 start.AddItem(patternName(p), p);
             }
@@ -119,6 +132,38 @@ internal sealed class PaintDialogs(Control over, Func<int, string> patternName, 
             int at = start.GetItemIndex(pick);
             start.Selected = at >= 0 ? at : Math.Max(0, start.GetItemIndex(CustomPlaneDef.StockPattern));
         }
+    }
+
+    /// <summary>Asks for one of <paramref name="decals"/> or none, which is -1, opening on <paramref name="picked"/>.</summary>
+    public void Decal(string title, IReadOnlyList<(string Name, Texture2D? Picture)> decals, int picked, Action<int> done)
+    {
+        int side = Mathf.RoundToInt(48f * over.Theme.DefaultBaseScale);
+        var list = new ItemList { MaxColumns = Across, SameColumnWidth = true, FixedColumnWidth = side + (side / 6), IconMode = ItemList.IconModeEnum.Top, FixedIconSize = new Vector2I(side, side), AutoHeight = true };
+
+        // Four pixels lie between two columns at every scale, and the frame takes the rest.
+        list.CustomMinimumSize = new Vector2((Across * (list.FixedColumnWidth + 4)) + (side / 2), 0f);
+        list.AddItem(Lines.Text("paint.none"));
+        foreach (var (name, picture) in decals)
+        {
+            list.SetItemTooltip(list.AddIconItem(picture), name);
+        }
+
+        list.Select(Math.Clamp(picked + 1, 0, decals.Count));
+        var dialog = Made(Lines.Text("paint.choose"), () => done(list.GetSelectedItems()[0] - 1));
+        dialog.Title = title;
+        dialog.AddChild(list);
+        list.ItemActivated += _ => dialog.GetOkButton().EmitSignal(BaseButton.SignalName.Pressed);
+        Pop(dialog, list);
+    }
+
+    /// <summary>Shows <paramref name="content"/> with nothing to answer.</summary>
+    public void Show(string title, Control content)
+    {
+        var dialog = Made(Lines.Text("paint.close"), () => { });
+        dialog.Title = title;
+        dialog.GetCancelButton().Hide();
+        dialog.AddChild(content);
+        Pop(dialog, content);
     }
 
     /// <summary>Asks which of <paramref name="factions"/> wears a job, and in which of <paramref name="places"/> where there are

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Flight.Hangar;
 using CSVM.Mech3.Paint;
 using Xunit;
 
@@ -236,7 +237,7 @@ public class PaintSessionTests
     {
         var session = Started(out var store, out _);
         Stroke(session);
-        session.AddPlane(Other, "FORTUNE", blank: true);
+        session.AddPlanes(new[] { Other }, "FORTUNE", blank: true);
         Assert.Equal(Other, session.Plane);
 
         // A saved skin the base pattern lacks does not open, and the plane before it stays.
@@ -251,6 +252,40 @@ public class PaintSessionTests
         var saved = store.Load("Shark");
         Assert.Single(saved.Planes[Plane].Skins);
         Assert.True(saved.Planes[Other].Blank);
+    }
+
+    [Fact]
+    public void PlanesAddedTogetherAreAllCoveredAndTheFirstOpens()
+    {
+        var session = Started(out var store, out _);
+        session.AddPlanes(new[] { Other, "player_third" }, "FORTUNE", blank: false);
+        Assert.Equal(Other, session.Plane);
+        Assert.Throws<ArgumentException>(() => session.AddPlanes(new[] { "player_fourth", Other }, "FORTUNE", blank: false));
+        session.Save();
+        Assert.Equal(new[] { Other, Plane, "player_third" }, store.Load("Shark").Planes.Keys.Order());
+    }
+
+    [Fact]
+    public void ADecalPickLeavesTheSnapshotBeforeItAlone()
+    {
+        var session = Started(out var store, out _);
+        session.SetDecal(1, 13);
+        var before = session.Snapshot();
+        session.SetDecal(2, 4);
+        Assert.Equal(new[] { -1, 13, -1 }, before.Decals);
+        Assert.True(session.Unsaved);
+        session.Save();
+        Assert.Equal(new[] { -1, 13, 4 }, store.Load("Shark").Decals);
+    }
+
+    [Fact]
+    public void AHangarPlaneKeepsItsDecalWhereTheJobHasNone()
+    {
+        var plane = new CustomPlaneDef { NoseDecal = 30, TailDecal = 8, WingDecal = 7 };
+        var job = Job("Bare");
+        job.Decals = new[] { -1, 13, -1 };
+        plane.WearJob("bare", job);
+        Assert.Equal((30, 13, 7), (plane.NoseDecal, plane.TailDecal, plane.WingDecal));
     }
 
     /// <summary>A skin painted finer keeps its paint at the new grid and saves its own scale, also before its first stroke.</summary>

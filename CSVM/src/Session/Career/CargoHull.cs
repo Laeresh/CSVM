@@ -149,51 +149,8 @@ internal static class CargoHull
         Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null, Action<Node3D>? fit = null, bool chapterGuns = false,
         string? node = null, bool wires = false, string? paint = null, bool seeded = true, int? wear = null)
     {
-        int worn = wear ?? Wear(cls, owner, node ?? cls.Name);
-        var job = owner == null ? ((string Mask, string? Name)?)null : PaintJob(cls, owner, node ?? cls.Name, paint, seeded);
-
-        // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
-        // Its colours too: the paint editor can repaint a faction between two sorties.
-        string? wears = owner == null ? null : Livery(owner, HangarPaintTables.Default) is { } livery
-            ? $"{owner.Id} {string.Join(' ', livery.Colours)} {livery.Logo}" : owner.Id;
-        // The gang may wear a logo off no livery, so the picture itself tells two kits apart.
-        wears += logo == null ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(logo.GetData()));
-        if (_kit == null || _owner != (cls.Name, wears, job?.Mask, worn))
-            (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, wears, job?.Mask, worn));
-        if (_kit?.Template(cls.Name) is not { } template
-            || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
-        {
-            Log.Warn("core", $"zeppelin: no generated '{cls.Name}' to build, the hull is not built");
+        if (Dressed(cls, owner, shown, hullOf, logo, fit, node, wires, paint, seeded, wear) is not { } hull)
             return null;
-        }
-
-        hull.Name = node ?? cls.Name;
-        hull.SetMeta(OwnerMeta, owner?.Id ?? string.Empty);
-        hull.SetMeta(PaintMeta, job?.Mask ?? string.Empty);
-        // The world indexes a node by its source name, so a hull under another node carries that name too.
-        if (node != null)
-            hull.SetMeta(BuiltNode.NameMeta, node);
-        GeneratedModels.HideHullsOf(hull);
-
-        // A logo panel with no picture would draw its missing texture.
-        if (logo == null)
-        {
-            foreach (var panel in hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("logo_", StringComparison.Ordinal)))
-                AnimRuntime.SetSubtreeActive(panel, false);
-        }
-
-        fit?.Invoke(hull);
-
-        // A hidden subtree's colliders are disabled (WorldCollision), so unasked wires neither draw nor stop a plane.
-        bool strung = wires || (cls.Wires && Strung(cls, owner, node ?? cls.Name));
-        if (hull.FindChild(ZeppelinRigger.WiresPart, recursive: false, owned: false) is Node3D cables)
-            AnimRuntime.SetSubtreeActive(cables, strung);
-        else if (strung)
-            Log.Info("core", $"zeppelin: {cls.Name}'s model has no wires, none are strung");
-
-        // Stowed before the rigging, so the stand-ins range from the hull's box with its cranes in.
-        ModelAnimations.Attach(hull, cls.Name);
-        ZeppelinHooks.Stow(hull);
         if (!ZeppelinRigger.Rig(cls, hull, parent, world, chapterGuns))
         {
             hull.Free();
@@ -201,6 +158,16 @@ internal static class CargoHull
         }
 
         return hull;
+    }
+
+    /// <summary><paramref name="cls"/>'s hull to look at, in <paramref name="owner"/>'s colours with the logo picture
+    /// <paramref name="logo"/>, in the first paint layout its kind has. It is not rigged, so it needs no world and nothing on it works.
+    /// Null where the model's file is missing.</summary>
+    public static Node3D? Stand(ZeppelinClass cls, Faction owner, Image? logo)
+    {
+        var (fitting, decked, tail) = Fittings(0);
+        return cls.Name == Node ? Dressed(cls, owner, Shown, HullOf, logo, h => Fit(h, fitting, decked, tail, logo != null), seeded: false)
+            : Dressed(cls, owner, logo: logo, seeded: false);
     }
 
     // Drops the kept kit, so a suite's stand-in parts are read into the next build and leave with the one after.
@@ -319,6 +286,58 @@ internal static class CargoHull
         FactionKind.SecurityCompany => "security",
         _ => "nation",
     };
+
+    // The painted hull with its fittings and its cranes stowed, before anything on it works.
+    private static Node3D? Dressed(ZeppelinClass cls, Faction? owner, Func<string, bool?>? shown = null, Func<string, string?>? hullOf = null, Image? logo = null,
+        Action<Node3D>? fit = null, string? node = null, bool wires = false, string? paint = null, bool seeded = true, int? wear = null)
+    {
+        int worn = wear ?? Wear(cls, owner, node ?? cls.Name);
+        var job = owner == null ? ((string Mask, string? Name)?)null : PaintJob(cls, owner, node ?? cls.Name, paint, seeded);
+
+        // One painted kit is kept: a session flies one hull, and each kit holds a 4K atlas.
+        // Its colours too: the paint editor can repaint a faction between two sorties.
+        string? wears = owner == null ? null : Livery(owner, HangarPaintTables.Default) is { } livery
+            ? $"{owner.Id} {string.Join(' ', livery.Colours)} {livery.Logo}" : owner.Id;
+        // The gang may wear a logo off no livery, so the picture itself tells two kits apart.
+        wears += logo == null ? null : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(logo.GetData()));
+        if (_kit == null || _owner != (cls.Name, wears, job?.Mask, worn))
+            (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, wears, job?.Mask, worn));
+        if (_kit?.Template(cls.Name) is not { } template
+            || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
+        {
+            Log.Warn("core", $"zeppelin: no generated '{cls.Name}' to build, the hull is not built");
+            return null;
+        }
+
+        hull.Name = node ?? cls.Name;
+        hull.SetMeta(OwnerMeta, owner?.Id ?? string.Empty);
+        hull.SetMeta(PaintMeta, job?.Mask ?? string.Empty);
+        // The world indexes a node by its source name, so a hull under another node carries that name too.
+        if (node != null)
+            hull.SetMeta(BuiltNode.NameMeta, node);
+        GeneratedModels.HideHullsOf(hull);
+
+        // A logo panel with no picture would draw its missing texture.
+        if (logo == null)
+        {
+            foreach (var panel in hull.GetChildren().OfType<Node3D>().Where(n => n.Name.ToString().StartsWith("logo_", StringComparison.Ordinal)))
+                AnimRuntime.SetSubtreeActive(panel, false);
+        }
+
+        fit?.Invoke(hull);
+
+        // A hidden subtree's colliders are disabled (WorldCollision), so unasked wires neither draw nor stop a plane.
+        bool strung = wires || (cls.Wires && Strung(cls, owner, node ?? cls.Name));
+        if (hull.FindChild(ZeppelinRigger.WiresPart, recursive: false, owned: false) is Node3D cables)
+            AnimRuntime.SetSubtreeActive(cables, strung);
+        else if (strung)
+            Log.Info("core", $"zeppelin: {cls.Name}'s model has no wires, none are strung");
+
+        // Stowed before the rigging, so the stand-ins range from the hull's box with its cranes in.
+        ModelAnimations.Attach(hull, cls.Name);
+        ZeppelinHooks.Stow(hull);
+        return hull;
+    }
 
     // The cargo zeppelin's own fittings on its built hull: the seed's crane, deck and tail, and the logo panels.
     private static void Fit(Node3D hull, string fitting, bool decked, string tail, bool logo)

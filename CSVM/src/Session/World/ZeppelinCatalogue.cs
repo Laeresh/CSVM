@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using CSVM.Flight.Weapons;
@@ -39,6 +40,9 @@ public sealed class ZeppelinCatalogue
 
     /// <summary>Each class by its file's name without <c>.json</c>.</summary>
     public IReadOnlyDictionary<string, ZeppelinClass> Classes { get; }
+
+    /// <summary>A class's or a paint job's name as a player reads it.</summary>
+    public static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
 
     /// <summary>The rules and classes in <paramref name="folder"/>, a <c>res://</c> or an OS path.</summary>
     public static ZeppelinCatalogue Load(string folder)

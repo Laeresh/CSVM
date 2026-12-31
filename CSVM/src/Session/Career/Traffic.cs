@@ -82,10 +82,14 @@ public static class Traffic
     public static ZeppelinDef Record(ZeppelinClass cls, ZeppelinDef borrowed, int index) =>
         ZeppelinRigger.Record(cls, borrowed) with { Node = $"{NodePrefix}{index}_{cls.Name}", Deactivated = false, Targets = new[] { "player" } };
 
-    /// <summary>Builds <paramref name="hull"/>'s model under <paramref name="parent"/> in its owner's colours. Null where its model does not build.</summary>
-    public static Node3D? Build(TrafficHull hull, Node3D parent, AnimRuntime world, TextureArchive? decals, ulong seed) =>
-        hull.Class.Name == CargoHull.Node ? CargoHull.Build(parent, world, hull.Owner, decals, seed, hull.Hull.Def.Node)
-            : CargoHull.Build(hull.Class, parent, world, hull.Owner, logo: CargoHull.LogoOf(hull.Owner, decals), node: hull.Hull.Def.Node);
+    /// <summary>Builds <paramref name="hull"/>'s model under <paramref name="parent"/> in its owner's colours, the player's repaint where there is
+    /// one. Null where its model does not build.</summary>
+    public static Node3D? Build(TrafficHull hull, Node3D parent, AnimRuntime world, TextureArchive? decals, ulong seed)
+    {
+        var owner = hull.Owner with { Paint = Factions.Shipped.PaintOf(hull.Owner.Id) };
+        return hull.Class.Name == CargoHull.Node ? CargoHull.Build(parent, world, owner, decals, seed, hull.Hull.Def.Node)
+            : CargoHull.Build(hull.Class, parent, world, owner, logo: CargoHull.LogoOf(owner, decals), node: hull.Hull.Def.Node);
+    }
 
     /// <summary>One pick: the index of the route it flies among the offered ones, its class's name and its owner's faction id.</summary>
     public readonly record struct Pick(int Route, string Class, string Owner);

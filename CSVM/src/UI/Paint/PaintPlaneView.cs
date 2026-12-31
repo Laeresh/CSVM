@@ -319,6 +319,16 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    /// <summary>The way an arrow key turns what a view shows, or null for another key.</summary>
+    internal static Vector2? Arrow(Key key) => key switch
+    {
+        Key.Left => Vector2.Left,
+        Key.Right => Vector2.Right,
+        Key.Up => Vector2.Up,
+        Key.Down => Vector2.Down,
+        _ => null,
+    };
+
     /// <summary>The part under the mouse in stripes, which another thread finds, so they can come a few frames late.</summary>
     internal void DrawPart()
     {
@@ -358,15 +368,6 @@ internal sealed partial class PaintPlaneView : PanelContainer
         return Array.Exists(ring, p => p == null) ? null : Array.ConvertAll(ring, p => p!.Value);
     }
 
-    private static Vector2? Arrow(Key key) => key switch
-    {
-        Key.Left => Vector2.Left,
-        Key.Right => Vector2.Right,
-        Key.Up => Vector2.Up,
-        Key.Down => Vector2.Down,
-        _ => null,
-    };
-
     // The document's finished skins and copies through the hook a saved job's go through.
     private PaintScheme Livery()
     {
@@ -386,6 +387,9 @@ internal sealed partial class PaintPlaneView : PanelContainer
             NoseDecal = decals[0],
             TailDecal = decals[1],
             WingDecal = decals[2],
+
+            // An empty slot shows nothing, as on a faction's plane. The model's own logo there is a placeholder.
+            CustomDecals = Array.ConvertAll(decals, d => d < 0 ? DecalPixels.Blank : null),
         };
         var livery = fortune.Copy();
         livery.Pattern = session.Job.Planes[plane].Base;

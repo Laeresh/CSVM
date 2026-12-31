@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Career;
+using CSVM.Session.World;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -62,7 +63,7 @@ internal static class CareerZeppelinContent
     {
         ArgumentNullException.ThrowIfNull(state);
         string name = state.Zeppelin.Class;
-        return string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.hull_row", Title(name), Session.World.ZeppelinCatalogue.Shipped.Classes[name].SizeClass), string.Empty);
+        return string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.hull_row", ZeppelinCatalogue.Title(name), Session.World.ZeppelinCatalogue.Shipped.Classes[name].SizeClass), string.Empty);
     }
 
     /// <summary>The shipyard's classes of the week (<see cref="Zeppelin.ClassesOnOffer"/>), then the strafe wires, each with its refusal
@@ -74,7 +75,7 @@ internal static class CareerZeppelinContent
         var classes = Session.World.ZeppelinCatalogue.Shipped.Classes;
         string owned = Utils.Lines.Text("career_zeppelin.owned");
         return state.Zeppelin.ClassesOnOffer.Select(name => (
-            string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.class_row", Title(name), classes[name].SizeClass),
+            string.Join('\t', string.Empty, Utils.Lines.Format("career_zeppelin.class_row", ZeppelinCatalogue.Title(name), classes[name].SizeClass),
                 Money(state.Zeppelin.ClassPrice(name))),
             state.Zeppelin.ClassRefusal(name),
             (Func<bool>)(() => career.BuyZeppelinClass(name))))
@@ -154,10 +155,6 @@ internal static class CareerZeppelinContent
         return lines;
     }
 
-    // A class's name as the shipyard writes it, its file's name capitalised.
-    // A class file's name joins its words with underscores (san_jacinto).
-    internal static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
-
     // The paint job the gang's hull wears, as the hull's build picks it, or null where its kind has one.
     private static string? Worn(CareerState state) =>
         state.Zeppelin.PaintJobs.Count == 0 ? null
@@ -166,7 +163,7 @@ internal static class CareerZeppelinContent
     // The worn paint job's label as the row writes it, or its name where the class gives none.
     private static string? PaintOf(CareerState state) => Worn(state) is { } name
         ? Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class].PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(state.Zeppelin.Livery)))
-            ?.FirstOrDefault(j => j.Name == name)?.Label ?? Title(name)
+            ?.FirstOrDefault(j => j.Name == name)?.Label ?? ZeppelinCatalogue.Title(name)
         : null;
 
     // A zeppelin module's tag: its name, what it does with what it needs, and what the next level

@@ -131,7 +131,7 @@ Where a player's repaint shows:
 |---|---|
 | The sortie's enemies and third parties of that faction | Yes. A scenario's flight that names a militia keeps that militia's paint. |
 | The faction's aces | Yes, unless its Aces boxes keep their own paint or decals. A co-op guest's ace wears its militia's paint. |
-| The faction's cargo airship | Its three colours and its logo |
+| The faction's zeppelins of CSVM's own classes, also one that only passes by | The three colours and the logo. A zeppelin of the original keeps its own paint. |
 | Logbook, reputation, contracts, sortie page, crew and prizes | No. They show a faction's name alone, and a captured plane its shipped skins. |
 | The livery lab and the paint editor | The job itself |
 | `scripts/livery-editor.html` | No. It shows the game's data. |

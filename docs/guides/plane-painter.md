@@ -26,7 +26,8 @@ job opens. From the command line you start at the list of your jobs, **Paint Job
 2. Turn the plane with the middle or right mouse button or the arrow keys, and zoom with the wheel.
    Click **Top** on the compass in the corner to look straight down.
 3. Under **Colors** are the plane's three colours. Click one to change it. The plane takes the new
-   colour when you close the colour picker.
+   colour when you close the colour picker. **Nose**, **Tail** and **Wing** further down are its
+   decals. Click one to pick another, or **None**.
 4. Press **1**, **2** or **3** below a colour, pick **Brush** and paint with the left mouse button.
    This says where that colour goes. These places are **color zones**: whoever wears the job can
    still change the three colours in the hangar, and your design follows.
@@ -74,7 +75,7 @@ job opens. From the command line you start at the list of your jobs, **Paint Job
 the colour below.
 
 Undo reaches back to when you opened the plane. It does not take back a change to one of the three
-colours or an added plane.
+colours, a decal or an added plane.
 
 ### Straight views
 
@@ -133,6 +134,9 @@ changes the texture, **View** shows one layer alone, and **Fit** shows the whole
 **Add Plane** in the top row adds a plane to the job, painted from one of its patterns. The list beside it
 changes between the job's planes. A job appears in the hangar only on the planes it covers.
 
+**All Planes**, last in the **Plane** list of a new job and of **Add Plane**, takes every plane that has the
+pattern. Pick **Fortune Hunters** or **Blank** to cover them all.
+
 ## Using Krita, GIMP or Photoshop
 
 1. Click the place you want on the plane, so that **Area** names it, and press **Edit Outside**. A folder
@@ -175,11 +179,15 @@ worn by a plane from the hangar.
 
 ## Repainting a career faction
 
-1. Open the painter's **Paint Jobs** list, pick a job and press **Assign**.
-2. Pick the **Faction** and press **Assign**.
+1. Make a job on **All Planes** and set its three colours and its decals. You need not paint anything.
+2. **Zeppelin** in the top row shows a zeppelin in those colours, with the tail decal as its logo, or the nose decal where the tail has
+   none. Pick the **Faction**, since each kind of faction has its own hull design, and the **Class**. Drag to turn it. Other
+   designs of the same kind can fly in a sortie.
+3. **Save**, then open the **Paint Jobs** list, pick the job and press **Assign**.
+4. Pick the **Faction** and press **Assign**.
 
-From the next sortie on, that faction's planes wear the job, in your game only. Planes the job does not cover keep
-their normal paint. A faction wears one job at a time. **Clear** in the same dialog, or removing the job,
+From the next sortie on, that faction's planes wear the job and its zeppelins the colours and the logo, in your game only. Planes the job does not cover and
+the original's own zeppelins keep their normal paint. A faction wears one job at a time. **Clear** in the same dialog, or removing the job,
 brings its normal paint back.
 
 Putting a faction's paint into the game itself is for developers:
