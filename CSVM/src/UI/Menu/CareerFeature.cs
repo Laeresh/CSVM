@@ -331,7 +331,7 @@ public sealed class CareerFeature : IMenuFeature
     public bool Accept(int id, Negotiation terms) => Change(c => c.Jobs.Accept(id, terms) != null);
 
     /// <summary>Keeps <paramref name="grid"/> on the active contract's generated world, as <see cref="Jobs.KeepGrid"/> rules.</summary>
-    public bool KeepGrid(Mech3.SavedGrid grid) => Change(c => c.Jobs.KeepGrid(grid));
+    public bool KeepGrid(Mech3.Generated.SavedGrid grid) => Change(c => c.Jobs.KeepGrid(grid));
 
     /// <summary>Drops the active contract, which pays nothing; a base defence dropped is conceded.</summary>
     public void Abandon() => Change(c => c.Jobs.AbandonContract());

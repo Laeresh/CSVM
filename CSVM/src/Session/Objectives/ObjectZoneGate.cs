@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using CSVM.Effects;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Session.Objectives;
@@ -9,7 +10,7 @@ namespace CSVM.Session.Objectives;
 /// <summary>The per-object half of the original's zone gate. Each frame a drawn object earns a
 /// zone from its own vertical span against the cloud band's midpoint
 /// (<see cref="WeatherState.ObjectZone"/>). Its meshes then move onto that zone's visual layer, so
-/// a camera whose <see cref="CSVM.Mech3.ZoneGate"/> state sits on the band's far side does not
+/// a camera whose <see cref="CSVM.Mech3.Scene.ZoneGate"/> state sits on the band's far side does not
 /// draw it. Aircraft, zeppelins, staged props and whatever effect meshes hang under them come
 /// through here. The authored world is stamped once by <c>SceneBuilder</c> off its gamez <c>zone_id</c> instead.
 /// Owned and ticked by <see cref="World.WeatherRig"/>; decode:
@@ -117,7 +118,7 @@ public sealed class ObjectZoneGate
             bool any = false;
             foreach (var mesh in meshes)
             {
-                var local = (toRoot * mesh.GlobalTransform) * SceneBuilder.GameplayAabb(mesh);
+                var local = (toRoot * mesh.GlobalTransform) * BuiltNode.GameplayAabb(mesh);
                 extent = any ? extent.Merge(local) : local;
                 any = true;
             }

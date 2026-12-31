@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Mech3.Paint;
 using CSVM.Spec;
 using static CSVM.Utils.JsonRead;

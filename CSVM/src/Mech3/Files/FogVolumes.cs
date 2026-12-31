@@ -1,21 +1,18 @@
 using System;
 using System.Collections.Generic;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Files;
 
-/// <summary>One <c>fvol*</c> node of the world: the authored volume a fog volume occupies, in
-/// world coordinates. No visible geometry, <see cref="WorldBuilder.SkipWorldNode"/> excludes it
-/// from the render. Decode: docs/formats/fogvol.md.
+/// <summary>One <c>fvol*</c> node of the world, an authored fog volume in world coordinates, which
+/// <see cref="WorldParts.SkipWorldNode"/> keeps out of the render (docs/formats/fogvol.md).
 /// ⚠ <see cref="Box"/> is the axis-aligned bounds only; use <see cref="Contains"/> for the
-/// authored shape. Named <c>…Box</c> because <c>Godot.FogVolume</c> is a real engine type this is
-/// not, see <see cref="FogVolumeWhiteout"/> for what actually renders from it.</summary>
-/// <param name="Name">The gamez node's own name, e.g. <c>fvol10</c>.</param>
+/// authored shape.</summary>
+/// <param name="Name">The gamez node's own name, such as <c>fvol10</c>.</param>
 /// <param name="Box">World-space axis-aligned bounds of the node's mesh.</param>
-/// <param name="Faces">The mesh's distinct face planes, outward-facing, see
-/// <see cref="Contains"/>.</param>
-/// <param name="Polygons">The mesh's own faces, the surfaces the cloud lattice is laid on
-/// (<see cref="FogVolumeFace"/>). Null for a hand-built volume.</param>
+/// <param name="Faces">The mesh's distinct face planes, outward-facing.</param>
+/// <param name="Polygons">The mesh's own faces, which carry the cloud lattice; null for a hand-built volume.</param>
 public readonly record struct FogVolumeBox(
     string Name, Aabb Box, IReadOnlyList<Plane> Faces, IReadOnlyList<FogVolumeFace>? Polygons = null)
 {
@@ -532,7 +529,7 @@ public sealed class FogVolumeSpec
     }
 
     /// <summary>A <c>fvol1</c>…<c>fvol34</c> fog-volume node: an invisible box the world walk
-    /// skips (<see cref="WorldBuilder.SkipWorldNode"/>) and <see cref="VolumesOf"/> measures. One predicate for both,
+    /// skips (<see cref="WorldParts.SkipWorldNode"/>) and <see cref="VolumesOf"/> measures. One predicate for both,
     /// so the set left out of the render and the set filled with cloud clutter
     /// can never drift apart.</summary>
     public static bool IsFogVolumeNode(GameZNode n) =>

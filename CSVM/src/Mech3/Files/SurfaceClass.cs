@@ -1,4 +1,5 @@
 using System;
+using CSVM.Mech3.Scene;
 
 namespace CSVM.Mech3.Files;
 
@@ -30,4 +31,22 @@ internal static class SurfaceClass
         // Ordinal: the culture compare goes through ICU, which cost the world and clutter builds ~0.1 s each.
         static bool Starts(string t, string prefix) => t.StartsWith(prefix, StringComparison.Ordinal);
     }
+
+    /// <summary>Whether a water texture is the open-sea base sheet the Enhanced wave ocean
+    /// (<c>Effects.Ocean</c>) replaces. A coastline blend, surf ring or wake drawn over it is not.
+    /// ⚠ Match C1's <c>water1</c> exactly: its <c>water1_trans1/2</c> coast tiles are opaque land.</summary>
+    public static bool IsOceanBaseTexture(string texName)
+    {
+        if (texName.StartsWith("wtr", StringComparison.OrdinalIgnoreCase))
+            return true;
+        int dot = texName.IndexOf('.');
+        var stem = dot < 0 ? texName.AsSpan() : texName.AsSpan(0, dot);
+        return stem.Equals("water1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether a water texture is the authored surf ring along a coast (C1B's
+    /// <c>srf0001</c>..<c>srf0016</c> cycle, C2's <c>srf0001</c>). Its U runs from the land edge
+    /// to its seaward edge.</summary>
+    public static bool IsSurfTexture(string texName) =>
+        texName.StartsWith("srf", StringComparison.OrdinalIgnoreCase);
 }

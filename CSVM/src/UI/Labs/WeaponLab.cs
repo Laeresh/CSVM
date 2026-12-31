@@ -6,6 +6,7 @@ using CSVM.Display;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
 using CSVM.Utils;

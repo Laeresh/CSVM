@@ -4,8 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using Xunit;
 
 namespace CSVM.Tests;

@@ -2,12 +2,12 @@ using System;
 using System.IO;
 using System.Linq;
 using CSVM.Effects;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.World;
 using Godot;
 using Xunit;
-using Kind = CSVM.Mech3.BiomeProfile.WeatherKind;
+using Kind = CSVM.Mech3.Generated.BiomeProfile.WeatherKind;
 using Look = CSVM.Effects.WeatherState.CloudLook;
 
 namespace CSVM.Tests;

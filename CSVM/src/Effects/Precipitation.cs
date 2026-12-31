@@ -185,7 +185,7 @@ public sealed partial class Precipitation : Node3D
     }
 
     /// <summary>The shader text: the flat one, or under <paramref name="stereo"/> the same text with
-    /// each flake posed by <see cref="Mech3.StereoFacing"/>'s basis toward the eye.
+    /// each flake posed by <see cref="Mech3.Scene.StereoFacing"/>'s basis toward the eye.
     /// Under <paramref name="fogLit"/> the view's fog colour times <c>fog_light</c> colours the field, so a lightning flash lifts it.
     /// Under <paramref name="grit"/> each grain takes its own shade of that colour and lies along its motion past the eye.
     /// ⚠ The text with all off is a mission's own field's, which must draw as it always did.</summary>
@@ -193,7 +193,7 @@ public sealed partial class Precipitation : Node3D
     {
         string code = !stereo ? ShaderCode : ShaderCode
             .Replace("#include \"res://shaders/csky_time.gdshaderinc\"",
-                "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.StereoFacing.Include)
+                "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.Scene.StereoFacing.Include)
             .Replace(FlatFlake, "mat3 face = csky_facade_spherical(center, CAMERA_POSITION_WORLD);\n"
                 + "        offset = (face[0] * VERTEX.x + face[1] * VERTEX.y) * sz;");
         if (!fogLit && !grit)
@@ -271,7 +271,7 @@ public sealed partial class Precipitation : Node3D
         var tint = p.Color.SrgbToLinear();
         float peakAlpha = p.AlphaGradient.X * OpacityTune;
 
-        string code = CodeFor(Mech3.StereoFacing.Live, fogLight > 0f, grit);
+        string code = CodeFor(Mech3.Scene.StereoFacing.Live, fogLight > 0f, grit);
         ShaderCensus.Note(code);
         _priority = DrawPriority;
         var mat = _material = new ShaderMaterial { Shader = new Shader { Code = code }, RenderPriority = _priority };

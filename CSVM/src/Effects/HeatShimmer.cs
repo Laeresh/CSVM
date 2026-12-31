@@ -192,10 +192,10 @@ public sealed partial class HeatShimmer : Node3D
     }
 
     /// <summary>The shader text: the flat one, or under <paramref name="stereo"/> the same text with the
-    /// quad's axes taken from <see cref="Mech3.StereoFacing"/>'s basis toward the eye.</summary>
+    /// quad's axes taken from <see cref="Mech3.Scene.StereoFacing"/>'s basis toward the eye.</summary>
     internal static string CodeFor(bool stereo) => !stereo ? ShaderCode : ShaderCode
         .Replace("#include \"res://shaders/csky_time.gdshaderinc\"",
-            "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.StereoFacing.Include)
+            "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.Scene.StereoFacing.Include)
         .Replace(FlatAxes, "    mat3 face = csky_facade_spherical(center, CAMERA_POSITION_WORLD);\n"
             + "    vec3 right = face[0];\n    vec3 up = face[1];");
 
@@ -266,7 +266,7 @@ public sealed partial class HeatShimmer : Node3D
         ShaderCensus.Note(ShaderCode);
         _mat = new ShaderMaterial
         {
-            Shader = new Shader { Code = CodeFor(Mech3.StereoFacing.Live) },
+            Shader = new Shader { Code = CodeFor(Mech3.Scene.StereoFacing.Live) },
             // Drawn BEFORE the other transparents, the fireball and its smoke included. The screen
             // copy below holds none of them, so a quad drawn last would paint the bare opaque world
             // over whatever flame or smoke it covers; drawn first, they composite over it instead.

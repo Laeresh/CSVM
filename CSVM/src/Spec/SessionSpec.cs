@@ -116,10 +116,9 @@ public readonly record struct VsBotEntry(string? Plane, Net.NetBotSkill Skill, i
 
 /// <summary>One <c>--zep=</c> request: the zeppelin record to graft onto the empty stage, and the
 /// two overrides the stage needs. <c>Team</c> reaches the hull as the borrowed def's own team id,
-/// so it arrives through <c>ZeppelinRuntime.AuthoredTeam</c> rather than as a stamp on the part
-/// pools, and the rule that gives a zone the team its flagged <c>panels</c> child carries still
-/// runs. <c>Pos</c> replaces the record's authored seat, world metres. <c>Net</c> is its
-/// <c>net=</c>: name <see cref="Mech3.EmptyStage.PatrolNetName"/> and the hull flies the stage's
+/// through <c>ZeppelinRuntime.AuthoredTeam</c> and not as a stamp on the part pools. The rule that
+/// gives a zone the team its flagged <c>panels</c> child carries still runs. <c>Pos</c> replaces the record's authored seat, world metres. <c>Net</c> is its
+/// <c>net=</c>: name <see cref="Mech3.Scene.EmptyStage.PatrolNetName"/> and the hull flies the stage's
 /// built-in ring instead of station-keeping on the one-node net the graft otherwise builds.</summary>
 public readonly record struct ZepStageSpec(string Chapter, string Mission, string Record,
     int? Team = null, Vector3? Pos = null, string? Net = null);
@@ -149,7 +148,7 @@ public readonly record struct CareerSortieSpec(int Job, int Threat, ulong Seed, 
     IReadOnlyList<CareerSeatSpec>? Seats = null, CareerDefenceSpec? Defence = null, int Shown = 0, string? Livery = null, string? Target = null,
     string? Employer = null, bool Support = false, int Heat = 0, string? Rival = null, int Grudge = 0, int Fame = 0,
     CareerAceSpec? Ace = null, CareerAceSpec? RivalAce = null, bool DoubleCross = false, int? Traitor = null,
-    int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.GeneratedStage? Generated = null, bool PilotDeath = true,
+    int? Event = null, IReadOnlyList<CareerSeatSpec>? Rebels = null, Mech3.Generated.GeneratedStage? Generated = null, bool PilotDeath = true,
     bool SecondChances = true, bool Ironman = false, bool HuntersQuiet = false, int? Preset = null, string? Ally = null, string? Scenario = null,
     string? ScenarioHash = null, string? ScenarioText = null, string? ZeppelinName = null, string? ZeppelinClass = null, string? ZeppelinLivery = null, bool ZeppelinWires = false, string? ZeppelinPaint = null, int? ZeppelinDecal = null, byte[]? ZeppelinPicture = null, string? Sky = null, string? Weather = null,
     string? HullClass = null, string? HullFitting = null);
@@ -952,7 +951,7 @@ public sealed record SessionSpec
         // the two values it PINS are the only ones that have to be written down.
         Placement.ResolveDet(Det, Probes.ScreenshotShots > 1);
 
-        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage, World.GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome) : null, World.Career);
+        Placement.ResolveRouting(_notes, Kind.Fly, Kind.Versus, World.EmptyStage, World.GeneratedBiome is { } biome ? Mech3.Generated.BiomeProfile.Named(biome) : null, World.Career);
     }
 
     // A course that flies takes its chapter's IA1 world. More than one pilot races it as a Stunt

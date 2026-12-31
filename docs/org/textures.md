@@ -505,7 +505,7 @@ shader text to the order. The render mode
 alone changes nothing; the edge built-in is what turns it on. With the built-in set and `ALPHA`
 written, Godot 4.7 counts the shader as alpha (`uses_alpha && (!uses_alpha_clip ||
 uses_alpha_antialiasing)` in its forward clustered `uses_alpha_pass`), so an Enhanced cutout draws
-in the transparent pass, not the opaque one. `SceneBuilder.CutoutRenderPriority` draws a world
+in the transparent pass, not the opaque one. `DrawOrder.CutoutRenderPriority` draws a world
 cutout ahead of every blend, which is the order the opaque pass gave it; it writes depth, so a
 blend behind it is rejected and a blend in front composites over it. It is blended through `BLEND_MODE_ALPHA_TO_COVERAGE`, which mixes `SRC_ALPHA` over the
 target on the covered samples. Two cutout surfaces of one instance therefore overlap their

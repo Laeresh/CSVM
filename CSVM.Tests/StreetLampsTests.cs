@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 using Xunit;
 using Xunit.Abstractions;

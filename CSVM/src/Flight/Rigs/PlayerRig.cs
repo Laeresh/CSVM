@@ -6,8 +6,7 @@ using Godot;
 namespace CSVM.Flight.Rigs;
 
 /// <summary>One built skydome and the gamez <c>zone_id</c> of the <c>horizon/zone*</c> node it was
-/// built from, the pair <c>Mech3.ZoneGate.Draws</c> needs to decide whether it is this camera's
-/// sky.</summary>
+/// built from. <c>Mech3.Scene.ZoneGate.Draws</c> decides by the pair whether it is this camera's sky.</summary>
 public readonly record struct HorizonDome(Node3D Node, int ZoneId);
 
 /// <summary>

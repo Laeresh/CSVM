@@ -130,7 +130,7 @@ control. Temporary source edits were reverted and proved reverted with `git diff
 
 ## 5. What landed
 
-`CSVM/src/Mech3/ConflictRank.cs` (new) computes the graph; `WorldBuilder.RankConflicts` walks the
+`CSVM/src/Mech3/Scene/ConflictRank.cs` (new) computes the graph; `WorldBuilder.RankConflicts` walks the
 world exactly as the build does and hands the map to `SceneBuilder.ConflictRanks`;
 `SceneBuilder.NodeBiasOf` is now the single source of every `node_bias` — world nodes, clutter
 decorations (`Clutter.NodeBiasOf`) and map-edge tiles (via `KindExport.NodeBias`).

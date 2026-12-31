@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -691,7 +692,7 @@ public static class Probes
     /// <summary>Every collider under a subtree that is enabled while nothing is drawn there, the
     /// invisible-wall census. Reports the offending shape's owning node chain, leaf-first. The
     /// generic tripwire for the class the C1/IA1 zeppelin belonged to
-    /// (<see cref="Mech3.WorldCollision"/>): visibility is inherited and <c>Disabled</c> is not, so
+    /// (<see cref="Mech3.Scene.WorldCollision"/>). Visibility is inherited and <c>Disabled</c> is not, so
     /// writing the two separately eventually disagrees with itself.</summary>
     public static List<string> InvisibleEnabledColliders(Node root)
     {

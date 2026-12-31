@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using CSVM;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Xunit;
 
 namespace CSVM.Tests;

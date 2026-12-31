@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Spec;
@@ -2447,7 +2448,7 @@ internal static class DestroyChoreographySuites
                 // A crash on a known surface: a struck body stamped dirt(13), the id cascade's
                 // own-slot arm, through the production Crash path.
                 dirt = new StaticBody3D { Name = "dirt_probe" };
-                dirt.SetMeta(SceneBuilder.SurfaceIdMeta, 13);
+                dirt.SetMeta(BuiltNode.SurfaceIdMeta, 13);
                 ctx.Host.AddChild(dirt);
                 ai.DebugForceCrash(null, dirt);
                 ctx.Check(ai.Crashed && ai.LastCrashDef == Flight.Airframe.EffectCatalogue.AiCrashDefPrefix + "dirt",

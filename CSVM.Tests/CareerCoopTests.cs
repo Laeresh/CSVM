@@ -4,7 +4,7 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;

@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Spec;
 using Xunit;
 

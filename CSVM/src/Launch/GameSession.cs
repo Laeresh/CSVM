@@ -18,7 +18,10 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
@@ -295,9 +298,9 @@ public partial class GameSession : Node3D
     // this field rather than holding a reference it could not have had yet.
     private NetTrailerTargets? _netTrailers;
     // rolling mirrored-tile window past the map edge
-    private Mech3.MapEdgeExtender? _edgeExtender;
+    private Mech3.Scene.MapEdgeExtender? _edgeExtender;
     // the static world's merged draws under Enhanced (null outside flight)
-    private Mech3.WorldMerge? _worldMerge;
+    private Mech3.Scene.WorldMerge? _worldMerge;
     // the splitscreen pane rig (null in single player)
     private Display.SplitScreen? _split;
     // whether each pane's spyglass is armed at level load, answered once by BuildRigs for its count
@@ -433,10 +436,10 @@ public partial class GameSession : Node3D
     internal List<PlayerRig> Rigs => _rigs;
 
     /// <summary>The map-edge continuation, null where the world has none. Read by the suites.</summary>
-    internal Mech3.MapEdgeExtender? EdgeExtender => _edgeExtender;
+    internal Mech3.Scene.MapEdgeExtender? EdgeExtender => _edgeExtender;
 
     /// <summary>The static world's merged draws, null outside flight. Read by the suites.</summary>
-    internal Mech3.WorldMerge? WorldMerge => _worldMerge;
+    internal Mech3.Scene.WorldMerge? WorldMerge => _worldMerge;
 
     /// <summary>The launch as this session resolved it. A campaign launch settles its chapter and
     /// mission here, out of the story position, so the Launcher's own copy never names them.</summary>
@@ -2278,7 +2281,7 @@ public partial class GameSession : Node3D
             long edgeMark = StartupProfile.Mark();
             // Block depth is per chapter (A/B'd against the original); --map-edge-block= overrides
             // it, which is why the spec keeps it nullable rather than pre-defaulted.
-            int block = _spec.Look.MapEdgeBlock ?? Mech3.MapEdgeExtender.DefaultBlockCells(_spec.World.Chapter);
+            int block = _spec.Look.MapEdgeBlock ?? WorldPartitionGrid.DefaultBlockCells(_spec.World.Chapter);
             _edgeExtender = builder.CreateEdgeExtender(session.Clutter, block, _spec.Look.MapEdgeRepeat,
                 census: _spec.Probes.DumpTileGrid);
             StartupProfile.Record("edge", edgeMark);
@@ -3506,7 +3509,7 @@ public partial class GameSession : Node3D
     // whole build has finished.
     private void LogBuildSummary(BuildState state, Stopwatch sw)
     {
-        Log.Info("world", $"loaded {state.What}: {state.Gamez.Nodes.Count} gamez nodes, {state.MeshInstances} mesh instances, {state.Colliders} colliders, {Mech3.SceneBuilder.ClampedSurfaceTotal} uv-clamped + {Mech3.SceneBuilder.EdgeClampedSurfaceTotal} edge-clamped surfaces, {sw.ElapsedMilliseconds} ms");
+        Log.Info("world", $"loaded {state.What}: {state.Gamez.Nodes.Count} gamez nodes, {state.MeshInstances} mesh instances, {state.Colliders} colliders, {Mech3.Scene.SceneBuilder.ClampedSurfaceTotal} uv-clamped + {Mech3.Scene.SceneBuilder.EdgeClampedSurfaceTotal} edge-clamped surfaces, {sw.ElapsedMilliseconds} ms");
         if (_rigs.Count > 1)
             foreach (var rig in _rigs)
                 Log.Info("flight", $"view P{rig.Index + 1}: layer {Mathf.Log(rig.VisualLayer) / Mathf.Log(2) + 1:0} cull 0x{rig.Camera.CullMask:X5}, sky={(rig.Horizon != null ? "own" : "none")} deck={(rig.Deck != null ? "own" : "none")} whiteout={(rig.Whiteout != null ? "own" : "none")}");
@@ -3595,7 +3598,7 @@ public partial class GameSession : Node3D
         var (authored, source) = Effects.CloudShadowPattern.ChooseDrift(ceiling, wind);
         var band = weather.Mission is { HasCloudBand: true } banded ? new Vector2(banded.CloudBottom, banded.CloudTop) : Vector2.Zero;
         _cloudShadow = Effects.CloudShadow.Create(authored, source, cloudy, weather.NightApplied,
-            Effects.CloudShadowChapters.Load(_spec.World.SkyFile(Mech3.BiomeProfile.CloudShadowFile) ?? Effects.CloudShadowChapters.DefaultPath), _spec.World.SkyChapter, band);
+            Effects.CloudShadowChapters.Load(_spec.World.SkyFile(Mech3.Generated.BiomeProfile.CloudShadowFile) ?? Effects.CloudShadowChapters.DefaultPath), _spec.World.SkyChapter, band);
         _cloudShadow.PatternStands = !cloudless && (decked || weather.Mission?.CloudLayer != null);
         _cloudShadow.Cover = weather.Mission?.Overlaid.Cover ?? 1f;
         _plane.AddChild(_cloudShadow);
@@ -3661,7 +3664,7 @@ public partial class GameSession : Node3D
         if (!_spec.Kind.Fly || state.NodeSubtree != null || _plane == null || _worldScene == null)
             return;
         var parked = _unplacedWatch;
-        _worldMerge = new Mech3.WorldMerge(_plane, _worldScene, state.WorldRuntime,
+        _worldMerge = new Mech3.Scene.WorldMerge(_plane, _worldScene, state.WorldRuntime,
             () => ParkedAndDeck(parked));
         _plane.AddChild(_worldMerge);
         _worldMerge.Follow(GraphicsMode.Enhanced);
@@ -3853,7 +3856,7 @@ public partial class GameSession : Node3D
             // ⚠ Reopen the whole zone band before this session's first frame. The main camera is
             // the Launcher's and outlives the session, so it arrives carrying the last flight's
             // gate, and WeatherRig.Tick only ever NARROWS the band.
-            _camera.CullMask = SplitScreen.PaneCullMask(Mech3.ZoneGate.OpenCullMask(_camera.CullMask));
+            _camera.CullMask = SplitScreen.PaneCullMask(Mech3.Scene.ZoneGate.OpenCullMask(_camera.CullMask));
             _rigs.Add(new PlayerRig { Index = 0, Camera = _camera, HudParent = _worldRoot!, VisualLayer = 0 });
             _xrRig?.Bind(_rigs[0]);
             return;

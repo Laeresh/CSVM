@@ -1,6 +1,8 @@
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Utils;
 using Godot;
 
@@ -41,7 +43,7 @@ internal static class FlakBattery
         }
 
         if ((_own ??= SupplyDump.Own(new[] { Model }, "the flak battery's")) is not { } kit || kit.Template(Model) is not { } template
-            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
         {
             Log.Warn("core", $"career: no generated '{Model}' to copy, the flak battery is not built");
             return null;

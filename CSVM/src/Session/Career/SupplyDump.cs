@@ -4,6 +4,8 @@ using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -106,7 +108,7 @@ internal static class SupplyDump
             var (part, x, z, heading) = layout[k];
             string model = PartOf(gamez, part);
             if (kit?.Template(model) is not { } template
-                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
             {
                 Log.Warn("core", $"career: no generated '{model}' to copy, the supply dump is not built");
                 return null;
@@ -136,7 +138,7 @@ internal static class SupplyDump
     {
         var kit = KitFor(gamez, scene, model);
         if (kit?.Template(model) is not { } template
-            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
         {
             Log.Warn("core", $"career: no generated '{model}' to copy, the flak battery is not built");
             return null;
@@ -315,7 +317,7 @@ internal static class SupplyDump
             VertexColorUseAsAlbedo = true,
             Uv1Scale = new Vector3(0.5f, 0.5f, 1f),
         };
-        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/wood_derelict.png.bin") is { } wood)
+        if (PackedPictures.ReadPng($"{GeneratedModels.Folder}/wood_derelict.png.bin") is { } wood)
             material.AlbedoTexture = TextureUpload.Create(wood);
         else
             material.AlbedoColor = new Color(0.44f, 0.41f, 0.37f);

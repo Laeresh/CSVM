@@ -1036,7 +1036,7 @@ the name changes.
 
 ## Ambient audio
 
-Implemented (`src/Mech3/WorldSounds.cs`). This is the waterfall roar, the train, the
+Implemented (`src/Mech3/Scene/WorldSounds.cs`). This is the waterfall roar, the train, the
 firetruck and police sirens, the zeppelin nacelle engines, the fire crackle and the cockpit
 warning beeper.
 

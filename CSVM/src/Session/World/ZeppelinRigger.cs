@@ -7,6 +7,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Utils;
 using Godot;
 
@@ -257,7 +258,7 @@ public static class ZeppelinRigger
         bool any = false;
         foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
         {
-            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            var local = to * mesh.GlobalTransform * BuiltNode.GameplayAabb(mesh);
             box = any ? box.Merge(local) : local;
             any = true;
         }

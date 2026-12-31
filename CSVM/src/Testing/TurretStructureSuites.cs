@@ -229,9 +229,9 @@ internal static class TurretStructureSuites
         var plainNode = new Node3D { Name = "plain_probe" };
         var allyNode = new Node3D { Name = "ally_probe" };
         var gasbagNode = new Node3D { Name = "gasbag_probe" };
-        allyNode.SetMeta(SceneBuilder.MissionStructureTeamMeta, AimAssist.PlayerTeam);
-        gasbagNode.SetMeta(SceneBuilder.MissionStructureTeamMeta, TurretDef.DefaultTeamId);
-        gasbagNode.SetMeta(SceneBuilder.MissionStructureGasbagMeta, true);
+        allyNode.SetMeta(BuiltNode.MissionStructureTeamMeta, AimAssist.PlayerTeam);
+        gasbagNode.SetMeta(BuiltNode.MissionStructureTeamMeta, TurretDef.DefaultTeamId);
+        gasbagNode.SetMeta(BuiltNode.MissionStructureGasbagMeta, true);
         ctx.Host.AddChild(plainNode);
         ctx.Host.AddChild(allyNode);
         ctx.Host.AddChild(gasbagNode);

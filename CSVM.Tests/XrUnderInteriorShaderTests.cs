@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Xunit;
 
 namespace CSVM.Tests;

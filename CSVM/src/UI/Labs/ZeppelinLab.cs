@@ -10,6 +10,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
 using CSVM.Session.World;

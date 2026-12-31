@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Session.Roster;
 using CSVM.Session.World;

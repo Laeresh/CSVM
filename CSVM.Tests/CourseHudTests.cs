@@ -3,7 +3,7 @@ using System.Linq;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 using Xunit;
 

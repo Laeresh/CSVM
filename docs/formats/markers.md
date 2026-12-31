@@ -21,7 +21,7 @@ Weapon-relevant members:
 | `pylon1`…`pylon8` | 8 | ordnance hardpoints |
 | `target` | 1 | aim / lock-on point (at or near the plane origin, some airframes offset it) |
 
-The `--dump-markers[=plane]` tool (`src/Mech3/MarkerRig.cs`) regenerates every position table
+The `--dump-markers[=plane]` tool (`src/Mech3/Scene/MarkerRig.cs`) regenerates every position table
 below straight from `planes.zbd`; `--viewer --markers` (key K) draws the same rig on the model.
 
 The same group also holds non-weapon reference nodes (`cockpit_camera`, `exhaust1`/`exhaust2`,

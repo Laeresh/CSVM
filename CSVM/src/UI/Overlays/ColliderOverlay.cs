@@ -408,8 +408,8 @@ public sealed partial class ColliderOverlay : Node
 
     // The overlay's colour key for one shape: the surface id its body resolves to, or one
     // of the three owner keys above. The id decides what happens when you touch the geometry, so
-    // it is what the wireframe is coloured by; the texture-derived class
-    // (SceneBuilder.SurfaceMeta) decides nothing here and is not read.
+    // it is what the wireframe is coloured by. The texture-derived class
+    // (BuiltNode.SurfaceMeta) decides nothing here and is not read.
     private int KeyOf(CollisionShape3D cs)
     {
         if (cs.GetParent() is not StaticBody3D sb)
@@ -421,9 +421,9 @@ public sealed partial class ColliderOverlay : Node
         {
             return ClutterKey;
         }
-        if (sb.HasMeta(SceneBuilder.SurfaceIdMeta))
+        if (sb.HasMeta(BuiltNode.SurfaceIdMeta))
         {
-            return ResolveId(sb.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32());
+            return ResolveId(sb.GetMeta(BuiltNode.SurfaceIdMeta).AsInt32());
         }
         // Safety net for an unstamped body; SceneBuilder stamps the id on every collider it
         // builds. Matches ProjectilePool.SurfaceIdOf's answer for an untagged collider.

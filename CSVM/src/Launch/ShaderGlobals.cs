@@ -1,5 +1,7 @@
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.City;
+using CSVM.Mech3.Vegetation;
 using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;

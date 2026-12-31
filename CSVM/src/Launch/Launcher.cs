@@ -11,6 +11,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Mech3.Paint;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
@@ -775,7 +776,7 @@ public partial class Launcher : Node3D
         {
             // No frame runs before the quit: _Process reads instruments this path never builds.
             SetProcess(false);
-            GetTree().Quit(Mech3.TexturePack.Run(pack) ? 0 : 1);
+            GetTree().Quit(Mech3.Generated.TexturePack.Run(pack) ? 0 : 1);
             return true;
         }
         return false;
@@ -1224,7 +1225,7 @@ public partial class Launcher : Node3D
         // clutter fade, which needs the mode to follow the pushed fog.
         LiveSettings.ResolveGraphicsAtLaunch(_spec, GetViewport());
         ShaderGlobals.RegisterGraded();
-        Mech3.CityGround.Folder = _spec.Look.CityGround;
+        Mech3.City.CityGround.Folder = _spec.Look.CityGround;
 
         // After every global: a listed shader reading one compiles against it. A --det run keeps no
         // list unless --shader-list= names one, so no golden depends on what earlier loads wore.
@@ -1319,7 +1320,7 @@ public partial class Launcher : Node3D
             var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec.World)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
             string mapFile = mapPath.Length > 0 ? mapPath
                 : Path.Combine(roots.Repo, ".scratch", $"generated-map-{mapBiome}{(mapCoast ? GeneratedWorld.CoastSuffix : "")}-{mapSeed}.png");
-            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
+            Callable.From(() => GetTree().Quit(Mech3.Generated.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
             return true;
         }
         return false;
@@ -2119,7 +2120,7 @@ public partial class Launcher : Node3D
         // Before the boot sequence, whose frames would draw the empty world too.
         DrawMenuWorld(false);
         // A player's flight survives a bad rig.json, flying without it; every other launch keeps the throw.
-        Mech3.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
+        Mech3.Scene.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
         if (_spec.PlaysBootSequence)
         {
             UI.Screens.LogoCard.Play(this, () => _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel)));

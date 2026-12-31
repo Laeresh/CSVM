@@ -10,7 +10,11 @@ using CSVM.Flight.Hud;
 using CSVM.Launch;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.City;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Tooling;
@@ -457,7 +461,7 @@ internal static class GraphicsSwitchSuites
             VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
             Utils.VegetationModelsSetting.Resolve(Utils.VegetationModelsSetting.Near, null, null);
             CityModels.Root = CityModels.ShippedRoot;
-            var paints = Mech3.CityGround.Layout.Parse(FileAccess.GetFileAsString($"{CityModels.Root}/C5/ground_layout.json")).Paints;
+            var paints = Mech3.City.CityGround.Layout.Parse(FileAccess.GetFileAsString($"{CityModels.Root}/C5/ground_layout.json")).Paints;
             // A square paint's block cells and a diagonal paint's strips. Then the strips from the least corner of the
             // cblock2 tiles over cblock4's set, which stands across their street.
             var lattice = new Vector2(-14000.37f, -13000.21f);
@@ -519,8 +523,8 @@ internal static class GraphicsSwitchSuites
                     $"the stamps on a hand-built tile draw collapsed in the box cells ({onTile.Count} origins, {onTile.Count(boxCollapsed.Contains)} collapsed)");
 
                 var placed = dressing.Placements;
-                int wrong = placed.Count(p => Mech3.CityGround.CellOf(p.Spec, p.Transform.Origin.X, p.Transform.Origin.Z) != p.Cell
-                    || p.Variant != (int)(Mech3.CityGround.Pick(p.Cell.I, p.Cell.J) % (uint)p.Variants));
+                int wrong = placed.Count(p => Mech3.City.CityGround.CellOf(p.Spec, p.Transform.Origin.X, p.Transform.Origin.Z) != p.Cell
+                    || p.Variant != (int)(Mech3.City.CityGround.Pick(p.Cell.I, p.Cell.J) % (uint)p.Variants));
                 ctx.Check(placed.Count > 0 && wrong == 0, $"each of {placed.Count} dressing instances stands in a block of the variant its cell picks ({wrong} wrong)");
                 // The two tiles run 512 m along Z.
                 int across = placed.Count(p => p.Transform.Origin.X >= acrossCblock4.X && p.Transform.Origin.X < acrossCblock4.X + 256f
@@ -539,7 +543,7 @@ internal static class GraphicsSwitchSuites
                 {
                     if (city != GraphicsMode.Enhanced)
                         Switch(live, city);
-                    int Standing(List<(Mech3.ClutterBuilder.KindExport Kind, int I)> of) =>
+                    int Standing(List<(Mech3.Scene.ClutterBuilder.KindExport Kind, int I)> of) =>
                         of.Count(s => s.Kind.Instances!.GetInstanceTransform(s.I).Basis.Determinant() != 0f);
                     var (band, lots) = StripHits(cityRoot, kinds);
                     ctx.Check(Standing(squeezed) == (city ? 0 : squeezed.Count) && Standing(restamped) == (city ? restamped.Count : 0),
@@ -551,7 +555,7 @@ internal static class GraphicsSwitchSuites
                 // A crater over the strip's middle in the city takes the hidden band's stamps too.
                 var crater = Mech3.CraterShape.At(new Vector3(-8832f, 5f, -1216f), radius: 60f);
                 int swallowed = squeezed.Count(s => crater.Covers(s.Kind.Placements[s.I].Origin));
-                Mech3.ClutterCull.Destroy(cityRoot, crater);
+                Mech3.Scene.ClutterCull.Destroy(cityRoot, crater);
                 Switch(live, false);
                 int risen = squeezed.Count(s => crater.Covers(s.Kind.Placements[s.I].Origin)
                     && s.Kind.Instances!.GetInstanceTransform(s.I).Basis.Determinant() != 0f);
@@ -674,7 +678,7 @@ internal static class GraphicsSwitchSuites
 
                 // The switched-off nodes read off the built world, and those holding canopy ground under them: the islands.
                 Func<string, bool> canopy = t => CanopyMask.IsCanopy(entry, t);
-                var holders = Mech3.VegetationGround.Holders(clutter.Gamez, canopy);
+                var holders = Mech3.Vegetation.VegetationGround.Holders(clutter.Gamez, canopy);
                 var off = new HashSet<int>();
                 var islands = new List<Node3D>();
                 Walk(live.Session, node =>
@@ -690,14 +694,14 @@ internal static class GraphicsSwitchSuites
                 // The islands' ground: the cells the picks paint only through switched-off nodes. The shown bake keeps the
                 // brush's canopy on visible land, never on the sea, the ground under an island the brush must not take.
                 CanopyMask Bake(Func<GameZNode, bool>? prune, bool brushed) => CanopyMask.FromPainted(
-                    Mech3.VegetationGround.Painted(clutter.Gamez, canopy, switchedOff: prune), w.AreaLeft, w.AreaTop, w.AreaRight, w.AreaBottom,
+                    Mech3.Vegetation.VegetationGround.Painted(clutter.Gamez, canopy, switchedOff: prune), w.AreaLeft, w.AreaTop, w.AreaRight, w.AreaBottom,
                     clutter.Mask, !brushed || clutter.Mask is not { } brush ? Array.Empty<Vector3>()
-                        : Mech3.VegetationGround.Painted(clutter.Gamez, t => !TextureArchive.IsSea(t) && Mech3.VegetationScatter.Brushed(entry, t) is { Canopy: true }, switchedOff: prune)
+                        : Mech3.Vegetation.VegetationGround.Painted(clutter.Gamez, t => !TextureArchive.IsSea(t) && Mech3.Vegetation.VegetationScatter.Brushed(entry, t) is { Canopy: true }, switchedOff: prune)
                             .Chunk(3).Where(t => brush.ThickenedIn(t.Min(p => p.X), t.Min(p => p.Z), t.Max(p => p.X), t.Max(p => p.Z))).SelectMany(t => t).ToArray());
                 var every = Bake(null, false);
                 var shown = Bake(n => off.Contains(n.Index), true);
                 bool OnHidden(Vector3 at) => every.CellAt(at.X, at.Z) is int c and >= 0 && every.PaintedShare(c) > 0f && shown.PaintedShare(c) == 0f;
-                (int Clumps, int Crowns) Over(Mech3.CanopyClumps.Field f) => (f.Clumps.Count(c => OnHidden(c.Base)), f.Crowns.Count(c => OnHidden(c.At)));
+                (int Clumps, int Crowns) Over(Mech3.Vegetation.CanopyClumps.Field f) => (f.Clumps.Count(c => OnHidden(c.Base)), f.Crowns.Count(c => OnHidden(c.At)));
                 // Every Rich card standing there, the brushed palms and their near models among them.
                 int RichCards() => (clutter.ExportedKinds ?? new List<ClutterBuilder.KindExport>()).Select((k, e) => k.Rich is { } r
                     ? r.Placements.Where((p, i) => p.Basis.Determinant() != 0f && clutter.Activation?.IsHidden(e, i) != true && OnHidden(p.Origin)).Count() : 0).Sum();
@@ -757,7 +761,7 @@ internal static class GraphicsSwitchSuites
         var c3 = ctx.ChapterGamez("C3")!;
         var ia = Mech3.Anim.MissionSetup.Load(ctx.RequireInterp(), "C3", "IA1")!;
         ia.BindPartitions(c3);
-        ctx.Check(Mech3.HangarFootprints.Of(c3, ia).Outlines.Count == 0, $"C3's Instant Action script switches every hangar off, so it keeps no footprint");
+        ctx.Check(Mech3.Vegetation.HangarFootprints.Of(c3, ia).Outlines.Count == 0, $"C3's Instant Action script switches every hangar off, so it keeps no footprint");
         try
         {
             VegetationQualitySetting.Resolve(VegetationQualitySetting.Rich, null, null);
@@ -1172,7 +1176,7 @@ internal static class GraphicsSwitchSuites
             var claimedOwner = (Node3D)claimed.GetParent();
             int found = (merge.Claims as AnimRuntime)?.FindNodes(claimedOwner.GetMeta(Mech3.BuiltNode.NameMeta).AsString()).Count ?? 0;
             var direct = merge.MemberMeshes.First();
-            Mech3.WorldMerge.Release((Node3D)direct.GetParent());
+            Mech3.Scene.WorldMerge.Release((Node3D)direct.GetParent());
             var released = PlacedVertices(rig);
             ctx.Check(merge.MemberCount <= members - 3 && !merge.MemberMeshes.Contains(hidden)
                     && !merge.MemberMeshes.Contains(claimed) && !merge.MemberMeshes.Contains(direct),
@@ -1415,7 +1419,7 @@ internal static class GraphicsSwitchSuites
             return null;
         int flattened = 0, hidden = stamps.InstanceCount / 2;
         var at = root.GlobalTransform * stamps.GetInstanceTransform(flattened).Origin;
-        int killed = Mech3.ClutterCull.Destroy(root, Mech3.CraterShape.At(at, radius: 0.01f));
+        int killed = Mech3.Scene.ClutterCull.Destroy(root, Mech3.CraterShape.At(at, radius: 0.01f));
         var placed = stamps.GetInstanceTransform(hidden);
         stamps.SetInstanceTransform(hidden, new Transform3D(placed.Basis.Scaled(Vector3.Zero), placed.Origin));
         return new MovedStamps(kind, flattened, hidden, killed);
@@ -1489,7 +1493,7 @@ internal static class GraphicsSwitchSuites
             if (node is not MeshInstance3D { Mesh: ArrayMesh mesh } mi || !mi.IsVisibleInTree())
                 return;
             bool placed = mi.Name == "mesh" && mi.GetParent() is Node3D owner && owner.HasMeta(Mech3.BuiltNode.IndexMeta);
-            if (!placed && mi.GetParent() is not Mech3.WorldMerge)
+            if (!placed && mi.GetParent() is not Mech3.Scene.WorldMerge)
                 return;
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
@@ -1607,7 +1611,7 @@ internal static class GraphicsSwitchSuites
                 $"{label}: pane {pane.Index + 1} draws the sun's layer and not the copy's (0x{mask:X5})");
             ctx.Check((mask & CullLayers.FlatSeaLayer) == 0,
                 $"{label}: pane {pane.Index + 1} does not carry the flat-sea marker, so it draws the wave ocean (0x{mask:X5})");
-            ctx.Check((mask & Mech3.VegetationModels.Layer) != 0,
+            ctx.Check((mask & Mech3.Vegetation.VegetationModels.Layer) != 0,
                 $"{label}: pane {pane.Index + 1} draws the near vegetation models' layer (0x{mask:X5})");
         }
         foreach (var view in views)
@@ -1622,7 +1626,7 @@ internal static class GraphicsSwitchSuites
             bool flat = (disc & CullLayers.FlatSeaLayer) != 0;
             ctx.Check(fromPane && sun != enhanced && copy == enhanced && flat == enhanced,
                 $"{label}: a disc draws its pane's view less its own airframe, with {(enhanced ? "the copy in place of the sun and the flat-sea marker" : "the sun itself and no flat-sea marker")} (0x{disc:X5}: sun {sun}, copy {copy}, flat sea {flat})");
-            ctx.Check(!enhanced || (disc & Mech3.VegetationModels.Layer) == 0,
+            ctx.Check(!enhanced || (disc & Mech3.Vegetation.VegetationModels.Layer) == 0,
                 $"{label}: and under Enhanced draws no near vegetation model (0x{disc:X5})");
             ctx.Check((disc & CullLayers.WorldFlareBand) == 0
                 && panes.Any(p => (p.Camera.CullMask & Display.SplitScreen.WorldFlareLayer(p.Index)) != 0),
@@ -1647,7 +1651,7 @@ internal static class GraphicsSwitchSuites
             var rigs = new List<Flight.Rigs.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = root } };
             var rigSpec = SessionSpec.Parse(new[] { "--chapter=C2", "--mission=MP2" });
             var weather = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
-            weather.Build(zrdr, rigs, Array.Empty<Mech3.HorizonZone>(), _ => { });
+            weather.Build(zrdr, rigs, Array.Empty<Mech3.Scene.HorizonZone>(), _ => { });
             var copy = SpyglassSun.Build(sun);
             root.AddChild(copy);
             var below = Crossed(weather, rigs, Vector3.Zero, copy, sun);
@@ -1693,10 +1697,10 @@ internal static class GraphicsSwitchSuites
 
     // No kept Rich or added stamp's card reaches a standing hangar, while some stand within 60 m of one. A card reaches
     // its half width, at the stamp's scale. The Rich bake is read off its placements, which hold where a counter reads none.
-    private static void StampsClear(TestContext ctx, Mech3.ClutterBuilder clutter, string flight)
+    private static void StampsClear(TestContext ctx, Mech3.Scene.ClutterBuilder clutter, string flight)
     {
         var hangars = clutter.Hangars;
-        var stamps = (clutter.ExportedKinds ?? new List<Mech3.ClutterBuilder.KindExport>()).Where(k => k.Rich != null)
+        var stamps = (clutter.ExportedKinds ?? new List<Mech3.Scene.ClutterBuilder.KindExport>()).Where(k => k.Rich != null)
             .SelectMany(k => k.Rich!.Placements.Where(p => p.Basis.Determinant() != 0f).Select(p => (At: p.Origin, Reach: p.Basis.Y.Length() * k.Width / 2f))).ToList();
         int onFloor = stamps.Count(s => hangars.Covers(s.At, s.Reach - HangarEdgeSlackM)), near = stamps.Count(s => hangars.Covers(s.At, 60f));
         ctx.Check(onFloor == 0 && near > 0, $"no kept {flight} stamp's card reaches a hangar ({onFloor} of {stamps.Count}), {near} within 60 m of one");
@@ -1716,7 +1720,7 @@ internal static class GraphicsSwitchSuites
         // With no script and no built world every building stands, so each is read; the flight's own set drops the switched
         // off (a parked mover). Each drawn vertex of each building, where the world walk places it, lies on a footprint.
         var gamez = clutter.Gamez;
-        var every = Mech3.HangarFootprints.Of(gamez, clearance: hangars.Clearance);
+        var every = Mech3.Vegetation.HangarFootprints.Of(gamez, clearance: hangars.Clearance);
         var parent = new Dictionary<int, int>();
         foreach (var node in gamez.Nodes)
         {
@@ -1734,7 +1738,7 @@ internal static class GraphicsSwitchSuites
         }
         var read = new HashSet<int>();
         var bare = new List<string>();
-        Mech3.VegetationGround.WalkWorld(gamez, "world1", (node, mesh, xf) =>
+        Mech3.Vegetation.VegetationGround.WalkWorld(gamez, "world1", (node, mesh, xf) =>
         {
             if (BuildingOf(node.Index) is not { } building)
                 return;
@@ -1747,11 +1751,11 @@ internal static class GraphicsSwitchSuites
             }
         });
         // A point less than the clearing from a paved run's middle is that close to the paving too, so it must be covered.
-        float reach = Mech3.GeneratedWorld.AirfieldClearM - 1f;
+        float reach = Mech3.Generated.GeneratedWorld.AirfieldClearM - 1f;
         var ring = paved.SelectMany(c => new[] { c, c + new Vector2(reach, 0f), c - new Vector2(reach, 0f), c + new Vector2(0f, reach), c - new Vector2(0f, reach) });
         bare.AddRange(ring.Where(c => !hangars.Covers(c.X, c.Y)).Select(c => $"clearing at {c}"));
         ctx.Check(paved.Count > 0 && read.Count == grid.ObjectNodes.Count && bare.Count == 0 && hangars.Outlines.Count > paved.Count,
-            $"{Mech3.GeneratedWorld.AirfieldClearM:0} m round the airfield's {paved.Count} paved runs and the {read.Count} of {grid.ObjectNodes.Count} buildings stood are footprints, {hangars.Outlines.Count} in the flight (uncovered: {string.Join(", ", bare)})");
+            $"{Mech3.Generated.GeneratedWorld.AirfieldClearM:0} m round the airfield's {paved.Count} paved runs and the {read.Count} of {grid.ObjectNodes.Count} buildings stood are footprints, {hangars.Outlines.Count} in the flight (uncovered: {string.Join(", ", bare)})");
         StampsClear(ctx, clutter, "islands 813935080");
         if (stage.CanopyClumpField is { } clumps)
         {
@@ -1771,14 +1775,14 @@ internal static class GraphicsSwitchSuites
             return;
         }
         var buildings = grid.ObjectNodes.Count;
-        var works = grid.Objects.Count(o => Mech3.SetPieceKit.IsWork(o.Name));
-        var near = grid.Objects.Where(o => !Mech3.SetPieceKit.IsWork(o.Name)).Select(o => new Vector2(o.Position.X, o.Position.Z)).ToList();
+        var works = grid.Objects.Count(o => Mech3.Generated.SetPieceKit.IsWork(o.Name));
+        var near = grid.Objects.Where(o => !Mech3.Generated.SetPieceKit.IsWork(o.Name)).Select(o => new Vector2(o.Position.X, o.Position.Z)).ToList();
         int read = 0, kept = 0;
         foreach (var s in rail.Tunnels.Where(s => s.Pieces != null))
         {
             for (float a = s.From + 48f; a < s.To - 48f; a += 16f)
             {
-                var at = Mech3.GeneratedLines.At(rail.Line, a).At;
+                var at = Mech3.Generated.GeneratedLines.At(rail.Line, a).At;
                 if (near.Any(b => b.DistanceTo(at) < 60f))
                     continue;
                 read++;
@@ -1818,7 +1822,7 @@ internal static class GraphicsSwitchSuites
             var cards = field.Draws.SelectMany(m => Enumerable.Range(0, m.Multimesh.InstanceCount).Select(i => m.Position + m.Multimesh.GetInstanceTransform(i).Origin)).ToList();
             ctx.Check(cards.Count > 0 && cards.Count(c => OnFloor(c)) == 0, $"no {flight} card stands on a hangar ({cards.Count(c => OnFloor(c))} of the {cards.Count} built around them)");
 
-            var shells = Mech3.GroundCoverShells.Build(clutter.Gamez, clutter.Mask, textures, entry, hangars: hangars);
+            var shells = Mech3.Vegetation.GroundCoverShells.Build(clutter.Gamez, clutter.Mask, textures, entry, hangars: hangars);
             var pieces = new List<Vector3>();
             foreach (var m in shells?.GetChildren().OfType<MultiMeshInstance3D>() ?? Enumerable.Empty<MultiMeshInstance3D>())
             {
@@ -1862,8 +1866,8 @@ internal static class GraphicsSwitchSuites
         var centres = chunks.SelectMany(m => Centres(m)).ToList();
         int cleared = centres.Count(p => TexelAt(p) == 0);
         ctx.Check(centres.Count > 0 && cleared == 0, $"no C1 shell piece of {centres.Count} stands on a cleared mask texel ({cleared})");
-        var picked = Mech3.VegetationGround.PaintedSurface(gamez, t => entry.CoverFor(t) != null);
-        double bare = picked.Sum(t => Mech3.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
+        var picked = Mech3.Vegetation.VegetationGround.PaintedSurface(gamez, t => entry.CoverFor(t) != null);
+        double bare = picked.Sum(t => Mech3.Vegetation.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
             new Vector2(mask.MinX, mask.MinZ), texel, (i, j) => i >= 0 && j >= 0 && i < mask.Side && j < mask.Side && texels[(j * mask.Side) + i] == 0).Count);
         ctx.Check(bare > 0, $"the strip clearance holds {bare:0} pieces of picked ground the shells leave bare");
 
@@ -1871,13 +1875,13 @@ internal static class GraphicsSwitchSuites
         var cards = field.Draws.SelectMany(m => Enumerable.Range(0, m.Multimesh.InstanceCount).Select(i => m.Position + m.Multimesh.GetInstanceTransform(i).Origin)).ToList();
         int onBare = cards.Count(c => mask.TexelAt(c.X, c.Z) == 0);
         var sample = cards.Where((_, i) => i % Math.Max(1, cards.Count / 60) == 0).ToList();
-        int offPick = sample.Count(c => Mech3.VegetationGround.Decorating(Mech3.VegetationGround.LayersAt(gamez, c + (Vector3.Up * 0.05f)))
+        int offPick = sample.Count(c => Mech3.Vegetation.VegetationGround.Decorating(Mech3.Vegetation.VegetationGround.LayersAt(gamez, c + (Vector3.Up * 0.05f)))
             is not { } layer || entry.CoverFor(layer.Texture) == null);
         ctx.Check(cards.Count > 0 && onBare == 0 && offPick == 0 && field.Bare > 0,
             $"at the strip's edge every card stands on picked ground ({offPick} of {sample.Count} sampled off it) and none on a bare mask texel ({onBare}), {field.Bare} lattice points bare");
 
         // A rail's side faces have no ground shadow, and a point in line with one would read as on it.
-        var rails = Mech3.VegetationGround.Painted(gamez, tx => tx.Equals(RailTexture, StringComparison.OrdinalIgnoreCase)).Chunk(3)
+        var rails = Mech3.Vegetation.VegetationGround.Painted(gamez, tx => tx.Equals(RailTexture, StringComparison.OrdinalIgnoreCase)).Chunk(3)
             .Where(r => MathF.Abs(new Vector2(r[1].X - r[0].X, r[1].Z - r[0].Z).Cross(new Vector2(r[2].X - r[0].X, r[2].Z - r[0].Z))) > 1e-3f).SelectMany(r => r).ToArray();
         if (rails.Length == 0)
         {
@@ -1889,7 +1893,7 @@ internal static class GraphicsSwitchSuites
         bool OnRail(Vector3 p) => p.X >= railLo.X && p.X <= railHi.X && p.Z >= railLo.Z && p.Z <= railHi.Z && OnTriangles(rails, p);
         int cornersOnRail = chunks.Sum(m => ((ArrayMesh)m.Multimesh.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array()
             .Count(v => OnRail(m.Position + v)));
-        int uncutOnRail = picked.Sum(t => Mech3.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
+        int uncutOnRail = picked.Sum(t => Mech3.Vegetation.GroundCoverShells.Clip(new Vector2(t.A.At.X, t.A.At.Z), new Vector2(t.B.At.X, t.B.At.Z), new Vector2(t.C.At.X, t.C.At.Z),
             new Vector2(mask.MinX, mask.MinZ), texel, (_, _) => true).Count(p => OnRail(p.Weights.Aggregate(Vector3.Zero, (s, w) => s + (t.A.At * w.X) + (t.B.At * w.Y) + (t.C.At * w.Z)) / p.Weights.Length)));
         ctx.Check(uncutOnRail > 0 && cornersOnRail == 0,
             $"no shell stands on C1's railway ({rails.Length / 3} triangles): {cornersOnRail} piece corners on it, where {uncutOnRail} uncut pieces stand");
@@ -1911,7 +1915,7 @@ internal static class GraphicsSwitchSuites
         int victim = Enumerable.Range(0, rich.Placements.Count).First(i => rich.Placements[i].Basis.Determinant() != 0f && !stamps.Moved(i));
         var at = root.GlobalTransform * rich.Placements[victim].Origin;
         int zeroBefore = ZeroModels(models);
-        int killed = Mech3.ClutterCull.Destroy(root, Mech3.CraterShape.At(at, radius: 0.01f));
+        int killed = Mech3.Scene.ClutterCull.Destroy(root, Mech3.CraterShape.At(at, radius: 0.01f));
         int zeroCratered = ZeroModels(models);
         ctx.Check(killed >= 1 && zeroCratered == zeroBefore + killed && stamps.Moved(victim),
             $"a crater collapses its stamps' models with their cards ({killed} killed, {zeroBefore} to {zeroCratered} collapsed models)");
@@ -2128,7 +2132,7 @@ internal static class GraphicsSwitchSuites
     // The floor's 24-bit variant pick at a lattice of world points, on the GPU from the world shader's own text and on
     // the CPU. Each pixel holds three bits at 0 or 1, which pass any transfer curve. The index reads off X alone, so a
     // vertical flip moves nothing. The probe pane draws a batch of eight points across.
-    private static (List<uint> Gpu, List<uint> Cpu) FloorPicks(TestContext ctx, Mech3.CityGround.PaintLayout spec, Vector2 origin)
+    private static (List<uint> Gpu, List<uint> Cpu) FloorPicks(TestContext ctx, Mech3.City.CityGround.PaintLayout spec, Vector2 origin)
     {
         const int batches = 64, perBatch = 8, columns = 32, px = 8;
         const float step = 97.31f;
@@ -2136,7 +2140,7 @@ internal static class GraphicsSwitchSuites
         var shader = new Shader
         {
             Code = "shader_type spatial;\nrender_mode unshaded;\nuniform vec4 city_floor_cell;\nuniform vec2 city_floor_origin;\nuniform vec2 probe_origin;\nuniform float probe_first;\n"
-                + Mech3.CityGround.PickCode
+                + Mech3.City.CityGround.PickCode
                 + $"\nvoid fragment() {{\n    float i = probe_first + floor(floor(FRAGCOORD.x) / {px}.0);\n    uint k = uint(mod(floor(FRAGCOORD.x), {px}.0));\n    vec2 xz = probe_origin + vec2(mod(i, {columns}.0), floor(i / {columns}.0)) * {step.ToString("0.0###", CultureInfo.InvariantCulture)};\n"
                 + "    uint p = csky_city_floor_pick(xz / 256.0);\n"
                 + "    uint b = (p >> (3u * k)) & 7u;\n    ALBEDO = vec3(float(b & 1u), float((b >> 1u) & 1u), float((b >> 2u) & 1u));\n}\n",
@@ -2168,8 +2172,8 @@ internal static class GraphicsSwitchSuites
                     gpu.Add(read);
                     int at = (batch * perBatch) + i;
                     float x = origin.X + ((at % columns) * step), z = origin.Y + ((at / columns) * step);
-                    var (ci, cj) = Mech3.CityGround.CellOf(spec, x, z);
-                    cpu.Add(Mech3.CityGround.Pick(ci, cj) & 0xFFFFFFu);
+                    var (ci, cj) = Mech3.City.CityGround.CellOf(spec, x, z);
+                    cpu.Add(Mech3.City.CityGround.Pick(ci, cj) & 0xFFFFFFu);
                 }
             }
             return (gpu, cpu);
@@ -2190,7 +2194,7 @@ internal static class GraphicsSwitchSuites
 
     // How many rays straight down on C5's north squeezed strip land on a squeezed stamp's shape, and how many on a
     // restamped one's.
-    private static (int Squeezed, int Restamped) StripHits(Node3D root, IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds)
+    private static (int Squeezed, int Restamped) StripHits(Node3D root, IReadOnlyList<Mech3.Scene.ClutterBuilder.KindExport> kinds)
     {
         var slots = new Dictionary<(Rid, int), bool>();
         foreach (var kind in kinds.Where(k => k.Colliders != null && k.FollowsCity))
@@ -2223,7 +2227,7 @@ internal static class GraphicsSwitchSuites
 
     // What the city must leave as a bare build has it: the collision census, the region bodies and every solid export's
     // attachment slots. The restamped kinds' own are left out. Then the visible clutter nodes and each export's drawn cell count.
-    private static CityReading ReadCity(Mech3.ClutterBuilder clutter, IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds, Node3D root)
+    private static CityReading ReadCity(Mech3.Scene.ClutterBuilder clutter, IReadOnlyList<Mech3.Scene.ClutterBuilder.KindExport> kinds, Node3D root)
     {
         var restamped = kinds.Where(k => k.Restamped && k.Colliders != null).SelectMany(k => k.Colliders!).OfType<(Rid Body, int Shape)>()
             .GroupBy(c => c.Body).ToDictionary(g => g.Key, g => g.Count());
@@ -2251,7 +2255,7 @@ internal static class GraphicsSwitchSuites
 
     // The city a session draws, counted: its hull kinds, box cells, their stamps, the stamps with a hull, near nodes and
     // dressing instances. Node and instance counts only, which a headless run keeps.
-    private static CityCount CountCity(IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds, Node cityRoot, Mech3.CityDressing dressing)
+    private static CityCount CountCity(IReadOnlyList<Mech3.Scene.ClutterBuilder.KindExport> kinds, Node cityRoot, Mech3.City.CityDressing dressing)
     {
         var hulls = kinds.Where(k => k.City?.Box != null).ToList();
         var cells = hulls.Select(k => k.City!.Box!).Distinct().SelectMany(m => CityCells(cityRoot, m)).ToList();
@@ -2305,13 +2309,13 @@ internal static class GraphicsSwitchSuites
     }
 
     // Each export's Rich transforms and colours as baked now, null for a kind with no variant.
-    private static List<(Transform3D[] Xf, Color[] Colors)?> RichOf(IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds) =>
+    private static List<(Transform3D[] Xf, Color[] Colors)?> RichOf(IReadOnlyList<Mech3.Scene.ClutterBuilder.KindExport> kinds) =>
         kinds.Select(k => k.Rich is { } r
             ? ((Transform3D[], Color[])?)(r.Placements.ToArray(), r.Colors?.ToArray() ?? Array.Empty<Color>())
             : null).ToList();
 
     // The added kinds' Rich transforms as baked now, each with its index among the exports.
-    private static List<(int Index, string Model, Transform3D[] Rich)> AddedOf(IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds) =>
+    private static List<(int Index, string Model, Transform3D[] Rich)> AddedOf(IReadOnlyList<Mech3.Scene.ClutterBuilder.KindExport> kinds) =>
         kinds.Select((k, i) => (k, i)).Where(p => p.k.Added).Select(p => (p.i, p.k.Model, p.k.Rich!.Placements.ToArray())).ToList();
 
     // Whether a point's XZ falls in any of the triangles' XZ shadows, three corners each.
@@ -2336,8 +2340,8 @@ internal static class GraphicsSwitchSuites
     private static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
     // A stamp the mask dropped, inside the cleared disk and not hidden by its node: (export, placement), or null.
-    private static (int K, int I)? DroppedStamp(IReadOnlyList<Mech3.ClutterBuilder.KindExport> kinds,
-        Mech3.ClutterActivation? activation, Vector3 at, float inner, Func<int, bool> wanted)
+    private static (int K, int I)? DroppedStamp(IReadOnlyList<Mech3.Scene.ClutterBuilder.KindExport> kinds,
+        Mech3.Scene.ClutterActivation? activation, Vector3 at, float inner, Func<int, bool> wanted)
     {
         for (int k = 0; k < kinds.Count; k++)
         {
@@ -2403,7 +2407,7 @@ internal static class GraphicsSwitchSuites
         string sheet = "";
         foreach (var (material, texture) in rig.Session.WorldScene?.TexturedMaterials ?? Array.Empty<(ShaderMaterial, string)>())
         {
-            if (Mech3.SceneBuilder.IsOceanBaseTexture(texture) && material.Shader?.Code is { } code
+            if (SurfaceClass.IsOceanBaseTexture(texture) && material.Shader?.Code is { } code
                 && code.Contains(HideCall, StringComparison.Ordinal))
             {
                 sheet = code;
@@ -2492,7 +2496,7 @@ internal static class GraphicsSwitchSuites
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var material = mi.GetSurfaceOverrideMaterial(s) ?? mesh.SurfaceGetMaterial(s);
-                if (material == null || !names.TryGetValue(material, out var texture) || !Mech3.SceneBuilder.IsOceanBaseTexture(texture))
+                if (material == null || !names.TryGetValue(material, out var texture) || !SurfaceClass.IsOceanBaseTexture(texture))
                     continue;
                 var arrays = scene.SurfaceArrays(mesh, s);
                 var v = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
@@ -2900,7 +2904,7 @@ internal static class GraphicsSwitchSuites
     private sealed record CoverReading(string Order, int WorkFrame, bool HeldThroughStall, int Steps, bool Dropped,
         bool CoverInTree, bool HeldAfter, bool PausedAfter, int StepsAfter);
 
-    private sealed record MovedStamps(Mech3.ClutterBuilder.KindExport Kind, int Flattened, int Hidden, int Killed)
+    private sealed record MovedStamps(Mech3.Scene.ClutterBuilder.KindExport Kind, int Flattened, int Hidden, int Killed)
     {
         public override string ToString() => string.Create(CultureInfo.InvariantCulture,
             $"{Kind.Texture} stamp {Flattened} flattened with {Killed} killed, stamp {Hidden} hidden");

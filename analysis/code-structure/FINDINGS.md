@@ -3,9 +3,9 @@
 **Question.** Which types and namespaces of `CSVM/src` depend on each other in a circle, which references
 point against the family order, and which parts of the largest classes share no state with the rest?
 
-**Verdict.** 60 type cycles, the largest of 87 net messages and 64 types in `Mech3`. None of the 9,872 references
-between namespaces points upward. The clusters, the tables and what follows from them are in
-[`docs/PLAN-code-structure.md`](../../docs/PLAN-code-structure.md).
+**Verdict.** 65 type cycles, the largest of 87 net messages, 60 types in the career and 45 in the original's menus.
+The largest in `Mech3` has 28. None of the 10,036 references between namespaces points upward. The clusters,
+the tables and what follows from them are in [`docs/PLAN-code-structure.md`](../../docs/PLAN-code-structure.md).
 
 ## Running it
 
@@ -28,8 +28,8 @@ The extractor takes about 45 s on four cores and writes to `.scratch/code-struct
 | `methods.tsv` | method, type, lines, place, longest first |
 | `members.tsv` | per member of a type of 1,000 lines and more: lines, place, the state it reads, the members it calls |
 
-`analyse.py` answers from those files. Its header lists the commands `cycles`, `upward`, `clusters`, `users`
-and `parts`. It reads the family ranks and the order inside the families out of
+`analyse.py` answers from those files. Its header lists the commands `cycles`, `upward`, `clusters` and
+`users`. It reads the family ranks and the order inside the families out of
 `CSVM.Tests/FamilyOrderTests.cs`. `clusters` needs `networkx`.
 
 ## What its answers are worth
@@ -39,7 +39,6 @@ and `parts`. It reads the family ranks and the order inside the families out of
 - **Inferred.** `clusters` groups members by the state they share, with a modularity search. It does not see
   the order of calls inside a simulation step. State that more than 12 % of the members read is left out,
   and so are members of more than 170 lines and the build and step sequences.
-- **Assumed.** `parts` sorts `Mech3` by the names of its types, `Mech3.Anim` apart.
 
 ## Instrument bugs
 

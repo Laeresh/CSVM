@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Anim;

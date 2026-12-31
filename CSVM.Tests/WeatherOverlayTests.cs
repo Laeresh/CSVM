@@ -3,12 +3,12 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using CSVM.Effects;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;
 using Xunit;
-using Kind = CSVM.Mech3.BiomeProfile.WeatherKind;
+using Kind = CSVM.Mech3.Generated.BiomeProfile.WeatherKind;
 
 namespace CSVM.Tests;
 

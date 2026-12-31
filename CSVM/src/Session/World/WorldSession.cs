@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.City;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using CSVM.Utils;
 using Godot;
 
@@ -252,7 +256,7 @@ public sealed class WorldSession
                 Ways = gamez.Generated() is { } ways ? new HangarFootprints(ways.Ways()) : HangarFootprints.None,
                 Along = entry != null && gamez.Generated() is { } beds ? GeneratedWorld.BedPlants(beds, entry) : Array.Empty<(VegetationSet, Func<float, float, float>)>(),
                 AlongReach = gamez.Generated() is { } reach ? reach.BedReaches : null,
-                TemplateGround = gamez.Generated()?.TemplateGround ?? Array.Empty<ClutterBuilder.TemplateTriangle>(),
+                TemplateGround = gamez.Generated()?.TemplateGround ?? Array.Empty<TemplateTriangle>(),
                 Dropped = gamez.Generated()?.Profile.Plants.DropModels ?? Array.Empty<string>(),
             };
             if (clutterBuilder.Build(clutterNames, collision: o.Collision) is { } clutter)
@@ -282,7 +286,7 @@ public sealed class WorldSession
         if (s.Dressing != null)
             root.AddChild(s.Dressing.Root);
         // A generated world's stones, built on the first follow with Rich on.
-        s.Stones = GeneratedStones.Create(gamez, builder.Scene);
+        s.Stones = GeneratedStones.Create(gamez, v => builder.Scene.SharedMesh(v, clutterFade: true));
         if (s.Stones != null)
             root.AddChild(s.Stones.Root);
         // A generated world's trees, placed on the first follow whatever the Vegetation Quality.

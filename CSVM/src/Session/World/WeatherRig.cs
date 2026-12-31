@@ -8,6 +8,7 @@ using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Objectives;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -18,13 +19,12 @@ namespace CSVM.Session.World;
 /// <summary>Loads and applies the flown mission's weather (<see cref="Build"/>) and drives the
 /// per-rig skydome/whiteout/deck/zone-gate update every frame (<see cref="Tick"/>). Constructed
 /// once per session, same lifetime as <see cref="Roster.LiveryResolver"/>/<see cref="Roster.SpawnPicker"/>/
-/// <see cref="WorldEffectsFactory"/>. The horizon build loop stays on <c>GameSession</c>, a
-/// <c>SceneBuilder</c> concern, not weather state, and <see cref="Build"/> only invokes it as a
-/// callback between resolving the zone and applying fog/whiteout/precip.
+/// <see cref="WorldEffectsFactory"/>. The horizon build loop is no weather state and stays on
+/// <c>GameSession</c>. <see cref="Build"/> calls it back between resolving the zone and applying
+/// fog/whiteout/precip.
 /// This class is the sole owner of render visibility: <see cref="Tick"/> narrows each camera's
-/// cull mask to its own <see cref="CSVM.Mech3.ZoneGate"/> state and switches this rig's own deck
-/// and dome copies with <c>Node3D.Visible</c> under the same rule. Full decode:
-/// docs/org/weather.md.</summary>
+/// cull mask to its own <see cref="CSVM.Mech3.Scene.ZoneGate"/> state. It switches this rig's own deck
+/// and dome copies under the same rule (docs/org/weather.md).</summary>
 public sealed class WeatherRig
 {
 
@@ -493,9 +493,9 @@ public sealed class WeatherRig
 
     /// <summary>The trailing zone number of a <c>zone1</c>/<c>zone2</c>/<c>zone3</c> name, or null
     /// for anything else, the <c>--sky-zone</c> STATE OVERRIDE. An explicit
-    /// <c>--sky-zone=zoneN</c> forces the <see cref="CSVM.Mech3.ZoneGate"/> to state N as well as
-    /// pinning the fog: the flag exists so an inspection pose reproduces, and a pose whose fog
-    /// said <c>zone2</c> while its CONTENT was culled for state 1 would not be that. Public and
+    /// <c>--sky-zone=zoneN</c> forces the <see cref="CSVM.Mech3.Scene.ZoneGate"/> to state N as well as
+    /// pinning the fog. The flag exists so an inspection pose reproduces. A pose whose fog said
+    /// <c>zone2</c> while its CONTENT was culled for state 1 would not be that. Public and
     /// static because it is the rule, not a helper.</summary>
     public static int? ZoneNumberOf(string zoneName)
     {
@@ -977,9 +977,9 @@ public sealed class WeatherRig
     /// leaves the deck at 0, unread where <c>rig.Deck</c> is null.</summary>
     public void SetDeckAltitude(float altitude) => _deckAltitude = altitude;
 
-    /// <summary>Everything decided per camera, once per rig: re-centers the skydome, fades the
-    /// cloud-band whiteout, places the cloud deck in its regime, and applies the
-    /// <see cref="CSVM.Mech3.ZoneGate"/> cull mask for that camera's weather state, plus
+    /// <summary>Everything decided per camera, once per rig. It re-centers the skydome, fades the
+    /// cloud-band whiteout and places the cloud deck in its regime. It applies the
+    /// <see cref="CSVM.Mech3.Scene.ZoneGate"/> cull mask for that camera's weather state, and
     /// <c>Node3D.Visible</c> on this rig's own deck and dome copies. Every camera in the session
     /// comes through here, including the freecam/probe camera, so a scripted shot obeys the same
     /// rules the player does.</summary>
@@ -1607,7 +1607,7 @@ public sealed class WeatherRig
     private void LoadWeather(ZrdrSet missionZrdr, IReadOnlyList<HorizonZone> horizonZones)
     {
         _weather = WeatherState.Load(missionZrdr);
-        _lighting ??= LightingTable.Load(_worldSpec.SkyFile(Mech3.BiomeProfile.LightingFile) ?? LightingTable.DefaultPath);
+        _lighting ??= LightingTable.Load(_worldSpec.SkyFile(Mech3.Generated.BiomeProfile.LightingFile) ?? LightingTable.DefaultPath);
         _tuned.Clear();
         if (_weatherMission != null)
             Log.Info("world", $"weather: {_worldSpec.Chapter}/{_worldSpec.Mission} flies {_weatherMission}'s weather.json{(_weather == null ? " (absent)" : "")}, the career contract's roll; the Enhanced tune reads {_worldSpec.Chapter}/{_weatherMission}, the night flag {_worldSpec.Chapter}/{_worldSpec.Mission}");
@@ -1618,13 +1618,13 @@ public sealed class WeatherRig
             Log.Info("world", $"weather: {_worldSpec.Chapter}/{_worldSpec.Mission} is a moonlit mission (night in lighting.json), lit as night under Enhanced");
         }
         if (_worldSpec.SkyTime is { } time)
-            _weather?.SetNight(time == Mech3.BiomeProfile.SkyTime.Night);
+            _weather?.SetNight(time == Mech3.Generated.BiomeProfile.SkyTime.Night);
         // The one place a weather kind enters: every reader below and the rig's later zone applies see the overlaid
         // zones and wind. After the night mark, which the overlay never moves.
         if (_weather != null)
         {
             var kind = _worldSpec.Weather;
-            var dust = _worldSpec.GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky.DustColour is [var r, var g, var b]
+            var dust = _worldSpec.GeneratedBiome is { } biome && Mech3.Generated.BiomeProfile.Named(biome)?.Sky.DustColour is [var r, var g, var b]
                 ? new Color(r / 255f, g / 255f, b / 255f) : (Color?)null;
             _weather.ApplyOverlay(kind, WeatherState.Overlay.Of(kind), dust);
         }

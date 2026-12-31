@@ -588,13 +588,13 @@ internal sealed class CareerSortieBriefing : CareerSortiePage
             threats.Add(Lines.Format("career_sortie.weather", w));
         }
 
-        if (m.Night || m.Time is Mech3.BiomeProfile.SkyTime.Night)
+        if (m.Night || m.Time is Mech3.Generated.BiomeProfile.SkyTime.Night)
         {
             threats.Add(Lines.Text("career_sortie.night"));
         }
-        else if (m.Time is Mech3.BiomeProfile.SkyTime.Dawn or Mech3.BiomeProfile.SkyTime.Dusk)
+        else if (m.Time is Mech3.Generated.BiomeProfile.SkyTime.Dawn or Mech3.Generated.BiomeProfile.SkyTime.Dusk)
         {
-            threats.Add(Lines.Text(m.Time == Mech3.BiomeProfile.SkyTime.Dawn ? "career_sortie.dawn" : "career_sortie.dusk"));
+            threats.Add(Lines.Text(m.Time == Mech3.Generated.BiomeProfile.SkyTime.Dawn ? "career_sortie.dawn" : "career_sortie.dusk"));
         }
 
         var terms = Enumerable.Range(0, CareerContractsContent.TermWords.Length)

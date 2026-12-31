@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM;
 using CSVM.Effects;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -1135,8 +1135,8 @@ public class SessionSpecTests
     [Fact]
     public void TheEmptyStageDefaultsThePlacementItHasNoSpawnListFor()
     {
-        Assert.Equal(new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f), S("--stage=empty").Placement.SpawnAt);
-        Assert.Equal(Mech3.EmptyStage.CameraPos, S("--stage=empty", "--freecam").Placement.CamPos);
+        Assert.Equal(new Vector3(0f, Mech3.Scene.EmptyStage.SpawnAltitude, 0f), S("--stage=empty").Placement.SpawnAt);
+        Assert.Equal(Mech3.Scene.EmptyStage.CameraPos, S("--stage=empty", "--freecam").Placement.CamPos);
         Assert.Equal(new Vector3(1, 2, 3), S("--stage=empty", "--pos=1,2,3").Placement.SpawnAt);
     }
 

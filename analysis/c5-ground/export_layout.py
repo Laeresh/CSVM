@@ -18,7 +18,7 @@ no pixels:
   flagged ground with no layer beneath.
 
 Conventions, also written into the file's `conventions`: UV as `Clutter.ParseTemplate` projects a
-decoration (`CSVM/src/Mech3/Clutter.cs`), u along the texture's columns and v along its rows,
+decoration (`CSVM/src/Mech3/Scene/Clutter.cs`), u along the texture's columns and v along its rows,
 one unit per 256 m repeat. A lot's origin is wrapped into [0, 1); its polygons stay whole and
 may cross the tile edge, so a consumer draws each one again shifted by -1 and +1 in u and v.
 Numbers are rounded to 1e-5 UV (2.6 mm) and 0.1 m.

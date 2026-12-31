@@ -131,7 +131,7 @@ public sealed partial class HeadLockedQuads : Node3D
     }
 
     /// <summary>The draw order of one tier, among the world's transparents. The stereo interior's
-    /// glass draws between the whiteout and the flash (<c>Mech3.SceneBuilder.XrInteriorBlendPriority</c>),
+    /// glass draws between the whiteout and the flash (<c>Mech3.Scene.SceneBuilder.XrInteriorBlendPriority</c>),
     /// as the flat cockpit pass sits between their canvas layers.</summary>
     public static int PriorityOf(Tier tier) => tier switch
     {

@@ -8,6 +8,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -915,7 +916,7 @@ internal static class CampaignSuites
                         $"{spots.Count} spot(s), all shadowed as far out as they light");
                     ctx.Check(spots.All(l => (-l.GlobalBasis.Z).Dot(Vector3.Down) > 0.99f), $"every spot points straight down");
                     var hangar = world.Runtime.FindNodeByIndex(world.Gamez.FindByName(Effects.InteriorFill.Hangar)!.Index)!;
-                    var box = Mech3.SubtreeBounds.WorldAabb(hangar);
+                    var box = Mech3.Scene.SubtreeBounds.WorldAabb(hangar);
                     ctx.Check(spots.All(l => box.HasPoint(l.GlobalPosition) && l.GlobalPosition.Y < box.End.Y - 20f),
                         $"every spot hangs inside the hangar's box {box}, under the roof");
                     ctx.Check(lamps.Visible == enhanced, $"drawn only under Enhanced (visible={lamps.Visible})");

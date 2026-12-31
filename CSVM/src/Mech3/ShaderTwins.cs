@@ -121,7 +121,7 @@ internal static class ShaderTwins
     public static ShaderMaterial Copy(ShaderMaterial source)
     {
         var copy = (ShaderMaterial)source.Duplicate();
-        SceneBuilder.FollowSlabAs(source, copy);
+        DrawOrder.FollowSlabAs(source, copy);
         if (Tracked.TryGetValue(source, out var follow))
             Tracked[copy] = follow;
         return copy;
@@ -159,7 +159,7 @@ internal static class ShaderTwins
         if (source.Shader is not { } shader || FadeCode(shader.Code) is not { } code)
             return null;
         var copy = (ShaderMaterial)source.Duplicate();
-        SceneBuilder.FollowSlabAs(source, copy);
+        DrawOrder.FollowSlabAs(source, copy);
         if (Tracked.TryGetValue(source, out var follow) && !follow.Fade)
             return Follow(copy, follow.Twins, fade: true, follow.World);
         copy.Shader = Pooled(code, FadeFamily);

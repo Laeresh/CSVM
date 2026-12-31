@@ -2,7 +2,7 @@
 
 Answers, per chapter and with NO engine running: how many world polygons would the ORIGINAL
 engine's clutter stamper (`crimson.exe`, `cls_clutter.cpp`) visit that the REMAKE's
-`ClutterBuilder` (`CSVM/src/Mech3/Clutter.cs`) does not, and vice versa -- so Wave B's rewrite
+`ClutterBuilder` (`CSVM/src/Mech3/Scene/Clutter.cs`) does not, and vice versa -- so Wave B's rewrite
 has a baseline to compare against, per the plan's ⚠ WORLD-25 ("a bigger census is not proof of
 better coverage").
 
@@ -33,11 +33,11 @@ read via the Ghidra MCP 2026-08-09):
                 template up by texture name. A two-layer polygon whose layers both name
                 registered templates is stamped TWICE.
 
-Remake (`ClutterBuilder`, `CSVM/src/Mech3/Clutter.cs`):
+Remake (`ClutterBuilder`, `CSVM/src/Mech3/Scene/Clutter.cs`):
 
   PlaceOnWorld (:635-667)   walks `world.Children` + `world.PartitionNodes`, recursing through
                             EVERY child node with no active-flag check and no node-type check at
-                            all -- only `WorldBuilder.SkipWorldNode` (name `horizon`/`dzpaths`/
+                            all -- only `WorldParts.SkipWorldNode` (name `horizon`/`dzpaths`/
                             `fvol*`) and a non-nearest-LOD skip.
   PlaceOnMesh (:669-699)    matches only `poly.MaterialIndex` -- i.e. texture LAYER 0 ONLY; a
                             second/third material entry (`docs/formats/gamez.md`'s "a polygon's

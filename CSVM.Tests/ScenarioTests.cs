@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using Xunit;
 

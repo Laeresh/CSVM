@@ -302,7 +302,7 @@ from this page and where it departs:
   the player's own interior cockpit mesh casts no silhouette.
 - **A model pack replacement casts the original's silhouette unless the pack ships a shadow mesh.**
   The triangles and the box are read off the gamez model a replacement draws over
-  (`SceneBuilder.GameplayMesh`), never off the drawn replacement: the raster runs on the CPU per
+  (`BuiltNode.GameplayMesh`), never off the drawn replacement: the raster runs on the CPU per
   aircraft per frame, and a 44,793-triangle third-party autogyro replacement measured 2.4 ms a
   raster in a debug build against 0.15 ms for the autogyro's own 1,098 triangles. A pack may instead
   ship `planes/<airframe>/shadow.glb`, a low-poly mesh in the airframe's frame, which stands in for

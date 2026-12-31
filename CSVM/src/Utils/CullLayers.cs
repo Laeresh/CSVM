@@ -11,7 +11,7 @@ public static class CullLayers
     /// <summary>The layer the world sun is drawn on under Enhanced Graphics
     /// (<c>Launch.EnhancedLook.ApplySun</c>). Every pane camera draws it and the spyglass disc's
     /// camera does not, so the disc renders no sun shadow pass. The faithful sun keeps layer 1. The
-    /// near vegetation models draw on it too (<c>Mech3.VegetationModels.Layer</c>), so no disc
+    /// near vegetation models draw on it too (<c>Mech3.Vegetation.VegetationModels.Layer</c>), so no disc
     /// draws them.</summary>
     public const uint SunLayer = 1u << 7;
 

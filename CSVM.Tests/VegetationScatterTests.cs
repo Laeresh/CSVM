@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Vegetation;
 using Godot;
 using Xunit;
 
@@ -80,9 +80,9 @@ public sealed class VegetationScatterTests
     [Fact]
     public void TheStrictEdgeTestAndTheDedupHold()
     {
-        var a = ClutterBuilder.UvTriangle.Build(new Vector3(0f, 0f, 0f), new Vector3(100f, 0f, 0f), new Vector3(100f, 0f, 100f),
+        var a = UvTriangle.Build(new Vector3(0f, 0f, 0f), new Vector3(100f, 0f, 0f), new Vector3(100f, 0f, 100f),
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), out _)!;
-        var b = ClutterBuilder.UvTriangle.Build(new Vector3(0f, 0f, 0f), new Vector3(100f, 0f, 100f), new Vector3(0f, 0f, 100f),
+        var b = UvTriangle.Build(new Vector3(0f, 0f, 0f), new Vector3(100f, 0f, 100f), new Vector3(0f, 0f, 100f),
             new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f), out _)!;
         var points = new[] { new VegetationScatter.Point(0.5, 0.5, 0.1), new VegetationScatter.Point(0.7, 0.2, 0.5), new VegetationScatter.Point(0.2, 0.7, 0.9) };
         var seen = new HashSet<(int, int, int)>();
@@ -113,7 +113,7 @@ public sealed class VegetationScatterTests
             var a = Uv();
             Vector2 Near() => a + new Vector2((float)((rng.NextDouble() - 0.5) * span), (float)((rng.NextDouble() - 0.5) * span));
             var (b, c) = (Near(), n % 7 == 0 ? a + ((Near() - a) * 1e-3f) : Near());
-            var tri = ClutterBuilder.UvTriangle.Build(new Vector3(a.X * 64f, 0f, a.Y * 64f), new Vector3(b.X * 64f, 3f, b.Y * 64f),
+            var tri = UvTriangle.Build(new Vector3(a.X * 64f, 0f, a.Y * 64f), new Vector3(b.X * 64f, 3f, b.Y * 64f),
                 new Vector3(c.X * 64f, 0f, c.Y * 64f), a, b, c, out _);
             if (tri == null)
                 continue;
@@ -227,11 +227,11 @@ public sealed class VegetationScatterTests
     }
 
     // A 100 m square repeat (one hectare) over UVs 0..4 on each axis, half of it as one triangle.
-    private static ClutterBuilder.UvTriangle Tri(Vector3 at) => ClutterBuilder.UvTriangle.Build(
+    private static UvTriangle Tri(Vector3 at) => UvTriangle.Build(
         at, at + new Vector3(400f, 0f, 0f), at + new Vector3(0f, 0f, 400f),
         new Vector2(0f, 0f), new Vector2(4f, 0f), new Vector2(0f, 4f), out _)!;
 
-    private static List<VegetationScatter.Candidate> Place(ClutterBuilder.UvTriangle tri, int seed, double perRepeat)
+    private static List<VegetationScatter.Candidate> Place(UvTriangle tri, int seed, double perRepeat)
     {
         int deduped = 0;
         var points = new VegetationScatter.Scatter(seed).Take((int)Math.Ceiling(perRepeat));

@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Extraction;
-using CSVM.Mech3;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Godot;
 using Xunit;
 

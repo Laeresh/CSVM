@@ -459,14 +459,14 @@ A live change runs `EnhancedLook.FollowWordSettings`, which has `Launch/Vegetati
 (`Follow`); a mode switch recuts them too. The VIDEO page shows it as the Vegetation dropdown under View Distance.
 
 ## src/Utils/VegetationModelsSetting.cs
-How far the Rich vegetation draws its near 3D models (`Mech3/VegetationModels.cs`): `off`, `near` (400 to 600 m, the default),
+How far the Rich vegetation draws its near 3D models (`Mech3/Vegetation/VegetationModels.cs`): `off`, `near` (400 to 600 m, the default),
 `far` (600 to 900 m), `veryfar` (900 to 1350 m) or `extreme` (1200 to 1800 m); `VegetationModels.BandFor` holds the bands.
 `veryfar` and `extreme` also push the Rich cards' fade, their cells' ranges, the clump handover and C3's crown models out 1.5x or 2x
 (`VegetationModels.Reach`), so the models stand where cards still draw; other clutter keeps the View Distance fade. It resolves as `VegetationQualitySetting` does: `--vegetation-models=`,
 the saved `vegetationModels` word, the `graphics.vegetationModels` key, then `near` on every machine and under `--det`, the Steam Deck
 included. A live change runs `EnhancedLook.FollowWordSettings`, which recuts the clutter with no rebuild: the model cells drop
 or stand and take the word's range, the cards and models take its band. The VIDEO page shows it as the 3D Scenery dropdown under
-Vegetation, since a word other than `off` also draws C5's script-built city (`Mech3/CityModels.cs`).
+Vegetation, since a word other than `off` also draws C5's script-built city (`Mech3/City/CityModels.cs`).
 
 ## src/Utils/CloudShadowSetting.cs
 Whether Enhanced draws the cloud shadows (`Effects/CloudShadow.cs`): `off` or `on`. It resolves as `GroundCoverSetting` does:
@@ -574,8 +574,8 @@ lighting lab's toggle, unsaved as the cloud lab's is. The VIDEO page shows it as
 Volumetric Clouds.
 
 ## src/Utils/GroundCoverSetting.cs
-How the Rich vegetation draws grass and crops near the camera: `off`, `shells` (`Mech3/GroundCoverShells.cs`) or `cards`
-(`Mech3/GroundCover.cs`), the default. It resolves as `VegetationModelsSetting` does: `--ground-cover=`, the saved
+How the Rich vegetation draws grass and crops near the camera: `off`, `shells` (`Mech3/Vegetation/GroundCoverShells.cs`) or `cards`
+(`Mech3/Vegetation/GroundCover.cs`), the default. It resolves as `VegetationModelsSetting` does: `--ground-cover=`, the saved
 `groundCover` word, the `graphics.groundCover` key, then `cards` under `--det` and otherwise `FallbackFor(integrated)`: `off` on an
 integrated GPU (the Steam Deck) under `default_integrated_gpu`, `cards` otherwise, whatever the OS. A live change reaches
 `Launch/VegetationStage.cs`'s `Follow`, which builds the word's cover and drops the other with no

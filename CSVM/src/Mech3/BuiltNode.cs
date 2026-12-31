@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -24,8 +26,69 @@ public static class BuiltNode
     /// the animation runtime indexes it by name alone.</summary>
     public static readonly StringName AppendedMeta = "cs_appended";
 
+    /// <summary>Meta key a collider carries when its surface class is water or buildings.</summary>
+    public static readonly StringName SurfaceMeta = "csky_surface";
+
+    /// <summary>Meta key a replaced mesh instance holds its gamez model under, read through
+    /// <see cref="GameplayMesh"/>.</summary>
+    public static readonly StringName GamezMeshMeta = "csvm_gamez_mesh";
+
+    /// <summary>Meta key EVERY collider carries: an <c>int</c>, the original's numeric surface
+    /// type id (<see cref="GameZMaterial.SoilId"/>). Every polygon in the body shares it, since
+    /// bodies are split by soil as well as class (<c>MeshColliders</c>). A different
+    /// name space from <see cref="SurfaceMeta"/>'s texture-derived class, so it is never spelled
+    /// as that string.</summary>
+    public static readonly StringName SurfaceIdMeta = "csky_surface_id";
+
+    /// <summary>Meta key a collider carries when its node authors <see cref="GameZNode.CanModify"/>:
+    /// a <c>bool</c>, always true where present. The crater carve is refused on any collider without
+    /// it, and no shipped node sets it (docs/org/craters.md). Read by <see cref="CanModify"/>.</summary>
+    public static readonly StringName CanModifyMeta = "csky_can_modify";
+
+    /// <summary>Meta key a mission-structure node carries when the mission being built is one it
+    /// authors an owner for. The value is an <c>int</c>, that owner's team
+    /// (<see cref="GameZNode.MissionStructureTeam"/>). A flagged node authoring no owner for this
+    /// mission carries none, since an unowned object is nobody's target either way. Read by
+    /// <see cref="DestructibleRegistry.Register"/>.</summary>
+    public static readonly StringName MissionStructureTeamMeta = "csky_mstruct_team";
+
+    /// <summary>Meta key every flagged mission-structure node that is a gasbag carries: a
+    /// <c>bool</c>, always true where present. A turret's candidate pass drops these; the player's
+    /// own selection keeps them.</summary>
+    public static readonly StringName MissionStructureGasbagMeta = "csky_mstruct_gasbag";
+
+    /// <summary>Whether a struck collider's node accepts a crater, the original's
+    /// <c>CAN_MODIFY</c> gate read off <see cref="CanModifyMeta"/>.</summary>
+    public static bool CanModify(Node? collider) => collider != null && collider.HasMeta(CanModifyMeta);
+
+    /// <summary>The mesh a plane's hulls and a shootable round's box read from <paramref name="instance"/>.
+    /// It is the gamez model a replacement draws over, else the drawn mesh. ⚠ Never read a hull or hit box off <c>Mesh</c>; a pack would reshape it.</summary>
+    public static Mesh? GameplayMesh(MeshInstance3D instance) =>
+        instance.HasMeta(GamezMeshMeta) ? instance.GetMeta(GamezMeshMeta).As<Mesh>() : instance.Mesh;
+
+    /// <summary>The local box a site, a zone, a range gate or an effect measures
+    /// <paramref name="instance"/> by: its gamez model's under a replacement, else its own.</summary>
+    public static Aabb GameplayAabb(VisualInstance3D instance) =>
+        instance.HasMeta(GamezMeshMeta) && instance.GetMeta(GamezMeshMeta).As<Mesh>() is { } gamez
+            ? gamez.GetAabb() : instance.GetAabb();
+
     /// <summary>The node's original gamez name, or its Godot name where nothing stamped one. Log
     /// lines name a node by this.</summary>
     internal static string NameOf(Node3D n) =>
         n.HasMeta(NameMeta) ? n.GetMeta(NameMeta).AsString() : n.Name.ToString();
+
+    /// <summary>The first built node per gamez index in tree order, the claimant <c>ClutterActivation</c> binds.</summary>
+    internal static Dictionary<int, Node3D> ByIndex(Node world)
+    {
+        var built = new Dictionary<int, Node3D>();
+        void Collect(Node node)
+        {
+            if (node is Node3D n3d && n3d.HasMeta(IndexMeta))
+                built.TryAdd(n3d.GetMeta(IndexMeta).AsInt32(), n3d);
+            for (int i = 0, count = node.GetChildCount(); i < count; i++)
+                Collect(node.GetChild(i));
+        }
+        Collect(world);
+        return built;
+    }
 }

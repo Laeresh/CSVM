@@ -193,7 +193,7 @@ public sealed class ProbeRunner
     /// <summary>--dump-markers[=plane] (docs/cli.md): the airframe marker-rig report, stdout and
     /// <c>./.scratch/markers_dump.txt</c>, that <c>docs/formats/markers.md</c> regenerates from.
     /// Each airframe also gets a starting <c>rig.json</c> under <c>./.scratch/rigs/</c>.
-    /// See <see cref="Mech3.MarkerRig"/>.</summary>
+    /// See <see cref="Mech3.Scene.MarkerRig"/>.</summary>
     /// <returns>Whether the report was produced; the caller turns this into the exit code.</returns>
     public bool DumpMarkers(ProbeSpec probes)
     {

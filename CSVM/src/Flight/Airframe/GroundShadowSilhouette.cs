@@ -267,7 +267,7 @@ public sealed class GroundShadowSilhouette
         // The gamez model under a model pack replacement, so the outline and its cost stay the
         // original's. This raster runs on the CPU every frame, and a pack mesh can carry 40 times more.
         if (node is MeshInstance3D instance && (stillToo || group.Pivot != null)
-            && Mech3.SceneBuilder.GameplayMesh(instance) is { } mesh)
+            && Mech3.BuiltNode.GameplayMesh(instance) is { } mesh)
         {
             var local = mesh.GetAabb();
             var here = new Aabb(at * local.GetEndpoint(0), Vector3.Zero);

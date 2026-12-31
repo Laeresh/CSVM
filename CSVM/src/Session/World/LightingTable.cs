@@ -99,7 +99,7 @@ public sealed class LightingTable
         JsonNode? root;
         try
         {
-            root = Mech3.VegetationSidecar.ParseWhole(json);
+            root = Mech3.Vegetation.VegetationSidecar.ParseWhole(json);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
@@ -319,7 +319,7 @@ public sealed class LightingTable
             return new JsonObject();
         try
         {
-            return Mech3.VegetationSidecar.ParseWhole(existing) as JsonObject
+            return Mech3.Vegetation.VegetationSidecar.ParseWhole(existing) as JsonObject
                 ?? throw new InvalidDataException("the lighting file is not a JSON object, so Save leaves it as it is");
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)

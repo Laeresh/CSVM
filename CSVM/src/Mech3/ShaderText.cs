@@ -1,4 +1,5 @@
 using System.Globalization;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 
 namespace CSVM.Mech3;
@@ -87,7 +88,7 @@ internal static class ShaderText
     internal const string TintLine = "    ALBEDO = mix(ALBEDO, csky_tint.rgb, csky_tint.a);";
 
     /// <summary>Enhanced only: the declarations a blended surface takes to draw after the volumetric slab.
-    /// <c>over_slab</c> is set while the material holds <see cref="SceneBuilder.OverSlabPriority"/>.</summary>
+    /// <c>over_slab</c> is set while the material holds <see cref="DrawOrder.OverSlabPriority"/>.</summary>
     internal const string SlabVeilDecl = "uniform bool over_slab = false;\n"
         + "#include \"res://shaders/csky_volumetric_clouds.gdshaderinc\"";
 
@@ -137,7 +138,7 @@ internal static class ShaderText
     /// <summary>The shader condition that the drawing camera is a spyglass disc's, which shows the flat
     /// sea: it carries <see cref="CullLayers.FlatSeaLayer"/> and not the sun's layer. Read in
     /// both stages: the ocean's grid collapses on it and the sheet's hide steps back. The vegetation
-    /// cards and clumps keep no cell for a near model on it (<c>ClutterBuilder.ModelShare</c>). ⚠ Keep the sun's
+    /// cards and clumps keep no cell for a near model on it (<c>VegetationShaderText.ModelShare</c>). ⚠ Keep the sun's
     /// bit; a pass reporting every layer (a fresh camera, a shadow pass) would read as the disc. ⚠ Keep
     /// engine statics out of this type: the unit tests read it, and their host cannot build one.</summary>
     internal static string FlatSeaEye => string.Create(CultureInfo.InvariantCulture,

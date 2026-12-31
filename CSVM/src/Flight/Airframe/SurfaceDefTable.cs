@@ -7,9 +7,9 @@ namespace CSVM.Flight.Airframe;
 
 /// <summary>
 /// One of the original's per-surface anim-def vectors, <c>"player_crash_" + name</c> or
-/// <c>"touchdown_" + name</c> over every <see cref="SurfaceRegistry.Names"/> slot, plus the
-/// cascade that indexes it with a struck material's numeric surface id
-/// (<see cref="SceneBuilder.SurfaceIdMeta"/>, ultimately <see cref="GameZMaterial.SoilId"/>).
+/// <c>"touchdown_" + name</c> over every <see cref="SurfaceRegistry.Names"/> slot. The cascade
+/// indexes it with a struck material's numeric surface id
+/// (<see cref="BuiltNode.SurfaceIdMeta"/>, ultimately <see cref="GameZMaterial.SoilId"/>).
 /// Faithful to <c>FUN_0048b920</c>; the touchdown family's one difference (its empty last-resort
 /// arm plays nothing, `FUN_0048d2c0`) is decoded in
 /// analysis/surface-classification/FINDINGS.md's 2026-08-12 section.

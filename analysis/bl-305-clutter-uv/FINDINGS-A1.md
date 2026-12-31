@@ -250,7 +250,7 @@ Exit code: 0. Reproduce with `python analysis/bl-305-clutter-uv/uv_repeat.py --e
 ## Files
 
 - analysis/bl-305-clutter-uv/uv_repeat.py — the script.
-- CSVM/src/Mech3/Clutter.cs — GroundInfo (:569-583, the per-template period this compares against), PlaceOnWorld/PlaceOnMesh (:632-699, the walk this script mirrors), FindTemplateRoot (:210-222), TemplateNames/BuriedClutterDistricts (:123-199).
+- CSVM/src/Mech3/Scene/Clutter.cs — GroundInfo (:569-583, the per-template period this compares against), PlaceOnWorld/PlaceOnMesh (:632-699, the walk this script mirrors), FindTemplateRoot (:210-222), TemplateNames/BuriedClutterDistricts (:123-199).
 - CSVM/src/Mech3/Files/GameZ.cs — ParseTransform (:210-238), the polygon multi-layer materials parse (:454-483).
 - extracted/interp.json — AddClutterTemplates census.
 - docs/verification.md — WORLD-15, DIAG-8, DIAG-15, METHOD-9 (the rules this method leans on).

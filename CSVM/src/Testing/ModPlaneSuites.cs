@@ -10,6 +10,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
 using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Spec;
@@ -169,8 +170,8 @@ internal static class ModPlaneSuites
         try
         {
             var drawn = Meshes(model, builder.CockpitInterior).ToList();
-            ctx.Check(drawn.Count > 0 && drawn.All(m => m.HasMeta(SceneBuilder.GamezMeshMeta)),
-                $"the bot seat builds from the mod's plane.glb ({drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta))} of {drawn.Count} meshes)");
+            ctx.Check(drawn.Count > 0 && drawn.All(m => m.HasMeta(BuiltNode.GamezMeshMeta)),
+                $"the bot seat builds from the mod's plane.glb ({drawn.Count(m => m.HasMeta(BuiltNode.GamezMeshMeta))} of {drawn.Count} meshes)");
 
             var ai = mod.Stats(ctx.Zrdr, forAi: true);
             var parentAi = PlaneStats.LoadForAi(ctx.Zrdr, Parent, null);
@@ -437,7 +438,7 @@ internal static class ModPlaneSuites
 
         var own = new PlaneBuilder(planes, textures).BuildDestroyed(OwnWreckId);
         var piece = own != null ? CockpitTransplant.FindNamed(own, "piece1") : null;
-        ctx.Check(piece != null && Meshes(piece, null).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)),
+        ctx.Check(piece != null && Meshes(piece, null).Any(m => m.HasMeta(BuiltNode.GamezMeshMeta)),
             $"{OwnWreckId}'s own destroyed subtree builds with its piece1 drawn from the file destroyed={own != null} piece1={piece != null}");
         own?.Free();
     }
@@ -516,8 +517,8 @@ internal static class ModPlaneSuites
             try
             {
                 var drawn = Meshes(model, builder.CockpitInterior).ToList();
-                ctx.Check(drawn.Count > 0 && drawn.All(m => m.HasMeta(SceneBuilder.GamezMeshMeta)),
-                    $"the seat builds from the mod's plane.glb ({drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta))} of {drawn.Count} meshes)");
+                ctx.Check(drawn.Count > 0 && drawn.All(m => m.HasMeta(BuiltNode.GamezMeshMeta)),
+                    $"the seat builds from the mod's plane.glb ({drawn.Count(m => m.HasMeta(BuiltNode.GamezMeshMeta))} of {drawn.Count} meshes)");
             }
             finally
             {
@@ -620,8 +621,8 @@ internal static class ModPlaneSuites
                 try
                 {
                     var drawn = Meshes(model, builder.CockpitInterior).ToList();
-                    ctx.Check(drawn.Count > 0 && drawn.All(m => m.HasMeta(SceneBuilder.GamezMeshMeta)),
-                        $"the {end}'s copy of the guest's seat builds from the mod's plane.glb ({drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta))} of {drawn.Count} meshes)");
+                    ctx.Check(drawn.Count > 0 && drawn.All(m => m.HasMeta(BuiltNode.GamezMeshMeta)),
+                        $"the {end}'s copy of the guest's seat builds from the mod's plane.glb ({drawn.Count(m => m.HasMeta(BuiltNode.GamezMeshMeta))} of {drawn.Count} meshes)");
                 }
                 finally
                 {
@@ -919,7 +920,7 @@ internal static class ModPlaneSuites
     private static void CheckModel(TestContext ctx, Node3D stock, Node3D model, PlaneBuilder builder)
     {
         var drawn = Meshes(model, builder.CockpitInterior).ToList();
-        int fromFile = drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta));
+        int fromFile = drawn.Count(m => m.HasMeta(BuiltNode.GamezMeshMeta));
         ctx.Check(drawn.Count > 0 && fromFile == drawn.Count, $"every drawn airframe mesh comes from the file with a gamez twin from_file={fromFile} drawn={drawn.Count}");
 
         var stockTris = new List<PlaneCollider.Triangle>();
@@ -981,8 +982,8 @@ internal static class ModPlaneSuites
                     && interior.Transform.IsEqualApprox(PlaneBuilder.InteriorMount(builder.CockpitCameraOffset)),
                 $"{id}: an interior is mounted at the mod's cockpit_camera {builder.CockpitCameraOffset}");
             var drawn = interior == null ? new List<MeshInstance3D>() : Meshes(interior, null).ToList();
-            int own = drawn.Count(m => m.HasMeta(SceneBuilder.GamezMeshMeta));
-            string other = string.Join(",", drawn.Where(m => m.HasMeta(SceneBuilder.GamezMeshMeta) != fromFile).Take(12).Select(m => BuiltNode.NameOf(m.GetParent<Node3D>())));
+            int own = drawn.Count(m => m.HasMeta(BuiltNode.GamezMeshMeta));
+            string other = string.Join(",", drawn.Where(m => m.HasMeta(BuiltNode.GamezMeshMeta) != fromFile).Take(12).Select(m => BuiltNode.NameOf(m.GetParent<Node3D>())));
             ctx.Check(drawn.Count > 0 && own == (fromFile ? drawn.Count : 0),
                 $"{id}: {(fromFile ? "every" : "no")} interior mesh is drawn from the mod's file from_file={own} drawn={drawn.Count} other:{other}");
             int triangles = Triangles(interior);

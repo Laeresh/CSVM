@@ -5,9 +5,10 @@ using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Rigs;
-using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Boards;
@@ -102,8 +103,8 @@ internal sealed class SkyStage
 
     /// <summary>TUNE: the share of the sun's decoded flare and wash drawn under a sky of <paramref name="time"/>, null for a
     /// chapter. A biome's dusk and dawn suns stand low in view, and the full wash would bleach every look toward them.</summary>
-    public static float GlareOf(Mech3.BiomeProfile.SkyTime? time) =>
-        time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
+    public static float GlareOf(Mech3.Generated.BiomeProfile.SkyTime? time) =>
+        time is Mech3.Generated.BiomeProfile.SkyTime.Dusk or Mech3.Generated.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
 
     /// <summary>Steps whichever flare rig stands. Under a sandstorm its glare first takes the share of the sun reaching
     /// the first eye through the dust (<see cref="WeatherRig.SunThroughDust"/>). The murk then draws no flare.</summary>
@@ -232,7 +233,7 @@ internal sealed class SkyStage
     private void BuildFlare()
     {
         // A biome's night dome has a moon and no sun node, which the rigs would log as a gate disagreement.
-        if (_spec.World.SkyTime == Mech3.BiomeProfile.SkyTime.Night)
+        if (_spec.World.SkyTime == Mech3.Generated.BiomeProfile.SkyTime.Night)
             return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {

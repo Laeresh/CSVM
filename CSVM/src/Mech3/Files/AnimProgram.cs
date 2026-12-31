@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Mech3.Files;

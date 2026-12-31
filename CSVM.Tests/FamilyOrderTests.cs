@@ -43,7 +43,11 @@ public sealed class FamilyOrderTests
     // Lowest first, for each family of more than one namespace. A name here is exact, no prefix.
     private static readonly string[][] Inside =
     {
-        new[] { "CSVM.Mech3.Files", "CSVM.Mech3.Paint", "CSVM.Mech3", "CSVM.Mech3.Anim" },
+        new[]
+        {
+            "CSVM.Mech3.Files", "CSVM.Mech3.Paint", "CSVM.Mech3", "CSVM.Mech3.Vegetation", "CSVM.Mech3.City",
+            "CSVM.Mech3.Generated", "CSVM.Mech3.Scene", "CSVM.Mech3.Anim",
+        },
         new[]
         {
             "CSVM.Flight.Weapons", "CSVM.Flight.Modes", "CSVM.Flight.Airframe", "CSVM.Flight.Camera",

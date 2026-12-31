@@ -59,8 +59,8 @@ public sealed class DestructibleRegistry
     /// scene build stamps only the flagged nodes, so the meta's presence is the flag itself
     /// (docs/org/targeting.md, "What a mission structure's team is").</summary>
     public static int? MissionStructureTeamOf(Node3D node) =>
-        node.HasMeta(SceneBuilder.MissionStructureTeamMeta)
-            ? node.GetMeta(SceneBuilder.MissionStructureTeamMeta).AsInt32()
+        node.HasMeta(BuiltNode.MissionStructureTeamMeta)
+            ? node.GetMeta(BuiltNode.MissionStructureTeamMeta).AsInt32()
             : null;
 
     /// <summary>Registers one destructible node group at full health. Idempotent: a repeated
@@ -89,7 +89,7 @@ public sealed class DestructibleRegistry
         if (MissionStructureTeamOf(own) is { } teamed)
         {
             inst.Team = teamed;
-            inst.Gasbag = own.HasMeta(SceneBuilder.MissionStructureGasbagMeta);
+            inst.Gasbag = own.HasMeta(BuiltNode.MissionStructureGasbagMeta);
         }
 
         Claim(own.GetInstanceId(), inst, ownRoot: true);
@@ -355,7 +355,7 @@ public sealed class DestructibleRegistry
         {
             if (node is MeshInstance3D { Mesh: not null } mesh)
             {
-                var box = toRoot * SceneBuilder.GameplayAabb(mesh);
+                var box = toRoot * BuiltNode.GameplayAabb(mesh);
                 merged = merged?.Merge(box) ?? box;
             }
 

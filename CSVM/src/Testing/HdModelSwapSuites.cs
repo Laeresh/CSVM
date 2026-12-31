@@ -10,6 +10,7 @@ using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Files;
 using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Tooling;
 using CSVM.Utils;
 using Godot;
@@ -554,7 +555,7 @@ internal static class HdModelSwapSuites
                 var packed = builder.CockpitInterior is { } interior ? ByIndex(interior, index) : null;
                 var a = DrawnMesh(original)!;
                 var b = DrawnMesh(packed);
-                if (MeshChild(packed)?.HasMeta(SceneBuilder.GamezMeshMeta) != true || b == null)
+                if (MeshChild(packed)?.HasMeta(BuiltNode.GamezMeshMeta) != true || b == null)
                 {
                     continue;
                 }
@@ -933,7 +934,7 @@ internal static class HdModelSwapSuites
             return;
         }
 
-        static bool Swapped(Node3D n) => MeshChild(n)?.HasMeta(SceneBuilder.GamezMeshMeta) == true;
+        static bool Swapped(Node3D n) => MeshChild(n)?.HasMeta(BuiltNode.GamezMeshMeta) == true;
         var inside = Nodes(interior).Where(Swapped).ToList();
         int outside = Nodes(model).Count(Swapped) - inside.Count;
         if (replaced is not { } swap)
@@ -1038,7 +1039,7 @@ internal static class HdModelSwapSuites
             ctx.Check(Size(packed, "left/part1") == new Vector3(3, 1, 1) && Size(packed, "right/part1") == new Vector3(4, 1, 1),
                 $"the two part1 leaves draw the file's part1 under their own parent's name");
             var instance = MeshChild(packed.GetNodeOrNull<Node3D>("probe_l4/g12"));
-            ctx.Check(instance != null && SceneBuilder.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain.GetNodeOrNull<Node3D>("probe_l4/g12"))?.GetAabb(),
+            ctx.Check(instance != null && BuiltNode.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain.GetNodeOrNull<Node3D>("probe_l4/g12"))?.GetAabb(),
                 $"a scoped leaf's hit box reads the gamez model");
             ctx.Host.AddChild(packed);
             ctx.Host.AddChild(plain);
@@ -1149,7 +1150,7 @@ internal static class HdModelSwapSuites
             var hidden = Build(packedBuilder, models, Hidden);
             var instance = MeshChild(hidden);
             ctx.Check(DrawnMesh(hidden)?.GetSurfaceCount() == 0 && instance != null
-                    && SceneBuilder.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain)?.GetAabb(),
+                    && BuiltNode.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain)?.GetAabb(),
                 $"a matched node holding no mesh draws nothing, and its hulls and hit boxes read the gamez model");
             SameRest(ctx, plain, hidden, $"hidden {Hidden}");
 
@@ -1571,7 +1572,7 @@ internal static class HdModelSwapSuites
                 .All(i => drawn.SurfaceGetMaterial(i) is ShaderMaterial m && ShaderTwins.IsTracked(m)),
             $"{label}: every replaced surface wears a tracked remake shader, no StandardMaterial3D");
         ctx.Check(DrawnMesh(a)?.GetAabb() != expected?.GetAabb(), $"{label}: draws the gamez model without the pack");
-        var gameplay = MeshChild(b) is { } instance ? SceneBuilder.GameplayMesh(instance) : null;
+        var gameplay = MeshChild(b) is { } instance ? BuiltNode.GameplayMesh(instance) : null;
         ctx.Check(gameplay != null && gameplay.GetAabb() == DrawnMesh(a)?.GetAabb(),
             $"{label}: the hulls and hit boxes read the gamez model");
         ctx.Check(MeshChild(b)?.Position == Vector3.Zero, $"{label}: the replacement's instance sits at the node origin");

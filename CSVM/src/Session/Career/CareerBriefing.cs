@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 
 namespace CSVM.Session.Career;

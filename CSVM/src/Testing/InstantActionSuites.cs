@@ -14,6 +14,7 @@ using CSVM.Mech3;
 using CSVM.Mech3.Anim;
 using CSVM.Mech3.Files;
 using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
@@ -859,9 +860,9 @@ internal static class InstantActionSuites
     }
 
     // How many collision shapes hang anywhere under this node, and how many of those are
-    // switched off, the state `Mech3/WorldCollision` derives from its owner's visibility.
+    // switched off, the state `Mech3/Scene/WorldCollision` derives from its owner's visibility.
     // Recursive, because a world node's shapes hang off its MESH children rather than off the
-    // named node itself; a non-recursive count reads 0 of 0 and passes an "all disabled" test
+    // named node itself. A non-recursive count reads 0 of 0 and passes an "all disabled" test
     // vacuously.
     internal static (int Total, int Disabled) ShapeStates(Node node)
     {

@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;

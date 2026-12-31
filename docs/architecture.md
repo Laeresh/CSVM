@@ -2,7 +2,7 @@
 
 **Start at the module index below.** One routing line per module, grouped by namespace. Find the
 module there, then read only its entry in `docs/architecture/<Namespace>.md`:
-`Grep "## src/Mech3/SceneBuilder.cs" -A 12 docs/architecture/` returns the whole thing, because the
+`Grep "## src/Mech3/Scene/SceneBuilder.cs" -A 12 docs/architecture/` returns the whole thing, because the
 entry shape guarantees it.
 
 One `## src/...` entry per module in `CSVM/src`. **This file orients a reader and nothing else:**
@@ -33,36 +33,38 @@ differ.
 ### `src/Mech3/`, extraction readers, world and scene building
 
 Everything that turns the player's install into a live scene: the game-file readers (`Files/`), the
-painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation runtime that drives the world (`Anim/`).
+painting of a plane (`Paint/`), plants and ground cover (`Vegetation/`), the city (`City/`), the generated worlds
+(`Generated/`), the GameZ→Godot builders (`Scene/`), and the animation runtime that drives the world (`Anim/`).
 
 - `src/Mech3/Files/GameZ.cs`, the GameZ model and its reader of unzbd's output (zip or dir, the fork's shape): nodes/models/materials/textures JSON → C# objects.
 - `src/Mech3/Files/TextureArchive.cs`, texture lookup over one decoded archive: resolves the name quirks, classifies each texture's alpha (soft vs hard).
-- `src/Mech3/TexturePack.cs`, the release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures, and the packed file form the loaders read.
+- `src/Mech3/Generated/TexturePack.cs`, the release build's step that block-compresses CSVM's own ground, city floor and cloud puff pictures, and the packed file form the loaders read.
 - `src/Mech3/Files/CoastProfile.cs`, engine-free: where a painted-coast texture crosses from water to land along one UV axis, read off its authored pixels.
-- `src/Mech3/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
+- `src/Mech3/Scene/SceneBuilder.cs`, shared GameZ-subtree → MeshInstance3D builder: triangulation, LOD, depth bias, billboards, fog, UV scroll.
 - `src/Mech3/Files/HdModelMeshes.cs`, a model pack's replacement mesh for a gamez node, imported once per pack key with its winding reversed back.
 - `src/Mech3/Files/SurfaceClass.cs`, the surface class a texture's name gives: water, buildings or none.
-- `src/Mech3/MeshColliders.cs`, a gamez mesh's collision: one trimesh body per surface class and soil, solid from the side each polygon is seen from.
-- `src/Mech3/SceneShaders.cs`, the scene's three shader families, one shader per key and graphics mode: the depth-biased surface, the sprite and the one-axis card.
+- `src/Mech3/Files/WorldParts.cs`, what a world node or texture is by name, flags and model: skipped, passed through, sky, sprite.
+- `src/Mech3/Scene/MeshColliders.cs`, a gamez mesh's collision: one trimesh body per surface class and soil, solid from the side each polygon is seen from.
+- `src/Mech3/Scene/SceneShaders.cs`, the scene's three shader families, one shader per key and graphics mode: the depth-biased surface, the sprite and the one-axis card.
 - `src/Mech3/ShaderText.cs`, the shader source several generators share: the includes, the common lines and terms, and the globals' names.
 - `src/Mech3/ShaderTwins.cs`, every generated shader one per text, each cache key's pair per graphics mode, and the materials that follow a key across a live switch.
-- `src/Mech3/StereoFacing.cs`, the stereo path's sprite basis: every camera-facing sprite faces the eye with world up, never the head's view plane.
-- `src/Mech3/ZoneGate.cs`, the original's per-node `zone_id` visibility gate: the rule, its visual-layer allocation, and the per-camera cull mask.
+- `src/Mech3/Scene/StereoFacing.cs`, the stereo path's sprite basis: every camera-facing sprite faces the eye with world up, never the head's view plane.
+- `src/Mech3/Scene/ZoneGate.cs`, the original's per-node `zone_id` visibility gate: the rule, its visual-layer allocation, and the per-camera cull mask.
 - `src/Mech3/CloudPuffs.cs`, Enhanced only: the rendered cloud puff pools for the deck cards and the placed cloud sprites, their tint and per-card pose.
-- `src/Mech3/ConflictRank.cs`, the world's cross-node draw-order tie-break: ranks nodes by their conflict graph, one slot per coplanar layer.
-- `src/Mech3/WorldCollision.cs`, derives every world collider's `Disabled` flag from its owner's tree visibility and the fade channel.
+- `src/Mech3/Scene/ConflictRank.cs`, the world's cross-node draw-order tie-break: ranks nodes by their conflict graph, one slot per coplanar layer.
+- `src/Mech3/Scene/WorldCollision.cs`, derives every world collider's `Disabled` flag from its owner's tree visibility and the fade channel.
 - `src/Mech3/CraterShape.cs`, one crater as geometry: the 7-vertex rim at radius 20, the bowl under it, the footprint the no-overlap rule compares.
-- `src/Mech3/CraterField.cs`, every crater a mission has carved, the 5-unit refusal that bounds the count, and the sink a round's impact reaches.
-- `src/Mech3/TerrainCarve.cs`, subtracts the ring from the struck node's ground and lays the bowl in it, in a private mesh and a private trimesh.
-- `src/Mech3/ClutterCull.cs`, counts and destroys the decorations inside a crater: a zeroed MultiMesh basis and a disabled RID-attached shape.
-- `src/Mech3/PlaneBuilder.cs`, builds one aircraft from its GameZ subtree (shaded, backface-culled); `Repaint` re-liveries it in place.
-- `src/Mech3/BodyTwins.cs`, a body cockpit's airframe twins for the flat pass and the stereo interior, and the per-frame pose copy both run.
+- `src/Mech3/Scene/CraterField.cs`, every crater a mission has carved, the 5-unit refusal that bounds the count, and the sink a round's impact reaches.
+- `src/Mech3/Scene/TerrainCarve.cs`, subtracts the ring from the struck node's ground and lays the bowl in it, in a private mesh and a private trimesh.
+- `src/Mech3/Scene/ClutterCull.cs`, counts and destroys the decorations inside a crater: a zeroed MultiMesh basis and a disabled RID-attached shape.
+- `src/Mech3/Scene/PlaneBuilder.cs`, builds one aircraft from its GameZ subtree (shaded, backface-culled); `Repaint` re-liveries it in place.
+- `src/Mech3/Scene/BodyTwins.cs`, a body cockpit's airframe twins for the flat pass and the stereo interior, and the per-frame pose copy both run.
 - `src/Mech3/NodeFrame.cs`, a built node's transform in an ancestor's frame, the plane frame below a model root.
-- `src/Mech3/CockpitTransplant.cs`, the rig's gauge table: the named gauge assemblies and the cut-loose sight glass moved onto the airframe in a body cockpit, or inside `cockpit1` otherwise.
-- `src/Mech3/CockpitInstruments.cs`, CSVM's own cockpit compass and artificial horizon, mounted on the original instruments' nodes in every interior.
-- `src/Mech3/CockpitPlate.cs`, the head-and-shoulders plate behind the cockpit eye, selected by polygon, which the stereo interior leaves out.
-- `src/Mech3/GunsightReticle.cs`, the stereo interior's gunsight as a reflex sight: the reticle lifted off the glass and drawn at infinity on the guns' line, the glass enlarged for the head's movement.
-- `src/Mech3/RaceGhost.cs`, the race ghost's distance law, its shader line and the per-instance stamp that arms a race pilot's airframe.
+- `src/Mech3/Scene/CockpitTransplant.cs`, the rig's gauge table: the named gauge assemblies and the cut-loose sight glass moved onto the airframe in a body cockpit, or inside `cockpit1` otherwise.
+- `src/Mech3/Scene/CockpitInstruments.cs`, CSVM's own cockpit compass and artificial horizon, mounted on the original instruments' nodes in every interior.
+- `src/Mech3/Scene/CockpitPlate.cs`, the head-and-shoulders plate behind the cockpit eye, selected by polygon, which the stereo interior leaves out.
+- `src/Mech3/Scene/GunsightReticle.cs`, the stereo interior's gunsight as a reflex sight: the reticle lifted off the glass and drawn at infinity on the guns' line, the glass enlarged for the head's movement.
+- `src/Mech3/Scene/RaceGhost.cs`, the race ghost's distance law, its shader line and the per-instance stamp that arms a race pilot's airframe.
 - `src/Mech3/Paint/PaintScheme.cs`, one aircraft livery: pattern + 3 colours + 3 decals, parsed from vehicle.json or drawn at random.
 - `src/Mech3/Paint/PatternLibrary.cs`, decodes the original's `.BM` paint patterns from the extracted ROF archive; `PatternsFor` lists a plane's liveries.
 - `src/Mech3/Paint/PlanePainter.cs`, applies a `PaintScheme` to one aircraft: composites skins from the pattern's region masks, tints a mod's surfaces, swaps decals.
@@ -94,75 +96,80 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/Paint/PaintOutline.cs`, the outlines of a plane's surfaces, on one skin and on the plane.
 - `src/Mech3/Paint/FaceTree.cs`, the faces of a `PaintedPlane` in a tree of boxes, for rays, brushes and what hides a patch.
 - `src/Mech3/Paint/PaintSheet.cs`, the texels of one skin or surface copy that a plane shows: their UV islands and the margin around them.
-- `src/Mech3/PaintModels.cs`, the `PaintModel` of each plane that a pack or a mod draws, read off a bare build of it once per archive and pack.
+- `src/Mech3/Scene/PaintModels.cs`, the `PaintModel` of each plane that a pack or a mod draws, read off a bare build of it once per archive and pack.
 - `src/Mech3/Paint/PlaneSurfaces.cs`, the named surfaces of a stock plane, per texture, worked out once per archive.
 - `src/Mech3/Paint/SkinSurfaces.cs`, divides one texture's triangles into named surfaces that show each texel once, and matches a drawn triangle to one.
 - `src/Mech3/Paint/ReceivedPaint.cs`, the paint jobs a lobby game shows, by content hash: other players' checked and cached outside `Mods`, the player's own packed to send.
 - `src/Mech3/Paint/PaintWire.cs`, a paint job zip as it crosses a link: its pictures as lossless WebP, written back to their exact PNGs on arrival.
-- `src/Mech3/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
+- `src/Mech3/Scene/SurfaceCopies.cs`, gives the surfaces of a built plane that have their own paint a mesh surface and material each.
 - `src/Mech3/Paint/DecalPixels.cs`, a player's own decal as 256x256 RGBA8 pixels, and the deflate it crosses the wire and the saved plane in, inflated only to exactly that size.
 - `src/Mech3/MilitiaFits.cs`, the militia table read once against vehicle.json: each militia's pattern and the def it flies an airframe as, which paint and arm a bot seat.
 - `src/Mech3/Paint/MilitiaPaint.cs`, each militia's paint pattern by display name, which is all a militia decides on Instant Action.
 - `src/Mech3/Files/AirframeParts.cs`, the node names that are not an aircraft's undamaged outside: interiors, wreck, damage panels, skyhook.
 - `src/Mech3/Files/PropParts.cs`, classifies prop/rotor nodes by name; spin axis + rate from the original anims (props Z, rotor Y).
 - `src/Mech3/Files/ControlSurfaces.cs`, classifies left/right aileron, elevator and rudder mesh nodes and their hinge axes (X ailerons/elevators, Y rudders).
-- `src/Mech3/WingLights.cs`, the one source for wingtip nav lights: flare node names, glow texture, warm-amber colour, blink period.
-- `src/Mech3/WorldBuilder.cs`, builds a chapter world: placed + partition subtrees, cloud deck, camera-anchored skydome, edge extender.
+- `src/Mech3/Scene/WingLights.cs`, the one source for wingtip nav lights: flare node names, glow texture, warm-amber colour, blink period.
+- `src/Mech3/Scene/WorldBuilder.cs`, builds a chapter world: placed + partition subtrees, cloud deck, camera-anchored skydome, edge extender.
 - `src/Mech3/BuiltNode.cs`, the metadata keys every node built from a gamez record carries, and the original name read back from them.
 - `src/Mech3/IDestructibleHost.cs`, the world runtime as the generated models use it: hit points, damage, named effects and node lookup.
-- `src/Mech3/INodeClaims.cs`, the nodes a name query has handed out, which the world merge leaves alone.
+- `src/Mech3/Scene/INodeClaims.cs`, the nodes a name query has handed out, which the world merge leaves alone.
 - `src/Mech3/INodeSwitches.cs`, a mission script's node switches by gamez index, asked before the script runs.
-- `src/Mech3/WorldMerge.cs`, under Enhanced the static world's opaque surfaces sharing a node frame and material drawn as one mesh.
-- `src/Mech3/MapEdgeExtender.cs`, rolling window of repeated border tiles and clutter continuing the world past the map edge, one per session.
-- `src/Mech3/Clutter.cs`, stamps the boot-script clutter templates onto matching-textured terrain at the polygon's own UV lattice.
+- `src/Mech3/Scene/WorldMerge.cs`, under Enhanced the static world's opaque surfaces sharing a node frame and material drawn as one mesh.
+- `src/Mech3/Scene/MapEdgeExtender.cs`, rolling window of repeated border tiles and clutter continuing the world past the map edge, one per session.
+- `src/Mech3/Scene/Clutter.cs`, stamps the boot-script clutter templates onto matching-textured terrain at the polygon's own UV lattice.
 - `src/Mech3/CutoutCoverage.cs`, the shader text that ends an alpha cutout: the scissor, or Enhanced's edge through the MSAA samples.
-- `src/Mech3/ClutterActivation.cs`, draws each clutter stamp only while the world node it was stamped from is visible.
-- `src/Mech3/ClutterInstances.cs`, a clutter kind's drawn instances: one MultiMesh, or under Enhanced one range-culled node per map cell, and under Rich its near model's cells or a building's city box and near variants.
+- `src/Mech3/DrawOrder.cs`, the render priorities of the world's materials, and the slab every blended one draws past.
+- `src/Mech3/PackedPictures.cs`, CSVM's own pictures read from the PNG or from the packed copy a release ships.
+- `src/Mech3/Scene/ClutterActivation.cs`, draws each clutter stamp only while the world node it was stamped from is visible.
+- `src/Mech3/Scene/ClutterInstances.cs`, a clutter kind's drawn instances: one MultiMesh, or under Enhanced one range-culled node per map cell, and under Rich its near model's cells or a building's city box and near variants.
 - `src/Mech3/Files/ClutterTemplates.cs`, the `templates.zrd` reader: each clutter decoration model's authored substitution table, scale range and fade distances.
-- `src/Mech3/VegetationSidecar.cs`, the shipped per-chapter vegetation list in `CSVM/data/vegetation.json`: the Rich variation per listed model, the sets the texture picks stamp and the textures that grow ground cover, read with warnings, one chapter's entry written by the vegetation lab.
-- `src/Mech3/VegetationMask.cs`, a chapter's vegetation brush mask over the world area, raw bytes beside the sidecar: sampled per listed stamp, painted by the lab's brush, and the density rule that keeps or drops a stamp under Rich.
-- `src/Mech3/GroundCoverShells.cs`, the Ground Cover word's `shells`: stacked shells drawing grass tufts and crop rows over the sidecar's cover textures near the camera, never on a brush-mask texel at 0 (C1's landing strips).
-- `src/Mech3/HangarFootprints.cs`, the floors of the rearm and Capture the Flag hangars and the chapter's listed buildings a mission stands, which every Rich vegetation layer keeps its clearance off.
-- `src/Mech3/VegetationGround.cs`, the ground textures under a world point and the coplanar layer among them that takes stamps, what the vegetation lab's texture pick names.
-- `src/Mech3/CanopyMask.cs`, where forest mass is drawn under Rich: a 32 m grid of canopy density, ground and tree-top height, baked from the Rich card stamps or from ground picked as painted canopy.
-- `src/Mech3/CanopyClumps.cs`, forest mass under Rich on C1 and C3: cards of a few trees composed at load from the listed card textures, placed per canopy-mask cell at the cards' trees per area, taking over from the cards past 1000 to 1600 m and past the map edge; on C3, crowns cut from the painted jungle's own texture rising out of it past 700 to 1300 m, and 3D crown models inside 700 m that dither over to them. A species with a clump tile rendered from its model fills its share of the atlas with it.
-- `src/Mech3/ClumpTile.cs`, a species' clump tiles and their sidecar, read from a model pack before the ones shipped beside the vegetation model, else none.
-- `src/Mech3/GroundCover.cs`, the Ground Cover word's `cards`, the default under Rich: new-art grass tufts and crop rows on the sidecar's cover textures near the camera, placed on the ground's texture lattice, coloured and lit as the ground under them, built per 64 m cell as the cameras come near.
-- `src/Mech3/VegetationBeams.cs`, the lit headlights on the unshaded Enhanced vegetation: packs them into the `csky_beam_data` texture before each draw and gives each vegetation shader its beam lines.
-- `src/Mech3/VegetationModels.cs`, a listed card species' 3D look-alike under Rich, drawn on the card's own stamps near the camera and dithered over to the card across the 3D Scenery word's band, in the card's unlit shading graded to its colour; read from a model pack before the shipped GLB.
-- `src/Mech3/CityModels.cs`, the Enhanced city under Rich: a building model's script-built hull file (a far box and near variants) read from `data/city_models/`, drawn over the building's stamps in place of its original mesh, which keeps its collision; the building seed in the stamp's custom data and the variant it picks.
-- `src/Mech3/CityGround.cs`, the Enhanced city's block floor over a chapter's painted ground: the layout and floor images read from `data/city_models/`, each painted polygon's floor combination, and the world shader's floor arm keeping the paint in the street bands.
-- `src/Mech3/CityDressing.cs`, the low, never solid dressing on the Enhanced block floor: each floor variant's slots from its layout, stood on the blocks the world shader draws that variant on, and drawn in cells through the city and vegetation model materials.
-- `src/Mech3/CityHighway.cs`, the lanes of C5's highway deck: its paint's pieces chained into decks, each split carriageway one-way, and one closed loop per lane from open end to open end.
-- `src/Mech3/CityTraffic.cs`, the cars driving the Enhanced city's streets and highway: closed paths round blocks and down streets and the highway deck with U-turns, cut into pieces whose cars the shader moves on the sim clock.
-- `src/Mech3/VegetationVariation.cs`, one listed stamp's Rich variation: a texture-space jitter clamped into its triangle, a card mirror for the yaw, an instance-colour tint, on its own fixed stream.
-- `src/Mech3/VegetationScatter.cs`, the remake's added stamps on a picked texture under Rich: a set's fixed scatter laid once per texture repeat on the triangle's own UV lattice, its count from the set's density a hectare, kept or dropped by the brush mask.
-- `src/Mech3/ParallelRidges.cs`, a ridge-and-valley world's parallel ridges: one strike a world, asymmetric round-topped crests with saddles, noses and flank hollows over level floors that fall along the valleys, and the crest and floor lines read back for the world layers.
-- `src/Mech3/GeneratedLines.cs`, a generated world's lines: a river routed along the valleys and through water gaps it cuts, its creeks, the regraded floors and carved beds, the bed ribbon drawn over the ground, a level lake behind a dam point, and the queries missions and lanes read.
-- `src/Mech3/GeneratedRail.cs`, a generated world's rail line beside its river: the route, grade and earthwork, creek bridges, sidings, and viaduct and tunnel marks.
-- `src/Mech3/ForestCover.cs`, where a generated world's forest stands: the lattice, the mask (`DensityAt`), the cut-overs and the bands per 3D Scenery word.
-- `src/Mech3/GeneratedForest.cs`, the forest drawn: tiered trees, impostor stand-ins, the canopy surface, leaf litter, the measure tour.
-- `src/Mech3/GeneratedTrack.cs`, the rail line drawn: the track ribbon and its earthwork skirts, sidings, girder bridges and their ground collider.
-- `src/Mech3/GeneratedWater.cs`, the inland water over a generated world's lines and lakes: flowing ribbons with rapids, bars and riffles, lake sheets, and their water colliders.
-- `src/Mech3/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.
-- `src/Mech3/GeneratedSettlements.cs`, farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid as generated-model objects, their yards gravelled.
-- `src/Mech3/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
-- `src/Mech3/GeneratedCrossings.cs`, level crossings: the rule for where a road may cross a rail, and the roads that carry a survey grid's tracks over an open one.
-- `src/Mech3/GeneratedDescents.cs`, the section tracks that go down through the breaks, graded into the ground, and ford the river.
-- `src/Mech3/GeneratedTrestles.cs`, the timber trestles that carry that road over the river, laid from the set-piece kit.
-- `src/Mech3/GeneratedTownRoads.cs`, the gravel road between a survey grid's towns, the cheapest tree over its tracks and crossings, and the streets inside them.
-- `src/Mech3/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
-- `src/Mech3/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
-- `src/Mech3/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
-- `src/Mech3/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
-- `src/Mech3/GeneratedTumbleweeds.cs`, a generated world's tumbleweeds rolling downwind about the camera by frame time, render-side.
-- `src/Mech3/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
-- `src/Mech3/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.
-- `src/Mech3/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
-- `src/Mech3/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
-- `src/Mech3/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
-- `src/Mech3/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
-- `src/Mech3/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
+- `src/Mech3/Vegetation/VegetationSidecar.cs`, the shipped per-chapter vegetation list in `CSVM/data/vegetation.json`: the Rich variation per listed model, the sets the texture picks stamp and the textures that grow ground cover, read with warnings, one chapter's entry written by the vegetation lab.
+- `src/Mech3/Vegetation/VegetationMask.cs`, a chapter's vegetation brush mask over the world area, raw bytes beside the sidecar: sampled per listed stamp, painted by the lab's brush, and the density rule that keeps or drops a stamp under Rich.
+- `src/Mech3/Vegetation/GroundCoverShells.cs`, the Ground Cover word's `shells`: stacked shells drawing grass tufts and crop rows over the sidecar's cover textures near the camera, never on a brush-mask texel at 0 (C1's landing strips).
+- `src/Mech3/Vegetation/HangarFootprints.cs`, the floors of the rearm and Capture the Flag hangars and the chapter's listed buildings a mission stands, which every Rich vegetation layer keeps its clearance off.
+- `src/Mech3/Vegetation/VegetationGround.cs`, the ground textures under a world point and the coplanar layer among them that takes stamps, what the vegetation lab's texture pick names.
+- `src/Mech3/Vegetation/CanopyMask.cs`, where forest mass is drawn under Rich: a 32 m grid of canopy density, ground and tree-top height, baked from the Rich card stamps or from ground picked as painted canopy.
+- `src/Mech3/Vegetation/CanopyClumps.cs`, forest mass under Rich on C1 and C3: cards of a few trees composed at load from the listed card textures, placed per canopy-mask cell at the cards' trees per area, taking over from the cards past 1000 to 1600 m and past the map edge; on C3, crowns cut from the painted jungle's own texture rising out of it past 700 to 1300 m, and 3D crown models inside 700 m that dither over to them. A species with a clump tile rendered from its model fills its share of the atlas with it.
+- `src/Mech3/Vegetation/ICardKind.cs`, a decoration kind as the canopy clumps read it.
+- `src/Mech3/Vegetation/UvTriangle.cs`, one world triangle as the stamper sees it: the map between its texture and its plane.
+- `src/Mech3/Vegetation/VegetationShaderText.cs`, the shader lines a card, a clump and a near model share.
+- `src/Mech3/Vegetation/ClumpTile.cs`, a species' clump tiles and their sidecar, read from a model pack before the ones shipped beside the vegetation model, else none.
+- `src/Mech3/Vegetation/GroundCover.cs`, the Ground Cover word's `cards`, the default under Rich: new-art grass tufts and crop rows on the sidecar's cover textures near the camera, placed on the ground's texture lattice, coloured and lit as the ground under them, built per 64 m cell as the cameras come near.
+- `src/Mech3/Vegetation/VegetationBeams.cs`, the lit headlights on the unshaded Enhanced vegetation: packs them into the `csky_beam_data` texture before each draw and gives each vegetation shader its beam lines.
+- `src/Mech3/Vegetation/VegetationModels.cs`, a listed card species' 3D look-alike under Rich, drawn on the card's own stamps near the camera and dithered over to the card across the 3D Scenery word's band, in the card's unlit shading graded to its colour; read from a model pack before the shipped GLB.
+- `src/Mech3/City/CityModels.cs`, the Enhanced city under Rich: a building model's script-built hull file (a far box and near variants) read from `data/city_models/`, drawn over the building's stamps in place of its original mesh, which keeps its collision; the building seed in the stamp's custom data and the variant it picks.
+- `src/Mech3/City/CityGround.cs`, the Enhanced city's block floor over a chapter's painted ground: the layout and floor images read from `data/city_models/`, each painted polygon's floor combination, and the world shader's floor arm keeping the paint in the street bands.
+- `src/Mech3/City/CityDressing.cs`, the low, never solid dressing on the Enhanced block floor: each floor variant's slots from its layout, stood on the blocks the world shader draws that variant on, and drawn in cells through the city and vegetation model materials.
+- `src/Mech3/City/CityHighway.cs`, the lanes of C5's highway deck: its paint's pieces chained into decks, each split carriageway one-way, and one closed loop per lane from open end to open end.
+- `src/Mech3/City/CityTraffic.cs`, the cars driving the Enhanced city's streets and highway: closed paths round blocks and down streets and the highway deck with U-turns, cut into pieces whose cars the shader moves on the sim clock.
+- `src/Mech3/Vegetation/VegetationVariation.cs`, one listed stamp's Rich variation: a texture-space jitter clamped into its triangle, a card mirror for the yaw, an instance-colour tint, on its own fixed stream.
+- `src/Mech3/Vegetation/VegetationScatter.cs`, the remake's added stamps on a picked texture under Rich: a set's fixed scatter laid once per texture repeat on the triangle's own UV lattice, its count from the set's density a hectare, kept or dropped by the brush mask.
+- `src/Mech3/Generated/ParallelRidges.cs`, a ridge-and-valley world's parallel ridges: one strike a world, asymmetric round-topped crests with saddles, noses and flank hollows over level floors that fall along the valleys, and the crest and floor lines read back for the world layers.
+- `src/Mech3/Generated/GeneratedLines.cs`, a generated world's lines: a river routed along the valleys and through water gaps it cuts, its creeks, the regraded floors and carved beds, the bed ribbon drawn over the ground, a level lake behind a dam point, and the queries missions and lanes read.
+- `src/Mech3/Generated/GeneratedRail.cs`, a generated world's rail line beside its river: the route, grade and earthwork, creek bridges, sidings, and viaduct and tunnel marks.
+- `src/Mech3/Generated/ForestCover.cs`, where a generated world's forest stands: the lattice, the mask (`DensityAt`), the cut-overs and the bands per 3D Scenery word.
+- `src/Mech3/Generated/GeneratedForest.cs`, the forest drawn: tiered trees, impostor stand-ins, the canopy surface, leaf litter, the measure tour.
+- `src/Mech3/Generated/GeneratedTrack.cs`, the rail line drawn: the track ribbon and its earthwork skirts, sidings, girder bridges and their ground collider.
+- `src/Mech3/Generated/GeneratedWater.cs`, the inland water over a generated world's lines and lakes: flowing ribbons with rapids, bars and riffles, lake sheets, and their water colliders.
+- `src/Mech3/Generated/GeneratedStones.cs`, a generated world's stones under Rich: our own faceted rocks on the desert's rock material, crowding the quads beside rock, sparse on open ground under the density noise, none on bare ground.
+- `src/Mech3/Generated/GeneratedSettlements.cs`, farmsteads, grain towns, pirate bases and fly-through barns laid on a world's survey grid as generated-model objects, their yards gravelled.
+- `src/Mech3/Generated/GeneratedRoads.cs`, roads planned on a graph of nodes and links: corners rounded on a turn radius, Bezier eases, flared T junctions, drawn as ribbons of ground pieces whose picture runs along the road.
+- `src/Mech3/Generated/GeneratedCrossings.cs`, level crossings: the rule for where a road may cross a rail, and the roads that carry a survey grid's tracks over an open one.
+- `src/Mech3/Generated/GeneratedDescents.cs`, the section tracks that go down through the breaks, graded into the ground, and ford the river.
+- `src/Mech3/Generated/GeneratedTrestles.cs`, the timber trestles that carry that road over the river, laid from the set-piece kit.
+- `src/Mech3/Generated/GeneratedTownRoads.cs`, the gravel road between a survey grid's towns, the cheapest tree over its tracks and crossings, and the streets inside them.
+- `src/Mech3/Generated/GeneratedFarms.cs`, farm blocks along the lines of a generated world its profile names (valley floors, rivers, rails, section lines): irregular field strips of the profile's field grounds, hedges and lanes, cut into the ground mesh along their own sides, and farmsteads at a spacing.
+- `src/Mech3/Generated/GeneratedCoalTowns.cs`, coal towns at a generated world's rail sidings (mine works, company houses, store, church, depot) and their spoil heaps raised into the ground.
+- `src/Mech3/Generated/GeneratedCamps.cs`, a generated world's lumber camps and its pirate hideouts with a levelled dirt landing strip, at its cut-overs and valley floors or on open ground.
+- `src/Mech3/Generated/GeneratedTrees.cs`, a generated world's shelterbelts and farmstead trees: rows along some section lines and round farms, dead trees at derelict yards, never solid, the stand-ins alone with Rich off.
+- `src/Mech3/Generated/GeneratedTumbleweeds.cs`, a generated world's tumbleweeds rolling downwind about the camera by frame time, render-side.
+- `src/Mech3/Generated/TakenGround.cs`, the one record on a generated world's grid of the ground its features took, which every later placer asks before it takes its own.
+- `src/Mech3/Generated/GeneratedKits.cs`, the named layouts of generated models a biome profile picks from by share: farmsteads, camps, hideouts, mines, bases, barns and the roles of the towns.
+- `src/Mech3/Generated/GeneratedModels.cs`, our generated models as destructible gamez objects: built at world build from their glTF files, a definition built in code registered on each, debris thrown and blast damage passed to neighbours.
+- `src/Mech3/Generated/GeneratedEffects.cs`, our own explosion, fire, smoke and dust effects a generated model names in place of a chapter's: definitions built in code over our own sprites, pooled and played by the world-effects runtime.
+- `src/Mech3/Generated/SetPieceKit.cs`, which of the set-piece files stand where along a viaduct, tunnel, dam or road trestle of a given length and ground.
+- `src/Mech3/Generated/GeneratedMap.cs`, a generated world's map: each placed tile rendered top-down off-screen from the player's ground textures and cached in user data, laid out north up by the solved placements.
+- `src/Mech3/Generated/BiomeProfile.cs`, a generated world's biome as data, `data/generated_tiles/<biome>_profile.json`: the borrowed chapter, the textures and plants its fixed ground kinds draw with, and the numbers its fields are tuned by.
 - `src/Mech3/Files/FogVolumes.cs`, the `fogvol.zrd` reader + the gamez `fvol*` volume census: what the ambient cloud field scatters, and where.
 - `src/Mech3/Files/Zrdr.cs`, the modding path's reader of unzbd's zrdr zip or folder + `ZrdrDict`, the key/[values…] view over a reader's list.
 - `src/Mech3/Files/GamePath.cs`, splits a path out of game data on `\` and `/` alike on every host, where `System.IO.Path` splits `\` on Windows only.
@@ -188,14 +195,14 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/Files/AirframeRegistry.cs`, every player airframe: the eleven stock ones in id order, then mods registered by string id with a stock parent.
 - `src/Mech3/Files/ModAirframes.cs`, a plane mod's `plane.glb` grafted into planes.zbd as an airframe of its own, drawn from the file.
 - `src/Mech3/Paint/ModTint.cs`, a plane mod's livery tint: mask and detail map, and the per-texel composite of the scheme's three colours over its base texture.
-- `src/Mech3/MarkerRig.cs`, a plane's firepoint/pylon/target rig from planes.zbd: plane-frame positions + co-located mounts; feeds `--dump-markers` and its `rig.json` template, body cockpit included.
+- `src/Mech3/Scene/MarkerRig.cs`, a plane's firepoint/pylon/target rig from planes.zbd: plane-frame positions + co-located mounts; feeds `--dump-markers` and its `rig.json` template, body cockpit included.
 - `src/Mech3/Files/PlaneRig.cs`, one airframe's `rig.json`: moved markers, prop, surface and flare overrides and the cockpit section, validated loudly at load.
-- `src/Mech3/PlaneRigPatch.cs`, applies a `PlaneRig` to the built plane before any marker read: moves and adds markers, stamps prop/surface overrides, picks flares.
+- `src/Mech3/Scene/PlaneRigPatch.cs`, applies a `PlaneRig` to the built plane before any marker read: moves and adds markers, stamps prop/surface overrides, picks flares.
 - `src/Mech3/Files/CompiledAnim.cs`, reader for the compiled `cam_anim`/`mis_anim` archives: anim defs, sequences/events, lazy SI-script pool.
 - `src/Mech3/Files/AnimDefs.cs`, the zrdr front-end: ANIMATION_DEFINITIONS reader files, normalized into one `AnimDefinition` model.
 - `src/Mech3/Files/AnimProgram.cs`, merges the compiled + reader defs for one mission, holds `startanims`, resolves SI-script slots.
-- `src/Mech3/TextureCycler.cs`, runs the gamez material `cycle` flipbooks (water, surf, wakes) by swapping `albedo_tex`.
-- `src/Mech3/WorldSounds.cs`, `SOUND_NODE` ambient 3D emitters (one pooled player per host node) + `PlayOneShot` for destruction/impact audio.
+- `src/Mech3/Scene/TextureCycler.cs`, runs the gamez material `cycle` flipbooks (water, surf, wakes) by swapping `albedo_tex`.
+- `src/Mech3/Scene/WorldSounds.cs`, `SOUND_NODE` ambient 3D emitters (one pooled player per host node) + `PlayOneShot` for destruction/impact audio.
 - `src/Mech3/WorldLights.cs`, packs the world's `LIGHT_STATE` point lights into the `csky_light_data` texture the fullbright world shader reads.
 - `src/Mech3/Files/InterpScripts.cs`, the engine boot scripts read from `interp.zbd` in the game files, looked up by script name.
 - `src/Mech3/Files/TextureZbd.cs`, the engine-free reader for `texture`/`rtextureN`/`rimage.zbd`: each texture's name, alpha class, flags and pixels, and `TextureSet`, one archive's records by name.
@@ -226,10 +233,11 @@ painting of a plane (`Paint/`), the GameZ→Godot builders, and the animation ru
 - `src/Mech3/DestructibleRegistry.cs`, live per-instance HP for `HEALTH>0` anim defs, one pool per `(def, anchor)`; `Resolve` maps a struck collider back.
 - `src/Mech3/Anim/ScriptedPath.cs`, resolves an authored waypoint path (`pp1` → the gamez `pp1_aipath` subtree) into ordered world-space waypoints.
 - `src/Mech3/Files/WorldPartitionGrid.cs`, which gamez nodes a world-space XZ rectangle covers, off the World node's own cell table; the area verb's selector.
+- `src/Mech3/Files/ILaidGround.cs`, what a generator laid in place of a chapter's ground, as the vegetation asks it.
 - `src/Mech3/Files/PufferState.cs`, one decoded `PUFFER_STATE` block, the authored emitter state an effects renderer reads.
-- `src/Mech3/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
+- `src/Mech3/Scene/SubtreeBounds.cs`, a built subtree's world-space extent from its own meshes, skipping a tool's overlay drawings.
 - `src/Mech3/Files/DecodeCache.cs`, the opt-in store of decoded, read-only world inputs keyed by chapter or by chapter and mission, so one chapter built many times is decoded once.
-- `src/Mech3/EmptyStage.cs`, the `--stage=empty` test stage: a collidable ground plane under a code-generated grid, standing in for a chapter world.
+- `src/Mech3/Scene/EmptyStage.cs`, the `--stage=empty` test stage: a collidable ground plane under a code-generated grid, standing in for a chapter world.
 - `src/Mech3/Files/WavFile.cs`, pure-C# WAV parser + MS ADPCM→PCM16 decoder (the game's format; Godot can't load it).
 - `src/Mech3/Files/WavCues.cs`, a WAV's RIFF `cue ` chunk as ascending times in seconds, the marker clock the briefing narration's reveal script waits on.
 - `src/Mech3/Files/SoundZbd.cs`, the engine-free reader for `soundsh`/`soundsl.zbd`: each WAV keyed by today's zip name, read on demand.

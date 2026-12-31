@@ -2,7 +2,7 @@
 
 Part of the [format documentation](README.md). Covers how the original populates
 forests/bushes (and city blocks) without a single placed tree node in the gamez.
-Consumed by `CSVM/src/Mech3/Clutter.cs`.
+Consumed by `CSVM/src/Mech3/Scene/Clutter.cs`.
 
 **The decorations' own authored properties, substitution tables, scale ranges, fade distances,
 are a separate file**, `templates.zrd`, keyed by decoration model rather than by template. See
@@ -99,7 +99,7 @@ grid stepped 512. The measurements are in
 **Which polygons get dressed is a per-polygon decision**, made by the `no_clutter` flag (raw
 polygon bit `0x800`, `FUN_004de2c0`). It does not mean "leave this ground bare": where two coplanar
 layers are painted over each other it selects which one decorates. See `docs/architecture.md`'s
-`src/Mech3/Clutter.cs` entry and [gamez.md](gamez.md).
+`src/Mech3/Scene/Clutter.cs` entry and [gamez.md](gamez.md).
 
 **Sprite vs non-sprite is in the data, not the shape.** A decoration is a billboard card
 iff its model carries `model_type: "Facade"`, the original engine's own billboard flag
