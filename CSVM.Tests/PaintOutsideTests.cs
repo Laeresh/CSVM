@@ -311,7 +311,7 @@ public class PaintOutsideTests
         Assert.Empty(copy.Look());
         Refused(copy, PaintOutsideFault.Unreadable);
 
-        File.WriteAllBytes(At(copy, PaintLayer.Paint), png);
+        Save(copy, PaintLayer.Paint, png);
         Assert.Equal(1, Take(doc, copy));
         Assert.Equal((5, 6, 7, 255), doc.Pick(Wing, 20, 20)!.Value.Paint);
     }
