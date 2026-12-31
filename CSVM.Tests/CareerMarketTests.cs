@@ -515,8 +515,8 @@ public class CareerMarketTests
         warhawk.Guns[0] = new GunChoice(2, false);
         var brigand = new CustomPlaneDef { Name = "Old Faithful", Airframe = 4, Engine = 0, ArmourNose = 2 };
         var tunes = markup is { } m
-            ? new CareerTunes { StartingCash = 50_000, BrokerChance = 0, PlaneMarkupMin = m, PlaneMarkupMax = m }
-            : new CareerTunes { StartingCash = 50_000, BrokerChance = 0 };
+            ? new CareerTunes { StartingCash = 50_000, PlaneMarkupMin = m, PlaneMarkupMax = m }
+            : new CareerTunes { StartingCash = 50_000 };
         var state = CareerState.New("Test Gang", Seed, new[] { warhawk, brigand }, tunes);
         airframe = state.Voyage.Shelf.Airframes.Select(p => p.Key).MinBy(a => HangarEconomy.Airframes[a].Cost);
         return state;

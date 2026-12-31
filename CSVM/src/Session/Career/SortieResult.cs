@@ -6,7 +6,7 @@ using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
 
-/// <summary>What one salvage pick is.</summary>
+/// <summary>What one salvage item is.</summary>
 public enum SalvageKind
 {
     Gun,
@@ -99,6 +99,9 @@ public sealed class SortieResult
     public required bool PrimaryMet { get; init; }
 
     public int SecondariesMet { get; init; }
+
+    /// <summary>The share of a tip's haul taken by an unmet primary: a strike's targets destroyed over all of them, 0 to 1. The captain's loss forfeits it.</summary>
+    public double LootShare { get; init; }
 
     public List<PlaneReport> Planes { get; init; } = new();
 
@@ -201,7 +204,31 @@ public sealed record CapturedPrize(PrizeKind Kind, string Node, int Captives = 0
 public sealed record SortieOutcome(int Fee, int Bonus, int RoundsUsed, int RocketsUsed, IReadOnlyList<int> Wrecked,
     IReadOnlyList<CrewInjury> Injuries, int Ferry = 0, PrizeOutcome? Prizes = null, int Plunder = 0, bool CellsWrecked = false)
 {
-    public int Paid => Fee + Bonus + BonusPay;
+    public int Paid => Fee + Bonus + BonusPay + Bounties;
+
+    /// <summary>What the letter of marque's patron paid for enemies brought down (<see cref="Marque.Earned"/>).</summary>
+    public int Bounties { get; init; }
+
+    /// <summary>What the patron's prize court kept of the haul; <see cref="Fee"/> is what is left.</summary>
+    public int Court { get; init; }
+
+    /// <summary>The patron whose agreement the sortie ended, null for none.</summary>
+    public string? LetterEnded { get; init; }
+
+    /// <summary>Whether the gang's agreement was militia service, not a letter of marque.</summary>
+    public bool Served { get; init; }
+
+    /// <summary>The term's service sorties flown with this one and those owed, null when it did not count.</summary>
+    public (int Flown, int Owed)? ServiceFlown { get; init; }
+
+    /// <summary>The treasure a tip brought home, null for none.</summary>
+    public Treasure? Treasure { get; init; }
+
+    /// <summary>The day the target a failed tip warned stands down again, null when none was warned.</summary>
+    public int? WarnedUntil { get; init; }
+
+    /// <summary>The next step of the broker's chain, now on the board; null for none.</summary>
+    public Contract? Next { get; init; }
 
     /// <summary>The captives the brig took and those released past its capacity.</summary>
     public CaptiveOutcome? Captives { get; init; }
@@ -280,4 +307,9 @@ public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun =
         SalvageKind.Rounds => PortShelf.PackagePrice(Line, tunes),
         _ => HangarEconomy.Airframes[Airframe].Cost,
     };
+
+    /// <summary>The salvage points the whole item takes: its catalogue price by <see cref="CareerTunes.SalvagePointValue"/>,
+    /// rounded up.</summary>
+    public int Points(CareerTunes tunes) =>
+        (int)Math.Ceiling(Count * UnitPrice(tunes) / (double)Math.Max(1, tunes.SalvagePointValue));
 }

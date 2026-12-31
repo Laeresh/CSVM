@@ -108,7 +108,7 @@ public class CareerRearmTests
     // Two Warhawks, the cash given, and a shelf of five .50 armour-piercing packages and three racks.
     private static CareerState Gang(int cash, int packages = 5)
     {
-        var state = CareerState.New("Rearm Gang", 0x462, new[] { Warhawk("A"), Warhawk("B") }, new CareerTunes { StartingCash = cash, BrokerChance = 0 });
+        var state = CareerState.New("Rearm Gang", 0x462, new[] { Warhawk("A"), Warhawk("B") }, new CareerTunes { StartingCash = cash });
         state.Voyage.Shelf.Restore(
             new[] { new KeyValuePair<AmmoLine, int>(Ap, packages * PortShelf.RoundsPerPackage(2)) },
             new[] { new KeyValuePair<string, int>(Rocket, 3 * state.Tunes.RocketRack(Rocket)) });

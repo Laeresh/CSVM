@@ -166,7 +166,7 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
 
         // ponytail: the prizes past the page's foot are left off; a second captured zeppelin at once needs a scroll.
         var prizes = CareerPrizesContent.ZeppelinLines(Career, state);
-        float top = PrizeTop(state, yard.Count) + RowPitch;
+        float top = PrizeTop(state, yard.Count);
         for (int i = 0; i < prizes.Count && top + ((i + 1) * RowPitch) <= PageFoot; i++)
         {
             rows.Add(new OriginalRow(PrizeRowPrefix + i.ToString(CultureInfo.InvariantCulture), prizes[i].Text, OriginalRowKind.ListRow, x,
@@ -347,11 +347,6 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
             Write(layers, lines[i], left, top + (i * LinePitch), TextWidth, DetailSize, bold: false, i == 0 && state.Zeppelin.GasCellsWrecked ? Alarm : null);
         }
 
-        if (state.Spoils.ZeppelinPrizes.Count > 0)
-        {
-            Write(layers, Lines.Text("career_zeppelin.captured_zeppelins"), left, PrizeTop(state, _yard.Count), TextWidth, DetailSize, bold: true);
-        }
-
         var picked = _yard.First(r => r.Module == _pick);
         ComposeHeading(layers, _hull ? Lines.Text("career_zeppelin.zeppelin_classes") : _livery ? Lines.Text("career_zeppelin.zeppelin_liveries")
             : _logos != null ? Lines.Text("career_zeppelin.zeppelin_logos") : picked.Tip[0], right: true);
@@ -464,7 +459,8 @@ internal sealed class CareerZeppelinSpread : CareerLogbookPage
         var cells = text.Split('\t');
         float size = bold ? DetailSize : RowSize;
         layers.Lines.Add(new BoardLine(cells[0], x, y, LevelColumn, size, BoardInk.Row, Justify: BoardJustify.Right, Bold: bold, Colour: colour));
-        Write(layers, cells[1], x + SystemX, y, TextWidth - SystemX - (cells.Length > 3 ? DaysColumn : 0f) - PriceColumn - 8f, size, bold, colour);
+        // A row with no days cell lends its column to the name.
+        Write(layers, cells[1], x + SystemX, y, TextWidth - SystemX - PriceColumn - 8f - (cells.Length > 3 ? DaysColumn : 0f), size, bold, colour);
         if (cells.Length > 3)
         {
             layers.Lines.Add(new BoardLine(cells[2], x + TextWidth - PriceColumn - DaysColumn - 4f, y, DaysColumn, size, BoardInk.Row,

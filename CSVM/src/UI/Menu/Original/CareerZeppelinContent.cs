@@ -135,7 +135,7 @@ internal static class CareerZeppelinContent
     }
 
     /// <summary>The lines under the rows: the cells' state, the yard's work, the hangar deck's and quarters' caps
-    /// against the counts, and the weekly upkeep.</summary>
+    /// against the counts, the upkeep and the rations.</summary>
     public static List<string> Lines(CareerState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -148,11 +148,15 @@ internal static class CareerZeppelinContent
                 : Utils.Lines.Format("career_zeppelin.yard_to_level_in", Words(work.Module), zeppelin.Level(work.Module) + 1, CareerWords.Days(work.DaysLeft)));
         }
 
-        lines.Add(Utils.Lines.Format("career_zeppelin.planes_of_on_the", state.Planes.Count, state.Zeppelin.HangarDeckCap));
-        lines.Add(Utils.Lines.Format("career_zeppelin.crew_of_in_the", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
-        lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep)));
+        lines.Add(Utils.Lines.Format("career_zeppelin.planes_and_crew", state.Planes.Count, state.Zeppelin.HangarDeckCap, state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap));
+        lines.Add(Utils.Lines.Format("career_zeppelin.weekly_upkeep", Money(state.Zeppelin.WeeklyUpkeep), Money(state.PlaneUpkeep)));
+        lines.Add(Utils.Lines.Format("career_zeppelin.rations_aboard", state.Hands.RationsAboard, state.Hands.Crew.Count));
         return lines;
     }
+
+    // A class's name as the shipyard writes it, its file's name capitalised.
+    // A class file's name joins its words with underscores (san_jacinto).
+    internal static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
 
     // The paint job the gang's hull wears, as the hull's build picks it, or null where its kind has one.
     private static string? Worn(CareerState state) =>
@@ -164,10 +168,6 @@ internal static class CareerZeppelinContent
         ? Session.World.ZeppelinCatalogue.Shipped.Classes[state.Zeppelin.Class].PaintJobs.GetValueOrDefault(CargoHull.KindOf(CargoHull.Wearing(state.Zeppelin.Livery)))
             ?.FirstOrDefault(j => j.Name == name)?.Label ?? Title(name)
         : null;
-
-    // A class's name as the shipyard writes it, its file's name capitalised.
-    // A class file's name joins its words with underscores (san_jacinto).
-    private static string Title(string name) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name.Replace('_', ' '));
 
     // A zeppelin module's tag: its name, what it does with what it needs, and what the next level
     // changes in numbers. The row beside it already shows the level, days, price and refusal.

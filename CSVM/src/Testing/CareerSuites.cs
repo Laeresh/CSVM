@@ -623,11 +623,17 @@ internal static class CareerSuites
         "the --career-seed=108 strike on C3 names two sites: each site's targets stand in the world, every dump our own crate models "
         + "(#464), and each site is its own primary. "
         + "The first site destroyed meets its objective alone and the sortie flies on; a quit then stamps the first site MET and the second "
-        + "MISSED, and on a second flight every site and enemy down wins it with every site stamped MET")]
+        + "MISSED, the quit's result carries the share of a tip's haul its targets down took, and on a second flight every site and enemy down wins it with every site stamped MET")]
     internal static void CareerMultiSiteStrike(TestContext ctx)
     {
         ctx.RequireData(ctx.ChapterGamez(Hawaii), $"{Hawaii}'s world");
-        FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: false));
+        static SessionSpec Tip(SessionSpec spec)
+        {
+            var seated = CareerSorties.SeatFreshGang(spec, () => StockLoadouts.Load());
+            return seated.WithCareerSortie(seated.World.CareerSortie!.Value with { Haul = 4_000 });
+        }
+
+        FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: false), Tip);
         FlySortie(ctx, MultiSiteSeed, (c, session, career, _) => StrikeSites(c, session, career, all: true));
     }
 
@@ -2736,11 +2742,12 @@ internal static class CareerSuites
         }
 
         // A career whose accepted offer hides a double-cross, its result the flown one.
-        var tunes = CareerTunes.Default;
+        var tunes = CareerTunes.Default.Paid();
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Crossed Plane " + i, Airframe = 5, Engine = 1 });
         var (state, crossed) = Enumerable.Range(1, 500).Select(s => CareerState.New("Crossed Gang", (ulong)s, starters, tunes))
             .Select(s => (s, s.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross))).First(p => p.Item2 != null);
+        state.Hands.Captain.Sorties = tunes.DoubleCrossGraceSorties;
         state.Jobs.Accept(crossed!.Id);
         var outcome = state.CompleteSortie(ending.Result);
         bool overLand = downs.TakeLast(cross.Count).Any(d => d.OverLand);
@@ -3648,7 +3655,7 @@ internal static class CareerSuites
         }
 
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Hook Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default);
+        var state = CareerState.New("Hook Gang", 7, starters, CareerTunes.Default.Paid());
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(handed.Result);
         ctx.Check(outcome.Ferry == 0 && outcome.Fee > 0 && state.Ledger.Entries.All(e => e.Category != LedgerCategory.Ferry),
@@ -4491,8 +4498,11 @@ internal static class CareerSuites
         var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
         feature.Start(gang);
         var state = feature.Current!;
-        var contract = state.Voyage.Board.Offers[0];
+        // The seed's strike as FirstOffer has it, since the career's own board may make it a tip.
+        var contract = ContractBoard.FirstOffer(StrikeSeed);
+        state.Voyage.Board.Restore(state.Voyage.Board.NextId, new[] { contract });
         feature.Accept(contract.Id);
+        contract = state.Jobs.ActiveContract!;
         var wingmen = SortieOrder.DefaultPilots(state, Enumerable.Range(1, state.Planes.Count - 1).ToList());
         var picks = state.Planes.Select((_, i) => SeatPick.Slug(i) with { Pilot = i == 0 ? null : wingmen[i - 1] }).ToList();
         if (SortieOrder.Create(state, picks, _ => 0, out string? refusal) is not { } order)
@@ -4547,7 +4557,9 @@ internal static class CareerSuites
         var feature = new CareerFeature(() => store, () => StockLoadouts.Load(), () => StrikeSeed);
         feature.Start(gang, new CareerOptions(SecondChances: true, Ironman: true));
         var state = feature.Current!;
-        var contract = state.Voyage.Board.Offers[0];
+        // The seed's strike as FirstOffer has it, since the career's own board may make it a tip.
+        var contract = ContractBoard.FirstOffer(StrikeSeed);
+        state.Voyage.Board.Restore(state.Voyage.Board.NextId, new[] { contract });
         feature.Accept(contract.Id);
         ctx.Check(!state.Options.SecondChances && feature.RestartSnapshot() == null,
             $"Ironman reads second chances off ({state.Options.SecondChances}) and the launch takes no restart snapshot");
@@ -4792,9 +4804,9 @@ internal static class CareerSuites
 
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome is { Paid: 0, Ferry: 0, Plunder: 0 } && state.Jobs.PendingDefence == null && state.Jobs.ActiveContract == null
-                && state.Spoils.Salvage.Count > 0 && state.Spoils.SalvagePicks == tunes.SalvagePicks(tunes.ThreatFloorOf(CareerRegion.Hawaii))
+                && state.Spoils.Salvage.Count > 0 && state.Spoils.SalvagePoints == tunes.SalvagePoints(tunes.ThreatFloorOf(CareerRegion.Hawaii))
                 && state.Zeppelin.GasCellsWrecked == ending.Result.GasbagsLost > 0,
-            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Spoils.Salvage.Count} salvage item(s) on {state.Spoils.SalvagePicks} pick(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
+            $"the win pays {outcome.Paid} and ferries {outcome.Ferry}, clears the defence, leaves {state.Spoils.Salvage.Count} salvage item(s) on {state.Spoils.SalvagePoints} point(s), {ending.Result.GasbagsLost} gas bag(s) lost and the cells {(state.Zeppelin.GasCellsWrecked ? "wrecked" : "sound")}");
     }
 
     // C21's flight: the raiders met in the air over the open sea, photographed, then every one downed over the water.
@@ -5342,6 +5354,9 @@ internal static class CareerSuites
             var stamps = career.Ending is { } quit ? CSVM.UI.Menu.Original.CareerSortieDebrief.Stamps(career.Mission, quit) : Array.Empty<bool>();
             ctx.Check(career.Ending is { PrimaryMet: false, Quit: true } && stamps.Take(sites.Count).SequenceEqual(sites.Select(o => o.Site == 0)),
                 $"a quit fails the contract and the debrief stamps the first site MET and every other MISSED: [{string.Join(", ", stamps)}]");
+            double share = standing.Count(t => t.Site == 0) / (double)standing.Count;
+            ctx.Check(career.Contract.Tip && career.Ending?.Result.LootShare == share && share is > 0.0 and < 1.0,
+                $"the quit keeps the loot of the targets down: {career.Ending?.Result.LootShare:0.00} of the haul, {share:0.00} of the targets");
             return;
         }
 
@@ -8102,7 +8117,7 @@ internal static class CareerSuites
 
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Prize Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Prize Gang", 7, starters, tunes);
+        var state = CareerState.New("Prize Gang", 7, starters, tunes.Paid());
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         ctx.Check(outcome.Fee > 0 && state.Spoils.ZeppelinPrizes.SingleOrDefault()?.Node == def.Node && state.Spoils.CrateCount == tunes.PrizeZeppelinCrates
@@ -8363,7 +8378,7 @@ internal static class CareerSuites
 
         var starters = Enumerable.Range(0, ending.Result.Planes.Max(p => p.Plane) + 1)
             .Select(i => new CustomPlaneDef { Name = "Raid Plane " + i, Airframe = 5, Engine = 1 });
-        var state = CareerState.New("Raid Gang", 7, starters, tunes);
+        var state = CareerState.New("Raid Gang", 7, starters, tunes.Paid());
         state.Jobs.Accept(state.Voyage.Board.Offers[0].Id);
         var outcome = state.CompleteSortie(ending.Result);
         int taken = crates.Values.Sum();

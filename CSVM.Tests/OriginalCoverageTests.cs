@@ -203,7 +203,8 @@ public class OriginalCoverageTests : IDisposable
             Then(new[] { CareerSortieDebrief.ContinueKey }, LeaveChart), Expect: new[] { CareerSortieDebrief.ContinueKey }),
         new("career-salvage", OriginalScreen.CareerSalvage, Then(LogbookChart, SalvageStep, CareerSortieDebrief.ContinueKey),
             Then(new[] { CareerSortieDebrief.SalvageDoneKey }, LeaveChart),
-            Expect: new[] { CareerSortieDebrief.SalvageSellPrefix + "0", CareerSortieDebrief.SalvageDoneKey }),
+            // The second item, the engine: the points do not reach the airframe, the dearest and first.
+            Expect: new[] { CareerSortieDebrief.SalvageSellPrefix + "1", CareerSortieDebrief.SalvageDoneKey }),
         // ⚠ The cursor families walk this screen as the picking seat, not as seat 0, which drives
         // nothing here; only the pointer stays seat 0's. ⚠ Leave by the seat's Back over the open
         // list, which a cursor cannot walk off: the walk's completion is the launch itself.
@@ -705,7 +706,8 @@ public class OriginalCoverageTests : IDisposable
         var state = _career!.Current!;
         if (state.Jobs.ActiveContract == null)
         {
-            _career.Accept(state.Voyage.Board.Offers[0].Id);
+            // The most skulls, so the salvage points buy something of the pool.
+            _career.Accept(state.Voyage.Board.Offers.MaxBy(o => o.Threat)!.Id);
         }
 
         var contract = state.Jobs.ActiveContract!;
@@ -957,7 +959,7 @@ public class OriginalCoverageTests : IDisposable
         var careers = new CSVM.Session.Career.CareerStore(Path.Combine(TestData.TempDir(), "Careers"));
         var career = new CareerFeature(() => careers, newSeed: () => 1);
         var gang = CSVM.Session.Career.CareerState.New("Coverage Gang", 1,
-            Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null)));
+            Enumerable.Range(0, CSVM.Session.Career.SortieOrder.MaxSeats).Select(i => CSVM.Session.Career.CareerState.Starter(5, i, null)), PaidBoard.Tunes);
         foreach (var flier in gang.Hands.Crew.Where(c => c.IsPilot))
         {
             flier.Experience = 1000;

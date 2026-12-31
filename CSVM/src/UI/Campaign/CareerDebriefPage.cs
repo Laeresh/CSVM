@@ -94,8 +94,12 @@ public sealed class CareerDebriefPage
                 ? new[] { (Lines.Text("career_sortie.legends_fee"), Money(legends.Fee)), (Lines.Text("career_sortie.act_bonus"), Money(legends.Bonus)) }
                     .Concat(legends.Plane is { } plane ? new[] { (Lines.Text("career_sortie.plane_kept"), plane.Build.Name) } : Array.Empty<(string, string)>())
                 : _contract?.Job == JobType.AirRace ? new[] { (Lines.Text("career_sortie.stake"), Money(_outcome.Stake)), (Lines.Text("career_sortie.purse"), Money(_outcome.Fee)) }
+                : _contract is { Tip: true } ? new[] { _outcome.Treasure is { } treasure ? (treasure.Name, Money(treasure.Value)) : (Lines.Text("career_sortie.haul"), Money(_outcome.Fee + _outcome.Court)),
+                    (Lines.Text("career_sortie.secondary_bonus"), Money(_outcome.Bonus)) }
                 : new[] { (Lines.Text("career_sortie.contract_fee"), Money(_outcome.Fee)), (Lines.Text("career_sortie.secondary_bonus"), Money(_outcome.Bonus)) };
-            return pay.Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
+            var letter = new[] { (Lines.Text("career_sortie.prize_court"), -_outcome.Court), (Lines.Text("career_sortie.bounties"), _outcome.Bounties) }
+                .Where(r => r.Item2 != 0).Select(r => (r.Item1, (r.Item2 < 0 ? "-" : string.Empty) + Money(Math.Abs(r.Item2))));
+            return pay.Concat(letter).Concat(defence).Concat(rounds).Concat(rockets).Concat(StandingRows()).ToList();
         }
     }
 
@@ -281,6 +285,26 @@ public sealed class CareerDebriefPage
         foreach (var (id, delta) in moved.Where(m => !sides.Contains(m.Key)))
         {
             yield return ("  " + FactionName(id), Signed(delta));
+        }
+
+        if (_outcome.LetterEnded is { } patron)
+        {
+            yield return (_outcome.Served ? Lines.Format("career_sortie.service_ended", FactionName(patron)) : Lines.Format("career_sortie.letter_ended", FactionName(patron)), Lines.Text("career_sortie.letter_is_over"));
+        }
+
+        if (_outcome.ServiceFlown is { } service)
+        {
+            yield return (Lines.Text("career.militia_service"), Lines.Format("career_sortie.service_flown", service.Flown, service.Owed));
+        }
+
+        if (_outcome.WarnedUntil is { } until)
+        {
+            yield return (Lines.Format("career_sortie.target_warned", FactionName(_contract!.TargetFaction!)), Lines.Format("career_sortie.warned_until", until));
+        }
+
+        if (_outcome.Next is { } next)
+        {
+            yield return (Lines.Format(next.Marked ? "career_sortie.next_target" : "career_sortie.next_job", CareerBriefing.Title(next.Job)), Lines.Format("career_sortie.warned_until", next.ExpiresOn));
         }
 
         if (_outcome.Heat != 0)

@@ -24,7 +24,7 @@ public class CareerAirRaceTests
     [Fact]
     public void TheBoard_ConvertsOnlyOffersOnCourseWorlds_OnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var before = tunes with { AirRaceChance = 0 };
         int hostable = 0, races = 0;
         foreach (var port in CareerPorts.All)
@@ -69,7 +69,7 @@ public class CareerAirRaceTests
         Assert.All(PinnedSeeds, seed =>
         {
             var board = new ContractBoard();
-            board.Refresh(seed, 1, CareerTunes.Default);
+            board.Refresh(seed, 1, PaidBoard.Tunes);
             Assert.Equal(ContractBoard.FirstOffer(seed), board.Offers[0]);
         });
 
@@ -77,7 +77,7 @@ public class CareerAirRaceTests
         ulong raced = Enumerable.Range(0, 1000).Select(s => (ulong)s).First(s =>
         {
             var board = new ContractBoard();
-            board.Refresh(s, 1, CareerTunes.Default);
+            board.Refresh(s, 1, PaidBoard.Tunes);
             return board.Offers[0].Job == JobType.AirRace;
         });
         Assert.NotEqual(JobType.AirRace, ContractBoard.FirstOffer(raced).Job);
@@ -86,7 +86,7 @@ public class CareerAirRaceTests
     [Fact]
     public void ThePurse_PaysByPlace_AndNothingOutsideThePayingPlaces()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.Equal(new[] { 4000, 2000, 1000, 0, 0 }, Enumerable.Range(1, 5).Select(p => tunes.AirRacePurse(1000, p)));
         Assert.Equal(0, tunes.AirRacePurse(1000, 0));
         Assert.Equal(0, tunes.AirRacePurse(0, 1));
@@ -107,7 +107,7 @@ public class CareerAirRaceTests
         Assert.Equal(700, state.Jobs.MaxStake);
         Assert.False(state.Jobs.PlaceStake(701));
 
-        var other = CareerState.New("Other Gang", 1, Starters(), CareerTunes.Default);
+        var other = CareerState.New("Other Gang", 1, Starters(), PaidBoard.Tunes);
         other.Jobs.Accept(other.Voyage.Board.Offers.First(o => o.Job != JobType.AirRace).Id);
         Assert.False(other.Jobs.PlaceStake(100));
         Assert.Equal(race.Id, state.Jobs.ActiveContract!.Id);
@@ -165,13 +165,13 @@ public class CareerAirRaceTests
         var (_, race) = Accepted();
         Assert.Contains((race.Chapter!, CareerSorties.RaceCourse(race)!), CareerSorties.AllRaceCourses);
         Assert.Equal(CareerSorties.RaceCourse(race), CareerSorties.RaceCourse(race with { Id = 99 }));
-        Assert.Equal(3, CareerBriefing.RaceLines(race, CareerTunes.Default).Count);
+        Assert.Equal(3, CareerBriefing.RaceLines(race, PaidBoard.Tunes).Count);
     }
 
     [Fact]
     public void TheWing_SettlesOnItsBestPlace_AndTheRivalsCountNothing()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
 
         // Seats 0 to 2 are the wing (captain, guest, AI wingman), 3 to 5 the rivals; finish times rank the board.
         int? Place(float?[] times, bool crashed = false, bool quit = false, bool end = true, int left = -1)
@@ -227,7 +227,7 @@ public class CareerAirRaceTests
     [Fact]
     public void ABiomePort_RacesOnlyOnItsBiomesCourses_OverTheCoursesOwnWorld()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var bluefield = CareerPorts.All.Single(p => p.Biome == "appalachia");
         IEnumerable<Contract> Offers(Port port) => Enumerable.Range(1, 40).SelectMany(seed =>
         {
@@ -262,7 +262,7 @@ public class CareerAirRaceTests
     public void ARaceSpec_SeatsTheWingsAiAheadOfTheRivals_AndNoGuestsSeatAsABot()
     {
         var (_, race) = Accepted();
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var build = new CustomPlaneDef { Name = "Wing", Airframe = 5, Engine = 1 };
         var seats = Enumerable.Range(0, 4).Select(i => new Spec.CareerSeatSpec(i, build, new int[9], 0, null,
             new Spec.CareerPilotSpec(i, new int[4], 0, "Pilot " + i), Guest: i == 2 ? 1 : null)).ToList();
@@ -301,7 +301,7 @@ public class CareerAirRaceTests
     {
         for (ulong seed = 1; ; seed++)
         {
-            var state = CareerState.New("Racing Gang", seed, Starters(), CareerTunes.Default);
+            var state = CareerState.New("Racing Gang", seed, Starters(), PaidBoard.Tunes);
             if (state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.AirRace) is { } race)
             {
                 state.Jobs.Accept(race.Id);

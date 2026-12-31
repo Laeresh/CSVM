@@ -47,7 +47,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(("Barstow", "C2", CareerRegion.Hollywood, 34.90, -117.02, false, "Nation of Hollywood", false, "desert", "the Mojave desert"),
             (b.Name, b.World, b.Region, b.Lat, b.Lon, b.Shipyard, b.Nation, b.Lawless, b.Biome, b.Place));
         Assert.Same(b, CareerPorts.All[^4]);
-        Assert.Null(CareerPorts.Of("hollywood")!.StageFor(1, CareerTunes.Default));
+        Assert.Null(CareerPorts.Of("hollywood")!.StageFor(1, PaidBoard.Tunes));
     }
 
     // C14 of the generated biomes plan: the islands' port, appended after Barstow, so every saved port and map index stands.
@@ -61,8 +61,8 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(IslandChapter, h.World);
 
         // The islands lay an archipelago only, so no contract rolls their coast; the desert's draw is kept.
-        Assert.All(Enumerable.Range(1, 2000), s => Assert.False(h.StageFor((ulong)s, CareerTunes.Default)!.Coast));
-        Assert.Contains(Enumerable.Range(1, 50), s => Barstow.StageFor((ulong)s, CareerTunes.Default)!.Coast);
+        Assert.All(Enumerable.Range(1, 2000), s => Assert.False(h.StageFor((ulong)s, PaidBoard.Tunes)!.Coast));
+        Assert.Contains(Enumerable.Range(1, 50), s => Barstow.StageFor((ulong)s, PaidBoard.Tunes)!.Coast);
     }
 
     [Fact]
@@ -72,15 +72,15 @@ public class CareerGeneratedWorldsTests
         var jobs = new HashSet<JobType>();
         for (int day = 1; day <= 200; day++)
         {
-            board.Refresh(23, day, CareerTunes.Default);
+            board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(IslandChapter, o.Chapter);
-                Assert.Equal(ContractBoard.WorldOf(Waimea, o.Job, o.Seed, CareerTunes.Default), o.Generated);
-                Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Hawaii), 5);
+                Assert.Equal(ContractBoard.WorldOf(Waimea, o.Job, o.Seed, PaidBoard.Tunes), o.Generated);
+                Assert.InRange(o.Threat, PaidBoard.Tunes.ThreatFloorOf(CareerRegion.Hawaii), 5);
             });
         }
 
@@ -103,8 +103,8 @@ public class CareerGeneratedWorldsTests
         Assert.Same(CareerPorts.Of("sky-haven"), CareerPorts.StartOf(CareerRegion.Colorado));
 
         // The plains are landlocked, so no contract rolls a coast.
-        Assert.All(Enumerable.Range(1, 500), s => Assert.Equal(new GeneratedStage("plains", a.StageFor((ulong)s, CareerTunes.Default)!.Seed, false), a.StageFor((ulong)s, CareerTunes.Default)));
-        Assert.Equal("Over the Texas Panhandle", "Over " + CareerPorts.PlaceOf(a.StageFor(5, CareerTunes.Default)));
+        Assert.All(Enumerable.Range(1, 500), s => Assert.Equal(new GeneratedStage("plains", a.StageFor((ulong)s, PaidBoard.Tunes)!.Seed, false), a.StageFor((ulong)s, PaidBoard.Tunes)));
+        Assert.Equal("Over the Texas Panhandle", "Over " + CareerPorts.PlaceOf(a.StageFor(5, PaidBoard.Tunes)));
     }
 
     [Fact]
@@ -114,15 +114,15 @@ public class CareerGeneratedWorldsTests
         var jobs = new HashSet<JobType>();
         for (int day = 1; day <= 200; day++)
         {
-            board.Refresh(23, day, CareerTunes.Default);
+            board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(PlainsChapter, o.Chapter);
-                Assert.Equal(ContractBoard.WorldOf(Amarillo, o.Job, o.Seed, CareerTunes.Default), o.Generated);
-                Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Colorado), 5);
+                Assert.Equal(ContractBoard.WorldOf(Amarillo, o.Job, o.Seed, PaidBoard.Tunes), o.Generated);
+                Assert.InRange(o.Threat, PaidBoard.Tunes.ThreatFloorOf(CareerRegion.Colorado), 5);
             });
         }
 
@@ -137,9 +137,9 @@ public class CareerGeneratedWorldsTests
         var board = new ContractBoard(CareerPorts.Of("sky-haven"));
         for (int day = 1; day <= 150; day++)
         {
-            board.Refresh(7919, day, CareerTunes.Default);
+            board.Refresh(7919, day, PaidBoard.Tunes);
             Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
-            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Amarillo, o.Job, o.Seed, CareerTunes.Default) : null, o.Generated));
+            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Amarillo, o.Job, o.Seed, PaidBoard.Tunes) : null, o.Generated));
             plains += board.Offers.Count(o => o.Id < 0);
         }
 
@@ -162,8 +162,8 @@ public class CareerGeneratedWorldsTests
         Assert.Same(CareerPorts.Of("manhattan"), CareerPorts.StartOf(CareerRegion.Manhattan));
 
         // The ridge-and-valley is landlocked, so no contract rolls a coast.
-        Assert.All(Enumerable.Range(1, 500), s => Assert.False(b.StageFor((ulong)s, CareerTunes.Default)!.Coast));
-        Assert.Equal("Over the Pocahontas coalfield", "Over " + CareerPorts.PlaceOf(b.StageFor(5, CareerTunes.Default)));
+        Assert.All(Enumerable.Range(1, 500), s => Assert.False(b.StageFor((ulong)s, PaidBoard.Tunes)!.Coast));
+        Assert.Equal("Over the Pocahontas coalfield", "Over " + CareerPorts.PlaceOf(b.StageFor(5, PaidBoard.Tunes)));
     }
 
     [Fact]
@@ -173,15 +173,15 @@ public class CareerGeneratedWorldsTests
         var jobs = new HashSet<JobType>();
         for (int day = 1; day <= 200; day++)
         {
-            board.Refresh(23, day, CareerTunes.Default);
+            board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(AppalachiaChapter, o.Chapter);
-                Assert.Equal(ContractBoard.WorldOf(Bluefield, o.Job, o.Seed, CareerTunes.Default), o.Generated);
-                Assert.InRange(o.Threat, CareerTunes.Default.ThreatFloorOf(CareerRegion.Manhattan), 5);
+                Assert.Equal(ContractBoard.WorldOf(Bluefield, o.Job, o.Seed, PaidBoard.Tunes), o.Generated);
+                Assert.InRange(o.Threat, PaidBoard.Tunes.ThreatFloorOf(CareerRegion.Manhattan), 5);
             });
         }
 
@@ -197,9 +197,9 @@ public class CareerGeneratedWorldsTests
         var board = new ContractBoard(CareerPorts.Of("manhattan"));
         for (int day = 1; day <= 150; day++)
         {
-            board.Refresh(7919, day, CareerTunes.Default);
+            board.Refresh(7919, day, PaidBoard.Tunes);
             Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
-            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Bluefield, o.Job, o.Seed, CareerTunes.Default) : null, o.Generated));
+            Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Bluefield, o.Job, o.Seed, PaidBoard.Tunes) : null, o.Generated));
             ridges += board.Offers.Count(o => o.Id < 0);
         }
 
@@ -216,10 +216,10 @@ public class CareerGeneratedWorldsTests
             var board = new ContractBoard(CareerPorts.Of("kapuai"));
             for (int day = 1; day <= 150; day++)
             {
-                board.Refresh(seed * 7919, day, CareerTunes.Default);
+                board.Refresh(seed * 7919, day, PaidBoard.Tunes);
                 Assert.True(board.Offers.Count(o => o.Id < 0) <= ContractBoard.MaxNeighbourOffers);
                 Assert.All(board.Offers.SkipWhile(o => o.Id > 0), o => Assert.True(o.Id < 0));
-                Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Waimea, o.Job, o.Seed, CareerTunes.Default) : null, o.Generated));
+                Assert.All(board.Offers, o => Assert.Equal(o.Id < 0 ? ContractBoard.WorldOf(Waimea, o.Job, o.Seed, PaidBoard.Tunes) : null, o.Generated));
                 shown += board.Offers.Count;
                 islands += board.Offers.Count(o => o.Id < 0);
             }
@@ -235,7 +235,7 @@ public class CareerGeneratedWorldsTests
     {
         var islands = new GeneratedStage("islands", 1, false);
         Assert.Equal("the Garden Isles", CareerPorts.PlaceOf(islands));
-        Assert.Equal("Over the Garden Isles", "Over " + CareerPorts.PlaceOf(Waimea.StageFor(5, CareerTunes.Default)));
+        Assert.Equal("Over the Garden Isles", "Over " + CareerPorts.PlaceOf(Waimea.StageFor(5, PaidBoard.Tunes)));
         var without = CareerPorts.All.Where(p => p.Id != "waimea").ToList();
         Assert.Equal("Kapuai Islands", CareerPorts.PlaceOf(islands, without));
         Assert.Equal("the Mojave desert", CareerPorts.PlaceOf(new GeneratedStage("desert", 1, false), without));
@@ -248,14 +248,14 @@ public class CareerGeneratedWorldsTests
         var jobs = new HashSet<JobType>();
         for (int day = 1; day <= 200; day++)
         {
-            board.Refresh(23, day, CareerTunes.Default);
+            board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(CareerTunes.Default.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
                 Assert.Equal(DesertChapter, o.Chapter);
-                Assert.Equal(ContractBoard.WorldOf(Barstow, o.Job, o.Seed, CareerTunes.Default), o.Generated);
+                Assert.Equal(ContractBoard.WorldOf(Barstow, o.Job, o.Seed, PaidBoard.Tunes), o.Generated);
             });
         }
 
@@ -277,7 +277,7 @@ public class CareerGeneratedWorldsTests
                 var board = new ContractBoard(CareerPorts.Of(id));
                 for (int day = 1; day <= 150; day++)
                 {
-                    board.Refresh(seed * 7919, day, CareerTunes.Default);
+                    board.Refresh(seed * 7919, day, PaidBoard.Tunes);
                     Assert.True(board.Offers.Count(o => o.Id < 0) <= ContractBoard.MaxNeighbourOffers);
                     if (id != "barstow")
                     {
@@ -307,8 +307,8 @@ public class CareerGeneratedWorldsTests
     [Fact]
     public void TheDesertDraw_MovesNoOwnOffer_OnAnyBoard_OverManySeedsAndDays()
     {
-        var without = new CareerTunes { StartingCash = 1_000_000, NeighbourGeneratedChance = 0 };
-        var with = new CareerTunes { StartingCash = 1_000_000 };
+        var without = PaidBoard.Tunes with { StartingCash = 1_000_000, NeighbourGeneratedChance = 0 };
+        var with = PaidBoard.Tunes with { StartingCash = 1_000_000 };
         int seen = 0, islands = 0;
         for (ulong seed = 1; seed <= 12; seed++)
         {
@@ -339,7 +339,7 @@ public class CareerGeneratedWorldsTests
     [Fact]
     public void AContractsWorld_IsDrawnFromItsSeed_AtTheBoardAndForADefenceOrEventSortie()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.Equal(Barstow.StageFor(42, tunes), Barstow.StageFor(42, tunes));
         Assert.NotEqual(Barstow.StageFor(42, tunes)!.Seed, Barstow.StageFor(43, tunes)!.Seed);
         Assert.Equal("desert", Barstow.StageFor(42, tunes)!.Biome);
@@ -369,7 +369,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal("the Mojave desert coast", CareerPorts.PlaceOf(new GeneratedStage("desert", 1, true)));
         Assert.Null(CareerPorts.PlaceOf(null));
 
-        var state = Gang(31, CareerTunes.Default);
+        var state = Gang(31, PaidBoard.Tunes);
         Assert.True(state.Voyage.MoorAt("barstow"));
         var offer = state.Voyage.Board.Offers[0];
         Assert.EndsWith("; Over " + CareerPorts.PlaceOf(offer.Generated), CareerContractsContent.BoardTerms(state, offer, CareerWeather.None), StringComparison.Ordinal);
@@ -380,7 +380,7 @@ public class CareerGeneratedWorldsTests
     public void ASave_KeepsTheGridItsBriefingSolved_AndLoadingLaysThatGrid()
     {
         var tiles = TileSolverTests.Desert;
-        var state = Gang(9, CareerTunes.Default);
+        var state = Gang(9, PaidBoard.Tunes);
         Assert.True(state.Voyage.MoorAt("barstow"));
         var strike = state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Strike) ?? state.Voyage.Board.Offers[0];
         Assert.NotNull(state.Jobs.Accept(strike.Id));
@@ -434,7 +434,7 @@ public class CareerGeneratedWorldsTests
     [Fact]
     public void AnOlderSave_WithoutBarstowNeighbourOffersOrAGrid_Loads()
     {
-        var state = Gang(11, CareerTunes.Default);
+        var state = Gang(11, PaidBoard.Tunes);
         state.AdvanceDays(3);
         Assert.True(state.Voyage.MoorAt("barstow"));
         Assert.NotNull(state.Jobs.Accept(state.Voyage.Board.Offers[0].Id));

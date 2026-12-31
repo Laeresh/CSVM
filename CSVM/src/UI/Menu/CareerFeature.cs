@@ -439,6 +439,12 @@ public sealed class CareerFeature : IMenuFeature
     public bool BuyDeal(int index) => Ask(Request(nameof(BuyDeal), index), c => c.Broker.OpenDeal(index) is { } deal
         && c.Broker.BuyDeal(index, AirframeLabel(deal.Lot.Plane.Airframe), StockFit(deal.Lot.Plane.Airframe)));
 
+    /// <summary>Buys the broker's tip numbered <paramref name="index"/> onto the port's board.</summary>
+    public bool BuyTip(int index) => Ask(Request(nameof(BuyTip), index), c => c.Broker.BuyTip(index));
+
+    /// <summary>Sells the broker the parts of order <paramref name="index"/>.</summary>
+    public bool FillOrder(int index) => Ask(Request(nameof(FillOrder), index), c => c.Broker.FillOrder(index));
+
     /// <summary>Places a search request for <paramref name="lot"/> with the broker in port. A plane is never searched for,
     /// so its offer does not cross to a host.</summary>
     public bool Search(BrokerLot lot) =>
@@ -525,7 +531,7 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Copies plane <paramref name="plane"/>'s paint scheme onto the gang, as <see cref="Workshop.PaintGang"/> rules.</summary>
     public bool PaintGang(int plane) => Fit(c => HasPlane(c, plane) && c.Workshop.PaintGang(plane), _ => Request(nameof(PaintGang), plane));
 
-    /// <summary>Spends a pick on salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
+    /// <summary>Spends the points of salvage item <paramref name="index"/>, sold at once when <paramref name="sell"/>,
     /// as <see cref="Spoils.PickSalvage"/> rules; a picked airframe is named by its stock type.</summary>
     public bool PickSalvage(int index, bool sell) =>
         Change(c => index >= 0 && index < c.Spoils.Salvage.Count && c.Spoils.PickSalvage(index, sell, AirframeLabel(c.Spoils.Salvage[index].Airframe)));
@@ -542,6 +548,9 @@ public sealed class CareerFeature : IMenuFeature
     /// <summary>Sells captured zeppelin <paramref name="index"/>, or ransoms it when <paramref name="ransom"/>.</summary>
     public bool SettleZeppelinPrize(int index, bool ransom) => Change(c => c.Spoils.SettleZeppelinPrize(index, ransom));
 
+    /// <summary>Keeps captured zeppelin <paramref name="index"/> as the gang's hull, as <see cref="Spoils.KeepZeppelinPrize"/> rules.</summary>
+    public bool KeepZeppelinPrize(int index) => Change(c => c.Spoils.KeepZeppelinPrize(index));
+
     /// <summary>Sells found plane <paramref name="found"/>, as <see cref="Spoils.SellFoundPlane"/> rules.</summary>
     public bool SellFoundPlane(int found) => Change(c => c.Spoils.SellFoundPlane(found));
 
@@ -557,6 +566,9 @@ public sealed class CareerFeature : IMenuFeature
 
     /// <summary>Frees captive <paramref name="index"/>, as <see cref="Spoils.ReleaseCaptive"/> rules.</summary>
     public bool ReleaseCaptive(int index) => Ask(Request(nameof(ReleaseCaptive), index), c => c.Spoils.ReleaseCaptive(index));
+
+    /// <summary>Asks after the letter of marque with <paramref name="faction"/>, as <see cref="Marque.Ask"/> rules.</summary>
+    public bool AskLetter(string faction) => Change(c => c.Marque.Ask(faction));
 
     /// <summary>Answers the pending event with choice <paramref name="choice"/>, as <see cref="Jobs.AnswerEvent"/> rules.</summary>
     public bool AnswerEvent(int choice) => Change(c => c.Jobs.AnswerEvent(choice) != null);
@@ -779,6 +791,8 @@ public sealed class CareerFeature : IMenuFeature
                 nameof(BuyCargo) => Enum.IsDefined((GoodsKind)Arg(0)) && BuyCargo((GoodsKind)Arg(0), Arg(1)),
                 nameof(SellCargo) => Enum.IsDefined((GoodsKind)Arg(0)) && SellCargo((GoodsKind)Arg(0), Arg(1)),
                 nameof(BuyDeal) => BuyDeal(Arg(0)),
+                nameof(BuyTip) => BuyTip(Arg(0)),
+                nameof(FillOrder) => FillOrder(Arg(0)),
                 nameof(Search) => Enum.IsDefined((BrokerGoods)Arg(0)) && Calibre(a, 2) && Engine(a, 3) is { } sought
                     && Search(new BrokerLot((BrokerGoods)Arg(0), Arg(1), Arg(2), sought, request.Text)),
                 nameof(Hire) => Current?.Voyage.Recruits.Candidates.ElementAtOrDefault(Arg(0)) is { } candidate && Hire(candidate),

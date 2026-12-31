@@ -119,6 +119,7 @@ public sealed class CareerDirector
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
     private float _elapsed;
+    private int _looted;
     private int _dumpsDown;
 
     // What is left of the fly-out once the sortie has ended.
@@ -319,6 +320,9 @@ public sealed class CareerDirector
 
     /// <summary>The edge <see cref="WayOut"/> stands inside, whose line alone ends the sortie.</summary>
     internal MapEdge ExitEdge { get; private set; }
+
+    /// <summary>The share of a strike's targets down, its flak not counted.</summary>
+    internal double LootShare => Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab) is var all and > 0 ? Opposition.TargetsDown() / (double)all : 0.0;
 
     /// <summary>A smuggling run's time in seconds (<see cref="MissionGenerator.SmuggleClock"/>), from the sortie's own spec.</summary>
     internal float SmuggleClock => MissionGenerator.SmuggleClock(Mission, Tunes);
@@ -1253,6 +1257,7 @@ public sealed class CareerDirector
             }
         }
 
+        StepLoot();
         Opposition.StepCross(Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)));
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
@@ -1447,6 +1452,19 @@ public sealed class CareerDirector
         }
     }
 
+    // A strike tip's haul lies in its targets: each one down says how much of it is taken.
+    private void StepLoot()
+    {
+        int down = Opposition.TargetsDown();
+        if (Contract is not { Job: JobType.Strike, Tip: true } || down == _looted)
+        {
+            return;
+        }
+
+        _looted = down;
+        Post(Lines.Format("career_flight.loot_taken", Contract.Haul * LootShare, Contract.Haul));
+    }
+
     private void Finish(bool captainDown, bool quit = false, bool hullLost = false)
     {
         if (Ending != null)
@@ -1494,6 +1512,7 @@ public sealed class CareerDirector
         var result = new SortieResult
         {
             PrimaryMet = primary,
+            LootShare = captainDown || Contract.Job != JobType.Strike ? 0.0 : LootShare,
             SecondariesMet = met.Count(o => !o.Primary && o.Kind != ObjectiveKind.HookCrate),
             // zeppelin-travel decision 21: the captain's down withdraws every wingman still flying.
             Planes = GangFlight.Reports(captainDown),

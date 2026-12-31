@@ -46,7 +46,7 @@ public class CareerTrainDefenceTests
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_OnlyWhereTheBiomeHasATrainWorld_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0 };
+        var tunes = PaidBoard.Tunes with { PirateEmployerChance = 0, AirRaceChance = 0 };
         var before = tunes with { TrainDefenceChance = 0 };
         int open = 0, trains = 0;
         foreach (var port in CareerPorts.All)
@@ -86,7 +86,7 @@ public class CareerTrainDefenceTests
     public void EveryPinnedSeed_KeepsItsFirstOffer_SinceTheStartPortHasNoTrainWorld()
     {
         Assert.Null(CareerPorts.Start.Biome);
-        var always = CareerTunes.Default with { AirRaceChance = 0, TrainDefenceChance = 1 };
+        var always = PaidBoard.Tunes with { AirRaceChance = 0, TrainDefenceChance = 1 };
         Assert.All(PinnedSeeds, seed =>
         {
             var board = new ContractBoard();
@@ -109,7 +109,7 @@ public class CareerTrainDefenceTests
         Assert.Equal(new MissionObjective(ObjectiveKind.TrainSafe, true), CareerBriefing.Primary(JobType.TrainDefence));
         Assert.Equal("Train defence", CareerBriefing.Title(JobType.TrainDefence));
         Assert.False(ContractModifiers.AmbushSuits(JobType.TrainDefence));
-        Assert.False(CareerTunes.Default.BonusSuits(BonusKind.UnderTime, JobType.TrainDefence));
+        Assert.False(PaidBoard.Tunes.BonusSuits(BonusKind.UnderTime, JobType.TrainDefence));
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class CareerTrainDefenceTests
         var grid = GeneratedWorld.Solve(tiles, 1)!;
         var contract = Contract(2, 5) with { Generated = new GeneratedStage("appalachia", 1, false) };
         var spec = MissionGenerator.Generate(contract, GeneratedSites.From(grid), 1)!;
-        float most = CareerTunes.Default.TrainRunMostMinutes * 60f * Train.Speed;
+        float most = PaidBoard.Tunes.TrainRunMostMinutes * 60f * Train.Speed;
         Assert.Equal(Train.Run(grid, contract.Seed, most), spec.Train);
 
         // Every contract seed's run ends where its route does and lasts the route or the longest run, whichever is shorter.
@@ -160,7 +160,7 @@ public class CareerTrainDefenceTests
     [Fact]
     public void ARunLastsFourToEightMinutes_BarTheShortestRoutes()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.Equal((4f, 8f), (tunes.TrainRunLeastMinutes, tunes.TrainRunMostMinutes));
         Assert.InRange(Train.ShortestRoute / Train.Speed / 60f, 3f, tunes.TrainRunLeastMinutes);
     }

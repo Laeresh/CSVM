@@ -171,15 +171,15 @@ public class OriginalCareerTests
     }
 
     [Fact]
-    public void TheMarket_NamesTheMooredPort_AndABrokerInPort()
+    public void TheMarket_NamesTheMooredPort_AndItsBrokersWithTheirTier()
     {
         var shell = Bridge(out var career);
-        career.Current!.Market.RestoreBroker(career.Current.Voyage.Moored);
+        career.Current!.Standing.Change("ma-kealoha", 25);
 
         Press(shell, OriginalLogbookScreen.TabKey(4));
 
         Assert.Contains("Kapuai Islands, Hawaii: no shipyard", Lines(shell));
-        Assert.Contains("Broker in port: parts sell at 60 %.", Lines(shell));
+        Assert.Contains(Lines(shell), l => l.StartsWith("Ma Kealoha (liked)", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class OriginalCareerTests
         state.Standing.Change(offer.EmployerFaction, 100);
         lines = Lines(shell);
         Assert.Contains(Name(offer.EmployerFaction) + " (trusted) vs " + Name(offer.TargetFaction), lines);
-        Assert.Contains("Standing terms: +2 points, richer work", lines);
+        Assert.Contains("Standing terms: fee x1.15, +2 points, up to 4 skulls", lines);
     }
 
     [Fact]
@@ -483,6 +483,7 @@ public class OriginalCareerTests
         var shell = Shell(out career);
         Press(shell, OriginalShell.CareerKey);
         StartGang(shell, "Rusty Gulls");
+        PaidBoard.Convert(career.Current!);
         return shell;
     }
 

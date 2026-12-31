@@ -20,7 +20,7 @@ public class CareerZeppelinAssaultTests
     // The suite's --career-seed= assault on C3: threat 3, five escorts and three reserves, near the mooring.
     private const ulong AssaultSeed = 32;
 
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     private readonly ITestOutputHelper _out;
 

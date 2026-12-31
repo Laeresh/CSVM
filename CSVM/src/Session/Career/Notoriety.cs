@@ -50,9 +50,9 @@ public sealed class Notoriety
     /// <summary>Whether the law's hunt is on, heat at <see cref="HeatRules.HuntLine"/>. Nothing here acts on it.</summary>
     public bool HuntOn => Heat >= HeatRules.HuntLine;
 
-    /// <summary>The weekly fee the moored port charges to look away, 0 at a port not lawful or below
+    /// <summary>The weekly fee the moored port charges to look away, 0 at a port not lawful or the letter of marque's patron's, or below
     /// <see cref="HeatRules.FeeLine"/>. A payday spent moored charges it under <see cref="LedgerCategory.LawFee"/>.</summary>
-    public int LawFee => HeatRules.Lawful(_career.Voyage.Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, _career.Tunes) : 0;
+    public int LawFee => _career.Voyage.Moored.Nation != _career.Marque.Letter && HeatRules.Lawful(_career.Voyage.Moored, Factions.Shipped) ? HeatRules.LawFee(Heat, _career.Tunes) : 0;
 
     /// <summary>The payday's heat. A lawful port moored at charges its fee on the week's heat, then the week
     /// cools it. A trip's payday is spent away, so no port charges.</summary>
@@ -72,7 +72,7 @@ public sealed class Notoriety
     internal void Weigh(Contract contract, SortieResult result)
     {
         Fame += HeatRules.FameOf(contract, result, _career.Tunes);
-        Add(Math.Max(0, HeatRules.GainOf(contract, result, _career.Tunes, Factions.Shipped)));
+        Add(Math.Max(0, HeatRules.GainOf(contract, result, _career.Tunes, Factions.Shipped, _career.Marque.Hunts(contract.TargetFaction))));
         Add(-HeatRules.HunterRelief(result, _career.Tunes));
         if (result.HuntersFlown > 0)
         {

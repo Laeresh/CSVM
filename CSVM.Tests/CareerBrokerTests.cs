@@ -6,103 +6,258 @@ using Xunit;
 
 namespace CSVM.Tests;
 
-/// <summary>The broker (phase 3's A6) without the salvage mark (PLAN-career-logbook C38). A broker is rolled at each port's
-/// restock. It pays its rate for every hold part, salvaged or bought alike; rounds and rockets sell at the port's rate. The
-/// save keeps the brokers, and an older save's salvage marks are read past with every count whole.</summary>
+/// <summary>The brokers: one at every port and three travelling, each a faction. What a broker trades grows with its standing.
+/// It pays over the port's rate only for the parts it seeks. The save keeps what was settled this week.</summary>
 public class CareerBrokerTests
 {
     private const ulong Seed = 0xC21;
 
-    // The .70 wing gun's $580 at the port's 40 % and the broker's 60 %.
+    // The .70 wing gun's $580 at the port's 40 %.
     private const int PortPrice = 232;
-    private const int BrokerPrice = 348;
 
     private static readonly GunStock Seventy = new(4);
 
     [Fact]
-    public void ASalvagedGun_SellsAtTheBrokersRateOnlyWithABrokerThere()
+    public void APart_SellsAtThePortsRate_WhateverTheBrokersThinkOfTheGang()
     {
-        var withBroker = Salvaged(brokerChance: 1);
-        Assert.True(withBroker.Market.BrokerInPort);
-        int cash = withBroker.Ledger.Cash;
-        Assert.True(withBroker.Market.SellGuns(Seventy, 1));
-        Assert.Equal(cash + BrokerPrice, withBroker.Ledger.Cash);
-
-        var without = Salvaged(brokerChance: 0);
-        Assert.False(without.Market.BrokerInPort);
-        cash = without.Ledger.Cash;
-        Assert.True(without.Market.SellGuns(Seventy, 1));
-        Assert.Equal(cash + PortPrice, without.Ledger.Cash);
-    }
-
-    [Fact]
-    public void ABoughtGun_SellsAsASalvagedOneDoes()
-    {
-        foreach (var (chance, price) in new[] { (0.0, PortPrice), (1.0, BrokerPrice) })
+        foreach (bool dealing in new[] { false, true })
         {
-            var state = Gang(chance);
+            var state = Gang(dealing);
             state.Hold.AddGuns(Seventy, 2);
             int cash = state.Ledger.Cash;
             Assert.True(state.Market.SellGuns(Seventy, 2));
-            Assert.Equal(cash + (2 * price), state.Ledger.Cash);
-            Assert.Equal(0, state.Hold.GunsOf(Seventy));
+            Assert.Equal(cash + (2 * PortPrice), state.Ledger.Cash);
         }
     }
 
     [Fact]
-    public void AnEngine_SellsAtTheBrokersRate_AndRoundsAndRocketsNever()
+    public void EveryPortHasItsOwnBroker_AndTheTravellersMoveOn_NeverTwoToAPort_AllFromTheSeed()
     {
-        var engine = EngineStock.Of(10, 2);
-        var line = new AmmoLine(2, AmmoKind.ArmourPiercing);
-        int package = PortShelf.RoundsPerPackage(2);
-        foreach (double chance in new[] { 0.0, 1.0 })
+        Assert.All(CareerPorts.All, p => Assert.Single(Factions.Shipped.All, f => f.Kind == FactionKind.Broker && f.Port == p.Id));
+        Assert.All(Factions.Shipped.All.Where(f => f.Port != null), f => Assert.NotNull(CareerPorts.Of(f.Port!)));
+        Assert.DoesNotContain(FactionKind.Broker, System.Enum.GetValues<EmployerKind>().SelectMany(Factions.KindsOf));
+
+        var state = Gang(dealing: true);
+        var twin = Gang(dealing: true);
+        var travellers = Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker && f.Port == null).ToList();
+        Assert.Equal(3, travellers.Count);
+        int moves = 0;
+        string[]? last = null;
+        for (int week = 0; week < 40; week++)
         {
-            var state = Gang(chance);
-            double rate = chance > 0 ? state.Tunes.BrokerSellRate : state.Tunes.SellRate;
-            state.Hold.AddEngines(engine, 1);
-            int cash = state.Ledger.Cash;
-            Assert.True(state.Market.SellEngine(engine));
-            Assert.Equal(cash + (int)System.Math.Round(engine.CataloguePrice * rate, System.MidpointRounding.AwayFromZero), state.Ledger.Cash);
+            Assert.All(CareerPorts.All, p => Assert.InRange(state.Broker.At(p).Count, 1, 2));
+            Assert.All(CareerPorts.All, p => Assert.Equal(p.Id, state.Broker.At(p)[0].Port));
+            var stops = travellers.Select(t => CareerPorts.All.Single(p => state.Broker.At(p).Contains(t)).Id).ToArray();
+            Assert.Equal(stops, travellers.Select(t => CareerPorts.All.Single(p => twin.Broker.At(p).Contains(t)).Id));
+            moves += last == null ? 0 : stops.Zip(last).Count(s => s.First != s.Second);
+            last = stops;
 
-            state.Hold.AddRounds(line, package);
-            state.Hold.AddRockets("wep_07", state.Tunes.RocketRack("wep_07"));
-            cash = state.Ledger.Cash;
-            Assert.True(state.Market.SellRounds(line, 1));
-            Assert.True(state.Market.SellRockets("wep_07", 1));
-            int port = state.Market.SellPrice(PortShelf.PackagePrice(line, state.Tunes)) + state.Market.SellPrice(PortShelf.RackPrice("wep_07", state.Tunes));
-            Assert.Equal(cash + port, state.Ledger.Cash);
+            // Only a gang it trusts hears where a traveller goes, on the Chart too.
+            Assert.Null(state.Broker.NextStop(travellers[0]));
+            state.Standing.Change(travellers[0].Id, 200);
+            string next = state.Broker.NextStop(travellers[0])!.Id;
+            Assert.Contains(travellers[0].Name, CSVM.UI.Menu.Original.CareerMapContent.PortTag(state, CareerPorts.Of(stops[0])!));
+            state.Standing.Change(travellers[0].Id, -200);
+            Assert.DoesNotContain(travellers[0].Name, CSVM.UI.Menu.Original.CareerMapContent.PortTag(state, CareerPorts.Of(stops[0])!));
+            state.Ledger.Earn(state.Day, LedgerCategory.Sale, 10_000, "test");
+            twin.Ledger.Earn(twin.Day, LedgerCategory.Sale, 10_000, "test");
+            NextWeek(state);
+            NextWeek(twin);
+            Assert.True(state.Broker.At(CareerPorts.Of(next)!).Contains(travellers[0]));
+        }
+
+        Assert.InRange(moves, 40, 80);
+    }
+
+    [Fact]
+    public void ABrokersOrder_PaysOverThePort_TakesTheDamagedPartFirst_AndEarnsItsTrust_Once()
+    {
+        var state = Gang(dealing: true);
+        var broker = state.Broker.At(state.Voyage.Moored)[0];
+        var order = state.Broker.Orders.First(o => o.Lot.Goods == BrokerGoods.Guns);
+        var gun = new GunStock(order.Lot.Calibre);
+        Assert.False(state.Broker.FillOrder(order.Index));
+        state.Hold.AddGuns(gun.As(true), 1);
+        state.Hold.AddGuns(gun, order.Lot.Count);
+        int price = state.Broker.OrderPrice(order);
+        int plain = state.Market.SellPrice(gun.CataloguePrice, true) + ((order.Lot.Count - 1) * state.Market.SellPrice(gun.CataloguePrice));
+        Assert.InRange(price, (2 * plain) - 4, (2 * plain) + 4);
+
+        int cash = state.Ledger.Cash;
+        int standing = state.Standing.Of(broker.Id);
+        Assert.True(state.Broker.FillOrder(order.Index));
+        Assert.Equal(cash + price, state.Ledger.Cash);
+        Assert.Equal((0, 1), (state.Hold.GunsOf(gun.As(true)), state.Hold.GunsOf(gun)));
+        Assert.Equal(standing + state.Tunes.BrokerTrust, state.Standing.Of(broker.Id));
+        Assert.DoesNotContain(order, state.Broker.Orders);
+        state.Hold.AddGuns(gun, 5);
+        Assert.False(state.Broker.FillOrder(order.Index));
+        Assert.DoesNotContain(order, CareerStore.Deserialize(CareerStore.Serialize(state))!.Broker.Orders);
+    }
+
+    [Fact]
+    public void ABoughtTip_StandsOnTheBoardApartFromItsOwnOffers_AndBroughtHomeEarnsTheBrokersTrust()
+    {
+        var state = Gang(dealing: true);
+        var broker = state.Broker.At(state.Voyage.Moored)[0];
+        var own = state.Voyage.Board.Offers.ToList();
+        var tip = state.Broker.Tips.First(t => state.Broker.Of(t.Index) == broker);
+        Assert.True(tip.Contract.Tip && tip.Price > 0);
+        int cash = state.Ledger.Cash;
+        Assert.True(state.Broker.BuyTip(tip.Index));
+        Assert.False(state.Broker.BuyTip(tip.Index));
+        Assert.Equal(cash - tip.Price, state.Ledger.Cash);
+        Assert.Equal(own.Append(tip.Contract), state.Voyage.Board.Offers);
+
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(tip.Contract, loaded.Voyage.Board.Offers[^1]);
+        Assert.DoesNotContain(loaded.Broker.Tips, t => t.Index == tip.Index);
+        Assert.StartsWith("Tip from " + broker.Name, CSVM.UI.Menu.Original.CareerContractsContent.OfferSides(state, tip.Contract), System.StringComparison.Ordinal);
+
+        // A failed tip costs no trust, a met one earns it.
+        int standing = state.Standing.Of(broker.Id);
+        state.Standing.Weigh(tip.Contract, met: false, Factions.Shipped, state.Tunes);
+        Assert.Equal(standing, state.Standing.Of(broker.Id));
+        state.Standing.Weigh(tip.Contract, met: true, Factions.Shipped, state.Tunes);
+        Assert.Equal(standing + state.Tunes.BrokerTrust, state.Standing.Of(broker.Id));
+    }
+
+    [Theory]
+    [InlineData(25, 2)]
+    [InlineData(70, 3)]
+    public void ABrokersChain_LeadsJobByJob_ToAMarkedTarget_OfOneFaction_AndSurvivesTheSave(int standing, int steps)
+    {
+        var state = Gang(dealing: true, chains: 1.0);
+        var broker = state.Broker.At(state.Voyage.Moored)[0];
+        state.Standing.Change(broker.Id, standing - state.Standing.Of(broker.Id));
+        state.AdvanceDays(1);
+        state.AdvanceDays(1);
+        var job = Assert.Single(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+        string? target = job.TargetFaction;
+        Assert.NotNull(target);
+        Assert.Equal(state.Tunes.BoardSize, state.Voyage.Board.Offers.Count(c => c.Id > 0));
+        for (int step = 1; step <= steps; step++)
+        {
+            Assert.Equal((step, steps, broker.Id, broker.Id, target), (job.ChainStep, job.ChainSteps, job.Broker, job.EmployerFaction, job.TargetFaction));
+            Assert.Equal((step == steps, step == steps), (job.Marked, job.Tip));
+            Assert.True(job.Tip || job.Fee > 0);
+            Assert.False(job.DoubleCross || job.Support);
+            Assert.False(string.IsNullOrEmpty(CareerProse.Shipped.Story(state, job, job.Fee)));
+            Assert.False(string.IsNullOrEmpty(CareerProse.Shipped.Tail(job, Godot.Vector3.Forward, null)));
+            Assert.Equal(job, CareerStore.Deserialize(CareerStore.Serialize(state))!.Voyage.Board.Offers.Single(c => c.Id == job.Id));
+
+            // Met, the broker alone gains, once, and the next step stands on the board.
+            int before = state.Standing.Of(broker.Id);
+            Assert.NotNull(state.Jobs.Accept(job.Id));
+            var outcome = state.CompleteSortie(new SortieResult { PrimaryMet = true });
+            Assert.Equal(before + state.Tunes.BrokerTrust, state.Standing.Of(broker.Id));
+            Assert.Equal(step == steps, outcome.Next == null);
+            if (outcome.Next is { } next)
+            {
+                Assert.Equal(next, Assert.Single(state.Voyage.Board.Offers, c => c.Broker == broker.Id));
+                job = next;
+            }
         }
     }
 
     [Fact]
-    public void TheBrokerRoll_IsPureInTheSeedPortAndWeek_AndNearItsChance()
+    public void AFailedChainJob_EndsTheChain_AndNoSecondStartsThatWeek_NorFromABrokerWhoDoesNotLikeTheGang()
     {
-        var a = Gang(CareerTunes.Default.BrokerChance);
-        var b = Gang(CareerTunes.Default.BrokerChance);
-        Assert.All(a.Voyage.Ports, p => Assert.Equal(a.Market.BrokerAt(p.Port), b.Market.BrokerAt(p.Port)));
-        Assert.All(a.Voyage.Ports, p => Assert.Equal(Market.RollsBroker(p.Seed, 0, a.Tunes), a.Market.BrokerAt(p.Port)));
+        var state = Gang(dealing: true, chains: 1.0);
+        state.AdvanceDays(1);
+        var job = state.Voyage.Board.Offers.Single(c => c.ChainSteps > 0);
+        int before = state.Standing.Of(job.Broker);
+        state.Jobs.Accept(job.Id);
+        Assert.Null(state.CompleteSortie(new SortieResult { PrimaryMet = false }).Next);
+        Assert.Equal(before - state.Tunes.StandingFailedLoss, state.Standing.Of(job.Broker));
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+        state.Standing.Change(job.Broker, 30);
+        state.AdvanceDays(1);
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
 
-        // The payday restock rolls the new week's.
-        a.AdvanceDays(CareerTunes.DaysPerWeek);
-        Assert.All(a.Voyage.Ports, p => Assert.Equal(Market.RollsBroker(p.Seed, 1, a.Tunes), a.Market.BrokerAt(p.Port)));
-
-        int weeks = 1000;
-        int brokers = a.Voyage.Ports.Sum(p => Enumerable.Range(0, weeks).Count(w => Market.RollsBroker(p.Seed, w, a.Tunes)));
-        double share = brokers / (double)(weeks * a.Voyage.Ports.Count);
-        Assert.InRange(share, 0.27, 0.33);
+        var stranger = Gang(dealing: false, chains: 1.0);
+        stranger.Standing.Change(job.Broker, 30);
+        stranger.AdvanceDays(1);
+        Assert.Equal(Standing.Neutral, stranger.Broker.TierOf(stranger.Broker.At(stranger.Voyage.Moored)[0]));
+        Assert.DoesNotContain(stranger.Voyage.Board.Offers, c => c.ChainSteps > 0);
     }
 
     [Fact]
-    public void TheSave_KeepsTheBrokers_AndAnOlderFilesSalvageMarksAreReadPast()
+    public void ANationThatHonoursTheGang_RunsAChainInItsOwnPort_AgainstOneOfItsFoes_WithItsMostDangerousWork()
     {
-        var state = Salvaged(brokerChance: 1);
+        const string Nation = "Kingdom of Hawaii";
+        var state = Gang(dealing: false, chains: 1.0);
+        state.Standing.Change(Nation, 84);
+        state.AdvanceDays(1);
+        Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+
+        state.Standing.Change(Nation, 1);
+        state.AdvanceDays(1);
+        var job = Assert.Single(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
+        string? target = job.TargetFaction;
+        var nation = Factions.Shipped.Of(Nation)!;
+        Assert.Contains(target, nation.Enemies.Concat(nation.RivalNations!));
+        for (int step = 1; step <= 3; step++)
+        {
+            Assert.Equal((step, 3, EmployerKind.Nation, Nation, target), (job.ChainStep, job.ChainSteps, job.Employer, job.EmployerFaction, job.TargetFaction));
+            Assert.Equal(step == 3, job.Marked && job.Tip);
+            Assert.True(job.Tip || (job.Threat == step + 3 && job.Fee > 0));
+            Assert.False(string.IsNullOrEmpty(CareerProse.Shipped.Story(state, job, job.Fee)));
+            Assert.Equal(job, CareerStore.Deserialize(CareerStore.Serialize(state))!.Voyage.Board.Offers.Single(c => c.Id == job.Id));
+            Assert.NotNull(state.Jobs.Accept(job.Id));
+            job = state.CompleteSortie(new SortieResult { PrimaryMet = true }).Next ?? job;
+        }
+    }
+
+    [Fact]
+    public void EveryPort_CanFlyAWholeChain()
+    {
+        var state = Gang(dealing: true);
+        Assert.All(CareerPorts.All, p => Assert.All(Enumerable.Range(1, 3), step =>
+            Assert.Equal(step, ContractBoard.BrokerStep(p, Seed, -5, 1, "ma-kealoha", step, 3, null, state.Tunes, state.Standing, state.Rivals)?.ChainStep)));
+        Assert.All(CareerPorts.All, p => Assert.All(Enumerable.Range(1, 3), step =>
+            Assert.NotNull(ContractBoard.BrokerStep(p, Seed, -5, 1, p.Nation, step, 3, null, state.Tunes, state.Standing, state.Rivals)?.TargetFaction)));
+    }
+
+    [Fact]
+    public void ABrokersCommission_IsAnsweredForByThePortsOwnBroker()
+    {
+        var state = Gang(dealing: true);
+        var broker = state.Broker.At(state.Voyage.Moored)[0];
+        int standing = state.Standing.Of(broker.Id);
+        state.Voyage.Board.Post(new Contract(900, JobType.Strike, EmployerKind.Broker, 2, 2_000, 0, 30, 5, EmployerFaction: "british", TargetFaction: "russian"));
+        Assert.Equal(broker.Id, state.Jobs.Accept(900)!.Broker);
+        state.Jobs.AbandonContract();
+        Assert.Equal(standing - 2, state.Standing.Of(broker.Id));
+    }
+
+    [Fact]
+    public void ARicherTier_BringsRicherTips_AndADislikedGangGetsNothing()
+    {
+        var state = Gang(dealing: false);
+        Assert.Empty(state.Broker.Tips);
+        Assert.Empty(state.Broker.Orders);
+        Assert.Empty(state.Broker.Deals);
+        Assert.Null(state.Broker.Fence);
+
+        var broker = state.Broker.At(state.Voyage.Moored)[0];
+        int Haul(int standing)
+        {
+            state.Standing.Change(broker.Id, -state.Standing.Of(broker.Id) + standing);
+            return Assert.Single(state.Broker.Tips, t => state.Broker.Of(t.Index) == broker).Contract.Haul;
+        }
+
+        int neutral = Haul(0);
+        Assert.Equal(1.2, Haul(60) / (double)neutral, 1);
+    }
+
+    [Fact]
+    public void AnOlderFilesSalvageMarksAndBrokers_AreReadPast()
+    {
+        var state = Salvaged();
         state.Hold.AddRockets("wep_07", 3);
         string text = CareerStore.Serialize(state);
-        Assert.DoesNotContain("salvaged", text);
-
-        var loaded = CareerStore.Deserialize(text)!;
-        Assert.Equal(text, CareerStore.Serialize(loaded));
-        Assert.True(loaded.Voyage.Ports.All(p => loaded.Market.BrokerAt(p.Port)));
+        Assert.Equal(text, CareerStore.Serialize(CareerStore.Deserialize(text)!));
 
         // A file written before C38 carries the marked share of the counts; it loads with every count whole.
         var old = System.Text.Json.Nodes.JsonNode.Parse(text)!.AsObject();
@@ -114,13 +269,12 @@ public class CareerBrokerTests
         };
         foreach (var (_, port) in old["ports"]!.AsObject())
         {
-            port!.AsObject().Remove("broker");
+            port!.AsObject()["broker"] = true;
         }
 
         var before = CareerStore.Deserialize(old.ToJsonString())!;
         Assert.Equal((1, 3), (before.Hold.GunsOf(Seventy), before.Hold.RocketsOf("wep_07")));
-        Assert.False(before.Voyage.Ports.Any(p => before.Market.BrokerAt(p.Port)));
-        Assert.DoesNotContain("salvaged", CareerStore.Serialize(before));
+        Assert.Equal(text, CareerStore.Serialize(before));
     }
 
     [Fact]
@@ -152,12 +306,12 @@ public class CareerBrokerTests
     [Fact]
     public void ADeal_SellsUnderTheMarketPriceInPort_Once_AndOnlyOnItsDays()
     {
-        var none = Gang(brokerChance: 0);
+        var none = Gang(dealing: false);
         Assert.Empty(none.Broker.Deals);
-        Assert.Equal("No broker in port", none.Broker.Refusal);
+        Assert.Equal("No broker here deals with you", none.Broker.Refusal);
 
         // Each day of the week the port offers exactly its roll's deals open that day; the payday rolls the new week's.
-        var state = Gang(brokerChance: 1);
+        var state = Gang(dealing: true);
         ulong seed = state.Voyage.PortAt(state.Voyage.Moored.Id)!.Seed;
         for (int day = 0; day <= CareerTunes.DaysPerWeek; day++)
         {
@@ -165,7 +319,7 @@ public class CareerBrokerTests
             Assert.Equal(Broker.Roll(seed, state.Week, state.Tunes).Where(d => d.OpenOn(day)), state.Broker.Deals);
         }
 
-        var deal = OpenPartsDeal(state = Gang(brokerChance: 1));
+        var deal = OpenPartsDeal(state = Gang(dealing: true));
         Assert.False(state.Broker.BuyDeal(Broker.Roll(seed, 0, state.Tunes).FirstOrDefault(d => !d.OpenOn(state.Day)) is { } shut ? shut.Index : -1, "Used"));
         int price = state.Broker.DealPrice(deal);
         int market = state.Broker.MarketPrice(deal.Lot);
@@ -188,7 +342,7 @@ public class CareerBrokerTests
     [Fact]
     public void APlaneDeal_JoinsTheGang_AndAFullHangarDeckRefusesIt()
     {
-        var state = Gang(brokerChance: 1, planeChance: 1);
+        var state = Gang(dealing: true, planeChance: 1);
         var deal = OpenDeal(state);
         Assert.Equal(BrokerGoods.Plane, deal.Lot.Goods);
         int market = state.Broker.MarketPrice(deal.Lot);
@@ -200,7 +354,7 @@ public class CareerBrokerTests
         Assert.Equal("Used 1", state.Planes[^1].Build.Name);
         Assert.Equal(deal.Lot.Plane.Plane(null).ZoneDamage(ArmourZone.Nose), state.Planes[^1].ZoneDamage(ArmourZone.Nose));
 
-        var full = Gang(brokerChance: 1, planeChance: 1);
+        var full = Gang(dealing: true, planeChance: 1);
         deal = OpenDeal(full);
         while (!full.HangarFull)
         {
@@ -216,7 +370,7 @@ public class CareerBrokerTests
     [Fact]
     public void ASearchRequest_IsPaidAtTheMarkup_AndReachesTheHoldOnItsDay_EvenUnderWay()
     {
-        var state = Gang(brokerChance: 1);
+        var state = Gang(dealing: true);
         var lot = state.Broker.Searchable.First(l => l.Goods == BrokerGoods.Guns && l.Calibre == 4);
         int price = state.Broker.SearchPrice(lot);
         Assert.Equal((int)System.Math.Round(state.Market.BuyPrice(Seventy.CataloguePrice) * 1.5, System.MidpointRounding.AwayFromZero), price);
@@ -238,7 +392,7 @@ public class CareerBrokerTests
         Assert.Equal(1, loaded.Hold.GunsOf(Seventy));
         Assert.Empty(loaded.Broker.Searches);
 
-        var none = Gang(brokerChance: 0);
+        var none = Gang(dealing: false);
         Assert.False(none.Broker.Search(lot));
         Assert.Empty(none.Broker.Searches);
     }
@@ -246,7 +400,7 @@ public class CareerBrokerTests
     [Fact]
     public void ASearchRequest_OfOtherThanOne_OrOfAnUnpricedRocket_IsRefused()
     {
-        var state = Gang(brokerChance: 1);
+        var state = Gang(dealing: true);
         int cash = state.Ledger.Cash;
         var gun = state.Broker.Searchable.First(l => l.Goods == BrokerGoods.Guns);
         var rack = state.Broker.Searchable.First(l => l.Goods == BrokerGoods.Rockets);
@@ -264,7 +418,7 @@ public class CareerBrokerTests
     [Fact]
     public void TheRadio_ReportsDealsAtOtherPortsWithinItsReach_SetByTheRoomAndTheOperator()
     {
-        var state = Gang(brokerChance: 1);
+        var state = Gang(dealing: true);
         Assert.True(state.Voyage.MoorAt("hollywood"));
         Assert.Equal(0, state.Broker.RadioReachKm);
         Assert.Empty(state.Broker.Reports);
@@ -274,7 +428,7 @@ public class CareerBrokerTests
         Assert.Equal(new[] { "catalina", "barstow" }, InReach(state, 300, withFrom: false));
         Assert.Equal(Expected(state, 300, withFrom: false), state.Broker.Reports);
 
-        state = Gang(brokerChance: 1);
+        state = Gang(dealing: true);
         Assert.True(state.Voyage.MoorAt("hollywood"));
         state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, 3);
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 5 });
@@ -286,7 +440,7 @@ public class CareerBrokerTests
     [Fact]
     public void UnderWay_TheRadioMeasuresFromThePortAhead_AndReportsItsDealsToo()
     {
-        var state = Gang(brokerChance: 1);
+        var state = Gang(dealing: true);
         state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 0 });
         Assert.True(state.Voyage.MoorAt("hollywood"));
         state.Voyage.Held = (CareerPorts.Of("sky-haven")!, new Trip(2, 400, null, Ambush: true));
@@ -298,7 +452,7 @@ public class CareerBrokerTests
     [Fact]
     public void ABoughtDeal_StaysBoughtThroughTheSave()
     {
-        var state = Gang(brokerChance: 1);
+        var state = Gang(dealing: true);
         var deal = OpenPartsDeal(state);
         Assert.True(state.Broker.BuyDeal(deal.Index, "Used"));
         string text = CareerStore.Serialize(state);
@@ -333,20 +487,40 @@ public class CareerBrokerTests
 
     private static Deal OpenPartsDeal(CareerState state) => OpenDeal(state, d => d.Lot.Goods != BrokerGoods.Plane);
 
-    // A gang with one .70 wing gun picked from salvage into the hold.
-    private static CareerState Salvaged(double brokerChance)
+    // To the next payday, whatever event waits on the way.
+    private static void NextWeek(CareerState state)
     {
-        var state = Gang(brokerChance);
-        state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Gun, 10, Gun: new GunChoice(4, false)) }, 1);
+        int week = state.Week;
+        while (state.Week == week)
+        {
+            state.Jobs.AnswerEvent(0);
+            state.AdvanceDays(1);
+        }
+    }
+
+    // A gang with one .70 wing gun picked from salvage into the hold.
+    private static CareerState Salvaged()
+    {
+        var state = Gang(dealing: true);
+        state.Spoils.RestoreSalvage(new[] { new SalvageItem(SalvageKind.Gun, 10, Gun: new GunChoice(4, false)) }, 100);
         Assert.True(state.Spoils.PickSalvage(0, sell: false));
         Assert.Equal(1, state.Hold.GunsOf(Seventy));
         return state;
     }
 
-    // An unarmed Warhawk, rich enough for anything, with a broker at every port or none.
-    private static CareerState Gang(double brokerChance, double planeChance = 0.15) => CareerState.New(
-        "Broker Gang",
-        Seed,
-        new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
-        new CareerTunes { StartingCash = 50_000, BrokerChance = brokerChance, BrokerDealPlaneChance = planeChance });
+    // An unarmed Warhawk, rich enough for anything. Every port's own broker likes it when dealing; every other dislikes it.
+    private static CareerState Gang(bool dealing, double planeChance = 0.15, double chains = 0)
+    {
+        var state = CareerState.New(
+            "Broker Gang",
+            Seed,
+            new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
+            CareerTunes.Quiet with { StartingCash = 50_000, BrokerDealPlaneChance = planeChance, BrokerChainChance = chains, LegendsOn = false });
+        foreach (var broker in Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker))
+        {
+            state.Standing.Change(broker.Id, dealing && broker.Port != null ? 25 : -30);
+        }
+
+        return state;
+    }
 }

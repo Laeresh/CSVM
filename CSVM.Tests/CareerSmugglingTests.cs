@@ -29,7 +29,7 @@ public class CareerSmugglingTests
     public void TheBoard_ConvertsOnlyBrokersOffersOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         // No gang's hire or air race, which a smuggling run's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0, SetPieceChance = 0 };
+        var tunes = PaidBoard.Tunes with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0, SetPieceChance = 0 };
         var before = tunes with { SmuggleChance = 0 };
         int hostable = 0, smuggling = 0;
         foreach (var port in CareerPorts.All)
@@ -76,7 +76,7 @@ public class CareerSmugglingTests
         Assert.All(PinnedSeeds, seed =>
         {
             var offer = ContractBoard.FirstOffer(seed);
-            Assert.True(offer.Employer != EmployerKind.Broker || CareerDice.For(seed, ContractBoard.SmuggleStream, 1).Unit(0) >= CareerTunes.Default.SmuggleChance,
+            Assert.True(offer.Employer != EmployerKind.Broker || CareerDice.For(seed, ContractBoard.SmuggleStream, 1).Unit(0) >= PaidBoard.Tunes.SmuggleChance,
                 $"seed {seed} draws a smuggling run");
             Assert.NotEqual(JobType.Smuggling, offer.Job);
         });
@@ -86,7 +86,7 @@ public class CareerSmugglingTests
     [Fact]
     public void ASmugglingRun_PaysAboveEveryOtherJob_AndAWonOneDrawsHeat()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.Equal(1.45, tunes.FeeFactor(JobType.Smuggling));
         Assert.All(Enum.GetValues<JobType>().Where(j => j != JobType.Smuggling), j => Assert.True(tunes.FeeFactor(j) < tunes.FeeFactor(JobType.Smuggling), $"{j} pays as much"));
 
@@ -101,7 +101,7 @@ public class CareerSmugglingTests
     [Fact]
     public void ItsCheckpoints_AreARecons_AndItsWholeBudgetIsAPatrolHeldForTheAlert()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var grid = Grid();
         float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
         for (ulong seed = 1; seed <= Seeds; seed++)
@@ -149,7 +149,7 @@ public class CareerSmugglingTests
     [Fact]
     public void TheClock_IsTheRoutesLengthAtCruise_PlusTheSlack()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var spec = MissionGenerator.Generate(Contract(3, 1), Grid(), 1)! with
         {
             PlayerStart = new Vector3(0f, 400f, 0f),
@@ -164,7 +164,7 @@ public class CareerSmugglingTests
     [Fact]
     public void AnAlert_ComesOnlyPastTheGrace_AndOncePerClimbOverTheCeiling()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         const float dt = 1f / 60f;
         int Over(Site.CeilingWatch watch, float seconds) => Enumerable.Range(0, (int)MathF.Round(seconds / dt)).Count(_ => watch.Step(true, dt, tunes.SmuggleGrace));
 
@@ -198,7 +198,7 @@ public class CareerSmugglingTests
     [Fact]
     public void EachAlert_CutsTheFeeByAFifth_NeverUnderTwoFifths()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.Equal(new[] { 1.0, 0.8, 0.6, 0.4, 0.4, 0.4 }, Enumerable.Range(0, 6).Select(a => Math.Round(tunes.SmugglePay(a), 6)));
 
         // The career pays the cut on the fee the board offered.
@@ -219,7 +219,7 @@ public class CareerSmugglingTests
     [InlineData("plains", "C2")]
     public void EveryGeneratedBiome_HostsARun_EndingAtAFreeHideout(string biome, string chapter)
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var tiles = SeamTiles.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "CSVM", "data", "generated_tiles", biome + ".json")), BiomeProfile.Named(biome));
         var sites = GeneratedSites.From(GeneratedWorld.Solve(tiles, 1)!);
         var hideouts = MissionGenerator.Hideouts(sites);
@@ -272,7 +272,7 @@ public class CareerSmugglingTests
         var starters = new[] { 0, 1 }.Select(i => new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1 });
         for (ulong seed = 1; ; seed++)
         {
-            var state = CareerState.New("Smuggling Gang", seed, starters, CareerTunes.Default);
+            var state = CareerState.New("Smuggling Gang", seed, starters, PaidBoard.Tunes);
             if (state.Voyage.Board.Offers.FirstOrDefault(o => o.Job == JobType.Smuggling) is { } run)
             {
                 state.Jobs.Accept(run.Id);

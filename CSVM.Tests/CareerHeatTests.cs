@@ -74,8 +74,8 @@ public class CareerHeatTests
         int full = Heat.GainOf(dirty, won, Tunes, Factions.Shipped);
 
         Assert.Equal(Tunes.HeatBrokerWork + Tunes.HeatNationTarget, full);
-        Assert.Equal((int)Math.Round(full * 0.5, MidpointRounding.AwayFromZero), Heat.GainOf(dirty with { Terms = new Negotiation(0, 0, 0, 2) }, won, Tunes, Factions.Shipped));
-        Assert.Equal(0, Heat.GainOf(dirty with { Terms = new Negotiation(0, 0, 0, 5) }, won, Tunes, Factions.Shipped));
+        Assert.Equal((int)Math.Round(full * 0.5, MidpointRounding.AwayFromZero), Heat.GainOf(dirty with { Terms = new Negotiation(0, 0, 0, 1) }, won, Tunes, Factions.Shipped));
+        Assert.Equal(0, Heat.GainOf(dirty with { Terms = new Negotiation(0, 0, 0, 2) }, won, Tunes, Factions.Shipped));
         Assert.Equal(0.0, new Negotiation(0, 0, 0, 5).HeatShare(Tunes));
         Assert.Equal(5, new Negotiation(1, 1, 1, 2).Points);
     }
@@ -119,7 +119,7 @@ public class CareerHeatTests
         Assert.Null(state.Jobs.Accept(id, new Negotiation(0, 0, 0, 3)));
         Assert.Null(state.Jobs.Accept(id, new Negotiation(1, 0, 0, 2)));
         Assert.Null(state.Jobs.Accept(id, new Negotiation(0, 0, 0, -1)));
-        var terms = new Negotiation(0, 0, 0, 2);
+        var terms = new Negotiation(0, 0, 0, 1);
         Assert.Equal(terms, state.Jobs.Accept(id, terms)!.Terms);
 
         var plain = Gang();

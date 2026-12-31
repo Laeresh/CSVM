@@ -79,7 +79,7 @@ public sealed class Voyage
                 : c.Legends.Running is { } act && to.Region != act.Act.Region ? Lines.Format("career_chart.the_act_keeps_the", act.Act.Region)
                 : c.Zeppelin.InYard ? Lines.Text("career_chart.the_shipyard_is_at")
                 : !to.Lawless && c.Standing.Of(to.Nation) < c.Tunes.MooringRefusedBelow ? Lines.Format("career_chart.refuses_the_zeppelin_a", Factions.Shipped.Of(to.Nation)?.Name ?? to.Nation)
-                : c.Notoriety.PortsClosed && HeatRules.Lawful(to, Factions.Shipped) ? Lines.Text("career_chart.the_law_has_closed")
+                : c.Notoriety.PortsClosed && to.Nation != c.Marque.Letter && HeatRules.Lawful(to, Factions.Shipped) ? Lines.Text("career_chart.the_law_has_closed")
                 : !c.Ledger.CanAfford(trip.Fuel) ? Lines.Text("career_chart.not_enough_cash_for")
                 : null,
         };

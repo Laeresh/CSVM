@@ -511,6 +511,10 @@ internal sealed class Opposition
     /// <summary>How many bounty hunters flew: every raider of the trip event's hunters, else the in-sortie party's planes that arrived.</summary>
     internal int HuntersFlown() => HuntersEvent ? _enemies.Count : _third.Count(t => IsHunter(t.Flight) && !t.Aircraft.Inert);
 
+    /// <summary>How many strike targets are down, flak aside. A ground defence's site is the client's, so it has none.</summary>
+    internal int TargetsDown() =>
+        _director.GroundDefence ? 0 : _director.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
+
     /// <summary>C23: each third party that joined, by its named party, else the kind its team and faction tell (<c>MissionGenerator.WithThirdParties</c>).</summary>
     internal List<(ThirdParty Kind, string? Faction)> ThirdPartiesMet() => _third
         .Where(t => t.Flight.Wave == EnemyWave.Third && !t.Aircraft.Inert)
@@ -871,10 +875,6 @@ internal sealed class Opposition
         Log.Info("core", $"career: enemy {ai.Name} down at ({at.X:0},{at.Z:0}) over {(overLand ? "land" : "water")}, {(ai.BailedOut ? "bailed" : "no chute")}, {(byGang ? "by the gang" : "by no one of the gang")}, guns {string.Join("/", guns.Select(g => g.Calibre is { } c ? $".{(c + 3) * 10}{(g.Twin ? "x2" : "")}" : "-"))}, rockets {(rockets.Count == 0 ? "none" : string.Join(", ", rockets.Select(p => $"{p.Key} x{p.Value}")))}");
         return down;
     }
-
-    // A ground defence's site is the client's: a building of it down is no strike target's.
-    private int TargetsDown() =>
-        _director.GroundDefence ? 0 : _director.Site.Targets.Count(t => t.Prefab != MissionGenerator.FlakPrefab && t.Destroyed);
 
     // A reserve stage is built inert at its spec position. Activation brings it in from there, the
     // way Instant Action brings in a parked wave.

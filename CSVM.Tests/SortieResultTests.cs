@@ -128,7 +128,7 @@ public class SortieResultTests
 
     private static CareerState Career(out AmmoLine dumDum)
     {
-        var state = CareerState.New("Gang", 5, new[] { Plane(10), Plane(4) });
+        var state = CareerState.New("Gang", 5, new[] { Plane(10), Plane(4) }, PaidBoard.Tunes);
         dumDum = new AmmoLine(2, AmmoKind.DumDum);
         state.Hold.AddRounds(dumDum, 1000);
         state.Jobs.Accept(state.Voyage.Board.Offers.First().Id);

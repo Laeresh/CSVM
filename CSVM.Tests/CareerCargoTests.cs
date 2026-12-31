@@ -3,6 +3,7 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Session.Career;
+using CSVM.Session.World;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -115,16 +116,16 @@ public class CareerCargoTests
     }
 
     [Fact]
-    public void APort_OffersOnlyItsCheapGoods_InsideTheStockLimit()
+    public void APort_OffersItsCheapGoodsAndGrain_InsideTheStockLimit()
     {
         var state = Gang(2);
         foreach (var port in state.Voyage.Ports)
         {
-            Assert.Equal(port.Port.Cheap!.Order(), port.Shelf.Goods.Select(g => g.Key));
+            Assert.Equal(port.Port.Cheap!.Append(GoodsKind.Grain).Distinct().Order(), port.Shelf.Goods.Select(g => g.Key));
             Assert.All(port.Shelf.Goods, g => Assert.InRange(g.Value, 1, state.Tunes.MaxGoodsCrates));
         }
 
-        // Only a cheap good is bought: one the port pays the base or more for is refused.
+        // Past grain only a cheap good is bought: one the port pays the base or more for is refused.
         Assert.False(state.Market.BuyCargo(GoodsKind.Fuel, 1));
         Assert.Equal(0, state.Voyage.Shelf.CratesOf(GoodsKind.Fuel));
 
@@ -132,8 +133,8 @@ public class CareerCargoTests
         var shelf = new PortShelf();
         var counts = Enumerable.Range(0, 200).Select(w =>
         {
-            shelf.RestockGoods(Seed, w, new[] { GoodsKind.Grain }, state.Tunes);
-            return shelf.CratesOf(GoodsKind.Grain);
+            shelf.RestockGoods(Seed, w, new[] { GoodsKind.Liquor }, state.Tunes);
+            return shelf.CratesOf(GoodsKind.Liquor);
         }).ToList();
         Assert.Equal(Enumerable.Range(1, state.Tunes.MaxGoodsCrates), counts.Distinct().Order());
     }
@@ -358,6 +359,43 @@ public class CareerCargoTests
     }
 
     [Fact]
+    public void AKeptZeppelin_BecomesItsClass_SellsTheOldHull_AndCostsStandingAndHeat()
+    {
+        var state = Gang(2);
+        state.Zeppelin.SetLevel(ZeppelinModule.Engines, 2);
+        Fly(state, Prize(PrizeKind.Zeppelin));
+        var prize = state.Spoils.ZeppelinPrizes[0];
+        Assert.NotNull(prize.Owner);
+        var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+        Assert.Equal(prize, loaded.Spoils.ZeppelinPrizes[0]);
+        int cash = state.Ledger.Cash, standing = state.Standing.Of(prize.Owner), heat = state.Notoriety.Heat;
+        int sale = (int)System.Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * 0.5, System.MidpointRounding.AwayFromZero);
+
+        Assert.Null(state.Spoils.KeepRefusal(0));
+        Assert.True(state.Spoils.KeepZeppelinPrize(0));
+        Assert.Equal("sealth", state.Zeppelin.Class);
+        Assert.Equal(2, state.Zeppelin.Level(ZeppelinModule.Engines));
+        Assert.True(state.Zeppelin.GasCellsWrecked);
+        Assert.Equal(cash + sale, state.Ledger.Cash);
+        Assert.Equal((standing - 20, System.Math.Min(100, heat + 50)), (state.Standing.Of(prize.Owner), state.Notoriety.Heat));
+        Assert.False(state.Spoils.PrizePending);
+        Assert.False(state.Spoils.KeepZeppelinPrize(0));
+    }
+
+    [Fact]
+    public void OnlyAClassWithAHangarDeck_IsKept()
+    {
+        var state = Gang(2);
+        string bare = ZeppelinCatalogue.Shipped.Classes.Values.First(c => c.Reserve == 0).Name;
+        state.Spoils.RestorePrizes(new System.Collections.Generic.Dictionary<GoodsKind, int>(), System.Array.Empty<PlaneInstance>(), new[] { new ZeppelinPrize("kyritz", 9000), new ZeppelinPrize(bare, 9000), new ZeppelinPrize("piratezep", 9000) });
+
+        Assert.NotNull(state.Spoils.KeepRefusal(1));
+        Assert.NotNull(state.Spoils.KeepRefusal(2));
+        Assert.True(state.Spoils.KeepZeppelinPrize(0));
+        Assert.Equal("kyritz", state.Zeppelin.Class);
+    }
+
+    [Fact]
     public void TheStore_KeepsTheCratesAndEveryWaitingPrize()
     {
         var state = Gang(3, find: 1);
@@ -395,7 +433,7 @@ public class CareerCargoTests
         new() { PrimaryMet = false, Crates = crates.ToDictionary(c => c.Kind, c => c.N) };
 
     private static SortieResult Prize(PrizeKind kind) =>
-        new() { PrimaryMet = false, Prizes = { new CapturedPrize(kind, kind == PrizeKind.Zeppelin ? "multiplayer1zep" : "cargozep1", 1) } };
+        new() { PrimaryMet = false, Prizes = { new CapturedPrize(kind, kind == PrizeKind.Zeppelin ? "sealth" : "cargozep1", 1) } };
 
     // Flies the moored board's first offer with the capture of every part merged into one result.
     private static SortieOutcome Fly(CareerState state, params SortieResult[] parts)

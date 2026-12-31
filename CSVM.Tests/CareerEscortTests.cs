@@ -18,7 +18,7 @@ public class CareerEscortTests
     // The suite's --career-seed= escort on C3, threat 3, far from the mooring.
     private const ulong EscortSeed = 9;
 
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     private readonly ITestOutputHelper _out;
 

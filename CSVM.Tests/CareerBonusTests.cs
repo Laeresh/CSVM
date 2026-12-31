@@ -16,7 +16,7 @@ namespace CSVM.Tests;
 /// enemy flies is met on the first step, so one step wins the sortie.</summary>
 public class CareerBonusTests
 {
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
     private static readonly MissionObjective FirstWave = new(ObjectiveKind.DestroyWave, true);
 
     [Fact]

@@ -18,15 +18,19 @@ public enum FactionKind
     SecurityCompany,
     Militia,
     Nation,
+
+    /// <summary>A fence and informer with a standing of their own, never an employer or a target (<see cref="Session.Career.Broker"/>).</summary>
+    Broker,
 }
 
 /// <summary>One faction of the table. Its <see cref="Livery"/> is the Instant Action militia its planes
-/// are painted as, null for a map nation, which has a paint instead. Its <see cref="Enemies"/> are faction ids. Its
+/// are painted as, null for a map nation, which has a paint instead. Its <see cref="Enemies"/> are faction ids, and its
 /// <see cref="Jobs"/> are the jobs it offers as an employer. A nation's <see cref="RivalNations"/> are the nation ids it
 /// hires the gang against (F51), drawn apart from its enemies so no enemy draw moves. Its <see cref="Paint"/>, where it
-/// has one, is worn over its livery's paint; the livery still names its airframes.</summary>
+/// has one, is worn over its livery's paint; the livery still names its airframes. Its <see cref="Port"/>
+/// is a broker's alone, null for one that travels.</summary>
 public sealed record Faction(string Id, string Name, FactionKind Kind, string? Livery, IReadOnlyList<string> Enemies, IReadOnlyList<JobType> Jobs,
-    IReadOnlyList<string>? RivalNations = null, FactionPaint? Paint = null);
+    IReadOnlyList<string>? RivalNations = null, FactionPaint? Paint = null, string? Port = null);
 
 /// <summary>A faction's own livery (#489): a pattern or a shipped paint job's id, with colours and decals. The three
 /// 0-255 colours are body, dark trim and light trim, the three stock decals nose, tail and wing.
@@ -188,7 +192,7 @@ public sealed class Factions
         var doc = JsonSerializer.Deserialize<Doc>(json, Json) ?? new Doc();
         return new Factions((doc.Factions ?? new List<Row>())
             .Where(r => !string.IsNullOrEmpty(r.Id))
-            .Select(r => new Faction(r.Id!, r.Name ?? r.Id!, r.Kind, r.Livery, r.Enemies ?? new List<string>(), r.Jobs ?? new List<JobType>(), r.RivalNations, r.Paint)));
+            .Select(r => new Faction(r.Id!, r.Name ?? r.Id!, r.Kind, r.Livery, r.Enemies ?? new List<string>(), r.Jobs ?? new List<JobType>(), r.RivalNations, r.Paint, r.Port)));
     }
 
     /// <summary>The committed file, or <see cref="None"/> when it is missing or unreadable.</summary>
@@ -213,14 +217,14 @@ public sealed class Factions
     }
 
     /// <summary>The faction kinds a contract of <paramref name="employer"/> is offered by. A broker
-    /// passes on any faction's work.</summary>
+    /// passes on any other faction's work.</summary>
     public static IReadOnlyList<FactionKind> KindsOf(EmployerKind employer) => employer switch
     {
         EmployerKind.Nation => new[] { FactionKind.Nation },
         EmployerKind.Corporation => new[] { FactionKind.Corporation, FactionKind.SecurityCompany },
         EmployerKind.Militia => new[] { FactionKind.Militia, FactionKind.PirateGang },
         EmployerKind.Pirate => new[] { FactionKind.PirateGang },
-        _ => Enum.GetValues<FactionKind>(),
+        _ => Enum.GetValues<FactionKind>().Where(k => k != FactionKind.Broker).ToArray(),
     };
 
     /// <summary>The stock airframe ids Instant Action militia <paramref name="livery"/> flies; empty for none or an unknown one.</summary>
@@ -363,5 +367,7 @@ public sealed class Factions
         public List<string>? RivalNations { get; set; }
 
         public FactionPaint? Paint { get; set; }
+
+        public string? Port { get; set; }
     }
 }

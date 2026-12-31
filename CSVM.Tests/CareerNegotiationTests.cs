@@ -68,13 +68,13 @@ public class CareerNegotiationTests
     }
 
     [Fact]
-    public void Salvage_AddsAPickPerPointToTheSkulls()
+    public void Salvage_AddsItsPointsToTheSkulls()
     {
         var plain = Flown(Negotiation.None, Down());
         var bought = Flown(new Negotiation(0, 2, 0), Down());
 
-        Assert.Equal(CareerTunes.Default.SalvagePicks(bought.Threat), plain.State.Spoils.SalvagePicks);
-        Assert.Equal(plain.State.Spoils.SalvagePicks + 2, bought.State.Spoils.SalvagePicks);
+        Assert.Equal(CareerTunes.Default.SalvagePoints(bought.Threat), plain.State.Spoils.SalvagePoints);
+        Assert.Equal(CareerTunes.Default.SalvagePoints(bought.Threat, 2), bought.State.Spoils.SalvagePoints);
     }
 
     [Fact]
@@ -116,6 +116,21 @@ public class CareerNegotiationTests
     }
 
     [Fact]
+    public void SortieCosts_KeepTheLatestSorties_WithOrWithoutATerm_AndTheSaveKeepsThem()
+    {
+        var state = Gang();
+        for (int n = 0; n < 6; n++)
+        {
+            state.Jobs.ActiveContract = state.Voyage.Board.Offers.First(o => o.Job != JobType.AirRace);
+            state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, RocketsFired = { ["wep_07"] = n } } } });
+        }
+
+        int rocket = CareerTunes.Default.RocketPrice("wep_07");
+        Assert.Equal(new[] { 1, 2, 3, 4, 5 }.Select(n => n * rocket), state.Jobs.SortieCosts);
+        Assert.Equal(state.Jobs.SortieCosts, CareerStore.Deserialize(CareerStore.Serialize(state))!.Jobs.SortieCosts);
+    }
+
+    [Fact]
     public void TheStore_RoundTripsTheTerms_AndAnOlderSavesContractHasNone()
     {
         var state = Gang();
@@ -143,6 +158,7 @@ public class CareerNegotiationTests
         var feature = new CareerFeature(() => store, newSeed: () => 7);
         feature.Start("Rusty Gulls");
         var state = feature.Current!;
+        PaidBoard.Convert(state);
         var active = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(active),
             CareerSorties.SortieOf(active, 0), new[] { "player_bhawk" });
@@ -159,7 +175,7 @@ public class CareerNegotiationTests
     {
         var starters = new[] { 0, 1 }.Select(i =>
             new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        return CareerState.New("Negotiating Gang", Seed, starters, new CareerTunes { SalvageRuinChance = 0 });
+        return CareerState.New("Negotiating Gang", Seed, starters, PaidBoard.Tunes with { SalvageRuinChance = 0 });
     }
 
     private static EnemyDown Down() =>

@@ -54,6 +54,9 @@
   "refit_caps": "REFIT",
   "strip_all": "STRIP ALL",
   "the_hold": "THE HOLD",
+  "treasure": "TREASURE",
+  "the_collection": "THE COLLECTION",
+  "treasures_worth": "{0}, worth {1}",
   "shop_queue": "SHOP QUEUE",
   "the_plane": "the plane",
   "the_work_order_on": "The work order on {0} is not booked.",
@@ -123,6 +126,7 @@
   "shade": "Shade",
   "decal": "Decal",
   "stock": "Stock",
+  "upkeep_a_week": "Upkeep {0} a week",
   "up": "UP",
   "first": "FIRST",
   "drop": "DROP"

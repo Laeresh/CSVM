@@ -197,7 +197,7 @@ public sealed class CareerSortieDraft
                 ? CareerSorties.DefenceFaction(State.Jobs.PendingDefenceKind, State.Jobs.PendingDefence ?? State.Voyage.Moored, State.Notoriety.HeatRegion, c.Seed)
                 : null);
             string? Name(string? id) => id == null ? null : Factions.Shipped.Of(id)?.Name ?? id;
-            return (Name(c.EmployerFaction), Name(target));
+            return (c.Tip ? CareerProse.Shipped.SourceOf(c) : Name(c.EmployerFaction), Name(target));
         }
     }
 

@@ -115,7 +115,8 @@ public class CareerPortsTests
                 // A neighbour offer (id below 0) flies its region's generated world over that world's borrowed chapter.
                 Assert.Equal(c.Id > 0 ? port.Port.World : Neighbour(port.Port).World, c.Chapter);
                 Assert.Equal(c.Id < 0 || port.Port.Biome != null, c.Generated != null);
-                Assert.InRange(c.Threat, floor, 5);
+                // A commission's danger is its employer's (CareerTipTests).
+                Assert.InRange(c.Threat, c.Tip || c.Job == JobType.AirRace ? floor : 1, 5);
             });
         }
 

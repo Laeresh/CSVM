@@ -41,6 +41,8 @@
   "contract": "Contract: {0}",
   "the_studios_camera_plane": "The studio's camera plane flies with the next contract",
   "hunted_region": "Hunted region: {0}",
+  "service_day": "Militia service {0} of {1}, day {2}",
+  "unpaid_service_day": "Unpaid service {0} of {1}, day {2}",
   "next_payday_day": "Next payday: day {0}",
   "out_of_shop_day": "{0} out of shop: day {1}",
   "captain_hurt_fit_to": "Captain hurt: fit to fly in {0}",
@@ -50,6 +52,7 @@
   "coming_events": "COMING EVENTS",
   "standing_orders": "STANDING ORDERS",
   "fuel": "{0}, fuel {1}",
+  "short_rations": "Rations {0} of {1}",
   "under_way_to": "Under way to {0}",
   "passed_on_the_way": "{0} passed on the way",
   "fuel_paid": "Fuel paid {0}"

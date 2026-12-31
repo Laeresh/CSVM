@@ -33,6 +33,22 @@ public sealed class Hands
     /// <summary>The weekly wages the Articles in force pay the crew (<see cref="Articles.WageOf"/>), which each payday charges.</summary>
     public int WageBill => _crew.Sum(c => Articles.WageOf(c, ArticlesMode, Tunes));
 
+    /// <summary>What the crew was paid in shares and wages over the last <see cref="CareerTunes.SharesWeeks"/>, or fewer early on,
+    /// as a part of its asking wages. A hire fee does not count. 1 before the first payday and with no crew.</summary>
+    public double SharesAgainstWages
+    {
+        get
+        {
+            int weeks = Math.Min(Tunes.SharesWeeks, _career.Day / CareerTunes.DaysPerWeek);
+            // shortcut: a fresh hire's wage counts for every week, keep each member's joining day if it bothers players.
+            int asked = weeks * _crew.Sum(c => c.Wage);
+            int since = _career.Day - (weeks * CareerTunes.DaysPerWeek);
+            int paid = _career.Ledger.Entries.Where(e => e.Day > since && (e.Category == LedgerCategory.Shares
+                || (e.Category == LedgerCategory.Wages && e.Note.Length == 0))).Sum(e => -e.Cash);
+            return asked == 0 ? 1.0 : paid / (double)asked;
+        }
+    }
+
     /// <summary>The Articles in force, which this week's wages and shares are paid by; a new career's
     /// and an older save's are wages. The setter is the store's seam.</summary>
     public ArticlesMode ArticlesMode { get; internal set; }
@@ -44,6 +60,12 @@ public sealed class Hands
     /// <summary>Days spent on a trip since the last payday; a payday after none raises morale for the
     /// week in port. The setter is the store's and the day loop's seam.</summary>
     public int DaysAway { get; internal set; }
+
+    /// <summary>The rations left of an opened crate. The setter is the store's seam.</summary>
+    public int Rations { get; internal set; }
+
+    /// <summary>Every ration aboard, the crates' too (<see cref="CareerTunes.CrateRations"/>). A payday eats one for each of the crew.</summary>
+    public int RationsAboard => Rations + Tunes.CrateRations.Sum(c => c.Rations * _career.Spoils.Crates.GetValueOrDefault(c.Goods));
 
     /// <summary>The members angry enough to join a mutiny (<see cref="Articles.Angry"/>), in crew order.</summary>
     public IReadOnlyList<CrewMember> AngryCrew => _crew.Where(c => Articles.Angry(c, Tunes)).ToList();
@@ -384,7 +406,7 @@ public sealed class Hands
         }
     }
 
-    /// <summary>The payday's morale: the wage met or not, the week in port and the well-kept zeppelin. Then each
+    /// <summary>The payday's morale: the wage met or not, shares against the wage, the week in port and the well-kept zeppelin. Then each
     /// member's traitor roll on the traitor stream by week and id, and the signed Articles take effect.</summary>
     internal void WeighWeek(bool wagesMet)
     {
@@ -392,16 +414,45 @@ public sealed class Hands
         int kept = (zeppelin.GasCellsWrecked ? 0 : Tunes.MoraleWellKept)
             + (Tunes.MoralePerQuartersLevel * (zeppelin.Level(ZeppelinModule.CrewQuarters) - 1));
         int rest = DaysAway == 0 ? Tunes.MoraleWeekInPort : 0;
+        double shares = ArticlesMode == ArticlesMode.Shares ? SharesAgainstWages : 1.0;
+        var (sharesMove, sharesCause) = shares < Tunes.SharesThinLine ? (-Tunes.MoraleThinShares, MoraleCause.ThinShares)
+            : shares > Tunes.SharesRichLine ? (Tunes.MoraleRichShares, MoraleCause.RichShares) : (0, MoraleCause.Payday);
         foreach (var member in _crew.Where(c => c.Role != CrewRole.Captain))
         {
             int pay = Articles.WageOf(member, ArticlesMode, Tunes) == 0 ? 0 : wagesMet ? Tunes.MoralePayMet : -Tunes.MoraleUnpaid;
-            member.MoveMorale(pay + rest + kept, pay < 0 ? MoraleCause.Unpaid : MoraleCause.Payday);
+            member.MoveMorale(pay + sharesMove + rest + kept, pay < 0 ? MoraleCause.Unpaid : sharesCause);
             member.Traitor |= CareerDice.For(_career.Seed, "traitor", _career.Week, member.Id).Unit(0) < Articles.TraitorChance(member, Tunes);
         }
 
         DaysAway = 0;
         ArticlesMode = ArticlesSigned ?? ArticlesMode;
         ArticlesSigned = null;
+    }
+
+    /// <summary>The payday's meal: a ration for each of the crew, the captain too, out of the opened crate and then the hold's. What
+    /// lacks is bought <paramref name="inPort"/> at the port's grain price, as a bill. Under way it costs everyone
+    /// <see cref="CareerTunes.MoraleShortRations"/>.</summary>
+    internal void Feed(bool inPort)
+    {
+        foreach (var (goods, rations) in Tunes.CrateRations)
+        {
+            while (Rations < _crew.Count && _career.Spoils.Crates.ContainsKey(goods))
+            {
+                _career.Spoils.StowCrates(goods, -1);
+                Rations += rations;
+            }
+        }
+
+        int lacking = Math.Max(0, _crew.Count - Rations);
+        Rations = Math.Max(0, Rations - _crew.Count);
+        if (inPort)
+        {
+            _career.Ledger.Charge(_career.Day, LedgerCategory.Provisions, _career.Market.RationsPrice(lacking), FormattableString.Invariant($"{lacking} rations"));
+        }
+        else if (lacking > 0)
+        {
+            ShakeCrew(-Tunes.MoraleShortRations, MoraleCause.ShortRations);
+        }
     }
 
     /// <summary>A sortie's morale and the crew's shares of its pay. A met primary heartens everyone and a failed one costs them (G86).

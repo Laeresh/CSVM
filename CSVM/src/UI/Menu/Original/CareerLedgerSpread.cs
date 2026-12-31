@@ -15,8 +15,9 @@ namespace CSVM.UI.Menu.Original;
 /// </summary>
 internal sealed class CareerLedgerSpread : CareerLogbookPage
 {
-    // A line of the totals, the kinds, the cash and the debt; an entry's line; the gap under the two totals.
+    // A line of the totals, the cash and the debt. A kind's, low enough for a week of every kind. An entry's. The gap under the totals.
     private const float LinePitch = 17f;
+    private const float KindPitch = 15f;
     private const float EntryPitch = 20f;
     private const float Gap = 10f;
     private const float ListTop = BodyTop + (2f * LinePitch) + Gap;
@@ -78,7 +79,7 @@ internal sealed class CareerLedgerSpread : CareerLogbookPage
         {
             Write(layers, kind, left, y, TextWidth, DetailSize, bold: false);
             Amount(layers, amount, cost, left, y);
-            y += LinePitch;
+            y += KindPitch;
         }
 
         ComposeHeading(layers, Lines.Text("career.the_ledger"), right: true);

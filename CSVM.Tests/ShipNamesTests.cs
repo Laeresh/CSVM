@@ -22,7 +22,7 @@ public class ShipNamesTests
     public void EveryShippedFaction_FindsAPoolOfItsOwn_WhoseNamesFitAndAreNobodyElses()
     {
         var names = ShipNames.Shipped;
-        Assert.All(Factions.Shipped.All, f => Assert.True(names.PoolOf(f.Id).Count >= 20, f.Id));
+        Assert.All(Factions.Shipped.All.Where(f => f.Kind != FactionKind.Broker), f => Assert.True(names.PoolOf(f.Id).Count >= 20, f.Id));
         Assert.All(Enum.GetValues<FactionKind>(), kind => Assert.Contains(Factions.Shipped.All, f => f.Kind == kind));
         var nations = Factions.Shipped.All.Where(f => f.Kind == FactionKind.Nation).ToList();
         Assert.Equal(nations.Count, nations.Select(f => names.PoolOf(f.Id)[0]).Distinct().Count());

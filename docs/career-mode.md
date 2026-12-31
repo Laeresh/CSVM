@@ -220,8 +220,9 @@ base or a floating market. Each port has:
 - a contract board, whose size and quality depend on the port's type and the gang's standing with
   the port's owner;
 - a market, with its own stock of airframes, guns, rockets and armour, refreshed weekly;
-- in some weeks a broker, who buys parts dear, sells a few deals under the market price for a few
-  days and finds a named part for a markup some days later; a radio operator hears of the deals
+- a broker of its own, and in some weeks one travelling through. They sell tips, buy the parts they
+  seek, find buyers for treasure, sell a few deals under the market price for a few days and find a
+  named part for a markup some days later; a radio operator hears of the deals
   at other ports within the radio's reach;
 - a pub where pilots and crew can be hired;
 - prices for fuel and repairs, and a **law level** that decides how much heat is tolerated before
@@ -247,7 +248,7 @@ table whose rival is the Empire State. Bluefield sells coal and liquor cheap and
 and machine parts; Manhattan, the coal-burning city of the region, pays dear for coal.
 
 The player **chooses the starting region** when the career begins. Each region has a **threat
-floor**, the lowest threat rating its boards offer, so a later start region is a harder career,
+floor**, the lowest threat rating its tips offer, so a later start region is a harder career,
 shown as a difficulty label on the choice, and not a richer start.
 
 ### Positions on the map
@@ -299,19 +300,30 @@ week:
 | Line | When | Size |
 |---|---|---|
 | Contract payment | per sortie | the negotiated fee plus bonuses |
+| A tip's haul | per sortie | its cash and bonuses, under sales |
 | Salvage sales | per sortie | what the player chose to sell |
+| Treasure | when a buyer is found | 80 to 125 % of its worth, if the captain sells |
 | Ammunition and rockets | when bought | stock bought into the hold at market price |
 | Planes and parts | when bought or sold | stock-fitted planes, guns and engines at the catalogue price, sold at 40 %, a plane less its repair quote |
 | Repairs | per day of work | per armour unit restored, per destroyed part replaced |
 | Fuel | per travel day | scales with the zeppelin's engines and hull size |
 | Wages | weekly | each crew member's wage |
-| Zeppelin upkeep | weekly | scales with the number and level of modules |
+| Zeppelin upkeep | weekly | by the class's price and the modules' levels |
+| Plane upkeep | weekly | each plane aboard, flown or not, by its price |
+| Provisions | weekly in port | the rations the hold lacks, at the port's grain price |
 | Mooring fee | weekly | per port, waived at an owned haven |
 | Debt payment | weekly | the moneylender's instalment, with interest |
 
 Money is the original's dollar figure, so the hangar's prices stay meaningful: a Warhawk airframe
 costs $2,423 and a .50 Barret wing gun $410 (see [`org/hangar.md`](org/hangar.md)). The career's
 payouts are set against those prices (see [Economy tunes](#economy-tunes)).
+
+**Provisions are cargo.** Each of the crew, the captain too, eats one ration a week at the payday. A crate of
+grain holds 4 rations and one of cattle 10, about $25 a ration. The crew eats the hold's grain first, then its
+cattle, and an opened crate's rest keeps. In port what lacks is bought as a bill. Under way it cannot be, and
+everyone loses 8 morale. A trip passes at most one payday, every port stocks 4 crates of grain, and the Chart's
+tag of a port shows the rations against the crew when the trip would run short. Bought or captured food takes
+room in the cargo hold.
 
 **Ammunition is stock.** Rounds and rockets are bought into the hold, the flight check loads them
 from the hold, and the debrief returns what was not fired. Slug is never bought: every gun carries it without limit.
@@ -581,8 +593,8 @@ the crew is paid.
 - **Wages**: a fixed weekly wage per crew member. Predictable, and the crew do not care how rich a
   contract is.
 - **Shares**: no wage, but a percentage of every contract payment and salvage sale is split among
-  the crew. Cheap in a dry spell, expensive in a good week, and the crew push for richer and
-  riskier contracts.
+  the crew. Each payday the crew weighs what it was paid over the last four weeks against its asking wages. Under 70 %
+  costs every member 8 morale, and over 130 % adds 3. The crew page shows the figure.
 - **Mixed**: a lower wage plus a smaller share.
 
 **Morale** sits between 0 and 100 for each crew member. It rises with pay, victories, rest and a
@@ -687,6 +699,106 @@ offer expires.
 | Underworld brokers | Smuggling, heists, kidnappings, prize captures | Raises heat, pays best |
 | Rival gangs | Temporary truces, shared heists that may be betrayals | Changes the rival's attitude |
 
+### Tips and commissions
+
+An offer is either a **commission**, paid work with a fee, or a **tip**, a target worth robbing. The employer's
+standing sets the share of its offers that are commissions: none while it is hated or disliked, 25 % neutral, 35 %
+liked, 45 % trusted, 60 % honoured. All other offers are tips. An air race, a unique contract, an event's sortie and a
+wingman's rescue are never tips.
+
+A commission is as dangerous as its employer trusts the gang to be, whatever the region: 1 to 2 skulls from a neutral
+employer, 2 to 3 from one that likes it and 3 to 4 from one that trusts it, which also pays 15 % more.
+An honouring one, from 85 standing, hires for 4 to 5 skulls and pays 30 % more. A tip's danger
+is its region's, up to 5 skulls. THE JOB names the most skulls a friendly employer hires for.
+
+- A tip names a job with something to take: a cargo raid, a zeppelin assault, a strike, a smuggling run or a train
+  attack. An offer that rolled another job takes one of these that its world can fly.
+- It pays no fee. A met primary brings its **haul**, which is worth one fee of the job at its skulls. A strike's haul lies in
+  its targets: each one destroyed, flak aside, is an equal share, and the HUD says how much is taken. A strike left early
+  pays what was taken; the captain shot down loses it. Every other job pays all or nothing. The crates, the
+  captured hull and the captives come on top. The secondaries and the bonus objectives pay a share of the haul.
+- It comes from a person, not a faction: a dock worker, a barman, a released prisoner. A tip bought from a broker or got
+  from a chain names the broker or the patron.
+- One enemy of the target, which the offer does not name, may hear of a met tip. It gains 0 to 5 standing, the lower of
+  two rolls, so mostly 0 to 2; the debrief names it when it gains. A failed or abandoned tip costs none. The target
+  loses its 6 from any met job. A tip has no employer, so it hides no double-cross and brings no support flight.
+- Only Salvage and No questions can be negotiated, since nobody pays a fee or the costs.
+
+A failed tip **warns its target** for 4 weeks. While it stands warned, a tip on it has a 70 % chance of an ambush by
+the target's planes, against 20 % otherwise. The board and the briefing say so with no radio aboard, and the debrief
+says until when. Bringing home a tip on that target ends the warning. An abandoned tip warns nobody, and paid work on
+the target is not affected.
+
+A tip on a hull or a train may carry a **treasure** instead of cash, from 2 % of them at one skull to 25 % at five. It is a
+named thing worth $15,000 to $30,000. It takes no room in the cargo hold and is listed on the Hangar page's TREASURE leaf, beside the hold's, with those the captain refused to sell as the collection. It can
+only be sold through a broker. On an arrival and on a payday there is an even chance that a broker in port
+has found a buyer for one of them, and an event asks whether to sell it or keep it for the collection. A
+treasure that was kept is not asked for again for 8 weeks. Every number is a provisional tune.
+
+### Brokers
+
+Every port has a broker of its own, and three more travel. Each week a traveller has an even chance to move on to
+another port, never one where another traveller is. Each broker is a faction with its own reputation, shown on the
+Standing page once met. All they trade is on the MARKET tab's BROKER filter.
+
+| The broker | A port's own | Travelling |
+|---|---|---|
+| Dislikes the gang | trades nothing | trades nothing |
+| Neutral | one tip a week with a quarter more haul, two orders for parts, treasure buyers at 60 % of the usual offer, searches | two tips a week with half more haul, orders, deals, treasure buyers at 69 %, searches |
+| Likes it | also deals, and treasure buyers at the full offer | deals 10 points cheaper, treasure buyers at 115 % |
+| Trusts it | its tip has half more haul | its tips have twice the haul, and it says where it is next week |
+
+- **Tips** cost a quarter of what their haul is worth. A bought tip goes on the port's contract board until it expires.
+- **Orders:** each broker seeks one to three guns of one calibre and one engine a week, and pays 80 % of the catalogue
+  price for them, where the port pays 40 %. Damaged parts count, at half that.
+- **Trust** grows by 3 for a filled order, a treasure sold, a bought tip brought home and a broker's commission
+  completed. A failed commission costs the port's own broker's trust; a failed tip costs none.
+- **Chains:** a broker that likes the gang has an even chance each week to put a job on the port's contract board: a
+  recon, a smuggling run, a rescue, a patrol or a hit on an ace (a bounty), each as likely where the port's world
+  flies it. It pays half the usual fee. Each job completed puts the next one up, against the same faction, and the last step is a **marked target**: a tip with twice the usual haul
+  and treasure chance for every step of the chain. A broker that likes the gang runs two steps, one that trusts it
+  three. Each step brings the broker's trust. A nation that honours the gang runs one of three steps in its own ports,
+  against one of its enemies or rivals. Its jobs are of 4 and 5 skulls at its full fee, and each step brings its standing 3. A job failed, abandoned or left to expire ends the chain. Rivals never
+  take a step.
+- The Chart names a travelling broker at its port only for a gang it trusts.
+
+Every number is a provisional tune.
+
+### The letter of marque
+
+A nation that likes the gang offers it a letter of marque, as an event on arriving in one of its ports or on a payday there.
+A declined offer comes again after 8 weeks, and a press on the nation's row on the Standing page asks for it at once. The
+gang holds one agreement at a time, a letter or militia service (below), and a Privateer start holds its region's nation's.
+
+- **Enemies** are the nation's enemies and rival nations in `career_factions.json`, the pirate gangs among them.
+- **Bounty:** $100 for each enemy plane the gang shoots down, $150 from a nation that trusts it and $200 from one that honours it, whoever the job is for and
+  whether or not it succeeds. A met zeppelin assault that does not capture the hull pays ten planes' bounty.
+- **Prize court:** it keeps a quarter of a tip's haul and of a captured zeppelin's price when the target is an enemy. Crates,
+  treasure, salvage and ransoms of captives stay the gang's.
+- **Heat:** an attack on an enemy draws none, but broker's, pirate's and smuggling work still does. The nation's ports charge
+  no law fee and never close.
+- **The end:** a job against the nation ends the letter and costs 30 standing past the usual loss. Giving it back, from the
+  Standing page, costs 15. A nation that comes to dislike the gang takes it back.
+
+The contract board names the bounty and the court's share on a job the letter covers, and says which job ends it. Every
+number is a provisional tune.
+
+### Militia service
+
+A company, a security company or a militia that likes the gang hires it as militia from any port, and a nation does in its
+own ports, as the other answer to its letter's offer. It is offered and asked for as a letter is.
+
+- **Pay:** half of the weekly wages and zeppelin upkeep, on each payday before the bills.
+- **Orders:** each week the patron puts an order on the board of the port the gang is in: a patrol, an escort, a client
+  or ground defence, a recon or a bounty, against a pirate gang it counts as an enemy where it has one. An order is as
+  dangerous as the patron's other commissions and pays the same, but brings 3 standing.
+- **Quota:** two commissions a term, orders or any other paid work for the patron. A term is four weeks, the first one three
+  to four, and ends on a payday. The Chart counts it.
+- **A short term** costs 10 standing and stops the pay for the next one. A second in a row ends the service.
+- **The end:** as with a letter, a job against the patron costs 30 standing, and leaving costs 15.
+
+Every number is a provisional tune.
+
 ### Job types
 
 | Job | Sortie | Built on |
@@ -713,8 +825,8 @@ offer expires.
 ### Jobs about a set piece
 
 A generated world may hold a dam, a cargo harbour, a militia fort or its biome's ruin
-([`generated-biomes.md`](generated-biomes.md)), at most one of each. At a biome port, three in ten strikes, ground
-defences, recons and patrols are about one (`CareerTunes.SetPieceChance`, provisional). The offer then flies a world known to
+([`generated-biomes.md`](generated-biomes.md)), at most one of each. At a biome port, three in ten paid strikes,
+ground defences, recons and patrols are about one (`CareerTunes.SetPieceChance`, provisional). A tip never is. The offer then flies a world known to
 hold it (`SetPieceWorlds`), and its story, briefing and markers name it. It is still the same job at the same fee.
 
 | Piece | Strike and ground defence | Recon and patrol |
@@ -794,20 +906,22 @@ provisional tune.
 ### Negotiation
 
 Before accepting, the captain spends **negotiation points** across three terms. Every contract
-offers 2 points, and the Radio room adds 1 per level above 1; standing with the employer adds more
+offers 2 points, and the Radio room adds 1 per level above 1; a tip takes them on Salvage and No questions alone; standing with the employer adds more
 in a later phase. The terms are fixed with the accepted contract, saved with it, and applied at the
 debrief:
 
 - **Fee**: each point adds a tenth of the base fee to the fee a met primary pays. The secondary
   objectives' bonus stays a share of the base fee.
-- **Salvage**: each point adds one pick from the wreck pool to the picks the skulls give.
+- **Salvage**: each point adds 8, 10, 12, 18 or 24 salvage points by the contract's skulls
+  (`NegotiatedSalvagePoints`) to the points the skulls give.
 - **Expenses**: each point has the employer pay a quarter, up to all, of the sortie's costs: the
   rounds and rockets fired at their catalogue price, and the repair quote of the damage the sortie
   did to the gang's planes. The credit is a ledger line of its own, paid whether or not the
-  primary was met.
+  primary was met. The contract page estimates it from the average cost of the latest five sorties.
 
-No term has a cap beyond the points. Every rate is a tune. A fourth choice, **No questions**, trades
-points for a lower heat gain on underworld work, in a later phase.
+- **No questions**, only on a contract that draws heat: each point cuts half of that heat.
+
+Expenses and No questions take no point past all of the costs or the heat. Every rate is a tune.
 
 A contract can also carry **bonus objectives** (no gasbag lost, finish under a time, capture
 instead of destroy, a specific weapon kill) that pay extra and are revealed by a good radio room.
@@ -844,7 +958,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
    with a delay and a trigger (an alarm raised, a time passed, the convoy's halfway point).
    Each co-op guest adds half the budget again, one guest one and a half times it and two guests
    twice it, on a generated contract that is no duel; a unique contract, a scenario and the campaign
-   keep their authored spawns. The contract's threat, and with it the salvage picks, stays the same.
+   keep their authored spawns. The contract's threat, and with it the salvage points, stays the same.
    A unique contract or scenario, a Legends act and a co-op campaign mission instead multiply each
    enemy aircraft's armour and health by half again per guest, one and a half times for one guest
    and twice for two (`Difficulty.CoopGuestFactor`). A guest is every human seat past the first, a
@@ -852,7 +966,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
    alone on one machine flies at 1.0, since each pilot already has half the screen. Friendly aircraft, zeppelins, trains, turrets and
    ground targets keep theirs.
 4. **Roll the modifiers.** Weather, a hidden ambush, a third party arriving (a rival gang going for the same prize), a
-   double-cross (the employer's own planes turn on the gang at the end). Each modifier changes the
+   double-cross (the employer's own planes turn on the gang at the end, never in the captain's first three sorties). Each modifier changes the
    fee and the threat rating shown on the board, unless it is hidden; the radio room's level
    decides how many hidden modifiers the board reveals. The weather is one of the `weather.json`
    files the world's own missions ship (`CSVM/data/career_weather.json`), and the sortie flies that
@@ -952,7 +1066,8 @@ the same mission whenever it is flown and a reported bug can be replayed with `-
 The generator is engine-free and unit-tested: given a site catalogue and a seed, it returns a
 spec, and the tests assert on the spec, not on pixels.
 
-**Difficulty scaling.** A region's threat floor sets the easiest work it offers. Above that, the
+**Difficulty scaling.** A region's threat floor sets the easiest tips and races it offers, and a commission's
+danger comes from its employer's standing. Above that, the
 opposition budget for a given threat rating grows slowly with the gang's fame, not with the
 player's force. A rich gang is not punished for being rich; it is
 offered richer and harder contracts, and can still take easy ones for little money.
@@ -962,27 +1077,31 @@ offered richer and harder contracts, and can still take easy ones for little mon
 After the sortie, every enemy plane brought down over ground the gang controls at the end becomes
 a **wreck** with a salvage value. Wrecks over the sea or deep in enemy ground are lost. The
 salvage screen lists the pool: munitions (unfired rockets and packages of rounds) first, guns by
-calibre and engines now and then, and a whole airframe seldom, since the planes burst on the ground. The sortie
+calibre and engines now and then, and a whole airframe from about one wreck in four. The sortie
 records each enemy down as the plane carried it: airframe, guns, engine, unfired rockets, whether
 the ground under the down point is land, whether its pilot bailed and whether the gang downed it.
 
-The captain takes as many picks as the negotiation bought, first come first served, and the
-employer takes the rest. A picked item goes into the hold, or is sold at once at a discount.
+The captain trades **salvage points** for the items, and the employer takes the rest. An item takes
+one point per $100 of its catalogue value, rounded up (`SalvagePointValue`): a bare airframe 19 to 68,
+an engine 9 to 35, a gun barrel 3 to 6. A contract gives 5, 10, 15, 25 or 35 points by its skulls
+(`SalvageBasePoints`), so below four skulls no airframe is in reach without negotiated points. Points
+not spent are lost. A taken item goes into the hold, or is sold at once at a discount.
 
 Phase 2 builds the pool from the kills alone: a won sortie's enemies the gang downed over land each
 yield their guns, engine, unfired rockets and a package of rounds for the first gun, and about one
-in 20 a bare airframe in the enemy's paint (`SalvageAirframeChance`, 5 %); no armour and no cargo.
+in four a bare airframe in the enemy's paint (`SalvageAirframeChance`, 25 %); no armour and no cargo.
 A gun or engine is ruined at 85 % (`SalvageRuinChance`), a rack of rockets or the rounds at 30 %
 (`SalvageMunitionsRuinChance`), so munitions are most of the pool. The AI flies slug, which the
 market never sells, so a wreck's rounds are a specialist kind rolled as the shelf stocks them. Only rockets the market stocks are loot:
-a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The contract's skulls
-set the picks, and its negotiated Salvage points add to them. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
+a weapon only the AI carries, such as the incendiary `wep_04`, fits no pylon and is left in the wreck. The debrief's salvage sheet follows its report, and a pool left unpicked at a quit waits there
 when the gang is opened again.
 
 **Prizes** are the pirate's real fortune. A transport or a zeppelin whose crew surrenders (its
 engines dead or its escort destroyed) can be boarded by ladder. A captured transport carries
-cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to its owner, or, late
-in a career, kept as a second hull. Captured pilots go into the brig and can be ransomed, recruited
+cargo to sell. A captured zeppelin can be sold for a fortune, ransomed back to its owner, or kept
+as the gang's hull. Only a zeppelin class with a hangar deck can be kept, as the class it is. An original mission hull cannot. A kept hull
+has the old one's module levels and starts with wrecked gas cells. The old hull sells for half its class's price, and the
+owner loses 20 standing and the law adds 50 heat, enough to bring the bounty hunters out. Captured pilots go into the brig and can be ransomed, recruited
 or released, each with a standing and heat consequence.
 
 Phase 4 carries the prizes in the career's state. A crate holds one of ten goods (fuel, munitions,
@@ -990,7 +1109,7 @@ machine parts, liquor, medicine, valuables, grain, cattle, helium, coal), each w
 captured hull's crates are drawn over all of them. The cargo hold stows crates
 up to its level's cap, the dearest first, and a crate that does not fit is sold at once at the
 debrief for half its base price. Crates sell at any port, and each port pays 1.3 of the base for the kinds
-it wants and 0.8 for those it has plenty of. A port's market also sells its cheap goods by the crate, at the same 0.8 of the base the port pays for them (less the quartermaster's cut and with the owner's standing, never under what the port pays), from 1 to 4 crates of each a week, restocked on payday. A bought crate takes cargo hold space and sells at any port by that port's price, so a run from a cheap port to a dear one pays 0.5 of the base a crate. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
+it wants and 0.8 for those it has plenty of. A port's market also sells its cheap goods by the crate, at the same 0.8 of the base the port pays for them (less the quartermaster's cut and with the owner's standing, never under what the port pays), from 1 to 4 crates of each a week, restocked on payday. Every port sells 4 crates of grain too. A bought crate takes cargo hold space and sells at any port by that port's price, so a run from a cheap port to a dear one pays 0.5 of the base a crate. A captured zeppelin is sold for $15,000 per contract skull or ransomed to
 its owner for 60 % of that. Each captured transport has a 5 % chance that its cargo is a fitted
 plane, a stock airframe in its stock fit at stock armour. It joins the hangar deck; with the deck
 full the captain sells it or sells one of the gang's planes to make room. A found plane or a
@@ -1193,8 +1312,8 @@ the target's as a met contract does, and draws no heat. Five missions add the ca
 reward plane with its own build when the original's objective for it was met: Jumping Jane (CM02),
 Blue Streak (CM07), Red Hot Spender (CM13), Minx (CM17) and Accipiter Annie (CM19). The three swap
 missions' planes are these same airframes, so each mission gives one plane. The original's cash
-rewards do not pay. A failed mission pays nothing. A fee sits above the best board fee at the
-threat of the act's place in the story (1 to 5). Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
+rewards do not pay. A failed mission pays nothing. A mission pays under the best board
+fee at the threat of its act's place in the story (1 to 5), and the act's last, with the bonus, well over it. Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
 off, so no act opens and the skip never stops for one, while the calendar is still saved.
 
 ## Failure and how a career ends
@@ -1231,7 +1350,7 @@ with the defaults, which play as a career did before the options. Each region's 
 (`regionStart` in `career_ports.json`): Kapuai, Neah Bay, Hollywood, Sky Haven and Manhattan. A start
 elsewhere than Kapuai leaves Kapuai's board as a Kapuai start's, since every port keeps its own seed.
 Debt-ridden starts with 6,000 in cash and 25,000 in debt; Privateer with 3,000, no debt, standing 40
-with the starting region's nation and heat cooling twice as fast; Notorious with 40,000, no debt, heat
+with the starting region's nation, its letter of marque, and heat cooling twice as fast; Notorious with 40,000, no debt, heat
 60 and standing -30 with every port's nation. Generous scales contract fees by 1.25 and prices, repairs,
 upkeep, upgrades, fuel and the law's and ferry fees by 0.8; Harsh by 0.8 and 1.25. Wages, sales and
 starting money are not scaled. With pilot death off every Killed roll is badly hurt instead, wingmen
@@ -1450,7 +1569,7 @@ career without touching its logic.
 | Timeline | This week and the next, each dated fact on its day, WAIT A DAY and the skip |
 | Briefing | The sortie chart unrolled over the strategic chart, the objectives and known threats pinned on the sortie's map, and the typed orders |
 | Flight check | A clipboard: the four seats with their pilot, plane and load, a pick sheet per cell, and the armourer's chit for a seat's ammunition, whose REARM buys from the moored shelf, at the Market tab's prices, the whole packages and racks every flying seat's kept loads lack in the hold, refused while raiders hold the trip |
-| Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet for the wreck pool's picks |
+| Debrief | The sortie chart stamped met or missed at each objective, the wrecks and the ambush pencilled, and the after-action report; a salvage sheet where the wreck pool is traded for salvage points |
 | Event | One text event and its choices, as a message box over the Chart |
 
 The tabs are rows the cursor walks, and LB and RB (Page Up and Page Down) step one tab either way,
@@ -1525,7 +1644,8 @@ hundred weeks) and then at the controls.
 | Level | levels 1 to 8 cost 30, 40, 60, 80, 110, 150, 200, 260 experience, each later one 260; each gives 2 stat points, spent one at a time on the stats of the player's choice; 9 is a stat's cap |
 | Wingman stats | each tabletop stat sets its original stat; DareDevil, StunRecovery and Talker rolled once in 3 to 7; a Gunslinger's DeadEye and QuickDraw each +2, capped at 9 |
 | Injury | wounded, badly hurt, killed: 20, 5, 1 % after bailing out, 35, 20, 10 % riding the plane down; a plane that lost half its armour or more 30, 10, 2 % and 30, 30, 25 %; out 3 to 7 days wounded, 14 to 28 badly hurt; a badly hurt pilot loses a skill point at 30 %; a surgeon cuts 5 % of the days per skill point |
-| Zeppelin upkeep | $500 a week, plus $150 per module level |
+| Zeppelin upkeep | 2 % of the class's shipyard price a week ($800 for the starting Echo), plus $150 per module level |
+| Plane upkeep | 1 % of the plane's whole price a week, shown on the hangar and aircraft pages; the zeppelin page shows the total |
 | Fuel | $200 per travel day, scaled by engine level |
 | Repair | at the yard's price $5 per armour unit restored, half the part price for a damaged part; three armour units a work hour, three hours a gun, eight an engine; a Careful last pilot pays 80 % |
 | Work queue | with a fit mechanic, 6 work hours a day at skill 0 to 15 at skill 9, the fit mechanics' hours summed, times the machine shop's factor, times 1.5 moored in port and 2 at a shipyard port; in-house fixes at 75 % of the yard's price. Without one the port's crew works 12 hours a day moored, at the yard's price, and none on a trip |
@@ -1538,11 +1658,11 @@ hundred weeks) and then at the controls.
 | Radio operator | with none fit aboard the board reveals nothing; the best fit one at skill 5 or better reveals the radio room's none, one or all hidden items, one below 5 one fewer, never below none |
 | Ammunition | slug unlimited and never bought, dum-dum twice and AP and magnesium three times the base price, rockets $40 to $250 each; sold in packages, one fill each: a twin gun's full load of rounds (2,800 a .30 to 1,200 a .70), one rack of rockets (1 to 6); a shelf stocks up to three of each |
 | Market | three airframes a week, each drawn with weight 20 minus the catalogue's availability threshold (a Devastator nineteen times a Warhawk); each is new at even odds (`UsedPlaneShare`), sold in its type's stock fit at the airframe plus parts, or used, at its value less the repair quote and never under a quarter of the new price (`UsedPlaneFloor`); every plane, new or used, carries the trader's markup, a whole percent from 20 to 40 drawn per port per week (`PlaneMarkupMin`, `PlaneMarkupMax`); up to four guns of each calibre, four engines of a random size and id, all at the catalogue price |
-| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, a part-package pro rata, slug never; with a broker in port every gun and engine at 60 %; a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
-| Broker's deals | a port with a broker offers 2 to 4 deals for the week (`BrokerDeals`), each guns, an engine or rocket racks, or at 15 % a used plane (`BrokerDealPlaneChance`), whatever the port's shelf carries, at a whole 20 to 40 % under the market price (`BrokerDealDiscount`), open 3 to 6 days (`BrokerDealDays`) from an opening day of its own within the week; each sells once, on the MARKET tab's BROKER filter |
+| Selling | planes, guns, engines, specialist rounds and rockets at 40 % of the catalogue price, a damaged gun or engine at half that, a part-package pro rata, slug never; a broker pays 80 % for the parts it seeks (see [Brokers](#brokers)); a plane sells whole, at 40 % of its catalogue value as built less the hangar's repair quote for it, never below $0, and nothing goes to the hold |
+| Broker's deals | a broker offers 2 to 4 deals for the week, a port's own once it likes the gang (`BrokerDeals`), each guns, an engine or rocket racks, or at 15 % a used plane (`BrokerDealPlaneChance`), whatever the port's shelf carries, at a whole 20 to 40 % under the market price (`BrokerDealDiscount`), open 3 to 6 days (`BrokerDealDays`) from an opening day of its own within the week; each sells once, on the MARKET tab's BROKER filter |
 | Search request | the broker in port finds one gun, engine or rack of rockets, never a plane, at the market price plus 50 % (`BrokerSearchMarkup`), paid when placed; it reaches the hold 5 days later (`BrokerSearchDays`), in port or under way |
-| Radio reports | with a fit radio operator aboard, the deals at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
-| Salvage | each wreck part ruined at 30 %; one pick plus one per two skulls; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
+| Radio reports | with a fit radio operator aboard, the deals the ports' own brokers would sell the gang at other ports within 300 / 1,200 / 3,000 km by the radio room's level (`RadioDealReachKm`) plus 100 km per point of the operator's skill (`RadioDealReachPerSkillKm`), measured from the mooring, or under way from the port the zeppelin is heading to; none without one |
+| Salvage | each gun and engine of a wreck ruined at 85 %, each munition at 30 %, an airframe left at 25 %; 5, 10, 15, 25 or 35 salvage points by skulls, one per $100 of an item's catalogue value; 40 % of the market price when sold at once; a part kept carries no mark and sells as a bought one |
 | Rescue | 4 % of the board's offers (`RescueChance`) at 1.3 times the fee band (`RescueFeeFactor`); a wingman down behind the lines is offered one at 20 % (`RescueOfferChance`), posted 4 days (`RescueExpiryDays`), and leaves the crew 7 days after he went down (`RescueMaxDays`); the pickup's landing run is the `Rescue*` geometry tunes |
 | Train defence | 5 % of a railed biome port's offers (`TrainDefenceChance`) at the client defence's 1.3 times the fee band; the train runs at 15 m/s (`Train.Speed`), at most 8 minutes (`TrainRunMostMinutes`), a route under 4 (`TrainRunLeastMinutes`) down to its 3 km shortest as it is |
 | Train attack | 5 % of what a railed biome port's offers leave after the train defence (`TrainAttackChance`) at the fee band; its run as the train defence's; each gun car costs one flak battery's value (`FlakBatteryValue`) out of the budget |
@@ -1672,7 +1792,7 @@ says so.
 | 16 | Selling | **Planes, guns, engines, specialist rounds and rockets sell at 40 %** of the catalogue price, a damaged part at half that; the 60 % broker waits for phase 3 |
 | 17 | Which downs leave a wreck | **Enemies the gang downs over land, when the primary objective was met**; downs over water are lost |
 | 18 | What a wreck yields | **Its guns, engine, unfired rockets and a package of rounds**, each with a chance to be ruined, munitions the likeliest, plus a whole airframe about one down in 20 (PLAN-career-logbook G84, the user's decision, in place of the decision 6 bail); no armour, no cargo |
-| 19 | How many picks | **Set by the contract's skulls** (a tune); a pick goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
+| 19 | How much salvage | **Salvage points set by the contract's skulls and the negotiated terms** (tunes), each item costing its catalogue value in them; a taken item goes into the hold or sells at once at 40 %, on a salvage page after the debrief |
 | 20 | A picked airframe | **Bare, in the enemy's paint, zones whole**; its engine and guns are separate picks |
 | 21 | Order controls | **Four bindable actions**; on a pad, held Y plus a d-pad direction (Y is respawn, used only when crashed), on the keyboard four free keys; each order shows as a HUD message |
 | 22 | How a pilot's stats weight an order | **Always obeyed, after a delay**; a Hothead ignores Cover. The hidden Talker sets the delay and how tight a Cover escort holds |
@@ -1726,7 +1846,7 @@ says so.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Job types | **The core six plus the duel**: cargo raid, zeppelin assault, prize capture, escort, bounty, base defence for a client, duel. The user: "+ duel (should be easy implementing fighting an ace). Air race wager i dont know if i want that instead of flying myself." Smuggling run, recon, rescue and the race wager wait for a later phase |
-| 2 | Negotiation points | **Fixed plus the radio room**: every contract offers 2 points, the Radio room adds 1 per level above 1; phase 5 adds standing. Terms: Fee, Salvage picks, Expenses. "No questions" waits for phase 5's heat |
+| 2 | Negotiation points | **Fixed plus the radio room**: every contract offers 2 points, the Radio room adds 1 per level above 1; phase 5 adds standing. Terms: Fee, Salvage, Expenses. "No questions" waits for phase 5's heat |
 | 3 | Prizes | **Sell or ransom**: a captured transport's cargo goes to the Cargo hold and sells at a port; a captured zeppelin is sold or ransomed at the debrief. The user added: "a small chance (5%) that cargo is a fitted plane that gets added to the hangar or if the hangar is full player can choose to sell it or sell a plane that he already has." Keeping a zeppelin as a second hull is later |
 | 4 | The Brig | **Ransom only**: the Brig module's level sets how many captives it holds; a captured prize's pilot is held and ransomed for money at a port. Recruit and release come with phase 5's standing |
 | 5 | Modifiers | **Weather, night and a hidden ambush**: weather and time of day through the existing weather system, shown on the board; a hidden ambush wave the radio can reveal. A third party and the double-cross wait for phase 5 |

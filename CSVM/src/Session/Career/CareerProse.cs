@@ -78,9 +78,18 @@ public sealed partial class CareerProse
             : CareerPorts.All.FirstOrDefault(p => p.Biome == null && p.World == contract.Chapter);
     }
 
+    /// <summary>Who told the gang of tip <paramref name="contract"/>: its broker or patron by name, else someone about the port, drawn on its seed.</summary>
+    public string SourceOf(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        var talkers = Texts("tips", "sources");
+        return contract.Sponsor is { } sponsor ? Factions.NameOf(sponsor)
+            : talkers.Length == 0 ? string.Empty : talkers[CareerDice.For(contract.Seed, Stream, 2).Range(0, 0, talkers.Length - 1)];
+    }
+
     /// <summary>The board's story of <paramref name="contract"/>, its fee shown as <paramref name="fee"/>; null with no
     /// template for its job and employer or its kind. An event's story names a crew member and the top rival gang. A base
-    /// defence's names the raiders and its port.</summary>
+    /// defence's names the raiders and its port. A tip's is the gang's own talk and names its haul.</summary>
     public string? Story(CareerState state, Contract contract, int fee)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -102,6 +111,13 @@ public sealed partial class CareerProse
         if (contract.Job == JobType.Defence)
         {
             return Defence(state, contract);
+        }
+
+        if (contract.Tip)
+        {
+            slots["source"] = new[] { SourceOf(contract) };
+            slots["haul"] = new[] { contract.Treasure?.Name ?? string.Format(CultureInfo.InvariantCulture, "${0:N0}", contract.Haul) };
+            return Pick(contract.Seed, 0, Texts("tips", contract.Job.ToString(), contract.Treasure != null ? "treasure" : "story"), slots);
         }
 
         return Pick(contract.Seed, 0, Texts(PathOf(contract, "story")), slots);
@@ -135,7 +151,7 @@ public sealed partial class CareerProse
             slots["ace"] = new[] { ace };
         }
 
-        return Pick(contract.Seed, 1, Texts(PathOf(contract, "tail")), slots);
+        return Pick(contract.Seed, 1, contract.Tip ? Texts("tips", "tail") : Texts(PathOf(contract, "tail")), slots);
     }
 
     private static void Add(Dictionary<string, string[]> slots, string slot, string[] values)

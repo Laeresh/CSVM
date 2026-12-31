@@ -82,6 +82,8 @@ internal static class CareerCrewContent
         MoraleCause.Payday => Lines.Text("career_crew.payday"),
         MoraleCause.Unpaid => Lines.Text("career_crew.wages_unpaid"),
         MoraleCause.Share => Lines.Text("career_crew.share_paid"),
+        MoraleCause.ThinShares => Lines.Text("career_crew.shares_too_small"),
+        MoraleCause.RichShares => Lines.Text("career_crew.good_shares"),
         MoraleCause.Won => Lines.Text("career_crew.job_won"),
         MoraleCause.Failed => Lines.Text("career_crew.job_failed"),
         MoraleCause.Abandoned => Lines.Text("career_crew.job_dropped"),
@@ -92,6 +94,7 @@ internal static class CareerCrewContent
         MoraleCause.DuelWon => Lines.Text("career_crew.duel_won"),
         MoraleCause.DuelLost => Lines.Text("career_crew.duel_lost"),
         MoraleCause.Event => Lines.Text("career_crew.an_event"),
+        MoraleCause.ShortRations => Lines.Text("career_crew.short_rations"),
         MoraleCause.Recruited => Lines.Text("career_crew.taken_captive"),
         _ => null,
     };
@@ -166,8 +169,9 @@ internal static class CareerCrewContent
         Lines.Format("career_crew.the_crew_of", state.Hands.Crew.Count, state.Zeppelin.CrewQuartersCap);
 
     /// <summary>The weekly wage bill of the Articles in force, which each payday charges.</summary>
-    public static string WageBillLine(CareerState state) =>
-        Lines.Format("career_crew.wage_bill_a_week", Money(state.Hands.WageBill));
+    public static string WageBillLine(CareerState state) => state.Hands.ArticlesMode == ArticlesMode.Shares && state.Day >= CareerTunes.DaysPerWeek
+        ? Lines.Format("career_crew.shares_of_the_wage", state.Hands.SharesAgainstWages * 100)
+        : Lines.Format("career_crew.wage_bill_a_week", Money(state.Hands.WageBill));
 
     /// <summary>A member's line under the name in the crew spread's list: the hurt member's injury, else the first caption line.</summary>
     public static string ListLine(CareerState state, CrewMember member)

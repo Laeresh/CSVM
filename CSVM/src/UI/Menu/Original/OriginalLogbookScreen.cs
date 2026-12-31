@@ -85,11 +85,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private const int LeafStrips = 48;
 
     // The row keys, or their prefixes, a co-op guest presses to look round its host's career. They are the rail and the
-    // log, a list's pick, a filter, a sub-tab and the hold's bookmarks. Every other row acts.
+    // log, a list's pick, a filter, a sub-tab and the hangar's bookmarks. Every other row acts.
     private static readonly string[] Browsing =
     {
         TabKeyPrefix, LogCoverKey, ClosedLogKey, CareerChartPage.ComingKey, CareerChartPage.PortRowPrefix, CareerContractsPage.OfferRowPrefix,
-        CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.HangarKey,
+        CareerHangarSpread.PlaneRowPrefix, CareerHangarSpread.TicketRowPrefix, CareerHangarSpread.HoldKey, CareerHangarSpread.TreasureKey, CareerHangarSpread.HangarKey,
         CareerCrewSpread.MemberRowPrefix, CareerCrewSpread.CaptiveRowPrefix, CareerCrewSpread.RecruitRowPrefix, CareerCrewSpread.ClippingKey, CareerCrewSpread.CloseKey,
         CareerMarketSpread.FilterPrefix,
         CareerMarketSpread.ItemRowPrefix, CareerAircraftSpread.BuyKey, CareerAircraftSpread.SellKey, CareerAircraftSpread.ItemRowPrefix, CareerZeppelinSpread.ModuleRowPrefix,
@@ -431,7 +431,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
             (state.Jobs.PendingEvent, state.Jobs.PendingDefence) = (null, null);
             var longest = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Story(state, o, _career.Weather)?.Length ?? 0)!;
-            _career.Accept(longest.Id, new Negotiation(state.Jobs.NegotiationPointsFor(longest), 0, 0));
+            int points = state.Jobs.NegotiationPointsFor(longest);
+            _career.Accept(longest.Id, longest.Tip ? new Negotiation(0, points, 0) : new Negotiation(points, 0, 0));
             return true;
         }
 
@@ -505,7 +506,19 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
 
             hold.AddRockets(CSVM.Flight.Weapons.Loadout.StockOrdnance, 16);
             hold.AddEngines(EngineStock.Of(_career.Current.Planes[0].Build.Airframe, _career.Current.Planes[0].Build.Engine), 1);
-            Hangar.TurnHold(true);
+            Hangar.TurnTo(HangarLeaf.Hold);
+            return true;
+        }
+
+        // The hangar turned to the treasures, the last two of them refused a buyer.
+        if (aid == CareerPoseAid.Aid + ":treasure" && _aid.Pose(CareerPoseAid.Aid + ":hangar"))
+        {
+            foreach (int i in Enumerable.Range(0, 6))
+            {
+                _career.Current!.Spoils.StowTreasure(new Treasure(Treasure.Ids[i], 15_000 + (i * 2_500), i > 3 ? 0 : null));
+            }
+
+            Hangar.TurnTo(HangarLeaf.Treasure);
             return true;
         }
 
@@ -549,7 +562,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             {
                 state.Zeppelin.WreckGasCells();
                 state.Spoils.RestorePrizes(Array.Empty<KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(),
-                    new[] { new ZeppelinPrize("multiplayer1zep", 3 * state.Tunes.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
+                    new[] { new ZeppelinPrize("kyritz", 3 * state.Tunes.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
             }
 
             OpenTab(6);
@@ -1221,7 +1234,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
 
         // Leaving the Hangar tab takes a refit off the table, unbooked, as its Back would, asking first when it changed. Its
-        // plate on the hold turns back.
+        // plate on the hold or the treasures turns back.
         if (Tab == 2 && tab != 2)
         {
             if (Hangar.AskLeave(() => OpenTab(tab)))
@@ -1233,7 +1246,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         }
         else if (Tab == 2)
         {
-            Hangar.TurnHold(false);
+            Hangar.TurnTo(HangarLeaf.Deck);
         }
 
         _host.Open(Tabs[tab].Screen);
@@ -1783,7 +1796,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     private bool PoseDebrief(string aid)
     {
         string page = aid.StartsWith(CareerPoseAid.Aid + ":", StringComparison.Ordinal) ? aid[(CareerPoseAid.Aid.Length + 1)..] : string.Empty;
-        if (page is not ("debrief" or "debrief-fates" or "last-debrief" or "salvage")
+        if (page is not ("debrief" or "debrief-chain" or "debrief-fates" or "last-debrief" or "salvage")
             || !_aid.Pose(CareerPoseAid.Aid + ":" + (page == "salvage" ? "debrief" : page)))
         {
             return false;
@@ -1823,20 +1836,34 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     // The Market spread's poses over the port aid. Market-buy picks the first part and leaves the cash a dollar short of
     // it, so its BUY greys over the refusal. Market-sell stocks the hold with a package and a part of rounds, guns,
     // an engine, rockets and crates, the rounds picked. Market-goods is CARGO with a captured crate in the hold and the port's
-    // first cheap good picked (#465). Market-goods-bought has bought up to two of it; market-goods-<port id> moors there first.
+    // first cheap good picked (#465). Market-goods-bought has bought up to two of it; market-goods-<port id> moors there first. Market-broker is
+    // BROKER where a traveller the gang trusts stops, its first tip picked.
     private bool PoseMarket(string aid)
     {
         bool sell = aid == CareerPoseAid.Aid + ":market-sell";
         bool bought = aid == CareerPoseAid.Aid + ":market-goods-bought";
         string goodsAt = CareerPoseAid.Aid + ":market-goods-";
         var at = aid.StartsWith(goodsAt, StringComparison.Ordinal) ? CareerPorts.Of(aid[goodsAt.Length..]) : null;
+        bool broker = aid == CareerPoseAid.Aid + ":market-broker";
         bool goods = bought || at != null || aid == CareerPoseAid.Aid + ":market-goods";
-        if ((!sell && !goods && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
+        if ((!sell && !goods && !broker && aid != CareerPoseAid.Aid + ":market-buy") || !_aid.Pose(CareerPoseAid.Aid + ":port"))
         {
             return false;
         }
 
         var state = _career.Current!;
+        if (broker)
+        {
+            var port = CareerPorts.All.First(p => state.Broker.At(p).Count > 1);
+            state.Voyage.MoorAt(port.Id);
+            var here = state.Broker.At(port);
+            state.Standing.Change(here[0].Id, 30);
+            state.Standing.Change(here[1].Id, 70);
+            var trade = CareerMarketContent.Items(_career, state, MarketFilter.Broker);
+            ((CareerMarketSpread)_pages[4]).Show(MarketFilter.Broker, Math.Max(0, trade.FindIndex(i => i.Tip is { } t && state.Broker.Of(t.Index) == here[1])));
+            return true;
+        }
+
         if (goods)
         {
             if (at != null)

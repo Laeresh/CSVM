@@ -73,14 +73,27 @@ public class CareerDoubleCrossTests
         {
             var a = new ContractBoard();
             var b = new ContractBoard();
-            a.Refresh(seed, 1, Tunes);
-            b.Refresh(seed, 1, Tunes, hated);
+            a.Refresh(seed, 1, Tunes.Paid());
+            b.Refresh(seed, 1, Tunes.Paid(), hated);
             plain += a.Offers.Count(o => o.DoubleCross);
             disliked += b.Offers.Count(o => o.DoubleCross);
             Assert.All(a.Offers.Zip(b.Offers), p => Assert.True(!p.First.DoubleCross || p.Second.DoubleCross));
         }
 
         Assert.True(disliked > plain, $"{disliked} crosses on a hated board, {plain} on a neutral one");
+    }
+
+    [Fact]
+    public void ANewGangsEmployer_KeepsFaith_ForTheCaptainsFirstSorties_ThroughASave()
+    {
+        foreach (int flown in new[] { 0, 2, 3 })
+        {
+            var (state, offer) = Crossed();
+            state.Hands.Captain.Sorties = flown;
+            state = CareerStore.Deserialize(CareerStore.Serialize(state))!;
+            Assert.Equal(flown >= 3, state.Jobs.AsFlown(offer).DoubleCross);
+            Assert.Equal(flown >= 3, state.Jobs.Accept(offer.Id)!.DoubleCross);
+        }
     }
 
     [Fact]
@@ -175,7 +188,7 @@ public class CareerDoubleCrossTests
         Assert.DoesNotContain(older.Voyage.Board.Offers, o => o.DoubleCross);
     }
 
-    // The first career whose start board offers a double-cross, and that offer.
+    // The first career whose start board offers a double-cross, its captain past the first sorties, and that offer.
     private static (CareerState State, Contract Offer) Crossed()
     {
         for (ulong seed = 1; ; seed++)
@@ -183,6 +196,7 @@ public class CareerDoubleCrossTests
             var state = CareerState.New("Crossed Gang", seed, Starters(), Tunes);
             if (state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) is { } offer)
             {
+                state.Hands.Captain.Sorties = Tunes.DoubleCrossGraceSorties;
                 return (state, offer);
             }
         }

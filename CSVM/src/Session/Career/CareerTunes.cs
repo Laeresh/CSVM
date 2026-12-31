@@ -23,9 +23,9 @@ public sealed record CareerTunes
     /// <summary>The defaults the design starts from.</summary>
     public static CareerTunes Default { get; } = new();
 
-    /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by an
-    /// event it did not ask for. Tunes are not saved, so a loaded career runs on <see cref="Default"/> for its options.</summary>
-    public static CareerTunes Quiet { get; } = new() { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false };
+    /// <summary>The defaults with every event switched off, for a test's career that must not be blocked by one
+    /// it did not ask for. Every offer is <see cref="Paid"/> work. Tunes are not saved, so a loaded career runs on <see cref="Default"/> for its options.</summary>
+    public static CareerTunes Quiet { get; } = (Default with { EventChances = new Dictionary<EventTrigger, double>(), Collectors = false }).Paid();
 
     /// <summary>Cash a new career starts with, in dollars.</summary>
     public int StartingCash { get; init; } = 6000;
@@ -103,6 +103,18 @@ public sealed record CareerTunes
     /// <summary>Morale gained by each member paid a wage at payday when cash covers the bill, and
     /// by each member a share was paid to. Provisional, the user to confirm.</summary>
     public int MoralePayMet { get; init; } = 2;
+
+    /// <summary>TUNE. Under the Shares Articles a payday weighs what the crew was paid over the last <see cref="SharesWeeks"/> against its
+    /// asking wages (<see cref="Hands.SharesAgainstWages"/>). Below the thin line morale falls, above the rich one it rises more.</summary>
+    public double SharesThinLine { get; init; } = 0.7;
+
+    public double SharesRichLine { get; init; } = 1.3;
+
+    public int SharesWeeks { get; init; } = 4;
+
+    public int MoraleThinShares { get; init; } = 8;
+
+    public int MoraleRichShares { get; init; } = 3;
 
     /// <summary>Morale lost by each member paid a wage at a payday cash does not cover. Provisional, the user to confirm.</summary>
     public int MoraleUnpaid { get; init; } = 15;
@@ -307,11 +319,14 @@ public sealed record CareerTunes
     /// between salvos falls to 5 s.</summary>
     public float RocketOrderRefireShare { get; init; } = 0.25f;
 
-    /// <summary>The zeppelin's weekly upkeep with every module at level 1.</summary>
-    public int WeeklyUpkeep { get; init; } = 500;
+    /// <summary>TUNE. The zeppelin's weekly upkeep with every module at level 1, as a share of its class's shipyard price.</summary>
+    public double ZeppelinUpkeepShare { get; init; } = 0.02;
 
     /// <summary>The upkeep each module level above 1 adds a week (zeppelin-travel decision 11).</summary>
     public int UpkeepPerModuleLevel { get; init; } = 150;
+
+    /// <summary>TUNE. A plane's weekly upkeep as a share of its <see cref="PlaneInstance.WholeValue"/> (<see cref="UpkeepOf"/>).</summary>
+    public double PlaneUpkeepShare { get; init; } = 0.01;
 
     /// <summary>A shipyard upgrade's price and days, index 0 for raising a module to level 2 and 1 for level 3.</summary>
     public IReadOnlyList<int> UpgradeCosts { get; init; } = new[] { 8000, 20000 };
@@ -376,13 +391,16 @@ public sealed record CareerTunes
     /// <summary>The share of the base fee one negotiated Fee point adds. Provisional, the user to confirm.</summary>
     public double NegotiatedFeeShare { get; init; } = 0.10;
 
-    /// <summary>The salvage picks one negotiated Salvage point adds to the skulls' picks. Provisional,
-    /// the user to confirm.</summary>
-    public int NegotiatedSalvagePicks { get; init; } = 1;
+    /// <summary>The salvage points one negotiated Salvage point adds, per skull of threat. Sold at once they fetch about what
+    /// a Fee point adds at two skulls or more. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> NegotiatedSalvagePoints { get; init; } = new[] { 8, 10, 12, 18, 24 };
 
     /// <summary>The share of a sortie's stock fired and repairs one negotiated Expenses point has the
     /// employer pay, capped at all. Provisional, the user to confirm.</summary>
     public double NegotiatedExpensesShare { get; init; } = 0.25;
+
+    /// <summary>How many of the latest sorties the contract page's Expenses estimate averages.</summary>
+    public int ExpensesEstimateSorties { get; init; } = 5;
 
     /// <summary>The most hidden items the board reveals per radio room level: none, one, all (full-board
     /// decisions 6, 7). It takes a fit operator of <see cref="RadioOperatorFullSkill"/> or better.</summary>
@@ -443,6 +461,12 @@ public sealed record CareerTunes
 
     public int AmbushThreatShift { get; init; } = 1;
 
+    /// <summary>What a warned target (<see cref="Contract.Warned"/>) adds to <see cref="ContractAmbushChance"/>, and the days a failed
+    /// tip keeps it warned. Provisional, the user to confirm.</summary>
+    public double WarnedAmbushChance { get; init; } = 0.5;
+
+    public int WarnedDays { get; init; } = 28;
+
     /// <summary>How far, in metres, a flown ambush waits above the flight's start (B17). Provisional,
     /// the user to confirm.</summary>
     public float AmbushHeight { get; init; } = 400f;
@@ -492,6 +516,13 @@ public sealed record CareerTunes
         [GoodsKind.Coal] = 120,
     };
 
+    /// <summary>TUNE. The rations in one crate of each goods the crew can eat; a ration feeds one of the crew for a week. Both
+    /// cost about 25 dollars a ration. The crew eats the first kind first.</summary>
+    public IReadOnlyList<(GoodsKind Goods, int Rations)> CrateRations { get; init; } = new[] { (GoodsKind.Grain, 4), (GoodsKind.Cattle, 10) };
+
+    /// <summary>TUNE. What a payday under way without a ration for everyone costs every member.</summary>
+    public int MoraleShortRations { get; init; } = 8;
+
     /// <summary>What a port pays for its <see cref="Port.Dear"/> goods and for its <see cref="Port.Cheap"/> goods,
     /// times the base. Provisional, the user to confirm.</summary>
     public double CargoDearFactor { get; init; } = 1.3;
@@ -511,6 +542,14 @@ public sealed record CareerTunes
     public int ZeppelinPrizePerThreat { get; init; } = 15000;
 
     public double ZeppelinRansomShare { get; init; } = 0.6;
+
+    /// <summary>TUNE. The share of its class's price the old hull sells for when the gang keeps a captured zeppelin.</summary>
+    public double OldHullSaleShare { get; init; } = 0.5;
+
+    /// <summary>TUNE. The standing a kept zeppelin's owner loses, and the heat it draws: a stolen hull is easy to know.</summary>
+    public int KeptZeppelinStanding { get; init; } = 20;
+
+    public int HeatKeptZeppelin { get; init; } = 50;
 
     /// <summary>The chance a captured transport's cargo is a fitted plane (full-board decision 3).</summary>
     public double FittedPlaneChance { get; init; } = 0.05;
@@ -762,8 +801,69 @@ public sealed record CareerTunes
     /// (<see cref="Factions.RivalStream"/>). Provisional, the user to confirm.</summary>
     public double RivalTargetChance { get; init; } = 0.3;
 
+    /// <summary>TUNE. What a letter of marque's patron pays for an enemy plane brought down, by its standing tier, hated first.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> MarquePlaneBounties { get; init; } = new[] { 0, 0, 75, 100, 150, 200 };
+
+    /// <summary>TUNE. How many planes' bounty an enemy zeppelin brought down pays. Provisional, the user to confirm.</summary>
+    public int MarqueHullPlanes { get; init; } = 10;
+
+    /// <summary>TUNE. The share of a tip's haul and of a captured zeppelin the patron's prize court keeps. Provisional, the user to confirm.</summary>
+    public double MarqueCourtShare { get; init; } = 0.25;
+
+    /// <summary>TUNE. The standing an attack on the patron costs, past the target's loss. Provisional, the user to confirm.</summary>
+    public int MarqueBreachLoss { get; init; } = 30;
+
+    /// <summary>TUNE. The commissions militia service asks for each term (<see cref="Service"/>). Provisional, the user to confirm.</summary>
+    public int ServiceSorties { get; init; } = 2;
+
+    /// <summary>TUNE. A term of militia service in days, whole weeks. Provisional, the user to confirm.</summary>
+    public int ServiceDays { get; init; } = 28;
+
+    /// <summary>TUNE. The share of the weekly wages and zeppelin upkeep militia service pays. Provisional, the user to confirm.</summary>
+    public double ServiceShare { get; init; } = 0.5;
+
+    /// <summary>TUNE. The patron's standing a term short of its sorties costs. Provisional, the user to confirm.</summary>
+    public int ServiceMissLoss { get; init; } = 10;
+
+    /// <summary>TUNE. The days before a faction offers a declined agreement again unasked. Provisional, the user to confirm.</summary>
+    public int MarqueOfferDays { get; init; } = 56;
+
     /// <summary>What a met contract adds to its employer's standing (<see cref="Standing.Weigh"/>). Provisional, the user to confirm.</summary>
     public int StandingGain { get; init; } = 10;
+
+    /// <summary>TUNE. The share of a board's offers that are paid commissions, by the employer's standing tier, hated first.
+    /// The rest are tips (<see cref="Contract.Tip"/>). Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> CommissionShares { get; init; } = new[] { 0.0, 0.0, 0.25, 0.35, 0.45, 0.6 };
+
+    /// <summary>TUNE. The fewest and most skulls of a commission, by the employer's standing tier, hated first: trust brings the dangerous
+    /// work. Null leaves them to the port's region (<see cref="ThreatFloors"/>), as a tip's are. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<(int Min, int Max)>? CommissionThreats { get; init; } = new[] { (1, 2), (1, 2), (1, 2), (2, 3), (3, 4), (4, 5) };
+
+    /// <summary>TUNE. A tip's haul over the fee its job would pay (<see cref="Contract.Haul"/>). The crates, the hull and the captives come on top.
+    /// Provisional, the user to confirm.</summary>
+    public double HaulFactor { get; init; } = 1.0;
+
+    /// <summary>TUNE. The chance a tip on a hull or a train carries a <see cref="Treasure"/> instead of cash, by skulls from 1.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> TreasureChances { get; init; } = new[] { 0.02, 0.05, 0.1, 0.15, 0.25 };
+
+    /// <summary>What a treasure is worth (<see cref="Treasure.Roll"/>), the user's 15 to 30 thousand dollars.</summary>
+    public (int Min, int Max) TreasureValue { get; init; } = (15_000, 30_000);
+
+    /// <summary>TUNE. What a buyer offers for a treasure, as a share of its value. Provisional, the user to confirm.</summary>
+    public (double Min, double Max) TreasureOffer { get; init; } = (0.8, 1.25);
+
+    /// <summary>TUNE. The chance a broker in port has found a buyer for a treasure aboard, on an arrival and on a payday
+    /// (<see cref="Spoils.FindBuyer"/>). Provisional, the user to confirm.</summary>
+    public double TreasureBuyerChance { get; init; } = 0.5;
+
+    /// <summary>TUNE. The days before another buyer asks for a treasure the captain kept. Provisional, the user to confirm.</summary>
+    public int TreasureAskDays { get; init; } = 56;
+
+    /// <summary>The most standing a tip brought home adds with the enemy of the target that hears of it, 0 the likeliest (<see cref="Standing.Weigh"/>).
+    /// Provisional, the user to confirm.</summary>
+    public int StandingHeardMax { get; init; } = 5;
 
     /// <summary>What a met contract takes off its target's standing, less than the gain so a balance can be kept.
     /// Provisional, the user to confirm.</summary>
@@ -773,21 +873,21 @@ public sealed record CareerTunes
     public int StandingFailedLoss { get; init; } = 4;
 
     /// <summary>The lowest standing of tiers 1 to 4 (<see cref="Standing.Tier"/>): below -60 hated, below -25
-    /// disliked, from 25 liked, from 60 trusted. Each per-tier row below has five values, hated first. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60 };
+    /// disliked, from 25 liked, from 60 trusted, from 85 honoured. Each per-tier row below has six values, hated first. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> StandingTierFloors { get; init; } = new[] { -60, -25, 25, 60, 85 };
 
     /// <summary>Negotiation points the employer's tier adds to the radio room's, never below none. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2 };
+    public IReadOnlyList<int> StandingNegotiationPoints { get; init; } = new[] { -2, -1, 0, 1, 2, 2 };
 
-    /// <summary>The factor on an offer's fee by its employer's tier: a disliked faction still offers work, for less.
+    /// <summary>The factor on an offer's fee by its employer's tier: a disliked faction still offers work, for less, and a trusting one pays more.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> StandingFeeFactors { get; init; } = new[] { 0.7, 0.85, 1.0, 1.0, 1.0 };
+    public IReadOnlyList<double> StandingFeeFactors { get; init; } = new[] { 0.7, 0.85, 1.0, 1.0, 1.15, 1.3 };
 
     /// <summary>The factor on every buy price by the moored port owner's tier. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> StandingPriceFactors { get; init; } = new[] { 1.2, 1.2, 1.0, 0.9, 0.9 };
+    public IReadOnlyList<double> StandingPriceFactors { get; init; } = new[] { 1.2, 1.2, 1.0, 0.9, 0.9, 0.9 };
 
     /// <summary>The factor on a port shelf's and market's weekly stock by its owner's tier. Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> StandingStockFactors { get; init; } = new[] { 1.0, 1.0, 1.0, 1.5, 1.5 };
+    public IReadOnlyList<double> StandingStockFactors { get; init; } = new[] { 1.0, 1.0, 1.0, 1.5, 1.5, 1.5 };
 
     /// <summary>A port whose owner's standing is below this refuses the zeppelin a mooring. Provisional, the user to confirm.</summary>
     public int MooringRefusedBelow { get; init; } = -50;
@@ -843,7 +943,10 @@ public sealed record CareerTunes
 
     /// <summary>The chance the employer's standing tier adds to <see cref="DoubleCrossChance"/>, hated first.
     /// Provisional, the user to confirm.</summary>
-    public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0 };
+    public IReadOnlyList<double> DoubleCrossTierChances { get; init; } = new[] { 0.2, 0.1, 0.0, 0.0, 0.0, 0.0 };
+
+    /// <summary>The sorties a captain flies before any employer may double-cross the gang (<see cref="Jobs.AsFlown"/>).</summary>
+    public int DoubleCrossGraceSorties { get; init; } = 3;
 
     /// <summary>The share of the contract's opposition budget the employer's flight is bought with. Provisional, the user to confirm.</summary>
     public double DoubleCrossBudgetShare { get; init; } = 0.5;
@@ -949,16 +1052,62 @@ public sealed record CareerTunes
     public int MarketEngines { get; init; } = 4;
 
     /// <summary>The share of the catalogue price the port pays for anything the gang sells (decision
-    /// 16). A broker pays more for a part.</summary>
+    /// 16). A broker pays more for a part it seeks.</summary>
     public double SellRate { get; init; } = 0.4;
 
-    /// <summary>The share of the catalogue price a broker in port pays for a gun or an engine, in place of
-    /// <see cref="SellRate"/> (zeppelin-travel decision 19). Since PLAN-career-logbook C38 it is every part's.</summary>
-    public double BrokerSellRate { get; init; } = 0.6;
+    /// <summary>TUNE. The share of the catalogue price a broker pays for the parts it seeks that week (<see cref="PartOrder"/>), in
+    /// place of <see cref="SellRate"/>. Provisional, the user to confirm.</summary>
+    public double BrokerOrderRate { get; init; } = 0.8;
 
-    /// <summary>The chance a broker is at a port for the week, rolled at each port's restock (zeppelin-travel
-    /// decision 19).</summary>
-    public double BrokerChance { get; init; } = 0.3;
+    /// <summary>TUNE. How many guns a broker's order asks for, both ends included. Provisional, the user to confirm.</summary>
+    public (int Min, int Max) BrokerOrderGuns { get; init; } = (1, 3);
+
+    /// <summary>TUNE. What a filled order, a treasure sold, a bought tip brought home or a met commission adds to the standing of the
+    /// broker behind it. Provisional, the user to confirm.</summary>
+    public int BrokerTrust { get; init; } = 3;
+
+    /// <summary>TUNE. How many tips a broker sells a week, one at its port and one travelling. Provisional, the user to confirm.</summary>
+    public (int Fixed, int Travelling) BrokerTips { get; init; } = (1, 2);
+
+    /// <summary>TUNE. What a broker's tip costs, as a share of its haul's worth. Provisional, the user to confirm.</summary>
+    public double BrokerTipPrice { get; init; } = 0.25;
+
+    /// <summary>TUNE. A fixed broker's tips over the board's, in haul and in treasure chance, by its standing tier. 0 sells none.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> BrokerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.25, 1.25, 1.5, 1.75 };
+
+    /// <summary>TUNE. A travelling broker's <see cref="BrokerTipFactors"/>. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> TravellerTipFactors { get; init; } = new[] { 0.0, 0.0, 1.5, 1.5, 2.0, 2.5 };
+
+    /// <summary>TUNE. The points of discount a travelling broker that likes the gang adds to a deal. Provisional, the user to confirm.</summary>
+    public int TravellerDealDiscount { get; init; } = 10;
+
+    /// <summary>TUNE. What a broker's buyer pays of <see cref="TreasureOffer"/>, by the broker's standing tier: a stranger is paid badly.
+    /// 0 finds none. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<double> BrokerTreasureFactors { get; init; } = new[] { 0.0, 0.0, 0.6, 1.0, 1.0, 1.0 };
+
+    /// <summary>TUNE. A travelling broker's buyer pays this over <see cref="TreasureOffer"/>. Provisional, the user to confirm.</summary>
+    public double TravellerTreasureFactor { get; init; } = 1.15;
+
+    /// <summary>TUNE. How many steps a broker's chain takes, its marked target the last, by the broker's standing tier; 0 starts none.
+    /// Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> BrokerChainSteps { get; init; } = new[] { 0, 0, 0, 2, 3, 3 };
+
+    /// <summary>TUNE. How many steps the chain of a nation that honours the gang takes, its marked target the last. It starts one in its
+    /// own ports only, at <see cref="BrokerChainChance"/>. Provisional, the user to confirm.</summary>
+    public int NationChainSteps { get; init; } = 3;
+
+    /// <summary>TUNE. The chance a broker in port starts a chain in a week. Provisional, the user to confirm.</summary>
+    public double BrokerChainChance { get; init; } = 0.5;
+
+    /// <summary>TUNE. What a marked target's haul and treasure chance are over a board tip's, per step of its chain. Provisional, the user to confirm.</summary>
+    public double BrokerChainHaul { get; init; } = 2.0;
+
+    /// <summary>TUNE. What a chain's job pays, as a share of its fee band. Provisional, the user to confirm.</summary>
+    public double BrokerJobFee { get; init; } = 0.5;
+
+    /// <summary>TUNE. The chance a travelling broker moves on at a week's end. Provisional, the user to confirm.</summary>
+    public double BrokerMoveChance { get; init; } = 0.5;
 
     /// <summary>How many deals a broker offers for the week (<see cref="Broker"/>), both ends included. Provisional, the user to confirm.</summary>
     public (int Min, int Max) BrokerDeals { get; init; } = (2, 4);
@@ -995,16 +1144,16 @@ public sealed record CareerTunes
     /// the usual salvage (G84).</summary>
     public double SalvageMunitionsRuinChance { get; init; } = 0.3;
 
-    /// <summary>The chance an enemy the gang downed over land leaves its airframe: about one in 20 (G84, the user's
-    /// decision). An airframe is worth more than four negotiation points of fee.</summary>
-    public double SalvageAirframeChance { get; init; } = 0.05;
+    /// <summary>The chance an enemy the gang downed over land leaves its airframe: one in four, the user's
+    /// decision. A plane is a common sight in the pool and its points decide whether the gang can take it.</summary>
+    public double SalvageAirframeChance { get; init; } = 0.25;
 
-    /// <summary>Salvage picks every won contract gives before its skulls (wingmen-market decision 19).</summary>
-    public int SalvageBasePicks { get; init; } = 1;
+    /// <summary>The salvage points a won contract gives, per skull of threat. Below four skulls they reach no airframe
+    /// without negotiated points. Provisional, the user to confirm.</summary>
+    public IReadOnlyList<int> SalvageBasePoints { get; init; } = new[] { 5, 10, 15, 25, 35 };
 
-    /// <summary>Skulls of threat per extra salvage pick, so a five-skull job gives three picks: a
-    /// harder job pays its risk in salvage too.</summary>
-    public int SkullsPerSalvagePick { get; init; } = 2;
+    /// <summary>The catalogue dollars one salvage point takes (<see cref="SalvageItem.Points"/>).</summary>
+    public int SalvagePointValue { get; init; } = 100;
 
     /// <summary>Opposition budget per skull of threat, in the same dollars as the hangar's prices. A
     /// one-skull patrol buys three planes. Provisional, the user to confirm.</summary>
@@ -1138,8 +1287,7 @@ public sealed record CareerTunes
 
     public double SmugglePayFloor { get; init; } = 0.4;
 
-    /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Under 1.5, since a threat 3 run at 1.5
-    /// would match a Legends mission's 9,000 (CareerLegendsTests). Provisional, the user to confirm.</summary>
+    /// <summary>TUNE. A smuggling run's fee over the board's band, above every other job's. Provisional, the user to confirm.</summary>
     public double SmugglingFeeFactor { get; init; } = 1.45;
 
     /// <summary>TUNE. The heat a won smuggling run draws on top of its broker work (<see cref="Heat.GainOf"/>). Provisional, the user to confirm.</summary>
@@ -1487,7 +1635,7 @@ public sealed record CareerTunes
     public int HeatHuntBeaten { get; init; } = 20;
 
     /// <summary>The share of a contract's heat one No questions point cuts, never below none.</summary>
-    public double NoQuestionsHeatCut { get; init; } = 0.25;
+    public double NoQuestionsHeatCut { get; init; } = 0.5;
 
     /// <summary>A lawful port's weekly fee per heat point from <see cref="Heat.FeeLine"/>: $500 at 25.</summary>
     public int LawFeePerHeat { get; init; } = 20;
@@ -1621,7 +1769,6 @@ public sealed record CareerTunes
             HeatDecayPerWeek = options.Position == StartingPosition.Privateer ? HeatDecayPerWeek * PrivateerHeatDecayFactor : HeatDecayPerWeek,
             FeeScale = fees,
             CostScale = costs,
-            WeeklyUpkeep = Cost(WeeklyUpkeep),
             UpkeepPerModuleLevel = Cost(UpkeepPerModuleLevel),
             UpgradeCosts = UpgradeCosts.Select(Cost).ToArray(),
             ZeppelinClassPrices = ZeppelinClassPrices.ToDictionary(p => p.Key, p => Cost(p.Value)),
@@ -1637,6 +1784,13 @@ public sealed record CareerTunes
             CaptainMortal = options.Ironman && options.PilotDeath,
         };
     }
+
+    /// <summary>These tunes with every offer a commission at its region's danger and no tip, for a board whose rolled job and threat must stand.</summary>
+    public CareerTunes Paid() => this with { CommissionShares = new[] { 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, CommissionThreats = null };
+
+    /// <summary>What <paramref name="plane"/> costs the gang each payday, flown or not.</summary>
+    public int UpkeepOf(PlaneInstance plane) =>
+        (int)Math.Round((plane ?? throw new ArgumentNullException(nameof(plane))).WholeValue * PlaneUpkeepShare * CostScale, MidpointRounding.AwayFromZero);
 
     /// <summary>A per-level row's value at module <paramref name="level"/>, clamped to the row.</summary>
     public static T AtLevel<T>(IReadOnlyList<T> row, int level) => row[Math.Clamp(level, 1, row.Count) - 1];
@@ -1693,8 +1847,10 @@ public sealed record CareerTunes
         MechanicHours.AtZero + ((MechanicHours.AtNine - MechanicHours.AtZero) * Math.Clamp(skill, 0, CrewMember.MaxSkill) / (double)CrewMember.MaxSkill),
         MidpointRounding.AwayFromZero);
 
-    /// <summary>The salvage picks a contract of <paramref name="threat"/> skulls gives.</summary>
-    public int SalvagePicks(int threat) => SalvageBasePicks + (Math.Max(0, threat) / Math.Max(1, SkullsPerSalvagePick));
+    /// <summary>The salvage points a contract of <paramref name="threat"/> skulls gives with <paramref name="negotiated"/>
+    /// Salvage points spent on it.</summary>
+    public int SalvagePoints(int threat, int negotiated = 0) =>
+        AtLevel(SalvageBasePoints, threat) + (Math.Max(0, negotiated) * AtLevel(NegotiatedSalvagePoints, threat));
 
     /// <summary>The seconds a wingman of <paramref name="talker"/> (clamped to 0 to 9) takes to obey.</summary>
     public float OrderDelay(int talker) => ByTalker(OrderDelaySeconds, talker);

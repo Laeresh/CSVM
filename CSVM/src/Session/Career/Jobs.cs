@@ -25,10 +25,19 @@ public sealed class Jobs
 
     private readonly CareerState _career;
 
+    private readonly Dictionary<string, int> _warnings = new(StringComparer.Ordinal);
+
     internal Jobs(CareerState career) => _career = career;
+
+    /// <summary>The day each faction a failed tip warned stands down again, by faction id.</summary>
+    public IReadOnlyDictionary<string, int> Warnings => _warnings;
 
     /// <summary>The contract accepted and not yet flown, or null. The setter is the store's and the sortie's seam.</summary>
     public Contract? ActiveContract { get; internal set; }
+
+    /// <summary>What each of the latest sorties cost in stock fired and repairs, oldest first: the whole an Expenses share is of.
+    /// Air races settle apart and add none. Empty before the first; the setter is the store's seam.</summary>
+    public IReadOnlyList<int> SortieCosts { get; internal set; } = Array.Empty<int>();
 
     /// <summary>The launch an Ironman career saved before its sortie's world loaded (phase 6 decision 18). Each seat's plane
     /// and flier carry every load fired and no damage taken: the failed sortie a quit or a crash comes to. The
@@ -159,7 +168,17 @@ public sealed class Jobs
     /// <summary>The points <paramref name="contract"/> offers: the radio room's plus its employer's tier's
     /// <see cref="CareerTunes.StandingNegotiationPoints"/>, never below none.</summary>
     public int NegotiationPointsFor(Contract contract) =>
-        Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).EmployerFaction, Tunes)]);
+        Math.Max(0, _career.Zeppelin.NegotiationPoints + Tunes.StandingNegotiationPoints[_career.Standing.TierOf((contract ?? throw new ArgumentNullException(nameof(contract))).Sponsor, Tunes)]);
+
+    /// <summary><paramref name="contract"/> as it would fly today: a tip on a target an earlier failed tip still has on guard is
+    /// <see cref="Contract.Warned"/>. Paid work is never, since its employer planned it. A new gang's employer keeps faith
+    /// for the captain's first <see cref="CareerTunes.DoubleCrossGraceSorties"/> sorties.</summary>
+    public Contract AsFlown(Contract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        contract = contract with { DoubleCross = contract.DoubleCross && _career.Hands.Captain.Sorties >= Tunes.DoubleCrossGraceSorties };
+        return contract is { Tip: true, TargetFaction: { } target } && _warnings.TryGetValue(target, out int until) && until > _career.Day ? contract with { Warned = true } : contract;
+    }
 
     /// <summary>How many of a contract's <paramref name="hidden"/> items the board reveals. A fit
     /// operator of full skill reaches the room's reveal, a weaker one the tunes' cut less.</summary>
@@ -185,10 +204,16 @@ public sealed class Jobs
             return null;
         }
 
-        ActiveContract = _career.Voyage.Board.Accept(id);
+        ActiveContract = _career.Voyage.Board.Accept(id) is { } taken ? AsFlown(taken) : null;
         if (ActiveContract != null)
         {
             _career.Hands.Sabotage(ActiveContract);
+        }
+
+        // The port's own broker passes on a broker's commission, and answers for it.
+        if (ActiveContract is { Employer: EmployerKind.Broker, Tip: false, Unique: false, Downed: null, Job: not JobType.AirRace })
+        {
+            ActiveContract = ActiveContract with { Broker = ActiveContract.Broker ?? _career.Broker.At(_career.Voyage.Moored).FirstOrDefault(b => b.Port != null)?.Id };
         }
 
         if (ActiveContract?.Preset is { } preset)
@@ -522,6 +547,25 @@ public sealed class Jobs
             _career.Zeppelin.WreckGasCells();
         }
 
+        if (pick.SellTreasure)
+        {
+            _career.Spoils.SellTreasure(pending);
+        }
+
+        if (pick.Letter)
+        {
+            _career.Marque.Patron = ev.Id == CareerEvents.LetterOffer ? pending.Faction : null;
+        }
+
+        if (pick.Service)
+        {
+            _career.Marque.Patron = ev.Id == CareerEvents.ServiceEnd ? null : pending.Faction;
+            if (ev.Id != CareerEvents.ServiceEnd)
+            {
+                _career.Service.Begin();
+            }
+        }
+
         PendingEventSortie = pick.Sortie ?? PendingEventSortie;
         if (pick.Sortie is { } asked)
         {
@@ -558,6 +602,27 @@ public sealed class Jobs
         ActiveContract = ActiveContract with { Generated = stage with { Grid = grid } };
         return true;
     }
+
+    /// <summary>Warns a flown tip's target when it failed, for <see cref="CareerTunes.WarnedDays"/>, and ends its warning when it
+    /// was met. The day the warning ends, or null with none given.</summary>
+    internal int? WeighWarning(Contract contract, bool met)
+    {
+        if (contract is not { Tip: true, TargetFaction: { } target })
+        {
+            return null;
+        }
+
+        if (met)
+        {
+            _warnings.Remove(target);
+            return null;
+        }
+
+        return _warnings[target] = _career.Day + Tunes.WarnedDays;
+    }
+
+    /// <summary>Restores a saved warning; the store's seam.</summary>
+    internal void RestoreWarning(string faction, int until) => _warnings[faction] = until;
 
     /// <summary>Clears the pending base defence. A lost one is plundered of <see cref="CareerTunes.DefencePlunderShare"/>
     /// of the cash and wrecks the gas cells (zeppelin-travel decision 17). A won one wrecks them when any gas bag fell (zeppelin-travel decision 22).
@@ -626,7 +691,7 @@ public sealed class Jobs
         }
     }
 
-    /// <summary>An event of <paramref name="trigger"/> fires unless one waits or is held, or the last fired within the cooldown.</summary>
+    /// <summary>An agreement's offer, else a treasure's buyer, else an event of <paramref name="trigger"/>, fires. None does while one waits or is held, or within the cooldown.</summary>
     internal void RollEvent(EventTrigger trigger)
     {
         if (PendingEvent != null || _career.Legends.HeldEvent != null || (LastEventDay is { } last && _career.Day - last < Tunes.EventCooldownDays))
@@ -634,7 +699,7 @@ public sealed class Jobs
             return;
         }
 
-        var fired = CareerEvents.Shipped.Roll(_career, trigger);
+        var fired = _career.Marque.Offer(trigger) ?? _career.Spoils.FindBuyer(trigger) ?? CareerEvents.Shipped.Roll(_career, trigger);
         Raise(fired);
         LastEventDay = fired != null ? _career.Day : LastEventDay;
     }

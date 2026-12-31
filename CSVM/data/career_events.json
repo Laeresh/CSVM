@@ -1,5 +1,5 @@
 {
-  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells, sortie (an EventSortieKind) and payArrears (pays CareerState.ArrearsDue when cash covers it, which clears the debt warning). A weight of 0 is never drawn: the career raises that event itself (debt-warning). Text may name {crew}, {faction}, {rival} and {port}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
+  "_about": "The career's events between sorties, read by src/Session/Career/CareerEvents.cs. Each event has an id, a trigger (Arrival, Payday, Trip), a weight among the trigger's events whose conditions hold, conditions ('when'), a text and two or three choices. A choice's outcome keys are cash, debt, morale (the event's crew member), crewMorale (everyone past the captain), standing (the event's faction), heat, fame, grudge (the rival with the highest grudge), leaves, joins (a CrewRole), wreckCells, sortie (an EventSortieKind) and payArrears (pays CareerState.ArrearsDue when cash covers it, which clears the debt warning) and sellTreasure (sells the treasure the event asks for at its price). A weight of 0 is never drawn: the career raises that event itself (debt-warning, treasure-buyer, letter-offer, letter-end, service-offer, service-end). service takes up or leaves the militia service those offer. letter signs the letter of marque letter-offer offers, or gives it back on letter-end. Text may name {crew}, {faction}, {rival}, {port}, {treasure} and {price}. The text is the remake's own. The order is the draw order: append a new event at the end. Every number is provisional.",
   "events": [
     { "id": "leaking-cell", "trigger": "Arrival", "weight": 3, "when": { "cellsSound": true },
       "text": "The riggers find a gas cell weeping hydrogen through a split seam. The yard at {port} can patch it today, at a yard's price.",
@@ -87,6 +87,32 @@
       "text": "The moneylender's man comes aboard at {port} with this week's instalment marked short in red ink. Make it good today, with a penalty for his trouble, or the next short week the collectors come for the zeppelin.",
       "choices": [
         { "text": "Pay what is short and the penalty", "payArrears": true },
-        { "text": "Not this week" } ] }
+        { "text": "Not this week" } ] },
+    { "id": "treasure-buyer", "trigger": "Arrival", "weight": 0,
+      "text": "The broker at {port} has a buyer for {treasure}. They offer {price}.",
+      "choices": [
+        { "text": "Sell it for {price}", "sellTreasure": true },
+        { "text": "Keep it for the collection" } ] },
+    { "id": "letter-offer", "trigger": "Arrival", "weight": 0,
+      "text": "{faction} offers the gang two deals. Letter of marque: {price} per enemy plane, less a cut of our loot. Militia service: {aid} a week for {sorties} sorties every {weeks} weeks.",
+      "choices": [
+        { "text": "Letter of marque", "letter": true },
+        { "text": "Militia service", "service": true },
+        { "text": "We fly for ourselves" } ] },
+    { "id": "letter-end", "trigger": "Arrival", "weight": 0,
+      "text": "Give up the letter of marque from {faction}? There will be no more bounties. Our standing with them will suffer.",
+      "choices": [
+        { "text": "Give the letter back", "standing": -15, "letter": true },
+        { "text": "Keep it" } ] },
+    { "id": "service-offer", "trigger": "Arrival", "weight": 0,
+      "text": "{faction} wants to hire the gang as militia: {aid} a week for {sorties} sorties every {weeks} weeks. We can pick up the orders in any port.",
+      "choices": [
+        { "text": "Militia service", "service": true },
+        { "text": "We fly for ourselves" } ] },
+    { "id": "service-end", "trigger": "Arrival", "weight": 0,
+      "text": "Quit the militia of {faction}? We would lose {aid} a week. Our standing with them will suffer.",
+      "choices": [
+        { "text": "Leave the service", "standing": -15, "service": true },
+        { "text": "Stay" } ] }
   ]
 }

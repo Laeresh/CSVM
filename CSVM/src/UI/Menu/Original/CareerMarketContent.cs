@@ -42,6 +42,12 @@ internal sealed record MarketItem(string Key, MarketFilter Kind, string Name, in
     /// <summary>A broker's deal in port, bought whole at <see cref="Cost"/>.</summary>
     public Deal? Deal { get; init; }
 
+    /// <summary>A broker's tip in port, bought at <see cref="Cost"/>.</summary>
+    public TipOffer? Tip { get; init; }
+
+    /// <summary>Parts a broker in port seeks, sold whole out of the hold.</summary>
+    public PartOrder? Wanted { get; init; }
+
     /// <summary>A lot the broker in port searches for at <see cref="Cost"/>.</summary>
     public BrokerLot? Search { get; init; }
 
@@ -139,13 +145,27 @@ internal static class CareerMarketContent
         return items;
     }
 
-    /// <summary>The Broker filter's lines: the deals in port and the lots it searches for. Then the requests on their way and
+    /// <summary>The Broker filter's lines: the tips, the parts sought, the deals in port and the lots it searches for. Then the requests on their way and
     /// the radio's reports of deals at other ports.</summary>
     public static IEnumerable<MarketItem> BrokerItems(CareerFeature career, CareerState state)
     {
         ArgumentNullException.ThrowIfNull(career);
         ArgumentNullException.ThrowIfNull(state);
         var broker = state.Broker;
+        foreach (var tip in broker.Tips)
+        {
+            yield return new MarketItem("bt:" + Digits(tip.Index), MarketFilter.Broker, Lines.Format("career_market.tip", CareerBriefing.Title(tip.Contract.Job)), 0, 1, 1)
+            { Tip = tip, Cost = tip.Price };
+        }
+
+        foreach (var order in broker.Orders)
+        {
+            int count = order.Lot.Count;
+            yield return new MarketItem("bw:" + Digits(order.Index), MarketFilter.Broker, Lines.Format("career_market.wanted", LotName(career, order.Lot)),
+                broker.HeldFor(order) >= count ? count : 0, 0, count)
+            { Wanted = order };
+        }
+
         foreach (var deal in broker.Deals)
         {
             yield return new MarketItem("bd:" + Digits(deal.Index), MarketFilter.Broker, Lines.Format("career_market.deal", DealName(career, deal)), 0, 1, 1)
@@ -184,12 +204,24 @@ internal static class CareerMarketContent
         var broker = state.Broker;
         return item switch
         {
-            { Deal: { } deal } => new[]
+            { Tip: { } tip } => Who(state, tip.Index).Concat(new[]
+            {
+                Lines.Format("career_market.tip_target", Factions.NameOf(tip.Contract.TargetFaction ?? string.Empty)),
+                Lines.Format("career_market.tip_threat", Digits(tip.Contract.Threat)),
+                Lines.Format("career_market.tip_haul", tip.Contract.Treasure?.Name ?? Money(tip.Contract.Haul)),
+                Lines.Format("career_market.open_to_day", Digits(tip.Contract.ExpiresOn)),
+            }),
+            { Wanted: { } order } => Who(state, order.Index).Concat(new[]
+            {
+                Lines.Format("career_market.in_the_hold_of", Digits(broker.HeldFor(order)), Digits(order.Lot.Count)),
+                Lines.Format("career_market.pays", Money(broker.OrderPrice(order))),
+            }),
+            { Deal: { } deal } => Who(state, deal.Index).Concat(new[]
             {
                 Lines.Format("career_market.market_price", Money(broker.MarketPrice(deal.Lot, career.StockFit(deal.Lot.Plane.Airframe)))),
                 Lines.Format("career_market.deal_price", Money(item.Cost ?? 0)),
                 Lines.Format("career_market.open_to_day", Digits(deal.LastDay)),
-            },
+            }),
             { Search: { } lot } => new[] { Lines.Format("career_market.market_price", Money(broker.MarketPrice(lot))), Lines.Format("career_market.search_price", Money(item.Cost ?? 0)), Lines.Format("career_market.arrives_in", Days(state.Tunes.BrokerSearchDays)) },
             { Ordered: { } ordered } => new[] { Lines.Format("career_market.arrives_on_day", Digits(ordered.Due)) },
             { Report: { } report } => new[]
@@ -231,10 +263,11 @@ internal static class CareerMarketContent
         int next = item.Held > 0 ? Math.Min(item.Held, item.Per) : item.Per;
         return item switch
         {
+            { Wanted: { } order } => state.Broker.OrderPrice(order),
             { Rounds: { } line } => market.RoundsSalePrice(line, next),
             { Rocket: { } id } => market.RocketsSalePrice(id, next),
-            { Gun: { } gun } => market.SellPrice(gun.CataloguePrice, gun.Damaged, part: true),
-            { Engine: { } engine } => market.SellPrice(engine.CataloguePrice, engine.Damaged, part: true),
+            { Gun: { } gun } => market.SellPrice(gun.CataloguePrice, gun.Damaged),
+            { Engine: { } engine } => market.SellPrice(engine.CataloguePrice, engine.Damaged),
             { Crate: { } kind } => market.CargoPrice(kind),
             _ => 0,
         };
@@ -271,6 +304,7 @@ internal static class CareerMarketContent
             { Gun: { } gun } => career.BuyGuns(gun.Calibre, n),
             { Engine: { } engine } => career.BuyEngine(engine, n),
             { Crate: { } kind } => career.BuyCargo(kind, n),
+            { Tip: { } tip } => career.BuyTip(tip.Index),
             { Deal: { } deal } => career.BuyDeal(deal.Index),
             { Search: { } lot } => career.Search(lot),
             _ => false,
@@ -286,6 +320,7 @@ internal static class CareerMarketContent
         int n = Math.Min(Math.Max(0, want), item.Held);
         return item.Held > 0 && want > 0 && item switch
         {
+            { Wanted: { } order } => career.FillOrder(order.Index),
             { Rounds: { } line } => career.SellRounds(line, want),
             { Rocket: { } id } => career.SellRockets(id, want),
             { Gun: { } gun } => career.SellGuns(gun, n),
@@ -396,6 +431,21 @@ internal static class CareerMarketContent
     }
 
     private static string Digits(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+    // The broker behind a line and how they stand to the gang, then where a trusting one travels next.
+    private static IEnumerable<string> Who(CareerState state, int index)
+    {
+        if (state.Broker.Of(index) is not { } broker)
+        {
+            yield break;
+        }
+
+        yield return CareerPortContent.Named(state, broker);
+        if (state.Broker.NextStop(broker) is { } next)
+        {
+            yield return Lines.Format("career_market.next_week_in", next.Name);
+        }
+    }
 
     private static bool HangarFullFor(CareerState state, MarketItem item) => item.Deal is { Lot.Goods: BrokerGoods.Plane } && state.HangarFull;
 

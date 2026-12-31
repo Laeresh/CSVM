@@ -25,8 +25,8 @@ public class CargoHullModelTests
     public void EveryFactionHasAHullLivery()
     {
         var tables = CSVM.Flight.Hangar.HangarPaintTables.Default;
-        Assert.Equal(19, CSVM.Session.Career.Factions.Shipped.All.Count);
-        foreach (var faction in CSVM.Session.Career.Factions.Shipped.All)
+        Assert.Equal(19, CSVM.Session.Career.Factions.Shipped.All.Count(f => f.Kind != CSVM.Session.Career.FactionKind.Broker));
+        foreach (var faction in CSVM.Session.Career.Factions.Shipped.All.Where(f => f.Kind != CSVM.Session.Career.FactionKind.Broker))
         {
             var livery = CSVM.Session.Career.CargoHull.Livery(faction, tables);
             Assert.True(livery is { Colours.Length: 3 }, faction.Id);

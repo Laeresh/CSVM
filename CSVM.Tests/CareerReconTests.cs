@@ -28,7 +28,7 @@ public class CareerReconTests
     public void TheBoard_ConvertsItsReconShareOnItsOwnStream_AndEveryOtherOfferRollsAsBefore()
     {
         // No gang's hire or air race, which a recon's job would otherwise forgo.
-        var tunes = CareerTunes.Default with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0, SetPieceChance = 0 };
+        var tunes = PaidBoard.Tunes with { PirateEmployerChance = 0, AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 0, SetPieceChance = 0 };
         var before = tunes with { ReconChance = 0 };
         int hostable = 0, recon = 0;
         foreach (var port in CareerPorts.All)
@@ -82,7 +82,7 @@ public class CareerReconTests
             var jobs = new HashSet<JobType>();
             for (int day = 1; day <= 200; day++)
             {
-                board.Refresh(23, day, CareerTunes.Default);
+                board.Refresh(23, day, PaidBoard.Tunes);
                 jobs.UnionWith(board.Offers.Where(o => o.Id > 0).Select(o => o.Job));
             }
 
@@ -97,7 +97,7 @@ public class CareerReconTests
     {
         Assert.All(PinnedSeeds, seed =>
         {
-            Assert.True(CareerDice.For(seed, ContractBoard.ReconStream, 1).Unit(0) >= CareerTunes.Default.ReconChance, $"seed {seed} draws a recon");
+            Assert.True(CareerDice.For(seed, ContractBoard.ReconStream, 1).Unit(0) >= PaidBoard.Tunes.ReconChance, $"seed {seed} draws a recon");
             Assert.NotEqual(JobType.Recon, ContractBoard.FirstOffer(seed).Job);
         });
     }
@@ -105,7 +105,7 @@ public class CareerReconTests
     [Fact]
     public void ARecon_PaysAsAPatrol()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.Equal(tunes.FeeFactor(JobType.Patrol), tunes.FeeFactor(JobType.Recon));
         Assert.Equal(ObjectiveKind.LeaveArea, CareerBriefing.Primary(JobType.Recon).Kind);
     }
@@ -113,7 +113,7 @@ public class CareerReconTests
     [Fact]
     public void ItsCheckpoints_AreSpacedAndReachedAsAStrikesSites_AndFlownNearestFirstFromTheLaunch()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         var grid = Grid();
         float cone = MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg));
         int routes = 0;
@@ -152,7 +152,7 @@ public class CareerReconTests
     [Fact]
     public void ItsOpposition_IsTheBudgets_InNetsOffTheCheckpoints_AndFlakAtTheCheckpoints()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         for (ulong seed = 1; seed <= Seeds; seed++)
         {
             for (int threat = 1; threat <= 5; threat++)
@@ -239,7 +239,7 @@ public class CareerReconTests
         var grid = GeneratedWorld.Solve(tiles, 1)!;
         var sites = GeneratedSites.From(grid);
         var named = sites.Landmarks.Select(l => (l.Position.X, l.Position.Z)).Concat(sites.Settlements.Select(s => (s.Position.X, s.Position.Z))).ToList();
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         float Apart((float X, float Z) a, (float X, float Z) b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
         bool paired = named.Any(a => named.Any(b => Apart(a, b) >= tunes.SiteSpacing && Apart(a, b) <= tunes.SiteReach));
         Assert.Equal(biome != "desert", paired);
@@ -265,7 +265,7 @@ public class CareerReconTests
         var spec = CareerSorties.Generate("C3", offer, harvested, 1)!;
         Assert.Equal(("C3", JobType.Recon, 2), (offer.Chapter, offer.Job, offer.Threat));
         var hull = Assert.NotNull(spec.Zeppelin).Position;
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         Assert.All(spec.Waypoints, p => Assert.True(new Vector2(p.X - hull.X, p.Z - hull.Z).Length() >= tunes.ReconLeave + tunes.CheckpointRadius, $"checkpoint {p} near the hull at {hull}"));
         Assert.Equal(3, spec.Waypoints.Count);
         Assert.Equal(new[] { (2, 2), (1, 2), (1, 2) }, Enumerable.Range(0, 3).Select(k =>
@@ -275,7 +275,7 @@ public class CareerReconTests
     [Fact]
     public void ARecon_KeepsEveryCheckpointOutOfTheMooringsLeaveRing()
     {
-        var tunes = CareerTunes.Default;
+        var tunes = PaidBoard.Tunes;
         // The mooring in the grid's middle, where a draw without the ring would land checkpoints.
         var mooring = new Vector3(3600f, 400f, -3600f);
         var catalogue = Grid(new ZeppelinSite(mooring, 0f, "zep", "piratezep", "M01"));

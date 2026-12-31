@@ -21,7 +21,7 @@ public class CareerClientDefenceTests
     private const ulong ClientSeed = 1086;
     private const ulong FarClientSeed = 2963;
 
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
     private readonly ITestOutputHelper _out;
 
@@ -224,7 +224,7 @@ public class CareerClientDefenceTests
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
         warhawk.Guns[0] = new GunChoice(2, false);
-        var state = CareerState.New("Client Gang", 0xB16, new[] { warhawk }, new CareerTunes { StartingCash = 10_000 });
+        var state = CareerState.New("Client Gang", 0xB16, new[] { warhawk }, PaidBoard.Tunes with { StartingCash = 10_000 });
         for (int day = 0; day < 60 && state.Voyage.Board.Offers.All(o => o.Job != JobType.ClientDefence); day++)
         {
             state.AdvanceDays(1);

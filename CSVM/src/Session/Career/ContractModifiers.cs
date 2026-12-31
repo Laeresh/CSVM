@@ -344,7 +344,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         var rolled = contract.Generated == null ? VariantOf(contract.Seed, contract.Chapter, weather, tunes) : null;
         // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
         bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
-        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance;
+        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance + (contract.Warned ? tunes.WarnedAmbushChance : 0.0);
 
         var bonuses = new List<BonusObjective>();
         for (int slot = 0; slot < tunes.MaxBonuses; slot++)
@@ -357,7 +357,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
             }
 
             var kind = open[dice.Range(at + 1, 0, open.Length - 1)];
-            int pay = (int)Math.Round(contract.Fee * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
+            int pay = (int)Math.Round((contract.Fee + contract.Haul) * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
             var weapon = (BonusWeapon)dice.Range(at + 2, 0, Enum.GetValues<BonusWeapon>().Length - 1);
             bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
         }

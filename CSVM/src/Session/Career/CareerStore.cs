@@ -114,6 +114,11 @@ public sealed class CareerStore
                 w.WriteNumber("daysAway", state.Hands.DaysAway);
             }
 
+            if (state.Hands.Rations > 0)
+            {
+                w.WriteNumber("rations", state.Hands.Rations);
+            }
+
             // Optional, written only while a faction's standing is off 0: the standing by faction id.
             if (state.Standing.All.Count > 0)
             {
@@ -124,6 +129,37 @@ public sealed class CareerStore
                 }
 
                 w.WriteEndObject();
+            }
+
+            // Optional, written only while a target stands warned: the day each warning ends, by faction id.
+            if (state.Jobs.Warnings.Any(p => p.Value > state.Day))
+            {
+                w.WriteStartObject("warnings");
+                foreach (var (faction, until) in state.Jobs.Warnings.Where(p => p.Value > state.Day).OrderBy(p => p.Key, StringComparer.Ordinal))
+                {
+                    w.WriteNumber(faction, until);
+                }
+
+                w.WriteEndObject();
+            }
+
+            // Optional, written only when set: the agreement's patron, the day one was last offered, and the militia service's term.
+            if (state.Marque.Patron is { } patron)
+            {
+                w.WriteString("patron", patron);
+            }
+
+            if (state.Marque.OfferedOn is { } letterDay)
+            {
+                w.WriteNumber("letterDay", letterDay);
+            }
+
+            if (state.Service.TermEnds is { } termEnds)
+            {
+                w.WriteNumber("serviceEnds", termEnds);
+                w.WriteNumber("serviceFlown", state.Service.Flown);
+                w.WriteBoolean("serviceUnpaid", state.Service.Unpaid);
+                w.WriteNumber("serviceOrdered", state.Service.Ordered ?? -1);
             }
 
             // Optional, written only when set: a file without them is at heat 0 and fame 0.
@@ -260,6 +296,16 @@ public sealed class CareerStore
                     w.WriteString("rival", pending.Rival);
                 }
 
+                if (pending.Treasure is { } asked)
+                {
+                    w.WriteNumber("treasure", asked);
+                }
+
+                if (pending.Price is { } price)
+                {
+                    w.WriteNumber("price", price);
+                }
+
                 w.WriteEndObject();
             }
 
@@ -314,13 +360,8 @@ public sealed class CareerStore
                 w.WriteStartObject(port.Port.Id);
                 WritePort(w, port);
 
-                // Optional, written only when one is there this week.
-                if (state.Market.BrokerAt(port.Port))
-                {
-                    w.WriteBoolean("broker", true);
-                }
-
-                // Optional, written only once a deal there is bought this week: a port without it has sold none. The deals roll from the seed.
+                // Optional, written only once a deal, an order or a tip there is settled this week: a port without it has settled none.
+                // The brokers and all they trade roll from the seed.
                 if (state.Broker.TakenAt(port.Port).ToList() is { Count: > 0 } taken)
                 {
                     w.WriteStartArray("dealsTaken");
@@ -363,6 +404,17 @@ public sealed class CareerStore
                 WriteContract(w, active);
             }
 
+            if (state.Jobs.SortieCosts.Count > 0)
+            {
+                w.WriteStartArray("sortieCosts");
+                foreach (int cost in state.Jobs.SortieCosts)
+                {
+                    w.WriteNumberValue(cost);
+                }
+
+                w.WriteEndArray();
+            }
+
             if (state.Spoils.Salvage.Count > 0)
             {
                 WriteSalvage(w, state);
@@ -388,12 +440,25 @@ public sealed class CareerStore
                     w.WriteStartObject();
                     w.WriteString("node", prize.Node);
                     w.WriteNumber("price", prize.Price);
+                    w.WriteString("owner", prize.Owner);
                     if (prize.Name != null)
                     {
                         w.WriteString("name", prize.Name);
                     }
 
                     w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
+            // Optional, written only with a treasure aboard.
+            if (state.Spoils.Treasures.Count > 0)
+            {
+                w.WriteStartArray("treasures");
+                foreach (var treasure in state.Spoils.Treasures)
+                {
+                    WriteTreasure(w, treasure);
                 }
 
                 w.WriteEndArray();
@@ -538,6 +603,7 @@ public sealed class CareerStore
             state.Hands.ArticlesMode = root.TryGetProperty("articles", out var articles) ? Enum.Parse<ArticlesMode>(articles.GetString() ?? string.Empty) : ArticlesMode.Wages;
             state.Hands.ArticlesSigned = root.TryGetProperty("articlesSigned", out var signed) ? Enum.Parse<ArticlesMode>(signed.GetString() ?? string.Empty) : null;
             state.Hands.DaysAway = root.TryGetProperty("daysAway", out var away) ? Math.Max(0, away.GetInt32()) : 0;
+            state.Hands.Rations = root.TryGetProperty("rations", out var rations) ? Math.Max(0, rations.GetInt32()) : 0;
 
             // The standing is optional, read before any board a missing port refills: a file without it is at 0 with everyone.
             // Its replay goes through Standing.Change, which reviews the rivals assigned above (Rivals.Review). A hated rival the
@@ -548,6 +614,24 @@ public sealed class CareerStore
                 {
                     state.Standing.Change(faction.Name, faction.Value.GetInt32());
                 }
+            }
+
+            if (root.TryGetProperty("warnings", out var warnings))
+            {
+                foreach (var warning in warnings.EnumerateObject())
+                {
+                    state.Jobs.RestoreWarning(warning.Name, warning.Value.GetInt32());
+                }
+            }
+
+            state.Marque.Patron = root.TryGetProperty("patron", out var patron) && Factions.Shipped.Of(patron.GetString()) is { } nation ? nation.Id : null;
+            state.Marque.OfferedOn = root.TryGetProperty("letterDay", out var letterDay) ? letterDay.GetInt32() : null;
+            if (state.Marque.Patron != null && root.TryGetProperty("serviceEnds", out var termEnds))
+            {
+                state.Service.TermEnds = termEnds.GetInt32();
+                state.Service.Flown = root.TryGetProperty("serviceFlown", out var served) ? served.GetInt32() : 0;
+                state.Service.Unpaid = root.TryGetProperty("serviceUnpaid", out var unpaid) && unpaid.GetBoolean();
+                state.Service.Ordered = root.TryGetProperty("serviceOrdered", out var ordered) && ordered.GetInt32() >= 0 ? ordered.GetInt32() : null;
             }
 
             // Read before the ports, whose fresh boards the fame lifts.
@@ -622,12 +706,6 @@ public sealed class CareerStore
                 {
                     ReadPort(saved, state, port);
 
-                    // The broker is optional: a port without one, or a version 2 file, has none this week.
-                    if (version == Version && saved.TryGetProperty("broker", out var broker) && broker.GetBoolean())
-                    {
-                        state.Market.RestoreBroker(port.Port);
-                    }
-
                     if (saved.TryGetProperty("dealsTaken", out var taken))
                     {
                         foreach (var index in taken.EnumerateArray())
@@ -689,17 +767,25 @@ public sealed class CareerStore
                     ev.GetProperty("day").GetInt32(),
                     ev.TryGetProperty("crew", out var evCrew) ? evCrew.GetInt32() : null,
                     ev.TryGetProperty("faction", out var evFaction) ? evFaction.GetString() : null,
-                    ev.TryGetProperty("rival", out var evRival) ? evRival.GetString() : null);
+                    ev.TryGetProperty("rival", out var evRival) ? evRival.GetString() : null,
+                    ev.TryGetProperty("treasure", out var evTreasure) ? evTreasure.GetInt32() : null,
+                    ev.TryGetProperty("price", out var evPrice) ? evPrice.GetInt32() : null);
             }
 
             state.Jobs.LastEventDay = root.TryGetProperty("eventDay", out var eventDay) ? eventDay.GetInt32() : null;
             state.Jobs.PendingEventSortie = root.TryGetProperty("eventSortie", out var sortie) ? Enum.Parse<EventSortieKind>(sortie.GetString() ?? string.Empty) : null;
             state.Jobs.EventSortieCrew = root.TryGetProperty("eventSortieCrew", out var rebels) ? rebels.EnumerateArray().Select(r => r.GetInt32()).ToArray() : Array.Empty<int>();
 
+            // Optional: an older save has no estimate until its next sortie.
+            state.Jobs.SortieCosts = root.TryGetProperty("sortieCosts", out var costs) ? costs.EnumerateArray().Select(c => c.GetInt32()).ToArray() : Array.Empty<int>();
+
             // An unpicked salvage pool is optional: a file without one has none.
             if (root.TryGetProperty("salvage", out var salvage))
             {
-                state.Spoils.RestoreSalvage(salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList(), salvage.GetProperty("picks").GetInt32());
+                var pool = salvage.GetProperty("items").EnumerateArray().Select(ReadSalvageItem).ToList();
+                // An older save's picks read as the points of as many of its dearest items.
+                state.Spoils.RestoreSalvage(pool, salvage.TryGetProperty("points", out var points) ? points.GetInt32()
+                    : pool.Select(i => i.Points(state.Tunes)).OrderDescending().Take(salvage.GetProperty("picks").GetInt32()).Sum());
             }
 
             // The crates, found planes and captured zeppelins are optional: a file without them has none.
@@ -715,8 +801,15 @@ public sealed class CareerStore
                     : new(),
                 found!,
                 root.TryGetProperty("zeppelinPrizes", out var z)
-                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32(), ShipName(p))).ToList()
+                    ? z.EnumerateArray().Select(p => new ZeppelinPrize(p.GetProperty("node").GetString() ?? string.Empty, p.GetProperty("price").GetInt32(), ShipName(p),
+                        p.TryGetProperty("owner", out var owner) ? owner.GetString() : null)).ToList()
                     : new());
+
+            // The treasures are optional: a file without them has none.
+            if (root.TryGetProperty("treasures", out var treasures))
+            {
+                state.Spoils.RestoreTreasures(treasures.EnumerateArray().Select(ReadTreasure).ToList());
+            }
 
             // The brig is optional: a file without it holds no captive, and a captive without a faction was taken before factions.
             if (root.TryGetProperty("brig", out var brig))
@@ -1552,7 +1645,7 @@ public sealed class CareerStore
     private static void WriteSalvage(Utf8JsonWriter w, CareerState state)
     {
         w.WriteStartObject("salvage");
-        w.WriteNumber("picks", state.Spoils.SalvagePicks);
+        w.WriteNumber("points", state.Spoils.SalvagePoints);
         w.WriteStartArray("items");
         foreach (var item in state.Spoils.Salvage)
         {
@@ -1863,6 +1956,22 @@ public sealed class CareerStore
             board.GetProperty("offers").EnumerateArray().Select(c => ReadContract(c, state.Rivals)).ToList());
     }
 
+    private static void WriteTreasure(Utf8JsonWriter w, Treasure treasure)
+    {
+        w.WriteStartObject();
+        w.WriteString("id", treasure.Id);
+        w.WriteNumber("value", treasure.Value);
+        if (treasure.AskedOn is { } asked)
+        {
+            w.WriteNumber("askedOn", asked);
+        }
+
+        w.WriteEndObject();
+    }
+
+    private static Treasure ReadTreasure(JsonElement t) =>
+        new(t.GetProperty("id").GetString() ?? string.Empty, t.GetProperty("value").GetInt32(), t.TryGetProperty("askedOn", out var asked) ? asked.GetInt32() : null);
+
     private static void WriteContract(Utf8JsonWriter w, Contract c)
     {
         w.WriteStartObject();
@@ -1944,6 +2053,36 @@ public sealed class CareerStore
             w.WriteString("scenarioHash", c.ScenarioHash);
         }
 
+        // Optional, written only on a tip: a contract without a haul is paid by its fee.
+        if (c.Tip)
+        {
+            w.WriteNumber("haul", c.Haul);
+        }
+
+        if (c.Treasure is { } treasure)
+        {
+            w.WritePropertyName("treasure");
+            WriteTreasure(w, treasure);
+        }
+
+        if (c.Warned)
+        {
+            w.WriteBoolean("warned", true);
+        }
+
+        // Optional, written only on a tip bought from a broker or a commission one passed on.
+        if (c.Broker is { } broker)
+        {
+            w.WriteString("broker", broker);
+        }
+
+        // Optional, written only on a broker chain's step.
+        if (c.ChainSteps > 0)
+        {
+            w.WriteNumber("chainStep", c.ChainStep);
+            w.WriteNumber("chainSteps", c.ChainSteps);
+        }
+
         // Optional, written only over a generated world, its grid once a briefing solved it (PLAN-generated-worlds decision 21).
         if (c.Generated is { } stage)
         {
@@ -1998,6 +2137,12 @@ public sealed class CareerStore
             // A scenario gone or changed since its offer is withdrawn from the board, and flies as generated once taken.
             Scenario = c.TryGetProperty("scenario", out var scenario) ? scenario.GetString() : null,
             ScenarioHash = c.TryGetProperty("scenarioHash", out var hash) ? hash.GetString() : null,
+            Haul = c.TryGetProperty("haul", out var haul) ? haul.GetInt32() : 0,
+            Treasure = c.TryGetProperty("treasure", out var treasure) ? ReadTreasure(treasure) : null,
+            Warned = c.TryGetProperty("warned", out _),
+            Broker = c.TryGetProperty("broker", out var broker) ? broker.GetString() : null,
+            ChainStep = c.TryGetProperty("chainStep", out var step) ? step.GetInt32() : 0,
+            ChainSteps = c.TryGetProperty("chainSteps", out var steps) ? steps.GetInt32() : 0,
             Generated = c.TryGetProperty("generated", out var g)
                 ? new GeneratedStage(g.GetProperty("biome").GetString() ?? string.Empty, g.GetProperty("seed").GetInt32(), g.GetProperty("coast").GetBoolean(),
                     g.TryGetProperty("cells", out var cells)

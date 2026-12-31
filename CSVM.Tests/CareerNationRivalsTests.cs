@@ -9,9 +9,9 @@ namespace CSVM.Tests;
 /// <see cref="Factions.RivalStream"/>, so an offer it leaves is the offer it was and every pinned seed keeps its roll.</summary>
 public class CareerNationRivalsTests
 {
-    private static readonly CareerTunes Tunes = CareerTunes.Default;
+    private static readonly CareerTunes Tunes = PaidBoard.Tunes;
 
-    private static readonly CareerTunes Never = new() { RivalTargetChance = 0.0 };
+    private static readonly CareerTunes Never = PaidBoard.Tunes with { RivalTargetChance = 0.0 };
 
     private static readonly CareerTunes Always = new() { RivalTargetChance = 1.0 };
 

@@ -162,6 +162,7 @@ public static class CareerCoop
             w.WriteString("ally", s.Ally);
             w.WriteString("scenario", s.Scenario);
             w.WriteString("scenarioHash", s.ScenarioHash);
+            w.WriteNumber("haul", s.Haul);
             w.WriteString("sky", s.Sky);
             WriteAce(w, "ace", s.Ace);
             WriteAce(w, "rivalAce", s.RivalAce);
@@ -233,7 +234,7 @@ public static class CareerCoop
                 Text(o, "scenario"), Text(o, "scenarioHash"), ZeppelinName: ShipNames.Clean(Text(o, "zeppelinName")), ZeppelinClass: Text(o, "zeppelinClass"), ZeppelinLivery: Text(o, "zeppelinLivery"),
                 ZeppelinWires: o.TryGetProperty("zeppelinWires", out var wires) && wires.GetBoolean(), ZeppelinPaint: Text(o, "zeppelinPaint"),
                 ZeppelinDecal: Int(o, "zeppelinLogo"), ZeppelinPicture: Text(o, "zeppelinPicture") is { } own ? picture(own) : null, Sky: Text(o, "sky"),
-                PilotStats: o.TryGetProperty("pilotStats", out var felt) && felt.GetBoolean());
+                Haul: Int(o, "haul") ?? 0, PilotStats: o.TryGetProperty("pilotStats", out var felt) && felt.GetBoolean());
             // The weather kind is not sent: the guest rolls it from the seed and world, or reads a scenario's file, as the host did.
             string chapter = o.GetProperty("chapter").GetString() ?? string.Empty;
             sortie = sortie with { Weather = ContractModifiers.OverlayOf(sortie, chapter) };

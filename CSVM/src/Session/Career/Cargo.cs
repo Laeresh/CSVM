@@ -31,11 +31,14 @@ public enum PrizeKind
 
 /// <summary>A captured zeppelin waiting for the captain's call, by its world node, and what it sells
 /// for: <see cref="CareerTunes.ZeppelinPrizePerThreat"/> times the contract's skulls. <c>Name</c> is the ship's, null in a save
-/// without one.</summary>
-public sealed record ZeppelinPrize(string Node, int Price, string? Name = null)
+/// without one, and <c>Owner</c> the target faction's id.</summary>
+public sealed record ZeppelinPrize(string Node, int Price, string? Name = null, string? Owner = null)
 {
     /// <summary>What the pages call it: its name, else its node.</summary>
     public string Title => Name ?? Node;
+
+    /// <summary>Whether the gang may keep it: a class with a hangar deck, never an original mission hull.</summary>
+    public bool CanKeep => Zeppelin.ClassesForSale.Contains(Node);
 
     /// <summary>What its owner pays to have it back, <see cref="CareerTunes.ZeppelinRansomShare"/> of the price.</summary>
     public int Ransom(CareerTunes tunes) => (int)Math.Round(Price * tunes.ZeppelinRansomShare, MidpointRounding.AwayFromZero);

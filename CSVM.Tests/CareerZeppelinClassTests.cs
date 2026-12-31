@@ -204,7 +204,7 @@ public class CareerZeppelinClassTests
     {
         var liveries = Zeppelin.Liveries;
         Assert.Same(CargoHull.Gang, liveries[0]);
-        Assert.Equal(Factions.Shipped.All.Count + 1, liveries.Count);
+        Assert.Equal(Factions.Shipped.All.Count(f => f.Kind != FactionKind.Broker) + 1, liveries.Count);
         Assert.Equal(liveries.Count, liveries.Select(f => f.Id).Distinct().Count());
     }
 

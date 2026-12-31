@@ -12,20 +12,15 @@ namespace CSVM.Session.Career;
 public readonly record struct RearmLine(AmmoLine? Rounds, string? Rocket, int Packages, int Cost, string? Short);
 
 /// <summary>
-/// The port's trade, owned by <see cref="CareerState"/> as <c>Market</c>: the prices, the brokers and every
+/// The port's trade, owned by <see cref="CareerState"/> as <c>Market</c>: the prices and every
 /// purchase and sale. Stock moves between the moored port's shelf and the hold, hangar deck and cargo hold. Every price
-/// passes <see cref="BuyPrice"/> or <see cref="SellPrice"/>. The hub's payday calls <see cref="RollBrokers"/>.
+/// passes <see cref="BuyPrice"/> or <see cref="SellPrice"/>. The brokers' trade is <see cref="Broker"/>'s.
 /// </summary>
 public sealed class Market
 {
     private readonly CareerState _career;
-    private readonly HashSet<string> _brokers = new(StringComparer.Ordinal);
 
     internal Market(CareerState career) => _career = career;
-
-    /// <summary>Whether a broker is at the moored port this week, paying <see cref="CareerTunes.BrokerSellRate"/>
-    /// for every hold part, a gun or an engine.</summary>
-    public bool BrokerInPort => BrokerAt(_career.Voyage.Moored);
 
     /// <summary>The trader's markup, in percent, on every plane the moored port sells this week (<see cref="PlaneMarkupOf"/>).</summary>
     public int PlaneMarkup => PlaneMarkupOf(_career.Voyage.PortAt(_career.Voyage.Moored.Id)!.Seed, _career.Week, Tunes);
@@ -40,9 +35,6 @@ public sealed class Market
 
     private Hold Hold => _career.Hold;
 
-    /// <summary>Whether a broker is at <paramref name="port"/> this week; C22's port page reads it.</summary>
-    public bool BrokerAt(Port port) => _brokers.Contains((port ?? throw new ArgumentNullException(nameof(port))).Id);
-
     /// <summary>What the gang pays for something the catalogue prices at <paramref name="catalogue"/>,
     /// less the best fit quartermaster's cut by skill, times the moored port owner's <see cref="CareerTunes.StandingPriceFactors"/>.
     /// The economy's <see cref="CareerTunes.CostScale"/> multiplies it too. Every price at the port's shelf and market goes through here.</summary>
@@ -52,10 +44,9 @@ public sealed class Market
 
     /// <summary>What the port pays for something the catalogue prices at <paramref name="catalogue"/>:
     /// the tunes' sell rate, times their damaged share for a damaged part. The best fit quartermaster
-    /// raises it by skill. A <paramref name="part"/>, a gun or an engine, fetches the broker's rate while one is in
-    /// port; rounds and rockets never do. Every sale goes through here.</summary>
-    public int SellPrice(int catalogue, bool damaged = false, bool part = false) => (int)Math.Round(
-        catalogue * (part && BrokerInPort ? Tunes.BrokerSellRate : Tunes.SellRate) * (damaged ? Tunes.DamagedSellShare : 1.0)
+    /// raises it by skill. <see cref="Broker.OrderPrice"/> names a <paramref name="rate"/> of its own. Every sale goes through here.</summary>
+    public int SellPrice(int catalogue, bool damaged = false, double? rate = null) => (int)Math.Round(
+        catalogue * (rate ?? Tunes.SellRate) * (damaged ? Tunes.DamagedSellShare : 1.0)
         * (1 + (Tunes.QuartermasterSellRisePerSkill * QuartermasterSkill())),
         MidpointRounding.AwayFromZero);
 
@@ -299,8 +290,8 @@ public sealed class Market
         return true;
     }
 
-    /// <summary>Sells <paramref name="count"/> loose guns out of the hold, a damaged one at the damaged price. A broker in port
-    /// pays its rate for every one. Refused when the hold lacks them.</summary>
+    /// <summary>Sells <paramref name="count"/> loose guns out of the hold, a damaged one at the damaged price.
+    /// Refused when the hold lacks them.</summary>
     public bool SellGuns(GunStock guns, int count)
     {
         if (count <= 0 || count > Hold.GunsOf(guns))
@@ -309,7 +300,7 @@ public sealed class Market
         }
 
         Hold.TakeGuns(guns, count);
-        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * SellPrice(guns.CataloguePrice, guns.Damaged, part: true), Describe(guns, count));
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * SellPrice(guns.CataloguePrice, guns.Damaged), Describe(guns, count));
         return true;
     }
 
@@ -322,7 +313,7 @@ public sealed class Market
         }
 
         Hold.TakeEngines(engine, count);
-        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * SellPrice(engine.CataloguePrice, engine.Damaged, part: true), Describe(engine, count));
+        _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, count * SellPrice(engine.CataloguePrice, engine.Damaged), Describe(engine, count));
         return true;
     }
 
@@ -381,6 +372,13 @@ public sealed class Market
     /// <see cref="BuyPrice"/>. It is never under <see cref="CargoPrice"/>, so buying and selling back at one port never pays.</summary>
     public int CargoBuyPrice(GoodsKind kind) => Math.Max(BuyPrice(Cargo.PortPrice(kind, _career.Voyage.Moored, Tunes)), CargoPrice(kind));
 
+    /// <summary>What <paramref name="count"/> loose rations cost at the moored port: their share of a grain crate's <see cref="CargoBuyPrice"/>.</summary>
+    public int RationsPrice(int count)
+    {
+        var (goods, rations) = Tunes.CrateRations[0];
+        return (int)Math.Round((double)count * CargoBuyPrice(goods) / rations, MidpointRounding.AwayFromZero);
+    }
+
     /// <summary>Buys <paramref name="count"/> crates of <paramref name="kind"/> off the moored shelf into the cargo hold at
     /// <see cref="CargoBuyPrice"/>, a <see cref="LedgerCategory.Market"/> line. Refused as <see cref="BuyRounds"/> is, with
     /// no room in the hold, or while raiders hold the trip.</summary>
@@ -398,26 +396,11 @@ public sealed class Market
         return true;
     }
 
-    /// <summary>Whether a broker turns up at the port of <paramref name="portSeed"/> (<see cref="PortState.Seed"/>)
-    /// for <paramref name="week"/>, at <see cref="CareerTunes.BrokerChance"/>. Pure in the seed and the week.</summary>
-    internal static bool RollsBroker(ulong portSeed, int week, CareerTunes tunes) =>
-        CareerDice.For(portSeed, "broker", week).Unit(0) < tunes.BrokerChance;
-
     /// <summary>The trader's markup, in percent, on every plane the port of <paramref name="portSeed"/> sells in
     /// <paramref name="week"/>, a whole percent in the tunes' band. Its own stream moves no other draw. Pure in the
     /// seed and the week, so it changes as the payday restocks the shelf and needs no save.</summary>
     internal static int PlaneMarkupOf(ulong portSeed, int week, CareerTunes tunes) =>
         CareerDice.For(portSeed, "plane-markup", week).Range(0, tunes.PlaneMarkupMin, tunes.PlaneMarkupMax);
-
-    /// <summary>Puts a broker at <paramref name="port"/> for this week; the store's seam.</summary>
-    internal void RestoreBroker(Port port) => _brokers.Add(port.Id);
-
-    /// <summary>Each port's restock rolls whether a broker is there this week: the hub's new career and its payday.</summary>
-    internal void RollBrokers()
-    {
-        _brokers.Clear();
-        _brokers.UnionWith(_career.Voyage.Ports.Where(p => RollsBroker(p.Seed, _career.Week, Tunes)).Select(p => p.Port.Id));
-    }
 
     /// <summary>A plane's sale, the gang's or a found one, whole: it leaves the gang and the queue at
     /// <see cref="PlaneSalePrice(PlaneInstance)"/>. No part goes to the hold; stripping is the Hangar's.</summary>

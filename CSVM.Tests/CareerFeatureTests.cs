@@ -107,6 +107,7 @@ public class CareerFeatureTests
     {
         var (feature, store) = Feature();
         feature.Start("Rusty Gulls");
+        PaidBoard.Convert(feature.Current!);
         var contract = feature.Current!.Voyage.Board.Offers[0];
         feature.Accept(contract.Id);
         int day = feature.Current.Day;

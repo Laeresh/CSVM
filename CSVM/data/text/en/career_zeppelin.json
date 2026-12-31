@@ -10,9 +10,9 @@
   "gas_cells_sound": "Gas cells sound",
   "yard_gas_cells_mended": "Yard: gas cells mended in {0}",
   "yard_to_level_in": "Yard: {0} to level {1} in {2}",
-  "planes_of_on_the": "Planes {0} of {1} on the hangar deck",
-  "crew_of_in_the": "Crew {0} of {1} in the quarters",
-  "weekly_upkeep": "Weekly upkeep {0}",
+  "planes_and_crew": "Planes {0} of {1}, crew {2} of {3}",
+  "weekly_upkeep": "Weekly upkeep {0}, planes {1}",
+  "rations_aboard": "Rations aboard {0}, {1} a week",
   "factor_change": "x{0:0.##} to x{1:0.##}",
   "reveals_every_hidden_item": "Reveals every hidden item",
   "reveals_1_hidden_item": "Reveals 1 hidden item",
@@ -47,7 +47,6 @@
   "level": "Level",
   "system": "System",
   "days": "Days",
-  "captured_zeppelins": "CAPTURED ZEPPELINS",
   "upgrade": "UPGRADE",
   "repair_in_shop_caps": "REPAIR IN SHOP",
   "repair_at_yard_caps": "REPAIR AT YARD",
@@ -73,5 +72,7 @@
   "zeppelin_logos": "HULL LOGO",
   "logo_row": "Logo",
   "logo_own": "The livery's own",
-  "wires_row": "Strafe wires"
+  "wires_row": "Strafe wires",
+  "cannot_keep": "This hull cannot be kept",
+  "keep_in_yard": "Not while the shipyard works on the zeppelin"
 }

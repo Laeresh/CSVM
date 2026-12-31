@@ -55,7 +55,8 @@ public class SetPieceJobsTests
         Assert.All(Enumerable.Range(1, 200), s => Assert.Null(ContractBoard.WorldOf(port, JobType.Bounty, (ulong)s, tunes)!.Piece));
     }
 
-    /// <summary>The share changes an offer's world alone: its job, terms, fee and every other offer stay as rolled.</summary>
+    /// <summary>The share changes an offer's world alone: its job, terms, fee and every other offer stay as rolled.
+    /// A tip is about no piece.</summary>
     [Fact]
     public void TheShareMovesNothingOnABoardButTheWorlds()
     {
@@ -70,7 +71,7 @@ public class SetPieceJobsTests
                 {
                     now.Refresh(seed * 7919, day, tunes);
                     then.Refresh(seed * 7919, day, without);
-                    Assert.All(then.Offers, o => Assert.Null(o.Generated?.Piece));
+                    Assert.All(then.Offers.Concat(now.Offers.Where(o => o.Tip)), o => Assert.Null(o.Generated?.Piece));
                     Assert.Equal(then.Offers.Select(o => o with { Generated = null }), now.Offers.Select(o => o with { Generated = null }));
                     Assert.All(now.Offers.Zip(then.Offers).Where(o => o.First.Generated?.Piece == null), o => Assert.Equal(o.Second.Generated, o.First.Generated));
                     moved += now.Offers.Count(o => o.Generated?.Piece != null);

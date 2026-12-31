@@ -80,6 +80,12 @@ internal static class CareerChartContent
         }
 
         lines.Add(Lines.Format("career_chart.next_payday_day", state.NextPayday));
+        if (state.Service.TermEnds is { } term)
+        {
+            lines.Add(state.Service.Unpaid ? Lines.Format("career_chart.unpaid_service_day", state.Service.Flown, state.Tunes.ServiceSorties, term)
+                : Lines.Format("career_chart.service_day", state.Service.Flown, state.Tunes.ServiceSorties, term));
+        }
+
         if (state.Workshop.NextDone() is { } done)
         {
             lines.Add(Lines.Format("career_chart.out_of_shop_day", done.Plane, state.Day + done.Days));

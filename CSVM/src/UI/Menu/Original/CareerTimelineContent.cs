@@ -90,7 +90,7 @@ internal static class CareerTimelineContent
 
     // The job and who hires for it, as the hub's notes name a contract without its hidden threat.
     private static string Job(Contract c) =>
-        c.EmployerFaction is { } id ? Lines.Format("career.job_for", CareerBriefing.Title(c.Job), Factions.NameOf(id)) : CareerBriefing.Title(c.Job);
+        c is { Tip: false, EmployerFaction: { } id } ? Lines.Format("career.job_for", CareerBriefing.Title(c.Job), Factions.NameOf(id)) : CareerBriefing.Title(c.Job);
 
     /// <summary>One page's week: its heading and its first and last day.</summary>
     public readonly record struct Week(string Heading, int First, int Last);

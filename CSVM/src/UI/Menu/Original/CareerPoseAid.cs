@@ -107,6 +107,12 @@ internal sealed class CareerPoseAid
                     : new PendingEvent(CareerEvents.DebtWarning, state.Day);
                 _router.OpenBridge();
                 break;
+            case "treasure-buyer":
+                // A broker's buyer for a treasure, its two choices naming the price.
+                state.Spoils.StowTreasure(new Treasure(Treasure.Ids[2], 22_000));
+                state.Jobs.PendingEvent = new PendingEvent(CareerEvents.TreasureBuyer, state.Day, Treasure: 0, Price: 24_300);
+                _router.OpenBridge();
+                break;
             case "finished":
                 // The collectors' win with the hull down, after a payday's sortie.
                 state.AdvanceDays(CareerTunes.DaysPerWeek);
@@ -115,12 +121,14 @@ internal sealed class CareerPoseAid
                 break;
             case "contracts":
                 // At La Push's night world, a full radio room and a skilled operator reveal every
-                // hidden item. The offer with the most, a weathered one first, is picked with a fee point.
+                // hidden item. The offer with the most, a weathered one first, gets a fee point and two
+                // on Expenses, a tip one on each of its terms. A past sortie's cost backs the estimate.
                 state.Voyage.MoorAt("la-push");
                 state.Zeppelin.SetLevel(ZeppelinModule.RadioRoom, Zeppelin.MaxLevel);
                 state.Hands.Enlist(new CrewMember("Ida Moreau", CrewRole.RadioOperator) { Skill = 7 });
                 var shown = state.Voyage.Board.Offers.MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather) is var m ? m.Hidden + (m.Weather != null ? 10 : 0) : 0)!;
-                _contracts.Pick(shown.Id, new Negotiation(1, 0, 0));
+                state.Jobs.SortieCosts = new[] { 3_800 };
+                _contracts.Pick(shown.Id, shown.Tip ? new Negotiation(0, 1, 0, 1) : new Negotiation(1, 0, 2));
 
                 // C23: its employer disliked, so the board and THE JOB show the tier and what it does to the terms.
                 state.Standing.Change(shown.EmployerFaction, -30);
@@ -129,6 +137,99 @@ internal sealed class CareerPoseAid
                 // The other offer with the most hidden focused, so its tag hangs on its pin under the board.
                 var other = state.Voyage.Board.Offers.Where(o => o != shown).MaxBy(o => CareerContractsContent.Modifiers(state, o, _career.Weather).Hidden)!;
                 _host.FocusKey(CareerContractsPage.OfferRowPrefix + state.Voyage.Board.Offers.ToList().IndexOf(other).ToString(CultureInfo.InvariantCulture));
+                break;
+            case "contracts-tip":
+                // The start port's board once it holds a tip on a treasure, which is picked, its target warned.
+                if (AwaitOffer(state, o => o.Treasure != null) is { } rich)
+                {
+                    state.Jobs.RestoreWarning(rich.TargetFaction!, state.Day + state.Tunes.WarnedDays);
+                    _contracts.Pick(rich.Id, Negotiation.None);
+                }
+
+                _host.Open(OriginalScreen.CareerContracts);
+                break;
+            case "service":
+            case "service-board":
+            case "service-debrief":
+                // A company offers its militia service. The other two have it signed, its first order picked on the board or flown home.
+                state.Standing.Change("blake-aviation", 40);
+                state.Marque.Ask("blake-aviation");
+                if (page == "service")
+                {
+                    _router.OpenBridge();
+                    break;
+                }
+
+                state.Jobs.AnswerEvent(0);
+                var order = AwaitOffer(state, o => o.Order);
+                if (page == "service-board" || order == null || state.Jobs.Accept(order.Id) is not { } duty)
+                {
+                    _contracts.Pick(order?.Id ?? 0, Negotiation.None);
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+                else
+                {
+                    var served = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 2, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+                    _router.ShowDebrief(new CareerDebriefReturn(duty, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, served), _career.CompleteSortie(duty, served)!));
+                }
+
+                break;
+            case "letter":
+            case "letter-board":
+            case "letter-standing":
+            case "letter-debrief":
+                // The start port's nation offers its letter of marque. The other three have it signed. They show a tip on
+                // one of its enemies picked on the board, its row on STANDING, or that tip flown home.
+                string lord = state.Voyage.Moored.Nation;
+                state.Standing.Change(lord, 40);
+                state.Marque.Ask(lord);
+                if (page == "letter")
+                {
+                    _router.OpenBridge();
+                    break;
+                }
+
+                state.Jobs.AnswerEvent(0);
+                var prey = AwaitOffer(state, o => o is { Tip: true, Treasure: null } && state.Marque.Hunts(o.TargetFaction));
+                if (page == "letter-standing")
+                {
+                    _host.Open(OriginalScreen.CareerReputation);
+                    _router.RevealStanding(lord);
+                }
+                else if (page == "letter-board" || prey == null || state.Jobs.Accept(prey.Id) is not { } hunt)
+                {
+                    _contracts.Pick(prey?.Id ?? 0, Negotiation.None);
+                    _host.Open(OriginalScreen.CareerContracts);
+                }
+                else
+                {
+                    var down = new EnemyDown(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: false, Bailed: false, ByGang: true);
+                    var home = new SortieResult { PrimaryMet = true, EnemyDowns = { down, down, down }, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 3, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+                    _router.ShowDebrief(new CareerDebriefReturn(hunt, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, home), _career.CompleteSortie(hunt, home)!));
+                }
+
+                break;
+            case "debrief-chain":
+                // The first of a chain's two steps flown and met, so the debrief names the marked target.
+                state.Standing.Change(state.Broker.At(state.Voyage.Moored)[0].Id, 30);
+                if (AwaitOffer(state, o => o.ChainSteps > 0) is { } step && state.Jobs.Accept(step.Id) is { } job)
+                {
+                    var done = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, Pilot = state.Hands.Captain.Id, Kills = 1, ZoneDamage = new[] { 1, 0, 2, 0 } } } };
+                    _router.ShowDebrief(new CareerDebriefReturn(job, new SortieEnding(true, Array.Empty<MissionObjective>(), false, false, 300f, done), _career.CompleteSortie(job, done)!));
+                }
+
+                break;
+            case "contracts-chain" or "contracts-honoured":
+                // The start port's board once its broker, who trusts the gang, has started a chain; the chain's job is picked.
+                // Or its nation, which honours the gang, has.
+                bool byNation = page == "contracts-honoured";
+                state.Standing.Change(byNation ? state.Voyage.Moored.Nation : state.Broker.At(state.Voyage.Moored)[0].Id, byNation ? 90 : 70);
+                if (AwaitOffer(state, o => o.ChainSteps > 0) is { } chain)
+                {
+                    _contracts.Pick(chain.Id, Negotiation.None);
+                }
+
+                _host.Open(OriginalScreen.CareerContracts);
                 break;
             case "contracts-dusk":
             case "contracts-night":
@@ -310,7 +411,13 @@ internal sealed class CareerPoseAid
                 break;
             case "map":
             case "voyage":
-                // The Chart; OriginalLogbookScreen.Pose picks Hollywood on it, and on voyage presses TRAVEL.
+                // The Chart; OriginalLogbookScreen.Pose picks Hollywood on it, and on voyage presses TRAVEL. The day before
+                // payday with no food aboard, so every tag shows the short rations.
+                if (page == "map")
+                {
+                    state.AdvanceDays(CareerTunes.DaysPerWeek - 1);
+                }
+
                 _host.Open(OriginalScreen.CareerBridge);
                 break;
             case "zeppelin":
@@ -520,7 +627,7 @@ internal sealed class CareerPoseAid
         };
     }
 
-    // The debrief and salvage aids show an airframe row and its full-deck refusal, so the pool keeps one whatever the 5 % rolls gave.
+    // The debrief and salvage aids show an airframe row and its full-deck refusal, so the pool keeps one whatever the rolls gave.
     private static void PoseAirframe(CareerState state)
     {
         if (state.Spoils.Salvage.Any(s => s.Kind == SalvageKind.Airframe))
@@ -530,9 +637,9 @@ internal sealed class CareerPoseAid
 
         var airframe = new SalvageItem(SalvageKind.Airframe, PoseDowns()[0].Airframe);
         var pool = state.Spoils.Salvage.Append(airframe).OrderByDescending(state.Spoils.SalvageSalePrice).ToList();
-        int picks = state.Spoils.SalvagePicks;
+        int points = state.Spoils.SalvagePoints;
         state.Spoils.EndSalvage();
-        state.Spoils.RestoreSalvage(pool, picks);
+        state.Spoils.RestoreSalvage(pool, points);
     }
 
     // Days pass, at most AwaitDays, until the moored board offers one that is wanted: the first such, else null. The
@@ -692,12 +799,9 @@ internal sealed class CareerPoseAid
     {
         FillSeats(state);
         state.Zeppelin.SetLevel(ZeppelinModule.Brig, Zeppelin.MaxLevel);
-        foreach (var port in CareerPorts.All.TakeWhile(_ => !state.Voyage.Board.Offers.Any(o => o.DoubleCross)))
-        {
-            state.Voyage.MoorAt(port.Id);
-        }
-
-        var contract = state.Jobs.Accept((state.Voyage.Board.Offers.FirstOrDefault(o => o.DoubleCross) ?? state.Voyage.Board.Offers[0]).Id)!;
+        state.Hands.Captain.Sorties = state.Tunes.DoubleCrossGraceSorties;
+        state.Voyage.Board.Post(Enumerable.Range(1, 5000).Select(s => ContractBoard.FirstOffer((ulong)s)).First(o => o.DoubleCross) with { Id = 900 });
+        var contract = state.Jobs.Accept(900)!;
         var fliers = state.Hands.Crew.Where(c => c.IsPilot).Select(c => (int?)c.Id).Prepend(state.Hands.Captain.Id).ToList();
         var planes = state.Planes.Take(3).Select((_, i) => new PlaneReport
         {
