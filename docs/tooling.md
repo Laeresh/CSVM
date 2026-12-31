@@ -807,7 +807,8 @@ What the check had to learn:
 - **Some suites cannot pass headless on any platform.** They read back what only a renderer or a
   display produces (mesh and MultiMesh instance data, viewport pixels, windows and screens).
   `analysis/headless-limits.json` lists them with the reason each fails (`headlessOnly`), beside
-  the engine error lines only a headless process prints (`headlessEngineErrors`); the script
+  the engine error lines only a headless process prints (`headlessEngineErrors`) and those only
+  Godot's release template prints (`releaseEngineErrors`, which this script alone reads); the script
   reads them as `$HeadlessOnly` and `$HeadlessEngineErrors`, and `RunCiSuites.ps1` reads the same
   file. The same
   suites and the same error counts come out of the Windows export run headless, which is how an

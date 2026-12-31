@@ -1676,9 +1676,17 @@ checkout, which no export has, and now reads it through `res://`.
 Units `Tier!=Release` 10,558 passed and 417 skipped for want of game data; `tier:ci` 191 of 191; `tier:quick` 7
 passed and 6 skipped. The goldens, the game-data suites and the complete gate did not run.
 
-**Open.** One complete release run without the upload (`PublishRelease.ps1 -DryRun`), which needs Windows, WSL
-and the original game. The start stage has not loaded a real chapter: only that run shows whether a healthy C1
-prints an `ERROR [` line, which the stage counts as a failure.
+`PublishRelease.ps1 -DryRun` on Windows with WSL and the original game, at `4368a297c`: the payload, copy and
+start stages pass, a healthy C1 prints no `ERROR [` line, the macOS workflow passes, and the Windows zip starts,
+loads C1 and refuses `--run-tests`. The engine stage failed on two findings, neither from leaving `Testing` out:
+
+- `career-air-race` expected a chart over a generated world, which needs a renderer or a filled map cache. A
+  headless run now lays that map from blank tiles (`BlankMapTiles`).
+- 215 engine error lines from the paint editor's popups. Godot's release template prints them for any popup
+  opened twice (godotengine/godot#87626, fixed for 4.8). `releaseEngineErrors` in
+  `analysis/headless-limits.json` lists them, and only `LinuxRelease.ps1` reads that map.
+
+**Open.** The same dry run once more, whole, on a commit with both fixes.
 
 **Goal.** The build that players download holds no test code, and the release gate still runs every suite.
 

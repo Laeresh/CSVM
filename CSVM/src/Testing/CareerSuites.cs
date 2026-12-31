@@ -1318,6 +1318,8 @@ internal static class CareerSuites
         var plains = GeneratedWorld.ParseCourseFolder("PLAINS-1")!;
         using (GeneratedRaceCourses.With(new[] { ("PLAINS-1", "Plains_Oval") }))
         {
+            // Without a renderer the chart would hang on what the machine's map cache holds.
+            using var tiles = DisplayServer.GetName() == "headless" ? new BlankMapTiles(System.IO.Path.Combine(ctx.ScratchDir, "air-race-maps")) : null;
             var over = flown with { Chapter = BiomeProfile.Named(plains.Biome)!.Chapter, Generated = plains };
             CheckRaceChart(ctx, $"{cell} over PLAINS-1", CareerSortieDraft.Open(career, ctx.Data, flown: over),
                 CareerSorties.RaceSpec(SessionSpec.Parse(Array.Empty<string>()), over, "player_pfighter", null, null, tunes).WithCareerRace(true), lobby: null);

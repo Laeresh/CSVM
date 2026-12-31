@@ -113,6 +113,15 @@ public sealed class SuiteCatalogTests
         Assert.NotEmpty(patterns);
         Assert.All(patterns, pattern => Assert.NotNull(new Regex(pattern)));
 
+        // The release template's own lines excuse no run of the editor binary, and no connection of the game's.
+        string release = Assert.Single(limits.RootElement.GetProperty("releaseEngineErrors").EnumerateObject()).Name;
+        const string line = "ERROR: Attempt to disconnect a nonexistent connection from 'root:<Window#24276632925>'. Signal: 'focus_entered', callable: ''. at: _disconnect (core/object/object.cpp:1643)";
+        Assert.Matches(release, line);
+        Assert.Matches(release, "ERROR: Signal 'tree_exited' is already connected to given callable '' in that object. at: connect (core/object/object.cpp:1561)");
+        Assert.DoesNotMatch(release, line.Replace("callable: ''", "callable: 'Delegate::Invoke'", StringComparison.Ordinal));
+        Assert.DoesNotMatch(release, line.Replace("focus_entered", "pressed", StringComparison.Ordinal));
+        Assert.All(SuiteRender.Load(path)!.EngineErrors, e => Assert.DoesNotMatch(e.Pattern, line));
+
         // Each windowed suite sits in one map, so its reason says which way it needs the renderer.
         string[] windowed = SuiteRender.WindowedMaps
             .SelectMany(map => limits.RootElement.GetProperty(map).EnumerateObject().Select(p => p.Name)).ToArray();

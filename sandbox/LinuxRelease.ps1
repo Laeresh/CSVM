@@ -85,14 +85,16 @@ $RepoRoot = Split-Path $PSScriptRoot -Parent
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
 # The suites that cannot pass in a headless process by construction ($HeadlessOnly) and the
-# engine error lines only a headless process prints ($HeadlessEngineErrors), each with its reason.
-# They live in analysis/headless-limits.json, which RunCiSuites.ps1 reads too, so the two headless
-# runs share one list; the file's readme says what admits an entry.
+# engine error lines only a headless process or the release template prints ($HeadlessEngineErrors),
+# each with its reason. They live in analysis/headless-limits.json. RunCiSuites.ps1 reads it too, but
+# not the release template's lines, which no editor binary prints. The readme says what admits an entry.
 $headlessLimits = [IO.File]::ReadAllText((Join-Path $RepoRoot "analysis\headless-limits.json"), $Utf8) | ConvertFrom-Json
 $HeadlessOnly = [ordered]@{}
 foreach ($p in $headlessLimits.headlessOnly.PSObject.Properties) { $HeadlessOnly[$p.Name] = [string]$p.Value }
 $HeadlessEngineErrors = [ordered]@{}
-foreach ($p in $headlessLimits.headlessEngineErrors.PSObject.Properties) { $HeadlessEngineErrors[$p.Name] = [string]$p.Value }
+foreach ($map in "headlessEngineErrors", "releaseEngineErrors") {
+    foreach ($p in $headlessLimits.$map.PSObject.Properties) { $HeadlessEngineErrors[$p.Name] = [string]$p.Value }
+}
 
 function Write-Banner([string]$Text) {
     Write-Host ""
