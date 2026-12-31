@@ -281,6 +281,17 @@ the surface. `HidePart`, `ShowPart` and `ShowParts` say which parts stand there:
 and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
 another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.
 
+## src/UI/Paint/PaintOverview.cs
+The view behind the top row's All Planes, which `PaintWorkbench.ShowAll` puts in place of the open plane and its tools. It wears a
+`PaintSession.Snapshot` through a `PaintJobs.Over` list, so unsaved work shows. A plane's picture is a `PaintPlates`: a colour
+only tints the masks, even while it is being picked, and a decal or new paint draws the plane again. The pictures come one a frame, and a plane
+whose paint did not change keeps its own. Suite `paint-recolour`.
+
+## src/UI/Paint/PaintPlaneShots.cs
+Takes the pictures of `PaintOverview` and `PaintPagePictures` on a `HangarPreviewStage` of its own. Seen straight from a side it
+fits the meshes' boxes (`HangarPreviewStage.FitsBoxes`). ⚠ Reading their vertices waits for the graphics card at each mesh, up to
+half a second a plane.
+
 ## src/UI/Paint/PaintGizmo.cs
 The labels of the plane's six sides in the 3D view's corner, over everything else there. They follow
 `HangarPreviewCamera.Axes`, and one that would lie over a nearer one steps aside. The control keeps every press on its
@@ -300,7 +311,7 @@ All Planes stands for each one that has the pattern, `Decal`, `Show` around a `P
 the first of its `PaintAssignTo` places or, where there are several, the one picked.
 
 ## src/UI/Paint/PaintPagePictures.cs
-Draws each plane a shipped job covers on a `HangarPreviewStage`, one plane a `Step`, into `ShippedPaint.Pictures` for
+Draws each plane a shipped job covers through `PaintPlaneShots`, one plane a `Step`, into `ShippedPaint.Pictures` for
 `scripts/livery-editor.html`. ⚠ The pictures hold original art and stay in a folder git ignores. Suite `paint-assign`.
 
 ## src/UI/Paint/PaintPlates.cs

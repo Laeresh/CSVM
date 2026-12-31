@@ -32,6 +32,7 @@ public sealed partial class PaintEditor : Control
     private const string AssignAid = ":assign:";
     private const string DecalAid = ":decal:";
     private const string ZeppelinAid = ":zeppelin:";
+    private const string AllAid = ":all:";
 
     private readonly string? _aid;
     private readonly Action _leave;
@@ -48,6 +49,7 @@ public sealed partial class PaintEditor : Control
     private readonly MarginContainer _margin = new();
     private readonly List<Control> _openOnly = new();
     private readonly Button _save;
+    private readonly Button _all;
     private readonly Button _add;
     private readonly Button _zeppelin;
     private readonly Button _export;
@@ -87,6 +89,8 @@ public sealed partial class PaintEditor : Control
         _dialogs = new PaintDialogs(this, p => HangarPaint.PatternLabel(_strings, p), PlaneName);
         _bench = new PaintWorkbench(data, dataRoot, _messages, options);
         _save = PaintLook.Press(Lines.Text("paint.save"), () => Save());
+        _all = new Button { Text = Lines.Text("paint.all_planes"), ToggleMode = true };
+        _all.Toggled += ShowAll;
         _add = PaintLook.Press(Lines.Text("paint.add_plane"), AddPlane);
         _zeppelin = PaintLook.Press(Lines.Text("paint.zeppelin"), ShowZeppelin);
         _export = PaintLook.Press(Lines.Text("paint.export"), Export);
@@ -158,7 +162,14 @@ public sealed partial class PaintEditor : Control
         if (key.Keycode == Key.Escape)
         {
             GetViewport().SetInputAsHandled();
-            Leave();
+            if (_all.ButtonPressed)
+            {
+                _all.ButtonPressed = false;
+            }
+            else
+            {
+                Leave();
+            }
         }
         else if (key.Keycode == Key.S && key.IsCommandOrControlPressed() && _session != null)
         {
@@ -179,6 +190,12 @@ public sealed partial class PaintEditor : Control
         if (_session is not { } session)
         {
             return;
+        }
+
+        // A save out of another paint program paints the open plane meanwhile.
+        if (_all.ButtonPressed && _bench.Overview.Stale)
+        {
+            ShowAll(true);
         }
 
         _bench.Step((float)delta);
@@ -259,12 +276,13 @@ public sealed partial class PaintEditor : Control
         header.AddChild(jobs);
         header.AddChild(_name);
         header.AddChild(_plane);
+        header.AddChild(_all);
         header.AddChild(_add);
         header.AddChild(_zeppelin);
         header.AddChild(_export);
         header.AddChild(_save);
         header.AddChild(_close);
-        _openOnly.AddRange(new Control[] { jobs, _plane, _add, _zeppelin, _export, _save, _bench });
+        _openOnly.AddRange(new Control[] { jobs, _plane, _all, _add, _zeppelin, _export, _save, _bench });
         foreach (var page in new Control[] { _jobs, _bench })
         {
             page.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -280,6 +298,7 @@ public sealed partial class PaintEditor : Control
             _bench.Repaint();
         };
         _bench.Layers.DecalPressed += PickDecal;
+        _bench.Overview.Picked += OpenPlane;
         _jobs.NewPressed += New;
         _jobs.OpenPressed += id => Open(id);
         _jobs.DuplicatePressed += Duplicate;
@@ -383,6 +402,10 @@ public sealed partial class PaintEditor : Control
                 PickDecal(0);
             }
         }
+        else if (_aid?.StartsWith(AllAid, StringComparison.Ordinal) == true)
+        {
+            _all.ButtonPressed = Open(_aid[AllAid.Length..]);
+        }
         else if (_aid?.StartsWith(ZeppelinAid, StringComparison.Ordinal) == true)
         {
             if (Open(_aid[ZeppelinAid.Length..]))
@@ -428,6 +451,7 @@ public sealed partial class PaintEditor : Control
         }
 
         (_session, _last) = (session, id);
+        _all.ButtonPressed = false;
         _jobs.Visible = false;
         _openOnly.ForEach(c => c.Visible = true);
         ShowSession();
@@ -455,10 +479,12 @@ public sealed partial class PaintEditor : Control
         }
 
         _add.Disabled = Uncovered().Count == 0;
+        _all.Disabled = _plane.ItemCount == 0;
         _export.Disabled = _exporting != null || _plane.ItemCount == 0;
         _save.Disabled = !session.Unsaved;
         _bench.Show(session);
         ShowDecals();
+        ShowAll(_all.ButtonPressed);
         if (session.Aside.Count > 0 && !_messages.Visible)
         {
             _messages.Tell(Lines.Format("paint.other_model", string.Join(", ", session.Aside.Order())));
@@ -487,7 +513,20 @@ public sealed partial class PaintEditor : Control
             _session!.SetDecal(slot, decal);
             _bench.Repaint();
             ShowDecals();
+            ShowAll(_all.ButtonPressed);
         });
+    }
+
+    // Every plane of the job from above, in place of the open one.
+    private void ShowAll(bool on)
+    {
+        if (on)
+        {
+            _bench.Settle();
+            _bench.Overview.Show(_session!.Snapshot(), Enumerable.Range(0, _plane.ItemCount).Select(i => (_plane.GetItemMetadata(i).AsString(), _plane.GetItemText(i))).ToList());
+        }
+
+        _bench.ShowAll(on);
     }
 
     private void ShowZeppelin() => _dialogs.Show(Lines.Text("paint.zeppelin"), new PaintHullForm(
@@ -498,6 +537,7 @@ public sealed partial class PaintEditor : Control
     private void OpenPlane(string node)
     {
         _bench.Settle();
+        _all.ButtonPressed = false;
         Try(() => _session!.Open(node), "paint.not_opened");
         ShowSession();
     }

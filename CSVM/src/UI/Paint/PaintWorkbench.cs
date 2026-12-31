@@ -51,7 +51,10 @@ internal sealed partial class PaintWorkbench : HBoxContainer
             AddChild(view);
         }
 
+        Overview = new PaintOverview(data, dataRoot) { Visible = false, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        AddChild(Overview);
         AddChild(Layers);
+        Layers.ColourMoved += Overview.Colour;
         Tools.Add(new PaintBrushTool(Lines.Text("paint.brush"), Key.B, erases: false));
         Tools.Add(new PaintBrushTool(Lines.Text("paint.eraser"), Key.E, erases: true));
         Tools.Add(new PaintShapeTool(Lines.Text("paint.line"), Key.L, PaintItemKind.Line));
@@ -113,6 +116,12 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public PaintPlaneView Plane { get; }
 
     public PaintLayerPanel Layers { get; }
+
+    /// <summary>Gets the view of all the job's planes, which stands in place of the open one while <see cref="ShowAll"/> has it on.</summary>
+    public PaintOverview Overview { get; }
+
+    /// <summary>Gets a value indicating whether the player sees the open plane, so that keys and files are for it.</summary>
+    public bool Paints => IsVisibleInTree() && !Overview.Visible;
 
     /// <summary>Gets the hand on the copies other paint programs work on.</summary>
     public PaintOutsideHand Outside { get; }
@@ -193,6 +202,18 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         }
     }
 
+    /// <summary>Puts all the job's planes in place of the open one and its tools, or takes them away again.</summary>
+    public void ShowAll(bool on)
+    {
+        (Overview.Visible, _left.Visible, Plane.Visible) = (on, !on, !on);
+        Layers.ShowAll(on);
+        Texture.Visible = !on && Layers.Texture.ButtonPressed;
+        if (!on)
+        {
+            Overview.Rest();
+        }
+    }
+
     /// <summary>Zooms the flat view, or the plane where that stands alone.</summary>
     public void Zoom(float steps)
     {
@@ -217,6 +238,7 @@ internal sealed partial class PaintWorkbench : HBoxContainer
     public void Painting(IReadOnlyList<PaintChange> changes)
     {
         _session?.Changed();
+        Overview.Stale = true;
         Showing(changes);
     }
 
@@ -278,6 +300,10 @@ internal sealed partial class PaintWorkbench : HBoxContainer
         }
 
         Point(wanted);
+        if (Overview.Visible)
+        {
+            Overview.Step();
+        }
     }
 
     public void Fit(float scale)

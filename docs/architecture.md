@@ -731,6 +731,8 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
 - `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
 - `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint, with zoom and the brush's edge.
+- `src/UI/Paint/PaintOverview.cs`, every plane of the job from above in its colours and decals, a click opening one.
+- `src/UI/Paint/PaintPlaneShots.cs`, takes pictures of planes on a stage of its own, one after another.
 - `src/UI/Paint/PaintGizmo.cs`, the plane's six sides as labels in the 3D view's corner, and the number pad keys for them.
 - `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours and decals, what the brush paints, whether the flat view shows and what it shows.
 - `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.

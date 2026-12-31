@@ -134,6 +134,9 @@ changes the texture, **View** shows one layer alone, and **Fit** shows the whole
 **Add Plane** in the top row adds a plane to the job, painted from one of its patterns. The list beside it
 changes between the job's planes. A job appears in the hangar only on the planes it covers.
 
+**All Planes** in the top row shows every plane of the job from above, with the three colours and the decals beside them. A colour changes
+on all of them while you pick it. Click a plane to go on painting it, or press **All Planes** or Escape to go back.
+
 **All Planes**, last in the **Plane** list of a new job and of **Add Plane**, takes every plane that has the
 pattern. Pick **Fortune Hunters** or **Blank** to cover them all.
 
@@ -179,7 +182,7 @@ worn by a plane from the hangar.
 
 ## Repainting a career faction
 
-1. Make a job on **All Planes** and set its three colours and its decals. You need not paint anything.
+1. Make a job on **All Planes**, press **All Planes** in the top row and set the three colours and the decals. You need not paint anything.
 2. **Zeppelin** in the top row shows a zeppelin in those colours, with the tail decal as its logo, or the nose decal where the tail has
    none. Pick the **Faction**, since each kind of faction has its own hull design, and the **Class**. Drag to turn it. Other
    designs of the same kind can fly in a sortie.

@@ -18,6 +18,9 @@ internal sealed partial class PaintLayerPanel : PanelContainer
     private readonly VBoxContainer _flat = new();
     private readonly ColorPickerButton[] _colours = new ColorPickerButton[3];
     private readonly Button[] _decals = new Button[3];
+
+    // What only painting needs.
+    private readonly List<Control> _painting = new();
     private readonly ColorPickerButton _free = Picker();
     private readonly Dictionary<PaintInk, Button> _inks = new();
     private readonly Dictionary<PaintViewKind, Button> _views = new();
@@ -41,6 +44,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
                 ColourPicked?.Invoke(slot, new[] { (byte)button.Color.R8, (byte)button.Color.G8, (byte)button.Color.B8 });
                 InkPicked?.Invoke();
             };
+            button.ColorChanged += c => ColourMoved?.Invoke(slot, new[] { (byte)c.R8, (byte)c.G8, (byte)c.B8 });
             pickers.AddChild(button);
             Ink(zones, PaintInk.Zone1 + i, (i + 1).ToString(CultureInfo.InvariantCulture));
         }
@@ -74,6 +78,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         Texture = new CheckBox { Text = Lines.Text("paint.flat_view") };
         _column.AddChild(Texture);
         _column.AddChild(_flat);
+        _painting.AddRange(new Control[] { zones, paint, surface, Surface, Texture });
         _flat.AddChild(new Label { Text = Lines.Text("paint.view") });
         View(PaintViewKind.Finished, Lines.Text("paint.finished"));
         View(PaintViewKind.Zones, Lines.Text("paint.zones"));
@@ -92,6 +97,9 @@ internal sealed partial class PaintLayerPanel : PanelContainer
 
     /// <summary>Raised with the slot, 0 to 2, and its red, green and blue when a picker closes.</summary>
     public event Action<int, byte[]>? ColourPicked;
+
+    /// <summary>Raised with the same while the player still drags in the open picker.</summary>
+    public event Action<int, byte[]>? ColourMoved;
 
     /// <summary>Raised when an ink's button was pressed or a colour picker closed.</summary>
     public event Action? InkPicked;
@@ -134,6 +142,13 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         {
             (button.Icon, button.Text) = (picture, picture == null ? Lines.Text("paint.none") : string.Empty);
         }
+    }
+
+    /// <summary>Leaves the colours and the decals alone, for the view of all planes, or brings the rest back.</summary>
+    public void ShowAll(bool on)
+    {
+        _painting.ForEach(c => c.Visible = !on);
+        _flat.Visible = !on && Texture.ButtonPressed;
     }
 
     /// <summary>Marks <paramref name="kind"/> as the view shown, without raising <see cref="ViewPicked"/>.</summary>

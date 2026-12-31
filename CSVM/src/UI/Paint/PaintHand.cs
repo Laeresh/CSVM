@@ -109,7 +109,7 @@ internal sealed partial class PaintHand : Node
 
     public override void _UnhandledKeyInput(InputEvent @event)
     {
-        if (@event is not InputEventKey { Pressed: true } key || !_bench.IsVisibleInTree() || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
+        if (@event is not InputEventKey { Pressed: true } key || !_bench.Paints || GetViewport().GuiGetFocusOwner() is LineEdit or TextEdit)
         {
             return;
         }
@@ -306,7 +306,7 @@ internal sealed partial class PaintHand : Node
     // Files dropped on the window, where nothing stands over the workbench.
     private void Import(string[] files)
     {
-        if (_bench.IsVisibleInTree() && !GetWindow().GetEmbeddedSubwindows().Any(w => w.Visible && w.Exclusive))
+        if (_bench.Paints && !GetWindow().GetEmbeddedSubwindows().Any(w => w.Visible && w.Exclusive))
         {
             Settle();
             foreach (string file in files)

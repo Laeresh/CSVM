@@ -147,6 +147,10 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// <summary>Gets what the shown plane was built by, null before the first pose or after a build failed.</summary>
     internal PlaneBuilder? Builder => _builder;
 
+    /// <summary>Gets or sets a value indicating whether a still camera fits the meshes' boxes and not their vertices. Straight from a side
+    /// that is as good, and the vertices take up to half a second to read back from the graphics card.</summary>
+    internal bool FitsBoxes { get; set; }
+
     /// <summary>Gets the chapter's textures, which hold the stock decals. They go with the stage.</summary>
     internal TextureArchive Textures => _textures;
 
@@ -572,7 +576,7 @@ public sealed partial class HangarPreviewStage : SubViewport
                 if (Orbit.Still)
                 {
                     var pose = toStand * mesh.GlobalTransform;
-                    points.UnionWith(mesh.Mesh.GetFaces().Select(p => pose * p));
+                    points.UnionWith(FitsBoxes ? Enumerable.Range(0, 8).Select(box.GetEndpoint) : mesh.Mesh.GetFaces().Select(p => pose * p));
                 }
             }
         }

@@ -22,8 +22,9 @@ internal static class PaintRecolourSuites
 
     [Suite(Suite,
         "All Planes makes a job for every plane that has the picked pattern, and added again in Fortune it covers the rest. The nose, tail and "
-        + "wing decals are picked from the fifty stock ones or none, show on the plane and are saved. The zeppelin stands in the job's "
-        + "colours and logo, laid out for the picked faction's kind, for every class picked. The dialogs fit 1024x768 in every language")]
+        + "wing decals are picked from the fifty stock ones or none, show on the plane and are saved. The All Planes view shows each "
+        + "plane from above with the colours and decals alone beside it, takes a colour at once and a decal by drawing again, and opens the plane that is clicked. "
+        + "The zeppelin stands in the job's colours and logo, laid out for the picked faction's kind, for every class picked. The view and the dialogs fit 1024x768 in every language")]
     internal static void Recolour(TestContext ctx)
     {
         ctx.RequireData(ctx.Data.Planes, $"planes gamez");
@@ -47,16 +48,17 @@ internal static class PaintRecolourSuites
         {
             CheckPlanes(ctx, Open(":new"));
             CheckDecals(ctx, editor!, folder);
+            CheckOverview(ctx, editor!);
             CheckZeppelin(ctx, editor!);
             foreach (string each in new[] { "en", "de", "ja" })
             {
                 Lines.Use(each);
-                foreach (string aid in new[] { ":decal:", ":zeppelin:" })
+                foreach (string aid in new[] { ":decal:", ":zeppelin:", ":all:" })
                 {
                     var open = Open(aid + "Navy");
                     open.Bench.Layers.Texture.ButtonPressed = true;
                     var needs = open.Bench.GetParent().GetParent<Control>().GetCombinedMinimumSize();
-                    ctx.Check(needs.X <= 1024 && needs.Y <= 768 && open.Dialog is { Size: { X: <= 1024, Y: <= 736 } },
+                    ctx.Check(needs.X <= 1024 && needs.Y <= 768 && open.Dialog is null or { Size: { X: <= 1024, Y: <= 736 } } && open.Dialog == null == (aid == ":all:"),
                         $"{aid} fits 1024x768 in {each} (window {needs}, dialog {open.Dialog?.Size})");
                 }
             }
@@ -118,6 +120,65 @@ internal static class PaintRecolourSuites
         var worn = editor.Bench.Plane.Stage!.Livery!();
         ctx.Check(worn is { TailDecal: 13, CustomDecals: [{ Length: DecalPixels.Bytes }, null, null] }, $"the plane wears them, and nothing where there is none");
         ctx.Check(editor.Save() && PaintJobFile.Load(Path.Combine(folder, "Navy")).Decals is [-1, 13, _], $"and the file has them");
+    }
+
+    private static void CheckOverview(TestContext ctx, PaintEditor editor)
+    {
+        var (bench, view, layers) = (editor.Bench, editor.Bench.Overview, editor.Bench.Layers);
+        var all = Under<Button>(editor).First(b => b.ToggleMode && b.Text == Lines.Text("paint.all_planes"));
+        int Draw()
+        {
+            int steps = 0;
+            for (; view.Owed > 0 && steps < 100; steps++)
+            {
+                editor.Step(0);
+            }
+
+            return steps;
+        }
+
+        ctx.Check(!view.Visible && bench.Paints, $"a job opens on one plane");
+        all.ButtonPressed = true;
+        var job = editor.Session!.Job;
+        ctx.Check(view.IsVisibleInTree() && !bench.Paints && !bench.Plane.Visible && !bench.Tools.IsVisibleInTree() && !layers.Surface.IsVisibleInTree()
+            && layers.ColourButtons[0].IsVisibleInTree() && layers.DecalButtons[0].IsVisibleInTree(), $"All Planes takes the plane's place and leaves the colours and the decals");
+        ctx.Check(view.Tiles.Keys.ToHashSet().SetEquals(job.Planes.Keys) && view.Owed == job.Planes.Count, $"it owes a picture of each of the {view.Tiles.Count} planes");
+        int steps = Draw();
+        ctx.Check(view.Owed == 0 && steps >= view.Tiles.Count, $"they come one a frame ({steps} frames)");
+        if (DisplayServer.GetName() == SuiteRender.Headless)
+        {
+            ctx.Note($"headless draws no pictures");
+        }
+        else
+        {
+            ctx.Check(view.Tiles.Values.All(t => t.Layers.All(l => l.Texture != null)) && view.Tiles.Values.Select(t => Shown(t.Layers[0])).Min() > 0.03, $"each shows a plane, its first colour on at least {view.Tiles.Values.Select(t => Shown(t.Layers[0])).Min():P0} of the picture");
+        }
+
+        var tile = view.Tiles.Values.First();
+        var was = layers.ColourButtons[0].Color;
+        layers.ColourButtons[0].EmitSignal(ColorPickerButton.SignalName.ColorChanged, Colors.Lime);
+        ctx.Check(view.Tiles.Values.All(t => t.Layers[0].Modulate == Colors.Lime) && view.Owed == 0 && editor.Session.Job.Colors[0][1] == was.G8, $"a colour being picked shows on every plane at once and is not the job's yet");
+        all.ButtonPressed = false;
+        all.ButtonPressed = true;
+        ctx.Check(view.Owed == 0 && tile.Layers[0].Modulate == was, $"shown again it has the job's colour and its pictures still");
+        Press(layers.DecalButtons[2]);
+        Under<ItemList>(editor.Dialog!)[0].Select(3);
+        Press(editor.Dialog!.GetOkButton());
+        ctx.Check(view.Visible && view.Owed == job.Planes.Count && job.Decals![2] == 2, $"another decal owes every picture again");
+        Draw();
+        string other = job.Planes.Keys.First(n => n != editor.Session.Plane);
+        Press(view.Tiles[other].Button);
+        ctx.Check(!view.Visible && !all.ButtonPressed && bench.Paints && bench.Plane.Visible && layers.Surface.IsVisibleInTree() && editor.Session.Plane == other, $"a click opens the plane to paint on ({other})");
+        ctx.Check(PaintOverview.Columns(1, new Vector2(800, 600)) == 1 && PaintOverview.Columns(2, new Vector2(800, 400)) == 2 && PaintOverview.Columns(11, new Vector2(1040, 650)) == 4, $"the columns give the largest pictures");
+        ctx.Check(editor.Save(), $"saved after it");
+    }
+
+    // The share of a picture a colour lies on.
+    private static double Shown(TextureRect layer)
+    {
+        var image = layer.Texture.GetImage();
+        byte[] texels = image.GetData();
+        return Enumerable.Range(0, texels.Length / 2).Count(i => texels[(i * 2) + 1] > 64) / (texels.Length / 2.0);
     }
 
     private static void CheckZeppelin(TestContext ctx, PaintEditor editor)
