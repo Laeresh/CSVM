@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
 using CSVM.Utils;
@@ -141,11 +142,11 @@ public sealed partial class TileGridOverlay : Node
         return $"map edge: block {ext.BlockCells} cell(s) · {mode} · {ext.LiveCellCount} ext cells{cost}";
     }
 
-    // The map's own ground tiles, identified through AnimRuntime.IndexMeta and binned by
+    // The map's own ground tiles, identified through BuiltNode.IndexMeta and binned by
     // MapEdgeExtender, so map tiles and extension cells share one piece of grid maths.
-    // ⚠ Skip the extender's own subtree. Its cells share IndexMeta with their source tile and
-    // would resolve here to the source's in-map colour, overwriting the parity tint the
-    // extender just gave them and painting the whole continuation neutral.
+    // ⚠ Skip the extender's own subtree. Its cells share IndexMeta with their source tile and would
+    // resolve here to the source's in-map colour. That overwrites the parity tint the extender just
+    // gave them and paints the whole continuation neutral.
     private void TintInMapTiles()
     {
         void Walk(Node n)
@@ -159,8 +160,8 @@ public sealed partial class TileGridOverlay : Node
                 return; // another overlay's drawings
             }
             if (n is MeshInstance3D mi && mi.Name == "mesh" && mi.GetParent() is Node3D owner
-                && owner.HasMeta(AnimRuntime.IndexMeta)
-                && _extender!.InMapTintForNode((int)owner.GetMeta(AnimRuntime.IndexMeta)) is { } tint)
+                && owner.HasMeta(BuiltNode.IndexMeta)
+                && _extender!.InMapTintForNode((int)owner.GetMeta(BuiltNode.IndexMeta)) is { } tint)
             {
                 mi.SetInstanceShaderParameter(SceneBuilder.TintParam, tint);
                 _tinted.Add(mi);

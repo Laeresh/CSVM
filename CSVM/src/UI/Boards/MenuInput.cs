@@ -39,7 +39,7 @@ public sealed class MenuInput
     public bool PadHints;
 
     /// <summary>The gamepad devices this player reads, or null for every connected pad, the same
-    /// binding <see cref="CSVM.Flight.Airframe.FlightController"/> takes. A joined player has exactly
+    /// binding <see cref="CSVM.Flight.Rigs.FlightController"/> takes. A joined player has exactly
     /// one, the pad they signed on with. Player 1 holds every pad nobody has claimed, since phantom
     /// joypads can occupy the early slots and <c>pads[0]</c> would leave a real controller dead.
     /// Idle devices read as zero, so reading several is safe.</summary>

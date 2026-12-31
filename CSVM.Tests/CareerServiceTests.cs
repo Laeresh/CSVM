@@ -43,7 +43,7 @@ public class CareerServiceTests
     public void AnOrderWaitsEachWeek_UntilTheTermsSortiesAreMet_AndThePatronPaysItsShare()
     {
         var state = Serving();
-        for (int flown = 1; flown <= Tunes.ServiceSorties; flown++)
+        for (int flown = 1; flown <= Tunes.Heat.ServiceSorties; flown++)
         {
             while (state.Voyage.Board.Offers.All(c => !c.Order))
             {
@@ -58,13 +58,13 @@ public class CareerServiceTests
             Assert.Equal((state.Service.TermEnds, state.Service.Flown, state.Service.Unpaid, state.Service.Ordered), (back.Service.TermEnds, back.Service.Flown, back.Service.Unpaid, back.Service.Ordered));
             Assert.Equal(Company, back.Service.Patron);
             Assert.NotNull(state.Jobs.Accept(order.Id));
-            Assert.Equal((flown, Tunes.ServiceSorties), state.CompleteSortie(new SortieResult { PrimaryMet = true }).ServiceFlown);
+            Assert.Equal((flown, Tunes.Heat.ServiceSorties), state.CompleteSortie(new SortieResult { PrimaryMet = true }).ServiceFlown);
         }
 
         Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.Order);
         int ends = state.Service.TermEnds!.Value;
         state.AdvanceDays(ends - state.Day);
-        Assert.Equal((ends + Tunes.ServiceDays, 0, false), (state.Service.TermEnds, state.Service.Flown, state.Service.Unpaid));
+        Assert.Equal((ends + Tunes.Heat.ServiceDays, 0, false), (state.Service.TermEnds, state.Service.Flown, state.Service.Unpaid));
         Assert.Equal(ends / CareerTunes.DaysPerWeek, state.Ledger.Entries.Count(e => e.Category == LedgerCategory.Service));
         Assert.All(state.Ledger.Entries.Where(e => e.Category == LedgerCategory.Service), e => Assert.True(e.Cash > 0));
     }
@@ -75,13 +75,13 @@ public class CareerServiceTests
         var state = Serving();
         state.AdvanceDays(state.Service.TermEnds!.Value);
         Assert.True(state.Service.Unpaid);
-        Assert.Equal(40 - Tunes.ServiceMissLoss, state.Standing.Of(Company));
+        Assert.Equal(40 - Tunes.Heat.ServiceMissLoss, state.Standing.Of(Company));
         int paid = state.Ledger.Entries.Count(e => e.Category == LedgerCategory.Service);
-        state.Service.Flown = Tunes.ServiceSorties;
-        state.AdvanceDays(Tunes.ServiceDays);
+        state.Service.Flown = Tunes.Heat.ServiceSorties;
+        state.AdvanceDays(Tunes.Heat.ServiceDays);
         Assert.Equal((false, paid), (state.Service.Unpaid, state.Ledger.Entries.Count(e => e.Category == LedgerCategory.Service)));
-        state.AdvanceDays(Tunes.ServiceDays);
-        state.AdvanceDays(Tunes.ServiceDays);
+        state.AdvanceDays(Tunes.Heat.ServiceDays);
+        state.AdvanceDays(Tunes.Heat.ServiceDays);
         Assert.Null(state.Marque.Patron);
         Assert.Null(state.Service.TermEnds);
     }
@@ -120,5 +120,5 @@ public class CareerServiceTests
     }
 
     private static CareerState Gang() =>
-        CareerState.New("Militia", 7, CareerTunes.Default.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, null)), Tunes);
+        CareerState.New("Militia", 7, CareerTunes.Default.Sortie.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, null)), Tunes);
 }

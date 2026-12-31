@@ -2,7 +2,7 @@
 
 The container of every chapter's `texture.zbd` and its five `rtextureN.zbd` quality tiers, and of
 the root `rimage.zbd` (menu, briefing and HUD art): a table of names, then each texture's header and
-pixels back to back. CSVM reads it with `CSVM/src/Mech3/TextureZbd.cs`. What the header's two flag
+pixels back to back. CSVM reads it with `CSVM/src/Mech3/Files/TextureZbd.cs`. What the header's two flag
 words mean to the original's renderer is in [org/textures.md](../org/textures.md); this page is the
 file layout and the decode to 8-bit RGB(A).
 

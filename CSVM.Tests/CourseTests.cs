@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Flight.Modes;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;
@@ -208,16 +208,17 @@ public class CourseTests
         var library = new CourseLibrary(_shipped, null);
         var course = library.Load("C2", "Limited", out _)!;
         SessionSpec Cli(string name, params string[] args) => SessionSpec.Parse(args.Prepend($"--course=C2/{name}").ToArray());
+        string? Refusal(SessionSpec launch, Course flown) => SeatFields.CoursePlaneRefusal(launch.Aircraft, launch.Match, flown);
 
         // What GameSession.ResolveCourse refuses the launch with, exit 1 on a command line.
         Assert.Equal("it admits only player_fury, not player_balmoral",
-            SeatFields.CoursePlaneRefusal(Cli("Limited", "--plane=player_balmoral"), course));
+            Refusal(Cli("Limited", "--plane=player_balmoral"), course));
         Assert.Equal("it admits only player_fury, not player_balmoral",
-            SeatFields.CoursePlaneRefusal(Cli("Limited", "--plane=player_fury", "--vs-bot=player_fury,player_balmoral"), course));
+            Refusal(Cli("Limited", "--plane=player_fury", "--vs-bot=player_fury,player_balmoral"), course));
 
         // The Launcher's local roster: a Random bot draws under the course's bar.
         var random = Cli("Limited", "--plane=player_fury", "--vs-bot=random");
-        Assert.Null(SeatFields.CoursePlaneRefusal(random, course));
+        Assert.Null(Refusal(random, course));
         var rules = SeatFields.CourseRules(random.Kind, library);
         Assert.True(rules is { } barred && barred.AirframeAllowed(7) && !barred.AirframeAllowed(2));
         Assert.All(Enumerable.Range(0, 50), seed => Assert.Equal("player_fury",
@@ -225,7 +226,7 @@ public class CourseTests
 
         // ABLE-TO-FAIL CONTROL: a course without the list bars nothing and refuses no plane.
         Assert.Null(SeatFields.CourseRules(Cli("Open", "--plane=player_fury", "--vs-bot=random").Kind, library));
-        Assert.Null(SeatFields.CoursePlaneRefusal(Cli("Open", "--plane=player_balmoral"), library.Load("C2", "Open", out _)!));
+        Assert.Null(Refusal(Cli("Open", "--plane=player_balmoral"), library.Load("C2", "Open", out _)!));
     }
 
     [Fact]

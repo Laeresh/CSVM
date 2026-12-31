@@ -436,8 +436,18 @@ into its target. In a worktree, which has no `tools\`, it takes Godot and SDL2 f
 `CSVM_DATA_ROOT` names, as `RunTests.ps1` does. A release carries no extractor and no Rust
 build: the engine reads the game files itself.
 
-**`-Linux`** is opt-in and leaves the Windows zip as it is. After the zip it exports the
-`Linux/X11` preset into `.scratch\export-linux\`, stages the Linux payload (`packaging/MANIFEST.md`'s
+**Every archive a player gets is the players' build.** `Invoke-PresetExport` sets `CSVM_SHIP=1` for the
+export's process, which Godot's own `dotnet publish` reads as an MSBuild property: `CSVM.csproj` then
+leaves `src/Testing/**` out of the compile and defines `CSVM_SHIP`, and `--run-tests` answers that the
+build holds no suites and exits 2. The script reads each exported `CSVM.dll` for the text `CSVM.Testing`
+and stops when it is there. No other build sets the variable; the checks workflow compiles this one on
+Linux, so a reference into `Testing` outside `ProbeRunner` fails before a release. Two exports in a row
+with and without the variable each get their own assembly, so nothing is cleaned between them.
+
+**`-Linux`** is opt-in and leaves the Windows zip as it is. After the zip it makes two archives of the
+same commit that differ in the suites alone: `.scratch\CSVM-v<version>-linux-x64-tests.tar.gz` from
+`.scratch\export-linux-tests\`, which only `sandbox\LinuxRelease.ps1` reads, and the players' one, as
+follows. It exports the `Linux/X11` preset into `.scratch\export-linux\`, stages the Linux payload (`packaging/MANIFEST.md`'s
 Linux table) and packs `.scratch\CSVM-v<version>-linux-x64.tar.gz` inside WSL (`wsl -d Debian`),
 since only a tar written on Linux can carry the executable bit: the files are copied into the
 distro's own filesystem, given `0755` (`CSVM.x86_64`, directories) or `0644`
@@ -637,7 +647,8 @@ generated notes then list both downloads with their sizes and SHA-256 (`Get-File
 `sha256sum` for the tarball), link the Linux README's "On Steam Deck" section at the tagged commit
 rather than restating it, and name both executables under the commit;
 the tag message carries both checksums and `gh release create` uploads both files. The Windows
-Sandbox run (`sandbox\PublicRelease.ps1`) is not part of the publish; it is run by hand.
+Sandbox run (`sandbox\PublicRelease.ps1`) is not part of the publish; it is run by hand. The tarball
+with the engine suites must postdate the run too, is handed to the Linux check, and is not uploaded.
 
 **What it refuses.** A dirty CSVM worktree, since the release says the zip was built from a commit.
 The commit needs no pushed-check of its own because pushing the
@@ -752,22 +763,28 @@ observed without data says nothing about the floor.
 
 **`sandbox/LinuxRelease.ps1`** is the Linux sibling of `sandbox/PublicRelease.ps1`, run on the host
 rather than inside a sandbox: it drives WSL Debian over the tarball `ExportRelease.ps1 -Linux`
-built (`-Tarball` names another) and the author's install (`CrimsonSkiesGame\` under this tree or
+built (`-Tarball` names another, `-TestTarball` its twin with the engine suites) and the author's install (`CrimsonSkiesGame\` under this tree or
 the one `CSVM_DATA_ROOT` names; `-Install` names another). It fails on any failure and prints
-RunTests.ps1-style stage lines and one verdict. Three stages, each run even when an earlier one failed, where it still
+RunTests.ps1-style stage lines and one verdict. Four stages, the first three on the players' tarball, each run even when an earlier one failed, where it still
 can:
 
 - **payload**: the archive's listing against `packaging/MANIFEST.md`'s Linux table, read from that
   file rather than restated: every named entry present (a folder name must hold a file, a name
   with a `*` must match one), nothing
   at the root the table does not name, `CSVM.x86_64` at `-rwxr-xr-x`, the
-  notice stamped for the Linux payload, and no carriage return in any top-level text file (a file
-  with no NUL byte).
+  notice stamped for the Linux payload, no carriage return in any top-level text file (a file
+  with no NUL byte), and no engine suite in `CSVM.dll`.
 - **copy**: the unpacked `CSVM.x86_64 --headless -- --copy-game-files=<install>` into a fresh data
   root, the source screen's Copy, then play, which must exit 0 and leave the copy's `ZBD` folder in
   `<data root>/CrimsonSkiesGame`. A missing runtime file in `data_CSVM_linuxbsd_x86_64/` fails the
   launch.
-- **engine** (skipped by `-NoSuites`): `--run-tests=shard:<i>/<n>` over that same root, whose game
+- **start**: the same build flies the free camera over C1 out of that root for 600 main loop iterations.
+  The suites never run in the archive a player gets, so this stage is what shows that it starts. It needs
+  exit 0, the `[perf] startup` line of C1 with a first frame, and no `ERROR [` line of the game's own.
+  ⚠ A world that fails to load still exits 0 and prints that line, with `first_frame=none`. The build
+  must also refuse `--run-tests`.
+- **engine** (skipped by `-NoSuites`): the tarball with the suites unpacked beside it,
+  `--run-tests=shard:<i>/<n>` over that same root, whose game
   files every session reads in place, in `-Shards` processes (default 6, the alone suite taking one of them), shard `k` with
   `--net-port-base=30000 + (k - 1) * 100`, below Linux's ephemeral range. The suite list is the harness registry's and the division is `analysis/engine-suite-weights.json`,
   copied in beside the exe where the harness looks for it; the merge refuses a missing report, a
@@ -777,7 +794,7 @@ Everything in the distro sits under `~/csvm-linux-check`, wiped when the next ru
 `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` set per process inside it, so no run
 touches the distro user's `~/.local/share/godot` and parallel shards share no `user://`. The
 listing, logs, reports and each shard's engine log are copied to `.scratch\linux-check\<timestamp>\`.
-`PublishRelease.ps1` runs this check on the tarball it just exported and stops before the tag
+`PublishRelease.ps1` runs this check on the two tarballs it just exported and stops before the tag
 when it fails.
 
 What the check had to learn:
@@ -790,7 +807,8 @@ What the check had to learn:
 - **Some suites cannot pass headless on any platform.** They read back what only a renderer or a
   display produces (mesh and MultiMesh instance data, viewport pixels, windows and screens).
   `analysis/headless-limits.json` lists them with the reason each fails (`headlessOnly`), beside
-  the engine error lines only a headless process prints (`headlessEngineErrors`); the script
+  the engine error lines only a headless process prints (`headlessEngineErrors`) and those only
+  Godot's release template prints (`releaseEngineErrors`, which this script alone reads); the script
   reads them as `$HeadlessOnly` and `$HeadlessEngineErrors`, and `RunCiSuites.ps1` reads the same
   file. The same
   suites and the same error counts come out of the Windows export run headless, which is how an
@@ -889,7 +907,7 @@ window and never with the blender-mcp tools, which drive the user's live Blender
   only; the crown classes give the colour.
 - The output is `CSVM/data/vegetation_models/<chapter>/<species>.glb.bin`, committed beside its
   generator: GLB bytes under the `.bin` extension, so Godot imports nothing, no `.import` file
-  exists, and the export's `data/*.bin` filter packs it. `Mech3/VegetationModels.cs` loads it at run
+  exists, and the export's `data/*.bin` filter packs it. `Mech3/Vegetation/VegetationModels.cs` loads it at run
   time with `GltfDocument.AppendFromBuffer` and draws it on its card's stamps near the camera. A rerun writes it byte
   for byte the same under the same Blender build; the exporter writes its own version into the
   file (`Khronos glTF Blender I/O v5.2.<n>`), so a Blender update changes those bytes alone. Keep
@@ -1123,7 +1141,7 @@ them (`GlidebombModel`). The gamez frame holds, nose toward -Z, and the material
 `compass.glb.bin` and `horizon.glb.bin` beside itself (`COCKPIT` lines). The housing and the bezel are rendered
 once in Cycles from straight ahead and wear that picture. The compass card and the ball are drawn by the
 script, their letters as strokes, so no typeface ships. Nodes and axes are in the script's header;
-`Mech3/CockpitInstruments.cs` mounts the files.
+`Mech3/Scene/CockpitInstruments.cs` mounts the files.
 
 ## Coal-town models (`MakeVegetationModel.ps1 -Folder generated_models -Species coal_town`)
 
@@ -1483,8 +1501,9 @@ What runs and how it differs from Windows:
   (`HeldFile.ps1`), but learns no peaks, so every kind stays at its seed. On a 16 GB Deck that
   floor and those seeds run launches one at a time.
 - **The goldens compare with a baseline rendered on the Linux machine itself**, so the complete
-  battery runs there and its PASS writes the green stamp a push to main needs. `System.Drawing` is
-  Windows-only, so a moved shot has no pixel diff and an Enhanced one no one-level allowance.
+  battery runs there and its PASS writes the green stamp a push to main needs. A moved shot gets the
+  same pixel diff and an Enhanced one the same one-level allowance as on Windows. `System.Drawing` is
+  Windows-only, so `RunTests.ps1` reads the PNGs on Linux with a decoder of its own.
 - **Work done on Linux can also land through a pull request.** Commit on a branch, push it and open
   a PR (`gh pr create`); `checks.yml` runs the format, unit and CI engine checks on it. Land it from
   any machine with the game files: fetch, check the branch out in a worktree
@@ -1514,8 +1533,12 @@ process runs. The summary line names the desktop used, and a refused desktop con
 visibly rather than failing; the rejected alternatives are in the retired `analysis/hidden-desktop/`
 (`git show analysis-archive:analysis/hidden-desktop/FINDINGS.md`).
 
-`RunGame.ps1` and `RunDev.ps1` hand the foreground to the new window themselves, finding it by pid
-via `EnumWindows` (SHELL-13). Every `RunTests.ps1` stage launches through its private
+On Windows `RunGame.ps1` and `RunDev.ps1` hand the foreground to the new window themselves, finding
+it by pid via `EnumWindows` (SHELL-13). On Linux they start the engine under the
+`csvm_player_window` feature tag instead (`Invoke-WithPlayerWindow` in `LaunchFeatures.ps1`), which
+turns `no_focus` off in `project.godot`. Godot makes a `no_focus` window override-redirect on X11, so
+the window manager gives it no frame and cannot fill the screen with it. A start carrying a
+scripted flag or `--no-focus` keeps the untagged window, as does an F5 run from the editor. Every `RunTests.ps1` stage launches through its private
 `Invoke-Godot` helper, which uses the non-console binary and redirects both streams to
 `<its --log-file>.out` / `.err` (SHELL-10).
 
@@ -1538,7 +1561,7 @@ every saved option (DET-8). A resolution-sensitive artefact is invisible at the 
 **`--xr-sim` launches.** `RunTests.ps1`, `RunProbe.ps1` and `RunGame.ps1` give a launch whose user
 arguments carry `--xr-sim` the `csvm_xr_sim` feature tag, through `GODOT_EDITOR_CUSTOM_FEATURES`
 set around that one process start and put back after it (`Invoke-WithXrSimFeature` in
-`XrSimFeature.ps1`, which all three dot-source). The tag is what turns Godot's multiview shader
+`LaunchFeatures.ps1`, which all three dot-source). The tag is what turns Godot's multiview shader
 variants on and the shared shader cache off ([cli.md](cli.md)'s last section, LOG-25), so the golden
 workers launched beside an `--xr-sim` shot, and every later launch from the same shell, never see it.
 

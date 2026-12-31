@@ -25,18 +25,12 @@ public static class Pads
     /// gets a focus notification behaves as it did before this gate existed.</summary>
     public static bool Focused = true;
 
-    // ⚠ Built on first use, never as a field initialiser. A Godot.Collections.Array cannot be
-    // constructed without a running engine, and a static initialiser here would run on the first
-    // touch of ANY static field on this class, taking every off-engine reader of Disabled, Focused
-    // and For down with it.
-    private static Godot.Collections.Array<int>? _noPads;
-
-    // The last raw roster Connected() deduplicated and the answer it gave. The rule reads
-    // Input.GetJoyInfo per pad, which marshals a dictionary each time, and Connected runs several
-    // times a frame; a roster that has not changed cannot change the answer.
-    private static Godot.Collections.Array<int>? _deduped;
-    private static Godot.Collections.Array<int>? _raw;
-    private static int[] _rawSeen = Array.Empty<int>();
+    // Godot's roster and Connected()'s answer to it, each null until it is read. Both are asked for
+    // several times a frame, while Input.GetConnectedJoypads makes finalisable objects per call and
+    // the dedupe rule marshals a dictionary per pad. The joypad signal drops them.
+    private static int[]? _raw;
+    private static int[]? _deduped;
+    private static bool _watching;
 
     // The models the stick roster has opened, in ModelOf's form; see ClaimForSticks.
     private static HashSet<string> _sticks = new();
@@ -50,7 +44,7 @@ public static class Pads
     /// noticing a disconnect, one entry per physical controller (<see cref="KeepXInputView"/>).
     /// Empty when <see cref="Disabled"/>. Deliberately NOT gated on focus: see the class remarks.
     /// </summary>
-    public static Godot.Collections.Array<int> Connected()
+    public static int[] Connected()
     {
         var raw = Listed();
         if (Disabled)
@@ -63,46 +57,44 @@ public static class Pads
             return _deduped;
         }
 
-        var views = new List<(int Pad, bool XInput, string Model)>(raw.Count);
+        var views = new List<(int Pad, bool XInput, string Model)>(raw.Length);
         foreach (int pad in raw)
         {
             views.Add((pad, IsXInputView(pad), ModelOf(pad)));
         }
 
-        _deduped = new Godot.Collections.Array<int>();
-        foreach (int pad in KeepXInputView(WithoutSticks(views, _sticks)))
-        {
-            _deduped.Add(pad);
-        }
-
-        return _deduped;
+        return _deduped = KeepXInputView(WithoutSticks(views, _sticks));
     }
 
     /// <summary>Every pad Godot lists, before <see cref="ClaimForSticks"/> and
-    /// <see cref="KeepXInputView"/>; empty when <see cref="Disabled"/>. The same instance while
-    /// unchanged. The stick roster asks this one, since a roster filtered by its own claim would
-    /// never show it Godot's pad arriving after the stick opened.</summary>
-    public static Godot.Collections.Array<int> Listed()
+    /// <see cref="KeepXInputView"/>; empty when <see cref="Disabled"/>. The same instance until
+    /// <c>joy_connection_changed</c> comes. The stick roster asks this one, since a roster filtered
+    /// by its own claim would never show it Godot's pad arriving after the stick opened.</summary>
+    public static int[] Listed()
     {
         if (Disabled)
         {
-            return _noPads ??= new Godot.Collections.Array<int>();
+            return Array.Empty<int>();
         }
 
-        var raw = Input.GetConnectedJoypads();
-        if (_raw != null && SameRoster(raw, _rawSeen))
+        // ⚠ Watch before the read. Godot changes its roster first and defers the signal, so a pad
+        // that arrives in between is read here or drops this read, never missed.
+        if (!_watching)
         {
-            return _raw;
+            _watching = true;
+            Input.Singleton.JoyConnectionChanged += (_, _) => Forget();
         }
 
-        _rawSeen = new int[raw.Count];
-        for (int i = 0; i < raw.Count; i++)
+        if (_raw == null)
         {
-            _rawSeen[i] = raw[i];
+            var joypads = Input.GetConnectedJoypads();
+            _raw = new int[joypads.Count];
+            for (int i = 0; i < _raw.Length; i++)
+            {
+                _raw[i] = joypads[i];
+            }
         }
 
-        _raw = raw;
-        _deduped = null;
         return _raw;
     }
 
@@ -185,11 +177,7 @@ public static class Pads
     /// logged; P1 still has the keyboard.</summary>
     public static int[][]? AssignPads(int players)
     {
-        var pads = Connected();
-        var list = new List<int>(pads.Count);
-        foreach (int pad in pads)
-            list.Add(pad);
-        var assignment = AssignPads(players, list);
+        var assignment = AssignPads(players, Connected());
         if (assignment != null)
             LogPads(assignment);
         return assignment;
@@ -264,21 +252,10 @@ public static class Pads
         return $"{vendor}/{product}";
     }
 
-    private static bool SameRoster(Godot.Collections.Array<int> raw, int[] seen)
+    // The signal carries one device; the next reader asks for the whole roster and its models again.
+    private static void Forget()
     {
-        if (raw.Count != seen.Length)
-        {
-            return false;
-        }
-
-        for (int i = 0; i < seen.Length; i++)
-        {
-            if (raw[i] != seen[i])
-            {
-                return false;
-            }
-        }
-
-        return true;
+        _raw = null;
+        _deduped = null;
     }
 }

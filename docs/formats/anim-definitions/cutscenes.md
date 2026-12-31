@@ -188,7 +188,7 @@ node is standing in the world and has been posed onto the captured aeroplane.
 CSVM stands such a frame up beside `camera1` and the `letterbox` bars
 (`WorldSession.BuildCompositionFrames`), found off the bound program rather than by name, and the
 mission's roster rig answers for the vehicle's own library-root name so the `AT_NODE` pose has a
-host (`Mech3/RosterMarkers.cs`). ⚠ The frame is placed rather than authored, so its motion must
+host (`Mech3/Anim/RosterMarkers.cs`). ⚠ The frame is placed rather than authored, so its motion must
 launch from where the definition put it: see `docs/org/objectMotion.md`'s re-home rule.
 
 ### A composition frame turns with its host
@@ -375,7 +375,7 @@ Two aircraft, both from the aircraft archive rather than the chapter's gamez.
   reaches past the slot to the Devastator's model directly.
 
 CSVM stages both, from the aircraft archive, only for a mission that bootstraps an intro
-(`Mech3/AircraftStage.cs`). `piratefighter` is built as a prop with no pilot and no flight model,
+(`Mech3/Anim/AircraftStage.cs`). `piratefighter` is built as a prop with no pilot and no flight model,
 drawn in the archive's own shipped state: the node is ACTIVE in `planes.zbd`, the shared
 `piratefighter` reader def's `RESET_STATE` asserts its children's states and never its own, and
 `gi_pfighter1`'s `OBJECT_ACTIVE_STATE [piratefighter, true]` re-asserts what already holds. That
@@ -752,7 +752,7 @@ not one: `brig_hook`/`fury_hook`/`peace_hook` carry an extra `l_arm`/`r_arm` lev
 table.** CSVM indexes it there when the flight rigs are built, and again after an airframe swap,
 rebased onto the chapter's cross-archive base the same way the staged intro aircraft are
 (`AircraftStage.StageFlown`); the docking-hook group is built for a human rig and parked at its
-archive-authored inactive bit (`Mech3/PlaneBuilder.cs`). ⚠ That rebased index deliberately runs no
+archive-authored inactive bit (`Mech3/Scene/PlaneBuilder.cs`). ⚠ That rebased index deliberately runs no
 general `RESET_STATE` pass, since a chapter definition anchoring on a generic airframe node name must
 not re-pose a live aeroplane, so `StageFlown` applies the two scoped passes the arms need through
 `AnimRuntime.ParkDockingHook`. ⚠ The airframe node's own visibility is that ACTIVE bit, so the flight
@@ -1151,7 +1151,7 @@ three codes. Three divergences, each deliberate:
 - **965's rebuild flies the Blue Streak build in its shipped skins, unpainted.** The case's tables
   (40/30 with both twin bytes, two hardpoints of six, 20 armour across, the injector bit) are the
   special-plane template for airframe 3 (`docs/org/hangar.md`), so CSVM assembles the rebuild
-  from `CampaignProgression.AwardBuild(3)` (`AirframeSwapCode.AwardAirframe`) rather than the
+  from `AwardPlanes.Build(3)` (`AirframeSwapCode.AwardAirframe`) rather than the
   stock fit, with its two rockets on the case's own pylons 1 and 2 (`AirframeSwapCode.Hardpoints`)
   where the template's 1/1 is 1 and 5, and the same swap onto `player_bhawk` with no build stays a
   stock Bloodhawk with no injector. The livery is the absence of one: `pbloodhawk` authors no `paint_pattern`, and

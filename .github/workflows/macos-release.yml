@@ -80,7 +80,10 @@ jobs:
       # The bake needs a live Metal device, so this runs with a window, not --headless (see
       # ExportRelease.ps1). Godot's own signer is off: its entitlements blob is one the kernel
       # refuses, and codesign signs below.
+      # CSVM_SHIP leaves the engine suites out: the players' build (CSVM.csproj).
       - name: Export with the Shader Baker
+        env:
+          CSVM_SHIP: 1
         run: |
           $preset = 'CSVM/export_presets.cfg'
           $text = (Get-Content $preset -Raw).Replace('shader_baker/enabled=false', 'shader_baker/enabled=true').Replace('codesign/codesign=1', 'codesign/codesign=0')
@@ -99,6 +102,13 @@ jobs:
           $webRtc = ./scripts/InstallWebRtc.ps1 -Root $PWD -Verify
           Set-Location out
           ditto -x -k CSVM.zip stage
+          # One assembly per architecture. The suites' namespace stands in its metadata as plain text.
+          $dlls = @(Get-ChildItem stage/CSVM.app/Contents/Resources -Recurse -File -Filter CSVM.dll)
+          if ($dlls.Count -lt 1) { throw 'CSVM.app holds no CSVM.dll' }
+          foreach ($dll in $dlls) {
+            $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($dll.FullName))
+            if ($text.Contains('CSVM.Testing')) { throw "$($dll.FullName) holds the engine suites" }
+          }
           # Nested code first, then the app itself with the hardened runtime and the .NET entitlements.
           codesign --force --deep --sign - stage/CSVM.app
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

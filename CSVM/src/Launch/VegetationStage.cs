@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.City;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -66,7 +70,7 @@ internal sealed class VegetationStage
 
     /// <summary>The canopy clumps standing, with their tiles and rate, null while none stand. Rich on
     /// and the chapter or --canopy-clumps draws them.</summary>
-    public Mech3.CanopyClumps.Field? CanopyClumpField { get; private set; }
+    public Mech3.Vegetation.CanopyClumps.Field? CanopyClumpField { get; private set; }
 
     /// <summary>The canopy clumps' node over the map, null while none stand.</summary>
     public Node3D? CanopyClumps => CanopyClumpField?.Root;
@@ -75,7 +79,7 @@ internal sealed class VegetationStage
     public Node3D? GroundCover { get; private set; }
 
     /// <summary>The ground cover cards, standing while Rich is on and the Ground Cover word is cards.</summary>
-    public Mech3.GroundCover.Field? GroundCoverCards { get; private set; }
+    public Mech3.Vegetation.GroundCover.Field? GroundCoverCards { get; private set; }
 
     /// <summary>Cuts the clutter cells again and draws the map edge's copies and the clumps after
     /// it. The live View Distance, Vegetation Quality, 3D Scenery and Ground Cover words and the
@@ -141,23 +145,23 @@ internal sealed class VegetationStage
         // A script switching an island on or off rebuilds both on the next frame, from the ground then standing.
         if (Clutter?.Vegetation is { } picks)
             Clutter.FollowGround(t => CanopyMask.IsCanopy(picks, t) || picks.CoverFor(t) != null, () => _groundSwitched = true);
-        bool wanted = (_spec.Look.CanopyClumps ?? Mech3.CanopyClumps.DefaultOn(_spec.World.Chapter)) && VegetationQualitySetting.RichOn;
+        bool wanted = (_spec.Look.CanopyClumps ?? Mech3.Vegetation.CanopyClumps.DefaultOn(_spec.World.Chapter)) && VegetationQualitySetting.RichOn;
         if (CanopyClumpField != null && (!wanted || rebake))
         {
             Drop(CanopyClumpField.Root);
             CanopyClumpField = null;
             _edgeExtender?.SetClumps(null);
-            Mech3.CanopyClumps.Handover(Clutter?.ExportedKinds, false);
+            Mech3.Vegetation.CanopyClumps.Handover(Clutter?.ExportedKinds, false);
         }
         // The crown models over painted canopy follow the 3D Scenery word on standing clumps, with no rebuild.
         CanopyClumpField?.FollowModels();
         if (CanopyClumpField is { HandsOver: true })
-            Mech3.CanopyClumps.Handover(Clutter?.ExportedKinds, true);
+            Mech3.Vegetation.CanopyClumps.Handover(Clutter?.ExportedKinds, true);
         if (!wanted || CanopyClumpField != null || _textures == null
             || Clutter?.ExportedKinds is not { } kinds || Clutter.Vegetation is not { } entry || Clutter.Canopy() is not { } mask)
             return;
         string chapter = _spec.World.Chapter?.ToUpperInvariant() ?? "";
-        CanopyClumpField = Mech3.CanopyClumps.Build(mask, kinds, entry, _textures, card => Mech3.CanopyClumps.TileFor(chapter, card), chapter, Clutter.Hangars, Clutter.Ways);
+        CanopyClumpField = Mech3.Vegetation.CanopyClumps.Build(mask, kinds, entry, _textures, card => Mech3.Vegetation.CanopyClumps.TileFor(chapter, card), chapter, Clutter.Hangars, Clutter.Ways);
         if (CanopyClumpField == null)
             return;
         _plane.AddChild(CanopyClumpField.Root);
@@ -185,7 +189,7 @@ internal sealed class VegetationStage
         entry = DebugCrops(entry);
         if (cards && GroundCoverCards == null)
         {
-            GroundCoverCards = Mech3.GroundCover.Build(Clutter.Gamez, _textures, Clutter.Mask, entry, _spec.World.Chapter ?? "", Clutter.SwitchedOff(), Clutter.Hangars);
+            GroundCoverCards = Mech3.Vegetation.GroundCover.Build(Clutter.Gamez, _textures, Clutter.Mask, entry, _spec.World.Chapter ?? "", Clutter.SwitchedOff(), Clutter.Hangars);
             if (GroundCoverCards != null)
                 _plane.AddChild(GroundCoverCards.Root);
         }
@@ -222,7 +226,7 @@ internal sealed class VegetationStage
             Brush = entry.Brush,
             Buildings = entry.Buildings,
             Clearance = entry.Clearance,
-            Cover = entry.Cover.Select(c => c.Grows == Mech3.GroundCover.Cover.Wheat ? c with { Grows = Mech3.GroundCover.Cover.Crop } : c).ToList(),
+            Cover = entry.Cover.Select(c => c.Grows == Mech3.Vegetation.GroundCover.Cover.Wheat ? c with { Grows = Mech3.Vegetation.GroundCover.Cover.Crop } : c).ToList(),
         };
     }
 }

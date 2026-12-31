@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using Godot;
 
@@ -200,7 +201,7 @@ public sealed partial class MarkerOverlay : Node3D
             _holder.AddChild(Gizmo(world, color));
             // Stack a co-located pair's labels up the airframe so both names read.
             var labelPos = world + planeUp * (StackSpacing * stackIndex[i]);
-            var label = MarkerLabel(nodes[i].GetMeta(AnimRuntime.NameMeta).AsString(), labelPos, color);
+            var label = MarkerLabel(nodes[i].GetMeta(BuiltNode.NameMeta).AsString(), labelPos, color);
             _holder.AddChild(label);
             // Firepoints (and the shared-mount pairs) are the point of the overlay, so they win a
             // contested screen cell over a pylon; pylons crowd the wing and are secondary here.
@@ -293,8 +294,8 @@ public sealed partial class MarkerOverlay : Node3D
     {
         foreach (var child in node.GetChildren())
         {
-            if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                && MarkerRig.Classify(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), out var kind, out _))
+            if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                && MarkerRig.Classify(n3d.GetMeta(BuiltNode.NameMeta).AsString(), out var kind, out _))
             {
                 nodes.Add(n3d);
                 kinds.Add(kind);

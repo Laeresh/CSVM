@@ -181,7 +181,7 @@ internal static class CareerPortContent
 
             foreach (var (rocket, n) in state.Hold.Rockets)
             {
-                int per = state.Tunes.RocketRack(rocket);
+                int per = state.Tunes.Market.RocketRack(rocket);
                 lines.Add((PackageCells(n, per, career.RocketLabel(rocket), state.Market.RocketsSalePrice(rocket, Math.Min(n, per))), null, () => career.SellRockets(rocket, 1)));
             }
         }

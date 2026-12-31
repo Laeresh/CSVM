@@ -5,6 +5,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Menu;
@@ -190,7 +191,7 @@ internal static class HullHitSuites
         }
 
         public DestructibleRegistry.Instance Part(string name) =>
-            _session.WorldRuntime!.Destructibles.All.First(p => Hull.IsAncestorOf(p.DamageNode) && AnimRuntime.NameOf(p.Anchor) == name);
+            _session.WorldRuntime!.Destructibles.All.First(p => Hull.IsAncestorOf(p.DamageNode) && BuiltNode.NameOf(p.Anchor) == name);
 
         public int CountOn(DestructibleRegistry.Instance pool) => Hits.Marks.Marked.Where(m => pool.DamageNode.IsAncestorOf(m.Part)).Sum(m => m.Count);
 

@@ -251,23 +251,76 @@ public class LogbookMotionTests
     {
         var moored = CSVM.Session.Career.CareerPorts.All[0];
         var picked = CSVM.Session.Career.CareerPorts.All[^1];
-        var none = new BoardLayers();
-        CareerChartPage.Sheets.Compose(none, moored, null, march: 0f);
-        Assert.Empty(none.Strokes);
+        static BoardPanel Flown(LogbookMotion motion, CSVM.Session.Career.Port moored, CSVM.Session.Career.Port? picked)
+        {
+            var layers = new BoardLayers();
+            CareerChartPage.Sheets.Compose(layers, moored, picked, motion);
+            Assert.Empty(layers.Strokes);
+            return Assert.Single(layers.Overlays, o => o.Pictures.Count > 0);
+        }
+
+        Assert.Empty(Flown(new LogbookMotion(0d), moored, null).Strokes);
 
         // At rest the route still runs, its dashes where a march of 0 puts them.
-        var still = new BoardLayers();
-        CareerChartPage.Sheets.Compose(still, moored, picked, march: new LogbookMotion(LogbookMotion.Settled).March);
-        Assert.NotEmpty(still.Strokes);
+        var still = Flown(new LogbookMotion(LogbookMotion.Settled), moored, picked).Strokes;
+        Assert.NotEmpty(still);
 
         // Half a second in, the dashes stand that share of a run further on. A 3 px march moves every dash 3 px toward the port.
         Assert.Equal(0.5 / LogbookMotion.MarchTime * LogbookMotion.MarchRun, new LogbookMotion(0.5).March, 3);
-        var moved = new BoardLayers();
-        CareerChartPage.Sheets.Compose(moved, moored, picked, march: 3f);
+        var moved = Flown(new LogbookMotion(3d / LogbookMotion.MarchRun * LogbookMotion.MarchTime), moored, picked).Strokes;
         var (to, from) = (CareerChartPage.Sheets.PinAt(picked), CareerChartPage.Sheets.PinAt(moored));
         float Along(BoardStroke s) => ((s.X1 - from.X) * (to.X - from.X)) + ((s.Y1 - from.Y) * (to.Y - from.Y));
         float length = MathF.Sqrt(((to.X - from.X) * (to.X - from.X)) + ((to.Y - from.Y) * (to.Y - from.Y)));
-        Assert.InRange((Along(moved.Strokes[0]) - Along(still.Strokes[0])) / length, 2.9f, 3.1f);
+        Assert.InRange((Along(moved[0]) - Along(still[0])) / length, 2.9f, 3.1f);
+    }
+
+    [Fact]
+    public void AnArrival_AsksForComposesUntilItsLastMotionWasDrawnLanded_AndTheLoopsAskForNone()
+    {
+        var motion = new LogbookMotion(null);
+        motion.Arrive(LogbookArrival.Unroll);
+        float Compose() => MathF.Min(motion.Unroll, motion.Progress(LogbookArrival.Unroll, LogbookMotion.StampDelay, LogbookMotion.StampTime));
+
+        // The last compose asked for shows both motions at their ends, and the clock runs on without asking again.
+        int composes = 1;
+        float shown = Compose();
+        while (motion.Advance(1d / 60d))
+        {
+            Assert.InRange(++composes, 0, 600);
+            shown = Compose();
+        }
+
+        Assert.Equal(1f, shown);
+        Assert.InRange(motion.Since, LogbookMotion.StampDelay + LogbookMotion.StampTime, LogbookMotion.StampDelay + LogbookMotion.StampTime + 0.1);
+        float march = motion.March;
+        Assert.False(motion.Advance(1d / 60d));
+        Assert.True(motion.March > march);
+
+        // An arrival no motion plays on is composed once.
+        motion.Arrive(LogbookArrival.None);
+        Assert.True(motion.Advance(1d / 60d));
+        Assert.False(motion.Advance(1d / 60d));
+    }
+
+    [Fact]
+    public void AMovingPanel_IsDrawnAnewAtItsClock_AndKeepsThePlaceItsPageGaveIt()
+    {
+        float at = 1f;
+        var page = new BoardLayers { Shift = (5f, 0f), Fade = 0.5f };
+        page.AddMoving(now => now.Fills.Add(new BoardFill(at, 0f, 1f, 1f, 0, 0, 0)));
+        var board = new BoardLayers();
+        board.AddPage(page, 0f);
+
+        at = 2f;
+        var laid = board.Overlays[^1];
+        Assert.Equal(1f, Assert.Single(laid.Fills).X);
+        var moved = laid.Reposed();
+        Assert.Equal(2f, Assert.Single(moved.Fills).X);
+        Assert.Equal((laid.Shift, laid.Fade), (moved.Shift, moved.Fade));
+        Assert.Equal(((5f, 0f), 0.5f), (moved.Shift, moved.Fade));
+
+        // A panel that stands still is its own next pose.
+        Assert.Same(board.Overlays[0], board.Overlays[0].Reposed());
     }
 
     [Fact]

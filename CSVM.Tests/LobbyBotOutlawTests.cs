@@ -7,6 +7,7 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.Spec;

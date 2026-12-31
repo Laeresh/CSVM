@@ -33,13 +33,13 @@ public sealed class Hands
     /// <summary>The weekly wages the Articles in force pay the crew (<see cref="Articles.WageOf"/>), which each payday charges.</summary>
     public int WageBill => _crew.Sum(c => Articles.WageOf(c, ArticlesMode, Tunes));
 
-    /// <summary>What the crew was paid in shares and wages over the last <see cref="CareerTunes.SharesWeeks"/>, or fewer early on,
+    /// <summary>What the crew was paid in shares and wages over the last <see cref="CrewTunes.SharesWeeks"/>, or fewer early on,
     /// as a part of its asking wages. A hire fee does not count. 1 before the first payday and with no crew.</summary>
     public double SharesAgainstWages
     {
         get
         {
-            int weeks = Math.Min(Tunes.SharesWeeks, _career.Day / CareerTunes.DaysPerWeek);
+            int weeks = Math.Min(Tunes.Crew.SharesWeeks, _career.Day / CareerTunes.DaysPerWeek);
             // shortcut: a fresh hire's wage counts for every week, keep each member's joining day if it bothers players.
             int asked = weeks * _crew.Sum(c => c.Wage);
             int since = _career.Day - (weeks * CareerTunes.DaysPerWeek);
@@ -71,14 +71,14 @@ public sealed class Hands
     public IReadOnlyList<CrewMember> AngryCrew => _crew.Where(c => Articles.Angry(c, Tunes)).ToList();
 
     /// <summary>Whether enough of the crew are angry at once for a mutiny: at least
-    /// <see cref="CareerTunes.MutinyAngryShare"/> of the members past the captain, and at least
-    /// <see cref="CareerTunes.MutinyMinAngry"/>. The career raises nothing on it; the mutiny event reads it.</summary>
+    /// <see cref="CrewTunes.MutinyAngryShare"/> of the members past the captain, and at least
+    /// <see cref="CrewTunes.MutinyMinAngry"/>. The career raises nothing on it; the mutiny event reads it.</summary>
     public bool MutinyBrewing
     {
         get
         {
             int angry = AngryCrew.Count;
-            return angry >= Tunes.MutinyMinAngry && angry >= (_crew.Count - 1) * Tunes.MutinyAngryShare;
+            return angry >= Tunes.Crew.MutinyMinAngry && angry >= (_crew.Count - 1) * Tunes.Crew.MutinyAngryShare;
         }
     }
 
@@ -101,10 +101,10 @@ public sealed class Hands
 
     /// <summary>The navigator's factor on a trip's days, 1 without one; travel rounds the days and
     /// keeps at least one.</summary>
-    public double NavigatorDaysFactor => 1 - (Tunes.NavigatorDaysCutPerSkill * NavigatorSkill);
+    public double NavigatorDaysFactor => 1 - (Tunes.Crew.NavigatorDaysCutPerSkill * NavigatorSkill);
 
     /// <summary>What the navigator takes off a trip's ambush chance, as a probability; 0 without one.</summary>
-    public double NavigatorAmbushCut => Tunes.NavigatorAmbushCutPerSkill * NavigatorSkill;
+    public double NavigatorAmbushCut => Tunes.Crew.NavigatorAmbushCutPerSkill * NavigatorSkill;
 
     /// <summary>Whether a fit radio operator is aboard; without one the board reveals nothing.</summary>
     public bool RadioOperatorAboard => _crew.Any(c => c.Role == CrewRole.RadioOperator && c.IsFit);
@@ -177,23 +177,23 @@ public sealed class Hands
         return _career.Rivals.Attach(Enlist(candidate));
     }
 
-    /// <summary>The one-off fee hiring <paramref name="candidate"/> costs: <see cref="CareerTunes.HireFeeWeeks"/>
+    /// <summary>The one-off fee hiring <paramref name="candidate"/> costs: <see cref="CrewTunes.HireFeeWeeks"/>
     /// of its asking wage.</summary>
     public int HireFee(CrewMember candidate)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        return (int)Math.Round(candidate.Wage * Tunes.HireFeeWeeks, MidpointRounding.AwayFromZero);
+        return (int)Math.Round(candidate.Wage * Tunes.Crew.HireFeeWeeks, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>The crew id of the wingman who turns on the captain in <paramref name="order"/>'s sortie, or null. It is the
-    /// first traitor among its wingmen passing <see cref="CareerTunes.TraitorTurnChance"/> on the <c>"traitor-turn"</c> stream.
+    /// first traitor among its wingmen passing <see cref="CrewTunes.TraitorTurnChance"/> on the <c>"traitor-turn"</c> stream.
     /// The roll is keyed by the contract's seed and the member; a Legends order, with no contract, turns none.</summary>
     public int? Turncoat(SortieOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
         return order.Contract is not { } contract ? null : order.Seats.Skip(1).Where(s => s.Loan == null).Select(s => _crew.Find(c => c.Id == s.Pilot.Id))
             .FirstOrDefault(c => c is { Traitor: true }
-                && CareerDice.For(_career.Seed, "traitor-turn", unchecked((long)contract.Seed), c.Id).Unit(0) < Tunes.TraitorTurnChance)?.Id;
+                && CareerDice.For(_career.Seed, "traitor-turn", unchecked((long)contract.Seed), c.Id).Unit(0) < Tunes.Crew.TraitorTurnChance)?.Id;
     }
 
     /// <summary>
@@ -222,7 +222,7 @@ public sealed class Hands
             member.Crashes += report.Crashed ? 1 : 0;
             if (member.IsPilot || member.Settled)
             {
-                member.Experience += (first ? Tunes.ExperiencePerSortie : 0) + (Tunes.ExperiencePerKill * report.Kills);
+                member.Experience += (first ? Tunes.Crew.ExperiencePerSortie : 0) + (Tunes.Crew.ExperiencePerKill * report.Kills);
                 member.LevelUp(Tunes);
             }
         }
@@ -235,14 +235,14 @@ public sealed class Hands
         if (Captain is { Settled: false } captain)
         {
             captain.SetSkills(stats);
-            captain.Experience = (captain.Sorties * Tunes.ExperiencePerSortie) + (captain.Kills * Tunes.ExperiencePerKill);
+            captain.Experience = (captain.Sorties * Tunes.Crew.ExperiencePerSortie) + (captain.Kills * Tunes.Crew.ExperiencePerKill);
             captain.LevelUp(Tunes);
         }
     }
 
     /// <summary>Raises <paramref name="skill"/> of pilot <paramref name="id"/>, or of the captain, by one point, spending one of the
     /// stat points their levels gave. A pilot's asking wage rises by
-    /// <see cref="CareerTunes.RaiseWageShare"/> of the step a recruit's wage takes for that point.
+    /// <see cref="CrewTunes.RaiseWageShare"/> of the step a recruit's wage takes for that point.
     /// Refused for the ground crew, a stat already at <see cref="CrewMember.MaxSkill"/>, or no point to spend.</summary>
     public bool RaiseSkill(int id, PilotSkill skill)
     {
@@ -252,18 +252,18 @@ public sealed class Hands
             return false;
         }
 
-        int before = Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average());
+        int before = Tunes.Crew.WageFor(CrewRole.Pilot, Skills(pilot).Average());
         pilot.StatPoints--;
         pilot[skill]++;
-        int step = pilot.IsPilot ? Tunes.WageFor(CrewRole.Pilot, Skills(pilot).Average()) - before : 0;
-        pilot.Wage += (int)Math.Round(step * Tunes.RaiseWageShare, MidpointRounding.AwayFromZero);
+        int step = pilot.IsPilot ? Tunes.Crew.WageFor(CrewRole.Pilot, Skills(pilot).Average()) - before : 0;
+        pilot.Wage += (int)Math.Round(step * Tunes.Crew.RaiseWageShare, MidpointRounding.AwayFromZero);
         return true;
 
         static IEnumerable<int> Skills(CrewMember p) => Enum.GetValues<PilotSkill>().Select(s => p[s]);
     }
 
     /// <summary>What an injury draw <paramref name="roll"/> in [0, 1) comes to on the odds row the
-    /// bail-out and a <paramref name="heavy"/> plane pick. A captain is killed only on <see cref="CareerTunes.CaptainMortal"/>
+    /// bail-out and a <paramref name="heavy"/> plane pick. A captain is killed only on <see cref="CrewTunes.CaptainMortal"/>
     /// tunes; otherwise that roll is badly hurt. <paramref name="share"/> scales the odds of every hurt (<see cref="PilotBonus.Injury"/>).
     /// Pure, so the session rolls it at the down (zeppelin-travel decision 15).</summary>
     internal static InjuryOutcome InjuryOf(double roll, bool bailed, bool heavy, bool captain, CareerTunes tunes, double share = 1)
@@ -271,22 +271,22 @@ public sealed class Hands
         roll /= share;
         var odds = (bailed, heavy) switch
         {
-            (true, false) => tunes.BailedInjuryOdds,
-            (true, true) => tunes.BailedHeavyInjuryOdds,
-            (false, false) => tunes.RodeDownInjuryOdds,
-            _ => tunes.RodeDownHeavyInjuryOdds,
+            (true, false) => tunes.Crew.BailedInjuryOdds,
+            (true, true) => tunes.Crew.BailedHeavyInjuryOdds,
+            (false, false) => tunes.Crew.RodeDownInjuryOdds,
+            _ => tunes.Crew.RodeDownHeavyInjuryOdds,
         };
         var outcome = roll < odds.Killed ? InjuryOutcome.Killed
             : roll < odds.Killed + odds.BadlyHurt ? InjuryOutcome.BadlyHurt
             : roll < odds.Killed + odds.BadlyHurt + odds.Wounded ? InjuryOutcome.Wounded
             : InjuryOutcome.Unhurt;
-        return outcome == InjuryOutcome.Killed && captain && !tunes.CaptainMortal ? InjuryOutcome.BadlyHurt : outcome;
+        return outcome == InjuryOutcome.Killed && captain && !tunes.Crew.CaptainMortal ? InjuryOutcome.BadlyHurt : outcome;
     }
 
     /// <summary>Whether a plane that lost <paramref name="lost"/> armour units of its
-    /// <paramref name="capacity"/> was shot to pieces (<see cref="CareerTunes.HeavyDamageShare"/>).</summary>
+    /// <paramref name="capacity"/> was shot to pieces (<see cref="CrewTunes.HeavyDamageShare"/>).</summary>
     internal static bool HeavyDamage(int lost, int capacity, CareerTunes tunes) =>
-        lost > 0 && lost >= tunes.HeavyDamageShare * capacity;
+        lost > 0 && lost >= tunes.Crew.HeavyDamageShare * capacity;
 
     /// <summary>Restores a saved crew exactly; the store's seam.</summary>
     internal void RestoreCrew(IEnumerable<CrewMember> crew, int nextId)
@@ -303,14 +303,14 @@ public sealed class Hands
     internal void EnlistStartingCrew()
     {
         int n = 0;
-        CrewMember Roll(CrewRole role) => CrewMember.Roll(role, CareerDice.For(_career.Seed, "start-crew", n++), Tunes.StartingSkill, Tunes, taken: Names);
+        CrewMember Roll(CrewRole role) => CrewMember.Roll(role, CareerDice.For(_career.Seed, "start-crew", n++), Tunes.Crew.StartingSkill, Tunes, taken: Names);
         Enlist(Roll(CrewRole.Captain));
         for (int i = 1; i < _career.Planes.Count; i++)
         {
             Enlist(Roll(CrewRole.Pilot));
         }
 
-        foreach (var role in Tunes.StartingGroundCrew)
+        foreach (var role in Tunes.Crew.StartingGroundCrew)
         {
             Enlist(Roll(role));
         }
@@ -319,7 +319,7 @@ public sealed class Hands
     /// <summary>Rolls the injury of crashed <paramref name="report"/>'s flier on the career's <c>injury</c>
     /// stream, keyed by the day and the plane, by <see cref="InjuryOf"/>. An outcome the report
     /// carries from the down stands. A killed pilot leaves the crew. A killed captain is badly hurt instead, except on
-    /// <see cref="CareerTunes.CaptainMortal"/> tunes, where the death ends the career (<see cref="CareerState.CaptainKilled"/>).
+    /// <see cref="CrewTunes.CaptainMortal"/> tunes, where the death ends the career (<see cref="CareerState.CaptainKilled"/>).
     /// Null when no captain or pilot flew the plane.</summary>
     internal CrewInjury? RollInjury(PlaneReport report)
     {
@@ -337,7 +337,7 @@ public sealed class Hands
         var outcome = report.Injury ?? InjuryOf(dice.Unit(0), report.Bailed, heavy, member.Role == CrewRole.Captain, Tunes, report.InjuryShare);
         if (outcome == InjuryOutcome.Killed && member.Role == CrewRole.Captain)
         {
-            if (!Tunes.CaptainMortal)
+            if (!Tunes.Crew.CaptainMortal)
             {
                 outcome = InjuryOutcome.BadlyHurt;
             }
@@ -360,13 +360,13 @@ public sealed class Hands
         }
 
         // The surgeon shortens the roll itself, so the debrief's days are the days out.
-        var (min, max) = outcome == InjuryOutcome.Wounded ? Tunes.WoundedDays : Tunes.BadlyHurtDays;
+        var (min, max) = outcome == InjuryOutcome.Wounded ? Tunes.Crew.WoundedDays : Tunes.Crew.BadlyHurtDays;
         int surgeon = _crew.Where(c => c.Role == CrewRole.Surgeon).Select(c => c.Skill).DefaultIfEmpty(0).Max();
-        int days = Math.Max(1, (int)Math.Round(dice.Range(1, min, max) * (1 - (Tunes.SurgeonCutPerSkill * surgeon)), MidpointRounding.AwayFromZero));
+        int days = Math.Max(1, (int)Math.Round(dice.Range(1, min, max) * (1 - (Tunes.Crew.SurgeonCutPerSkill * surgeon)), MidpointRounding.AwayFromZero));
         member.Injury = outcome == InjuryOutcome.Wounded ? InjuryState.Wounded : InjuryState.BadlyHurt;
         member.InjuryDaysLeft = days;
         var rated = Enum.GetValues<PilotSkill>().Where(s => member.IsPilot && member[s] > 0).ToArray();
-        if (outcome != InjuryOutcome.BadlyHurt || rated.Length == 0 || dice.Unit(2) >= Tunes.BadlyHurtSkillLossChance)
+        if (outcome != InjuryOutcome.BadlyHurt || rated.Length == 0 || dice.Unit(2) >= Tunes.Crew.BadlyHurtSkillLossChance)
         {
             return new CrewInjury(member, outcome, days, null);
         }
@@ -411,15 +411,15 @@ public sealed class Hands
     internal void WeighWeek(bool wagesMet)
     {
         var zeppelin = _career.Zeppelin;
-        int kept = (zeppelin.GasCellsWrecked ? 0 : Tunes.MoraleWellKept)
+        int kept = (zeppelin.GasCellsWrecked ? 0 : Tunes.Crew.MoraleWellKept)
             + (Tunes.MoralePerQuartersLevel * (zeppelin.Level(ZeppelinModule.CrewQuarters) - 1));
-        int rest = DaysAway == 0 ? Tunes.MoraleWeekInPort : 0;
+        int rest = DaysAway == 0 ? Tunes.Crew.MoraleWeekInPort : 0;
         double shares = ArticlesMode == ArticlesMode.Shares ? SharesAgainstWages : 1.0;
-        var (sharesMove, sharesCause) = shares < Tunes.SharesThinLine ? (-Tunes.MoraleThinShares, MoraleCause.ThinShares)
-            : shares > Tunes.SharesRichLine ? (Tunes.MoraleRichShares, MoraleCause.RichShares) : (0, MoraleCause.Payday);
+        var (sharesMove, sharesCause) = shares < Tunes.Crew.SharesThinLine ? (-Tunes.Crew.MoraleThinShares, MoraleCause.ThinShares)
+            : shares > Tunes.Crew.SharesRichLine ? (Tunes.Crew.MoraleRichShares, MoraleCause.RichShares) : (0, MoraleCause.Payday);
         foreach (var member in _crew.Where(c => c.Role != CrewRole.Captain))
         {
-            int pay = Articles.WageOf(member, ArticlesMode, Tunes) == 0 ? 0 : wagesMet ? Tunes.MoralePayMet : -Tunes.MoraleUnpaid;
+            int pay = Articles.WageOf(member, ArticlesMode, Tunes) == 0 ? 0 : wagesMet ? Tunes.Crew.MoralePayMet : -Tunes.Crew.MoraleUnpaid;
             member.MoveMorale(pay + sharesMove + rest + kept, pay < 0 ? MoraleCause.Unpaid : sharesCause);
             member.Traitor |= CareerDice.For(_career.Seed, "traitor", _career.Week, member.Id).Unit(0) < Articles.TraitorChance(member, Tunes);
         }
@@ -431,7 +431,7 @@ public sealed class Hands
 
     /// <summary>The payday's meal: a ration for each of the crew, the captain too, out of the opened crate and then the hold's. What
     /// lacks is bought <paramref name="inPort"/> at the port's grain price, as a bill. Under way it costs everyone
-    /// <see cref="CareerTunes.MoraleShortRations"/>.</summary>
+    /// <see cref="CrewTunes.MoraleShortRations"/>.</summary>
     internal void Feed(bool inPort)
     {
         foreach (var (goods, rations) in Tunes.CrateRations)
@@ -451,7 +451,7 @@ public sealed class Hands
         }
         else if (lacking > 0)
         {
-            ShakeCrew(-Tunes.MoraleShortRations, MoraleCause.ShortRations);
+            ShakeCrew(-Tunes.Crew.MoraleShortRations, MoraleCause.ShortRations);
         }
     }
 
@@ -465,24 +465,24 @@ public sealed class Hands
         {
             foreach (var member in _crew.Where(c => Articles.ShareOf(c, ArticlesMode, Tunes) > 0))
             {
-                member.MoveMorale(Tunes.MoralePayMet, MoraleCause.Share);
+                member.MoveMorale(Tunes.Crew.MoralePayMet, MoraleCause.Share);
             }
         }
 
-        ShakeCrew(won ? Tunes.MoraleWin : -Tunes.MoraleFailed, won ? MoraleCause.Won : MoraleCause.Failed);
+        ShakeCrew(won ? Tunes.Crew.MoraleWin : -Tunes.Crew.MoraleFailed, won ? MoraleCause.Won : MoraleCause.Failed);
         var wingmen = injuries.Where(i => i.Member.Role != CrewRole.Captain).ToList();
-        ShakeCrew(-Tunes.MoraleWingmanDown * wingmen.Count(i => i.Outcome != InjuryOutcome.Killed), MoraleCause.WingmanDown);
-        ShakeCrew(-Tunes.MoraleDeath * wingmen.Count(i => i.Outcome == InjuryOutcome.Killed), MoraleCause.Killed);
+        ShakeCrew(-Tunes.Crew.MoraleWingmanDown * wingmen.Count(i => i.Outcome != InjuryOutcome.Killed), MoraleCause.WingmanDown);
+        ShakeCrew(-Tunes.Crew.MoraleDeath * wingmen.Count(i => i.Outcome == InjuryOutcome.Killed), MoraleCause.Killed);
         foreach (var member in _crew.Where(c => Articles.BreaksCode(c, contract.Job, Tunes)))
         {
-            member.MoveMorale(-Tunes.MoraleCodeBroken, MoraleCause.CodeBroken);
+            member.MoveMorale(-Tunes.Crew.MoraleCodeBroken, MoraleCause.CodeBroken);
         }
     }
 
     /// <summary>On arrival: a long trip costs morale, then whoever is below the leave line goes, a ledger note each.</summary>
     internal void ArriveCrew(int tripDays)
     {
-        ShakeCrew(tripDays > Tunes.LongTripDays ? -Tunes.MoraleLongTrip : 0, MoraleCause.LongTrip);
+        ShakeCrew(tripDays > Tunes.Crew.LongTripDays ? -Tunes.Crew.MoraleLongTrip : 0, MoraleCause.LongTrip);
         foreach (var member in _crew.Where(c => Articles.Leaves(c, Tunes)).ToList())
         {
             Dismiss(member.Id);
@@ -502,7 +502,7 @@ public sealed class Hands
                     .Where(s => p.Build.Guns[s].Calibre != null && !p.DamagedParts.HasFlag(PlaneInstance.GunPart(s)))
                     .Select(s => (Plane: p, Slot: s)))
                 .ToList();
-            if (guns.Count == 0 || dice.Unit(0) >= Tunes.SabotageChance || Caught(mechanic, dice.Unit(1)))
+            if (guns.Count == 0 || dice.Unit(0) >= Tunes.Crew.SabotageChance || Caught(mechanic, dice.Unit(1)))
             {
                 continue;
             }
@@ -520,7 +520,7 @@ public sealed class Hands
         foreach (var hand in _crew.Where(c => c.Traitor && c.IsGroundCrew))
         {
             var dice = CareerDice.For(_career.Seed, "tipoff", _career.Day, hand.Id);
-            tipped |= dice.Unit(0) < Tunes.TipOffChance && !Caught(hand, dice.Unit(1));
+            tipped |= dice.Unit(0) < Tunes.Crew.TipOffChance && !Caught(hand, dice.Unit(1));
         }
 
         return tipped;
@@ -576,7 +576,7 @@ public sealed class Hands
     private bool Caught(CrewMember traitor, double roll)
     {
         int skill = _crew.Where(c => c.Role == CrewRole.RadioOperator && c.IsFit && !c.Traitor).Select(c => c.Skill).DefaultIfEmpty(0).Max();
-        if (roll >= skill * Tunes.RadioCatchPerSkill)
+        if (roll >= skill * Tunes.Crew.RadioCatchPerSkill)
         {
             return false;
         }

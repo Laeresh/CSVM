@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;
@@ -164,11 +165,10 @@ internal static class AlphaCutoutRaySuites
         ctx.Note($"{reached} of {total} rays at {Tank} reach it; the rest stop on {worst}");
     }
 
-    // BL-477's second half: the tanks were killed in the original by a rocket that struck the HULL
-    // UNDERSIDE above them, not by a round through the truss. The truss is a lateral screen around
-    // the tanks rather than a roof over them, so the shipped data has no polygon between the
-    // underside plate `g482` and the tank tops; this asks whether our colliders agree, by running
-    // the production splash cover ray (ProjectilePool.BlastCoverBetween) from that burst.
+    // BL-477's second half: a rocket that struck the HULL UNDERSIDE above the tanks killed them in the original, not
+    // a round through the truss. The truss is a lateral screen around the tanks rather than a roof over them. So the
+    // shipped data has no polygon between the underside plate `g482` and the tank tops. This asks whether our
+    // colliders agree, by running the production splash cover ray (Blast.CoverBetween) from that burst.
     private static void BlastCover(TestContext ctx, TestWorld world, Node3D host, StringBuilder report)
     {
         var runtime = world.Session.Runtime;
@@ -219,7 +219,7 @@ internal static class AlphaCutoutRaySuites
         {
             foreach (var t in tanks)
             {
-                bool covered = pool.BlastCoverBetween(space, burst, normal, t.Centre, t.Rid, out var cover);
+                bool covered = pool.Blast.CoverBetween(space, burst, normal, t.Centre, t.Rid, out var cover);
                 report.AppendLine($"  {t.Name}: {(covered ? "COVERED by " + OwnerName(cover) : "clear")}"
                     + $" at {burst.DistanceTo(t.Centre):0.0} m");
                 string stands = covered ? $", but {OwnerName(cover)} stands in it" : string.Empty;
@@ -230,7 +230,7 @@ internal static class AlphaCutoutRaySuites
             // The able-to-fail control: the same test from outside the truss, at tank height, with
             // no struck surface and so no CoverRayLift, must be blocked by the truss it crosses.
             var outside = tanks[0].Centre + (side * 120f);
-            bool blocked = pool.BlastCoverBetween(space, outside, Vector3.Zero, tanks[0].Centre,
+            bool blocked = pool.Blast.CoverBetween(space, outside, Vector3.Zero, tanks[0].Centre,
                 tanks[0].Rid, out var screen);
             report.AppendLine($"  control, from {120:0} m abeam at tank height: "
                 + $"{(blocked ? "COVERED by " + OwnerName(screen) : "clear")}");
@@ -260,8 +260,8 @@ internal static class AlphaCutoutRaySuites
         }
 
         float radius = rocket.ImpactProximity.Value;
-        var rows = new List<ProjectilePool.BlastCoverRow>();
-        pool.BlastCoverCensus(space, burst, normal, radius, rows);
+        var rows = new List<Blast.CoverRow>();
+        pool.Blast.CoverCensus(space, burst, normal, radius, rows);
         report.AppendLine($"production gather at IMPACT_PROXIMITY {radius:0.#} m ({Rocket}): "
             + $"{rows.Count} world body/bodies inside it.");
         foreach (var r in rows)
@@ -307,8 +307,8 @@ internal static class AlphaCutoutRaySuites
     {
         for (var n = collider; n != null; n = n.GetParent())
         {
-            if (n.HasMeta(AnimRuntime.NameMeta))
-                return n.GetMeta(AnimRuntime.NameMeta).AsString();
+            if (n.HasMeta(BuiltNode.NameMeta))
+                return n.GetMeta(BuiltNode.NameMeta).AsString();
         }
 
         return collider?.Name.ToString() ?? "(none)";

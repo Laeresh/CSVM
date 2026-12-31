@@ -39,7 +39,7 @@ public sealed class Marque
     public int PlaneBounty => Letter == null ? 0 : BountyOf(Letter);
 
     /// <summary>What the patron pays for an enemy zeppelin brought down; 0 without a letter.</summary>
-    public int HullBounty => PlaneBounty * Tunes.MarqueHullPlanes;
+    public int HullBounty => PlaneBounty * Tunes.Heat.MarqueHullPlanes;
 
     private CareerTunes Tunes => _career.Tunes;
 
@@ -55,7 +55,7 @@ public sealed class Marque
     }
 
     /// <summary>The share of a tip's haul and of a captured zeppelin the prize court keeps on <paramref name="contract"/>: 0 but against the patron's enemies.</summary>
-    public double CourtShare(Contract contract) => Hunts((contract ?? throw new ArgumentNullException(nameof(contract))).TargetFaction) ? Tunes.MarqueCourtShare : 0;
+    public double CourtShare(Contract contract) => Hunts((contract ?? throw new ArgumentNullException(nameof(contract))).TargetFaction) ? Tunes.Heat.MarqueCourtShare : 0;
 
     /// <summary>The bounties a flown sortie earned, its primary met or not, for each enemy plane the gang downed. A met zeppelin
     /// assault pays for the hull too unless it was captured. A bounty hunter's plane pays none.</summary>
@@ -86,12 +86,12 @@ public sealed class Marque
         Patron == null && _career.Voyage.Moored.Nation == nation && _career.Standing.TierOf(nation, Tunes) > Standing.Neutral;
 
     /// <summary>The moored port's nation offering its letter unasked, as an event, or else the company that likes the gang best offering
-    /// service. Null where neither would, or within <see cref="CareerTunes.MarqueOfferDays"/> of the last such offer.</summary>
+    /// service. Null where neither would, or within <see cref="HeatTunes.MarqueOfferDays"/> of the last such offer.</summary>
     internal PendingEvent? Offer(EventTrigger trigger)
     {
         string nation = _career.Voyage.Moored.Nation;
         string? by = Grants(nation) ? nation : _career.Standing.All.Keys.Where(_career.Service.Hires).OrderByDescending(_career.Standing.Of).ThenBy(f => f, StringComparer.Ordinal).FirstOrDefault();
-        if (trigger == EventTrigger.Trip || by == null || (OfferedOn is { } last && _career.Day - last < Tunes.MarqueOfferDays))
+        if (trigger == EventTrigger.Trip || by == null || (OfferedOn is { } last && _career.Day - last < Tunes.Heat.MarqueOfferDays))
         {
             return null;
         }
@@ -100,13 +100,13 @@ public sealed class Marque
         return Event(by == nation ? CareerEvents.LetterOffer : CareerEvents.ServiceOffer, by);
     }
 
-    /// <summary>Ends the agreement over a flown <paramref name="contract"/> that <see cref="Breaks"/> it, at <see cref="CareerTunes.MarqueBreachLoss"/> of the patron's standing.</summary>
+    /// <summary>Ends the agreement over a flown <paramref name="contract"/> that <see cref="Breaks"/> it, at <see cref="HeatTunes.MarqueBreachLoss"/> of the patron's standing.</summary>
     internal void Weigh(Contract contract)
     {
         if (Breaks(contract))
         {
             (string? patron, Patron) = (Patron, null);
-            _career.Standing.Change(patron, -Tunes.MarqueBreachLoss);
+            _career.Standing.Change(patron, -Tunes.Heat.MarqueBreachLoss);
         }
     }
 
@@ -119,7 +119,7 @@ public sealed class Marque
         }
     }
 
-    private int BountyOf(string nation) => Tunes.MarquePlaneBounties[_career.Standing.TierOf(nation, Tunes)];
+    private int BountyOf(string nation) => Tunes.Heat.MarquePlaneBounties[_career.Standing.TierOf(nation, Tunes)];
 
     private PendingEvent Event(string id, string nation) => new(id, _career.Day, Faction: nation, Price: BountyOf(nation));
 }

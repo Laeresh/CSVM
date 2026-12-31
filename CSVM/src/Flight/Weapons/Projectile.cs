@@ -2,10 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Effects;
-using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Utils;
 using Godot;
@@ -25,18 +25,13 @@ public readonly record struct JudgedRound(float LandsAtM, Vector3 Point, object?
         landsAtM is { } at ? new JudgedRound(at, default, null) : null;
 }
 
-/// <summary>
-/// The weapon-fire subsystem for a shared world: a pool of projectiles integrated with the data's
-/// own ballistics, plus their visuals and impacts, tracer streaks, muzzle flashes, per-surface
-/// impact sound, and the named IMPACT effect. Guns and hardpoints feed it through
-/// <see cref="Spawn"/>; it runs itself each physics frame, and one pool serves every player.
-/// Hit detection is a per-step raycast over world and aircraft, with the shooter's own body
-/// excluded per shot so a pilot's rounds never hit their own launcher. World surfaces select their
-/// IMPACT row by the struck collider's surface id (<see cref="SurfaceIdOf"/>); an aircraft hit
-/// routes its damage to the struck plane's own part model, never the destructible pipeline. A
-/// round that misses may still fuse, see <see cref="ProximityFuseTriggered"/> and
-/// <see cref="ApplyDamage"/>.
-/// </summary>
+/// <summary>The weapon-fire subsystem for a shared world: a pool of projectiles integrated with the data's own
+/// ballistics, with their tracers, muzzle flashes and impacts. Guns and hardpoints feed it through
+/// <see cref="Spawn"/>; it runs itself each physics frame, and one pool serves every player. Hit detection is a
+/// per-step raycast over world and aircraft that excludes the shooter's own body. World surfaces select their IMPACT
+/// row by the struck collider's surface id (<see cref="SurfaceIdOf"/>). An aircraft hit routes its damage to the struck
+/// plane's own part model, never the destructible pipeline. A round that misses may still fuse, see
+/// <see cref="ProximityFuseTriggered"/> and <see cref="Weapons.Blast"/>.</summary>
 public sealed partial class ProjectilePool : Node3D
 {
     /// <summary>The <c>shooterId</c> of a round nobody owns, the weapon lab's, and the default.
@@ -53,44 +48,11 @@ public sealed partial class ProjectilePool : Node3D
     /// <c>DETONATION_TIME</c> ends it long before.</summary>
     public const float DefaultRange = 500f;
 
-    /// <summary>The far range of a gun round's Enhanced light in flight, m. A TUNE.</summary>
-    public const float TracerGlowFar = 14f;
-
-    /// <summary>How far, m, a gun round flies ahead of its shooter before its Enhanced light switches on.
-    /// ⚠ Keep it past <see cref="TracerGlowFar"/> times the clouds' <c>point_reach</c> (42 m). Nearer,
-    /// the round lights the cloud round the shooter, which then flickers at the gun's rate.</summary>
-    public const float TracerGlowStart = 45f;
-
-    /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
-    /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
-    /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
-    /// static viewer, a chapter with no anim runtime), where impacts stay purely cosmetic.</summary>
-    public System.Func<Node?, float, bool>? DamageSink;
-
-    /// <summary><see cref="DamageSink"/> with the round's shooter id, taken in its place when set, so
-    /// a destructible remembers whose hit killed it (<c>AnimRuntime.DamageAt</c>'s shooter form).
-    /// </summary>
-    public System.Func<Node?, float, int, bool>? ShooterDamageSink;
-
-    /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
-    /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
-    /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
-    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon below the hull's armor grade cannot
-    /// hurt a gasbag); null gates nothing.</summary>
-    public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate;
-
-    /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
-    /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
-    /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
-    /// id. It answers whether the hit counted there. Told of splash only where a round burst in the air: nearest
-    /// body first, up to the first that counts. A judged round names its target's damage node, and its point and
-    /// normal lie on no surface.</summary>
-    public System.Func<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int, bool>? StrikeSink;
 
     /// <summary>Where a ground strike that passed <see cref="CraterGate"/> goes. Given the impact
     /// point and the struck collider, it carves the bowl and flattens the decorations in it. It
     /// returns whether the carve landed. The faithful rule asks only for a collider whose node carries
-    /// <see cref="SceneBuilder.CanModifyMeta"/>, which no shipped node does; the remake-only
+    /// <see cref="BuiltNode.CanModifyMeta"/>, which no shipped node does; the remake-only
     /// option asks for any rocket. Wired to <c>CraterField.TryCarve</c> in a collidable flight.</summary>
     public System.Func<Vector3, Node?, bool>? CraterSink;
 
@@ -114,7 +76,7 @@ public sealed partial class ProjectilePool : Node3D
 
     /// <summary>Asked before a strike on a shootable round spends its health, with the struck round, the weapon
     /// and the shooter. True means another machine decides the strike, as for
-    /// <see cref="FlightController.HitRouter"/>. Null, as in every offline session, spends it here.</summary>
+    /// <c>FlightController.HitRouter</c>. Null, as in every offline session, spends it here.</summary>
     public System.Func<Flyout, WeaponDef, int, bool>? FlyoutHitRouter;
 
     /// <summary>Whether the world-effects runtime binds a def of this name (<c>AnimRuntime.Handles</c>).
@@ -122,11 +84,6 @@ public sealed partial class ProjectilePool : Node3D
     /// ON_CALL def anchored on it (the seeker's <c>ballflare.flt</c>), and the original plays the
     /// def, so a static instance of its template must not stand in for it. Null carries nothing.</summary>
     public System.Func<string, bool>? EffectHandles;
-
-    /// <summary>The disabling wash's route to the struck human's pane, <c>ScreenFlash.PlayBlinding</c>'s
-    /// shape (player index, colour, weight, duration, start delay). Assigned by the session; null (a
-    /// lab, a headless view) washes nobody while the AI stun beside it still runs.</summary>
-    public System.Action<int, Color, float, float, float>? WashSink;
 
     /// <summary>The <c>ENGINE_DEAD</c> pair every choker cloud reads, resolved once by
     /// <see cref="TanglerChoke.EngineDeadBounds"/> over the catalogue; the static image's pair
@@ -137,7 +94,11 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>The world's beeper tags: a <c>BEEPER</c> hit on an aircraft calls its
     /// <c>TryTag</c>, a <c>BEEPER_SEEKER</c> round asks its <c>PickTarget</c> each frame. Assigned by
     /// the session beside the sinks above; null (a lab, a headless view) tags and seeks nothing.</summary>
-    public BeeperTags<FlightController>? BeeperTags;
+    public BeeperTags<ICombatAircraft>? BeeperTags;
+
+    /// <summary>How long a torpedo's burst is seen, s: its effect's own run (docs/org/ordnanceTypes.md, "The burst
+    /// light in Enhanced Graphics"). A word that the round was shot down finds nothing to take back after it.</summary>
+    internal const float TorpedoBurstRunS = 1.75f;
 
     internal const float WorldGravity = PhysicsConstants.NomGravity; // the sprite debris (casings,
                                                                      // sparks) falls at it; a round
@@ -152,35 +113,20 @@ public sealed partial class ProjectilePool : Node3D
     /// the straight round the table describes. It only retires a bomb that met nothing.</summary>
     internal const float BombRangeM = 20000f;
 
-    internal const float RocketSpeedScale = 1f; // rocket launch speed/accel scale (weapons.rocketSpeedScale);
-                                                // 1 = neutral. Scales both together, pending playtest A/B.
-                                                // ⚠ The four tracer constants below are measured off the original's `rabbit_blur` geometry, not
-                                                // tuned by eye (docs/org/tracers.md). Retune only with that decode open.
-    internal const float TracerLength = 4.5f;   // streak length, m, the authored quad spans z -4.5..0
-    internal const float TracerWidth = 0.2f;    // m, both crossed quads are 0.2 m wide
-    // The streak's geometry runs FORWARD from the round's simulated position: the position is the
-    // streak's TAIL, and the bright head sits at the far end. (The engine attaches the model with its
-    // origin at the round and its geometry along -Z, the flight direction.)
-    internal const float TracerTipOffset = 4.5647f; // m ahead of the round, the tip node's own transform
-    internal const float TracerTipSize = 0.2891f;   // m across, the tip disc, radius 0.1445 doubled
+    // Rocket launch speed/accel scale (weapons.rocketSpeedScale). 1 = neutral. Scales both together,
+    // pending playtest A/B.
+    internal const float RocketSpeedScale = 1f;
+
     // The authored streak carries white vertex colours and its texture unmodified, so neutral is the
     // authored value: the separate tip disc (the actual bright head) and the second crossed quad
     // supply the brightness an overbright multiplier would otherwise fake. The config key stays so a
     // bloom-less display can still be pushed.
     internal const float TracerBrightness = 1.0f; // default; user tunes via weapons.tracerBrightness
-    // Distance-visibility floor: the minimum screen footprint (px) a tracer's drawn width/length
-    // are allowed to shrink below at range, so a round many hundred metres out still reads as a
-    // fleck instead of vanishing into sub-pixel geometry (the original screenshots show distant fire
-    // as visible streaks). 0 disables the floor outright. Off the default screenshots/goldens (none
-    // fire a weapon) so this never moves a golden hash, magnitude is TUNE, owed the
-    // cockpit A/B via weapons.tracerMinPixels.
-    internal const float TracerMinPixels = 2.0f;
 
     // How long a gun hit's `<caliber><ammo>_gunhit` instance may run: the family's longest authored
     // stop (mag's +0.3 s), bounding the slug defs that ship no stop at all. See
     // docs/formats/weapon-effects.md for the per-ammo emission windows.
     internal const float GunEffectTtl = 0.3f;
-
 
     // Minimum sim seconds between two plays of one gun's impact effect. The effect templates are
     // shared and relocated, not copied, so two plays inside one emission window move one emitter.
@@ -188,20 +134,6 @@ public sealed partial class ProjectilePool : Node3D
     // the ap/dum emission window (0.1 s), so a twin group at 12-20 rounds/s shows smoke on every
     // round or every second one.
     private const float GunEffectInterval = 0.1f;
-
-    // The raw candidate ceiling of the sphere query, well above anything a chapter packs into
-    // one blast radius; the behavioural limit is MaxBlastTargets below.
-    private const int MaxBlastBodies = 4096;
-    // The original's splash gather (FUN_004cb420) writes into a 32-entry hit buffer and logs
-    // "Database intersections array is full" for every candidate past it, so a burst damages at
-    // most 32 objects. Which 32 is grid-walk order there; here it is the nearest 32, so the cap
-    // drops the farthest and weakest hits. ⚠ Never discard a capped blast silently: the log line
-    // names the weapon, the burst and how many candidates were dropped.
-    private const int MaxBlastTargets = 32;
-    // The cover ray starts this far off the struck surface along its normal, so a burst sitting on
-    // a wall's face does not read that wall as cover for its own side while a target behind the
-    // wall still finds it in the way.
-    private const float CoverRayLift = 0.1f;
 
     // A fuse candidate whose closest approach sits at the very end of the swept step is still
     // closing, hold the fuse: the next step detonates closer, or the hit ray lands a direct hit.
@@ -216,9 +148,6 @@ public sealed partial class ProjectilePool : Node3D
     private const float TurnRateScale = 1f;
     private const float TurnRampUnsuspended = 1f;
 
-    // The disabling wash's start delay (FUN_004b9bc0's SONIC/FLASH branch passes 1.0 s to
-    // FUN_0042e9d0 as its first argument), during which nothing paints; the colours sit below.
-    private const float DisablingWashStartDelay = 1f;
     // A desired direction this close to dead astern leaves the heading where it is: the axis to
     // swing about is undefined there.
     private const float SteerOppositeDot = 0.99999f;
@@ -243,11 +172,8 @@ public sealed partial class ProjectilePool : Node3D
     // pick-one reading was implemented and rejected at the controls; see
     // docs/formats/weapon-effects.md "Engine wiring" for the evidence.
     private const int MuzzleFlashCount = 3;
-    // Enhanced's streak: its bright part ends at 0.93 of its length, and the thread of smoke starts 0.83 behind that.
-    private const float StreakAhead = 0.93f, StreakSolid = 0.83f;
     private const float ImpactSize = 3.0f;    // m
     private const float ImpactLife = 0.14f;   // s
-    private const float ImpactModelLife = 0.4f; // s the instanced IMPACT model shows before it is freed
     // The stand-in explosion burst a hardpoint weapon shows when no world-effects runtime is present
     // to render its real fireball (a scene-less pool: the weapon lab, a chapter with no world scene).
     private const int ExplosionSprites = 7;
@@ -269,86 +195,7 @@ public sealed partial class ProjectilePool : Node3D
     private const int MaxSmoke = 256;   // cap on live muzzlepuffer sprites across every gun (a cap, not a tuned size)
     private const int MaxPlumes = 512;  // the same cap for Enhanced's smoke, one longer-lived puff a shot
 
-    // The ejected shell casing (gunshell): one pooled chapter-gamez instance per shot, flying the
-    // def's own OBJECT_MOTION. Per-shot instances so sustained fire never drops an ejection, a
-    // shared anchor under AnimRuntime's already-live gate would swallow all but one per RUN_TIME.
-    private const int MaxCasings = 128;
-
-    // The muzzle light flash (muzzle_burst's `testfp`) as pooled OmniLight3Ds: the first-person
-    // pair in enhanced mode, and every flash with no point term bound. The data deactivates them on
-    // the next event tick, so a flash lives ~2 frames here.
-    private const int MaxMuzzleLights = 8;
-    private const float MuzzleLightLife = 0.03f;   // s
-    private const float MuzzleLightEnergy = 2.5f;  // TUNE: no def carries energy; Godot's omni needs one
-
-    // ---- the Enhanced in-flight lights (SubmitInFlight, #368), one TUNE block ----
-
-    // Near and far ranges in metres, the scalar on the colour, and the rank in the set. Each rank
-    // sits under an authored lamp's 1, so a burst of fire never takes a beacon's slot.
-    private const float TracerGlowNear = 2f;
-    private const float TracerGlowScalar = 0.6f;
-    private const float TracerGlowRank = 0.3f;
-    private const float RocketGlowNear = 4f;
-    private const float RocketGlowFar = 30f;
-    private const float RocketGlowScalar = 1.2f;
-    private const float RocketGlowRank = 0.5f;
-
-    // An ordnance round at or under this speed has no motor to light: the rear flash, released at 1 m/s.
-    private const float RocketGlowMinSpeed = 1f;
-
-    // The authored water-splash playback, verbatim from splash1.flt/bsplsh.flt (identical shapes).
-    // See docs/formats/weapon-effects/ordnance.md "Water splash playback" for the source events.
-    private const float SplashRunTime = 2.0f;      // s, the def's sequence length
-    private const float SplashBaseGrowTime = 0.2f; // s, base 1→2
-    private const float SplashBaseEaseStart = 1.0f; // s (0.2 + EVENT_OFFSET 0.8), 2→1.8 over 1 s
-    private const float SplashBaseMax = 2.0f, SplashBaseEnd = 1.8f;
-    private const float SplashColumnScale = 100f;  // the column's authored initial Y scale
-    private const float SplashFadeInTime = 0.05f;   // s
-    private const float SplashFadeOutStart = 1.0f;  // s (0.05 + EVENT_OFFSET 0.95)
-    private const float SplashFadeOutTime = 1.0f;   // s
-    // The column's authored flipbook rate; docs/formats/weapon-effects/ordnance.md as above.
-    private const float SplashFlipbookFps = 4f;
-    // How long a torpedo's burst is seen, s: its effect's own run (docs/org/ordnanceTypes.md, "The burst
-    // light in Enhanced Graphics"). A word that the round was shot down finds nothing to take back after it.
-    private static readonly float BurstRunS = EffectCatalogue.BurstLightShapes["torpedo_ground_effect"].Life;
-    // TUNE, source-visible for the A/B: 8x the authored literal width, judged at the controls.
-    // docs/formats/weapon-effects/ordnance.md as above. Not a `const` so a run can set it to 1.
-    private static readonly float SplashColumnWidthScale = 8f;
-    // The column's authored flipbook frames, reusing TextureCycler's frame-swap machinery: not
-    // reached by SceneBuilder's automatic registration, since splash1_splash's polygon binds a
-    // sibling material with no cycle block, so EnsureSplashFlipbook registers it lazily instead.
-    private static readonly string[] SplashFlipbookTextures = { "splash01", "splash02", "splash03" };
-
     private static readonly Color MuzzleSmokeTint = new(0.85f, 0.85f, 0.85f);
-
-    // TUNE: Enhanced's casings, with a little light of their own so that they still glint at night.
-    private static readonly StandardMaterial3D Brass = new()
-    {
-        AlbedoColor = new Color(0.86f, 0.6f, 0.24f),
-        Metallic = 0.75f,
-        Roughness = 0.32f,
-        EmissionEnabled = true,
-        Emission = new Color(0.86f, 0.6f, 0.24f),
-        EmissionEnergyMultiplier = 0.12f,
-    };
-
-    // muzzle_burst's 1stperson_lts pair, bigmuzzle_lt then muzzle_lt, verbatim: the AT_NODE offset
-    // on the effects root, the near/far range and the colour. Neither authors ambient or diffuse, so
-    // each adds its colour at weight 1 (docs/org/vertexLighting.md, "Point lights").
-    private static readonly (Vector3 At, float Near, float Far, Color Color)[] FirstPersonLights =
-    {
-        (new Vector3(11f, -1f, -5f), 13.5f, 21.25f, new Color(0.88f, 0.78f, 0.36f)),
-        (new Vector3(-11f, -1f, -5f), 12.9f, 18.25f, new Color(0.93f, 0.78f, 0.36f)),
-    };
-
-    // muzzle_burst's 3rdperson_lts variants, verbatim, at the effects root itself. ⚠ Do not roll the far
-    // range inside the pair. A LIGHT_STATE RANGE is a falloff, and a roll cuts the reach by up to a third.
-    private static readonly (float Near, float Far, Color Color)[] ThirdPersonLights =
-    {
-        (1.0f, 2.0f, new Color(0.88f, 0.78f, 0.36f)),
-        (1.25f, 3.25f, new Color(0.93f, 0.78f, 0.36f)),
-        (2.0f, 3.75f, new Color(0.93f, 0.78f, 0.36f)),
-    };
 
     // Where a gun shot's three secondaries sit, in the firing muzzle node's own frame, -Z forward.
     // The casing, the muzzlepuffer smoke and the muzzle lights hang off the muzzleburst_effects
@@ -369,40 +216,8 @@ public sealed partial class ProjectilePool : Node3D
     // heavy-mount `muzzle_burst2` carry no ammo suffix and default to slug, the common case.
     private static readonly string[] MuzzleAmmoTextures = { "slug_muzzle1", "dum_muzzle1", "ap_muzzle1", "mag_muzzle1" };
 
-    // The tracer ammo-type axis (weapon-effects.md "Muzzle & tracer textures"): each chapter's
-    // texture archive also carries a per-ammo tracer streak (`tracer_slug`/`_dumdum`/`_armorpierce`/
-    // `_magnesium`), same four-way axis as the muzzle flash, TracerIdx reuses MuzzleAmmoIndex.
-    // ⚠ There is deliberately no fifth entry for the generic `tracer1`: no gun prototype binds it,
-    // and ordnance draws no streak at all (see the rocket note above), so the array is exactly the
-    // four the data binds.
-    private static readonly string[] TracerTextures =
-        { "tracer_slug", "tracer_dumdum", "tracer_armorpierce", "tracer_magnesium" };
-
-    // The tip disc's texture axis, index-parallel to TracerTextures (docs/org/tracers.md).
-    // ⚠ Keep the spelling as shipped: the AP entry is `armourpiercetip` (British) while its
-    // streak is `tracer_armorpierce` (American).
-    private static readonly string[] TipTextures =
-        { "slugtip", "dumdumtip", "armourpiercetip", "magnesiumtip" };
-
-    // Enhanced only (#368): each gun round's light in flight, index-parallel to TracerTextures. Each
-    // is the bright core of that ammo's streak texture, measured in C1, so light and streak match.
-    private static readonly Color[] TracerGlow =
-    {
-        new(1f, 1f, 0.57f), new(0.84f, 0.54f, 0.9f), new(1f, 0.49f, 0.49f), new(1f, 1f, 0.92f),
-    };
-
-    // TUNE (#368): a rocket motor's light in flight, a deep red-orange.
-    private static readonly Color RocketGlow = new(1f, 0.35f, 0.15f);
-
-    // The disabling wash's colours (docs/org/ordnanceTypes.md "SONIC and FLASH"): red for SONIC,
-    // white for FLASH.
-    private static readonly Color SonicWashColour = new(1f, 0f, 0f);
-    private static readonly Color FlashWashColour = new(1f, 1f, 1f);
     // The reset value for _ray.Exclude between shots, shared and never mutated.
     private static readonly Godot.Collections.Array<Rid> NoExclude = new();
-    // Nearest-first order for the splash gather, so the 32 cap drops the farthest hits.
-    private static readonly Comparison<BlastCandidate> ByDistance =
-        (a, b) => a.DistanceSq.CompareTo(b.DistanceSq);
 
     private readonly Proj[] _proj = new Proj[MaxProjectiles];
     // One sprite list per muzzle-flash ammo texture (MuzzleAmmoTextures), a separate MultiMesh per
@@ -429,52 +244,16 @@ public sealed partial class ProjectilePool : Node3D
     private readonly SceneBuilder? _flyoutScene;
     private readonly Dictionary<string, GameZNode?> _flyoutNodes = new(); // model name → prototype (cached)
 
-    // The FLYOUT MODEL_ANIMATION defs (`he_rocket`, `sonic`, `torpedo_trail`, …, compiled in
-    // cam_anim): each live round runs its own instance of its weapon's def, which is where its
-    // trail puffers, its launch look and its sounds come from (ProjectileFlyoutAnim.cs). The
-    // emitters those instances switch on are pooled here and reused once their smoke has decayed.
-    private readonly AnimProgram? _flyoutAnims;
-    private readonly List<TrailEmitter> _trailEmitters = new();          // reusable emitters, all states
-
-    // Casing ejection: each gun shot ejects the authored `gunshell` casing, the chapter-gamez
-    // mesh (its child `g1` carries model 60, the shell1/shell2-textured shell) flying the gunshell
-    // def's own OBJECT_MOTION verbatim (LOCAL gravity, ranged ballistic launch, forward-rotation
-    // tumble over RUN_TIME 2 s). Instances are pooled and reused once a casing expires; the spec is
-    // read once from the anim program the way the rocket trails are (see BuildCasingSpec).
-    private readonly List<CasingSlot> _casings = new();
-
-    // Pooled muzzle-light flashes: real OmniLight3Ds, reused round-robin.
-    private readonly List<LightFlash> _lights = new();
-
-    // The shot lights waiting for, or inside, their one drawn frame of the world set's point term
-    // (SubmitPointFlashes). Empty unless BindPointLights was called.
-    private readonly List<PointFlash> _pointFlashes = new();
-
-    // The Enhanced third-person shot lights, the same way, for the aircraft's own set.
-    private readonly List<PointFlash> _aircraftFlashes = new();
-
-    // The aircraft set's stand-in viewers when the pool has no PlayerPositions seam.
-    private readonly List<Vector3> _flashViewers = new();
+    // The program the FLYOUT MODEL_ANIMATION defs (`he_rocket`, `sonic`, `torpedo_trail`, …, compiled
+    // in cam_anim) come from. Each live round runs its own instance of its weapon's (FlyoutAnims).
+    private readonly FlyoutAnims _flyouts;
+    private readonly ShotLights _shotLights;
+    private readonly ImpactModels _impactModels;
+    private readonly GunCasings _casings;
 
     // The session's wind, read by the rocket-trail puffers this pool builds. Rocket trails
     // carry FRICTION and no WIND_FACTOR, so they take the engine default of 1, fully carried.
     private readonly Effects.EffectAmbience _ambience = Effects.EffectAmbience.Still;
-    // A per-surface IMPACT `ANIMATION` naming a chapter gamez node (the water splash prototypes)
-    // is instanced at the hit point via the flyout GameZ/SceneBuilder. Everything else, a
-    // reader/control def or an unresolved name, stays on the stand-in spark instead.
-    private readonly Dictionary<string, GameZNode?> _impactNodes = new(); // impact anim name → prototype (cached)
-    private readonly HashSet<string> _impactFxLogged = new();
-    private readonly List<ImpactFx> _impactFx = new();
-    // The splash fade's per-instance translucent twin, cached per SOURCE material,
-    // installed as a surface override on every splash instance that shares it (never edited in
-    // place, the same rule AnimRuntime's own fade-twin cache follows), each instance then driven
-    // independently through its own SetInstanceShaderParameter. Null once cached means the source
-    // shader had no alpha path to twin (logged, not swallowed, see EnsureSplashFade).
-    private readonly Dictionary<ShaderMaterial, ShaderMaterial?> _splashFadeTwins = new();
-    // The splash column's flipbook material, once registered with the shared TextureCycler, a
-    // set rather than a bool since the gun and HE splash defs build different underlying
-    // materials (see SplashFlipbookTextures).
-    private readonly HashSet<Material> _splashFlipbookRegistered = new();
     // Gun-impact effect throttle: effect name → the sim time it last played. Keyed by name,
     // which is exactly "per firing group", a group's rounds all carry one weapon and one
     // `<caliber><ammo>_gunhit`. Advanced by SimStep, so it follows the sim clock like everything
@@ -487,31 +266,11 @@ public sealed partial class ProjectilePool : Node3D
     private readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = CollisionLayers.WorldAndAircraft };
     // The flying aircraft bodies rounds can strike, one per rig (FlightController._Ready
     // registers), how a round's shooter id resolves to the one body its hit ray must exclude.
-    private readonly List<AircraftBody> _aircraft = new();
+    private readonly List<IAircraftBody> _aircraft = new();
+    // What stands under a script's burst (Detonate). World bodies only.
+    private readonly PhysicsRayQueryParameters3D _groundRay = new() { CollisionMask = CollisionLayers.World };
     private readonly List<TurretController> _worldTurrets = new();
-    private readonly SphereShape3D _proximitySphere = new();
-    // The destructible blast sphere stays world-masked on purpose: planes never enter the
-    // destructible DamageSink. The aircraft halves of fuse and blast run off the registered
-    // `_aircraft` list instead (ProximityFuseTriggered / GatherAircraftCandidates), never this query.
-    private readonly PhysicsShapeQueryParameters3D _proximityQuery = new() { CollisionMask = CollisionLayers.World };
-    private readonly Godot.Collections.Array<Rid> _blastExclude = new(); // NearestBlastPoint's, refilled per call
-    // The splash occlusion ray (C11): world geometry is cover, aircraft are not. The original casts
-    // through its whole intersect database; whether aircraft nodes are in it was not settled, and
-    // our hulls live on their own query layer, so a plane between a burst and its victim shields
-    // nothing here.
-    private readonly PhysicsRayQueryParameters3D _coverRay = new() { CollisionMask = CollisionLayers.World };
-    // The cover ray's one-entry exclusion, reused across casts rather than built per candidate.
-    private readonly Godot.Collections.Array<Rid> _coverExclude = new();
-    private readonly List<BlastCandidate> _blastCandidates = new();
-    // The world objects one burst has already dealt a share to, by instance id (Godot object
-    // identity is a native pointer, so the id is the safe key). Reset per burst.
-    private readonly HashSet<ulong> _blastGroups = new();
-    // Local bounds per collision shape (BlastCentre), read once off the physics server: a chapter
-    // trimesh's face array is large and shared across every instance of its mesh.
-    private readonly Dictionary<Rid, Aabb> _shapeBounds = new();
-    // The choker clouds the TANGLER hook leaves at each burst (FUN_004b94e0's list, DAT_0071db9c),
-    // each choking every aircraft inside its radius for its TIME. Stepped by SimStep after the rounds.
-    private readonly List<TanglerCloud> _tanglerClouds = new();
+    private readonly ChokerClouds _chokerClouds;
     // The bursts of named rounds still on the screen, which ShootDown may have to take back.
     private readonly List<(Flyout Round, string Effect, Vector3 At, float Clock)> _bursts = new();
     private readonly List<AudioStreamPlayer3D> _sfxPool = new();
@@ -521,41 +280,21 @@ public sealed partial class ProjectilePool : Node3D
     private readonly HashSet<string> _flyoutLogged = new();
     // One pool per muzzle-flash ammo texture (MuzzleAmmoTextures), built in _Ready.
     private readonly BandedPool[] _muzzleMm = new BandedPool[MuzzleAmmoTextures.Length];
-    // One pool per tracer texture (TracerTextures), built in _Ready, refilled every frame in
-    // RenderTracers.
-    private readonly BandedPool[] _tracerMm = new BandedPool[TracerTextures.Length];
-    // The tip discs, index-parallel to the streak pools above: one instance per round.
-    private readonly BandedPool[] _tipMm = new BandedPool[TipTextures.Length];
-    // The per-round working set behind the TracerMinPixels floor: one sample per bound viewer,
-    // cleared and refilled per round (distance is per round), so the floor allocates nothing
-    // after the first frame.
-    private readonly List<ScreenSize.ViewerSample> _viewerScratch = new();
-
-    private WorldLights? _pointLights;         // the session's point set, null until BindPointLights
-    private WorldLights? _aircraftLights;      // the Enhanced aircraft's set, made by BindPointLights
     private int _projHigh;                     // highest slot ever used (bounds the scan)
     private Node3D _flyoutModels = null!;   // container for the live rocket-body instances
-    private Node3D _impactFxModels = null!;  // container for the short-lived impact-effect instances
-    private Node3D _casingModels = null!;    // container for the pooled shell-casing instances
+    private TracerStreaks _tracers = null!;
     private BandedPool _impactMm = null!;
     private BandedPool _smokeMm = null!;
     private int _sfxNext;
     private bool _redrawn = GraphicsMode.Enhanced;   // whether the last frame drew Enhanced's gunfire
     private bool _flyoutPoseLogged;
     private int _muzzleBasisLogs;
-    private int _muzzleLightLogs;
     private int _impactsLogged;
     private int _soundGainsLogged;               // D31 one-shot gain breadcrumb, first 8
     private int _decaysLogged;                   // launch-velocity decay breadcrumb, first 4
     private int _armedLogged;                    // RANGE_MINIMUM intersect-bit breadcrumb, first 2
     private int _flyoutDestroysLogged;           // shot-down flyout breadcrumb, first 2
-    private int _disablingLogged;                // sonic/flash victim breadcrumb, first 8
     private float _simClock;                   // sim seconds since the pool started (the gun-effect throttle)
-    private CasingSpec? _casingSpec;           // the gunshell OBJECT_MOTION, resolved once
-    private bool _casingSpecResolved;
-    private GameZNode? _casingProto;           // the gunshell gamez prototype, resolved once
-    private bool _casingProtoResolved;
-    private bool _casingLogged;
     // The pylon bodies' builders, flat and stereo-interior, each built on the first store that needs it.
     private SceneBuilder? _pylonScene;
     private SceneBuilder? _stereoPylonScene;
@@ -573,7 +312,13 @@ public sealed partial class ProjectilePool : Node3D
         _soundGroups = soundGroups;
         _flyoutGamez = flyoutGamez;
         _flyoutScene = flyoutScene;
-        _flyoutAnims = flyoutAnims;
+        _flyouts = new FlyoutAnims(this, flyoutAnims, textures, _ambience, PlaySound,
+            (effect, at) => EffectSink?.Invoke(effect, at, Basis.Identity, 0f));
+        Blast = new Blast(this, _aircraft);
+        _shotLights = new ShotLights(this, _rng);
+        _impactModels = new ImpactModels(flyoutGamez, flyoutScene, textures);
+        _casings = new GunCasings(flyoutGamez, flyoutScene, flyoutAnims, _rng);
+        _chokerClouds = new ChokerClouds(_aircraft);
         Name = "projectiles";
         ProcessPriority = DrawPriority;
     }
@@ -584,17 +329,67 @@ public sealed partial class ProjectilePool : Node3D
     /// one list both turret families reach, so a session-wide listener subscribes once here
     /// instead of per gunner as each is built; <c>Session.Roster.AiVoiceRuntime</c> broadcasts
     /// <c>WA-Turret</c> on it.</summary>
-    public event Action<TurretController, FlightController>? TurretAcquiredPlayer;
+    public event Action<TurretController, ICombatAircraft>? TurretAcquiredPlayer;
 
     /// <summary>A shootable round has been shot out of the air, its health spent on this machine.</summary>
     public event Action<Flyout>? FlyoutDown;
 
-    /// <summary>Every camera that can see this pool's tracers, feeding the
-    /// <see cref="TracerMinPixels"/> distance floor, a screen-space rule applied to one shared
-    /// world-space mesh, so it takes the NEAREST bound viewer. Unbound (weapon bench, suite
-    /// labs) means no floor.
-    /// ⚠ Bind every pane, never player 1 alone: that floored every round against P1's distance and
-    /// inflated it in every other pane too. See <see cref="TracerFloor"/>.</summary>
+    /// <summary>Where a hit's damage goes. It takes a node and the weapon's <c>HEALTH_DAMAGE</c>, for the
+    /// destructible that node belongs to. The node is the struck collider, or the one a judged hit lands
+    /// on. Wired to <c>AnimRuntime.DamageAt</c> in flight. Null when there is no destructible system (the
+    /// static viewer, a chapter with no anim runtime), where impacts stay purely cosmetic.</summary>
+    public System.Func<Node?, float, bool>? DamageSink
+    {
+        get => Blast.DamageSink;
+        set => Blast.DamageSink = value;
+    }
+
+    /// <summary><see cref="DamageSink"/> with the round's shooter id, taken in its place when set, so
+    /// a destructible remembers whose hit killed it (<c>AnimRuntime.DamageAt</c>'s shooter form).
+    /// </summary>
+    public System.Func<Node?, float, int, bool>? ShooterDamageSink
+    {
+        get => Blast.ShooterDamageSink;
+        set => Blast.ShooterDamageSink = value;
+    }
+
+    /// <summary>The zeppelin routing gate (M4 F18): asked before weapon damage reaches
+    /// <see cref="DamageSink"/> for a struck body, with the firing weapon and the round's team. False
+    /// refuses the DAMAGE only, the impact effect and sound still play. Wired to
+    /// <c>ZeppelinRuntime.GateWeaponDamage</c> (a weapon below the hull's armor grade cannot
+    /// hurt a gasbag); null gates nothing.</summary>
+    public System.Func<Node?, WeaponDef, int, bool>? WorldDamageGate
+    {
+        get => Blast.WorldDamageGate;
+        set => Blast.WorldDamageGate = value;
+    }
+
+    /// <summary>Told of a round that carries damage and struck a body, before <see cref="DamageSink"/>, while the
+    /// pool stands as the round found it. It gets that node, the weapon, whether <see cref="WorldDamageGate"/>
+    /// let the round through, the hit point, the surface normal, the round's velocity and its shooter
+    /// id. It answers whether the hit counted there. Told of splash only where a round burst in the air: nearest
+    /// body first, up to the first that counts. A judged round names its target's damage node, and its point and
+    /// normal lie on no surface.</summary>
+    public System.Func<Node, WeaponDef, bool, Vector3, Vector3, Vector3, int, bool>? StrikeSink
+    {
+        get => Blast.StrikeSink;
+        set => Blast.StrikeSink = value;
+    }
+
+    /// <summary>The disabling wash's route to the struck human's pane, <c>ScreenFlash.PlayBlinding</c>'s
+    /// shape (player index, colour, weight, duration, start delay). Assigned by the session; null (a
+    /// lab, a headless view) washes nobody while the AI stun beside it still runs.</summary>
+    public System.Action<int, Color, float, float, float>? WashSink
+    {
+        get => Blast.WashSink;
+        set => Blast.WashSink = value;
+    }
+
+    /// <summary>Every camera that can see this pool's tracers, for the <see cref="TracerStreaks.TracerMinPixels"/>
+    /// distance floor. That screen-space rule applies to one shared world-space mesh, so it takes the NEAREST bound
+    /// viewer. Unbound (weapon bench, suite labs) means no floor.
+    /// ⚠ Bind every pane, never player 1 alone: that floored every round against P1's distance and inflated it in every
+    /// other pane too.</summary>
     public ViewerSet Viewers { get; set; } = new();
 
     /// <summary>Splitscreen's overall gain for this pool's one-shots, the same equal-power figure
@@ -615,11 +410,15 @@ public sealed partial class ProjectilePool : Node3D
     /// cycle key changes it mid-burst. It picks <c>muzzle_burst</c>'s <c>testfp</c> branch: the two
     /// big first-person lights that light the cockpit, or the small third-person one. Null outside a
     /// session (the weapon bench, suite labs), where the third-person light is the answer.</summary>
-    public Func<bool>? FirstPersonView { get; set; }
+    public Func<bool>? FirstPersonView
+    {
+        get => _shotLights.FirstPersonView;
+        set => _shotLights.FirstPersonView = value;
+    }
 
     /// <summary>The aircraft set this pool commits each drawn frame; null until
     /// <see cref="BindPointLights"/>. Diagnostics for the suite.</summary>
-    public WorldLights? AircraftLights => _aircraftLights;
+    public WorldLights? AircraftLights => _shotLights.AircraftLights;
 
     /// <summary>Whether the pilot with this shooter id has the full Cockpit view (mode 6) on
     /// screen. That view draws no muzzle flash quads for that pilot's own guns. Per shooter, not
@@ -663,6 +462,10 @@ public sealed partial class ProjectilePool : Node3D
     /// hit confirm's rate limit reads too.</summary>
     public double SimClock => _simClock;
 
+    /// <summary>The registered aircraft bodies, in the order they joined. ⚠ Walk it by index on a per-step path: a
+    /// foreach over the interface allocates its enumerator.</summary>
+    public IReadOnlyList<IAircraftBody> Aircraft => _aircraft;
+
     /// <summary>What the last <see cref="Spawn"/> was given and made: the launcher's velocity, and the round's
     /// shootable state, null for any round but a torpedo. A launch is reported to the wire straight after it.</summary>
     public (Vector3 InheritVel, Flyout? Shootable) LastLaunch { get; private set; }
@@ -670,6 +473,9 @@ public sealed partial class ProjectilePool : Node3D
     /// <summary>The torpedo whose strike is being resolved, or null for any other round and between strikes. A
     /// claim of its hit on an aircraft reads the round's name here.</summary>
     public Flyout? Striking { get; private set; }
+
+    /// <summary>What a burst does to the bodies round it, behind <see cref="DamageSink"/> and the sinks beside it.</summary>
+    internal Blast Blast { get; }
 
     /// <summary>Whether an authored effect radius is also a positive-health damage blast, the
     /// weapon-level spelling of <see cref="ImpactOutcome.HasBlastDamage"/>, where the rule lives.
@@ -696,8 +502,8 @@ public sealed partial class ProjectilePool : Node3D
 
     /// <summary>The target of a round of <paramref name="weapon"/> as its fire message carries it, null for one that
     /// holds none. An aircraft is not sent: that hit is the shooter's machine to claim, and the copy keeps its sweep fuse.</summary>
-    public static FireTarget? TargetToSend(WeaponDef weapon, FlightController rig) =>
-        CarriesLockOn(weapon) && rig.HeldTarget is { } held and not FlightController && TryHeldTarget(held, 0f, out var at, out var velocity)
+    public static FireTarget? TargetToSend(WeaponDef weapon, ICombatAircraft rig) =>
+        CarriesLockOn(weapon) && rig.HeldTarget is { } held and not ICombatAircraft && TryHeldTarget(held, 0f, out var at, out var velocity)
             ? new FireTarget(at, velocity) : null;
 
     /// <summary>The steering step's per-frame speed penalty (<c>FUN_005af960</c>): the round's own
@@ -732,26 +538,6 @@ public sealed partial class ProjectilePool : Node3D
     /// from its first frame; the key hides nothing and arms nothing.</summary>
     public static bool FlyoutUnhittableAtLaunch(WeaponDef weapon) =>
         weapon.FlyoutHealth is > 0 && weapon.RangeMinimum is > 0f;
-
-    /// <summary>The splash share at a squared surface distance: <c>1 − d² / IMPACT_PROXIMITY²</c>
-    /// (<c>FUN_005acac0</c>, docs/org/ordnanceTypes.md "Half two, the splash"), applied to both
-    /// damage pools. Quadratic in distance, so 0.75 at half the radius where a linear curve gives
-    /// 0.5. <paramref name="radiusSq"/> is <see cref="WeaponDef.ImpactProximitySqM"/>, the square
-    /// the engine stores at weapon <c>+0x40</c>; a burst that engulfs its target passes 0.</summary>
-    public static float BlastFalloff(float distanceSq, float radiusSq) =>
-        radiusSq > 0f ? Mathf.Clamp(1f - distanceSq / radiusSq, 0f, 1f) : 0f;
-
-    /// <summary>The same curve in plain metres, for a caller holding a distance rather than its
-    /// square: full at the surface, zero at the authored radius.</summary>
-    public static float BlastDamage(float fullDamage, float radius, float distance) =>
-        fullDamage * BlastFalloff(distance * distance, radius * radius);
-
-    /// <summary>Whether this weapon is one of the four types whose hit-side branch zeroes the damage
-    /// pair for an aircraft victim (<c>SONIC</c>, <c>FLASH</c>, <c>BEEPER</c>, <c>TANGLER</c>): its
-    /// authored figures never reach a plane's ledger, whatever they say. World bodies are not under
-    /// that branch and still take the (authored-zero) pair.</summary>
-    public static bool AircraftDamageDiscarded(WeaponDef weapon) =>
-        weapon.Sonic || weapon.Flash || weapon.BeeperTime != null || weapon.Tangler != null;
 
     /// <summary>The <c>SURFACE_ANIMATION</c> orientation: the shortest rotation taking world up onto
     /// the struck surface's normal, which is what <c>FUN_005ac7a0</c> builds from the hit record
@@ -809,13 +595,13 @@ public sealed partial class ProjectilePool : Node3D
     }
 
     /// <summary>The struck collider's surface id, the <c>IMPACT</c> row index
-    /// (<see cref="ImpactOutcome.Resolve"/>), off the <see cref="SceneBuilder.SurfaceIdMeta"/> tag
+    /// (<see cref="ImpactOutcome.Resolve"/>), off the <see cref="BuiltNode.SurfaceIdMeta"/> tag
     /// the crash and graze cascades read. An untagged collider answers <c>default</c>(0).
     /// ⚠ A struck aircraft answers <c>default</c>, never <c>player</c>(6): no plane material carries 6.
     /// The decode is in docs/org/weaponImpact.md.</summary>
     public static int SurfaceIdOf(Node? collider) =>
-        collider != null && collider.HasMeta(SceneBuilder.SurfaceIdMeta)
-            ? collider.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32()
+        collider != null && collider.HasMeta(BuiltNode.SurfaceIdMeta)
+            ? collider.GetMeta(BuiltNode.SurfaceIdMeta).AsInt32()
             : SurfaceRegistry.Default;
 
     /// <summary>Whether a struck collider is water, <c>water</c>(1) and nothing else. Its own read
@@ -854,17 +640,16 @@ public sealed partial class ProjectilePool : Node3D
     public static Node3D? InstanceBody(SceneBuilder scene, GameZNode prototype) =>
         scene.BuildSubtree(prototype, skip: null, collisionSkip: _ => true);
 
-    /// <summary>Registers a flying aircraft's body as a strikeable target: rounds from every
-    /// OTHER identity can hit it, and this plane's own rounds exclude it per shot (the body's
-    /// <see cref="AircraftBody.PlayerIndex"/> is matched against each round's shooter id).</summary>
-    public void RegisterAircraft(AircraftBody body) => _aircraft.Add(body);
+    /// <summary>Registers a flying aircraft's body as a strikeable target. Rounds from every OTHER identity can hit
+    /// it. Its own exclude it per shot, by <see cref="IAircraftBody.PlayerIndex"/> against the round's shooter id.</summary>
+    public void RegisterAircraft(IAircraftBody body) => _aircraft.Add(body);
 
     /// <summary>The registered aircraft that fired a round carrying <paramref name="shooterId"/>, or
     /// null for an unowned round (<see cref="NoShooter"/>) or a plane no longer registered. Shooter
     /// ids ARE unique across a session (a human's is its pane index, an AI's is
     /// <c>FlightRoster.ShooterIdBase + n</c>), so this resolves one plane, not a class of
     /// them.</summary>
-    public FlightController? RigOfShooter(int shooterId)
+    public ICombatAircraft? RigOfShooter(int shooterId)
     {
         if (shooterId < 0)
         {
@@ -1041,18 +826,12 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    /// <summary>Appends the live choker clouds as (centre, seconds left), in spawn order: the seam a
-    /// scripted run reads the choker's cloud through, since the pool holds it privately.</summary>
-    public void CollectTanglerClouds(List<(Vector3 Centre, float Remaining)> into)
-    {
-        foreach (var cloud in _tanglerClouds)
-            into.Add((cloud.Centre, cloud.Remaining));
-    }
+    /// <summary><see cref="ChokerClouds.Collect"/>, the seam a scripted run reads the choker's cloud through.</summary>
+    public void CollectTanglerClouds(List<(Vector3 Centre, float Remaining)> into) => _chokerClouds.Collect(into);
 
-    /// <summary>Appends every registered aircraft to the assist's candidate set, reading the one
-    /// live roster this pool already keeps for the hit ray and the fuse rather than a second list
-    /// that could drift. Reads each rig's own <see cref="FlightController.Team"/>. A crashed or
-    /// INERT pilot (<see cref="FlightController.InPlay"/>) is present but not live; the shooter
+    /// <summary>Appends every registered aircraft to the assist's candidate set. ⚠ Read the live roster the hit ray and
+    /// the fuse use, never a second list, which could drift. Reads each rig's own <see cref="IBeeperSubject.Team"/>.
+    /// A crashed or INERT pilot (<see cref="IBeeperSubject.InPlay"/>) is present but not live; the shooter
     /// excludes itself through <see cref="AimScan.Self"/>.</summary>
     public void CollectAircraft(AimCandidateSet into)
     {
@@ -1061,39 +840,6 @@ public sealed partial class ProjectilePool : Node3D
             var rig = body.Rig;
             into.AddVehicle(rig.WorldPosition, rig.WorldVelocity, rig.Team, rig.InPlay, rig);
         }
-    }
-
-    /// <summary>The aircraft <paramref name="self"/> is on the deepest predicted conflict with
-    /// (<see cref="AiPilot.ConflictDepth"/>), or null for none. Skips <paramref name="except"/>, a
-    /// pursuer's own quarry, and a racing aircraft, which nothing collides with.
-    /// ⚠ Do not drop the same-net skip: aircraft walking one net fly it as a formation, inside the
-    /// bubble, and the rule scatters them (docs/org/aiPilot.md).</summary>
-    public FlightController? DeepestConflict(FlightController self, object? except)
-    {
-        FlightController? deepest = null;
-        float worst = 0f;
-        var pos = self.WorldPosition;
-        var velocity = self.WorldVelocity;
-        int? net = self.Pilot?.Patrol?.Net.Id;
-        foreach (var body in _aircraft)
-        {
-            var rig = body.Rig;
-            if (ReferenceEquals(rig, self) || ReferenceEquals(rig, except) || !rig.Shootable)
-                continue;
-            if (net != null && rig.Pilot?.Patrol?.Net.Id == net)
-                continue;
-            var toOther = rig.WorldPosition - pos;
-            if (toOther.LengthSquared() > AiPilot.AvoidReachM * AiPilot.AvoidReachM)
-                continue;
-            float depth = AiPilot.ConflictDepth(toOther, rig.WorldVelocity - velocity, out _);
-            if (depth > worst)
-            {
-                worst = depth;
-                deepest = rig;
-            }
-        }
-
-        return deepest;
     }
 
     /// <summary>Appends the whole of the engine's first candidate pool: the aircraft roster and,
@@ -1170,74 +916,41 @@ public sealed partial class ProjectilePool : Node3D
     public void RegisterWorldTurrets(IReadOnlyList<TurretController> turrets) =>
         _worldTurrets.AddRange(turrets);
 
-    /// <summary>The muzzle flashes lit this frame, as world position, range, colour and energy.
-    /// A second world drawing the cockpit interior (<see cref="CockpitOverlay"/>) has no view of
-    /// these nodes and mirrors them from this list instead. The position is resolved off the firing
-    /// muzzle at the moment of the call, never read back off the pooled light. The caller is a
-    /// pilot's own frame callback, which runs before this pool places them.</summary>
-    public IEnumerable<(Vector3 Position, float Range, Color Color, float Energy)> ActiveMuzzleLights()
-    {
-        foreach (var l in _lights)
-        {
-            if (l.InUse && l.Light.Visible)
-            {
-                var at = MuzzleFrame(l, out var world) ? world : l.Light.GlobalPosition;
-                yield return (at, l.Light.OmniRange, l.Light.LightColor, l.Light.LightEnergy);
-            }
-        }
-    }
+    /// <summary><see cref="ShotLights.Active"/>, for the second world that draws the cockpit interior
+    /// (<see cref="CockpitOverlay"/>).</summary>
+    public IEnumerable<(Vector3 Position, float Range, Color Color, float Energy)> ActiveMuzzleLights() => _shotLights.Active();
 
-    /// <summary>Routes the shot lights into the per-vertex point term rather than an
-    /// <see cref="OmniLight3D"/>. In original mode both muzzle_burst branches join
-    /// <paramref name="lights"/>, the session's set. In Enhanced mode the third-person flash joins
-    /// the pool's own <see cref="WorldLights.ForAircraft"/> set, which only the aircraft read.</summary>
+    /// <summary><see cref="ShotLights.Bind"/>, and the Enhanced light of every round in flight on the same set.</summary>
     public void BindPointLights(WorldLights lights)
     {
-        _pointLights = lights;
-        _aircraftLights ??= WorldLights.ForAircraft();
-        lights.AddSource(SubmitWorldFlashes);
+        _shotLights.Bind(lights);
         lights.AddSource(SubmitInFlight);
     }
 
-    /// <summary>The shot lights the world set's point term holds now: world position, near and far
-    /// range and colour. Diagnostics for the suite; the shaders read the packed set.</summary>
-    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingPointFlashes() =>
-        Pending(_pointFlashes);
+    /// <summary><see cref="ShotLights.PendingWorld"/>.</summary>
+    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingPointFlashes() => _shotLights.PendingWorld();
 
-    /// <summary>The same for the Enhanced aircraft's own set.</summary>
-    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingAircraftFlashes() =>
-        Pending(_aircraftFlashes);
+    /// <summary><see cref="ShotLights.PendingAircraft"/>.</summary>
+    public IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> PendingAircraftFlashes() => _shotLights.PendingAircraft();
 
     public override void _ExitTree()
     {
-        // Zeroes the aircraft set's count, so the next world draws none of this one's flashes.
-        _aircraftLights?.Dispose();
+        _shotLights.Close();
     }
 
     public override void _Ready()
     {
-        // Tracers are velocity-aligned streaks, not billboarded, or a long streak would collapse
-        // into a screen-vertical bar. One MultiMesh per texture; the streak mesh is the authored
-        // crossed pair (docs/org/tracers.md), so it reads solid without consulting the camera.
-        for (int i = 0; i < TracerTextures.Length; i++)
-            _tracerMm[i] = AddBandedPool(TracerTextures[i], MaxProjectiles, additive: true, crossed: true, Effects.GunfireLook.Streak, i);
-        // The tip discs. Carried on a plain quad rather than the authored octagon: the texture is a
-        // radial disc with its own alpha, so the carrier's corners only matter if the art's corners
-        // are opaque, swap in a real 8-gon here if they turn out to be.
-        for (int i = 0; i < TipTextures.Length; i++)
-            _tipMm[i] = AddBandedPool(TipTextures[i], MaxProjectiles, additive: true, redrawn: Effects.GunfireLook.Tip, ammo: i);
+        _tracers = new TracerStreaks(this, _textures, MaxProjectiles);
         for (int i = 0; i < MuzzleAmmoTextures.Length; i++)
-            _muzzleMm[i] = AddBandedPool(MuzzleAmmoTextures[i], MaxFlashes, additive: true, redrawn: Effects.GunfireLook.Flash, ammo: i);
-        _impactMm = AddBandedPool("slug_muzzle2", MaxFlashes, additive: true);
+            _muzzleMm[i] = BandedPool.Build(this, _textures, MuzzleAmmoTextures[i], MaxFlashes, additive: true, redrawn: Effects.GunfireLook.Flash, ammo: i);
+        _impactMm = BandedPool.Build(this, _textures, "slug_muzzle2", MaxFlashes, additive: true);
         // Smoke (the muzzlepuffer puffs): the authored puffer textures (smoke101), alpha-blended
         // rather than additive so the puffs read as smoke.
-        _smokeMm = AddBandedPool("smoke101", MaxPlumes, additive: false, redrawn: static _ => Effects.GunfireLook.Smoke());
+        _smokeMm = BandedPool.Build(this, _textures, "smoke101", MaxPlumes, additive: false, redrawn: static _ => Effects.GunfireLook.Smoke());
         _flyoutModels = new Node3D { Name = "flyout" };
         AddChild(_flyoutModels);
-        _impactFxModels = new Node3D { Name = "impact_fx" };
-        AddChild(_impactFxModels);
-        _casingModels = new Node3D { Name = "casings" };
-        AddChild(_casingModels);
+        AddChild(_impactModels.Build());
+        AddChild(_casings.Build());
         for (int i = 0; i < 8; i++)
         {
             // The bus is set once here: every player is reused, so a per-shot write repeats it.
@@ -1258,17 +971,17 @@ public sealed partial class ProjectilePool : Node3D
     /// Decode: docs/org/ordnanceTypes.md, "A burst a script sets off".</summary>
     public void Detonate(WeaponDef weapon, Vector3 point)
     {
-        _coverRay.From = point + Vector3.Up;
-        _coverRay.To = point + Vector3.Down * (0.1f * (weapon.ImpactProximity ?? 0f));
-        _coverRay.Exclude = NoExclude;
-        using var hit = GetWorld3D()?.DirectSpaceState?.IntersectRay(_coverRay);
+        _groundRay.From = point + Vector3.Up;
+        _groundRay.To = point + Vector3.Down * (0.1f * (weapon.ImpactProximity ?? 0f));
+        _groundRay.Exclude = NoExclude;
+        using var hit = GetWorld3D()?.DirectSpaceState?.IntersectRay(_groundRay);
         if (hit is { Count: > 0 })
         {
             Impact(weapon, point, hit["collider"].As<Node>(), (Vector3)hit["normal"], Vector3.Down, (int)hit["shape"]);
             return;
         }
 
-        ApplyDamage(weapon, ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, modelResolved: false,
+        Blast.Deal(weapon, ImpactOutcome.Resolve(weapon, SurfaceRegistry.Default, modelResolved: false,
             hasEffectsRuntime: EffectSink != null), point, Vector3.Up, null, NoShooter, AimAssist.NeutralTeam);
     }
 
@@ -1399,9 +1112,9 @@ public sealed partial class ProjectilePool : Node3D
             // The def runs from the spawn frame on every ordnance round: its RESET_STATE is the
             // launch look and its t=0 events start the trail at the muzzle.
             if (weapon.IsRocket)
-                StartFlyoutAnim(slot, muzzle.Origin, muzzle.Basis);
+                _proj[slot].Rig = _flyouts.Start(weapon, model, muzzle.Origin, muzzle.Basis);
             else if (weapon.IsBomb)
-                _proj[slot].Trail = AcquireBombTrail(muzzle.Origin, muzzle.Basis);
+                _proj[slot].Trail = _flyouts.BombTrail(muzzle.Origin, muzzle.Basis);
         }
 
         int ammoIdx = MuzzleAmmoIndex(weapon);
@@ -1466,12 +1179,12 @@ public sealed partial class ProjectilePool : Node3D
         // guns; rockets carry their own FIRE effects.
         if (weapon.IsGun)
         {
-            SpawnCasing(muzzle);
+            _casings.Eject(muzzle, MuzzleSecondaryOffset);
             if (redrawn)
                 SpawnPlume(muzzle, muzzleAnchor, barrel, inheritVel);
             else
                 SpawnMuzzleSmoke(muzzle);
-            FlashMuzzleLight(muzzle, muzzleAnchor, redrawn && muzzleAnchor != null ? barrel : MuzzleSecondaryOffset);
+            _shotLights.Flash(muzzle, muzzleAnchor, MuzzleSecondaryOffset, redrawn && muzzleAnchor != null ? barrel : MuzzleSecondaryOffset);
         }
     }
 
@@ -1633,10 +1346,10 @@ public sealed partial class ProjectilePool : Node3D
                     _ray.Exclude = NoExclude;
                     if (hit.Count > 0)
                     {
-                        hitPoint = (Vector3)hit["position"];
-                        hitCollider = hit["collider"].Obj as Node;
-                        hitNormal = (Vector3)hit["normal"];
-                        hitShape = hit["shape"].AsInt32();
+                        hitPoint = (Vector3)hit[GodotRayQuery.HitPosition];
+                        hitCollider = hit[GodotRayQuery.HitCollider].Obj as Node;
+                        hitNormal = (Vector3)hit[GodotRayQuery.HitNormal];
+                        hitShape = hit[GodotRayQuery.HitShape].AsInt32();
                         hitDistSq = prev.DistanceSquaredTo(hitPoint);
                     }
                 }
@@ -1666,7 +1379,7 @@ public sealed partial class ProjectilePool : Node3D
                 {
                     var fuseNormal = towardHull.LengthSquared() > 1e-8f
                         ? towardHull.Normalized() : Vector3.Zero;
-                    Impact(p.Weapon, fusePoint, fused, fuseNormal, vel, -1, p.Shooter, p.Team, p.Owner);
+                    Impact(p.Weapon, fusePoint, fused?.Node, fuseNormal, vel, -1, p.Shooter, p.Team, p.Owner);
                     RetireRound(ref p);
                     continue;
                 }
@@ -1676,33 +1389,19 @@ public sealed partial class ProjectilePool : Node3D
             // The round's def ticks on the moved round: its trail puffs are laid along this step
             // and anything it switches on now homes at the new pose.
             if (p.Rig != null)
-                AdvanceFlyoutAnim(i, ref p, dt, next, FlyoutPose(next, vel).Basis);
+                _flyouts.Advance(p.Rig, dt, next, FlyoutPose(next, vel).Basis);
             p.Trail?.Puffer.Emit(next, FlyoutPose(next, vel).Basis, dt);
         }
 
         Striking = null;
-        StepTanglerClouds(dt);
+        _chokerClouds.Step(dt, EngineDeadBounds);
         foreach (var m in _muzzle)
             AgeSprites(m, dt);
         AgeSprites(_impact, dt);
         AgeSprites(_smoke, dt);
-        AgeCasings(dt);
-        AgeLights(dt);
-        for (int i = _impactFx.Count - 1; i >= 0; i--)
-        {
-            var f = _impactFx[i];
-            f.Age += dt;
-            if (f.Age >= f.Life)
-            {
-                f.Model.QueueFree();
-                _impactFx.RemoveAt(i);
-            }
-            else
-            {
-                AdvanceSplash(f);
-                _impactFx[i] = f;
-            }
-        }
+        _casings.Age(dt);
+        _shotLights.Age(dt);
+        _impactModels.Step(dt);
     }
 
     public override void _Process(double delta)
@@ -1727,8 +1426,8 @@ public sealed partial class ProjectilePool : Node3D
             RenderPlumes(_smokeMm, _smoke);
         else
             RenderSprites(_smokeMm, _smoke);
-        PlaceAnchoredLights();
-        CommitAircraftFlashes();
+        _shotLights.PlaceAnchored();
+        _shotLights.CommitAircraft(PlayerPositions);
     }
 
     /// <summary>Deactivates every live round (R / respawn: no tracers hang in the air).</summary>
@@ -1742,112 +1441,18 @@ public sealed partial class ProjectilePool : Node3D
             _proj[i].Alive = false;
         }
         _projHigh = 0;
-        _tanglerClouds.Clear();
+        _chokerClouds.Clear();
         foreach (var m in _muzzle)
             m.Clear();
         _impact.Clear();
         _smoke.Clear();
-        foreach (var c in _casings)
-        {
-            c.InUse = false;
-            c.Node.Visible = false;
-        }
-        foreach (var l in _lights)
-        {
-            l.InUse = false;
-            l.Light.Visible = false;
-            l.Anchor = null;
-        }
-        _pointFlashes.Clear();
-        _aircraftFlashes.Clear();
-        foreach (var f in _impactFx)
-            f.Model.QueueFree();
-        _impactFx.Clear();
+        _casings.Clear();
+        _shotLights.Clear();
+        _impactModels.Clear();
     }
 
-    /// <summary>Raises <see cref="TurretAcquiredPlayer"/>. Internal, and called from
-    /// <see cref="TurretController"/> alone: the gunner owns the episode rule (once per
-    /// acquisition, re-armed by losing the target), this only carries the report.</summary>
-    internal void ReportTurretAcquisition(TurretController turret, FlightController player) =>
-        TurretAcquiredPlayer?.Invoke(turret, player);
-
-    internal void UnregisterAircraft(AircraftBody body) => _aircraft.Remove(body);
-
-    /// <summary>The tracer streaks drawn this frame each side of the cloud band's midpoint, summed
-    /// over the ammo textures, and the visual layers each side carries.</summary>
-    internal (int Below, uint BelowLayers, int Above, uint AboveLayers) TracerSides()
-    {
-        int below = 0, above = 0;
-        uint belowLayers = 0u, aboveLayers = 0u;
-        foreach (var pool in _tracerMm)
-        {
-            var sides = pool.Sides;
-            below += sides.Below;
-            above += sides.Above;
-            belowLayers |= sides.BelowLayers;
-            aboveLayers |= sides.AboveLayers;
-        }
-        return (below, belowLayers, above, aboveLayers);
-    }
-
-    /// <summary>The materials the first tracer pool, the gun smoke and the impact flash draw with now. Each is its own, or the
-    /// veiled twin while the volumetric slab stands. Under Enhanced a gun's are <see cref="Effects.GunfireLook"/>'s.</summary>
-    internal (Material Tracer, Material Smoke, Material Impact) WornMaterials() => (_tracerMm[0].Worn, _smokeMm.Worn, _impactMm.Worn);
-
-    /// <summary>Every tracer streak and every puff of gun smoke drawn this frame, in world space.</summary>
-    internal (Transform3D[] Streaks, Transform3D[] Smoke) DrawnGunfire() => (_tracerMm.SelectMany(Drawn).ToArray(), Drawn(_smokeMm).ToArray());
-
-    /// <summary>Where each muzzle-flash quad drawn this frame is pinned, in world space: the
-    /// texture's left edge, which <see cref="RenderSprites"/> keeps on the muzzle as the quad
-    /// shrinks. For Enhanced's one sprite it is the middle. The instrument behind the flash-to-muzzle gap suite.</summary>
-    internal IEnumerable<Vector3> DrawnMuzzleFlashAnchors() =>
-        _muzzleMm.SelectMany(Drawn).Select(xf => GraphicsMode.Enhanced ? xf.Origin : xf.Origin - (xf.Basis.X * 0.5f));
-
-    /// <summary>The splash cover test itself, naming what it met so an instrument reports the
-    /// occluder rather than a bare verdict (INSTR-3: the census and the damage path share one
-    /// predicate). Its decode sits on <see cref="BlastCovered"/>, the damage path's entry.
-    /// <paramref name="cover"/> can be null on a hit whose collider is not a node.</summary>
-    internal bool BlastCoverBetween(PhysicsDirectSpaceState3D space, Vector3 point, Vector3 normal,
-        Vector3 centre, Rid candidate, out Node? cover)
-    {
-        cover = null;
-        var from = point + normal * CoverRayLift;
-        if (from.DistanceSquaredTo(centre) <= 1e-6f)
-            return false;
-        _coverRay.From = from;
-        _coverRay.To = centre;
-        _coverExclude.Clear();
-        _coverExclude.Add(candidate);
-        _coverRay.Exclude = _coverExclude;
-        using var hit = space.IntersectRay(_coverRay);
-        _coverRay.Exclude = NoExclude;
-        if (hit.Count == 0)
-            return false;
-        cover = hit["collider"].Obj as Node;
-        return true;
-    }
-
-    /// <summary>The production splash gather and the production cover ray over one burst, dealing
-    /// no damage: what a burst at <paramref name="point"/> reaches and what stops the rest. The
-    /// aircraft half is deliberately absent, since a census over world geometry has no roster.
-    /// </summary>
-    internal void BlastCoverCensus(PhysicsDirectSpaceState3D space, Vector3 point, Vector3 normal,
-        float radius, List<BlastCoverRow> into)
-    {
-        _blastCandidates.Clear();
-        GatherWorldCandidates(space, point, radius, struck: null);
-        _blastCandidates.Sort(ByDistance);
-        foreach (var c in _blastCandidates)
-        {
-            bool covered = BlastCoverBetween(space, point, normal, c.Centre, c.Rid, out var cover);
-            into.Add(new BlastCoverRow(c.Body, c.Centre, Mathf.Sqrt(c.DistanceSq),
-                covered ? cover : null, covered));
-        }
-
-        _blastCandidates.Clear();
-    }
-
-    private static int CountMeshes(Node n)
+    /// <summary>The mesh instances under a built model, for the log lines that say what a prototype became.</summary>
+    internal static int CountMeshes(Node n)
     {
         int c = n is MeshInstance3D ? 1 : 0;
         for (int i = 0, count = n.GetChildCount(); i < count; i++)
@@ -1855,59 +1460,38 @@ public sealed partial class ProjectilePool : Node3D
         return c;
     }
 
-    // Poses one live splash instance at its age along the authored curves (see the Splash*
-    // constants): the base disc's xz ramp and the column's collapsing Y scale. Same scale
-    // application as PoseChannel.PoseScale (rest basis orthonormalized, then scaled). A model
-    // with neither child (not a splash) has nothing to drive and its Life stayed the short
-    // static one.
-    private static void AdvanceSplash(ImpactFx f)
-    {
-        float t = f.Age;
-        if (f.Base != null)
-        {
-            float s = t < SplashBaseGrowTime
-                ? Mathf.Lerp(1f, SplashBaseMax, t / SplashBaseGrowTime)
-                : t < SplashBaseEaseStart
-                    ? SplashBaseMax
-                    : Mathf.Lerp(SplashBaseMax, SplashBaseEnd,
-                        Mathf.Min((t - SplashBaseEaseStart) / (SplashRunTime - SplashBaseEaseStart), 1f));
-            f.Base.Transform = new Transform3D(
-                f.BaseRest.Basis.Orthonormalized().Scaled(new Vector3(s, 1f, s)), f.BaseRest.Origin);
-        }
-        if (f.Splash != null)
-        {
-            // OBJECT_MOTION SCALE (1,100,1) + (0,-100,0)·u over the 2 s run: the column pops to
-            // its full authored height and collapses to nothing.
-            float y = Mathf.Max(SplashColumnScale * (1f - t / SplashRunTime), 0.001f);
-            f.Splash.Transform = new Transform3D(
-                f.SplashRest.Basis.Orthonormalized().Scaled(
-                    new Vector3(SplashColumnWidthScale, y, SplashColumnWidthScale)), f.SplashRest.Origin);
-        }
-        // Applied to base and column through separate per-instance shader params, so concurrent
-        // splashes fade independently even when sharing one twinned material (EnsureSplashFade).
-        float alpha = SplashOpacity(t);
-        f.BaseMesh?.SetInstanceShaderParameter(SceneBuilder.OpacityParam, alpha);
-        f.SplashMesh?.SetInstanceShaderParameter(SceneBuilder.OpacityParam, alpha);
-    }
+    /// <summary>Raises <see cref="TurretAcquiredPlayer"/>. Internal, and called from
+    /// <see cref="TurretController"/> alone: the gunner owns the episode rule (once per
+    /// acquisition, re-armed by losing the target), this only carries the report.</summary>
+    internal void ReportTurretAcquisition(TurretController turret, ICombatAircraft player) =>
+        TurretAcquiredPlayer?.Invoke(turret, player);
 
-    private static float SplashOpacity(float t) =>
-        t < SplashFadeInTime ? Mathf.Lerp(0f, 1f, t / SplashFadeInTime)
-        : t < SplashFadeOutStart ? 1f
-        : Mathf.Lerp(1f, 0f, Mathf.Min((t - SplashFadeOutStart) / SplashFadeOutTime, 1f));
+    internal void UnregisterAircraft(IAircraftBody body) => _aircraft.Remove(body);
 
-    // The built subtree's nodes carry their gamez cs_name as NameMeta (Godot renames duplicate
-    // siblings), resolve the splash children by that, never by Godot node name.
-    private static Node3D? FindChildByMetaSuffix(Node node, string suffix)
+    /// <summary><see cref="TracerStreaks.Sides"/>.</summary>
+    internal (int Below, uint BelowLayers, int Above, uint AboveLayers) TracerSides() => _tracers.Sides();
+
+    /// <summary>The materials the first tracer pool, the gun smoke and the impact flash draw with now. Each is its own, or the
+    /// veiled twin while the volumetric slab stands. Under Enhanced a gun's are <see cref="Effects.GunfireLook"/>'s.</summary>
+    internal (Material Tracer, Material Smoke, Material Impact) WornMaterials() => (_tracers.Worn, _smokeMm.Worn, _impactMm.Worn);
+
+    /// <summary>Every tracer streak and every puff of gun smoke drawn this frame, in world space.</summary>
+    internal (Transform3D[] Streaks, Transform3D[] Smoke) DrawnGunfire() => (Drawn(_tracers.Meshes).ToArray(), Drawn(_smokeMm.Meshes).ToArray());
+
+    /// <summary>Where each muzzle-flash quad drawn this frame is pinned, in world space: the
+    /// texture's left edge, which <see cref="RenderSprites"/> keeps on the muzzle as the quad
+    /// shrinks. For Enhanced's one sprite it is the middle. The instrument behind the flash-to-muzzle gap suite.</summary>
+    internal IEnumerable<Vector3> DrawnMuzzleFlashAnchors() =>
+        _muzzleMm.SelectMany(p => Drawn(p.Meshes)).Select(xf => GraphicsMode.Enhanced ? xf.Origin : xf.Origin - (xf.Basis.X * 0.5f));
+
+    // Lets the round's emitters go and drops its def's instance.
+    private static void ReleaseRig(ref Proj p)
     {
-        if (node is Node3D n3d && node.HasMeta(AnimRuntime.NameMeta)
-            && node.GetMeta(AnimRuntime.NameMeta).AsString().EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase))
-            return n3d;
-        for (int i = 0, count = node.GetChildCount(); i < count; i++)
-        {
-            if (FindChildByMetaSuffix(node.GetChild(i), suffix) is { } found)
-                return found;
-        }
-        return null;
+        if (p.Trail is { } trail)
+            FlyoutAnims.Release(trail);
+        if (p.Rig is { } rig)
+            FlyoutAnims.Release(rig);
+        (p.Trail, p.Rig) = (null, null);
     }
 
     // The flyout body's world pose: its geometry is authored nose-along-(-Z) (uniform across all 15
@@ -1969,7 +1553,7 @@ public sealed partial class ProjectilePool : Node3D
     // zeros into +0x70/+0x74 when nothing is painted. It runs before the steering gate is read, so
     // whatever target the shooter handed a seeker at spawn is overwritten on its first frame and a
     // seeker only ever steers at a painted aircraft.
-    private static void RetargetSeeker(ref Proj p, BeeperTags<FlightController>? tags)
+    private static void RetargetSeeker(ref Proj p, BeeperTags<ICombatAircraft>? tags)
     {
         if (!p.Weapon.BeeperSeeker)
             return;
@@ -2126,16 +1710,6 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    // Brass under Enhanced, where the data's casing is a dull textured stick. A model pack's keeps its own look.
-    private static void Polish(CasingSlot slot)
-    {
-        if (slot.Modelled || slot.Polished == GraphicsMode.Enhanced)
-            return;
-        slot.Polished = GraphicsMode.Enhanced;
-        foreach (var part in slot.Node.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>())
-            part.MaterialOverride = slot.Polished ? Brass : null;
-    }
-
     // The muzzle-flash ammo-type index (into MuzzleAmmoTextures) resolved from the weapon's FIRE
     // ANIMATION binding: muzzle_burst_slug/_dum/_ap/_mag name the ammo type directly; the base
     // muzzle_burst and heavy-mount muzzle_burst2 carry no ammo suffix and read as slug.
@@ -2161,62 +1735,6 @@ public sealed partial class ProjectilePool : Node3D
         var x = b.X * c + b.Y * s;
         var y = b.Y * c - b.X * s;
         return new Basis(x, y, b.Z);
-    }
-
-    // Where a flash's anchor puts it right now. False when it carries no anchor, or when the node
-    // that fired it has been freed or unparented mid-flash. The light then stays where it last
-    // stood for its remaining frames, rather than snapping to the world origin.
-    private static bool MuzzleFrame(LightFlash flash, out Vector3 world) =>
-        AnchorPoint(flash.Anchor, flash.Local, out world);
-
-    private static bool AnchorPoint(Node3D? anchor, Vector3 local, out Vector3 world)
-    {
-        world = Vector3.Zero;
-        if (anchor is null || !GodotObject.IsInstanceValid(anchor) || !anchor.IsInsideTree())
-            return false;
-        var xf = anchor.GlobalTransform;
-        world = xf.Origin + (xf.Basis.Orthonormalized() * local);
-        return true;
-    }
-
-    // A shape's local bounds from the server's own data (the same read ColliderOverlay makes for
-    // the clutter bodies). A kind this does not read (a heightmap, a world boundary) reports a
-    // zero box at the shape origin, which aims the cover ray at the shape's placement rather than
-    // the body's, and never errors.
-    private static Aabb ShapeBounds(Rid shapeRid)
-    {
-        var data = PhysicsServer3D.ShapeGetData(shapeRid);
-        switch (PhysicsServer3D.ShapeGetType(shapeRid))
-        {
-            case PhysicsServer3D.ShapeType.Box:
-                var half = data.AsVector3();
-                return new Aabb(-half, half * 2f);
-            case PhysicsServer3D.ShapeType.Sphere:
-                float r = data.AsSingle();
-                return new Aabb(new Vector3(-r, -r, -r), new Vector3(2f * r, 2f * r, 2f * r));
-            case PhysicsServer3D.ShapeType.Capsule:
-            case PhysicsServer3D.ShapeType.Cylinder:
-                var dims = data.AsGodotDictionary();
-                float rad = dims["radius"].AsSingle();
-                float halfH = dims["height"].AsSingle() * 0.5f;
-                return new Aabb(new Vector3(-rad, -halfH, -rad), new Vector3(2f * rad, 2f * halfH, 2f * rad));
-            case PhysicsServer3D.ShapeType.ConvexPolygon:
-                return PointBounds(data.AsVector3Array());
-            case PhysicsServer3D.ShapeType.ConcavePolygon:
-                return PointBounds(data.AsGodotDictionary()["faces"].AsVector3Array());
-            default:
-                return new Aabb();
-        }
-    }
-
-    private static Aabb PointBounds(Vector3[] points)
-    {
-        if (points.Length == 0)
-            return new Aabb();
-        var box = new Aabb(points[0], Vector3.Zero);
-        for (int i = 1; i < points.Length; i++)
-            box = box.Expand(points[i]);
-        return box;
     }
 
     private void RenderSprites(BandedPool pool, List<Sprite> sprites, float strength = 1f)
@@ -2247,13 +1765,13 @@ public sealed partial class ProjectilePool : Node3D
             var pos = s.AnchorLeft ? origin + orient.X * (size * 0.5f) : origin;
             var c = s.Tint;
             c.A = k * strength;
-            pool.Add(new Transform3D(basis, pos), c, Mech3.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
+            pool.Add(new Transform3D(basis, pos), c, Mech3.Scene.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
         }
         pool.End(midpoint != null);
     }
 
-    private IEnumerable<Transform3D> Drawn(BandedPool pool) =>
-        pool.Meshes.SelectMany(mm => Enumerable.Range(0, mm.VisibleInstanceCount).Select(i => GlobalTransform * mm.GetInstanceTransform(i)));
+    private IEnumerable<Transform3D> Drawn(IEnumerable<MultiMesh> meshes) =>
+        meshes.SelectMany(mm => Enumerable.Range(0, mm.VisibleInstanceCount).Select(i => GlobalTransform * mm.GetInstanceTransform(i)));
 
     // The gun smoke under Enhanced. The plane flying on draws it out of the barrel, up to
     // GunfireLook.SmokeReach, and then it lets go. Its mesh runs along the instance's Z.
@@ -2266,7 +1784,7 @@ public sealed partial class ProjectilePool : Node3D
         {
             float left = 1f - (s.Age / s.Life);
             var origin = s.Pos;
-            if (AnchorPoint(s.Nozzle, s.Barrel, out var barrel))
+            if (ShotLights.AnchorPoint(s.Nozzle, s.Barrel, out var barrel))
             {
                 // Between two steps the drawn barrel can still lie behind where the shot was fired.
                 if ((barrel - origin).Dot(s.Orient.Z) > 0f)
@@ -2280,105 +1798,9 @@ public sealed partial class ProjectilePool : Node3D
             float size = s.Size * Mathf.Lerp(Effects.GunfireLook.SmokeGrow, 1f, left);
             var back = s.Reach.Length() > 0.02f ? -s.Reach : s.Orient.Z * 0.02f;
             pool.Add(new Transform3D(new Basis(s.Orient.X * size, s.Orient.Y * size, back), origin),
-                new Color(s.Tint.R, 1f, 1f, left), Mech3.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
+                new Color(s.Tint.R, 1f, 1f, left), Mech3.Scene.ZoneGate.PointZone((toWorld * origin).Y, midpoint));
         }
         pool.End(midpoint != null);
-    }
-
-    // A BandedPool of `cap` instances a side. `crossed` takes the authored tracer streak's mesh
-    // instead of the unit quad. The above-band side is built on its first instance. `redrawn` makes
-    // the mesh Enhanced draws instead, for the `ammo`th kind of ammunition.
-    private BandedPool AddBandedPool(string texture, int cap, bool additive, bool crossed = false,
-        System.Func<int, Mesh>? redrawn = null, int ammo = 0)
-    {
-        var below = AddMultiMesh(texture, cap, additive, billboard: false, out var belowMmi, crossed ? CrossedStreakMesh() : null);
-        return new BandedPool(below, belowMmi, () =>
-        {
-            var above = AddMultiMesh(texture, cap, additive, billboard: false, out var aboveMmi, crossed ? CrossedStreakMesh() : null);
-            return (above, aboveMmi);
-        }, redrawn == null ? null : () => redrawn(ammo));
-    }
-
-    // Builds one pooled sprite/streak pool: a MultiMesh of `cap`
-    // instances over a single shared material. `crossed` supplies a mesh other
-    // than the default unit quad, the tracer pools pass CrossedStreakMesh; everything
-    // else takes the quad.
-    private MultiMesh AddMultiMesh(string texture, int cap, bool additive, bool billboard, out MultiMeshInstance3D mmi, ArrayMesh? crossed = null)
-    {
-        var mat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            AlbedoTexture = _textures.Find(texture),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = additive ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-            BillboardMode = billboard ? BaseMaterial3D.BillboardModeEnum.Enabled : BaseMaterial3D.BillboardModeEnum.Disabled,
-            BillboardKeepScale = true,
-            VertexColorUseAsAlbedo = true,
-            // ⚠ Do not add a `Uv1Scale.x=-1` mirror here. Without a matching `Uv1Offset` it clamps
-            // every sample to one texture column, flattening every sprite this pool draws.
-            TextureRepeat = false,
-        };
-        Mesh drawn;
-        if (crossed != null)
-        {
-            crossed.SurfaceSetMaterial(0, mat);
-            drawn = crossed;
-        }
-        else
-        {
-            drawn = new QuadMesh { Size = Vector2.One, Material = mat };
-        }
-        var mm = new MultiMesh
-        {
-            TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-            UseColors = true,
-            Mesh = drawn,
-            InstanceCount = cap,
-            VisibleInstanceCount = 0,
-        };
-        mmi = new MultiMeshInstance3D
-        {
-            Multimesh = mm,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-        };
-        AddChild(mmi);
-        return mm;
-    }
-
-    // The authored tracer streak's shape: two perpendicular quads sharing the length axis,
-    // in one mesh (the original's `rabbit_blur` is one model with two polys, so one instance draws
-    // both). Unit-sized, local +Y is the FRONT and spans [-0.5, +0.5]; X and Z are the two width
-    // axes, so RenderTracers scaling X and Z by the width and Y by the length yields
-    // two width x length quads. U runs along the length, 0 at the front to 1 at the tail: the
-    // authored UV convention, measured off the model (u tracks length, v tracks width).
-    private ArrayMesh CrossedStreakMesh()
-    {
-        var verts = new Vector3[]
-        {
-            // quad A, the XY plane
-            new(-0.5f, 0.5f, 0f), new(0.5f, 0.5f, 0f), new(0.5f, -0.5f, 0f), new(-0.5f, -0.5f, 0f),
-            // quad B, the ZY plane, perpendicular to A
-            new(0f, 0.5f, -0.5f), new(0f, 0.5f, 0.5f), new(0f, -0.5f, 0.5f), new(0f, -0.5f, -0.5f),
-        };
-        var uvs = new Vector2[]
-        {
-            new(0f, 0f), new(0f, 1f), new(1f, 1f), new(1f, 0f),
-            new(0f, 0f), new(0f, 1f), new(1f, 1f), new(1f, 0f),
-        };
-        // Winding is irrelevant here and deliberately not fussed over: the shared material runs
-        // CullMode.Disabled, which is the authored `show_backface` on both polys.
-        var indices = new int[] { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
-        var arrays = new Godot.Collections.Array();
-        arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = verts;
-        arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-        arrays[(int)Mesh.ArrayType.Index] = indices;
-        // No normals: the material is Unshaded, so nothing consumes them.
-        var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return mesh;
     }
 
     // The in-flight rocket body: a BuildFlyoutBody instance parented under the
@@ -2408,7 +1830,7 @@ public sealed partial class ProjectilePool : Node3D
         int replacedBefore = scene.ReplacedMeshCount;
         var inst = InstanceBody(scene, node);
         if (inst != null)
-            PoseAtResetState(inst, weapon);
+            _flyouts.PoseAtResetState(inst, weapon);
         // Verification breadcrumb (once per model name): confirms the named prototype resolved and
         // instanced real geometry, without needing a lucky screenshot; then it goes quiet.
         if (inst != null && _flyoutLogged.Add(modelName))
@@ -2429,146 +1851,18 @@ public sealed partial class ProjectilePool : Node3D
         return node;
     }
 
-    /// <summary>Instances a named IMPACT effect's gamez MODEL prototype at the hit point (the water
-    /// splash <c>splash1.flt</c>/<c>bsplsh.flt</c>), collision-exempt, tracked for a short life and
-    /// freed. Returns false, leaving the stand-in spark to show, when there is no world scene, the
-    /// name resolves to nothing, or the node built no mesh.</summary>
-    // Installs this instance's own translucent twin as each surface's override, so a model pack's
-    // multi-surface splash fades whole. Its own per-instance uniform then drives the fade without editing
-    // the shared cached material. Cached per source material (ShaderTwins.FadeCopy).
-    // A source with no alpha path is counted, not swallowed: the splash plays its scale curves
-    // without a fade rather than throwing.
-    private void EnsureSplashFade(MeshInstance3D mi)
-    {
-        if (mi.Mesh is not { } mesh)
-            return;
-        for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
-        {
-            if (mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader: not null } sm)
-                continue;
-            if (!_splashFadeTwins.TryGetValue(sm, out var twin))
-            {
-                twin = ShaderTwins.FadeCopy(sm);
-                _splashFadeTwins[sm] = twin;
-                if (twin == null)
-                    Log.Info("weapons", $"splash fade: source shader has no alpha path, fade skipped, curves unaffected");
-            }
-            if (twin != null)
-                mi.SetSurfaceOverrideMaterial(surface, twin);
-        }
-    }
-
-    // Registers the column's built material with the shared TextureCycler the first time it is
-    // seen (see SplashFlipbookTextures above).
-    // ⚠ Register the RENDERED material, the fade twin from EnsureSplashFade, not the mesh's source:
-    // the cycler swaps albedo_tex on exactly the material it is handed.
-    private void EnsureSplashFlipbook(MeshInstance3D mi)
-    {
-        if (_flyoutScene?.Cycler is not { } cycler)
-            return;
-        if (mi.Mesh is not { } mesh || mesh.GetSurfaceCount() == 0)
-            return;
-        var rendered = mi.GetSurfaceOverrideMaterial(0) ?? mesh.SurfaceGetMaterial(0);
-        if (rendered is not ShaderMaterial mat || !_splashFlipbookRegistered.Add(mat))
-            return;
-        var frames = new List<ImageTexture>(SplashFlipbookTextures.Length);
-        foreach (var name in SplashFlipbookTextures)
-        {
-            if (_textures.Find(name) is not { } frame)
-                return; // an incomplete flipbook would strobe a hole; leave it static (TextureCycler's own rule)
-            frames.Add(frame);
-        }
-        cycler.Add(mat, frames, SplashFlipbookFps, looping: true, "splash01");
-    }
-
-    // One impact model built through the real spawn and dropped at once, which leaves the caches warm.
-    private int PrewarmImpact(string? animName, HashSet<string> seen)
-    {
-        if (animName == null || !seen.Add(animName) || (EffectHandles?.Invoke(animName) ?? false)
-            || !SpawnImpactModel(animName, Vector3.Zero, Basis.Identity))
-            return 0;
-        var fx = _impactFx[^1];
-        _impactFx.RemoveAt(_impactFx.Count - 1);
-        fx.Model.Free();
-        return 1;
-    }
-
-    private bool SpawnImpactModel(string animName, Vector3 point, Basis orient)
-    {
-        if (_flyoutScene == null || _flyoutGamez == null)
-            return false;
-        if (!_impactNodes.TryGetValue(animName, out var node))
-        {
-            node = _flyoutGamez.FindByName(animName);
-            _impactNodes[animName] = node;
-        }
-        if (node == null)
-            return false;
-        int replacedBefore = _flyoutScene.ReplacedMeshCount;
-        var inst = _flyoutScene.BuildSubtree(node, skip: null, collisionSkip: _ => true);
-        if (inst == null)
-            return false;
-        int meshes = CountMeshes(inst);
-        int replaced = _flyoutScene.ReplacedMeshCount - replacedBefore;
-        if (meshes == 0)
-        {
-            // A geometry-less host (e.g. the `gunhit` puffer root): nothing would render, drop it
-            // and keep the spark. Logged once so the data fact is visible, not silently swallowed.
-            if (_impactFxLogged.Add(animName))
-                Log.Info("weapons", $"impact effect '{animName}' is a geometry-less node, spark stands in");
-            inst.QueueFree();
-            return false;
-        }
-        _impactFxModels.AddChild(inst);
-        // Identity for an ANIMATION row (the splash geometry stands upright), the surface rotation
-        // for a SURFACE_ANIMATION one.
-        inst.GlobalTransform = new Transform3D(orient, point);
-        // A splash prototype (splash1.flt / bsplsh.flt) carries a `*_base` disc and a `*_splash`
-        // column child; when either resolves, the instance plays the authored 2 s scale curves
-        // (AdvanceSplash) instead of standing statically for the short stand-in life.
-        var baseNode = FindChildByMetaSuffix(inst, "_base");
-        var splashNode = FindChildByMetaSuffix(inst, "_splash");
-        bool animated = baseNode != null || splashNode != null;
-        // Authored `lighting: false`/`fog: false`; SceneBuilder honours both, so no hand-rolled
-        // unshaded override is needed here.
-        var baseMesh = baseNode?.GetNodeOrNull<MeshInstance3D>("mesh");
-        var splashMesh = splashNode?.GetNodeOrNull<MeshInstance3D>("mesh");
-        // The fade targets base AND column; the flipbook only the column, per the defs.
-        if (baseMesh != null)
-            EnsureSplashFade(baseMesh);
-        if (splashMesh != null)
-        {
-            EnsureSplashFade(splashMesh);
-            EnsureSplashFlipbook(splashMesh);
-        }
-        var fx = new ImpactFx
-        {
-            Model = inst,
-            Age = 0f,
-            Life = animated ? SplashRunTime : ImpactModelLife,
-            Base = baseNode,
-            Splash = splashNode,
-            BaseRest = baseNode?.Transform ?? Transform3D.Identity,
-            SplashRest = splashNode?.Transform ?? Transform3D.Identity,
-            BaseMesh = baseMesh,
-            SplashMesh = splashMesh,
-        };
-        if (animated)
-            AdvanceSplash(fx); // pose t=0 (the column at full authored scale) before the first tick
-        _impactFx.Add(fx);
-        if (_impactFxLogged.Add(animName))
-            Log.Info("weapons", $"impact effect '{animName}' instanced: {meshes} mesh(es), {replaced} from the model pack{(animated ? $", splash curves driven (base {(baseNode != null ? "✓" : "–")}, column {(splashNode != null ? "✓" : "–")})" : "")}");
-        return true;
-    }
+    private int PrewarmImpact(string? animName, HashSet<string> seen) =>
+        animName != null && seen.Add(animName) && !(EffectHandles?.Invoke(animName) ?? false)
+            && _impactModels.Prewarm(animName) ? 1 : 0;
 
     // A judged hit reaches the target wherever it has flown since, and nothing once it is gone. An aircraft's
     // struck part is the hull nearest the lead point (FUN_004b3aa0's nearest-part rule). The stored record's
     // normal is down and its surface `default`, so a structure shows no `buildings` row either.
     private void LandJudged(in Proj p, object? target, Vector3 point, Vector3 velocity)
     {
-        var struck = target is FlightController { Shootable: false } ? null : TargetPool.BodyOf(target);
+        var struck = target is ICombatAircraft { Shootable: false } ? null : TargetPool.BodyOf(target);
         Impact(p.Weapon, point, struck, Vector3.Down, velocity,
-            (struck as AircraftBody)?.NearestShape(point, out _, out _) ?? -1, p.Shooter, p.Team, p.Owner, judged: true);
+            (struck as IAircraftBody)?.NearestShape(point, out _, out _) ?? -1, p.Shooter, p.Team, p.Owner, judged: true);
     }
 
     private void Impact(WeaponDef weapon, Vector3 point, Node? collider, Vector3 normal, Vector3 velocity,
@@ -2584,7 +1878,7 @@ public sealed partial class ProjectilePool : Node3D
         // org/ordnanceTypes.md "Which row a burst reads").
         int surface = shapeIdx >= 0 ? SurfaceIdOf(collider) : SurfaceRegistry.Default;
         // A judged landing draws the row alone, as an aircraft hit does. Another machine's copy names no target.
-        bool rowAlone = judged || (shapeIdx >= 0 && collider is AircraftBody);
+        bool rowAlone = judged || (shapeIdx >= 0 && collider is IAircraftBody);
         bool hasEffectsRuntime = EffectSink != null;
         // The weapon's own hook runs before anything else (FUN_005ac7a0's first act) and its mask
         // feeds the resolve, so Apply performs a row already stripped of what the hook silenced.
@@ -2592,9 +1886,9 @@ public sealed partial class ProjectilePool : Node3D
         // The terrain carve runs between the hook and the row's own bindings, under the hook's
         // Effects bit. ⚠ Do not answer the gate here: CraterGate holds both rules, and the
         // faithful one refuses every played round as the original does (docs/org/craters.md).
-        var ask = shapeIdx >= 0 && collider is not AircraftBody
+        var ask = shapeIdx >= 0 && collider is not IAircraftBody
             && (suppression & ImpactSuppression.Effects) == 0
-            ? CraterGate.For(weapon, SceneBuilder.CanModify(collider), CraterGate.Enabled)
+            ? CraterGate.For(weapon, BuiltNode.CanModify(collider), CraterGate.Enabled)
             : CraterAsk.None;
         bool carved = ask != CraterAsk.None && (CraterSink?.Invoke(point, collider) ?? false);
         // ⚠ Only the faithful carve suppresses the burst. The option is remake-only chrome and adds
@@ -2609,7 +1903,7 @@ public sealed partial class ProjectilePool : Node3D
         // there instead (Apply's sink), even when a same-named gamez template exists (ballflare.flt).
         bool effectBound = outcome.EffectName is { } bound && (EffectHandles?.Invoke(bound) ?? false);
         bool modelled = !effectBound && outcome.EffectName is { } fxName
-            && SpawnImpactModel(fxName, point, EffectOrient(outcome, normal));
+            && _impactModels.Spawn(fxName, point, EffectOrient(outcome, normal));
         // The second resolve now also carries whether the runtime renders the row's own name. That
         // is what separates `wep_02`'s bound `buildings` row from the guns' unbound one.
         if (modelled || effectBound)
@@ -2617,7 +1911,7 @@ public sealed partial class ProjectilePool : Node3D
 
         // The scorch follows the carve decision, not the effect sink. A mark is owed on struck
         // ground where either carve rule cut a bowl or a fireball burned. Water takes none.
-        if (shapeIdx >= 0 && collider is not AircraftBody && surface != SurfaceRegistry.Water)
+        if (shapeIdx >= 0 && collider is not IAircraftBody && surface != SurfaceRegistry.Water)
             ScorchSink?.Invoke(point, normal, outcome.EffectName, carved);
 
         // Verification breadcrumb: the first few impacts confirm hit detection and surface
@@ -2673,23 +1967,23 @@ public sealed partial class ProjectilePool : Node3D
         // A SONIC or FLASH burst disables every aircraft in its radius instead of hurting any
         // (FUN_004b9bc0's first branch, reached for each aircraft the splash gather finds).
         if (weapon.Sonic || weapon.Flash)
-            ApplyDisabling(weapon, point, normal, shooter);
+            Blast.Disable(weapon, point, normal, shooter);
         // A BEEPER reaching an aircraft, struck or fused, paints it and deals nothing (FUN_004b9bc0
         // zeroes both figures after the tag): the pair is discarded structurally rather than passed
         // as zero, so an authored pair would still spend none of it. The gate is TryTag's own.
-        if (weapon.BeeperTime is { } tagSeconds && collider is AircraftBody painted)
+        if (weapon.BeeperTime is { } tagSeconds && collider is IAircraftBody painted)
             BeeperTags?.TryTag(team, painted.Rig, tagSeconds);
-        // The four no-damage types never reach an aircraft's ledger: each of FUN_004b9bc0's branches
-        // zeroes the pair before the damage path, so a struck plane takes nothing here and
-        // ApplyDamage's aircraft gather is skipped for them. The choker's own effect is its cloud.
-        if (collider is AircraftBody && AircraftDamageDiscarded(weapon))
+        // The four no-damage types never reach an aircraft's ledger: each of FUN_004b9bc0's branches zeroes the pair
+        // before the damage path. A struck plane takes nothing here, and the blast's aircraft gather is skipped for
+        // them. The choker's own effect is its cloud.
+        if (collider is IAircraftBody && Blast.AircraftDamageDiscarded(weapon))
             return;
         // A ray-struck aircraft takes damage through its own part model, never the destructible
         // pipeline. A fuse detonation (shapeIdx -1) leaves its plane to the blast's aircraft pass.
-        if (collider is AircraftBody plane && shapeIdx >= 0)
+        if (collider is IAircraftBody plane && shapeIdx >= 0)
             plane.TakeProjectileHit(weapon, point, shapeIdx, shooter);
         else
-            ApplyDamage(weapon, outcome, point, normal, collider is AircraftBody ? null : collider, shooter, team, owner, velocity);
+            Blast.Deal(weapon, outcome, point, normal, collider is IAircraftBody ? null : collider, shooter, team, owner, velocity);
     }
 
     // Both walks of the fourth list, bounded by the high-water slot: no live round stands past it.
@@ -2783,7 +2077,7 @@ public sealed partial class ProjectilePool : Node3D
         {
             if (node is Node3D n3d && node != model)
                 xf *= n3d.Transform;
-            if (node is MeshInstance3D mi && SceneBuilder.GameplayMesh(mi) is { } mesh)
+            if (node is MeshInstance3D mi && BuiltNode.GameplayMesh(mi) is { } mesh)
             {
                 var local = xf * mesh.GetAabb();
                 box = any ? box.Merge(local) : local;
@@ -2805,106 +2099,12 @@ public sealed partial class ProjectilePool : Node3D
         switch (weapon.ImpactHook)
         {
             case ImpactHook.Tangler:
-                SpawnTanglerCloud(weapon, point);
+                _chokerClouds.Leave(weapon, point);
                 return ImpactSuppression.Sound;
             default:
                 return ImpactSuppression.None;
         }
     }
-
-    // The SONIC/FLASH hit against every aircraft the burst reaches. The gather, cover test and 32
-    // cap are the blast's. The original hands each splash entry to FUN_004b9bc0, whose branch runs
-    // FUN_0042e840 on the entry's squared surface distance. The victim's kind then decides: a
-    // human's pane gets the wash, an AI pilot the stun, and neither takes a point of damage. The
-    // shooter is a candidate here because the original's self-hit guard stands below the no-damage
-    // arms. A pilot is flashed and deafened by their own burst, and only the damage pair is exempt.
-    private void ApplyDisabling(WeaponDef weapon, Vector3 point, Vector3 normal, int shooter)
-    {
-        float radiusSq = weapon.ImpactProximitySqM ?? 0f;
-        if (radiusSq <= 0f)
-            return;
-        var space = GetWorld3D()?.DirectSpaceState;
-        _blastCandidates.Clear();
-        GatherAircraftCandidates(point, radiusSq, shooter, includeShooter: true);
-        _blastCandidates.Sort(ByDistance);
-        int accepted = 0;
-        for (int i = 0; i < _blastCandidates.Count && accepted < MaxBlastTargets; i++)
-        {
-            var c = _blastCandidates[i];
-            if (space != null && BlastCovered(space, point, normal, c))
-                continue;
-            accepted++;
-            var rig = c.Plane!.Rig;
-            float facing = DisablingIntensity.FacingDot(rig.NoseDirection, rig.WorldPosition, point);
-            if (!DisablingIntensity.TryResolve(c.DistanceSq, radiusSq, weapon.Flash, facing,
-                    out float intensity, out float stunSeconds))
-                continue;
-            bool applied;
-            if (rig.IsHumanPiloted)
-            {
-                stunSeconds *= weapon.Sonic ? rig.Bonus.SonicSeconds : rig.Bonus.FlashSeconds;
-                WashSink?.Invoke(rig.PlayerIndex, weapon.Sonic ? SonicWashColour : FlashWashColour,
-                    intensity, stunSeconds, DisablingWashStartDelay);
-                applied = WashSink != null;
-            }
-            else
-            {
-                applied = rig.TryStunPilot(stunSeconds);
-            }
-            if (_disablingLogged < 8)
-            {
-                _disablingLogged++;
-                Log.Info("weapons", $"disabling hit: {weapon.Id} on P{rig.PlayerIndex + 1} at {Mathf.Sqrt(c.DistanceSq):0.#} m intensity {intensity:0.00} for {stunSeconds:0.0} s ({(rig.IsHumanPiloted ? "wash" : "stun")}{(applied ? "" : ", no taker")})");
-            }
-        }
-        _blastCandidates.Clear();
-    }
-
-    // The choker cloud the TANGLER hook leaves at the burst: the weapon's RADIUS squared as the catch
-    // test (FUN_004b94e0 squares it once) and the shared TIME as its life. Nothing excludes the
-    // shooter, so a pilot flying into their own cloud is choked like anyone else.
-    private void SpawnTanglerCloud(WeaponDef weapon, Vector3 point)
-    {
-        float radius = weapon.Tangler?.Radius ?? TanglerData.DefaultRadius;
-        _tanglerClouds.Add(new TanglerCloud
-        {
-            Centre = point,
-            RadiusRaw = radius,
-            RadiusSq = radius * radius,
-            Remaining = weapon.Tangler?.Time ?? TanglerData.DefaultTime,
-        });
-    }
-
-    // One step of every cloud (FUN_004b96d0 over FUN_004b9590): its life runs down first, and while
-    // any is left every in-play aircraft whose ORIGIN sits inside the radius takes the choke for
-    // TanglerChoke.Duration of its squared origin distance. The distance is to the vehicle
-    // position, not its hull, which is what leaves the 13 s zone a few metres wide.
-    private void StepTanglerClouds(float dt)
-    {
-        for (int i = _tanglerClouds.Count - 1; i >= 0; i--)
-        {
-            var cloud = _tanglerClouds[i];
-            cloud.Remaining -= dt;
-            if (cloud.Remaining <= 0f)
-            {
-                _tanglerClouds.RemoveAt(i);
-                continue;
-            }
-            foreach (var plane in _aircraft)
-            {
-                var rig = plane.Rig;
-                if (!rig.Shootable)
-                    continue;
-                float distanceSq = rig.WorldPosition.DistanceSquaredTo(cloud.Centre);
-                if (distanceSq >= cloud.RadiusSq)
-                    continue;
-                float seconds = TanglerChoke.Duration(distanceSq, cloud.RadiusRaw,
-                    EngineDeadBounds.Min, EngineDeadBounds.Max);
-                rig.TryChokeEngine(seconds);
-            }
-        }
-    }
-
 
     // ⚠ Do not re-add a world fuse: it detonates rockets short and locks hardpoint weapons out of
     // their per-surface IMPACT entry. Candidates are VehicleList's aircraft and hulls, never world
@@ -2913,7 +2113,7 @@ public sealed partial class ProjectilePool : Node3D
     // the swept step, not first entry. Otherwise most rockets burst where the blast is zero.
     // ⚠ These walks are rosters, not a physics query, so each needs a liveness test.
     private bool ProximityFuseTriggered(WeaponDef weapon, int shooter, int team, Vector3 from,
-        Vector3 to, out Vector3 detonationPoint, out AircraftBody? fused, out Vector3 towardHull)
+        Vector3 to, out Vector3 detonationPoint, out IAircraftBody? fused, out Vector3 towardHull)
     {
         detonationPoint = to;
         fused = null;
@@ -2927,15 +2127,15 @@ public sealed partial class ProjectilePool : Node3D
                 continue;
             // Cheap reject: the segment cannot come within fuse range of any box while it stays
             // outside the plane's bounding sphere by more than that range.
-            if (SegmentPointDistance(from, to, plane.GlobalPosition)
+            if (SegmentPointDistance(from, to, plane.Node.GlobalPosition)
                 > fuseRange + plane.BoundRadius)
                 continue;
             float d = plane.SegmentDistance(from, to, out float t, out var hull);
             if (d > fuseRange || d >= best || t >= StillClosingFraction)
                 continue;
             var candidate = from + (to - from) * t;
-            if (!FuseDotAllows(weapon.DetonationDotProduct, BackwardAxis(plane),
-                    candidate - plane.GlobalPosition))
+            if (!FuseDotAllows(weapon.DetonationDotProduct, BackwardAxis(plane.Node),
+                    candidate - plane.Node.GlobalPosition))
                 continue;
             best = d;
             detonationPoint = candidate;
@@ -2974,27 +2174,27 @@ public sealed partial class ProjectilePool : Node3D
     // aircraft already gets, the beeper's tag and the blast's anchor, not for the row; every other
     // end strikes nothing and the impact sprite falls back to the world-facing quad. The shooter
     // rides along so the blast's aircraft pass attributes its kills.
-    private void EndRound(ref Proj p, Vector3 at, Vector3 velocity, bool detonate, AircraftBody? fused = null)
+    private void EndRound(ref Proj p, Vector3 at, Vector3 velocity, bool detonate, IAircraftBody? fused = null)
     {
         if (detonate)
         {
-            var toHull = fused != null ? fused.GlobalPosition - at : Vector3.Zero;
+            var toHull = fused != null ? fused.Node.GlobalPosition - at : Vector3.Zero;
             var normal = toHull.LengthSquared() > 1e-8f ? toHull.Normalized() : Vector3.Zero;
-            Impact(p.Weapon, at, fused, normal, velocity, shooter: p.Shooter, team: p.Team, owner: p.Owner);
+            Impact(p.Weapon, at, fused?.Node, normal, velocity, shooter: p.Shooter, team: p.Team, owner: p.Owner);
         }
         RetireRound(ref p);
     }
 
     // The registered body of a round's own held target, so the own-target fuse can hand Impact the
     // aircraft it burst on. Null for any other target (a zeppelin part, a building, a boat).
-    private AircraftBody? RegisteredBodyOf(object? target)
+    private IAircraftBody? RegisteredBodyOf(object? target)
     {
-        if (target is AircraftBody body)
+        if (target is IAircraftBody body)
             return body;
-        if (target is not FlightController rig)
+        if (target is not ICombatAircraft rig)
             return null;
         foreach (var b in _aircraft)
-            if (b.Rig == rig)
+            if (ReferenceEquals(b.Rig, rig))
                 return b;
         return null;
     }
@@ -3002,7 +2202,7 @@ public sealed partial class ProjectilePool : Node3D
     // The list is in the order of the bursts, so the spent ones stand first.
     private void ForgetSpentBursts()
     {
-        while (_bursts.Count > 0 && _simClock - _bursts[0].Clock > BurstRunS)
+        while (_bursts.Count > 0 && _simClock - _bursts[0].Clock > TorpedoBurstRunS)
         {
             _bursts.RemoveAt(0);
         }
@@ -3069,215 +2269,6 @@ public sealed partial class ProjectilePool : Node3D
         }
     }
 
-    private void ConfigureSphereQuery(float radius, Vector3 point)
-    {
-        _proximitySphere.Radius = radius;
-        _proximityQuery.Shape = _proximitySphere;
-        _proximityQuery.Transform = new Transform3D(Basis.Identity, point);
-        _proximityQuery.Motion = Vector3.Zero;
-    }
-
-    // ⚠ The centre the cover ray aims at is the struck shape's BOUNDS centre, read back off the
-    // physics server, never a node origin: a chapter mesh node's origin sits at ground level (a ray
-    // to it ends ON the terrain, so every building reads as covered) or at the world origin, and a
-    // clutter region body's shapes have no CollisionShape3D owner at all
-    // (Clutter.BuildSolidCollision), so ShapeFindOwner/ShapeOwnerGetTransform on it error and
-    // return identity. The server knows every shape and its body-local placement either way.
-    private Vector3 BlastCentre(Node3D body, Rid rid, int shapeIndex, Vector3 fallback)
-    {
-        if (shapeIndex < 0 || shapeIndex >= PhysicsServer3D.BodyGetShapeCount(rid))
-            return fallback;
-        var shapeRid = PhysicsServer3D.BodyGetShape(rid, shapeIndex);
-        if (!_shapeBounds.TryGetValue(shapeRid, out var bounds))
-            _shapeBounds[shapeRid] = bounds = ShapeBounds(shapeRid);
-        var placement = body.GlobalTransform * PhysicsServer3D.BodyGetShapeTransform(rid, shapeIndex);
-        return placement * bounds.GetCenter();
-    }
-
-    // ⚠ Measure splash falloff to the nearest point on the neighbour's OWN collision shape, never
-    // its transform origin. A large body (a zeppelin gasbag, a long building mesh) otherwise soaks
-    // less splash than a small one, or none at all if its origin sits outside the sweep sphere.
-    // Falls back to the shape's bounds centre only as a defensive case; IntersectShape already
-    // found an overlap.
-    private Vector3 NearestBlastPoint(PhysicsDirectSpaceState3D space, Vector3 center, float radius,
-        Node3D body, Rid bodyRid, Godot.Collections.Array<Godot.Collections.Dictionary> hits, int shapeIndex)
-    {
-        // Reused per call: the Exclude setter copies the RIDs native-side, so clearing is safe.
-        var exclude = _blastExclude;
-        exclude.Clear();
-        foreach (var hit in hits)
-        {
-            var rid = (Rid)hit["rid"];
-            if (rid != bodyRid)
-                exclude.Add(rid);
-        }
-        ConfigureSphereQuery(radius, center);
-        _proximityQuery.Exclude = exclude;
-        using var rest = space.GetRestInfo(_proximityQuery);
-        _proximityQuery.Exclude = NoExclude;
-        return rest.Count > 0 ? (Vector3)rest["point"] : BlastCentre(body, bodyRid, shapeIndex, body.GlobalPosition);
-    }
-
-    // The detonation's damage: the struck body takes the full figure, then every candidate inside
-    // IMPACT_PROXIMITY takes the falloff share of it, nearest first, cover-tested, at most 32 of
-    // them (FUN_005aca30 then FUN_005acac0). Planes and destructibles share one gather and one cap
-    // because the original's hit buffer holds both; planes are struck through their own part
-    // model, destructibles through DamageSink, and neither is ever handed to the other's path.
-    private void ApplyDamage(WeaponDef weapon, in ImpactOutcome outcome, Vector3 point, Vector3 normal,
-        Node? struck, int shooter, int team, Godot.Collections.Array<Rid>? owner = null, Vector3 velocity = default)
-    {
-        float fullDamage = outcome.Damage;
-        float radius = outcome.BlastRadius;
-
-        // The F18 zeppelin gate, per struck body: a refused body takes no damage while the
-        // impact effect/sound above played normally.
-        bool Gated(Node? body) => WorldDamageGate != null && !WorldDamageGate(body, weapon, team);
-        bool Sink(Node? body, float damage) =>
-            ShooterDamageSink != null ? ShooterDamageSink(body, damage, shooter) : DamageSink!(body, damage);
-        void Strike()
-        {
-            bool passes = !Gated(struck);
-            if (struck != null && fullDamage > 0f)
-                StrikeSink?.Invoke(struck, weapon, passes, point, normal, velocity, shooter);
-            if (passes)
-                Sink(struck, fullDamage);
-        }
-
-        if (!outcome.HasBlastDamage)
-        {
-            if (DamageSink != null && fullDamage > 0f)
-                Strike();
-            return;
-        }
-
-        // The ray contact is the detonation centre even when the collider's transform origin is far
-        // away (large chapter meshes), so preserve full direct-hit damage and exclude it below.
-        if (DamageSink != null && struck != null)
-            Strike();
-
-        // The falloff denominator is the engine's stored square (weapon +0x40), never a root of
-        // the authored radius taken here.
-        float radiusSq = weapon.ImpactProximitySqM ?? radius * radius;
-        var space = GetWorld3D()?.DirectSpaceState;
-        _blastCandidates.Clear();
-        // A no-damage type's aircraft half is its own branch (ApplyDisabling, the tag, the cloud),
-        // never a scaled zero through the ledger, which would still flash "HIT" and wake the AI.
-        if (!AircraftDamageDiscarded(weapon))
-            GatherAircraftCandidates(point, radiusSq, shooter);
-        if (space != null && DamageSink != null)
-            GatherWorldCandidates(space, point, radius, struck, owner);
-        _blastCandidates.Sort(ByDistance);
-
-        // One share per world OBJECT, not per collider body: the original's hit buffer holds one
-        // entry per node and SceneBuilder splits a node into a body per surface class and soil. The struck
-        // node took the full figure already, so its siblings are spent with it.
-        _blastGroups.Clear();
-        if (struck != null)
-            _blastGroups.Add(Mech3.WorldCollision.OwnerOf(struck).GetInstanceId());
-
-        // A rocket fused beside its target strikes no body, so the nearest part it costs something stands for the hit.
-        bool told = struck != null;
-        int accepted = 0;
-        for (int i = 0; i < _blastCandidates.Count; i++)
-        {
-            if (accepted == MaxBlastTargets)
-            {
-                Log.Info("weapons", $"blast limit: {weapon.Id} burst at ({point.X:0},{point.Y:0},{point.Z:0}) had {_blastCandidates.Count} targets inside {radius:0.#} m; the nearest {MaxBlastTargets} took damage and {_blastCandidates.Count - i} were dropped (the original's 32-entry hit buffer)");
-                break;
-            }
-            var c = _blastCandidates[i];
-            // Nearest-first order makes the kept share the nearest body's, and the object is
-            // decided here: a covered nearest body drops it rather than deferring to a sibling.
-            if (c.Plane == null && c.Body != null
-                && !_blastGroups.Add(Mech3.WorldCollision.OwnerOf(c.Body).GetInstanceId()))
-                continue;
-            if (space != null && BlastCovered(space, point, normal, c))
-                continue;
-            float share = BlastFalloff(c.DistanceSq, radiusSq);
-            if (c.Plane != null)
-                c.Plane.TakeProjectileHit(weapon, c.NearPoint, c.ShapeIdx, shooter, damageScale: share);
-            else if (share > 0f && !Gated(c.Body))
-            {
-                told = told || (c.DistanceSq > 0f && StrikeSink?.Invoke(c.Body!, weapon, true, c.NearPoint, (point - c.NearPoint).Normalized(), velocity, shooter) == true);
-                Sink(c.Body, fullDamage * share);
-            }
-            accepted++;
-        }
-        _blastCandidates.Clear();
-    }
-
-    // Every registered flying plane inside the radius, never one out of play or racing, and never the
-    // shooter's own on the damage pass. The fuse's roster-walk caveat applies. Each is measured to
-    // the nearest point on its collision boxes (0 inside, the engulf clamp). The hit lands at that
-    // box, so part mapping and kill attribution run the direct-hit path. ⚠ Keep the damage pass's
-    // shooter exemption here. The original guards it one level lower, BELOW the no-damage arms,
-    // which is why the disabling pass asks for the shooter back (docs/org/ordnanceTypes.md).
-    private void GatherAircraftCandidates(Vector3 point, float radiusSq, int shooter, bool includeShooter = false)
-    {
-        foreach (var plane in _aircraft)
-        {
-            if ((plane.PlayerIndex == shooter && !includeShooter) || !plane.Rig.Shootable)
-                continue;
-            int shapeIdx = plane.NearestShape(point, out float distance, out var nearPoint);
-            if (shapeIdx < 0 || distance * distance >= radiusSq)
-                continue;
-            _blastCandidates.Add(new BlastCandidate
-            {
-                Plane = plane,
-                Rid = plane.GetRid(),
-                ShapeIdx = shapeIdx,
-                NearPoint = nearPoint,
-                Centre = plane.GlobalPosition,
-                DistanceSq = distance * distance,
-            });
-        }
-    }
-
-    // Every world body the blast sphere overlaps except the struck one and the round's own owner
-    // bodies. Each scores from the nearest point on its own collision shape (NearestBlastPoint). The
-    // struck body's contact point is the burst, so its own share is the full figure already dealt.
-    // Sparing the owner is a remake-only rule. The original's gather hides the round's own node, never
-    // the gun's, so its flak can splash the gun that fired it (docs/org/ordnanceTypes.md).
-    private void GatherWorldCandidates(PhysicsDirectSpaceState3D space, Vector3 point, float radius,
-        Node? struck, Godot.Collections.Array<Rid>? owner = null)
-    {
-        ConfigureSphereQuery(radius, point);
-        var hits = space.IntersectShape(_proximityQuery, MaxBlastBodies);
-        // The typed array is not disposable itself; its untyped core is the finalizable wrapper.
-        using var hitsCore = (Godot.Collections.Array)hits;
-        if (hits.Count == MaxBlastBodies)
-            Log.Warn("weapons", $"blast query reached {MaxBlastBodies} bodies at radius {radius:0.##} m");
-        foreach (var hit in hits)
-        {
-            var body = hit["collider"].Obj as Node;
-            if (body == struck || body is not Node3D body3D)
-                continue;
-            var rid = (Rid)hit["rid"];
-            if (owner != null && owner.Contains(rid))
-                continue;
-            int shapeIndex = hit["shape"].AsInt32();
-            var nearPoint = NearestBlastPoint(space, point, radius, body3D, rid, hits, shapeIndex);
-            _blastCandidates.Add(new BlastCandidate
-            {
-                Body = body,
-                Rid = rid,
-                ShapeIdx = shapeIndex,
-                NearPoint = nearPoint,
-                Centre = BlastCentre(body3D, rid, shapeIndex, nearPoint),
-                DistanceSq = nearPoint.DistanceSquaredTo(point),
-            });
-        }
-    }
-
-    // The occlusion test (FUN_004cb420 under FUN_005aca30's occlusion flag): a ray from the burst
-    // to the candidate's centre, the candidate itself excluded, and anything it meets on the way
-    // is cover. The origin is lifted off the struck surface along its normal (CoverRayLift) so the
-    // wall the round hit is cover for what stands behind it and transparent to its own side; a
-    // fuse or range burst in the air has no normal and no lift.
-    private bool BlastCovered(PhysicsDirectSpaceState3D space, Vector3 point, Vector3 normal,
-        in BlastCandidate c) =>
-        BlastCoverBetween(space, point, normal, c.Centre, c.Rid, out _);
-
     // Whether this gun's impact effect may play again now, stamping the time when it may.
     // The throttle is per effect name = per firing group (see _gunEffectAt).
     private bool GunEffectDue(string fxName)
@@ -3305,35 +2296,6 @@ public sealed partial class ProjectilePool : Node3D
                 Tint = new Color(1f, 0.45f + 0.4f * t, 0.12f * t), // deep orange → yellow core
                 Orient = orient,
             });
-        }
-    }
-
-    // Ejects one shell casing: a pooled instance of the `gunshell` prototype, launched with its
-    // def's own OBJECT_MOTION (MotionRuntime semantics). Each casing rides its own transient node,
-    // so sustained fire ejects at gun rate. No-op without a world scene/anim program.
-    private void SpawnCasing(Transform3D muzzle)
-    {
-        var spec = CasingSpecResolve();
-        if (spec == null)
-            return;
-        var slot = AcquireCasing();
-        if (slot != null)
-        {
-            // Direction is drawn in the MUZZLE's frame, not the world's, so a rolling plane throws
-            // its brass out sideways rather than at the ground.
-            slot.Basis = muzzle.Basis.Orthonormalized();
-            slot.Start = muzzle.Origin + (slot.Basis * MuzzleSecondaryOffset);
-            var dir = Mech3.Anim.MotionRuntime.RangeLaunchDirection(
-                RandRange(spec.XzMin, spec.XzMax), RandRange(spec.YMin, spec.YMax));
-            // The tumble turns about THIS draw's horizontal perpendicular, in the same muzzle frame
-            // the direction was drawn in, MotionRuntime.TumbleAxis, so the two cannot drift.
-            slot.TumbleAxis = Mech3.Anim.MotionRuntime.TumbleAxis(dir);
-            slot.V0 = slot.Basis * (dir * RandRange(spec.SpeedMin, spec.SpeedMax));
-            slot.Age = 0f;
-            slot.InUse = true;
-            slot.Node.Visible = true;
-            slot.Node.GlobalTransform = new Transform3D(slot.Basis, slot.Start);
-            Polish(slot);
         }
     }
 
@@ -3385,107 +2347,6 @@ public sealed partial class ProjectilePool : Node3D
         });
     }
 
-    // The dynamic muzzle-light flash, the muzzle_burst def's testfp branch. A first-person view
-    // takes the two big 1stperson_lts lights, otherwise one of the three small 3rdperson_lts
-    // variants. The first sits at MuzzleSecondaryOffset, the displaced effects root, the second at `local`.
-    // ⚠ Do not send the third-person flash to an omni when a point set is bound. Its N.L leaves a
-    // plane whose guns sit behind edge-on surfaces unlit (docs/formats/weapon-effects.md).
-    private void FlashMuzzleLight(Transform3D muzzle, Node3D? anchor, Vector3 local)
-    {
-        // A pre-tree volley (the weapon lab engages while still building) has no world transform
-        // to place a light in, skip the flash rather than set GlobalPosition out of tree.
-        if (!IsInsideTree() || ReduceFlashingSetting.Active)
-            return;
-        if (FirstPersonView?.Invoke() == true)
-        {
-            // In original mode the pair is the point term, which is what lights the unshaded
-            // cockpit interior; an omni reaches nothing there (docs/formats/weapon-effects.md).
-            bool pointTerm = _pointLights != null && !GraphicsMode.Enhanced;
-            foreach (var (at, near, far, tint) in FirstPersonLights)
-            {
-                if (pointTerm)
-                    QueuePointFlash(_pointFlashes, muzzle, anchor, MuzzleSecondaryOffset + at, near, far, tint);
-                else
-                    EmitLight(muzzle, anchor, MuzzleSecondaryOffset + at, near, far, tint);
-            }
-            return;
-        }
-        // The def's 3rdperson_lts variants: RANDOM_WEIGHT 0.333 / 0.333 / else, each its own pair.
-        float roll = _rng.Randf();
-        var pick = roll < 0.333f ? ThirdPersonLights[0]
-            : roll < 0.667f ? ThirdPersonLights[1] : ThirdPersonLights[2];
-        // The original adds it to every lit vertex in reach with no N.L, which an omni cannot do.
-        if (_pointLights == null)
-            EmitLight(muzzle, anchor, local, pick.Near, pick.Far, pick.Color);
-        else
-            QueuePointFlash(GraphicsMode.Enhanced ? _aircraftFlashes : _pointFlashes, muzzle, anchor,
-                local, pick.Near, pick.Far, pick.Color);
-    }
-
-    // Lights one pooled OmniLight3D at the given offset in the muzzle frame for MuzzleLightLife.
-    // It takes the near/far pair the way every world lamp does (WorldLights.OmniRange). An anchor
-    // keeps it in place while the flash lives. A volley past MaxMuzzleLights drops the flash.
-    private void EmitLight(Transform3D muzzle, Node3D? anchor, Vector3 local, float near, float far, Color color)
-    {
-        LightFlash? slot = null;
-        foreach (var l in _lights)
-        {
-            if (!l.InUse)
-            {
-                slot = l;
-                break;
-            }
-        }
-        if (slot == null)
-        {
-            if (_lights.Count >= MaxMuzzleLights)
-                return;
-            slot = new LightFlash
-            {
-                Light = new OmniLight3D
-                {
-                    ShadowEnabled = false,
-                    LightEnergy = MuzzleLightEnergy,
-                    OmniAttenuation = WorldLights.OmniAttenuation,
-                    Visible = false,
-                },
-            };
-            AddChild(slot.Light);
-            _lights.Add(slot);
-        }
-        slot.Light.OmniRange = WorldLights.OmniRange(near, far);
-        slot.Light.LightColor = color;
-        slot.Light.GlobalPosition = muzzle.Origin + (muzzle.Basis.Orthonormalized() * local);
-        slot.Light.Visible = true;
-        slot.Age = 0f;
-        slot.InUse = true;
-        slot.Anchor = anchor;
-        slot.Local = local;
-        slot.LitAt = slot.Light.GlobalPosition;
-        slot.Frames = 0;
-    }
-
-    // Holds one shot light for a point term. Drops it when the list is already full, which is more
-    // than the shader can draw in one frame anyway.
-    private void QueuePointFlash(List<PointFlash> flashes, Transform3D muzzle, Node3D? anchor, Vector3 local,
-        float near, float far, Color color)
-    {
-        if (flashes.Count >= WorldLights.MaxActive)
-            return;
-        flashes.Add(new PointFlash
-        {
-            Anchor = anchor,
-            Local = local,
-            At = muzzle.Origin + (muzzle.Basis.Orthonormalized() * local),
-            Near = near,
-            Far = far,
-            Color = color,
-        });
-    }
-
-    // The world set's per-commit call (BindPointLights registers it as a source).
-    private void SubmitWorldFlashes(WorldLights lights) => SubmitPointFlashes(_pointFlashes, lights);
-
     // Enhanced only (#368): a light on every round in flight, which the world, the aircraft and the
     // volumetric clouds all take. The original lights no round, so the faithful path submits none.
     private void SubmitInFlight(WorldLights lights)
@@ -3495,219 +2356,11 @@ public sealed partial class ProjectilePool : Node3D
         for (int i = 0; i < _projHigh; i++)
         {
             ref var p = ref _proj[i];
-            if (!p.Alive || p.Weapon.IsBomb || (p.Weapon.IsRocket && p.Weapon.Velocity is <= RocketGlowMinSpeed))
-                continue;
             // Its own speed over its age is how far it is ahead of a shooter holding the launch velocity.
             // The launcher's share rides in Inherited, and a gun round neither accelerates nor steers.
-            float ahead = p.Vel.Length() * p.Age;
-            if (p.Weapon.IsRocket)
-            {
-                // Fades in over the light's own reach, so a slow flak rocket does not flood the gun it leaves.
-                if (ahead > 0f)
-                    lights.Add(p.Pos, RocketGlow, RocketGlowNear, RocketGlowFar, RocketGlowScalar * Math.Min(ahead / RocketGlowFar, 1f), RocketGlowRank);
-            }
-            else if (ahead >= TracerGlowStart)
-                lights.Add(p.Pos, TracerGlow[p.TracerIdx], TracerGlowNear, TracerGlowFar, TracerGlowScalar, TracerGlowRank);
+            if (p.Alive && ShotLights.Glows(p.Weapon))
+                ShotLights.AddRound(lights, p.Weapon, p.TracerIdx, p.Pos, p.Vel.Length() * p.Age);
         }
-    }
-
-    // The aircraft set has no world runtime to commit it, so the pool does, once it has placed its
-    // anchored lights. Committed in either mode, so a switch to original zeroes its count.
-    private void CommitAircraftFlashes()
-    {
-        if (_aircraftLights == null)
-            return;
-        _aircraftLights.Begin();
-        SubmitPointFlashes(_aircraftFlashes, _aircraftLights);
-        var viewers = PlayerPositions?.Invoke();
-        if (viewers is not { Count: > 0 })
-        {
-            // With no viewer seam (a suite's pool) each flash is its own viewer, so none fades.
-            _flashViewers.Clear();
-            foreach (var f in Pending(_aircraftFlashes))
-                _flashViewers.Add(f.Position);
-            viewers = _flashViewers;
-        }
-        _aircraftLights.Commit(viewers);
-    }
-
-    // A point set's per-commit call. Each light is submitted through the one rendered frame of its
-    // first commit, then dropped. The def's INACTIVE on the next event tick leaves it lit for one
-    // drawn frame. It rides its firing node the way the omni flashes do. The frame is the sim
-    // clock's step count where a session runs one, so a paused frame's re-commit keeps it lit.
-    private void SubmitPointFlashes(List<PointFlash> flashes, WorldLights lights)
-    {
-        ulong frame = GameClock.Current is { } clock ? (ulong)clock.Frame : Engine.GetProcessFrames();
-        for (int i = flashes.Count - 1; i >= 0; i--)
-        {
-            var f = flashes[i];
-            if (f.Frame is { } lit && lit != frame)
-            {
-                flashes.RemoveAt(i);
-                continue;
-            }
-            f.Frame = frame;
-            lights.Add(AnchorPoint(f.Anchor, f.Local, out var at) ? at : f.At, f.Color, f.Near, f.Far);
-        }
-    }
-
-    private IEnumerable<(Vector3 Position, float Near, float Far, Color Color)> Pending(List<PointFlash> flashes)
-    {
-        foreach (var f in flashes)
-            yield return (AnchorPoint(f.Anchor, f.Local, out var at) ? at : f.At, f.Near, f.Far, f.Color);
-    }
-
-    private void AgeCasings(float dt)
-    {
-        var spec = _casingSpec;
-        if (spec == null)
-            return;
-        foreach (var c in _casings)
-        {
-            if (!c.InUse)
-                continue;
-            c.Age += dt;
-            if (c.Age >= spec.RunTime)
-            {
-                c.InUse = false;
-                c.Node.Visible = false;
-                continue;
-            }
-            // Closed-form ballistic + tumble, exactly MotionRuntime's Seek: origin = start + v0·t
-            // + ½·g·t², and the euler tumble composed onto the muzzle frame the launch was drawn
-            // in, about that draw's own horizontal perpendicular.
-            float t = c.Age;
-            var origin = c.Start + c.V0 * t + new Vector3(0f, 0.5f * spec.Gravity * t * t, 0f);
-            var basis = c.Basis * Basis.FromEuler(
-                c.TumbleAxis * Mech3.Anim.MotionRuntime.TumbleAngle(spec.TumbleRate, spec.TumbleAccel, t),
-                EulerOrder.Yxz);
-            c.Node.GlobalTransform = new Transform3D(basis, origin);
-        }
-    }
-
-    private void AgeLights(float dt)
-    {
-        foreach (var l in _lights)
-        {
-            if (!l.InUse)
-                continue;
-            l.Age += dt;
-            if (l.Age >= MuzzleLightLife)
-            {
-                l.InUse = false;
-                l.Light.Visible = false;
-                // ⚠ Never difference the light against the muzzle here. This runs on the simulation
-                // step and the light was placed on the drawn pose (docs/verification.md). Two
-                // breadcrumbs per session give the metres the expiring light rode with the muzzle.
-                if (_muzzleLightLogs < 2 && l.Frames > 0 && (GameClock.Current?.Time ?? 0.0) >= 2.0
-                    && MuzzleFrame(l, out var at))
-                {
-                    _muzzleLightLogs++;
-                    Log.Info("weapons", $"muzzle light: {l.Frames} drawn frame(s), rode the muzzle over {l.LitAt.DistanceTo(at):0.00} m of flight");
-                }
-                l.Anchor = null;
-            }
-        }
-    }
-
-    // Re-places every anchored muzzle light on the DRAWN pose of the node that fired it, the same
-    // per-frame resolve RenderSprites makes for the flash quads. A light left where it was lit
-    // hangs in world space, and at 100 m/s the aeroplane is metres past it before it goes out.
-    private void PlaceAnchoredLights()
-    {
-        foreach (var l in _lights)
-        {
-            if (!l.InUse || !MuzzleFrame(l, out var want))
-                continue;
-            l.Frames++;
-            l.Light.GlobalPosition = want;
-        }
-    }
-
-    // A free (or freshly built) pooled casing instance, or null when the pool is at cap
-    // or the chapter gamez lacks the `gunshell` prototype.
-    private CasingSlot? AcquireCasing()
-    {
-        foreach (var c in _casings)
-        {
-            if (!c.InUse)
-                return c;
-        }
-        if (_casings.Count >= MaxCasings)
-            return null;
-        if (!_casingProtoResolved)
-        {
-            _casingProtoResolved = true;
-            _casingProto = _flyoutGamez!.FindByName("gunshell");
-            if (_casingProto == null)
-                Log.Info("weapons", $"gun casing 'gunshell' absent from this chapter gamez, no ejection");
-        }
-        if (_casingProto == null)
-            return null;
-        int replacedBefore = _flyoutScene!.ReplacedMeshCount;
-        var inst = _flyoutScene.BuildSubtree(_casingProto, skip: null, collisionSkip: _ => true);
-        if (inst == null)
-            return null;
-        _casingModels.AddChild(inst);
-        inst.Visible = false;
-        // Verification breadcrumb (once): confirms the prototype's child mesh actually instanced,
-        // the root itself is meshless (model_index -1); the shell rides one level below.
-        if (!_casingLogged)
-        {
-            _casingLogged = true;
-            Log.Info("weapons", $"gun casing 'gunshell' instanced: {CountMeshes(inst)} mesh(es), {_flyoutScene.ReplacedMeshCount - replacedBefore} from the model pack");
-        }
-        var slot = new CasingSlot { Node = inst, Modelled = _flyoutScene.ReplacedMeshCount > replacedBefore };
-        _casings.Add(slot);
-        // Verification breadcrumb (once): sustained fire keeps this many casings alive at once,
-        // per-shot pooled anchors, so nothing is dropped by a shared-anchor already-live gate.
-        if (_casings.Count == 12)
-            Log.Info("weapons", $"gun casings: 12 live simultaneously (gun-rate ejection, no shared-anchor gate)");
-        return slot;
-    }
-
-    // Resolves the gunshell def's OBJECT_MOTION out of the anim program, once, gravity,
-    // the ranged launch, the tumble (its `Time` value is a RATE, the MotionRuntime decode:
-    // 20.94 rad/s about the launch's own perpendicular, whose length at gunshell's −75…−85° of
-    // elevation is 0.06–0.17, so the casing turns at 1.3–3.6 rad/s) and the run time. Null without a program
-    // or when the def is absent; the miss is cached and logged once.
-    private CasingSpec? CasingSpecResolve()
-    {
-        if (_casingSpecResolved)
-            return _casingSpec;
-        _casingSpecResolved = true;
-        if (_flyoutAnims == null || _flyoutGamez == null || _flyoutScene == null)
-            return null;
-        foreach (var def in _flyoutAnims.ByAnimName("gunshell"))
-        {
-            foreach (var seq in def.Sequences)
-            {
-                foreach (var ev in seq.Events)
-                {
-                    if (ev.Kind != "ObjectMotion" || ev.Data.Obj("translation_range") is not { } range)
-                        continue;
-                    float runTime = ev.Data.Num("run_time") ?? 2f;
-                    var fwd = ev.Data.Obj("forward_rotation")?.Obj("Time");
-                    _casingSpec = new CasingSpec
-                    {
-                        Gravity = ev.Data.Obj("gravity")?.Num("value") ?? 0f,
-                        XzMin = range.Obj("xz")?.Num("min") ?? 0f,
-                        XzMax = range.Obj("xz")?.Num("max") ?? 0f,
-                        YMin = range.Obj("y")?.Num("min") ?? 0f,
-                        YMax = range.Obj("y")?.Num("max") ?? 0f,
-                        SpeedMin = range.Obj("initial")?.Num("min") ?? 0f,
-                        SpeedMax = range.Obj("initial")?.Num("max") ?? 0f,
-                        RunTime = runTime,
-                        TumbleRate = fwd?.Num("initial") ?? 0f,
-                        TumbleAccel = fwd?.Num("delta") ?? 0f,
-                    };
-                    Log.Info("weapons", $"gun casing spec: gravity {_casingSpec.Gravity}, azimuth [{_casingSpec.XzMin},{_casingSpec.XzMax}]deg, elevation [{_casingSpec.YMin},{_casingSpec.YMax}]deg, speed [{_casingSpec.SpeedMin},{_casingSpec.SpeedMax}] m/s, tumble {_casingSpec.TumbleRate:0.##} rad/s (+{_casingSpec.TumbleAccel:0.##} rad/s²) over {runTime} s");
-                    return _casingSpec;
-                }
-            }
-        }
-        Log.Info("weapons", $"gun casing 'gunshell' def not in the anim program, no ejection");
-        return null;
     }
 
     // The exclusion list a round's hit ray carries: its shooter's own registered body,
@@ -3780,39 +2433,9 @@ public sealed partial class ProjectilePool : Node3D
         return nearest;
     }
 
-    // The floor for one round across every bound viewer: the SMALLEST size that satisfies
-    // `pixels` for any one of them, i.e. the nearest viewer's. One world-space
-    // mesh is drawn in every pane, so no single size can satisfy them all; taking the minimum means
-    // a round is never INFLATED for a pane whose camera is closer than the one it was sized
-    // against, the splitscreen failure this avoids. Each viewer is measured with its own
-    // pane height and FOV. 0 with no viewers bound (the weapon lab, the headless dumps).
-    private float TracerFloor(Vector3 worldPos, float pixels)
-    {
-        _viewerScratch.Clear();
-        foreach (var cam in Viewers.Cameras)
-        {
-            if (cam == null || !GodotObject.IsInstanceValid(cam))
-                continue;
-            float height = cam.GetViewport()?.GetVisibleRect().Size.Y ?? 0f;
-            _viewerScratch.Add(new ScreenSize.ViewerSample((cam.GlobalPosition - worldPos).Length(), cam.Fov, height));
-        }
-        return ScreenSize.NearestFloor(pixels, _viewerScratch);
-    }
-
     private void RenderTracers()
     {
-        // The authored tracer (docs/org/tracers.md): a crossed pair, not billboarded or
-        // camera-aligned. Config-driven look, read once per frame, a session-wide setting.
-        float cfgLength = Config.GetFloat("weapons.tracerLength", TracerLength);
-        float cfgWidth = Config.GetFloat("weapons.tracerWidth", TracerWidth);
-        float minPixels = Config.GetFloat("weapons.tracerMinPixels", TracerMinPixels);
-        var toWorld = GlobalTransform;
-        float? midpoint = _ambience.BandMidpoint;
-        for (int i = 0; i < _tracerMm.Length; i++)
-        {
-            _tracerMm[i].Begin();
-            _tipMm[i].Begin();
-        }
+        _tracers.Begin(GlobalTransform, _ambience.BandMidpoint, Viewers);
         // Rounds step at 60 Hz and this draws every frame, so a raw sim position is held then
         // jumped while the camera moves smoothly. Draw part way through the current step instead
         // (CSVM.Utils.RenderPoses). The fraction is 1 outside a realtime clock.
@@ -3832,8 +2455,8 @@ public sealed partial class ProjectilePool : Node3D
                 var pose = FlyoutPose(drawPos, worldVel);
                 // The def's spinner (the sonic's ObjectMotion XYZ_ROTATION, 8.73 rad/s): a steady
                 // roll about the round's own nose axis, pure roll, so the nose stays on velocity.
-                if (p.RollRate != 0f)
-                    pose = new Transform3D(pose.Basis * new Basis(Vector3.Back, p.RollRate * p.Age), pose.Origin);
+                if (p.Rig is { RollRate: not 0f } rolling)
+                    pose = new Transform3D(pose.Basis * new Basis(Vector3.Back, rolling.RollRate * p.Age), pose.Origin);
                 if (p.Weapon.IsBomb)
                 {
                     pose = new Transform3D(pose.Basis * GlidebombModel.Wobble(p.Age), pose.Origin);
@@ -3855,82 +2478,20 @@ public sealed partial class ProjectilePool : Node3D
             // trail is the MODEL_ANIMATION puffer smoke its def instance runs.
             if (p.Weapon.IsRocket || p.Weapon.IsBomb)
                 continue;
-            var yAxis = worldVel.Normalized();
-            // The two width axes. Any pair ⟂ to the flight direction will do, the crossed mesh
-            // reads the same from every angle, which is exactly why the original consults no camera
-            // here and why nothing in this basis depends on the eye any more.
-            var zAxis = yAxis.Cross(Mathf.Abs(yAxis.Dot(Vector3.Up)) > 0.99f ? Vector3.Right : Vector3.Up).Normalized();
-            var xAxis = yAxis.Cross(zAxis).Normalized();
-            // ⚠ This is the one place this pool knowingly contradicts the decode: the authored LOD
-            // stops drawing past 600 m, while this floor keeps inflating it. See docs/org/tracers.md.
-            float floorSize = TracerFloor(drawPos, minPixels);
             if (GraphicsMode.Enhanced)
             {
-                DrawTracer(in p, drawPos, new Basis(xAxis, yAxis, zAxis), worldVel.Length(), floorSize, Mech3.ZoneGate.PointZone((toWorld * drawPos).Y, midpoint));
+                // To the barrel as it is drawn now. A round no node fired, another machine's or a world gunner's, left a barrel
+                // that flew on at its carrier's velocity.
+                if (!ShotLights.AnchorPoint(p.Gun, p.Barrel, out var barrel))
+                    barrel = p.From + (p.Carry * (p.From.DistanceTo(drawPos) / Mathf.Max(worldVel.Length(), 1f)));
+                _tracers.AddRedrawn(drawPos, worldVel, barrel, p.TracerIdx, p.Tint);
                 continue;
             }
 
-            float width = Mathf.Max(cfgWidth, floorSize);
-            float len = Mathf.Max(cfgLength, floorSize);
-            // The mesh's local +Y is its front; the round's position is the streak's TAIL, hence
-            // the +half-length origin offset below.
-            var basis = new Basis(xAxis * width, yAxis * len, zAxis * width);
-            // The round's own position decides the side, so its streak and tip never split.
-            int zone = Mech3.ZoneGate.PointZone((toWorld * drawPos).Y, midpoint);
-            _tracerMm[p.TracerIdx].Add(new Transform3D(basis, drawPos + yAxis * (len * 0.5f)), p.Tint, zone);
-            // The tip disc: perpendicular to flight (its quad spans the two width axes, its normal
-            // is the flight direction), TracerTipOffset ahead of the round.
-            _tipMm[p.TracerIdx].Add(
-                new Transform3D(new Basis(xAxis * TracerTipSize, zAxis * TracerTipSize, yAxis), drawPos + yAxis * TracerTipOffset),
-                p.Tint, zone);
+            _tracers.Add(drawPos, worldVel, p.TracerIdx, p.Tint);
         }
-        for (int i = 0; i < _tracerMm.Length; i++)
-        {
-            _tracerMm[i].End(midpoint != null);
-            _tipMm[i].End(midpoint != null);
-        }
+        _tracers.End();
     }
-
-    // One round under Enhanced (Effects.GunfireLook), Y along its flight. Its head stands where the data has it, and its
-    // streak reaches back from there, at most to the barrel.
-    // ⚠ To the barrel as it is drawn now, never by the round's age. This draws between two steps and the age counts
-    // whole ones, so by the age the streak ran back through the wing.
-    private void DrawTracer(in Proj p, Vector3 at, Basis flight, float speed, float floor, int zone)
-    {
-        var look = Effects.GunfireLook.Tracer;
-        // A round no node fired, another machine's or a world gunner's, left a barrel that flew on at its carrier's velocity.
-        if (!AnchorPoint(p.Gun, p.Barrel, out var barrel))
-            barrel = p.From + (p.Carry * (p.From.DistanceTo(at) / Mathf.Max(speed, 1f)));
-        float flown = Mathf.Max((at - barrel).Dot(flight.Y) + TracerTipOffset, 0.1f);
-        float len = Mathf.Min(look.Long, flown / StreakAhead), width = look.WidthAt(floor), tip = look.TipAt(floor);
-        // The middle of the streak, so that its bright part ends at the head.
-        var middle = at + (flight.Y * (TracerTipOffset - (len * (StreakAhead - 0.5f))));
-        var tint = p.Tint;
-        tint.A = Mathf.Clamp((flown - (len * StreakSolid)) / Effects.GunfireLook.ThreadFadeIn, 0f, 1f);
-        _tracerMm[p.TracerIdx].Add(new Transform3D(new Basis(flight.X * width, flight.Y * len, flight.Z * width), middle), tint, zone);
-        _tipMm[p.TracerIdx].Add(new Transform3D(Basis.FromScale(Vector3.One * tip), at + (flight.Y * TracerTipOffset)), p.Tint, zone);
-    }
-
-    // One splash candidate: a registered plane (Plane set, its nearest hull box) or a world body
-    // the blast sphere overlaps (Body set). DistanceSq is the squared distance from the burst to
-    // the candidate's own surface, and Centre is where the cover ray aims: a plane's position, a
-    // world body's struck-shape bounds centre (BlastCentre).
-    private struct BlastCandidate
-    {
-        public AircraftBody? Plane;
-        public Node? Body;
-        public Rid Rid;
-        public int ShapeIdx;
-        public Vector3 NearPoint;
-        public Vector3 Centre;
-        public float DistanceSq;
-    }
-
-    /// <summary>One row of <see cref="BlastCoverCensus"/>: a world body the burst sphere overlapped,
-    /// the point the cover ray aimed at, its surface distance from the burst, and the node that
-    /// stopped the ray (null when the body is clear, or when the cover has no node).</summary>
-    internal readonly record struct BlastCoverRow(Node? Body, Vector3 Centre, float Distance,
-        Node? Cover, bool Covered);
 
     private struct Proj
     {
@@ -3965,9 +2526,8 @@ public sealed partial class ProjectilePool : Node3D
         public Vector3 HitCentre; // the hittable box, in the round's own flyout pose: the FLYOUT
         public Vector3 HitHalf;   // MODEL's AABB. Zero when nothing is hittable (no body to strike)
         public Node3D? Model;    // the FLYOUT MODEL body (rockets only; null for gun tracers)
-        public FlyoutRig? Rig;   // the running FLYOUT MODEL_ANIMATION instance and what it drives
-        public TrailEmitter? Trail; // a bomb's own smoke trail (GlidebombModel.Trail); a rocket's is its rig's
-        public float RollRate;   // rad/s about the nose axis (the sonic spinner); 0 = no roll
+        public FlyoutAnims.Rig? Rig;   // the running FLYOUT MODEL_ANIMATION instance and what it drives
+        public FlyoutAnims.TrailEmitter? Trail; // a bomb's own smoke trail (GlidebombModel.Trail); a rocket's is its rig's
         public float Age;        // s since launch, drives the roll angle
         public int Shooter;      // who fired it (PlayerIndex); NoShooter when nobody owns it
         public int Team;         // stamped at spawn from the shooter's own Team (B7), not re-derived
@@ -4000,26 +2560,6 @@ public sealed partial class ProjectilePool : Node3D
         public Node3D? Nozzle;  // Enhanced gun smoke alone (RenderPlumes): the firing node it still hangs on,
         public Vector3 Barrel;  // the barrel's end in that node's frame, and how far it has been drawn out
         public Vector3 Reach;
-    }
-
-    // A named IMPACT effect that resolved to a chapter-gamez MODEL prototype (the authored water
-    // splash `splash1.flt`/`bsplsh.flt`), instanced at the hit point. A splash model's
-    // `*_base`/`*_splash` children are driven along the authored scale curves for the def's 2 s
-    // run; a model with neither child just shows briefly.
-    private struct ImpactFx
-    {
-        public Node3D Model;
-        public float Age;
-        public float Life;
-        public Node3D? Base;        // the `*_base` disc child (null: not a splash model)
-        public Node3D? Splash;      // the `*_splash` column child
-        public Transform3D BaseRest;
-        public Transform3D SplashRest;
-        // The children's own mesh instances, resolved once at spawn so the fade
-        // drives SetInstanceShaderParameter directly each tick instead of re-walking the tree.
-        // Null exactly when the corresponding Base/Splash is null, or its fade twin failed.
-        public MeshInstance3D? BaseMesh;
-        public MeshInstance3D? SplashMesh;
     }
 
     /// <summary>One round's shootable-flyout state: the armour/health pair the spawn seeds at round
@@ -4115,233 +2655,5 @@ public sealed partial class ProjectilePool : Node3D
                 Health = Mathf.Max(0f, Health - healthDamage);
             }
         }
-    }
-
-    // One pooled sprite list drawn as two MultiMeshes, one each side of the cloud band's midpoint.
-    // A round or a flash draws only for cameras on its own side (Mech3.ZoneGate.PointZone).
-    // Without a band every instance takes the lower list, on the world's layer. The upper list is
-    // built on its first instance, so a session with nothing above a band adds no node.
-    // While the volumetric slab stands, both sides wear a veiled twin and draw after it with the puffers
-    // (MultiMeshEmitterRenderer.DrawPriority), else the pool's own StandardMaterial3D. Enhanced draws a gun's pools with
-    // meshes of its own (Effects.GunfireLook), whose shaders carry the veil themselves.
-    private sealed class BandedPool
-    {
-        // The text Godot generates for AddMultiMesh's StandardMaterial3D. Its alpha takes the slab's
-        // transmittance from the eye to the instance, as a puffer's does.
-        private const string VeiledCode = """
-            shader_type spatial;
-            render_mode BLEND_MODE, depth_draw_never, cull_disabled, unshaded;
-            uniform sampler2D texture_albedo : source_color, filter_linear_mipmap, repeat_disable;
-            VEIL_DECL
-
-            void vertex() {
-                VEIL_SET
-            }
-
-            void fragment() {
-                vec4 albedo_tex = texture(texture_albedo, UV) * COLOR;
-                ALBEDO = albedo_tex.rgb;
-                ALPHA = albedo_tex.a * v_veil;
-            }
-            """;
-
-        // One veiled shader per blend, keyed by additive, shared by every pool in the process.
-        private static readonly Dictionary<bool, Shader> VeiledShaders = new();
-
-        private readonly MultiMesh _below;
-        private readonly MultiMeshInstance3D _belowMmi;
-        private readonly System.Func<(MultiMesh, MultiMeshInstance3D)> _makeAbove;
-        private readonly Mesh _authored;
-        private readonly System.Func<Mesh>? _redraw;
-        private MultiMesh? _above;
-        private MultiMeshInstance3D? _aboveMmi;
-        private int _belowCount;
-        private int _aboveCount;
-
-        // The twin, built the first time a slab stands, and the priority both sides last took.
-        private ShaderMaterial? _veiled;
-        private int _priority;
-
-        // Enhanced's own mesh, null while the authored one draws, and the GunfireLook.Standing it was made for.
-        private Mesh? _redrawn;
-        private int _look;
-
-        public BandedPool(MultiMesh below, MultiMeshInstance3D belowMmi, System.Func<(MultiMesh, MultiMeshInstance3D)> makeAbove,
-            System.Func<Mesh>? redraw)
-        {
-            _authored = below.Mesh;
-            _redraw = redraw;
-            _below = below;
-            _belowMmi = belowMmi;
-            _makeAbove = makeAbove;
-        }
-
-        public IEnumerable<MultiMesh> Meshes
-        {
-            get
-            {
-                yield return _below;
-                if (_above != null)
-                    yield return _above;
-            }
-        }
-
-        // This frame's counts on each side, and the layers each side carries.
-        public (int Below, uint BelowLayers, int Above, uint AboveLayers) Sides =>
-            (_below.VisibleInstanceCount, _belowMmi.Layers, _above?.VisibleInstanceCount ?? 0, _aboveMmi?.Layers ?? 0u);
-
-        // The material the lower side draws with now.
-        public Material Worn => _belowMmi.MaterialOverride ?? _below.Mesh.SurfaceGetMaterial(0);
-
-        public void Begin()
-        {
-            _belowCount = 0;
-            _aboveCount = 0;
-        }
-
-        public void Add(Transform3D xf, Color color, int zone)
-        {
-            bool above = zone == 2;
-            if (above && _above == null)
-            {
-                (_above, _aboveMmi) = _makeAbove();
-                Dress(_aboveMmi);
-            }
-            var mm = above ? _above! : _below;
-            int n = above ? _aboveCount++ : _belowCount++;
-            if (n >= mm.InstanceCount)
-                return;
-            mm.SetInstanceTransform(n, xf);
-            mm.SetInstanceColor(n, color);
-        }
-
-        public void End(bool banded)
-        {
-            int look = _redraw == null ? 0 : Effects.GunfireLook.Standing;
-            if (_look != look)
-                _redrawn = look == 0 ? null : _redraw!();
-            if (_priority != MultiMeshEmitterRenderer.DrawPriority || _look != look)
-            {
-                (_priority, _look) = (MultiMeshEmitterRenderer.DrawPriority, look);
-                Dress(_belowMmi);
-                if (_aboveMmi != null)
-                    Dress(_aboveMmi);
-            }
-            _below.VisibleInstanceCount = Mathf.Min(_belowCount, _below.InstanceCount);
-            uint below = Mech3.ZoneGate.PointLayers(banded ? 1 : -1);
-            if (_belowMmi.Layers != below)
-                _belowMmi.Layers = below;
-            if (_above == null || _aboveMmi == null)
-                return;
-            _above.VisibleInstanceCount = Mathf.Min(_aboveCount, _above.InstanceCount);
-            uint above = Mech3.ZoneGate.PointLayers(2);
-            if (_aboveMmi.Layers != above)
-                _aboveMmi.Layers = above;
-        }
-
-        private static ShaderMaterial Veiled(StandardMaterial3D source)
-        {
-            bool additive = source.BlendMode == BaseMaterial3D.BlendModeEnum.Add;
-            string code = VeiledCode.Replace("BLEND_MODE", additive ? "blend_add" : "blend_mix")
-                .Replace("VEIL_DECL", MultiMeshEmitterRenderer.VeilDecl)
-                .Replace("VEIL_SET", MultiMeshEmitterRenderer.VeilSet);
-            ShaderCensus.Note(code);
-            if (!VeiledShaders.TryGetValue(additive, out var shader))
-                VeiledShaders[additive] = shader = new Shader { Code = code };
-            var mat = new ShaderMaterial { Shader = shader };
-            mat.SetShaderParameter("texture_albedo", source.AlbedoTexture);
-            return mat;
-        }
-
-        // ⚠ Keep the StandardMaterial3D with no slab: the faithful path and Enhanced with the clouds off
-        // must draw exactly what they drew before.
-        private void Dress(MultiMeshInstance3D mmi)
-        {
-            mmi.Multimesh.Mesh = _redrawn ?? _authored;
-            mmi.ExtraCullMargin = _redrawn == null ? 0f : Effects.GunfireLook.CullMargin;
-            if (_redrawn != null)
-            {
-                _redrawn.SurfaceGetMaterial(0).RenderPriority = _priority;
-                mmi.MaterialOverride = null;
-                return;
-            }
-
-            if (_priority != 0)
-            {
-                _veiled ??= Veiled((StandardMaterial3D)_authored.SurfaceGetMaterial(0));
-                _veiled.RenderPriority = _priority;
-            }
-            mmi.MaterialOverride = _priority == 0 ? null : _veiled;
-        }
-    }
-
-    // One reusable trail emitter: a Puffer built for one authored PUFFER_STATE, owned by the pool
-    // and lent to one live round at a time (see AcquireEmitter).
-    private sealed class TrailEmitter
-    {
-        public Puffer Puffer = null!;
-        public PufferState State = null!;
-        public bool InUse;
-    }
-
-    // One choker cloud (FUN_004b94e0's 0x1c-byte object): the burst it was left at, its RADIUS both
-    // raw (the duration's denominator) and squared (the catch test), and its remaining TIME.
-    private sealed class TanglerCloud
-    {
-        public Vector3 Centre;
-        public float RadiusRaw;
-        public float RadiusSq;
-        public float Remaining;
-    }
-
-    // The gunshell def's OBJECT_MOTION, read once from the anim program: the authored
-    // ranged ballistic launch + tumble every ejected casing flies.
-    private sealed class CasingSpec
-    {
-        public float Gravity;     // m/s², negative (LOCAL -3.0)
-        public float XzMin, XzMax; // launch AZIMUTH range, degrees (translation_range)
-        public float YMin, YMax;   // launch ELEVATION range, degrees (negative = downward)
-        public float SpeedMin, SpeedMax; // launch speed range, m/s (translation_range.initial)
-        public float RunTime;     // s the casing lives
-        public float TumbleRate, TumbleAccel;  // forward_rotation.Time, rad/s and rad/s²
-    }
-
-    // One pooled casing: a gunshell subtree instance lent to one ejection at a time.
-    private sealed class CasingSlot
-    {
-        public Node3D Node = null!;
-        public Vector3 Start;   // launch position (world)
-        public Vector3 V0;      // launch velocity (world), m/s
-        public Basis Basis;     // launch orientation (the muzzle frame the direction was drawn in)
-        public Vector3 TumbleAxis;  // this draw's own perpendicular, MotionRuntime.TumbleAxis
-        public float Age;
-        public bool InUse;
-        public bool Modelled;   // a model pack drew it, so it keeps that look under Enhanced
-        public bool Polished;   // it wears Enhanced's brass now
-    }
-
-    // One pooled muzzle-light flash: a real OmniLight3D shown for a couple of frames per shot.
-    private sealed class LightFlash
-    {
-        public OmniLight3D Light = null!;
-        public float Age;
-        public bool InUse;
-        public Node3D? Anchor;  // the node that fired: Local resolves against it every drawn frame,
-                                // so the flash rides the aeroplane. Null leaves the light in world
-                                // space, which is right only for a muzzle with no node behind it
-        public Vector3 Local;   // the light's placement in the anchor's own frame
-        public Vector3 LitAt;   // where the muzzle stood when it was lit, for the placement breadcrumb
-        public int Frames;      // drawn frames this flash has lived, for the placement breadcrumb
-    }
-
-    // One first-person muzzle light held for the point term (SubmitPointFlashes).
-    private sealed class PointFlash
-    {
-        public Node3D? Anchor;  // the node that fired, resolved at each commit like LightFlash's
-        public Vector3 Local;   // the light's placement in the anchor's own frame
-        public Vector3 At;      // where it was lit, used when the anchor is gone
-        public float Near, Far; // the authored range pair, weight 1 inside Near and 0 past Far
-        public Color Color;
-        public ulong? Frame;    // the frame of its first commit (SubmitPointFlashes); null until then
     }
 }

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -386,7 +388,7 @@ public static class EnhancedLook
         Log.Info("world", $"vegetation quality: {VegetationQualitySetting.Word} (applied live, rich {(VegetationQualitySetting.RichOn ? "on" : "off")})");
 
     private static void LogVegetationModels() =>
-        Log.Info("world", $"vegetation models: {VegetationModelsSetting.Word} (applied live, band {Mech3.VegetationModels.Band.X:0}-{Mech3.VegetationModels.Band.Y:0} m)");
+        Log.Info("world", $"vegetation models: {VegetationModelsSetting.Word} (applied live, band {Mech3.Vegetation.VegetationModels.Band.X:0}-{Mech3.Vegetation.VegetationModels.Band.Y:0} m)");
 
     // The clutter fade's scale on the shader global and on EffectsLevel, which the clutter cells
     // read when they are cut. Returns whether the scale moved.

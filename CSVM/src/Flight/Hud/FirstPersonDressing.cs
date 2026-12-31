@@ -1,4 +1,5 @@
 using System;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Weapons;
 using Godot;
@@ -38,8 +39,8 @@ public sealed class FirstPersonDressing
     public Node3D? Interior { get; set; }
 
     /// <summary>A flat body cockpit as the pass draws it, its twins under the panel
-    /// (<see cref="Mech3.PlaneBuilder.FlatBody"/>). Null for every other cockpit.</summary>
-    public Mech3.FlatBodyTwins? Body { get; set; }
+    /// (<see cref="Mech3.Scene.PlaneBuilder.FlatBody"/>). Null for every other cockpit.</summary>
+    public Mech3.Scene.FlatBodyTwins? Body { get; set; }
 
     /// <summary>The eye in the aircraft's frame, the <c>cockpit_camera</c> marker, which the pass's
     /// origin stands on.</summary>
@@ -54,6 +55,10 @@ public sealed class FirstPersonDressing
     /// from the XR origin's frame. Null outside that path and whenever <see cref="Pass"/> holds the
     /// interior.</summary>
     public XrCockpit? Stereo { get; set; }
+
+    /// <summary>Hangs the stereo copy of an underwing store in <see cref="Stereo"/> and has <see cref="Visibility"/> take
+    /// the store itself out of the pilot's pane. Null outside a stereo seat.</summary>
+    public StereoStoreHanger? StoreHanger => Stereo == null ? null : HangStore;
 
     /// <summary>The lights and propeller discs copied onto the interior, kept on their originals'
     /// visibility and spin while the interior is drawn.</summary>
@@ -110,5 +115,13 @@ public sealed class FirstPersonDressing
     {
         _panelShown = shown;
         _hud.SetCockpitView(shown);
+    }
+
+    private bool HangStore(Node3D copy, Node3D pylon, Node3D store)
+    {
+        if (Stereo?.Hang(copy, pylon) != true)
+            return false;
+        Visibility?.Reseat(store);
+        return true;
     }
 }

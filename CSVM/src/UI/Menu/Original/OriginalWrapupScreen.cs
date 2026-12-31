@@ -128,7 +128,7 @@ public sealed class OriginalWrapupScreen : IOriginalScreenModule
 
         var art = InstantActionWrapupPage.ContinueArt(_layout);
         var (x, y) = InstantActionWrapupPage.ContinueAt(_layout);
-        var size = OriginalWidgets.StripSize(art, _measure, FallbackPlaqueWidth, FallbackPlaqueHeight);
+        var size = StripMeasure.StripSize(art, _measure, FallbackPlaqueWidth, FallbackPlaqueHeight);
         rows.Add(new OriginalRow(ContinueKey, string.Empty, OriginalRowKind.Button, x, y, size.Width, size.Height, true, 0, art));
         var prints = Prints;
         for (int i = 0; i < prints.Count; i++)

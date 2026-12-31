@@ -9,7 +9,8 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 
 namespace CSVM.Flight.Hangar;

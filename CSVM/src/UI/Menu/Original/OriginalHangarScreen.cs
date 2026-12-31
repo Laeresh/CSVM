@@ -4,7 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.UI.Boards;
 using CSVM.UI.Campaign;
 using CSVM.UI.Hangar;
@@ -1241,7 +1242,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
                 if (widget.TypeCode == "D" && HangarListFor(widget.Key) is { } list)
                 {
                     var box = HubBox(widget);
-                    string value = list.Current >= 0 && list.Current < list.Items.Count ? list.Items[list.Current] : string.Empty;
+                    // A build can stand on an airframe its campaign does not offer, which no row of the list names.
+                    string value = list.Current >= 0 && list.Current < list.Items.Count ? list.Items[list.Current]
+                        : widget.Key == AirframeDropKey && _hangar!.AirframeChosen ? _hangar.AirframeName(_hangar.AirframeRowOf(_hangar.Scratch)) : string.Empty;
                     rows.Add(new OriginalRow(widget.Key, value, OriginalRowKind.Dropdown, box.X, box.Y, box.Width, box.Height,
                         true, 0, StripArt(widget.Art, 4)));
                     if (widget.Key == PatternDropKey)
@@ -1300,7 +1303,7 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         {
             if (job != null)
             {
-                HangarFeature.SetPaint(build, new PaintChoice(CustomPlaneDef.StockPattern, job));
+                HangarPaint.SetPaint(build, new PaintChoice(CustomPlaneDef.StockPattern, job));
             }
         }));
     }
@@ -1584,14 +1587,11 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         switch (key)
         {
             case AirframeDropKey:
-                var names = new string[hangar.AirframeRows];
-                for (int i = 0; i < names.Length; i++)
-                {
-                    names[i] = hangar.AirframeName(i);
-                }
-
-                return PricedList(names, hangar.AirframeChosen ? hangar.AirframeRowOf(scratch) : -1,
-                    i => _ = hangar.PickAirframe(i), hangar.BillWithAirframe);
+                int[] offered = hangar.OfferedAirframes;
+                return PricedList(
+                    offered.Select(hangar.AirframeName).ToArray(),
+                    hangar.AirframeChosen ? Array.IndexOf(offered, hangar.AirframeRowOf(scratch)) : -1,
+                    i => _ = hangar.PickAirframe(offered[i]), i => hangar.BillWithAirframe(offered[i]));
             case EngineDropKey:
                 var engines = new string[CustomPlaneDef.EngineNone + 1];
                 for (int i = 0; i < engines.Length; i++)
@@ -1601,9 +1601,9 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
 
                 return PricedList(engines, scratch.Engine, i => hangar.SetEngine(i), hangar.BillWithEngine);
             case PatternDropKey:
-                var paints = HangarFeature.PaintPicks(scratch, PaintJobs.Current);
-                return new HangarList(paints.Select(p => HangarFeature.PaintLabel(hangar.Strings, p)).ToArray(),
-                    paints.ToList().IndexOf(HangarFeature.PaintOf(scratch)), i => HangarFeature.SetPaint(scratch, paints[i]));
+                var paints = HangarPaint.PaintPicks(scratch, PaintJobs.Current);
+                return new HangarList(paints.Select(p => HangarPaint.PaintLabel(hangar.Strings, p)).ToArray(),
+                    paints.ToList().IndexOf(HangarPaint.PaintOf(scratch)), i => HangarPaint.SetPaint(scratch, paints[i]));
             case InventoryPlanesKey:
                 var saved = new string[hangar.Saved.Count];
                 for (int i = 0; i < saved.Length; i++)
@@ -2071,15 +2071,15 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
     }
 
     // The airframe the airframe tab previews: the focused list item while the list is open, else
-    // the standing pick, else the first row.
-    private int FocusedAirframe() => HubAirframe() ?? 0;
+    // the standing pick, else the first airframe offered.
+    private int FocusedAirframe() => HubAirframe() ?? _hangar!.OfferedAirframes.FirstOrDefault();
 
     // The 2D picture's own rectangle, which the live one takes under Enhanced: the corner the
     // panes share and the blueprint's size. Null under Original, off the hub, or with no blueprint
     // art to size it by. A paint job has no 2D art, so a plane wearing one is live under Original too.
     private (float X, float Y, float Width, float Height)? PreviewRect() =>
         IsHub && _hangar is { IsOpen: true } && (GraphicsMode.Enhanced
-                || (_host.Screen != OriginalScreen.HangarAirframe && _hangar.AirframeChosen && HangarFeature.PaintOf(_hangar.Scratch).Job != null))
+                || (_host.Screen != OriginalScreen.HangarAirframe && _hangar.AirframeChosen && HangarPaint.PaintOf(_hangar.Scratch).Job != null))
             && _host.Measure($"PX_{_hangar.StockIdOfRow(FocusedAirframe())}_BLUEPRINT.TGA") is { } size
             ? (PlaneX, PlaneY, size.Width, size.Height)
             : null;
@@ -2093,9 +2093,10 @@ public sealed class OriginalHangarScreen : IOriginalScreenModule
         if (_host.Screen == OriginalScreen.HangarAirframe && _hangarOpen == AirframeDropKey)
         {
             int focus = _host.FocusedRow;
-            if (focus >= 0 && focus < hangar.AirframeRows)
+            int[] offered = hangar.OfferedAirframes;
+            if (focus >= 0 && focus < offered.Length)
             {
-                return focus;
+                return offered[focus];
             }
         }
 

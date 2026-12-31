@@ -4,7 +4,7 @@ Cells: <model>__intact.png and __far.png for every file, __wreck.png for each wo
 viaduct20.png and viaduct30.png (B6's 400 m at 20 and 30 m over the water, the Balmoral's front
 outline in the middle arch); bore.png and bore_small.png (a tunnel mouth seen down the bore with the
 outline at the plane's height); dam.png (a 300 m dam 40 m deep with its works). The assemblies
-follow CSVM/src/Mech3/SetPieceKit.cs for level ground; keep the two in step.
+follow CSVM/src/Mech3/Generated/SetPieceKit.cs for level ground; keep the two in step.
 """
 
 import math

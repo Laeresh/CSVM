@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Bindings;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Hud;
 using CSVM.Utils;
 using Godot;
 
@@ -11,7 +9,7 @@ namespace CSVM.Flight.Weapons;
 /// <summary>What one frame of <see cref="SeatTargeting.Step"/> reads off its aircraft. That is the
 /// pools the scan walks, the team the selection is classed against, the sim pose and the selected
 /// ordnance. It also says whether the pilot is in play, and names the pane's player index and the
-/// targeting HUD whose spyglass the toggle flips.</summary>
+/// spyglass switch the toggle flips.</summary>
 public readonly record struct TargetingFrame(
     ProjectilePool? Pools,
     ISurfaceVehicles? Vehicles,
@@ -21,7 +19,7 @@ public readonly record struct TargetingFrame(
     WeaponDef? Ordnance,
     bool InPlay,
     int PlayerIndex,
-    TargetHud? Hud);
+    ISpyglassSwitch? Spyglass);
 
 /// <summary>One human seat's targeting input, run on the rendered frame. It scans the candidates
 /// into the pilot's <see cref="TargetSelection"/> and prunes the attacker queue of the dead. It spends
@@ -90,7 +88,7 @@ public sealed class SeatTargeting
     /// Original until set. Read per shot, so a pause apply takes effect on the next round.</summary>
     public AimAssistLevel AimAssistLevel { get; set; }
 
-    /// <summary>The remake-only lead marker: this pane's <see cref="TargetHud"/> marks the tracked
+    /// <summary>The remake-only lead marker: this pane's <c>TargetHud</c> marks the tracked
     /// hostile's intercept for the selected gun group. Read per frame.</summary>
     public bool LeadMarker { get; set; }
 
@@ -143,7 +141,7 @@ public sealed class SeatTargeting
         // so this pane prunes its own queue: a shot-down attacker must not be offered again.
         for (int i = sel.Attackers.Count - 1; i >= 0; i--)
         {
-            if (sel.Attackers[i] is FlightController { InPlay: false } dead)
+            if (sel.Attackers[i] is ICombatAircraft { InPlay: false } dead)
                 sel.ForgetTarget(dead);
         }
 
@@ -203,23 +201,23 @@ public sealed class SeatTargeting
         // The spyglass toggle, both halves on their own slots. Its pad control is a button of its
         // own rather than the splitter, so a pad-only pilot reaches it without a double dispatch.
         if (Pressed(11, _keys.Held(InputAction.ToggleSpyglass)))
-            ToggleSpyglass(frame.Hud, frame.PlayerIndex);
+            ToggleSpyglass(frame.Spyglass, frame.PlayerIndex);
         if (Pressed(12, _pads.Held(InputAction.ToggleSpyglass)))
-            ToggleSpyglass(frame.Hud, frame.PlayerIndex);
+            ToggleSpyglass(frame.Spyglass, frame.PlayerIndex);
     }
 
     // The pilot's spyglass arm/disarm. Every other gate (off screen, the range band) is re-answered
     // every frame regardless, so this flips one flag and logs the transition.
-    private static void ToggleSpyglass(TargetHud? hud, int playerIndex)
+    private static void ToggleSpyglass(ISpyglassSwitch? spyglass, int playerIndex)
     {
-        if (hud == null)
+        if (spyglass == null)
         {
             return;
         }
 
-        hud.SpyglassOn = !hud.SpyglassOn;
+        spyglass.SpyglassOn = !spyglass.SpyglassOn;
         Log.Info("flight",
-            $"targeting hud: P{playerIndex + 1} spyglass {(hud.SpyglassOn ? "on" : "off")}");
+            $"targeting hud: P{playerIndex + 1} spyglass {(spyglass.SpyglassOn ? "on" : "off")}");
     }
 
     // Spends --target='s one application, waiting for a non-empty pool first. What it can name

@@ -35,7 +35,7 @@ WHAT IT MIRRORS.  The template side follows `ClutterBuilder.FindTemplateRoot` (C
 parentless `Object3d` nodes matched by name; the world also carries unrelated same-named leaf
 nodes, so the parentless rule is load-bearing), `FirstWithMesh` (:558-567) and `GroundInfo`
 (:569-583).  The world side follows `PlaceOnWorld` (:635-667): world1's `child_indices` then its
-partition grid's referenced nodes, accumulated local transforms, `WorldBuilder.SkipWorldNode`
+partition grid's referenced nodes, accumulated local transforms, `WorldParts.SkipWorldNode`
 (horizon / dzpaths / fvol*) and the non-nearest-LOD skip.
 
 Duplicated loading code with `uv_repeat.py` (A1) is deliberate: the two items were written

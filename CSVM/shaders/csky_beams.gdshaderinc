@@ -2,7 +2,7 @@
 #define CSKY_BEAMS_INC
 
 // The lit headlights as the unshaded Enhanced vegetation reads them, since a SpotLight3D lights shaded
-// materials alone (Mech3/VegetationBeams.cs, which packs the table from the live lights). One row per
+// materials alone (Mech3/Vegetation/VegetationBeams.cs, which packs the table from the live lights). One row per
 // beam: lamp xyz and its range; direction xyz and the cone's cosine; the linear colour times the energy.
 // csky_beam_count = 0, no beam lit, skips it all.
 global uniform sampler2D csky_beam_data;

@@ -5,7 +5,8 @@ using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
@@ -669,7 +670,7 @@ public sealed class CareerSortieDraft
         }
 
         int rack = _cluster(rocket);
-        return (rack, rack * State.Tunes.RocketPrice(rocket));
+        return (rack, rack * State.Tunes.Market.RocketPrice(rocket));
     }
 
     /// <summary>The rounds of <paramref name="line"/> the hold keeps once every flying seat is loaded, seat

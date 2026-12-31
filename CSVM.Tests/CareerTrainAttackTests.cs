@@ -1,7 +1,8 @@
 using System;
 using System.Linq;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using Godot;
@@ -19,8 +20,8 @@ public class CareerTrainAttackTests
     [Fact]
     public void TheBoard_ConvertsOnItsOwnStream_OnlyWhereTheBiomeHasATrainWorld_AndEveryOtherOfferRollsAsBefore()
     {
-        var tunes = PaidBoard.Tunes with { PirateEmployerChance = 0, AirRaceChance = 0 };
-        var before = tunes with { TrainAttackChance = 0 };
+        var tunes = PaidBoard.Tunes with { Contracts = PaidBoard.Tunes.Contracts with { PirateEmployerChance = 0, AirRaceChance = 0 } };
+        var before = tunes with { Contracts = tunes.Contracts with { TrainAttackChance = 0 } };
         int open = 0, trains = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -40,7 +41,7 @@ public class CareerTrainAttackTests
 
                     // A neighbour offer (id below 0) is rolled at the region's generated port.
                     var rolledAt = b.Id > 0 ? port : CareerPorts.All.First(p => p.Region == port.Region && p.Biome != null);
-                    Assert.True(CareerDice.For(seed * 7919, ContractBoard.TrainAttackStream, a.Id).Unit(0) < tunes.TrainAttackChance);
+                    Assert.True(CareerDice.For(seed * 7919, ContractBoard.TrainAttackStream, a.Id).Unit(0) < tunes.Contracts.TrainAttackChance);
                     Assert.Equal((a.Id, a.Employer, a.Threat, a.Seed, a.Chapter), (b.Id, b.Employer, b.Threat, b.Seed, b.Chapter));
                     Assert.Contains(b.Generated, TrainWorlds.WorldsOf(rolledAt.Biome!));
                 }
@@ -51,14 +52,14 @@ public class CareerTrainAttackTests
             }
         }
 
-        Assert.InRange((double)trains / open, tunes.TrainAttackChance - 0.03, tunes.TrainAttackChance + 0.03);
+        Assert.InRange((double)trains / open, tunes.Contracts.TrainAttackChance - 0.03, tunes.Contracts.TrainAttackChance + 0.03);
     }
 
     [Fact]
     public void EveryPinnedSeed_KeepsItsFirstOffer_SinceTheStartPortHasNoTrainWorld()
     {
         Assert.Null(CareerPorts.Start.Biome);
-        var always = PaidBoard.Tunes with { AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 1 };
+        var always = PaidBoard.Tunes with { Contracts = PaidBoard.Tunes.Contracts with { AirRaceChance = 0, TrainDefenceChance = 0, TrainAttackChance = 1 } };
         Assert.All(CareerTrainDefenceTests.PinnedSeeds, seed =>
         {
             var board = new ContractBoard();
@@ -102,9 +103,9 @@ public class CareerTrainAttackTests
             Assert.Equal(new[] { new MissionObjective(ObjectiveKind.StopTrain, true) }, spec.Objectives);
             Assert.Equal((Run.Start.X, Run.Start.Z), (spec.Centre.X, spec.Centre.Z));
             var escort = spec.Enemies.Where(e => e.Wave == EnemyWave.Initial).ToList();
-            Assert.True(escort.Count >= threat + tunes.MinHullEscortOverThreat, $"threat {threat}: {escort.Count} escorts");
+            Assert.True(escort.Count >= threat + tunes.Contracts.MinHullEscortOverThreat, $"threat {threat}: {escort.Count} escorts");
             Assert.All(escort, e => Assert.InRange(new Vector2(e.Position.X - Run.Start.X, e.Position.Z - Run.Start.Z).Length(), 0f, tunes.DefenderRing + 1f));
-            Assert.True(spec.Spent >= tunes.FlakBatteryValue + escort.Sum(e => e.Value));
+            Assert.True(spec.Spent >= tunes.Contracts.FlakBatteryValue + escort.Sum(e => e.Value));
             Assert.Empty(spec.Targets);
         }
 
@@ -150,7 +151,7 @@ public class CareerTrainAttackTests
     private static CareerDirector Director(Func<(bool Arrived, bool Stopped)>? train)
     {
         var contract = Contract(3, 7);
-        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, new MissionSpec
+        var director = new CareerDirector(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, new MissionSpec
         {
             Job = JobType.TrainAttack,
             Threat = 3,

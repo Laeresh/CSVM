@@ -10,12 +10,12 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Roster;
-using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -175,7 +175,7 @@ internal static class NetSeatSuites
             var copy = remotes[0];
             var engineDef = soundDefs[copy.Stats!.EngineSound];
             float Expected(float lever, bool boost) =>
-                Flight.Audio.EngineAudioCurves.Engine(copy.Stats!, new Flight.Audio.EngineDrive(lever, 0f, 0f, boost), 1f, true).Volume
+                Flight.Audio.EngineAudioCurves.Engine(copy.Stats!, new Flight.Airframe.EngineDrive(lever, 0f, 0f, boost), 1f, true).Volume
                 * engineDef.Volume;
             var cruise = FlyStream(copy, ears, CruiseLever, nitro: false, ref sequence);
             ctx.Check(cruise.Sounding && Mathf.Abs(cruise.Gain - Expected(CruiseLever, false)) < 1e-3f && !cruise.Nitro,
@@ -201,9 +201,10 @@ internal static class NetSeatSuites
             // Past the cull a sim step's refresh must not start the slot the frame stopped.
             ears[0] = botCopy.WorldPosition + (Vector3.Up * (Flight.Audio.EngineAudioCurves.CullDistance + 500f));
             botCopy._Process(1f / 60f);
-            botCopy.Presentation.EngineAudio!.RefreshNitroLoop(true, 1f / 60f);
-            ctx.Check(!botCopy.Presentation.EngineAudio.NitroSounding,
-                $"and a culled copy's refresh leaves its nitro loop stopped ({botCopy.Presentation.EngineAudio.NitroSounding})");
+            var botVoice = botCopy.EngineVoice()!;
+            botVoice.RefreshNitroLoop(true, 1f / 60f);
+            ctx.Check(!botVoice.NitroSounding,
+                $"and a culled copy's refresh leaves its nitro loop stopped ({botVoice.NitroSounding})");
 
             // A bot this host flies: flown here, so no pose buffer, and paneless, so none of the above.
             var bot = pilots[3];
@@ -266,10 +267,11 @@ internal static class NetSeatSuites
                 ctx.Check(personShape.StartsWith("same", StringComparison.Ordinal),
                     $"a person's copy sounds its owner's cockpit nitro loop through an early engine loss, {personShape}");
                 // A respawn clears the boost animation, and the sustain with it.
-                bool playingBefore = local.Presentation.Audio!.NitroLoopPlaying;
+                var ownAudio = local.OwnAudio()!;
+                bool playingBefore = ownAudio.NitroLoopPlaying;
                 local.Respawn();
-                ctx.Check(playingBefore && !local.Presentation.Audio.NitroLoopPlaying,
-                    $"and a respawn stops the owner's sustain (before {playingBefore}, after {local.Presentation.Audio.NitroLoopPlaying})");
+                ctx.Check(playingBefore && !ownAudio.NitroLoopPlaying,
+                    $"and a respawn stops the owner's sustain (before {playingBefore}, after {ownAudio.NitroLoopPlaying})");
                 // A wreck steps no nitro, so it sends no loop whatever its boost animation was doing.
                 local.AutoNitro = true;
                 for (int step = 0; step < 60 && !local.NitroLoop; step++)
@@ -293,21 +295,22 @@ internal static class NetSeatSuites
                 $"a copy keeps its nitro loop through a late sample ({gapSpans} sounding spans)");
             // A starved copy runs its loop down rather than sounding the last sample on.
             FlyStream(copy, ears, 1f, nitro: true, ref sequence);
-            bool streamed = copy.Presentation.EngineAudio!.NitroSounding;
+            var copyVoice = copy.EngineVoice()!;
+            bool streamed = copyVoice.NitroSounding;
             for (int step = 0; step < 60; step++)
             {
                 copy.SimStep(1f / 60f);
                 copy._Process(1f / 60f);
             }
-            ctx.Check(streamed && !copy.Presentation.EngineAudio.NitroSounding,
-                $"and a copy whose owner stops sending lets its nitro loop run down (streamed {streamed}, after {copy.Presentation.EngineAudio.NitroSounding})");
+            ctx.Check(streamed && !copyVoice.NitroSounding,
+                $"and a copy whose owner stops sending lets its nitro loop run down (streamed {streamed}, after {copyVoice.NitroSounding})");
 
             // The owner's trigger reaches a copy only as fire events, one per round. A second of
             // them holds the gun loop as one span, and it falls silent a lease after the last.
             var weapons = WeaponDefs.Load(ctx.Zrdr, null);
             var gun = weapons.All.First(w => w.IsGun && w.FireRate > 0f && w.LoopedSoundName is { } n && soundDefs.ContainsKey(n));
             var rocket = weapons.All.First(w => w.IsRocket);
-            var gunVoice = copy.Presentation.WeaponAudio!;
+            var gunVoice = copy.WeaponVoice()!;
             ears[0] = copy.WorldPosition + (Vector3.Up * 100f);
             int roundSteps = Mathf.Max(1, Mathf.RoundToInt(60f / gun.FireRate));
             var gunHeard = new bool[240];
@@ -455,7 +458,7 @@ internal static class NetSeatSuites
         Func<IReadOnlyList<Vector3>>? ears = null) =>
         new(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host,
             new AircraftAssemblyResources
             {
                 PlanesGamez = field.PlanesGamez,
@@ -512,7 +515,7 @@ internal static class NetSeatSuites
             copy.SimStep(Dt);
             copy._Process(Dt);
         }
-        var voice = copy.Presentation.EngineAudio!;
+        var voice = copy.EngineVoice()!;
         return (voice.EngineSounding, voice.EngineGain, voice.NitroSounding);
     }
 
@@ -538,7 +541,7 @@ internal static class NetSeatSuites
             }
             copy.SimStep(Dt);
             copy._Process(Dt);
-            heard[step] = copy.Presentation.EngineAudio!.NitroSounding;
+            heard[step] = copy.EngineVoice()!.NitroSounding;
         }
         return Spans(heard);
     }
@@ -586,7 +589,7 @@ internal static class NetSeatSuites
                 choked = owner.TryChokeEngine(chokeSeconds);
             owner.SimStep(Dt);
             sent[i] = (owner.Nitro.Boosting, owner.NitroLoop);
-            heard[i] = owner.Presentation.Audio!.NitroLoopPlaying;
+            heard[i] = owner.OwnAudio()!.NitroLoopPlaying;
         }
         owner.AutoNitro = false;
         return (sent, heard, $"in play {owner.InPlay}, choked {choked}, boosting {owner.Nitro.Boosting}, charge {owner.Nitro.Charge:0.0}");
@@ -617,7 +620,7 @@ internal static class NetSeatSuites
             }
             copy.SimStep(Dt);
             copy._Process(Dt);
-            copyHeard[step] = copy.Presentation.EngineAudio!.NitroSounding;
+            copyHeard[step] = copy.EngineVoice()!.NitroSounding;
         }
 
         // The copy plays through the buffer's delay, read off the first sounding step of each.
@@ -639,8 +642,8 @@ internal static class NetSeatSuites
     private static bool OneWeaponVoice(FlightController pilot) =>
         pilot.GetChildren().OfType<AiWeaponAudio>().Count() == 1
         && ReferenceEquals(pilot.Presentation.WeaponAudio, pilot.GetChildren().OfType<AiWeaponAudio>().Single())
-        && pilot.Presentation.WeaponAudio.Listeners != null
-        && ReferenceEquals(pilot.Presentation.WeaponAudio.Listeners, pilot.Presentation.EngineAudio?.Listeners);
+        && pilot.WeaponVoice() is { Listeners: { } listeners }
+        && ReferenceEquals(listeners, pilot.EngineVoice()?.Listeners);
 
     // How many separate sounding spans a step record holds.
     private static int Spans(bool[] heard) => heard.Where((h, i) => h && (i == 0 || !heard[i - 1])).Count();

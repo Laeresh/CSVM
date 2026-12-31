@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Vegetation;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -57,7 +59,7 @@ public class GeneratedPortRoadTests
     public void TheGroundDrawsTheRoad()
     {
         var gz = GeneratedWorldTests.IslandWorld(RailedWorlds.Tiles("islands"), 8);
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         int track = gz.Materials.FindIndex(m => m.TextureName == "island_track.tif");
         var drawn = gz.Meshes.SelectMany(m => m.Polygons.Where(p => p.OverlayPasses?.Any(o => o.MaterialIndex == track) ?? false)
             .Select(p => p.VertexIndices.Select(i => new Vector2(m.Vertices[i].X, m.Vertices[i].Z)).ToArray())).ToList();

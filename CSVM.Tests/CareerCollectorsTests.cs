@@ -185,7 +185,7 @@ public class CareerCollectorsTests
     [Fact]
     public void CollectorsRaisedOnATrip_MeetTheZeppelinAtItsMooring()
     {
-        var state = Gang(cash: 0, new CareerTunes { StartingCash = 0, EventChances = CareerTunes.Quiet.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 });
+        var state = Gang(cash: 0, new CareerTunes { StartingCash = 0, Travel = new() { EventChances = CareerTunes.Quiet.Travel.EventChances, AmbushChance = 0, AmbushChancePerThreatFloor = 0 } });
         state.Jobs.MissedInstalment = 1_000;
         state.AdvanceDays(CareerTunes.DaysPerWeek - 1);
         var to = CareerPorts.All.Where(p => p != state.Voyage.Moored).OrderByDescending(p => CareerTravel.Km(state.Voyage.Moored, p)).First();
@@ -215,6 +215,6 @@ public class CareerCollectorsTests
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
         warhawk.Guns[0] = new GunChoice(2, false);
-        return CareerState.New("Collected Gang", 0xA8, new[] { warhawk }, tunes ?? new CareerTunes { StartingCash = cash, EventChances = CareerTunes.Quiet.EventChances });
+        return CareerState.New("Collected Gang", 0xA8, new[] { warhawk }, tunes ?? new CareerTunes { StartingCash = cash, Travel = new() { EventChances = CareerTunes.Quiet.Travel.EventChances } });
     }
 }

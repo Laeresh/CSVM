@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -61,10 +61,10 @@ public class CareerClientDefenceTests
     [Fact]
     public void AClientDefencesFee_IsTheBandTimesItsFactor()
     {
-        Assert.Equal(1.3, Tunes.FeeFactor(JobType.ClientDefence));
-        Assert.True(Tunes.BonusSuits(BonusKind.NoTransportLost, JobType.ClientDefence));
+        Assert.Equal(1.3, Tunes.Contracts.FeeFactor(JobType.ClientDefence));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.NoTransportLost, JobType.ClientDefence));
         var offer = BoardDays(CareerPorts.Start, 60).First(o => o.Job == JobType.ClientDefence);
-        var (min, max) = Tunes.FeeBand(offer.Threat);
+        var (min, max) = Tunes.Contracts.FeeBand(offer.Threat);
         Assert.InRange(offer.Fee, min * 1.3 - 100, max * 1.3 + 100);
     }
 
@@ -115,7 +115,7 @@ public class CareerClientDefenceTests
     public void NearTheMooring_TheGangsZeppelinFliesToo_AndFarItStaysAway()
     {
         var client = Site("cargozep1", "M01") with { Position = new Vector3(0f, 300f, 0f) };
-        // Beside the client: a raid's first wave starts its head start out (CareerTunes.RaidHeadStartSeconds), near MooringRadius.
+        // Beside the client: a raid's first wave starts its head start out (ContractTunes.RaidHeadStartSeconds), near MooringRadius.
         var near = Site(SiteCatalogue.PandoraNode, "M04") with { Position = new Vector3(100f, 130f, 0f) };
         var far = near with { Position = new Vector3(40_000f, 130f, 0f) };
 

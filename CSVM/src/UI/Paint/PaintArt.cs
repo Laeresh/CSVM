@@ -2,7 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 using Godot;
 

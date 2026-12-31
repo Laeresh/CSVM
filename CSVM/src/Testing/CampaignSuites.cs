@@ -6,6 +6,9 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -585,9 +588,9 @@ internal static class CampaignSuites
         var profile = CampaignProfileDef.NewProfile("Zachary");
         var director = CampaignDirector.Create(script, mission, profile, null);
         Flight.Weapons.ProjectilePool? pool = null;
-        Flight.Airframe.FlightController? seated = null;
-        Flight.Airframe.FlightController? guest = null;
-        Flight.Airframe.FlightController? target = null;
+        Flight.Rigs.FlightController? seated = null;
+        Flight.Rigs.FlightController? guest = null;
+        Flight.Rigs.FlightController? target = null;
         var report = new StringBuilder();
         try
         {
@@ -600,7 +603,7 @@ internal static class CampaignSuites
             // Use an enemy target because friendly fire is disabled between
             // co-op humans, so a round aimed at the OTHER human would never register a hit.
             target = BuildAttemptRig(ctx, planesGamez, textures, live, 2, targetPos, Flight.Weapons.AimAssist.PlayerTeam + 1);
-            var field = new List<Flight.Airframe.FlightController> { seated, guest };
+            var field = new List<Flight.Rigs.FlightController> { seated, guest };
 
             director.Attach(new CampaignDirector.WorldInputs
             {
@@ -615,7 +618,7 @@ internal static class CampaignSuites
             ctx.Check(!live.ScoredShooters.Contains(guest.PlayerIndex),
                 $"...and the guest's never is");
 
-            void FireAt(Flight.Airframe.FlightController shooter, Vector3 at)
+            void FireAt(Flight.Rigs.FlightController shooter, Vector3 at)
             {
                 var muzzle = new Transform3D(
                     Basis.LookingAt(Vector3.Back, Vector3.Up), at + new Vector3(0f, 0f, -20f));
@@ -720,8 +723,8 @@ internal static class CampaignSuites
         var profile = CampaignProfileDef.NewProfile("Zachary");
         var report = new StringBuilder();
         Flight.Weapons.ProjectilePool? pool = null;
-        Flight.Airframe.FlightController? seated = null;
-        Flight.Airframe.FlightController? guest = null;
+        Flight.Rigs.FlightController? seated = null;
+        Flight.Rigs.FlightController? guest = null;
         try
         {
             var live = new Flight.Weapons.ProjectilePool(textures, null, null);
@@ -729,7 +732,7 @@ internal static class CampaignSuites
             ctx.Host.AddChild(live);
             seated = BuildAttemptRig(ctx, planesGamez, textures, live, 0, seatedPos);
             guest = BuildAttemptRig(ctx, planesGamez, textures, live, 1, guestPos);
-            var field = new List<Flight.Airframe.FlightController> { seated, guest };
+            var field = new List<Flight.Rigs.FlightController> { seated, guest };
 
             int paid = FlyForTheReward(ctx, script, mission, profile, live, seated, field, paying.Number, winner);
             ctx.Same(reward.Value.Cash, paid,
@@ -913,7 +916,7 @@ internal static class CampaignSuites
                         $"{spots.Count} spot(s), all shadowed as far out as they light");
                     ctx.Check(spots.All(l => (-l.GlobalBasis.Z).Dot(Vector3.Down) > 0.99f), $"every spot points straight down");
                     var hangar = world.Runtime.FindNodeByIndex(world.Gamez.FindByName(Effects.InteriorFill.Hangar)!.Index)!;
-                    var box = Mech3.SubtreeBounds.WorldAabb(hangar);
+                    var box = Mech3.Scene.SubtreeBounds.WorldAabb(hangar);
                     ctx.Check(spots.All(l => box.HasPoint(l.GlobalPosition) && l.GlobalPosition.Y < box.End.Y - 20f),
                         $"every spot hangs inside the hangar's box {box}, under the roof");
                     ctx.Check(lamps.Visible == enhanced, $"drawn only under Enhanced (visible={lamps.Visible})");
@@ -1333,9 +1336,9 @@ internal static class CampaignSuites
         ctx.Host.AddChild(overlay);
         try
         {
-            var rig = new Flight.Camera.PlayerRig { Camera = camera, HudParent = ctx.Host };
+            var rig = new Flight.Rigs.PlayerRig { Camera = camera, HudParent = ctx.Host };
             rig.WorldOverlays.Add(overlay);
-            host.BindRigs(new[] { rig }, () => System.Array.Empty<Flight.Airframe.FlightController>());
+            host.BindRigs(new[] { rig }, () => System.Array.Empty<Flight.Rigs.FlightController>());
             ctx.Check(overlay.Visible, $"a rig's world overlays are up while nothing presents");
             host.Host(2, CutsceneController.IntroAnims[1]);
             ctx.Check(host.Presenting && !overlay.Visible,
@@ -1379,8 +1382,8 @@ internal static class CampaignSuites
             // and a program carrying none answers "ended", which is the ordinary exit.
             runtime.Bind(world, new AnimProgram());
             host.BindWorld(runtime);
-            cockpit = Seat.Build(ctx, planesGamez, textures, Flight.Camera.PilotViewMode.Cockpit, 0);
-            chase = Seat.Build(ctx, planesGamez, textures, Flight.Camera.PilotViewMode.Chase, 1);
+            cockpit = Seat.Build(ctx, planesGamez, textures, Flight.Airframe.PilotViewMode.Cockpit, 0);
+            chase = Seat.Build(ctx, planesGamez, textures, Flight.Airframe.PilotViewMode.Chase, 1);
             if (cockpit.Body == null || cockpit.Interior == null || cockpit.Pilot.Dressing.Pass == null)
             {
                 ctx.Check(false, $"the seat build carries an airframe body, an interior and its pass");
@@ -1388,7 +1391,7 @@ internal static class CampaignSuites
             }
 
             host.BindRigs(new[] { cockpit.Rig, chase.Rig },
-                () => System.Array.Empty<Flight.Airframe.FlightController>());
+                () => System.Array.Empty<Flight.Rigs.FlightController>());
             DriveEpisode(ctx, host, cockpit, chase, byDefinitionEnd: true);
             DriveEpisode(ctx, host, cockpit, chase, byDefinitionEnd: false);
         }
@@ -1444,8 +1447,8 @@ internal static class CampaignSuites
             $"…and puts the cockpit seat back in the cockpit it chose, rather than leaving it outside its own aeroplane");
         ctx.Check(cockpit.Pilot.Dressing.Pass is { Visible: true },
             $"…with its interior pass drawing again");
-        ctx.Check(cockpit.Pilot.ViewMode == Flight.Camera.PilotViewMode.Cockpit
-                  && chase.Pilot.ViewMode == Flight.Camera.PilotViewMode.Chase,
+        ctx.Check(cockpit.Pilot.ViewMode == Flight.Airframe.PilotViewMode.Cockpit
+                  && chase.Pilot.ViewMode == Flight.Airframe.PilotViewMode.Chase,
             $"…and neither seat's SELECTED view was moved to get there");
         ctx.Check(chase.BodyDrawn && chase.Interior is { Visible: false },
             $"…while the chase seat still draws its airframe and no interior");
@@ -1939,8 +1942,8 @@ internal static class CampaignSuites
     // end the mission on its own INSTANTWIN. Returns what the reward table paid for it.
     private static int FlyForTheReward(
         TestContext ctx, ObjectiveScript script, CampaignMission mission, CampaignProfileDef profile,
-        Flight.Weapons.ProjectilePool live, Flight.Airframe.FlightController seated,
-        List<Flight.Airframe.FlightController> field, int payingNumber, int winner)
+        Flight.Weapons.ProjectilePool live, Flight.Rigs.FlightController seated,
+        List<Flight.Rigs.FlightController> field, int payingNumber, int winner)
     {
         var director = CampaignDirector.Create(script, mission, profile, null);
         var seatedPos = seated.WorldPosition;
@@ -2082,13 +2085,13 @@ internal static class CampaignSuites
     // A human rig for CampaignCoopAttempt, built and registered like CombatSuites' own manual rig:
     // Setup before the node joins the tree, then RegisterAircraft, so its body is a real hittable
     // target for another rig's cannon round.
-    private static Flight.Airframe.FlightController BuildAttemptRig(
+    private static Flight.Rigs.FlightController BuildAttemptRig(
         TestContext ctx, GameZ planesGamez, TextureArchive textures, Flight.Weapons.ProjectilePool live,
         int index, Vector3 at, int? team = null)
     {
         var stats = Flight.Airframe.PlaneStats.Load(ctx.Zrdr, ctx.PlaneName);
         var model = new PlaneBuilder(planesGamez, textures).Build(ctx.PlaneName);
-        var pilot = new Flight.Airframe.FlightController
+        var pilot = new Flight.Rigs.FlightController
         {
             PlaneModel = model,
             Collider = Flight.Airframe.PlaneCollider.Build(model),
@@ -2172,7 +2175,7 @@ internal static class CampaignSuites
             i.Def.Name.Equals(def, System.StringComparison.OrdinalIgnoreCase));
 
     private static int NodeIndex(Node3D node) =>
-        node.HasMeta(AnimRuntime.IndexMeta) ? (int)node.GetMeta(AnimRuntime.IndexMeta) : -1;
+        node.HasMeta(BuiltNode.IndexMeta) ? (int)node.GetMeta(BuiltNode.IndexMeta) : -1;
 
     // The graph's world seam with no world behind it: node activity and anim state answer what the
     // suite sets, and every world-touching action is recorded rather than performed. The two
@@ -2261,8 +2264,8 @@ internal static class CampaignSuites
     // wires them. Nothing here is shared with another suite, so it frees everything it made.
     private sealed class Seat
     {
-        private Seat(Flight.Camera.PlayerRig rig, Flight.Airframe.FlightController pilot, Node3D? body,
-            Node3D? interior, Flight.Camera.PilotViewMode view)
+        private Seat(Flight.Rigs.PlayerRig rig, Flight.Rigs.FlightController pilot, Node3D? body,
+            Node3D? interior, Flight.Airframe.PilotViewMode view)
         {
             Rig = rig;
             Pilot = pilot;
@@ -2271,9 +2274,9 @@ internal static class CampaignSuites
             View = view;
         }
 
-        internal Flight.Camera.PlayerRig Rig { get; }
+        internal Flight.Rigs.PlayerRig Rig { get; }
 
-        internal Flight.Airframe.FlightController Pilot { get; }
+        internal Flight.Rigs.FlightController Pilot { get; }
 
         // The airframe's own `healthy` group and its `cockpit1` subtree: the two nodes the per-mode
         // rule writes, read directly so the check reads the scene rather than the rule again.
@@ -2287,15 +2290,15 @@ internal static class CampaignSuites
         // Whether this seat's own camera draws none of it.
         internal bool BodyHidden => Body != null && WorldAndToolSuites.DrawsNone(Body, Rig.Camera.CullMask);
 
-        private Flight.Camera.PilotViewMode View { get; }
+        private Flight.Airframe.PilotViewMode View { get; }
 
         internal static Seat Build(TestContext ctx, GameZ planesGamez, TextureArchive textures,
-            Flight.Camera.PilotViewMode view, int index)
+            Flight.Airframe.PilotViewMode view, int index)
         {
             var builder = new PlaneBuilder(planesGamez, textures, spinningProps: true,
                 cockpitInterior: true);
             var model = builder.Build(ctx.PlaneName);
-            var pilot = new Flight.Airframe.FlightController
+            var pilot = new Flight.Rigs.FlightController
             {
                 PlaneModel = model,
                 Collider = Flight.Airframe.PlaneCollider.Build(model),
@@ -2324,7 +2327,7 @@ internal static class CampaignSuites
 
             pilot.Setup(new Flight.Airframe.FlightModel(Flight.Airframe.PlaneStats.Load(ctx.Zrdr, ctx.PlaneName)),
                 camera, new Flight.Camera.CamParams(), Vector3.Zero, Vector3.Forward);
-            var rig = new Flight.Camera.PlayerRig
+            var rig = new Flight.Rigs.PlayerRig
             {
                 Index = index,
                 Camera = camera,
@@ -2335,7 +2338,7 @@ internal static class CampaignSuites
         }
 
         // The write the per-frame camera arm makes on an ordinary flying frame in this seat's view.
-        internal void ApplyView() => Pilot.Dressing.Visibility?.Apply(View, Flight.Camera.PilotView.IsFirstPerson(View));
+        internal void ApplyView() => Pilot.Dressing.Visibility?.Apply(View, Flight.Airframe.PilotView.IsFirstPerson(View));
 
         internal void Free()
         {

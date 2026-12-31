@@ -4,8 +4,13 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -2136,7 +2141,7 @@ internal static class ZeppelinSuites
                 return heard;
             }
 
-            string Shots(IEnumerable<(string Name, Node3D? Host)> shots) => string.Join(", ", shots.Select(s => $"{s.Name} at {(s.Host != null ? AnimRuntime.NameOf(s.Host) : "none")}"));
+            string Shots(IEnumerable<(string Name, Node3D? Host)> shots) => string.Join(", ", shots.Select(s => $"{s.Name} at {(s.Host != null ? BuiltNode.NameOf(s.Host) : "none")}"));
 
             // air_mixed_exp_sg is a sound group: a one-shot plays one of its snd_exp_hit members.
             static bool Explosion(string name) => name.StartsWith("snd_exp_hit", System.StringComparison.Ordinal);
@@ -2144,8 +2149,8 @@ internal static class ZeppelinSuites
             _ = Heard(0.2f);
 
             var drones = Loops("snd_zepengine");
-            ctx.Check(drones.Count == cls.Engines && drones.All(d => System.Text.RegularExpressions.Regex.IsMatch(AnimRuntime.NameOf(d.Host!), @"^[lr]eng\d+_prop$") && d.Playing),
-                $"each of Echo's {cls.Engines} engines plays snd_zepengine on its propeller: {string.Join(", ", drones.Select(d => $"{AnimRuntime.NameOf(d.Host!)} {(d.Playing ? "playing" : "silent")}"))}");
+            ctx.Check(drones.Count == cls.Engines && drones.All(d => System.Text.RegularExpressions.Regex.IsMatch(BuiltNode.NameOf(d.Host!), @"^[lr]eng\d+_prop$") && d.Playing),
+                $"each of Echo's {cls.Engines} engines plays snd_zepengine on its propeller: {string.Join(", ", drones.Select(d => $"{BuiltNode.NameOf(d.Host!)} {(d.Playing ? "playing" : "silent")}"))}");
 
             var discs = drones.Select(d =>
             {
@@ -2158,7 +2163,7 @@ internal static class ZeppelinSuites
 
             var nacelle = (Node3D)host.FindChild("leng1", recursive: false, owned: false);
             var wreck = (Node3D)nacelle.FindChild("leng1_pod_wreck", recursive: false, owned: false);
-            var loose = nacelle.GetChildren().OfType<Node3D>().Where(n => AnimRuntime.NameOf(n).StartsWith("leng1_loose", System.StringComparison.Ordinal)).ToList();
+            var loose = nacelle.GetChildren().OfType<Node3D>().Where(n => BuiltNode.NameOf(n).StartsWith("leng1_loose", System.StringComparison.Ordinal)).ToList();
             var stood = wreck.Transform;
             bool stowed = loose.Count >= 3 && loose.All(n => !n.Visible);
             session.WorldRuntime!.DamageAt(nacelle, 1e6f, player.PlayerIndex);
@@ -2189,9 +2194,9 @@ internal static class ZeppelinSuites
             var fire = Loops("snd_fire1");
             var fall = Loops(ZeppelinRuntime.FallSound);
             ctx.Check(fire.Count == 1 && bag.IsAncestorOf(fire[0].Host!) && fire[0].Playing && sounds.AnyActive("snd_fire1"),
-                $"its fire plays snd_fire1 at the bag: {string.Join(", ", fire.Select(f => $"{AnimRuntime.NameOf(f.Host!)} {(f.Playing ? "playing" : "silent")}"))}");
+                $"its fire plays snd_fire1 at the bag: {string.Join(", ", fire.Select(f => $"{BuiltNode.NameOf(f.Host!)} {(f.Playing ? "playing" : "silent")}"))}");
             ctx.Check(zeps.IsDead("echo") && fall.Count == 1 && fall[0].Host == host && fall[0].Playing,
-                $"the hull it kills ({zeps.IsDead("echo")}) falls under snd_zepfall1 on the hull: {string.Join(", ", fall.Select(f => $"{AnimRuntime.NameOf(f.Host!)} {(f.Playing ? "playing" : "silent")}"))}");
+                $"the hull it kills ({zeps.IsDead("echo")}) falls under snd_zepfall1 on the hull: {string.Join(", ", fall.Select(f => $"{BuiltNode.NameOf(f.Host!)} {(f.Playing ? "playing" : "silent")}"))}");
 
             Heard(10f, () => !sounds.AnyActive("snd_fire1"));
             ctx.Check(!sounds.AnyActive("snd_fire1") && Loops("snd_fire1").All(f => !f.Playing),

@@ -5,7 +5,9 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;
@@ -102,7 +104,7 @@ internal static class PaintJobSuites
 
             ctx.Check(shell.Hangar!.OpenHangarDropdownOn(OriginalHangarScreen.PatternDropKey), $"{node}: the pattern list opens");
             int patterns = hangar.WearablePatterns().Count;
-            var offered = HangarFeature.PaintPicks(hangar.Scratch, PaintJobs.Current).Select(p => HangarFeature.PaintLabel(hangar.Strings, p)).ToList();
+            var offered = HangarPaint.PaintPicks(hangar.Scratch, PaintJobs.Current).Select(p => HangarPaint.PaintLabel(hangar.Strings, p)).ToList();
             ctx.Check(offered.Skip(patterns).SequenceEqual(jobs) && shell.Rows.Any(r => r.Kind == OriginalRowKind.ListRow),
                 $"{node}: after its {patterns} patterns the list offers '{string.Join("', '", offered.Skip(patterns))}'");
             shell.Step(new MenuCommands { Back = true });

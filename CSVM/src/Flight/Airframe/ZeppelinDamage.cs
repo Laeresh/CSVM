@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Flight.Airframe;
 
@@ -26,10 +25,6 @@ public sealed class ZeppelinDamage
         Required = def.NumHealthyRequired;
     }
 
-    /// <summary>Weapon id to penetration tier, 0 to 3. Null until the zeppelin rules are loaded; an id
-    /// it lacks falls back to <see cref="PenetrationTier"/>'s flag rule.</summary>
-    public static IReadOnlyDictionary<string, int>? PenetrationTiers { get; set; }
-
     public ZeppelinDef Def { get; }
 
     /// <summary>The critical-zone node names, one entry per authored <c>healthy</c> row,
@@ -38,20 +33,6 @@ public sealed class ZeppelinDamage
 
     /// <summary>How many entries of <see cref="HealthyNodes"/> must remain alive.</summary>
     public int Required { get; }
-
-    /// <summary>The weapon's penetration tier from <see cref="PenetrationTiers"/>, else 3 for a
-    /// <c>DAMAGES_ZEPPELIN</c> weapon and 0 for any other.</summary>
-    public static int PenetrationTier(WeaponDef weapon) =>
-        PenetrationTiers != null && PenetrationTiers.TryGetValue(weapon.Id, out int tier) ? tier : weapon.DamagesZeppelin ? 3 : 0;
-
-    /// <summary>The routing gate: a weapon may damage a gasbag zone when its penetration tier is at
-    /// least the hull's armor grade. Heavy is exactly the original's <c>DAMAGES_ZEPPELIN</c> flag
-    /// whatever the tier table says, so the original's hulls cannot change. This install's flagged
-    /// weapons are the torpedo <c>wep_14</c> and the zeppelin cannonball <c>wep_28</c>. It gates the critical gasbag zones
-    /// only, engines, turrets and cannons are ordinary destructibles any weapon hurts
-    /// (docs/formats/weapons.md).</summary>
-    public static bool MayDamageGasbag(WeaponDef weapon, ArmorGrade grade) =>
-        grade == ArmorGrade.Heavy ? weapon.DamagesZeppelin : PenetrationTier(weapon) >= (int)grade;
 
     /// <summary>Which of a <c>cannon_health</c> record's descending damage stages have been
     /// crossed at the given health fraction and not yet fired: returns the stage anims to play,

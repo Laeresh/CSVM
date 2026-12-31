@@ -26,14 +26,14 @@ public class CareerHeatTests
     {
         var won = new SortieResult { PrimaryMet = true };
         Assert.Equal(0, Heat.GainOf(Patrol, won, Tunes, Factions.Shipped));
-        Assert.Equal(Tunes.HeatBrokerWork, Heat.GainOf(Patrol with { Employer = EmployerKind.Broker }, won, Tunes, Factions.Shipped));
-        Assert.Equal(Tunes.HeatNationTarget, Heat.GainOf(Patrol with { TargetFaction = "Pacifica" }, won, Tunes, Factions.Shipped));
-        Assert.Equal(Tunes.HeatCivilianJob, Heat.GainOf(Patrol with { Job = JobType.CargoRaid }, won, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatBrokerWork, Heat.GainOf(Patrol with { Employer = EmployerKind.Broker }, won, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatNationTarget, Heat.GainOf(Patrol with { TargetFaction = "Pacifica" }, won, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatCivilianJob, Heat.GainOf(Patrol with { Job = JobType.CargoRaid }, won, Tunes, Factions.Shipped));
         var boarded = new SortieResult { PrimaryMet = true, Prizes = { new CapturedPrize(PrizeKind.Zeppelin, "cargozep1", 3) } };
-        Assert.Equal(Tunes.HeatPerPrize, Heat.GainOf(Militia, boarded, Tunes, Factions.Shipped));
-        Assert.Equal(Tunes.HeatSeenFailed, Heat.GainOf(Militia, new SortieResult { PrimaryMet = false }, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatPerPrize, Heat.GainOf(Militia, boarded, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatSeenFailed, Heat.GainOf(Militia, new SortieResult { PrimaryMet = false }, Tunes, Factions.Shipped));
         var witnesses = new SortieResult { PrimaryMet = true, EnemyDowns = { Down(bailed: true), Down(bailed: true), Down(bailed: false) } };
-        Assert.Equal(2 * Tunes.HeatPerWitness, Heat.GainOf(Militia, witnesses, Tunes, Factions.Shipped));
+        Assert.Equal(2 * Tunes.Heat.HeatPerWitness, Heat.GainOf(Militia, witnesses, Tunes, Factions.Shipped));
 
         var defence = Patrol with { Job = JobType.Defence, Employer = EmployerKind.Broker, TargetFaction = "Pacifica" };
         Assert.Equal(0, Heat.GainOf(defence, new SortieResult { PrimaryMet = false }, Tunes, Factions.Shipped));
@@ -44,12 +44,12 @@ public class CareerHeatTests
     {
         var failed = new SortieResult { PrimaryMet = false, Prizes = { new CapturedPrize(PrizeKind.Zeppelin, "cargozep1", 3) }, EnemyDowns = { Down(bailed: true) } };
         Assert.Equal(0, Heat.GainOf(Patrol, failed, Tunes, Factions.Shipped));
-        Assert.Equal(Tunes.HeatBrokerWork, Heat.GainOf(Patrol with { Employer = EmployerKind.Broker }, failed, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatBrokerWork, Heat.GainOf(Patrol with { Employer = EmployerKind.Broker }, failed, Tunes, Factions.Shipped));
 
         // A witness is anyone's but a pirate's, whatever the contract: the rival gang's pilot is none, a militia's escort one.
         var mixed = new SortieResult { PrimaryMet = true, EnemyDowns = { Down(bailed: true) with { Faction = "black-swan" }, Down(bailed: true) with { Faction = "hollywood-knight" } } };
-        Assert.Equal(Tunes.HeatPerWitness, Heat.GainOf(Patrol, mixed, Tunes, Factions.Shipped));
-        Assert.Equal(Tunes.HeatPerWitness, Heat.GainOf(Militia, mixed, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatPerWitness, Heat.GainOf(Patrol, mixed, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatPerWitness, Heat.GainOf(Militia, mixed, Tunes, Factions.Shipped));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class CareerHeatTests
         var won = new SortieResult { PrimaryMet = true };
         int full = Heat.GainOf(dirty, won, Tunes, Factions.Shipped);
 
-        Assert.Equal(Tunes.HeatBrokerWork + Tunes.HeatNationTarget, full);
+        Assert.Equal(Tunes.Heat.HeatBrokerWork + Tunes.Heat.HeatNationTarget, full);
         Assert.Equal((int)Math.Round(full * 0.5, MidpointRounding.AwayFromZero), Heat.GainOf(dirty with { Terms = new Negotiation(0, 0, 0, 1) }, won, Tunes, Factions.Shipped));
         Assert.Equal(0, Heat.GainOf(dirty with { Terms = new Negotiation(0, 0, 0, 2) }, won, Tunes, Factions.Shipped));
         Assert.Equal(0.0, new Negotiation(0, 0, 0, 5).HeatShare(Tunes));
@@ -84,10 +84,10 @@ public class CareerHeatTests
     public void Fame_ComesWithAMetContract_AnAceAndEachPrize()
     {
         var prize = new CapturedPrize(PrizeKind.Transport, "cargozep2");
-        Assert.Equal(Tunes.FamePerContract, Heat.FameOf(Patrol, new SortieResult { PrimaryMet = true }, Tunes));
-        Assert.Equal(Tunes.FamePerContract + Tunes.FamePerAce, Heat.FameOf(Patrol with { Job = JobType.Duel }, new SortieResult { PrimaryMet = true }, Tunes));
+        Assert.Equal(Tunes.Heat.FamePerContract, Heat.FameOf(Patrol, new SortieResult { PrimaryMet = true }, Tunes));
+        Assert.Equal(Tunes.Heat.FamePerContract + Tunes.Heat.FamePerAce, Heat.FameOf(Patrol with { Job = JobType.Duel }, new SortieResult { PrimaryMet = true }, Tunes));
         Assert.Equal(0, Heat.FameOf(Patrol with { Job = JobType.Bounty }, new SortieResult { PrimaryMet = false }, Tunes));
-        Assert.Equal(Tunes.FamePerPrize, Heat.FameOf(Patrol, new SortieResult { PrimaryMet = false, Prizes = { prize } }, Tunes));
+        Assert.Equal(Tunes.Heat.FamePerPrize, Heat.FameOf(Patrol, new SortieResult { PrimaryMet = false, Prizes = { prize } }, Tunes));
     }
 
     [Fact]
@@ -136,12 +136,12 @@ public class CareerHeatTests
         var state = Gang();
         state.Notoriety.Heat = 30;
         state.AdvanceDays(state.NextPayday - state.Day);
-        Assert.Equal(30 - Tunes.HeatDecayPerWeek, state.Notoriety.Heat);
+        Assert.Equal(30 - Tunes.Heat.HeatDecayPerWeek, state.Notoriety.Heat);
 
         state.Notoriety.Heat = 30;
         state.Notoriety.Add(3);
         state.AdvanceDays(state.NextPayday - state.Day);
-        Assert.Equal(33 - Tunes.HeatDecayPerWeek, state.Notoriety.Heat);
+        Assert.Equal(33 - Tunes.Heat.HeatDecayPerWeek, state.Notoriety.Heat);
 
         // Cooled to nothing, the gang is hunted nowhere.
         state.Notoriety.Heat = 2;
@@ -163,9 +163,9 @@ public class CareerHeatTests
 
         var wanted = Gang();
         wanted.Notoriety.Heat = 30;
-        Assert.Equal(30 * Tunes.LawFeePerHeat, wanted.Notoriety.LawFee);
+        Assert.Equal(30 * Tunes.Heat.LawFeePerHeat, wanted.Notoriety.LawFee);
         wanted.AdvanceDays(wanted.NextPayday - wanted.Day);
-        Assert.Equal(-30 * Tunes.LawFeePerHeat, Assert.Single(wanted.Ledger.Entries, e => e.Category == LedgerCategory.LawFee).Cash);
+        Assert.Equal(-30 * Tunes.Heat.LawFeePerHeat, Assert.Single(wanted.Ledger.Entries, e => e.Category == LedgerCategory.LawFee).Cash);
 
         // A payday on the road is spent away from any port.
         var away = Gang();
@@ -213,7 +213,7 @@ public class CareerHeatTests
     {
         var to = CareerPorts.Of("neah-bay")!;
         int hunted = Enumerable.Range(0, 4000).Count(day => Heat.Hunted(Seed, day, to, Tunes));
-        Assert.InRange(hunted / 4000.0, Tunes.HuntedAmbushChance - 0.03, Tunes.HuntedAmbushChance + 0.03);
+        Assert.InRange(hunted / 4000.0, Tunes.Heat.HuntedAmbushChance - 0.03, Tunes.Heat.HuntedAmbushChance + 0.03);
         Assert.Equal(Heat.Hunted(Seed, 12, to, Tunes), Heat.Hunted(Seed, 12, to, Tunes));
     }
 

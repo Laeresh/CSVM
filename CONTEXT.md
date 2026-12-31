@@ -96,8 +96,8 @@ _Avoid_: AI roster (it excludes the human field)
 
 **World query**:
 The one seam onto the live physics world, `IWorldQuery`: `Sweep`, a shape cast along a motion,
-`Ray`, a single ray, and `Overlaps`, a standing-pose touch test. The only Godot adapter over
-`DirectSpaceState`.
+`Ray`, a single ray, and `Overlaps`, a standing-pose touch test. `IRayQuery` is its ray alone.
+`GodotWorldQuery` is the only Godot adapter over `DirectSpaceState`, its ray half `GodotRayQuery`.
 _Avoid_: probe (taken by `Tooling/Probes.cs`, `ProbeGroundBlow` and `ProbeBlocked` already)
 
 ## Contact
@@ -417,7 +417,8 @@ _Avoid_: sky hook, landing hook, docking point, stern boom
 **Family**:
 A ranked group of namespaces in the family order `CSVM.Tests/FamilyOrderTests.cs` enforces: a
 top-level namespace such as `Flight` or `Session`, or `UI.Boards`, which ranks apart from the rest
-of `UI`. A type names only types in its own family or a lower one. Distinct from a **Format
+of `UI`. A type names only types in its own family or a lower one, and the namespaces inside a
+family are ordered the same way. Distinct from a **Format
 family**, which groups data formats.
 _Avoid_: layer, tier, module (a module is one file's entry in `docs/architecture/`)
 

@@ -50,7 +50,7 @@ internal sealed class CareerDecalGrid
     /// <summary>Puts item <paramref name="item"/> of a decal picker's list on a decal slot of <paramref name="plane"/>, for the hangar's
     /// picker as for the refit's.</summary>
     public static bool Pick(CustomPlaneDef plane, int slot, int item) => DecalFolder.Current.At(item) is { } own
-        ? HangarFeature.SetCustomDecal(plane, slot, own.Pixels) : HangarFeature.SetDecal(plane, slot, item);
+        ? HangarPaint.SetCustomDecal(plane, slot, own.Pixels) : HangarPaint.SetDecal(plane, slot, item);
 
     /// <summary>The picture of stock decal <paramref name="decal"/> or of <paramref name="own"/> over it, drawn
     /// <paramref name="side"/> square.</summary>

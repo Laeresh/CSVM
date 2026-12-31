@@ -234,7 +234,7 @@ internal static class ShaderFreeProbeSuites
     // text compiles to its own code.
     private static string Text(int round, int i)
     {
-        var method = typeof(Mech3.SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var method = typeof(Mech3.Scene.SceneBuilder).GetMethod("BiasShaderCode", BindingFlags.NonPublic | BindingFlags.Static)!;
         var args = method.GetParameters().Select(p => p.ParameterType == typeof(bool)
             ? (object)(p.Name is "textured" or "lit" or "fogged")
             : Activator.CreateInstance(p.ParameterType)!).ToArray();

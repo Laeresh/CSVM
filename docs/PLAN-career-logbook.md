@@ -1908,7 +1908,7 @@ factions that are not rivals down the left page, the rival gangs down the right 
 with their strength, grudge and aces, each page's list scrolled once it runs past the page. Every
 word, tier and threshold is the career's own: the tier words are `CareerReputationContent.TierWords`
 (hated, disliked, neutral, liked, trusted) through `Standing.Tier`, and the gauge's ticks are
-`CareerTunes.StandingTierFloors` (-60, -25, 25, 60) on `Standing.Min` to `Max`. None of the
+`HeatTunes.StandingTierFloors` (-60, -25, 25, 60) on `Standing.Min` to `Max`. None of the
 prototype's tiers or its -10 and 25 colour lines are used. No save change and no dice draw.
 
 *The user's answers on the first captures.* The rivals keep their own RIVALS page and the focus tag
@@ -2689,7 +2689,7 @@ threats and the terms, with FLIGHT CHECK and the way back to the log.
 **Evidence (confidence: traced for the content, lead-only for placement).** The briefing's content
 is `CareerSortieDraft` (`CSVM/src/UI/Campaign/CareerSortiePages.cs:22`), opened by `Open` (`:92`)
 over a chapter or over a generated world's seed. Over a generated world, `GeneratedChart` (`:145`)
-crops the rendered map of `GeneratedMap` (`CSVM/src/Mech3/GeneratedMap.cs:20`) into `ChartFrame`
+crops the rendered map of `GeneratedMap` (`CSVM/src/Mech3/Generated/GeneratedMap.cs:20`) into `ChartFrame`
 (`:26`) and returns an `EscapeMap` whose world window matches the crop, which the pins go through.
 `--menu=career:briefing-desert` poses it. The career session reports that this pose opens deferred
 because the map's offscreen render reads back black while the launch is still posing; that was not
@@ -2900,7 +2900,7 @@ armour and health damage a hit (`ArmorDamage`, `HealthDamage`, `:99`), fire rate
 rounds share fire rate, velocity, range and cluster; only the armour and health split differs (`docs/formats/weapons.md`, the
 player damage matrix). The chit shows armour, health, a gun's fire rate and a rocket's blast, read from the game's data at run
 time; a draft made without the data (the unit tests) leaves them blank. Prices are the catalogue's (`PortShelf.LotPrice`,
-`:43`, a lot of 100 rounds; `CareerTunes.RocketPrice`), the price the expenses share credits, not the moored market's buy
+`:43`, a lot of 100 rounds; `MarketTunes.RocketPrice`), the price the expenses share credits, not the moored market's buy
 price.
 
 *The captures* (`RunProbe.ps1 -Resolution 1920x1080 --menu=career:<pose> --career-logbook --presentation=original --det
@@ -3301,7 +3301,7 @@ with Instant Action, so D41 removes only the career's door to it.
 
 **Landed.** Rounds and rockets trade in packages and the hold carries no salvage mark.
 - `PortShelf.RoundsPerPackage` is the calibre's `HangarEconomy.GunTable` magazine (2,800 a .30 to 1,200 a .70), which is
-  every gun weapon's `CLUSTER_SIZE`, all four kinds alike. `CareerTunes.RocketRacks` holds each stocked rocket's
+  every gun weapon's `CLUSTER_SIZE`, all four kinds alike. `MarketTunes.RocketRacks` holds each stocked rocket's
   `CLUSTER_SIZE` (1 to 6) so the weekly roll needs no game data; `CareerPackageTests.ThePackages_AreTheShippedClusterSizes`
   holds both to the shipped weapons. `PackagePrice` and `RackPrice` are the unit prices times the package.
 - The shelf rolls up to `MaxRoundPackages` (3) and `MaxRocketRacks` (3) whole packages a line, kept in rounds and rockets;
@@ -3332,7 +3332,7 @@ Settled with the user (2026-11-30):
 - *A package is one fill.* A rounds package of a calibre and kind is a twin gun's full load of it
   (`SortieOrder.FullLoad` of a twin mount, the weapon's `CLUSTER_SIZE`), so a single gun flies two
   sorties on one. A rocket package is one rack (the rocket's `CLUSTER_SIZE`). Its price is its rounds or
-  rockets at today's unit prices (`PortShelf.LotPrice` per 100, `CareerTunes.RocketPrice` each).
+  rockets at today's unit prices (`PortShelf.LotPrice` per 100, `MarketTunes.RocketPrice` each).
 - *The shelf stocks packages.* Its restock rolls packages, not lots of 100 or single rockets. The save
   keeps raw counts, so an old save loads.
 - *Quantities.* BUY takes one package (or one gun or engine); BUY ALL as many as the cash covers, up to
@@ -3729,7 +3729,7 @@ lamp light (B11 left it out, and E51 bakes the light into the table).
 (`CareerLogbookChrome.Motion`) that the Original presentation advances each frame through
 `OriginalLogbookScreen.Advance`. `Compose` reads the arrival against the screen it last composed
 (`ArrivalFor`, the prototype's `arrival()`): `Hub`, `Open`, `Close`, `Turn`, `Unroll` or `Step`.
-Each composer draws the pose at the clock's time, so a moving logbook is composed again every frame.
+Each composer draws the pose at the clock's time, so an arrival is composed again every frame until it lands; the loops move on panels of their own.
 - *The log's flight.* On `Open` the closed log's cover grows from its corner on the Chart to the
   open log's right half, which the folded log covers, over the veil coming up; the spread shows
   when it lands. On `Close` the cover flies back over the Chart's paper as the veil goes. The cover
@@ -4431,7 +4431,7 @@ arrangement in the clipboard's ink: Pattern over its box, a rule, Colour and Sha
 swatch boxes, a rule, Decal with Nose, Tail and Wing tiles, a rule, and the paint's description where
 the original's ABOUT box stands, then BACK TO THE WORK ORDER and APPLY TO GANG. Each box carries its
 drop arrow; a press opens its list over the sheet, and a pick or Back closes it. The picks go through
-`HangarFeature`'s paint rules, now statics over any plane that the Instant Action tab's members call,
+`HangarPaint`'s rules, statics over any plane that the Instant Action tab's members call,
 so the two painters share one rule set. Orchestrator defaults, open to the user: the lists show every
 item without a scroll (27 swatches, the colour's shades, the airframe's patterns), and the decals open
 as a 10 by 5 grid across the sheet's writing rather than the original's scrolling five by two; left and
@@ -4709,7 +4709,7 @@ HUD, so the frozen frame shows that line instead of the list. The stall's own co
 `FlightRoster.SwapPlayerAirframe` off the main thread is a larger change, left until the user's own
 log with the new timing line shows where the 3 s goes. Captures: `.scratchKeep\g83\pick-list-before.png`,
 `.scratchKeep\g83\pick-list-after.png`. Files: `Session/Career/Relaunch.cs`, `Session/Career/CareerDirector.cs`,
-`Flight/Hud/RelaunchHud.cs`, `Flight/Airframe/FlightController.cs`, `Flight/Airframe/SeatControls.cs`,
+`Flight/Hud/RelaunchHud.cs`, `Flight/Rigs/FlightController.cs`, `Flight/Airframe/SeatControls.cs`,
 `Testing/CareerSuites.cs` (career-relaunch: A picks, three spares reached under a drifting stick, the
 late-opened list's whole countdown), `CSVM.Tests/CareerRelaunchTests.cs`, `docs/career-mode.md`,
 `docs/architecture/Flight.md`, `docs/architecture/Session.md`.
@@ -4885,8 +4885,8 @@ and hidden after, and the burst within 3 m of the ring's point (measured inside 
 each stage. Captures in `.scratchKeep\g87\`: `bug-c2-falling-before.png` and `bug-c2-falling-after.png`
 (C2, the incendiary path before and after the root fix), `hung.png`, `ring.png`, `ring-above.png`,
 `unfold.png`, `glide.png`, `falling.png`, `burst.png`, `montage.png`. Files:
-`Flight/Weapons/Projectile.cs`, `Flight/Weapons/ProjectileFlyoutAnim.cs`, `Flight/Weapons/Ballistics.cs`,
-`Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/SceneBuilder.cs`
+`Flight/Weapons/Projectile.cs`, `Flight/Weapons/FlyoutAnims.cs`, `Flight/Weapons/Ballistics.cs`,
+`Flight/Weapons/GlidebombModel.cs`, `Flight/Weapons/BombRing.cs`, `Mech3/Scene/SceneBuilder.cs`
 (`OwnModelMaterial`), `Session/Roster/HumanFlightAdapter.cs`, `Testing/CareerSuites.cs`,
 `CSVM.Tests/CareerBombTests.cs`, `data/ordnance_models/`, `scripts/MakeVegetationModel.ps1`,
 `docs/formats/weapons.md`, `docs/tooling.md`, `docs/architecture.md`, `docs/architecture/Flight.md`.

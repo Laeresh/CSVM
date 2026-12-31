@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.Roster;
 using CSVM.UI.Boards;
@@ -172,7 +172,7 @@ internal sealed class OriginalBotPanel
         {
             _listTop = OriginalDropLists.Top(drop, _listTop, _host.FocusedRow);
             OriginalDropLists.AddRows(drop, _listTop, rows,
-                (art, width, height) => OriginalWidgets.StripSize(art, _host.Measure, width, height));
+                (art, width, height) => StripMeasure.StripSize(art, _host.Measure, width, height));
             return true;
         }
 

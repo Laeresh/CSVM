@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.Utils;
 using static CSVM.UI.Menu.Original.CareerWords;
@@ -109,7 +109,7 @@ internal static class CareerMarketContent
                 .Concat(hold.Rockets.Select(p => p.Key)).Distinct().Order(StringComparer.Ordinal);
             items.AddRange(rockets.Select(id => new MarketItem(
                 "k:" + id, MarketFilter.Ammunition, career.RocketLabel(id),
-                hold.RocketsOf(id), shelf.RacksOf(id, state.Tunes) * state.Tunes.RocketRack(id), state.Tunes.RocketRack(id))
+                hold.RocketsOf(id), shelf.RacksOf(id, state.Tunes) * state.Tunes.Market.RocketRack(id), state.Tunes.Market.RocketRack(id))
             { Rocket = id }));
         }
 
@@ -222,7 +222,7 @@ internal static class CareerMarketContent
                 Lines.Format("career_market.deal_price", Money(item.Cost ?? 0)),
                 Lines.Format("career_market.open_to_day", Digits(deal.LastDay)),
             }),
-            { Search: { } lot } => new[] { Lines.Format("career_market.market_price", Money(broker.MarketPrice(lot))), Lines.Format("career_market.search_price", Money(item.Cost ?? 0)), Lines.Format("career_market.arrives_in", Days(state.Tunes.BrokerSearchDays)) },
+            { Search: { } lot } => new[] { Lines.Format("career_market.market_price", Money(broker.MarketPrice(lot))), Lines.Format("career_market.search_price", Money(item.Cost ?? 0)), Lines.Format("career_market.arrives_in", Days(state.Tunes.Market.BrokerSearchDays)) },
             { Ordered: { } ordered } => new[] { Lines.Format("career_market.arrives_on_day", Digits(ordered.Due)) },
             { Report: { } report } => new[]
             {
@@ -383,7 +383,7 @@ internal static class CareerMarketContent
         {
             { Rounds: { } line } => (SortieOrder.GunWeapon(line.Calibre, line.Kind), RoundWeapons()),
             { Gun: { } gun } => (SortieOrder.GunWeapon(gun.Calibre, AmmoKind.Slug), RoundWeapons()),
-            { Rocket: { } rocket } => (rocket, CareerTunes.Default.RocketPrices.Keys),
+            { Rocket: { } rocket } => (rocket, CareerTunes.Default.Market.RocketPrices.Keys),
             _ => (null, Enumerable.Empty<string>()),
         };
         if (id == null || weapon(id) is not { } def)

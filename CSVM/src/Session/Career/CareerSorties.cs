@@ -9,7 +9,8 @@ using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
 using CSVM.Session.Roster;
@@ -213,7 +214,7 @@ public static class CareerSorties
         int place = race.Ended
             ? Enumerable.Range(0, wing).Where(i => race.Of(i) is { Finished: true }).Select(race.PlaceOf).DefaultIfEmpty(0).Min()
             : 0;
-        bool met = tunes.AirRacePurse(1, place) > 0;
+        bool met = tunes.Contracts.AirRacePurse(1, place) > 0;
         return new SortieEnding(met, Array.Empty<MissionObjective>(), CaptainDown: false, quit, race.WindowElapsed, new SortieResult { PrimaryMet = met, RacePlace = place });
     }
 
@@ -240,7 +241,7 @@ public static class CareerSorties
         // A scenario's gang zeppelin is aloft however far, at its `at` if it gives one.
         var gang = (scenario ?? UniqueContracts.ScenarioOf(contract))?.GangZeppelin;
         return mission != null && contract.Job != JobType.Duel && defence is not (DefenceKind.Crossing or DefenceKind.Overland) && catalogue.Mooring is { } mooring
-            && (gang != null || moor || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.MooringRadius))
+            && (gang != null || moor || contract.Job == JobType.Defence || NearMooring(mission, mooring.Position, CareerTunes.Default.Sortie.MooringRadius))
             && (gang?.At is { } at ? mooring.Position with { X = (float)at.X, Z = (float)at.Z } : mooring.Position) is var seat
             && (contract.Job == JobType.Defence ? Moved(mission, seat - mooring.Position) : mission) is var flown
             ? MissionGenerator.ClearSpawns(flown, seat, MissionGenerator.HeadingTo(seat, flown.PlayerStart), CareerTunes.Default)
@@ -252,11 +253,11 @@ public static class CareerSorties
     /// <summary>Whether every place <paramref name="mission"/>'s objectives are fought lies within
     /// <paramref name="radius"/> metres of <paramref name="mooring"/> on the ground plane: its centre,
     /// every target, the first wave and every waypoint. The reserve flies in to the centre, and a recon's net
-    /// is flown round. The radius defaults to <see cref="CareerTunes.MooringRadius"/>.</summary>
+    /// is flown round. The radius defaults to <see cref="SortieTunes.MooringRadius"/>.</summary>
     public static bool NearMooring(MissionSpec mission, Vector3 mooring, float? radius = null)
     {
         ArgumentNullException.ThrowIfNull(mission);
-        float within = radius ?? CareerTunes.Default.MooringRadius;
+        float within = radius ?? CareerTunes.Default.Sortie.MooringRadius;
         return mission.Targets.Select(t => new Vector2(t.X, t.Z))
             .Concat(mission.Enemies.Where(e => e.Wave == EnemyWave.Initial && e.Net < 0).Select(e => new Vector2(e.Position.X, e.Position.Z)))
             .Concat(mission.Waypoints.Select(w => new Vector2(w.X, w.Z)))
@@ -267,29 +268,29 @@ public static class CareerSorties
     /// <summary>The contract and wingmen a launch flies: the first offer of the board
     /// <c>--career-seed=</c> seeds, else the menu's sortie, else null. The wingmen are no more than
     /// the seats after the captain's.</summary>
-    public static (Contract Contract, int Wingmen)? ContractFor(SessionSpec spec)
+    public static (Contract Contract, int Wingmen)? ContractFor(WorldSpec spec)
     {
-        int seated = Math.Max(0, (spec.World.CareerSortie?.Seats?.Count ?? 0) - 1);
-        if (spec.World.CareerSeed is { } seed)
+        int seated = Math.Max(0, (spec.CareerSortie?.Seats?.Count ?? 0) - 1);
+        if (spec.CareerSeed is { } seed)
         {
             // A suite may force the support, double-cross or event sortie (B16, with its job) its seat transform set;
             // a fresh gang's seats copy the offer's. A forced preset flies its unique contract at its world's port.
-            if (spec.World.CareerSortie?.Preset is { } preset && UniqueContracts.PresetOf(preset) is { } row)
+            if (spec.CareerSortie?.Preset is { } preset && UniqueContracts.PresetOf(preset) is { } row)
             {
                 var port = CareerPorts.All.First(p => p.Biome == null && p.World == row.Environment);
                 return (UniqueContracts.Offer(preset, port, seed, 1, CareerTunes.Default), Math.Min(SeedWingmen, seated));
             }
 
             var first = SeedOffer(spec, seed);
-            return (spec.World.CareerSortie is { } fresh
+            return (spec.CareerSortie is { } fresh
                 ? first with { Support = fresh.Support, DoubleCross = fresh.DoubleCross, Haul = fresh.Haul, Event = (EventSortieKind?)fresh.Event, Job = fresh.Event != null ? (JobType)fresh.Job : first.Job }
                 : first, Math.Min(WingmenOf(spec), seated));
         }
 
-        if (spec.World.CareerSortie is { } sortie)
+        if (spec.CareerSortie is { } sortie)
         {
             // ponytail: only the generator's inputs and the world ride the spec; id, employer kind, fee and dates stay the career save's.
-            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.World.Chapter,
+            return (new Contract(0, (JobType)sortie.Job, EmployerKind.Broker, sortie.Threat, 0, 0, 0, sortie.Seed, spec.Chapter,
                 EmployerFaction: sortie.Employer, TargetFaction: sortie.Target, Support: sortie.Support, DoubleCross: sortie.DoubleCross,
                 Event: (EventSortieKind?)sortie.Event, Generated: sortie.Generated, Preset: sortie.Preset, Scenario: sortie.Scenario, ScenarioHash: sortie.ScenarioHash, Haul: sortie.Haul), Math.Min(sortie.Wingmen, seated));
         }
@@ -306,30 +307,29 @@ public static class CareerSorties
     /// (a <see cref="JobType"/> in kebab case) over the world the launch flies. A job that world cannot fly, a train job off a
     /// <see cref="TrainWorlds.WorldsOf"/> world among them, warns why and keeps the plain offer. A <c>--career-contract-seed=</c>
     /// launch flies <see cref="DirectContract"/> over its own world instead, the offer's job where none is named, and a patrol for one its world cannot fly.</summary>
-    public static Contract SeedOffer(SessionSpec spec, ulong seed)
+    public static Contract SeedOffer(WorldSpec spec, ulong seed)
     {
         ArgumentNullException.ThrowIfNull(spec);
         var first = ContractBoard.FirstOffer(seed);
-        var world = spec.World;
-        if (world.CareerJob is not { } name && !world.CareerDirect)
+        if (spec.CareerJob is not { } name && !spec.CareerDirect)
         {
             return first;
         }
 
-        var stage = world.GeneratedBiome is { } biome && world.GeneratedSeed is { } at ? new GeneratedStage(biome, at, world.GeneratedCoast, Piece: world.CareerPiece) : null;
-        string chapter = stage != null || world.CareerDirect ? world.Chapter : first.Chapter;
-        JobType? job = world.CareerJob is { } asked
+        var stage = spec.GeneratedBiome is { } biome && spec.GeneratedSeed is { } at ? new GeneratedStage(biome, at, spec.GeneratedCoast, Piece: spec.CareerPiece) : null;
+        string chapter = stage != null || spec.CareerDirect ? spec.Chapter : first.Chapter;
+        JobType? job = spec.CareerJob is { } asked
             ? Enum.GetValues<JobType>().Select(j => (JobType?)j)
                 .FirstOrDefault(j => string.Equals(j.ToString(), asked.Replace("-", string.Empty, StringComparison.Ordinal), StringComparison.OrdinalIgnoreCase))
             : first.Job;
         if (CannotFly(job, chapter, stage) is { } why)
         {
-            string flag = world.CareerJob is { } given ? $"--career-job={given}" : $"the offer's {first.Job}";
-            Log.Warn("core", $"{flag} cannot fly on {(stage != null ? $"generated {stage.Biome} over {chapter}" : chapter)}: {why}; flying {(world.CareerDirect ? "a patrol" : "the plain offer")}");
-            return world.CareerDirect ? DirectContract(JobType.Patrol, seed, chapter, stage == null ? null : stage with { Piece = null }) : first;
+            string flag = spec.CareerJob is { } given ? $"--career-job={given}" : $"the offer's {first.Job}";
+            Log.Warn("core", $"{flag} cannot fly on {(stage != null ? $"generated {stage.Biome} over {chapter}" : chapter)}: {why}; flying {(spec.CareerDirect ? "a patrol" : "the plain offer")}");
+            return spec.CareerDirect ? DirectContract(JobType.Patrol, seed, chapter, stage == null ? null : stage with { Piece = null }) : first;
         }
 
-        return world.CareerDirect ? DirectContract(job!.Value, seed, chapter, stage) : first with { Job = job!.Value, Generated = stage };
+        return spec.CareerDirect ? DirectContract(job!.Value, seed, chapter, stage) : first with { Job = job!.Value, Generated = stage };
     }
 
     /// <summary>Why <paramref name="job"/> cannot fly over <paramref name="chapter"/> (and <paramref name="stage"/>), or null when it can.
@@ -627,9 +627,9 @@ public static class CareerSorties
     }
 
     /// <summary>The gang's gunner's factor on its turrets' scatter on a base defence: 1 at skill 0, cut by
-    /// <see cref="CareerTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
+    /// <see cref="SortieTunes.GunnerScatterCutPerSkill"/> per point (zeppelin-travel decision 20).</summary>
     public static float GunnerScatter(int gunnerSkill, CareerTunes tunes) =>
-        (float)Math.Max(0.0, 1.0 - (tunes.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
+        (float)Math.Max(0.0, 1.0 - (tunes.Sortie.GunnerScatterCutPerSkill * Math.Clamp(gunnerSkill, 0, CrewMember.MaxSkill)));
 
     /// <summary>Plane <paramref name="index"/> of a career as the seat a flight check hands the
     /// sortie: its build, zone damage, damaged parts and skins, with <paramref name="fit"/> loaded.</summary>
@@ -645,8 +645,8 @@ public static class CareerSorties
     {
         var tunes = CareerTunes.Default;
         var airframes = wingmen is { } count
-            ? Enumerable.Range(0, count + 1).Select(i => tunes.StartingAirframes[Math.Min(i, tunes.StartingAirframes.Count - 1)])
-            : tunes.StartingAirframes;
+            ? Enumerable.Range(0, count + 1).Select(i => tunes.Sortie.StartingAirframes[Math.Min(i, tunes.Sortie.StartingAirframes.Count - 1)])
+            : tunes.Sortie.StartingAirframes;
         var gang = CareerState.New("flag", 0, airframes.Select((airframe, i) =>
             CareerState.Starter(airframe, i, stock?.ForModel(StockAirframes.Node(airframe)))), tunes);
         var noRockets = new LoadoutChoice();
@@ -676,9 +676,9 @@ public static class CareerSorties
             return spec;
         }
 
-        int wingmen = WingmenOf(spec);
+        int wingmen = WingmenOf(spec.World);
         var seats = FreshGangSeats(stock(), wingmen);
-        var seated = spec.WithCareerSortie(Picked(SortieOf(SeedOffer(spec, seed), wingmen) with { Seats = seats }, spec.World));
+        var seated = spec.WithCareerSortie(Picked(SortieOf(SeedOffer(spec.World, seed), wingmen) with { Seats = seats }, spec.World));
         return seats.Count == 0 || (spec.World.CareerDirect && spec.Aircraft.PlaneNames.Count > 0) ? seated
             : seated.WithSeatedAircraft(StockAirframes.Node(seats[0].Build.Airframe), seats[0].Build, seats[0].Fit);
     }
@@ -690,7 +690,7 @@ public static class CareerSorties
     public static SessionSpec SeedRace(SessionSpec spec, Func<StockLoadouts?> stock)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        if (spec is not { Kind.Fly: true, World.CareerSeed: { } seed } || SeedOffer(spec, seed) is not { Job: JobType.AirRace } race)
+        if (spec is not { Kind.Fly: true, World.CareerSeed: { } seed } || SeedOffer(spec.World, seed) is not { Job: JobType.AirRace } race)
         {
             return spec;
         }
@@ -709,7 +709,7 @@ public static class CareerSorties
     }
 
     /// <summary>What a person's plane gains from its pilot's six <paramref name="ratings"/> (<see cref="CareerSortieSpec.FeltRatings"/>).
-    /// A point gives a ninth of <see cref="CareerTunes.FullPilotBonus"/>, and the marker's reading has a table of its own.
+    /// A point gives a ninth of <see cref="SortieTunes.FullPilotBonus"/>, and the marker's reading has a table of its own.
     /// <see cref="PilotBonus.None"/> for no ratings, or for none above 0. Traits are not felt.</summary>
     public static PilotBonus BonusOf(IReadOnlyList<int>? ratings, CareerTunes tunes)
     {
@@ -719,7 +719,7 @@ public static class CareerSorties
             return PilotBonus.None;
         }
 
-        var full = tunes.FullPilotBonus;
+        var full = tunes.Sortie.FullPilotBonus;
         float At(PilotSkill skill, float value, float none = 1f) => none + ((value - none) * Math.Clamp(ratings[(int)skill], 0, CrewMember.MaxSkill) / CrewMember.MaxSkill);
         return new PilotBonus
         {
@@ -734,7 +734,7 @@ public static class CareerSorties
             Injury = At(PilotSkill.Constitution, full.Injury),
             SonicSeconds = At(PilotSkill.Constitution, full.SonicSeconds),
             Dodge = At(PilotSkill.SixthSense, full.Dodge, 0f),
-            StatusStep = tunes.SixthSenseStatusSteps[Math.Clamp(ratings[(int)PilotSkill.SixthSense], 0, CrewMember.MaxSkill)],
+            StatusStep = tunes.Sortie.SixthSenseStatusSteps[Math.Clamp(ratings[(int)PilotSkill.SixthSense], 0, CrewMember.MaxSkill)],
         };
     }
 
@@ -795,10 +795,10 @@ public static class CareerSorties
     /// half its bags, rounded up, are down, on every world, whatever its record's <c>num_healthy_required</c>.</summary>
     public static int ClientRequired(int bags) => Math.Min(bags, bags - ((bags + 1) / 2) + 1);
 
-    /// <summary>Whether a ground defence is lost: more than <see cref="CareerTunes.GroundDefenceLossShare"/> of its
+    /// <summary>Whether a ground defence is lost: more than <see cref="SortieTunes.GroundDefenceLossShare"/> of its
     /// <paramref name="buildings"/> are <paramref name="down"/>, flak not counted (B19). A site with none standing is never lost.</summary>
     public static bool SiteLost(int buildings, int down, CareerTunes tunes) =>
-        buildings > 0 && down > buildings * tunes.GroundDefenceLossShare;
+        buildings > 0 && down > buildings * tunes.Sortie.GroundDefenceLossShare;
 
     /// <summary>Whether the reserve comes in now. A timed reserve comes at its delay or once the first
     /// wave is all down, whichever is first. The others are the first target destroyed and, on a base
@@ -822,11 +822,21 @@ public static class CareerSorties
     {
         (int Count, int Down) Wave(int s)
         {
-            var wave = enemies.Where(e => s < 0 ? e.Flight.Wave == EnemyWave.Initial : e.Flight.Wave == EnemyWave.Reserve && e.Flight.Stage == s).ToList();
-            return (wave.Count, wave.Count(e => e.Down));
+            int count = 0, down = 0;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                var (flight, isDown) = enemies[i];
+                if (s < 0 ? flight.Wave == EnemyWave.Initial : flight.Wave == EnemyWave.Reserve && flight.Stage == s)
+                {
+                    count++;
+                    down += isDown ? 1 : 0;
+                }
+            }
+
+            return (count, down);
         }
 
-        if (mission.StageJoins.ElementAtOrDefault(stage) is { } own)
+        if (stage < mission.StageJoins.Count && mission.StageJoins[stage] is { } own)
         {
             var (count, down) = Wave(own.AfterStage);
             bool joinedYet = own.AfterStage < 0 || joined.ContainsKey(own.AfterStage);
@@ -889,7 +899,7 @@ public static class CareerSorties
     private static int FlyingWingmen(int job, bool authored, int wingmen) => authored && job == (int)JobType.Duel ? 0 : wingmen;
 
     // The wingmen a seed launch flies: --career-wingmen='s, no more than a sortie takes, else a new gang's one.
-    private static int WingmenOf(SessionSpec spec) => Math.Clamp(spec.World.CareerWingmen ?? SeedWingmen, 0, MissionGenerator.MaxWingmen);
+    private static int WingmenOf(WorldSpec spec) => Math.Clamp(spec.CareerWingmen ?? SeedWingmen, 0, MissionGenerator.MaxWingmen);
 
     // The launch's own and enemy hull picks on sortie. A class the catalogue lacks, or a fitting the cargo hull lacks, warns and is dropped.
     private static CareerSortieSpec Picked(CareerSortieSpec sortie, WorldSpec world)

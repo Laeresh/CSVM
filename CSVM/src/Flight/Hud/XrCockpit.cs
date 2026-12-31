@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using CSVM.Flight.Camera;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Flight.Hud;
@@ -9,12 +9,12 @@ namespace CSVM.Flight.Hud;
 /// The cockpit interior in the main world under the stereo path, drawn the flat cockpit pass's way.
 /// It sits at zero translation, so every transform Godot composes for it is small. While it shows,
 /// it is top level at the world origin, in the XR origin's axes, offset as the airframe holds it.
-/// Its shader, <c>Mech3/SceneBuilder.cs</c>'s stereo interior variant, places each vertex from its
+/// Its shader, <c>Mech3/Scene/SceneBuilder.cs</c>'s stereo interior variant, places each vertex from its
 /// offset to the drawing eye, which <c>Launch/XrEyeFeed.cs</c> writes from the render thread.
 /// Hidden, it goes back under the airframe, so nothing reading its world position finds it at the
-/// origin. <c>Flight/Camera/XrRig.cs</c> calls <see cref="Follow"/> every frame.
+/// origin. <c>Flight/Rigs/XrRig.cs</c> calls <see cref="Follow"/> every frame.
 /// </summary>
-public sealed class XrCockpit : IXrInterior
+public sealed class XrCockpit
 {
     // Sorts the interior's blended surfaces after every world one. At the origin its own depth
     // would sort the glass among world objects as far away as the chapter origin.
@@ -108,7 +108,7 @@ public sealed class XrCockpit : IXrInterior
         }
 
         _eyeGlobals = true;
-        foreach (var name in new[] { SceneBuilder.XrEyeLeftGlobal, SceneBuilder.XrEyeRightGlobal, SceneBuilder.XrOriginGlobal })
+        foreach (var name in new[] { ShaderText.XrEyeLeftGlobal, ShaderText.XrEyeRightGlobal, ShaderText.XrOriginGlobal })
         {
             RenderingServer.GlobalShaderParameterAdd(name, RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
         }

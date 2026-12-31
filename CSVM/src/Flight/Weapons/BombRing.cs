@@ -1,4 +1,3 @@
-using CSVM.Flight.Airframe;
 using CSVM.Utils;
 using Godot;
 
@@ -32,11 +31,11 @@ public sealed partial class BombRing : MeshInstance3D
 
     private static readonly Color Tint = new(1f, 0.86f, 0.45f, 0.6f);
 
-    private readonly FlightController _pilot;
+    private readonly ICombatAircraft _pilot;
     private readonly PhysicsRayQueryParameters3D _ray = new() { CollisionMask = CollisionLayers.World };
 
     /// <summary>A ring for <paramref name="pilot"/>'s bomb, hidden until a bomb is selected.</summary>
-    public BombRing(FlightController pilot)
+    public BombRing(ICombatAircraft pilot)
     {
         _pilot = pilot;
         Name = "bomb_ring";
@@ -71,8 +70,8 @@ public sealed partial class BombRing : MeshInstance3D
                 using var hit = space.IntersectRay(_ray);
                 if (hit.Count == 0)
                     return null;
-                normal = (Vector3)hit["normal"];
-                return (Vector3)hit["position"];
+                normal = (Vector3)hit[GodotRayQuery.HitNormal];
+                return (Vector3)hit[GodotRayQuery.HitPosition];
             }, Stride, MaxSteps);
             if (Point is { } at)
             {

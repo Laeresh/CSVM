@@ -27,8 +27,11 @@ config/project_settings_override.template="user://window.cfg"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+; no_focus keeps a scripted run off the desktop. The second tag is for a start someone plays on
+; Linux, which RunGame.ps1 and RunDev.ps1 set (scripts/LaunchFeatures.ps1).
 window/size/no_focus=true
 window/size/no_focus.template=false
+window/size/no_focus.csvm_player_window=false
 
 [dotnet]
 

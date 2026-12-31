@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -126,7 +126,7 @@ public class ReduceFlashingSettingTests
     [Fact]
     public void ARoundLightsOutsideItsOwnCloudGlow()
     {
-        Assert.InRange(ProjectilePool.TracerGlowStart, ProjectilePool.TracerGlowFar * 3f, 100f);
+        Assert.InRange(ShotLights.TracerGlowStart, ShotLights.TracerGlowFar * 3f, 100f);
     }
 
     private static float Length(params AnimEvent[] events)

@@ -1,9 +1,12 @@
 using System.Collections.Generic;
-using CSVM.Flight.Hud;
 using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Weapons;
+
+/// <summary>Hangs <paramref name="copy"/>, the stereo copy of a pylon's <paramref name="store"/>, in the stereo
+/// interior at <paramref name="pylon"/>'s pose. False, with nothing hung, when the interior cannot carry it.</summary>
+public delegate bool StereoStoreHanger(Node3D copy, Node3D pylon, Node3D store);
 
 /// <summary>
 /// The ordnance hanging under a plane's wings: one <c>FLYOUT MODEL</c> body instanced at each
@@ -26,11 +29,11 @@ public sealed class PylonOrdnance
 
     /// <summary>Instances one ordnance body per loaded pylon and parents it to that pylon marker,
     /// nose-forward at the mount. Null when nothing could be mounted: no projectile pool, no world
-    /// scene, or no prototype root in this chapter's gamez, where the round flies streak-only. Under
-    /// the stereo interior <paramref name="stereo"/>, the interior also carries a stereo copy of each
-    /// body, and <paramref name="visibility"/> takes the body out of the pilot's pane.</summary>
+    /// scene, or no prototype root in this chapter's gamez, where the round flies streak-only. With
+    /// <paramref name="hangCopy"/> set, a stereo seat's, each body also gets a stereo copy, which it
+    /// hangs in the interior.</summary>
     public static PylonOrdnance? Build(Loadout loadout, ProjectilePool? pool, bool infiniteAmmo,
-        XrCockpit? stereo = null, CockpitVisibility? visibility = null)
+        StereoStoreHanger? hangCopy = null)
     {
         if (pool == null)
         {
@@ -55,14 +58,13 @@ public sealed class PylonOrdnance
             // The copy draws steady, and the interior covers it wherever they overlap, as the flat pass
             // does: the interior is not the airframe scaled. The pylon, the launch point, stays put.
             Node3D? copy = null;
-            if (stereo != null && pool.BuildPylonBody(hp.Weapon, stereo: true) is { } built)
+            if (hangCopy != null && pool.BuildPylonBody(hp.Weapon, stereo: true) is { } built)
             {
                 built.Name = $"stereo_ordnance{hp.Index}";
                 built.Visible = shown;
-                if (stereo.Hang(built, hp.Pylon))
+                if (hangCopy(built, hp.Pylon, model))
                 {
                     copy = built;
-                    visibility?.Reseat(model);
                 }
                 else
                 {

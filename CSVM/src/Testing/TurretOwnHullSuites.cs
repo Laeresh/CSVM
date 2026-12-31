@@ -4,8 +4,11 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.InstantAction;
 using CSVM.Session.World;
 using CSVM.Utils;
@@ -127,7 +130,7 @@ internal static class TurretOwnHullSuites
                 int shots = 0;
                 foreach (var ring in rings)
                 {
-                    string who = ring.Site!.HasMeta("part") ? ring.Site.GetMeta("part").AsString() : AnimRuntime.NameOf(ring.Site);
+                    string who = ring.Site!.HasMeta("part") ? ring.Site.GetMeta("part").AsString() : BuiltNode.NameOf(ring.Site);
                     if (bench.Arc(ring).Where(l => l.Open).Take(1).ToList() is not [var line])
                     {
                         quiet.Add($"{who}:no open air");

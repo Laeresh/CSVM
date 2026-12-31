@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -260,8 +261,8 @@ public class MapEdgeFoldTests
     [InlineData("C3", 1)]
     public void ChapterBlockDepthsAreTheMeasuredOnes(string chapter, int expected)
     {
-        Assert.Equal(expected, MapEdgeExtender.DefaultBlockCells(chapter));
-        Assert.Equal(expected, MapEdgeExtender.DefaultBlockCells(chapter.ToLowerInvariant()));
+        Assert.Equal(expected, WorldPartitionGrid.DefaultBlockCells(chapter));
+        Assert.Equal(expected, WorldPartitionGrid.DefaultBlockCells(chapter.ToLowerInvariant()));
     }
 
     // An unknown or absent chapter must fall back to 1, right or indistinguishable everywhere it
@@ -272,7 +273,7 @@ public class MapEdgeFoldTests
     [InlineData("C9")]
     public void UnknownChapterFallsBackToOne(string? chapter)
     {
-        Assert.Equal(1, MapEdgeExtender.DefaultBlockCells(chapter));
+        Assert.Equal(1, WorldPartitionGrid.DefaultBlockCells(chapter));
     }
 
     // The implementation this replaced, verbatim: clamp to the border cell, reflect on odd rings.

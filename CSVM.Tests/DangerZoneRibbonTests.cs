@@ -4,7 +4,7 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 using Xunit;
 using Xunit.Abstractions;
@@ -279,15 +279,15 @@ public class DangerZoneRibbonTests
             new Vector3(2000f, 400f, 0f), new Vector3(2600f, 400f, 0f), new Vector3(3200f, 400f, 0f),
         });
         var zones = DangerZoneRibbonsFor(ribbon);
-        var net = new CSVM.Mech3.AiNet
+        var net = new CSVM.Mech3.Files.AiNet
         {
             Id = 16,
             Name = "TestCourse",
             Nodes = new[]
             {
-                new CSVM.Mech3.AiNetNode(new Vector3(0f, 400f, 0f), Array.Empty<float>()),
-                new CSVM.Mech3.AiNetNode(new Vector3(1000f, 400f, 0f), new[] { 0f, 0f, 1f, 1f }),
-                new CSVM.Mech3.AiNetNode(new Vector3(1000f, 400f, 2000f), Array.Empty<float>()),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(0f, 400f, 0f), Array.Empty<float>()),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(1000f, 400f, 0f), new[] { 0f, 0f, 1f, 1f }),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(1000f, 400f, 2000f), Array.Empty<float>()),
             },
             Edges = new[] { (0, 1), (1, 2) },
         };

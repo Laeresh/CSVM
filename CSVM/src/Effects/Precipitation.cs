@@ -134,6 +134,9 @@ public sealed partial class Precipitation : Node3D
     // as the head turns. The stereo text faces each flake toward the eye instead.
     private const string FlatFlake = "offset = (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * sz;";
 
+    // Written every frame a sandstorm blows (Follow).
+    private static readonly StringName EyeVelParam = "eye_vel";
+
     private MultiMesh _mm = null!;
     private ShaderMaterial _material = null!;
     private int _priority;
@@ -168,7 +171,7 @@ public sealed partial class Precipitation : Node3D
         if (_eye is { } last)
         {
             _eyeVel = EyeVelocity(_eyeVel, (eye - last) / dt, dt);
-            _material.SetShaderParameter("eye_vel", _eyeVel);
+            _material.SetShaderParameter(EyeVelParam, _eyeVel);
         }
         _eye = eye;
     }
@@ -182,7 +185,7 @@ public sealed partial class Precipitation : Node3D
     }
 
     /// <summary>The shader text: the flat one, or under <paramref name="stereo"/> the same text with
-    /// each flake posed by <see cref="Mech3.StereoFacing"/>'s basis toward the eye.
+    /// each flake posed by <see cref="Mech3.Scene.StereoFacing"/>'s basis toward the eye.
     /// Under <paramref name="fogLit"/> the view's fog colour times <c>fog_light</c> colours the field, so a lightning flash lifts it.
     /// Under <paramref name="grit"/> each grain takes its own shade of that colour and lies along its motion past the eye.
     /// ⚠ The text with all off is a mission's own field's, which must draw as it always did.</summary>
@@ -190,13 +193,13 @@ public sealed partial class Precipitation : Node3D
     {
         string code = !stereo ? ShaderCode : ShaderCode
             .Replace("#include \"res://shaders/csky_time.gdshaderinc\"",
-                "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.StereoFacing.Include)
+                "#include \"res://shaders/csky_time.gdshaderinc\"\n" + Mech3.Scene.StereoFacing.Include)
             .Replace(FlatFlake, "mat3 face = csky_facade_spherical(center, CAMERA_POSITION_WORLD);\n"
                 + "        offset = (face[0] * VERTEX.x + face[1] * VERTEX.y) * sz;");
         if (!fogLit && !grit)
             return code;
         code = code
-            .Replace("uniform vec3 tint = vec3(0.5);", Mech3.SceneBuilder.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
+            .Replace("uniform vec3 tint = vec3(0.5);", Mech3.ShaderText.AtmosphereInclude + "\nuniform float fog_light = 2.0;\nuniform vec3 tint = vec3(0.5);")
             .Replace(UnlitTint, LitTint);
         return !grit ? code : code
             // Under a square metre a second of motion the fall stands in, so a field falling with the eye never normalizes zero.
@@ -268,7 +271,7 @@ public sealed partial class Precipitation : Node3D
         var tint = p.Color.SrgbToLinear();
         float peakAlpha = p.AlphaGradient.X * OpacityTune;
 
-        string code = CodeFor(Mech3.StereoFacing.Live, fogLight > 0f, grit);
+        string code = CodeFor(Mech3.Scene.StereoFacing.Live, fogLight > 0f, grit);
         ShaderCensus.Note(code);
         _priority = DrawPriority;
         var mat = _material = new ShaderMaterial { Shader = new Shader { Code = code }, RenderPriority = _priority };

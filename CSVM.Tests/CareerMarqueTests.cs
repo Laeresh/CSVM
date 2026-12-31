@@ -28,7 +28,7 @@ public class CareerMarqueTests
         Assert.False(state.Marque.Ask("Pacifica"));
 
         var offer = state.Marque.Offer(EventTrigger.Arrival)!;
-        Assert.Equal((CareerEvents.LetterOffer, Patron, Tunes.MarquePlaneBounties[3]), (offer.Id, offer.Faction, offer.Price));
+        Assert.Equal((CareerEvents.LetterOffer, Patron, Tunes.Heat.MarquePlaneBounties[3]), (offer.Id, offer.Faction, offer.Price));
         state.Jobs.PendingEvent = offer;
         Assert.Equal(offer, CareerStore.Deserialize(CareerStore.Serialize(state))!.Jobs.PendingEvent);
         Assert.DoesNotContain("{", CareerEvents.Fill(state.Jobs.PendingEventDef!.Text, state, offer));
@@ -63,7 +63,7 @@ public class CareerMarqueTests
 
         var state = Signed();
         var outcome = Fly(state, tip, result);
-        Assert.Equal((3_000, 1_000, 2 * Tunes.MarquePlaneBounties[3]), (outcome.Fee, outcome.Court, outcome.Bounties));
+        Assert.Equal((3_000, 1_000, 2 * Tunes.Heat.MarquePlaneBounties[3]), (outcome.Fee, outcome.Court, outcome.Bounties));
         Assert.Equal(outcome.Bounties, state.Ledger.Entries.Single(e => e.Category == LedgerCategory.Bounty).Cash);
         Assert.Equal((0, null, Patron), (outcome.Heat, outcome.LetterEnded, state.Marque.Patron));
         Assert.Equal(free.Spoils.ZeppelinPrizes[0].Price * 3 / 4, state.Spoils.ZeppelinPrizes[0].Price);
@@ -80,10 +80,10 @@ public class CareerMarqueTests
         var assault = new Contract(901, JobType.ZeppelinAssault, EmployerKind.Nation, 2, 2_000, 0, 30, 5, EmployerFaction: Patron, TargetFaction: Enemy);
         var state = Signed();
         var won = Fly(state, assault, new SortieResult { PrimaryMet = true, EnemyDowns = { Down() } });
-        Assert.Equal((2_000, (Tunes.MarqueHullPlanes + 1) * Tunes.MarquePlaneBounties[3]), (won.Fee, won.Bounties));
+        Assert.Equal((2_000, (Tunes.Heat.MarqueHullPlanes + 1) * Tunes.Heat.MarquePlaneBounties[3]), (won.Fee, won.Bounties));
         state = Signed();
         var lost = Fly(state, assault, new SortieResult { PrimaryMet = false, EnemyDowns = { Down() } });
-        Assert.Equal((0, Tunes.MarquePlaneBounties[3]), (lost.Fee, lost.Bounties));
+        Assert.Equal((0, Tunes.Heat.MarquePlaneBounties[3]), (lost.Fee, lost.Bounties));
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public class CareerMarqueTests
         Assert.True(state.Marque.Breaks(breach));
         Assert.Equal(Patron, Fly(state, breach, new SortieResult { PrimaryMet = false }).LetterEnded);
         Assert.Null(state.Marque.Patron);
-        Assert.Equal(40 - Tunes.MarqueBreachLoss, state.Standing.Of(Patron));
+        Assert.Equal(40 - Tunes.Heat.MarqueBreachLoss, state.Standing.Of(Patron));
 
         state = Signed();
         Assert.True(state.Marque.Ask(Patron));
@@ -127,7 +127,7 @@ public class CareerMarqueTests
         Assert.Equal("Colorado Free State", Gang(new CareerOptions(Region: CareerRegion.Colorado, Position: StartingPosition.Privateer)).Marque.Patron);
 
     private static CareerState Gang(CareerOptions? options = null) =>
-        CareerState.New("Letter", 7, CareerTunes.Default.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, null)), Tunes, options);
+        CareerState.New("Letter", 7, CareerTunes.Default.Sortie.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, null)), Tunes, options);
 
     private static CareerState Signed()
     {

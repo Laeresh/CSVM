@@ -1,5 +1,5 @@
 using System.IO;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using Godot;
 using Xunit;
 

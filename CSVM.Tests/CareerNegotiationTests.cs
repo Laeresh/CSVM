@@ -96,7 +96,7 @@ public class CareerNegotiationTests
         state.CompleteSortie(new SortieResult { PrimaryMet = false, Planes = { report } });
 
         var tunes = CareerTunes.Default;
-        double stock = (150.0 * PortShelf.LotPrice(line, tunes) / PortShelf.RoundsPerLot) + (2 * tunes.RocketPrice("wep_07"));
+        double stock = (150.0 * PortShelf.LotPrice(line, tunes) / PortShelf.RoundsPerLot) + (2 * tunes.Market.RocketPrice("wep_07"));
         int repairs = state.Workshop.ShopQuote(0).Cost - before;
         Assert.True(repairs > 0);
         var credit = Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Expenses);
@@ -125,7 +125,7 @@ public class CareerNegotiationTests
             state.CompleteSortie(new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 0, RocketsFired = { ["wep_07"] = n } } } });
         }
 
-        int rocket = CareerTunes.Default.RocketPrice("wep_07");
+        int rocket = CareerTunes.Default.Market.RocketPrice("wep_07");
         Assert.Equal(new[] { 1, 2, 3, 4, 5 }.Select(n => n * rocket), state.Jobs.SortieCosts);
         Assert.Equal(state.Jobs.SortieCosts, CareerStore.Deserialize(CareerStore.Serialize(state))!.Jobs.SortieCosts);
     }
@@ -162,7 +162,7 @@ public class CareerNegotiationTests
         var active = state.Jobs.Accept(state.Voyage.Board.Offers[0].Id, new Negotiation(2, 0, 0))!;
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(active),
             CareerSorties.SortieOf(active, 0), new[] { "player_bhawk" });
-        var rebuilt = CareerSorties.ContractFor(spec)!.Value.Contract;
+        var rebuilt = CareerSorties.ContractFor(spec.World)!.Value.Contract;
         Assert.Equal((0, Negotiation.None), (rebuilt.Fee, rebuilt.Terms));
 
         var outcome = feature.CompleteSortie(active, new SortieResult { PrimaryMet = true })!;
@@ -175,7 +175,7 @@ public class CareerNegotiationTests
     {
         var starters = new[] { 0, 1 }.Select(i =>
             new CustomPlaneDef { Name = "Plane " + i, Airframe = 5, Engine = 1, ArmourNose = 2, PaintPattern = CustomPlaneDef.StockPattern });
-        return CareerState.New("Negotiating Gang", Seed, starters, PaidBoard.Tunes with { SalvageRuinChance = 0 });
+        return CareerState.New("Negotiating Gang", Seed, starters, PaidBoard.Tunes with { Market = PaidBoard.Tunes.Market with { SalvageRuinChance = 0 } });
     }
 
     private static EnemyDown Down() =>

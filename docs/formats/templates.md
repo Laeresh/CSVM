@@ -3,7 +3,7 @@
 Part of the [format documentation](README.md). Every chapter ships one
 (`extracted/<chapter>/zrdr/templates.zrd.json`). It is the authored half of the clutter
 system: [clutter.md](clutter.md) covers *where* decorations are stamped, this page covers
-*what they become* once they are. Consumed by `CSVM/src/Mech3/ClutterTemplates.cs`.
+*what they become* once they are. Consumed by `CSVM/src/Mech3/Files/ClutterTemplates.cs`.
 
 **The single most useful fact on this page is a negative.** Five of the eleven keys the
 parser accepts, `translate_uv_range`, `rotation_range`, `align_normal`, `min_slope`,

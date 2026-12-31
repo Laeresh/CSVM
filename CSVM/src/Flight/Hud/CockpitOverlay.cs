@@ -14,7 +14,7 @@ namespace CSVM.Flight.Hud;
 /// A flat body cockpit's pass takes its transplanted panel and twins of the body instead (<see cref="BuildBody"/>).
 /// The flat game's path; <c>--no-cockpit-pass</c> leaves the interior in the main world instead,
 /// as the stereo path always does (<see cref="InteriorInPass"/>).
-/// One per player, built on that player's own HUD parent (<see cref="PlayerRig.HudParent"/>).
+/// One per player, built on that player's own HUD parent (<c>PlayerRig.HudParent</c>).
 /// </summary>
 public sealed partial class CockpitOverlay : CanvasLayer
 {
@@ -24,6 +24,9 @@ public sealed partial class CockpitOverlay : CanvasLayer
     /// <summary>The pass camera's near plane in metres, the main camera's default. So the pass clips
     /// the shell walls the eye stands against, as the main world does.</summary>
     public const float NearPlane = 0.05f;
+
+    // Written every shown frame (Sync), as a string would convert on each.
+    private static readonly StringName LightOriginName = LightOriginParam;
 
     private readonly SubViewport _view;
     private readonly Camera3D _camera;
@@ -42,7 +45,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
     private readonly Transform3D _panelLocal;
 
     // Each body mesh with its twin under the panel, which takes its pose and visibility in Sync.
-    private readonly List<Mech3.BodyTwin> _mirrored = new();
+    private readonly List<Mech3.Scene.BodyTwin> _mirrored = new();
 
     // The panel's own shader materials, whose point-light term needs the world position of this
     // pass's origin (SceneBuilder's `light_origin`).
@@ -107,13 +110,13 @@ public sealed partial class CockpitOverlay : CanvasLayer
     public static CockpitOverlay? Build(Node parent, Node3D interior, Vector3 eye, DirectionalLight3D? sun,
         Godot.Environment? env) => Build(parent, interior, sun, env, body: false, eye);
 
-    /// <summary>A flat body cockpit's pass: <paramref name="panel"/> (<see cref="Mech3.PlaneBuilder.CockpitPanel"/>)
+    /// <summary>A flat body cockpit's pass: <paramref name="panel"/> (<see cref="Mech3.Scene.PlaneBuilder.CockpitPanel"/>)
     /// moved into the private world, with the eye at <paramref name="eye"/> on its model root. Each of
-    /// <paramref name="twins"/> (<see cref="Mech3.PlaneBuilder.FlatBody"/>) takes its original's pose and visibility on
+    /// <paramref name="twins"/> (<see cref="Mech3.Scene.PlaneBuilder.FlatBody"/>) takes its original's pose and visibility on
     /// every <see cref="Sync"/>. Its original joins <paramref name="visibility"/>'s reseated list, so it leaves the
     /// pilot's pane while the panel draws.</summary>
     public static CockpitOverlay? BuildBody(Node parent, Node3D panel, Vector3 eye,
-        IEnumerable<Mech3.BodyTwin> twins, CockpitVisibility? visibility,
+        IEnumerable<Mech3.Scene.BodyTwin> twins, CockpitVisibility? visibility,
         DirectionalLight3D? sun, Godot.Environment? env)
     {
         if (Build(parent, panel, sun, env, body: true, eye) is not { } overlay)
@@ -132,7 +135,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
 
     /// <summary>The interior's basis for one frame: the wobble pivot's rotation over the mount
     /// basis, exactly as the pivot applies it over the model. The rotation is YXZ Euler radians,
-    /// as <see cref="Camera.PlaneShake.Rotation"/> gives it. Public so the suite can assert the
+    /// as <see cref="Flight.Airframe.PlaneShake.Rotation"/> gives it. Public so the suite can assert the
     /// wobble reaches the panel without a rig.</summary>
     public static Basis WobbledMount(Basis mount, Vector3 shakeRotation) =>
         Basis.FromEuler(shakeRotation) * mount;
@@ -167,7 +170,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         if (_owner != null)
         {
             // Each twin takes its original's pose on the model root and its visibility.
-            Mech3.BodyTwins.Mirror(_mirrored, _owner, _panelLocal);
+            Mech3.Scene.BodyTwins.Mirror(_mirrored, _owner, _panelLocal);
         }
 
         if (_shadowReach == 0f && _light != null)
@@ -187,7 +190,7 @@ public sealed partial class CockpitOverlay : CanvasLayer
         _camera.Fov = CameraController.FirstPersonFovDeg(camera.ViewMode) + camera.FovWidenDeg;
         // The world's point lights sit at world positions; the panel sits at the eye's offset.
         foreach (var material in _materials)
-            material.SetShaderParameter(LightOriginParam, camera.EyePosition);
+            material.SetShaderParameter(LightOriginName, camera.EyePosition);
         if (_light != null && _sun != null && GodotObject.IsInstanceValid(_sun))
         {
             _light.Basis = _sun.GlobalBasis;

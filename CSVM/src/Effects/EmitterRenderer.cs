@@ -26,7 +26,7 @@ public interface IEmitterRenderer
 
     /// <summary>The cloud band's midpoint for this frame's writes, in the owner's own Y, or null
     /// where nothing is gated. A particle draws only for cameras on its own side of it
-    /// (<see cref="Mech3.ZoneGate.PointZone"/>). Called once per frame, before the writes.</summary>
+    /// (<see cref="Mech3.Scene.ZoneGate.PointZone"/>). Called once per frame, before the writes.</summary>
     void SetBandMidpoint(float? localY);
 
     /// <summary>One live particle's state this frame: world <paramref name="position"/>, uniform
@@ -201,7 +201,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
 
     // The flat pose and sun projection read the camera's basis, which under a headset is the head's.
     // The quad would lie in the head's view plane and turn as the head looks about. The stereo text
-    // swaps these exact lines for Mech3.StereoFacing's pose; the xr-sprite-facing suite pins each swap.
+    // swaps these exact lines for Mech3.Scene.StereoFacing's pose; the xr-sprite-facing suite pins each swap.
     private const string FlatPose = """
             MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
                 INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -419,15 +419,15 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     }
 
     /// <summary>Whether a puffer frame is a flame the enhanced glow pass lifts: the original's fire flipbook, or a
-    /// flame of our own (<c>Mech3.GeneratedEffects</c>). Public because <c>Puffer.Create</c> reads the
+    /// flame of our own (<c>Mech3.Generated.GeneratedEffects</c>). Public because <c>Puffer.Create</c> reads the
     /// frame names and this seam deliberately never sees a <c>TextureArchive</c>.</summary>
-    public static bool IsFireSprite(string frameName) => FireFlipbook.Contains(frameName) || Mech3.GeneratedEffects.IsFire(frameName);
+    public static bool IsFireSprite(string frameName) => FireFlipbook.Contains(frameName) || Mech3.Generated.GeneratedEffects.IsFire(frameName);
 
     /// <summary>Whether a puffer frame is one of the original's smoke sprites or one of our own, the
     /// columns the enhanced sun grade shades. Public for the same reason as <see cref="IsFireSprite"/>:
     /// <c>Puffer.Create</c> reads the frame names and this seam never sees a
     /// <c>TextureArchive</c>.</summary>
-    public static bool IsSmokeSprite(string frameName) => SmokeSprites.Contains(frameName) || Mech3.GeneratedEffects.IsSmoke(frameName);
+    public static bool IsSmokeSprite(string frameName) => SmokeSprites.Contains(frameName) || Mech3.Generated.GeneratedEffects.IsSmoke(frameName);
 
     /// <summary>Draws one mixed particle of no size under <paramref name="parent"/>, soft and hard. The sprites' shaders
     /// then compile behind the load screen, not at the first explosion. Call it once the clouds stand (<see cref="DrawPriority"/>).</summary>
@@ -479,7 +479,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         // draws the frame it is actually showing.
         int col = Mathf.Clamp(Mathf.FloorToInt(frame + 0.5f), 0, _additiveFrames.Length - 1);
         bool additive = _additiveFrames[col];
-        var layer = Mech3.ZoneGate.PointZone(position.Y, _midpoint) == 2
+        var layer = Mech3.Scene.ZoneGate.PointZone(position.Y, _midpoint) == 2
             ? AboveList(additive)
             : additive ? _add : _mix;
         bool enhanced = GraphicsMode.Enhanced;
@@ -490,8 +490,8 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
 
     public void Show(int liveCount)
     {
-        uint below = Mech3.ZoneGate.PointLayers(_midpoint == null ? -1 : 1);
-        uint above = Mech3.ZoneGate.PointLayers(2);
+        uint below = Mech3.Scene.ZoneGate.PointLayers(_midpoint == null ? -1 : 1);
+        uint above = Mech3.Scene.ZoneGate.PointLayers(2);
         _mix?.Publish(below);
         _add?.Publish(below);
         _mixAbove?.Publish(above);
@@ -524,10 +524,10 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
         if (!stereo)
             return code;
         bool shaded = enhanced && mix;
-        string pose = Mech3.StereoFacing.PoseLines("    ")
+        string pose = Mech3.Scene.StereoFacing.PoseLines("    ")
             + (shaded ? "\n    v_sun_q = vec2(dot(csky_sun_dir, face[0]), -dot(csky_sun_dir, face[1]));" : "");
         code = code
-            .Replace(AtmosphereLine, AtmosphereLine + "\n" + Mech3.StereoFacing.Include)
+            .Replace(AtmosphereLine, AtmosphereLine + "\n" + Mech3.Scene.StereoFacing.Include)
             .Replace(FlatPose, pose);
         return shaded
             ? code.Replace("varying flat float v_shade;", "varying flat float v_shade;\nvarying flat vec2 v_sun_q;")
@@ -541,7 +541,7 @@ public sealed class MultiMeshEmitterRenderer : IEmitterRenderer
     private static Mech3.ModeShader ShaderFor(bool mix, bool soft)
     {
         Mech3.ShaderTwins.EnsureCurrent();
-        bool stereo = Mech3.StereoFacing.Live;
+        bool stereo = Mech3.Scene.StereoFacing.Live;
         // Only the mix text changes over the slab, so an additive layer keeps one key.
         bool overSlab = mix && DrawPriority != 0;
         bool night = mix && NightLit;

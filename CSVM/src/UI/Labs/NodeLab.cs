@@ -4,6 +4,9 @@ using System.Linq;
 using CSVM.Display;
 using CSVM.Flight.Camera;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Tooling;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
@@ -335,7 +338,7 @@ public sealed partial class NodeLab : Node
     {
         foreach (var child in parent.GetChildren())
         {
-            if (child is Node3D named && named.HasMeta(AnimRuntime.NameMeta))
+            if (child is Node3D named && named.HasMeta(BuiltNode.NameMeta))
             {
                 into.Add(named);
             }
@@ -350,7 +353,7 @@ public sealed partial class NodeLab : Node
     {
         foreach (var child in parent.GetChildren())
         {
-            if (child is Node3D named && named.HasMeta(AnimRuntime.NameMeta))
+            if (child is Node3D named && named.HasMeta(BuiltNode.NameMeta))
             {
                 return true;
             }
@@ -777,7 +780,7 @@ public sealed partial class NodeLab : Node
         // top-level branch under "world", so a click-less tester can still reach the plane's parts.
         foreach (var extra in ExtraRoots)
         {
-            if (!IsInstanceValid(extra) || !extra.HasMeta(AnimRuntime.NameMeta))
+            if (!IsInstanceValid(extra) || !extra.HasMeta(BuiltNode.NameMeta))
             {
                 continue;
             }
@@ -969,7 +972,7 @@ public sealed partial class NodeLab : Node
         _nameIndex = new List<(string, Node3D)>();
         void Walk(Node n)
         {
-            if (n is Node3D named && named.HasMeta(AnimRuntime.NameMeta))
+            if (n is Node3D named && named.HasMeta(BuiltNode.NameMeta))
             {
                 _nameIndex.Add((SelectionService.NameOf(named), named));
             }

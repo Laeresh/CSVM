@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Tooling;
 using Godot;
 
@@ -48,7 +49,7 @@ internal static class HdModelMeshSuites
             Directory.CreateDirectory(Path.Combine(pack, "planes", "probe_plane"));
             ctx.Same((long)Error.Ok, (long)GltfExporter.Export(scene, Path.Combine(pack, "planes", "probe_plane", "probe.glb")), $"airframe glb write result");
             // The probe as Blender re-exports a repeated object: renamed with a numeric suffix.
-            scene.GetNode("probe").SetMeta(AnimRuntime.NameMeta, "probe.001");
+            scene.GetNode("probe").SetMeta(BuiltNode.NameMeta, "probe.001");
             ctx.Same((long)Error.Ok, (long)GltfExporter.Export(scene, Path.Combine(pack, "c5", "probe.glb")), $"suffixed glb write result");
         }
         finally

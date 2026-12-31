@@ -109,7 +109,7 @@ public sealed class DamageVisuals
     /// the `pdpN` nodes the `pdpanelN` defs activate. What the defs do NOT encode is which torn
     /// panel hides which skin, no def ever deactivates an `_h` node, so the co-location match
     /// (<see cref="PairHealthySkins"/>) still assigns pairs, scoped to these sets.</summary>
-    public static PanelPairing? PanelPairingSets(IEnumerable<Mech3.AnimDefinition> defs)
+    public static PanelPairing? PanelPairingSets(IEnumerable<Mech3.Files.AnimDefinition> defs)
     {
         var hideable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var torn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -303,7 +303,7 @@ public sealed class DamageVisuals
         bool any = false;
         void Walk(Node node)
         {
-            if (node is MeshInstance3D mi && Mech3.SceneBuilder.GameplayMesh(mi) is { } mesh)
+            if (node is MeshInstance3D mi && Mech3.BuiltNode.GameplayMesh(mi) is { } mesh)
             {
                 var box = RelativeTo(mi, root) * mesh.GetAabb();
                 merged = any ? merged.Merge(box) : box;
@@ -353,8 +353,8 @@ public sealed class DamageVisuals
     {
         if (root is Node3D n3
             && (root.Name.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)
-                || (root.HasMeta(Mech3.AnimRuntime.NameMeta)
-                    && root.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()
+                || (root.HasMeta(Mech3.BuiltNode.NameMeta)
+                    && root.GetMeta(Mech3.BuiltNode.NameMeta).AsString()
                         .Equals(name, StringComparison.OrdinalIgnoreCase))))
         {
             return n3;

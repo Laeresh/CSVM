@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Net;
@@ -150,7 +151,7 @@ internal static class LocalBotSuites
     // One local launch, built as the launcher builds it, flown through the readings and freed.
     private static void Fly(TestContext ctx, SessionSpec spec, string cell, Action<GameSession> readings)
     {
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         ctx.Check(roster is { Length: > 1 } && roster[0].HasPane
                   && roster.Skip(1).All(s => s is { IsBot: true, FlownHere: true } && s.PeerId == roster[0].PeerId),
             $"[{cell}] the local launch seats its pane first and then {spec.Match.VsBots.Count} bot(s) on the pane's own peer ({Seats(roster)})");
@@ -411,7 +412,7 @@ internal static class LocalBotSuites
     private static void PanesAlone(TestContext ctx, SessionSpec spec, IReadOnlyList<SpawnPoint> table)
     {
         const string cell = "panes alone";
-        ctx.Check(SeatFields.LocalVersusField(spec, ctx.Data.Messages) == null,
+        ctx.Check(SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages) == null,
             $"[{cell}] a local launch with no bots builds no roster");
         var end = NetCombatSuites.Ends.Open(ctx, spec, transport: null, isHost: true, Seed, roster: null);
         try

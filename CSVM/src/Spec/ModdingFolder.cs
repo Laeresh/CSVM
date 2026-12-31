@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Spec;
 
@@ -23,14 +23,14 @@ public sealed class ModdingFolder
 
     /// <summary>The folder a launch reads: <c>--mod-folder=</c> when given (empty names none), else
     /// the saved one, which a deterministic or synthetic run ignores. Null for none.</summary>
-    public static string? Choose(SessionSpec spec, Func<string?> saved)
+    public static string? Choose(HostSpec host, bool det, Func<string?> saved)
     {
-        if (spec.Host.SyntheticData)
+        if (host.SyntheticData)
         {
             return null;
         }
 
-        string? named = spec.Host.ModFolder ?? (spec.Det ? null : saved());
+        string? named = host.ModFolder ?? (det ? null : saved());
         return string.IsNullOrWhiteSpace(named) ? null : Path.GetFullPath(named);
     }
 

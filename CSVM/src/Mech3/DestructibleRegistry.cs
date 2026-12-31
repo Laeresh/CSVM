@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Mech3;
@@ -58,8 +59,8 @@ public sealed class DestructibleRegistry
     /// scene build stamps only the flagged nodes, so the meta's presence is the flag itself
     /// (docs/org/targeting.md, "What a mission structure's team is").</summary>
     public static int? MissionStructureTeamOf(Node3D node) =>
-        node.HasMeta(SceneBuilder.MissionStructureTeamMeta)
-            ? node.GetMeta(SceneBuilder.MissionStructureTeamMeta).AsInt32()
+        node.HasMeta(BuiltNode.MissionStructureTeamMeta)
+            ? node.GetMeta(BuiltNode.MissionStructureTeamMeta).AsInt32()
             : null;
 
     /// <summary>Registers one destructible node group at full health. Idempotent: a repeated
@@ -88,7 +89,7 @@ public sealed class DestructibleRegistry
         if (MissionStructureTeamOf(own) is { } teamed)
         {
             inst.Team = teamed;
-            inst.Gasbag = own.HasMeta(SceneBuilder.MissionStructureGasbagMeta);
+            inst.Gasbag = own.HasMeta(BuiltNode.MissionStructureGasbagMeta);
         }
 
         Claim(own.GetInstanceId(), inst, ownRoot: true);
@@ -341,7 +342,7 @@ public sealed class DestructibleRegistry
         public void CentreOn(Vector3 local) => _localCentre = local;
 
         /// <summary>The middle of the box everything under <paramref name="root"/> draws, in its own frame. Hidden parts count,
-        /// all but a generated model's wreck (<see cref="GeneratedModels.IsWreck"/>).
+        /// all but a generated model's wreck (<see cref="BuiltNode.IsWreck"/>).
         /// A caller takes it once, as the original's box is authored. A moving object then carries it along without a mesh walk
         /// on every fire tick.</summary>
         internal static Vector3 LocalCentre(Node3D root)
@@ -355,14 +356,14 @@ public sealed class DestructibleRegistry
         {
             if (node is MeshInstance3D { Mesh: not null } mesh)
             {
-                var box = toRoot * SceneBuilder.GameplayAabb(mesh);
+                var box = toRoot * BuiltNode.GameplayAabb(mesh);
                 merged = merged?.Merge(box) ?? box;
             }
 
             int children = node.GetChildCount();
             for (int i = 0; i < children; i++)
             {
-                if (node.GetChild(i) is Node3D child && !GeneratedModels.IsWreck(child))
+                if (node.GetChild(i) is Node3D child && !BuiltNode.IsWreck(child))
                 {
                     CollectMeshBoxes(child, toRoot * child.Transform, ref merged);
                 }

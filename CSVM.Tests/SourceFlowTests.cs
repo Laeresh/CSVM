@@ -252,7 +252,7 @@ public class SourceFlowTests
         Assert.Equal(SourceView.Done, flow.View);
         Assert.True(flow.Picked);
         Assert.Equal(GameFileCopy.Target(data), flow.Source!.Location);
-        Assert.Contains(CSVM.Mech3.Messages.GameFile, flow.Missing);
+        Assert.Contains(CSVM.Mech3.Files.Messages.GameFile, flow.Missing);
 
         // A copy target in place: a fresh pick asks before it replaces, and Back keeps it.
         var next = new SourceFlow(data, null, install, null, ask: true, work => work());

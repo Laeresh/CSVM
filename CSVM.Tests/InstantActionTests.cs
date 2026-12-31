@@ -1,6 +1,7 @@
 using System;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using Xunit;
 
 namespace CSVM.Tests;

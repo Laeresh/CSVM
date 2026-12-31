@@ -25,10 +25,10 @@ internal static class CareerBridgeContent
     }
 
     /// <summary>The running Legends act (phase 6 C22), null with none or the calendar off.</summary>
-    public static ActState? Act(CareerState state) => state.Tunes.LegendsOn ? state.Legends.Running : null;
+    public static ActState? Act(CareerState state) => state.Tunes.Heat.LegendsOn ? state.Legends.Running : null;
 
     /// <summary>The next Legends act once its warning is due and none runs, null otherwise or with the calendar off.</summary>
-    public static ActState? Warned(CareerState state) => state.Tunes.LegendsOn && state.Legends.Running == null ? state.Legends.Warned : null;
+    public static ActState? Warned(CareerState state) => state.Tunes.Heat.LegendsOn && state.Legends.Running == null ? state.Legends.Warned : null;
 
     /// <summary>The running act's line: its region and how far along it is, "Legends: Hawaii act, mission 2 of 5".</summary>
     public static string ActLine(ActState act)

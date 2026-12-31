@@ -46,10 +46,10 @@ public static class TestData
 
         // The biome profiles' folder binds here, not in a module initializer: CareerPorts' initializer reads a profile's
         // chapter, and initializers run in no promised order. Every one of them reads RepoRoot first.
-        Mech3.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
-        Mech3.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_models", "models");
-        Mech3.GeneratedEffects.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_models", "effects");
-        Mech3.ForestCover.ModelsFolder = Path.Combine(RepoRoot, "CSVM", "data", "vegetation_models");
+        Mech3.Generated.BiomeProfile.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_tiles");
+        Mech3.Generated.GeneratedModels.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_models", "models");
+        Mech3.Generated.GeneratedEffects.Folder = Path.Combine(RepoRoot, "CSVM", "data", "generated_models", "effects");
+        Mech3.Generated.ForestCover.ModelsFolder = Path.Combine(RepoRoot, "CSVM", "data", "vegetation_models");
         Session.Career.CareerWeather.ShippedPath = Path.Combine(RepoRoot, "CSVM", "data", "career_weather.json");
         ExtractedRoot = FindExtracted();
         DataRoot = ExtractedRoot == null ? null : Directory.GetParent(ExtractedRoot)?.FullName;

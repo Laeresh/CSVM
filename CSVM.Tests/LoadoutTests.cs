@@ -118,9 +118,9 @@ public class LoadoutTests
             {
                 foreach (var marker in gun.Markers)
                 {
-                    Assert.True(CSVM.Mech3.MarkerRig.Classify(marker, out var kind, out _),
+                    Assert.True(CSVM.Mech3.Scene.MarkerRig.Classify(marker, out var kind, out _),
                         $"{def} slot {gun.Slot}: '{marker}' is not a marker name");
-                    Assert.Equal(CSVM.Mech3.MarkerRig.MarkerKind.Firepoint, kind);
+                    Assert.Equal(CSVM.Mech3.Scene.MarkerRig.MarkerKind.Firepoint, kind);
                 }
             }
         }

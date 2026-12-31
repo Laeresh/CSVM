@@ -143,6 +143,10 @@ internal sealed class LogbookMotion
     private double _now;
     private double _start;
 
+    // When the last motion of this arrival that a composer has read ends, and whether no step has followed the arrival yet.
+    private double _ends;
+    private bool _fresh;
+
     /// <summary>A clock pinned at <paramref name="pin"/> seconds, <see cref="Settled"/>, or running on its steps when null.</summary>
     public LogbookMotion(double? pin) => _pin = pin;
 
@@ -165,6 +169,9 @@ internal sealed class LogbookMotion
 
     /// <summary>Seconds since the arrival, or the pin.</summary>
     public double Since => _pin ?? (_now - _start);
+
+    /// <summary>Whether the clock runs, so the loops move with no arrival playing.</summary>
+    public bool Runs => _pin == null;
 
     /// <summary>Whether every loop holds its rest pose.</summary>
     public bool Still => _pin is Settled;
@@ -271,7 +278,8 @@ internal sealed class LogbookMotion
     }
 
     /// <summary>Records <paramref name="arrival"/> as starting now, its strip played <paramref name="backward"/>.</summary>
-    public void Arrive(LogbookArrival arrival, bool backward = false) => (Arrival, Backward, _start) = (arrival, backward, _now);
+    public void Arrive(LogbookArrival arrival, bool backward = false) =>
+        (Arrival, Backward, _start, _ends, _fresh) = (arrival, backward, _now, 0d, true);
 
     /// <summary>The frame a strip of <paramref name="frames"/> shows on arrival <paramref name="on"/>, <paramref name="duration"/>
     /// long after <paramref name="delay"/>, as <see cref="Frame"/> numbers them; its easing is in its frames. A backward strip is
@@ -282,7 +290,9 @@ internal sealed class LogbookMotion
         return p >= 1f ? null : Frame(Backward ? 1f - p : p, frames);
     }
 
-    /// <summary>Runs the clock on <paramref name="seconds"/>; a pinned one stays. True while it runs, so the screen moves.</summary>
+    /// <summary>Runs the clock on <paramref name="seconds"/>; a pinned one stays. True until the screen has been composed with every
+    /// motion of the arrival at its end. The loops ask for no compose: they are drawn on panels that follow the clock
+    /// (<see cref="BoardLayers.AddMoving"/>).</summary>
     public bool Advance(double seconds)
     {
         if (_pin != null)
@@ -290,14 +300,26 @@ internal sealed class LogbookMotion
             return false;
         }
 
+        // Read before the clock runs on: the last compose posed this time, not the next.
+        bool moving = _fresh || Since < _ends;
+        _fresh = false;
         _now += Math.Max(0d, seconds);
-        return true;
+        return moving;
     }
 
     /// <summary>How far a motion of <paramref name="duration"/> after <paramref name="delay"/> has gone, 0 to 1, while
-    /// the arrival is <paramref name="on"/>; any other arrival reads it finished.</summary>
-    public float Progress(LogbookArrival on, double delay, double duration) =>
-        Arrival != on ? 1f : (float)Math.Clamp((Since - delay) / duration, 0d, 1d);
+    /// the arrival is <paramref name="on"/>; any other arrival reads it finished. A motion read here keeps
+    /// <see cref="Advance"/> asking for composes until it has ended.</summary>
+    public float Progress(LogbookArrival on, double delay, double duration)
+    {
+        if (Arrival != on)
+        {
+            return 1f;
+        }
+
+        _ends = Math.Max(_ends, delay + duration);
+        return (float)Math.Clamp((Since - delay) / duration, 0d, 1d);
+    }
 
     /// <summary>Whether the log is still in its <paramref name="flight"/>, <see cref="LogbookArrival.Open"/> or
     /// <see cref="LogbookArrival.Close"/>; how far it has flown when it is.</summary>

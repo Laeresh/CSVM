@@ -1,6 +1,7 @@
 using System;
+using CSVM.Display;
 using CSVM.Flight.Camera;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Flight.Hud;

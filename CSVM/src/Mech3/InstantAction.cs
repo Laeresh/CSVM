@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 using Godot;
 
@@ -13,7 +15,7 @@ namespace CSVM.Mech3;
 /// It stands in as the difficulty of the wave's own spawns (docs/formats/instant-action.md "What
 /// novice/veteran/ace becomes"). The original sources it from the SETUP SCREEN rather than this key.
 /// <c>EnemyAccentId</c> is this wave's voice. An authored 12, the wingman accent range's own base,
-/// becomes <c>12 + rand() % 5</c> at spawn (<c>InstantActionRuntime.ResolveWaveAccentId</c>).</summary>
+/// becomes <c>12 + rand() % 5</c> at spawn (<c>WavePilots.AccentId</c>).</summary>
 public readonly record struct InstantActionWave(
     int NumEnemies, string EnemyName, string EnemyPlane, string EnemySkill, int EnemyAccentId);
 

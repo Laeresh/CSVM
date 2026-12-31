@@ -136,7 +136,7 @@ public sealed partial class SpectatorCamera : Node
     }
 
     /// <summary>The desktop mouse mode the look writes while set, standing in for
-    /// <c>Input.MouseMode</c> on a display that keeps no mode (<see cref="SeatMouse.ModeForTest"/>'s
+    /// <c>Input.MouseMode</c> on a display that keeps no mode (<see cref="Airframe.SeatMouse.ModeForTest"/>'s
     /// pattern). Null, the default, is the real desktop.</summary>
     internal Input.MouseModeEnum? ModeForTest { get; set; }
 

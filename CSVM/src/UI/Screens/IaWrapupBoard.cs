@@ -44,7 +44,7 @@ public sealed partial class IaWrapupBoard : ResultsBoard, IIaWrapupBoard
 
     // The shipped row titles, langui ids 1134-1137 (docs/formats/instant-action.md "The wrap-up
     // screen"), from the remake's own text tables. The install's string table comes from the UI
-    // archive, not one of the five archives a session build opens (Mech3/SessionArchives.cs).
+    // archive, not one of the five archives a session build opens (Session/World/SessionArchives.cs).
     private static string TimeTitle => Lines.Text("wrapup.time");
 
     /// <summary>Builds the (hidden) board. Add it to a <c>CanvasLayer</c> above the splitscreen

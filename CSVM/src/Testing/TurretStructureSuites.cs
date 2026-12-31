@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Testing;
@@ -98,10 +99,10 @@ internal static class TurretStructureSuites
                 };
                 worldRoot.AddChild(siteNode);
                 var pitchNode = new Node3D();
-                pitchNode.SetMeta(AnimRuntime.NameMeta, "pitch");
+                pitchNode.SetMeta(BuiltNode.NameMeta, "pitch");
                 siteNode.AddChild(pitchNode);
                 var muzzleNode = new Node3D();
-                muzzleNode.SetMeta(AnimRuntime.NameMeta, "muzzle");
+                muzzleNode.SetMeta(BuiltNode.NameMeta, "muzzle");
                 siteNode.AddChild(muzzleNode);
 
                 var gunDef = turretDefs.All.First(d => !d.Carried);
@@ -228,9 +229,9 @@ internal static class TurretStructureSuites
         var plainNode = new Node3D { Name = "plain_probe" };
         var allyNode = new Node3D { Name = "ally_probe" };
         var gasbagNode = new Node3D { Name = "gasbag_probe" };
-        allyNode.SetMeta(SceneBuilder.MissionStructureTeamMeta, AimAssist.PlayerTeam);
-        gasbagNode.SetMeta(SceneBuilder.MissionStructureTeamMeta, TurretDef.DefaultTeamId);
-        gasbagNode.SetMeta(SceneBuilder.MissionStructureGasbagMeta, true);
+        allyNode.SetMeta(BuiltNode.MissionStructureTeamMeta, AimAssist.PlayerTeam);
+        gasbagNode.SetMeta(BuiltNode.MissionStructureTeamMeta, TurretDef.DefaultTeamId);
+        gasbagNode.SetMeta(BuiltNode.MissionStructureGasbagMeta, true);
         ctx.Host.AddChild(plainNode);
         ctx.Host.AddChild(allyNode);
         ctx.Host.AddChild(gasbagNode);

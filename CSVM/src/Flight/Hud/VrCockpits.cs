@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -14,7 +14,7 @@ namespace CSVM.Flight.Hud;
 /// of it stays on the interior, never on <c>XRServer.WorldScale</c>, which would resize the sky and
 /// every other aircraft with it. No lateral offset exists: the authored eye, the
 /// <c>cockpit_camera</c> marker read in interior units, centres every tub. The gunsight's
-/// glass (<c>Mech3/GunsightReticle.cs</c>) is fitted to the seated eye when the plane is built. The store fields place the pylon stores'
+/// glass (<c>Mech3/Scene/GunsightReticle.cs</c>) is fitted to the seated eye when the plane is built. The store fields place the pylon stores'
 /// stereo copies, since the interior is not the airframe scaled (<see cref="XrCockpit.Placed"/>);
 /// engine-free.
 /// </summary>

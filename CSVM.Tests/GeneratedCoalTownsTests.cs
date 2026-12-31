@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 using Xunit;
 using Xunit.Abstractions;
@@ -41,7 +41,7 @@ public class GeneratedCoalTownsTests
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, SeamTiles.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(BiomeProfile.Folder, "appalachia.json")), ParallelRidgesTests.Profile));
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         var heaps = g.CoalTowns.SelectMany(t => t.Heaps).ToList();
         Assert.NotEmpty(heaps);
         int edge = gz.Materials.FindIndex(m => m.TextureName == "appalachia_culm_edge.tif"), waste = gz.Materials.FindIndex(m => m.TextureName == "appalachia_culm.tif");

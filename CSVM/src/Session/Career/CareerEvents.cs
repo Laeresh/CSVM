@@ -304,20 +304,20 @@ public sealed class CareerEvents
             .Replace("{treasure}", pending.Treasure is { } at && at < state.Spoils.Treasures.Count ? state.Spoils.Treasures[at].Name : string.Empty, StringComparison.Ordinal)
             .Replace("{price}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", pending.Price ?? 0), StringComparison.Ordinal)
             .Replace("{aid}", string.Format(System.Globalization.CultureInfo.InvariantCulture, "${0:N0}", state.Service.Aid), StringComparison.Ordinal)
-            .Replace("{sorties}", state.Tunes.ServiceSorties.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{weeks}", (state.Tunes.ServiceDays / CareerTunes.DaysPerWeek).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace("{sorties}", state.Tunes.Heat.ServiceSorties.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{weeks}", (state.Tunes.Heat.ServiceDays / CareerTunes.DaysPerWeek).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     /// <summary>The event <paramref name="id"/>, or null for none or an id the table lacks.</summary>
     public GangEvent? Of(string? id) => id == null ? null : Array.Find(_all, e => e.Id == id);
 
     /// <summary>The event <paramref name="trigger"/> fires for <paramref name="state"/> today, with its subjects, or null:
-    /// the chance (<see cref="CareerTunes.EventChances"/>) missed or no event's conditions hold. Pure in the state.</summary>
+    /// the chance (<see cref="TravelTunes.EventChances"/>) missed or no event's conditions hold. Pure in the state.</summary>
     public PendingEvent? Roll(CareerState state, EventTrigger trigger)
     {
         ArgumentNullException.ThrowIfNull(state);
         var dice = CareerDice.For(state.Seed, Stream, state.Day, (int)trigger);
-        if (dice.Unit(ChanceDraw) >= state.Tunes.EventChances.GetValueOrDefault(trigger))
+        if (dice.Unit(ChanceDraw) >= state.Tunes.Travel.EventChances.GetValueOrDefault(trigger))
         {
             return null;
         }

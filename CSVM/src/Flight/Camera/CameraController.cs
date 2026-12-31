@@ -285,18 +285,18 @@ public sealed class CameraController
         }
     }
 
-    /// <summary>The headset's comfort fade, which <see cref="XrRig"/> hands over each frame. Under a
+    /// <summary>The headset's comfort fade, which <c>XrRig</c> hands over each frame. Under a
     /// headset a view key waits on it, so the switch lands on a black frame. Null switches at once.
     /// </summary>
     public Display.XrFade? Fade { get; set; }
 
     /// <summary>How many cuts this camera has made. A cut is a view change, a respawn, a static
-    /// camera's new spot or a new aircraft to watch. <see cref="XrRig"/> raises its own on a change.
+    /// camera's new spot or a new aircraft to watch. <c>XrRig</c> raises its own on a change.
     /// </summary>
     public int Shot { get; private set; }
 
     /// <summary>The <see cref="Shot"/> the level chase's last hand-over past vertical flight made,
-    /// which the comfort fade holds longer (<c>XrRig.HandOverCut</c>).</summary>
+    /// which the comfort fade holds longer (<c>XrFade.HandOverCut</c>).</summary>
     public int HandOverShot { get; private set; } = -1;
 
     /// <summary>The zoom axis's target, 0 at the near end to 1, for a suite to read the axis by.</summary>
@@ -418,7 +418,7 @@ public sealed class CameraController
         _headset == null && (_held(InputAction.LookBack) || _pinnedView == PinnedBackView);
 
     /// <summary>The anchor the latest camera write asks of the headset, or null when none wrote since
-    /// the last call. The VR seat (<see cref="XrRig"/>) takes it once a frame, after every writer.</summary>
+    /// the last call. The VR seat (<c>XrRig</c>) takes it once a frame, after every writer.</summary>
     public XrAnchor? TakeXrWrite()
     {
         var write = _xrWrite;
@@ -524,13 +524,13 @@ public sealed class CameraController
     /// <summary>The pure first-person placement law: <c>camera_world = plane_pos + plane_rotation
     /// × offset</c>, aimed by the head's own angles. Azimuth turns about the plane's up axis first.
     /// Elevation then turns about the axis that yaw produced, so a sideways look pitches through
-    /// the head's own horizon. The fixed tilt, <see cref="Mech3.PlaneBuilder.HeadPitchOffsetRad"/>,
+    /// the head's own horizon. The fixed tilt, <see cref="Mech3.Scene.PlaneBuilder.HeadPitchOffsetRad"/>,
     /// rides the elevation axis as in the original. Static and engine-free so the math is unit-testable;
     /// <see cref="FirstPersonView"/> is the thin write onto a live <see cref="Camera3D"/>.</summary>
     public static (Vector3 Position, Basis Basis) FirstPersonPose(Vector3 planePos, Basis attitude,
         Vector3 cockpitCameraOffset, float elevation = 0f, float azimuth = 0f) =>
         (planePos + (attitude * cockpitCameraOffset),
-         attitude * new Basis(Vector3.Up, azimuth) * new Basis(Vector3.Right, elevation + Mech3.PlaneBuilder.HeadPitchOffsetRad));
+         attitude * new Basis(Vector3.Up, azimuth) * new Basis(Vector3.Right, elevation + Mech3.Scene.PlaneBuilder.HeadPitchOffsetRad));
 #pragma warning restore SA1204
 
     /// <summary>First-person placement (Cockpit mode 6 / Nose mode 7): rigidly mounted at the

@@ -168,8 +168,8 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
         new(DefaultViewKey, "options.default_view", _ => Lines.Text("options.default_view_detail"),
             OriginalRowKind.Dropdown, _ => DefaultViewWords,
             c => IndexOfView(c.DefaultViewMode),
-            (c, i) => c.DefaultView = CSVM.Flight.Camera.PilotView.Name(
-                CSVM.Flight.Camera.PilotView.Selectable[Math.Clamp(i, 0, CSVM.Flight.Camera.PilotView.Selectable.Count - 1)])),
+            (c, i) => c.DefaultView = CSVM.Flight.Airframe.PilotView.Name(
+                CSVM.Flight.Airframe.PilotView.Selectable[Math.Clamp(i, 0, CSVM.Flight.Airframe.PilotView.Selectable.Count - 1)])),
         new(AutoHeadTurnKey, "options.auto_head_turn",
             _ => Lines.Text("options.auto_head_turn_detail"),
             OriginalRowKind.Radio, _ => SwitchWords,
@@ -331,7 +331,7 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     public bool? RumbleChoice => _choices.Rumble;
 
     /// <summary>The opening view the page would apply, a
-    /// <see cref="CSVM.Flight.Camera.PilotView.Name"/> word, or null while nothing has been saved and
+    /// <see cref="CSVM.Flight.Airframe.PilotView.Name"/> word, or null while nothing has been saved and
     /// no row has been touched.</summary>
     public string? DefaultViewChoice => _choices.DefaultView;
 
@@ -377,13 +377,13 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     private static IReadOnlyList<string> SwitchWords => Lines.Texts("options.switch_off", "options.switch_on");
 
     // The Default View dropdown's own three items, the words and the order the original's list
-    // carries. They come from CSVM.Flight.Camera.PilotView.Selectable and .Label, decoded from uiData 2127
+    // carries. They come from CSVM.Flight.Airframe.PilotView.Selectable and .Label, decoded from uiData 2127
     // in crimson.exe (docs/org/menu-inventory.md holds the addresses).
     private static string[] DefaultViewWords => new[]
     {
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[0]),
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[1]),
-        CSVM.Flight.Camera.PilotView.Label(CSVM.Flight.Camera.PilotView.Selectable[2]),
+        CSVM.Flight.Airframe.PilotView.Label(CSVM.Flight.Airframe.PilotView.Selectable[0]),
+        CSVM.Flight.Airframe.PilotView.Label(CSVM.Flight.Airframe.PilotView.Selectable[1]),
+        CSVM.Flight.Airframe.PilotView.Label(CSVM.Flight.Airframe.PilotView.Selectable[2]),
     };
 
     // The three IDS_DIFFICULTY rows as the campaign selector labels them.
@@ -682,11 +682,11 @@ public sealed class OriginalGameOptionsPage : IOriginalOptionsPage
     }
 
     // Where a view stands in the Default View dropdown's own list.
-    private static int IndexOfView(CSVM.Flight.Camera.PilotViewMode mode)
+    private static int IndexOfView(CSVM.Flight.Airframe.PilotViewMode mode)
     {
-        for (int i = 0; i < CSVM.Flight.Camera.PilotView.Selectable.Count; i++)
+        for (int i = 0; i < CSVM.Flight.Airframe.PilotView.Selectable.Count; i++)
         {
-            if (CSVM.Flight.Camera.PilotView.Selectable[i] == mode)
+            if (CSVM.Flight.Airframe.PilotView.Selectable[i] == mode)
             {
                 return i;
             }

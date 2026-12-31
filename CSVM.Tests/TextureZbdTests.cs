@@ -5,10 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 using Xunit.Abstractions;
-using AlphaClass = CSVM.Mech3.TextureArchive.AlphaClass;
+using AlphaClass = CSVM.Mech3.Files.TextureArchive.AlphaClass;
 
 namespace CSVM.Tests;
 

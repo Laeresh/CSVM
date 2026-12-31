@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
-using CSVM.Session.World;
+using CSVM.Flight.Rigs;
 
 namespace CSVM.Session.Roster;
 
@@ -11,7 +11,7 @@ namespace CSVM.Session.Roster;
 /// (<see cref="Pump"/>) advances the head build one step a frame, after the launch frame.
 /// ⚠ Strictly one build at a time, head first: interleaved builds would tie a run's emitter and
 /// node counts to frame timing. Rigs draw their crash RNG at the request
-/// (<c>WorldEffectsFactory.BeginFlightCrashRuntime</c>), so the drain order moves no seed.</summary>
+/// (<see cref="CrashRigFactory.BeginFlightCrashRuntime"/>), so the drain order moves no seed.</summary>
 internal sealed class CrashRigQueue
 {
     private readonly List<Entry> _pending = new();
@@ -34,7 +34,7 @@ internal sealed class CrashRigQueue
     /// waiting, or builds it in place while this queue is not yet <see cref="Live"/>.
     /// <paramref name="onComplete"/> runs once the rig is bound and pre-warmed, whether it got there
     /// through <see cref="Pump"/>, through a forcing read, or right here.</summary>
-    public void Defer(FlightController owner, WorldEffectsFactory.CrashRigBuild build,
+    public void Defer(FlightController owner, CrashRigBuild build,
         Action? onComplete = null)
     {
         if (!_live)
@@ -94,6 +94,6 @@ internal sealed class CrashRigQueue
         entry.OnComplete?.Invoke();
     }
 
-    private sealed record Entry(FlightController Owner, WorldEffectsFactory.CrashRigBuild Build,
+    private sealed record Entry(FlightController Owner, CrashRigBuild Build,
         Action? OnComplete);
 }

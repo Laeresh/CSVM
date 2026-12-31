@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using Godot;
 
 namespace CSVM.Session.Roster;

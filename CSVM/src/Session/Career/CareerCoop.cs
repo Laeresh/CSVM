@@ -6,7 +6,8 @@ using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Paint;
 using CSVM.Spec;
 using static CSVM.Utils.JsonRead;
 
@@ -70,23 +71,23 @@ public static class CareerCoop
 
     /// <summary>The word a co-op host's launch of <paramref name="spec"/> sends, or null outside a career sortie or act. The
     /// stage the host flies replaces the sortie's own, so a seed launch's flags and a menu sortie's world both cross.</summary>
-    public static CareerCoopWord? Of(SessionSpec spec)
+    public static CareerCoopWord? Of(WorldSpec spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        if (spec.World.Legends is { } seats && spec.World.CampaignMissionSeq is { } seq)
+        if (spec.Legends is { } seats && spec.CampaignMissionSeq is { } seq)
         {
-            return new CareerCoopWord(spec.World.Chapter, null, seats, seq);
+            return new CareerCoopWord(spec.Chapter, null, seats, seq);
         }
 
-        if (spec.World.CareerSortie is not { } sortie)
+        if (spec.CareerSortie is not { } sortie)
         {
             return null;
         }
 
-        var stage = spec.World.GeneratedSeed is { } seed && spec.World.GeneratedBiome is { } biome
-            ? new GeneratedStage(biome, seed, spec.World.GeneratedCoast, sortie.Generated?.Grid, sortie.Generated?.Piece)
+        var stage = spec.GeneratedSeed is { } seed && spec.GeneratedBiome is { } biome
+            ? new GeneratedStage(biome, seed, spec.GeneratedCoast, sortie.Generated?.Grid, sortie.Generated?.Piece)
             : null;
-        return new CareerCoopWord(spec.World.Chapter, spec.World.CareerSeed, sortie with { Generated = stage });
+        return new CareerCoopWord(spec.Chapter, spec.CareerSeed, sortie with { Generated = stage });
     }
 
     /// <summary>A guest's launch of <paramref name="word"/> in the seat given to network seat <paramref name="seat"/>,

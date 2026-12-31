@@ -9,6 +9,9 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -282,7 +285,7 @@ public static class Probes
                         var names = new List<string>();
                         foreach (var m in g.Muzzles)
                         {
-                            names.Add(m.HasMeta(AnimRuntime.NameMeta) ? m.GetMeta(AnimRuntime.NameMeta).AsString() : m.Name);
+                            names.Add(m.HasMeta(BuiltNode.NameMeta) ? m.GetMeta(BuiltNode.NameMeta).AsString() : m.Name);
                         }
                         sb.Append($"\n    slot{g.Slot} {g.Mount,-22} {g.Weapon.Id} ({g.Weapon.Name})"
                                   + $" ammo {g.Ammo}{(g.IsTurret ? "  [TURRET, inert]" : "")}"
@@ -689,7 +692,7 @@ public static class Probes
     /// <summary>Every collider under a subtree that is enabled while nothing is drawn there, the
     /// invisible-wall census. Reports the offending shape's owning node chain, leaf-first. The
     /// generic tripwire for the class the C1/IA1 zeppelin belonged to
-    /// (<see cref="Mech3.WorldCollision"/>): visibility is inherited and <c>Disabled</c> is not, so
+    /// (<see cref="Mech3.Scene.WorldCollision"/>). Visibility is inherited and <c>Disabled</c> is not, so
     /// writing the two separately eventually disagrees with itself.</summary>
     public static List<string> InvisibleEnabledColliders(Node root)
     {
@@ -748,8 +751,8 @@ public static class Probes
         int hVis = 0, hAll = 0, dVis = 0, dAll = 0;
         void Walk(Node3D n)
         {
-            string cs = n.HasMeta(AnimRuntime.NameMeta)
-                ? n.GetMeta(AnimRuntime.NameMeta).AsString()
+            string cs = n.HasMeta(BuiltNode.NameMeta)
+                ? n.GetMeta(BuiltNode.NameMeta).AsString()
                 : n.Name.ToString();
             if (cs.Contains("healthy", StringComparison.OrdinalIgnoreCase))
             {
@@ -1002,8 +1005,8 @@ public static class Probes
             int cols = 0;
             void Walk(Node n, string parentName)
             {
-                string name = n is Node3D n3 && n3.HasMeta(AnimRuntime.NameMeta)
-                    ? n3.GetMeta(AnimRuntime.NameMeta).AsString()
+                string name = n is Node3D n3 && n3.HasMeta(BuiltNode.NameMeta)
+                    ? n3.GetMeta(BuiltNode.NameMeta).AsString()
                     : n.Name.ToString();
                 if (n is StaticBody3D body && body.Name.ToString() == "col")
                 {
@@ -1046,8 +1049,8 @@ public static class Probes
     {
         System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
 
-        static string CsName(Node3D n) => n.HasMeta(AnimRuntime.NameMeta)
-            ? n.GetMeta(AnimRuntime.NameMeta).AsString()
+        static string CsName(Node3D n) => n.HasMeta(BuiltNode.NameMeta)
+            ? n.GetMeta(BuiltNode.NameMeta).AsString()
             : n.Name.ToString();
 
         var result = new DebrisShadingResult { Chapter = chapter, Filter = name, WorldLight = worldLightLinear };
@@ -1083,8 +1086,8 @@ public static class Probes
         {
             void Walk(Node3D n)
             {
-                if (n.HasMeta(AnimRuntime.IndexMeta)
-                    && byIndex.TryGetValue((int)n.GetMeta(AnimRuntime.IndexMeta), out var gn)
+                if (n.HasMeta(BuiltNode.IndexMeta)
+                    && byIndex.TryGetValue((int)n.GetMeta(BuiltNode.IndexMeta), out var gn)
                     && gn.MeshIndex >= 0 && gn.MeshIndex < gamez.Meshes.Count
                     && !gamez.IsMarkerGizmo(gn.MeshIndex))
                 {

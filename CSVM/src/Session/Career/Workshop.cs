@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -47,18 +47,18 @@ public sealed class Workshop
     }
 
     /// <summary>The work queue's hours a day (zeppelin-travel decision 27). A fit mechanic aboard works the mechanics'
-    /// hours summed times the machine shop's factor. Moored, that is times <see cref="CareerTunes.ShipyardWorkFactor"/>
-    /// at a shipyard or <see cref="CareerTunes.PortWorkFactor"/> elsewhere. Without one the port's crew
-    /// works <see cref="CareerTunes.YardHoursPerDay"/> moored and nobody works on a trip.</summary>
+    /// hours summed times the machine shop's factor. Moored, that is times <see cref="MarketTunes.ShipyardWorkFactor"/>
+    /// at a shipyard or <see cref="MarketTunes.PortWorkFactor"/> elsewhere. Without one the port's crew
+    /// works <see cref="MarketTunes.YardHoursPerDay"/> moored and nobody works on a trip.</summary>
     public int WorkHoursPerDay(bool inPort)
     {
-        double mechanics = _career.Hands.Crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.MechanicHoursFor(c.Skill));
+        double mechanics = _career.Hands.Crew.Where(c => c.Role == CrewRole.Mechanic && c.IsFit).Sum(c => Tunes.Market.MechanicHoursFor(c.Skill));
         if (mechanics == 0)
         {
-            return inPort ? Tunes.YardHoursPerDay : 0;
+            return inPort ? Tunes.Market.YardHoursPerDay : 0;
         }
 
-        double facilities = !inPort ? 1.0 : _career.Voyage.Moored.Shipyard ? Tunes.ShipyardWorkFactor : Tunes.PortWorkFactor;
+        double facilities = !inPort ? 1.0 : _career.Voyage.Moored.Shipyard ? Tunes.Market.ShipyardWorkFactor : Tunes.Market.PortWorkFactor;
         return (int)Math.Round(mechanics * _career.Zeppelin.AtLevel(Tunes.MachineShopFactors, ZeppelinModule.MachineShop) * facilities, MidpointRounding.AwayFromZero);
     }
 
@@ -135,9 +135,9 @@ public sealed class Workshop
 
     /// <summary>The work hours a refit turning <paramref name="before"/> into <paramref name="after"/>
     /// takes. An engine or gun into an empty slot takes its fix's hours, one replacing another takes
-    /// <see cref="CareerTunes.RefitSwapFactor"/> of them, and one taken off <see cref="CareerTunes.RefitRemoveShare"/>.
+    /// <see cref="MarketTunes.RefitSwapFactor"/> of them, and one taken off <see cref="MarketTunes.RefitRemoveShare"/>.
     /// Armour goes on at the mechanic's rate and comes off at the remove share. Each hardpoint added or
-    /// taken off takes <see cref="CareerTunes.HardpointHours"/>. Paint takes none.</summary>
+    /// taken off takes <see cref="MarketTunes.HardpointHours"/>. Paint takes none.</summary>
     public int RefitHours(PlaneInstance before, PlaneInstance after)
     {
         var (engine, guns, armour, left, right) = RefitParts(before, after);
@@ -153,25 +153,25 @@ public sealed class Workshop
         int Part(bool had, bool has, bool same, int fit) => (had, has) switch
         {
             (false, true) => fit,
-            (true, false) => (int)Math.Ceiling(fit * Tunes.RefitRemoveShare),
-            (true, true) when !same => (int)Math.Ceiling(fit * Tunes.RefitSwapFactor),
+            (true, false) => (int)Math.Ceiling(fit * Tunes.Market.RefitRemoveShare),
+            (true, true) when !same => (int)Math.Ceiling(fit * Tunes.Market.RefitSwapFactor),
             _ => 0,
         };
 
         var (from, to) = (FittedEngine(before), FittedEngine(after));
-        int engine = Part(from != null, to != null, from == to, Tunes.EngineFixHours);
+        int engine = Part(from != null, to != null, from == to, Tunes.Market.EngineFixHours);
         var guns = new int[CustomPlaneDef.GunSlots];
         for (int slot = 0; slot < guns.Length; slot++)
         {
             var (was, now) = (MountedGun(before, slot), MountedGun(after, slot));
-            guns[slot] = Part(!was.Gun.IsEmpty, !now.Gun.IsEmpty, was == now, Tunes.GunFixHours);
+            guns[slot] = Part(!was.Gun.IsEmpty, !now.Gun.IsEmpty, was == now, Tunes.Market.GunFixHours);
         }
 
         var change = Enum.GetValues<ArmourZone>().Select(z => after.ZoneCapacity(z) - before.ZoneCapacity(z)).ToList();
-        int armour = (int)Math.Ceiling(change.Where(d => d > 0).Sum() / (double)Tunes.ArmourUnitsPerHour)
-            + (int)Math.Ceiling(-change.Where(d => d < 0).Sum() * Tunes.RefitRemoveShare / Tunes.ArmourUnitsPerHour);
-        return (engine, guns, armour, Math.Abs(after.Build.LeftHardpoints - before.Build.LeftHardpoints) * Tunes.HardpointHours,
-            Math.Abs(after.Build.RightHardpoints - before.Build.RightHardpoints) * Tunes.HardpointHours);
+        int armour = (int)Math.Ceiling(change.Where(d => d > 0).Sum() / (double)Tunes.Market.ArmourUnitsPerHour)
+            + (int)Math.Ceiling(-change.Where(d => d < 0).Sum() * Tunes.Market.RefitRemoveShare / Tunes.Market.ArmourUnitsPerHour);
+        return (engine, guns, armour, Math.Abs(after.Build.LeftHardpoints - before.Build.LeftHardpoints) * Tunes.Market.HardpointHours,
+            Math.Abs(after.Build.RightHardpoints - before.Build.RightHardpoints) * Tunes.Market.HardpointHours);
     }
 
     /// <summary>Sets the work a refit of plane <paramref name="index"/> from <paramref name="before"/>, the
@@ -548,8 +548,8 @@ public sealed class Workshop
     }
 
     /// <summary>Queues a version 3 save's yard days of plane <paramref name="index"/> as refit hours at
-    /// <see cref="CareerTunes.YardHoursPerDay"/>, which the yard then worked; the store's seam.</summary>
-    internal void RestoreYardDays(int index, int days) => AddRefit(Planes[index], days * Tunes.YardHoursPerDay);
+    /// <see cref="MarketTunes.YardHoursPerDay"/>, which the yard then worked; the store's seam.</summary>
+    internal void RestoreYardDays(int index, int days) => AddRefit(Planes[index], days * Tunes.Market.YardHoursPerDay);
 
     /// <summary>Takes the gas cells' job out of the queue: the shipyard's repair's seam, and the last mechanic's leaving.</summary>
     internal void DropGasCellsJob() => _shop.RemoveAll(j => j.Plane == GasCellsJob);

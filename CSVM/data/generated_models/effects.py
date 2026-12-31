@@ -1,4 +1,4 @@
-"""The sprites of our own explosion, fire, smoke and ember effects (src/Mech3/GeneratedEffects.cs): python effects.py.
+"""The sprites of our own explosion, fire, smoke and ember effects (src/Mech3/Generated/GeneratedEffects.cs): python effects.py.
 
 Writes effects/fx_*.png.bin beside this file, each a square RGBA sprite a puffer draws as a camera-facing quad. The
 look follows the original game's puffer sprites, soft lumps at low resolution, at twice their 64 pixels:

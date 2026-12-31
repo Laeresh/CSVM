@@ -175,7 +175,7 @@ suite looks up are kept over invented content.
 ## src/Tooling/WavWriter.cs
 Encodes mono 16-bit samples as a RIFF/WAVE file, plain PCM or MS ADPCM (the seven standard
 coefficient pairs, 256-byte blocks, a `fact` chunk with the true length), the layout
-`Mech3/WavFile.cs` decodes. Each ADPCM block is encoded under every coefficient pair and the closest
+`Mech3/Files/WavFile.cs` decodes. Each ADPCM block is encoded under every coefficient pair and the closest
 kept. Engine-free, so `CSVM.Tests/SyntheticSoundsTests.cs` round-trips it through the reader.
 
 ## src/Tooling/DumpGameFiles.cs

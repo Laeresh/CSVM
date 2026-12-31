@@ -134,10 +134,10 @@ public class CareerZeppelinClassTests
         Assert.DoesNotContain("\"wires\"", old, System.StringComparison.Ordinal);
 
         Assert.True(state.Zeppelin.BuyWires());
-        Assert.Equal(25_000 - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+        Assert.Equal(25_000 - state.Tunes.Travel.ZeppelinWiresPrice, state.Ledger.Cash);
         Assert.Equal("Owned", state.Zeppelin.WiresRefusal());
         Assert.False(state.Zeppelin.BuyWires());
-        Assert.Equal(25_000 - state.Tunes.ZeppelinWiresPrice, state.Ledger.Cash);
+        Assert.Equal(25_000 - state.Tunes.Travel.ZeppelinWiresPrice, state.Ledger.Cash);
 
         string text = CareerStore.Serialize(state);
         var loaded = CareerStore.Deserialize(text)!;

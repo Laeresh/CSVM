@@ -4,10 +4,11 @@ using System.Linq;
 using System.Text;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Spec;
+using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Testing;

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Camera;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -14,7 +14,7 @@ namespace CSVM.Flight.Modes;
 /// order, stands at <see cref="CourseMotion"/>'s pose each frame, the course pylons' fabric ripple drawn
 /// only, on <c>csky_time</c>. A touched course pylon is cut and regrows
 /// (<see cref="CoursePylonCut"/>) through its own materials' uniforms, and any racer's touch cuts
-/// it everywhere (<see cref="FollowSeats"/>). Each pane's cues
+/// it everywhere (<see cref="FollowRuns"/>). Each pane's cues
 /// (<see cref="ShowCues"/>) cross its run's next gate in red from the wrong side and dimly
 /// fill the gate after it. Everything is lit by the zone's
 /// per-vertex sun and fogged as the faithful aircraft are, casts no shadow, and is sized and coloured to tune.
@@ -208,11 +208,11 @@ public sealed partial class CourseVisuals : Node3D
 
     /// <summary>The floor <see cref="Build"/> holds the gates' sun term at, under a generated world's dusk or night sky, else 0.
     /// Floodlit gates read from one gate away. An original chapter's night keeps its own gates.</summary>
-    public static float LitFloor(Mech3.BiomeProfile.SkyTime? time) =>
+    public static float LitFloor(Mech3.Generated.BiomeProfile.SkyTime? time) =>
         time switch
         {
-            Mech3.BiomeProfile.SkyTime.Dusk => FloodlitDusk,
-            Mech3.BiomeProfile.SkyTime.Night => FloodlitNight,
+            Mech3.Generated.BiomeProfile.SkyTime.Dusk => FloodlitDusk,
+            Mech3.Generated.BiomeProfile.SkyTime.Night => FloodlitNight,
             _ => 0f,
         };
 
@@ -333,22 +333,14 @@ public sealed partial class CourseVisuals : Node3D
         return this;
     }
 
-    /// <summary>Follows every run flown on this machine among <paramref name="seats"/>, each local
-    /// pane's and each local bot's, once the roster is built. With more than one of
+    /// <summary>Follows every run flown on this machine, each local pane's and each local bot's, once the
+    /// roster is built. A seat without one is null in <paramref name="seatRuns"/>. With more than one of
     /// <paramref name="racers"/> the stump regrows sooner. A remote seat flies no run here; the race
     /// link hands its touches to <see cref="Cut"/>. Any local run's reset stands every course pylon
     /// whole here only; other machines see it regrow. ⚠ Do not restore only a run's own cuts.</summary>
-    public CourseVisuals FollowSeats(IReadOnlyList<PlayerRig> seats, int racers)
+    public CourseVisuals FollowRuns(IEnumerable<StuntMission?> seatRuns, int racers)
     {
-        var runs = new List<StuntMission>();
-        foreach (var seat in seats)
-        {
-            if (seat.Controller?.Modes.Stunt is { } run && !runs.Contains(run))
-            {
-                runs.Add(run);
-            }
-        }
-
+        var runs = seatRuns.OfType<StuntMission>().Distinct().ToList();
         RegrowSeconds = CoursePylonCut.RegrowFor(Math.Max(racers, runs.Count));
         foreach (var run in runs)
         {
@@ -356,18 +348,6 @@ public sealed partial class CourseVisuals : Node3D
         }
 
         return this;
-    }
-
-    /// <summary>One <see cref="ShowCues"/> set per pane of <paramref name="panes"/>, on that pane's
-    /// own <see cref="PlayerRig.VisualLayer"/>, following the run of the pilot the pane flies. ⚠ Do not
-    /// key a cue set on a seat: a bot or a remote seat can sit before the pane. A spectating pane's cues
-    /// hide, since it flies no run and the racer it watches may be timed on another machine.</summary>
-    public void ShowPaneCues(IReadOnlyList<PlayerRig> panes)
-    {
-        foreach (var pane in panes)
-        {
-            ShowCues(() => pane.Controller?.Modes.Stunt, pane.VisualLayer, () => pane.Controller is { Spectating: true });
-        }
     }
 
     /// <summary>Adds one pane's cues, which <see cref="Pose"/> moves with the next entry of the run
@@ -787,6 +767,14 @@ public sealed partial class CourseVisuals : Node3D
     // The top tips outward from the gate, away from the aperture the plane flies through.
     private sealed class CutPylon(CourseGate gate, int side, ShaderMaterial stump, ShaderMaterial falling, MeshInstance3D top)
     {
+        // Written every frame a cut pylon moves (Show).
+        private static readonly StringName ClipHiParam = "clip_hi_m";
+        private static readonly StringName ClipLoParam = "clip_lo_m";
+        private static readonly StringName SagParam = "sag_m";
+        private static readonly StringName DropParam = "drop_m";
+        private static readonly StringName TiltParam = "tilt_rad";
+        private static readonly StringName TiltPivotParam = "tilt_pivot";
+
         private double _at = double.NaN;
         private float _cut;
         private float _top;
@@ -811,13 +799,13 @@ public sealed partial class CourseVisuals : Node3D
             _drawn = look;
             float outward = side == 0 ? -1f : 1f;
             float cutRadius = Mathf.Lerp(CourseGateShape.PylonBaseRadius(gate), CourseGateShape.PylonTopRadius(gate), look.CutM / gate.Height);
-            stump.SetShaderParameter("clip_hi_m", look.StumpTopM);
-            stump.SetShaderParameter("sag_m", look.SagM);
-            falling.SetShaderParameter("clip_lo_m", look.CutM);
-            falling.SetShaderParameter("clip_hi_m", look.TopM);
-            falling.SetShaderParameter("drop_m", look.DropM);
-            falling.SetShaderParameter("tilt_rad", -outward * look.TiltRad);
-            falling.SetShaderParameter("tilt_pivot", new Vector3(outward * cutRadius, look.CutM - (0.5f * gate.Height), 0f));
+            stump.SetShaderParameter(ClipHiParam, look.StumpTopM);
+            stump.SetShaderParameter(SagParam, look.SagM);
+            falling.SetShaderParameter(ClipLoParam, look.CutM);
+            falling.SetShaderParameter(ClipHiParam, look.TopM);
+            falling.SetShaderParameter(DropParam, look.DropM);
+            falling.SetShaderParameter(TiltParam, -outward * look.TiltRad);
+            falling.SetShaderParameter(TiltPivotParam, new Vector3(outward * cutRadius, look.CutM - (0.5f * gate.Height), 0f));
             top.Visible = look.TopShown;
         }
 

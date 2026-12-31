@@ -303,7 +303,8 @@ internal static class DisplaySettingsSuites
         + "stands in the list where it sorts and is what the VIDEO page's size row draws and saves "
         + "back unchanged, windowed and exclusive "
         + "fullscreen both take the saved size while borderless pins it to the screen's own, a --det "
-        + "launch reads no saved size while a plain one does, and the VIDEO page opens on the saved "
+        + "launch reads no saved size while a plain one does, applying a windowed size draws at it at "
+        + "once, and the VIDEO page opens on the saved "
         + "size and carries it on what ACCEPT CHANGES applies, or draws it dead at the screen's own "
         + "size under borderless with the saved one still riding out")]
     internal static void DisplayResolution(TestContext ctx)
@@ -361,11 +362,26 @@ internal static class DisplaySettingsSuites
         ctx.Check(fits && here.Words.Contains(here.Fallback) && here.Fallback == OptionsStore.FormatResolution(screen.X, screen.Y),
             $"this screen's list fits inside the {screen.X}x{screen.Y} the engine reports and falls back to it ({string.Join(" ", here.Words)})");
 
+        // A scripted run's window has no focus, the kind X11 reports no resize for. The size is put
+        // back in the same frame, the window being the other suites' too.
+        var root = ctx.Host.GetTree().Root;
+        var before = root.Size;
+        ResolutionSetting.Apply(new ResolutionPlan(800, 600, "800x600", "suite"), root);
+        var small = root.GetVisibleRect().Size;
+        ResolutionSetting.Apply(new ResolutionPlan(before.X, before.Y, OptionsStore.FormatResolution(before.X, before.Y), "suite"), root);
+        ctx.Check(small == new Vector2(800, 600) && root.Size == before && DisplayServer.WindowGetSize() == before,
+            $"applying a windowed size draws at it at once ({small}), and putting it back stands at {root.Size}");
+
+        // The page walks save a size read off this screen. A hidden run's screen can be the 1280x720
+        // of project.godot, which holds few of the standard sizes.
+        string? held = here.Words.FirstOrDefault(word => word != here.Fallback);
+        ctx.Check(held != null, $"with a size beside its own for the page to open on ({held ?? "none"})");
+
         MenuSuiteHost.RequireLayout(ctx);
         ctx.RequireData(ctx.Zrdr, $"zrdr archive");
         var layout = OriginalAvailability.Load(ctx.DataRoot, out var why);
         ctx.Check(layout != null, $"the install's layout passes the availability check ({why ?? "ok"})");
-        if (layout == null)
+        if (layout == null || held == null)
         {
             return;
         }
@@ -381,14 +397,14 @@ internal static class DisplaySettingsSuites
         OptionsStore.DirectoryOverride = dir;
         try
         {
-            OptionsStore.UserOptions().Save(new OptionsDef { Resolution = "1024x768", DisplayMode = DisplayWords.Windowed });
-            ctx.Check(ResolutionSetting.SavedWord(det: false) == "1024x768",
+            OptionsStore.UserOptions().Save(new OptionsDef { Resolution = held, DisplayMode = DisplayWords.Windowed });
+            ctx.Check(ResolutionSetting.SavedWord(det: false) == held,
                 $"a plain launch reads the saved size ({ResolutionSetting.SavedWord(det: false) ?? "unset"})");
             ctx.Check(ResolutionSetting.SavedWord(det: true) == null,
                 $"and a --det launch reads no saved display setting at all ({ResolutionSetting.SavedWord(det: true) ?? "unset"})");
-            AppliedSizeRow(ctx, layout);
-            OptionsStore.UserOptions().Save(new OptionsDef { Resolution = "1024x768", DisplayMode = DisplayWords.Borderless });
-            PinnedSizeRow(ctx, layout);
+            AppliedSizeRow(ctx, layout, held);
+            OptionsStore.UserOptions().Save(new OptionsDef { Resolution = held, DisplayMode = DisplayWords.Borderless });
+            PinnedSizeRow(ctx, layout, held);
             OptionsStore.UserOptions().Save(new OptionsDef { Resolution = CustomSize, DisplayMode = DisplayWords.Windowed });
             CustomSizeRow(ctx, layout);
         }
@@ -655,27 +671,28 @@ internal static class DisplaySettingsSuites
     // the exit. LiveSettings.Persist resolves and applies that size. The plan is asserted
     // rather than applied; resizing a scripted run's window would move the viewport every later shot
     // in this process is captured from.
-    private static void AppliedSizeRow(TestContext ctx, MenuLayout layout)
+    private static void AppliedSizeRow(TestContext ctx, MenuLayout layout, string saved)
     {
         var shell = new OriginalShell(layout, new FreeFlightFeature(), new PlayerSetupFeature(),
             _ => null, options: () => OptionsStore.UserOptions().Load(), screenSizes: ResolutionSetting.ScreenSizes);
         shell.Options.Video.Open();
-        ctx.Check(shell.Screen == OriginalScreen.Video && shell.Options.Video.ResolutionChoice == "1024x768",
+        ctx.Check(shell.Screen == OriginalScreen.Video && shell.Options.Video.ResolutionChoice == saved,
             $"the VIDEO page opens showing the saved size ({shell.Screen}, {shell.Options.Video.ResolutionChoice ?? "unset"})");
-        ctx.Check(Label(shell, OriginalVideoPage.ResolutionKey) == "1024x768",
+        ctx.Check(Label(shell, OriginalVideoPage.ResolutionKey) == saved,
             $"with the row drawing it, so the page and the apply name one size ({Label(shell, OriginalVideoPage.ResolutionKey)})");
         var applied = Accept(shell);
-        ctx.Check(applied?.Resolution == "1024x768",
+        ctx.Check(applied?.Resolution == saved,
             $"ACCEPT CHANGES carries it on the apply exit ({applied?.Resolution ?? "no exit"})");
         var plan = ResolutionSetting.Resolve(applied?.Resolution, ResolutionSetting.ScreenSizes(), applied?.DisplayMode);
-        ctx.Check(plan is { Width: 1024, Height: 768, Source: "options.json" },
+        ctx.Check(plan.Word == saved && plan.Source == "options.json"
+            && OptionsStore.FormatResolution(plan.Width, plan.Height) == saved,
             $"and the apply resolves that size to the pixels the window would take ({Describe(plan)})");
     }
 
     // The same row under borderless, which owns the size: the page draws the screen's own size
     // whatever is saved, the row takes no press, and the saved size still rides out on the exit, so
     // a pilot who picks Windowed again gets the size they chose rather than the one this mode drew.
-    private static void PinnedSizeRow(TestContext ctx, MenuLayout layout)
+    private static void PinnedSizeRow(TestContext ctx, MenuLayout layout, string saved)
     {
         var shell = new OriginalShell(layout, new FreeFlightFeature(), new PlayerSetupFeature(),
             _ => null, options: () => OptionsStore.UserOptions().Load(), screenSizes: ResolutionSetting.ScreenSizes);
@@ -686,10 +703,10 @@ internal static class DisplaySettingsSuites
         ctx.Check(Row(shell, OriginalVideoPage.ResolutionKey) is { Enabled: false },
             $"with the row dead, so the cursor walks past it and no press reaches it");
         shell.Step(new MenuCommands { MoveX = 1 });
-        ctx.Check(Label(shell, OriginalVideoPage.ResolutionKey) == screen.Fallback && shell.Options.Video.ResolutionChoice == "1024x768",
+        ctx.Check(Label(shell, OriginalVideoPage.ResolutionKey) == screen.Fallback && shell.Options.Video.ResolutionChoice == saved,
             $"a sideways step changes nothing and leaves the saved size where it is ({shell.Options.Video.ResolutionChoice ?? "unset"})");
         var applied = Accept(shell);
-        ctx.Check(applied?.Resolution == "1024x768" && applied?.DisplayMode == DisplayWords.Borderless,
+        ctx.Check(applied?.Resolution == saved && applied?.DisplayMode == DisplayWords.Borderless,
             $"which rides out unchanged on the apply exit ({applied?.Resolution ?? "no exit"})");
         var plan = ResolutionSetting.Resolve(applied?.Resolution, screen, applied?.DisplayMode);
         ctx.Check(plan.Word == screen.Fallback && plan.Source == DisplayWords.Borderless,

@@ -1,9 +1,10 @@
+using CSVM.Display;
 using Godot;
 
 namespace CSVM.Flight.Hud;
 
 /// <summary>
-/// The geometry of the stereo flight markers (<see cref="XrMarkers"/>), engine-free. It holds the
+/// The geometry of the stereo flight markers (<c>XrMarkers</c>), engine-free. It holds the
 /// angle one reference pixel of the flat HUD spans, and which marker stays in the world. A marker
 /// past the ring's cone goes to the ring hanging on the head, on its bearing. A world card faces
 /// the eyes. Module entry: docs/architecture/Flight.md.

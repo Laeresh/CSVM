@@ -265,6 +265,72 @@ public class TargetCycleTests
         Assert.Same(byAngle ? onNose : offNose, sel.Current!.Value.Source);
     }
 
+    /// <summary>A flown seat logs one line per change of target, naming the key or the loss behind
+    /// it. A steady selection, a key that moves nothing and an unflown selector log none.</summary>
+    [Fact]
+    public void EveryChangeOfTargetIsLoggedOnceWithItsCause()
+    {
+        var one = new object();
+        var two = new object();
+        var three = new object();
+
+        static void Pass(TargetSelection sel, params (string Name, object Source, float Ahead)[] sites)
+        {
+            sel.Pool.Rebuild(new AimCandidateSet(), null, AimAssist.PlayerTeam, null);
+            foreach (var (name, source, ahead) in sites)
+            {
+                sel.Pool.Add(TargetRef.ForStructure(
+                    new AimCandidate
+                    {
+                        Position = new Vector3(0f, 0f, -ahead), Velocity = Vector3.Zero,
+                        Team = AimAssist.WorldTeam, Live = true, Source = source,
+                    },
+                    TargetClass.Enemy, name, null, "Examine", objective: true, displayName: "Site " + name));
+            }
+
+            sel.Resolve(Vector3.Zero, Basis.Identity);
+        }
+
+        List<string> Fly(int? seat)
+        {
+            var lines = new List<string>();
+            using var sink = CSVM.Utils.Log.PushConsoleSink(line =>
+            {
+                if (line.Contains("target: "))
+                {
+                    lines.Add(line);
+                }
+            });
+            var all = new[] { ("a", one, 100f), ("b", two, 200f), ("c", three, 300f) };
+            var sel = new TargetSelection { LogSeat = seat };
+            Pass(sel, all);
+            Pass(sel, all);
+            sel.NextEnemy();
+            Pass(sel, all);
+            sel.Previous(TargetClass.Enemy);
+            Pass(sel, all);
+            sel.Nearest(TargetClass.Enemy);     // already the head, so this key moves nothing
+            Pass(sel, all);
+            Pass(sel, all[1], all[2]);          // the site's own objective completed
+            sel.Clear();
+            Pass(sel, all[1], all[2]);
+            Pass(sel, all[1], all[2]);
+            return lines;
+        }
+
+        Assert.Equal(
+            new[]
+            {
+                "[flight] target: P1 nothing -> 'a' (Site a) class=Enemy cause=acquired",
+                "[flight] target: P1 'a' (Site a) -> 'b' (Site b) class=Enemy cause=next",
+                "[flight] target: P1 'b' (Site b) -> 'a' (Site a) class=Enemy cause=previous",
+                "[flight] target: P1 'a' (Site a) -> 'b' (Site b) class=Enemy cause=old target left the list",
+                "[flight] target: P1 'b' (Site b) -> nothing class=cleared cause=clear",
+            },
+            Fly(0));
+        Assert.Empty(Fly(null));
+    }
+
     private static List<object> Sources(IReadOnlyList<TargetRef> cycle)
     {
         var into = new List<object>(cycle.Count);

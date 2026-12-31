@@ -2663,7 +2663,7 @@ internal static class MenuOriginalConnectionSuites
     {
         // Each line is the data root's own row as the page trims it, so any table carrying the three
         // reads the same. An empty or shared word would make every Draws below vacuous.
-        var table = CSVM.Mech3.UiStrings.TryLoad(ctx.DataRoot) ?? CSVM.Mech3.UiStrings.Empty;
+        var table = CSVM.Mech3.Files.UiStrings.TryLoad(ctx.DataRoot) ?? CSVM.Mech3.Files.UiStrings.Empty;
         string Word(int id) => table.Text(id).Trim().TrimStart(']');
         string deathmatch = Word(10123), ctf = Word(10124), zvz = Word(10125);
 

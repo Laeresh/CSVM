@@ -4,9 +4,11 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
-using CSVM.Session.World;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -16,7 +18,7 @@ internal sealed class AiFlightAssembler
 {
     private readonly FlightRosterPolicy _policy;
     private readonly LiveryResolver _liveries;
-    private readonly WorldEffectsFactory? _worldEffects;
+    private readonly CrashRigFactory? _rigFactory;
     private readonly Node3D _worldRoot;
     private readonly AircraftAssemblyResources _aircraft;
     private readonly FlightWorldBindings _world;
@@ -37,7 +39,7 @@ internal sealed class AiFlightAssembler
     private bool _noAssistLogged;
 
     public AiFlightAssembler(FlightRosterPolicy policy, LiveryResolver liveries,
-        WorldEffectsFactory? worldEffects, Node3D worldRoot, AircraftAssemblyResources aircraft,
+        CrashRigFactory? rigFactory, Node3D worldRoot, AircraftAssemblyResources aircraft,
         FlightWorldBindings world, int humanCount,
         Func<System.Collections.Generic.IReadOnlyList<Vector3>> persons, CrashRigQueue? crashRigs = null)
     {
@@ -45,7 +47,7 @@ internal sealed class AiFlightAssembler
         _crashRigs = crashRigs;
         _policy = policy;
         _liveries = liveries;
-        _worldEffects = worldEffects;
+        _rigFactory = rigFactory;
         _worldRoot = worldRoot;
         _aircraft = aircraft;
         _world = world;
@@ -172,7 +174,6 @@ internal sealed class AiFlightAssembler
             {
                 PlayerIndex = FlightRoster.ShooterIdBase + index,
                 IsHumanPiloted = false,
-                Pilot = spawn.Pilot,
                 PlaneModel = planeModel,
                 Props = prepared.Props,
                 WingLights = prepared.WingLights,
@@ -195,18 +196,16 @@ internal sealed class AiFlightAssembler
                 Inert = spawn.Inert,
                 Team = spawn.Team,
                 Shake = new PlaneShake(_aircraft.Shakes),
-            });
+            }, spawn.Pilot);
             // The roster block's nitro slot installs the injector used by an AI's nitro evade.
             controller.Nitro.Installed = spawn.Nitro;
             // The block's objective marker rides the aeroplane itself, so it wakes, moves and dies
             // with it. Resolved here for the same reason the name above is: the string table and
             // the block meet at the spawn, and the targeting path holds no table.
-            controller.ObjectiveTarget = spawn.ObjectiveMarker;
             if (spawn.ObjectiveMarker)
             {
-                controller.ObjectiveTypeLabel = MarkerLabel(spawn.ObjectiveTypeLabel);
-                controller.ObjectiveCategory = MarkerLabel(spawn.ObjectiveCategory);
-                controller.ObjectiveCategoryId = TargetRef.CategoryOf(spawn.ObjectiveCategory);
+                controller.Objective = new ObjectiveMark(true, MarkerLabel(spawn.ObjectiveTypeLabel),
+                    MarkerLabel(spawn.ObjectiveCategory), TargetRef.CategoryOf(spawn.ObjectiveCategory));
             }
             onCreated(controller);
 
@@ -247,7 +246,7 @@ internal sealed class AiFlightAssembler
             if (_aircraft.TurretDefs is { } turretDefs && stats.TurretMounts.Count > 0)
             {
                 controller.Weapons.Turrets = TurretController.BuildCarried(
-                    turretDefs, stats, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
+                    turretDefs, stats.TurretMounts, stats.DefName, planeModel, _aircraft.WeaponDefs, controller, _world.Projectiles,
                     new GunVoiceHome(controller, _world.Sounds, _world.SoundDefs, _world.HumanPositions));
                 if (controller.Weapons.Turrets.Length > 0)
                 {
@@ -291,12 +290,12 @@ internal sealed class AiFlightAssembler
 
             if (_world.CrashProgram != null && _world.WorldScene != null)
             {
-                if (_worldEffects == null)
-                    throw new InvalidOperationException("crash-enabled AI assembly needs world effects");
+                if (_rigFactory == null)
+                    throw new InvalidOperationException("crash-enabled AI assembly needs a crash rig factory");
                 // The planes gamez goes in here exactly as it does on the player rig: the destroy
                 // def's `chuteman` is a template root of planes.zbd, and an asymmetry here would
                 // give the parachute to one kind of kill only.
-                var rig = _worldEffects!.BeginFlightCrashRuntime(controller, planeBuilder, spawn.PlaneName,
+                var rig = _rigFactory!.BeginFlightCrashRuntime(controller, planeBuilder, spawn.PlaneName,
                     _world.Gamez, _world.WorldScene, _aircraft.Textures, _world.CrashProgram, verbose: false,
                     worldSounds: _world.WorldRuntime?.Sounds, planesGamez: _aircraft.PlanesGamez);
                 // The rig is the heaviest block here and the only one the aeroplane does not need in
@@ -459,7 +458,7 @@ internal sealed class AiFlightAssembler
             return null;
         }
 
-        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName), PaintModel.Under(scheme, _aircraft.PlanesGamez, _aircraft.Textures, planeName));
+        var made = new PlanePainter(_aircraft.Textures, _liveries.Patterns, scheme, prefix, AirframeLivery.For(planeName), PaintModels.Under(scheme, _aircraft.PlanesGamez, _aircraft.Textures, planeName));
         _painters[key] = made;
         Log.Info("world", $"[paint] {planeName} ({prefix}): {scheme}{(made.PatternMissesAircraft ? $": pattern '{scheme.FolderName}' ships no {prefix} skins, decals only" : "")}");
         return made;

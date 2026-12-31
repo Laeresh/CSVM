@@ -6,6 +6,8 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session;
 using CSVM.Utils;
 using Godot;
@@ -359,7 +361,7 @@ internal static class CraterSuites
     private static Vector3 Ground(TestContext ctx, List<StaticBody3D> plates, string name, Vector3 at, int surfaceId)
     {
         var plate = CombatSuites.Plate(name, new Vector3(120f, 0.2f, 120f), at);
-        plate.SetMeta(SceneBuilder.SurfaceIdMeta, surfaceId);
+        plate.SetMeta(BuiltNode.SurfaceIdMeta, surfaceId);
         ctx.Host.AddChild(plate);
         plates.Add(plate);
         return at;
@@ -382,7 +384,7 @@ internal static class CraterSuites
             return;
         }
 
-        ctx.Check(!SceneBuilder.CanModify(spot.Body), $"the spot's node carries no can_modify stamp ({spot.Body.GetParent()?.Name})");
+        ctx.Check(!BuiltNode.CanModify(spot.Body), $"the spot's node carries no can_modify stamp ({spot.Body.GetParent()?.Name})");
         var textures = new TextureArchive(ctx.ChapterTextures(Chapter));
         var plays = new List<(string Name, Vector3 At)>();
         var scorches = new List<(string? Effect, bool Carved)>();
@@ -485,7 +487,7 @@ internal static class CraterSuites
             declineAll = true;
             var above = spot.At + new Vector3(0f, 1500f, 0f);
             plate = CombatSuites.Plate("crater-gate-control", new Vector3(60f, 0.2f, 60f), above);
-            plate.SetMeta(SceneBuilder.CanModifyMeta, true);
+            plate.SetMeta(BuiltNode.CanModifyMeta, true);
             ctx.Host.AddChild(plate);
             var control = Drop(pool, choker, above + new Vector3(0f, 20f, 0f), plays);
             ctx.Same(1, asked, $"a round on a can_modify collider is handed to the sink");
@@ -515,7 +517,7 @@ internal static class CraterSuites
 
     private static int CountCanModify(Node node)
     {
-        int count = SceneBuilder.CanModify(node) ? 1 : 0;
+        int count = BuiltNode.CanModify(node) ? 1 : 0;
         foreach (var child in node.GetChildren())
         {
             count += CountCanModify(child);

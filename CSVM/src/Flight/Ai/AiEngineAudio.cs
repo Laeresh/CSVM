@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -18,7 +18,7 @@ namespace CSVM.Flight.Ai;
 /// who hears this. No crash or graze one-shots either: an AI kill is audible from the crash
 /// animation's own authored sound events.
 /// </summary>
-public sealed partial class AiEngineAudio : Node3D
+public sealed partial class AiEngineAudio : Node3D, IEngineVoice
 {
     /// <summary>The nitro loop's sound definition, looked up by this literal name at vehicle-def
     /// load rather than authored per airframe, so every aircraft's injector sounds the same.</summary>
@@ -63,7 +63,7 @@ public sealed partial class AiEngineAudio : Node3D
     /// or returns null when the session found no sound archive. The spawner's whole share of the
     /// job; call it after the controller has joined the tree, since the cull reads a world position.
     /// <paramref name="listeners"/> left null falls back to the node's own viewport camera.</summary>
-    public static AiEngineAudio? Attach(FlightController controller, SoundArchive? archive,
+    public static AiEngineAudio? Attach(Node3D controller, SoundArchive? archive,
         IReadOnlyDictionary<string, SoundDef>? defs, PlaneStats stats,
         Func<IReadOnlyList<Vector3>>? listeners = null, EngineVoiceDuck? voiceDuck = null)
     {

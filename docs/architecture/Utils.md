@@ -13,6 +13,21 @@ flare band. They live here so `Mech3` and `Effects` can name them without depend
 `Display.SplitScreen`, which keeps the private per-player, own-airframe and first-person bands and
 builds the masks.
 
+## src/Utils/CollisionLayers.cs
+The named physics collision layers, world, aircraft and moving hull, plus the combined mask. The first and only
+place a layer bit is given a meaning; a new layer goes here rather than inline at a collider.
+
+## src/Utils/IRayQuery.cs
+The ray half of the seam onto the live physics world, with the `RayReport` a cast answers with. A
+caller that asks for a line of sight and nothing else takes this one, as a carried turret does.
+`Flight/Airframe/IWorldQuery.cs` extends it by the sweep and the overlap test, which name an
+airframe's collision parts.
+
+## src/Utils/GodotRayQuery.cs
+`IRayQuery` over Godot's `DirectSpaceState`. It resolves the wrapped node's world at each call rather than
+caching it, since the node may be bound before it joins the tree, and holds its one reused query object.
+`Flight/Airframe/GodotWorldQuery.cs` extends it by the sweep and the overlap test.
+
 ## src/Utils/HoldToRepeat.cs
 Tap-versus-hold timing for a single button: `Press` arms the timer, `Tick(dt)` returns true once
 the initial delay has elapsed and then once per repeat interval until `Release`. A zero repeat
@@ -57,8 +72,9 @@ wrap greedily over these pieces.
 ## src/Utils/Lines.cs
 The remake's own player-facing lines: `Lines.Text("lobby.team_first")` reads `team_first` from
 `CSVM/data/text/<language>/lobby.json`, `Lines.Format` fills its `{0}` slots, and `Lines.Texts` reads
-a list. The launch binds the language from the install's string table
-([`src/Mech3/UiStrings.cs`](Mech3.md)), the system's language only while there are no game files. A
+a list. `Lines.Numbered` keeps the filled line, for a caption drawn each frame with a number from a small
+range. The launch binds the language from the install's string table
+([`src/Mech3/Files/UiStrings.cs`](Mech3.md)), the system's language only while there are no game files. A
 line the language lacks reads in English, so a new language is a new folder and one arm in `Use` and
 `OfResource`. The original's own rows come from `UiStrings` and `Messages` instead.
 
@@ -209,7 +225,7 @@ direct. Why the wait matters: `docs/verification.md` PERF-43.
 
 ## src/Utils/SceneCopy.cs
 A node subtree's copy for the three places that duplicate one in play: the splitscreen cloud decks
-(`Launch/GameSession.cs`), the staged chute figures (`Mech3/WorldSession.cs`) and the glTF
+(`Launch/GameSession.cs`), the staged chute figures (`Session/World/WorldSession.cs`) and the glTF
 export (`Tooling/GltfExporter.cs`). `Duplicate()` builds each geometry node's property list, which
 under the separate render thread queues a call that writes into the caller's finished stack frame
 and kills the process. The copy reads a geometry node's properties off its class, then its
@@ -326,6 +342,16 @@ makes its own `Shader` (ocean, wind streaks, heat shimmer, precipitation, fog-vo
 `new Shader { Code = ... }` site notes its text too, or a headless suite could make a shader no
 windowed process ever compiles. Collects only between the harness's `Begin` and `Take`.
 
+## src/Utils/ShaderOrder.cs
+Finds a shader text that takes a derivative after a `discard`: `dFdx`, `dFdy`, `fwidth`, or a
+`texture()` whose sampler has mip levels. The result is undefined there. NVIDIA and lavapipe keep a discarded pixel
+running and show nothing. On AMD the mip level then changes from render to render, so a dithered surface shimmers and
+no golden of it repeats. Godot's scene shader takes derivatives of its own after the text, for the edge
+`ALPHA_ANTIALIASING_EDGE` switches on, and its scissor discards first, so that pair counts too (`docs/org/textures.md`).
+The checker follows `fragment()` and `light()` through the functions they call and through `res://` includes. The suite
+`shader-discard-order` holds every generator to it, with the fade copy, the burning canvas and the driven car edited
+out of each text, and `TestHarness` every text a suite hands to Godot.
+
 ## src/Utils/Rng.cs
 The session's randomness policy: one master seed and a named generator per subsystem derived from
 it, independent across subsystems so a draw added to one cannot shift another's. The stream names
@@ -352,7 +378,8 @@ Dev-facing tuning-override layer: static `Config` parses an optional sparse `res
 a present key, else the caller's in-code `const` default, read through at the point of use. Keys
 are `moduleCamelCase.fieldCamelCase`, grouped one nesting level in the JSON and flattened to
 dot-keys. Nothing writes the file and `config.json` is git-ignored, so the consts stay canonical;
-querying a key is also what registers it for `--dump-config`. `Config` names none of the modules
+querying a key is also what registers it for `--dump-config`, with the default the caller passed.
+`FloatOverride` answers null where the file names no value. `Config` names none of the modules
 that read it: the startup read of every key is `Launch/TuningWarmup.cs`.
 
 ## src/Utils/EffectsLevel.cs
@@ -432,14 +459,14 @@ A live change runs `EnhancedLook.FollowWordSettings`, which has `Launch/Vegetati
 (`Follow`); a mode switch recuts them too. The VIDEO page shows it as the Vegetation dropdown under View Distance.
 
 ## src/Utils/VegetationModelsSetting.cs
-How far the Rich vegetation draws its near 3D models (`Mech3/VegetationModels.cs`): `off`, `near` (400 to 600 m, the default),
+How far the Rich vegetation draws its near 3D models (`Mech3/Vegetation/VegetationModels.cs`): `off`, `near` (400 to 600 m, the default),
 `far` (600 to 900 m), `veryfar` (900 to 1350 m) or `extreme` (1200 to 1800 m); `VegetationModels.BandFor` holds the bands.
 `veryfar` and `extreme` also push the Rich cards' fade, their cells' ranges, the clump handover and C3's crown models out 1.5x or 2x
 (`VegetationModels.Reach`), so the models stand where cards still draw; other clutter keeps the View Distance fade. It resolves as `VegetationQualitySetting` does: `--vegetation-models=`,
 the saved `vegetationModels` word, the `graphics.vegetationModels` key, then `near` on every machine and under `--det`, the Steam Deck
 included. A live change runs `EnhancedLook.FollowWordSettings`, which recuts the clutter with no rebuild: the model cells drop
 or stand and take the word's range, the cards and models take its band. The VIDEO page shows it as the 3D Scenery dropdown under
-Vegetation, since a word other than `off` also draws C5's script-built city (`Mech3/CityModels.cs`).
+Vegetation, since a word other than `off` also draws C5's script-built city (`Mech3/City/CityModels.cs`).
 
 ## src/Utils/CloudShadowSetting.cs
 Whether Enhanced draws the cloud shadows (`Effects/CloudShadow.cs`): `off` or `on`. It resolves as `GroundCoverSetting` does:
@@ -459,7 +486,7 @@ Volumetric Clouds.
 Whether Enhanced draws its long, bright tracers (`Effects/GunfireLook.cs`): `off` or `on`. It resolves as `SpeedWispsSetting` does: `--bright-tracers=`, the saved `brightTracers` word, the `graphics.brightTracers` key, then `off`. It has no live-apply hook: the rounds read `Drawn` every frame. The VIDEO page shows it as the Bright Tracers dropdown under Speed Wisps.
 
 ## src/Utils/SpeedWispsSetting.cs
-Whether Enhanced draws the authored speed cue wisps (`Flight/Hud/SpeedCue.cs`): `off` or `on`. It resolves as
+Whether Enhanced draws the authored speed cue wisps (`Effects/SpeedCue.cs`): `off` or `on`. It resolves as
 `CloudShadowSetting` does: `--speed-wisps=`, the saved `speedWisps` word, the `graphics.speedWisps` key, then `off`.
 It has no live-apply hook: the cue reads `Drawn` every step, which is always true under Original graphics, and clears
 its live wisps on the step the word turns them off. The VIDEO page shows it as the Speed Wisps dropdown under Global
@@ -556,8 +583,8 @@ lighting lab's toggle, unsaved as the cloud lab's is. The VIDEO page shows it as
 Volumetric Clouds.
 
 ## src/Utils/GroundCoverSetting.cs
-How the Rich vegetation draws grass and crops near the camera: `off`, `shells` (`Mech3/GroundCoverShells.cs`) or `cards`
-(`Mech3/GroundCover.cs`), the default. It resolves as `VegetationModelsSetting` does: `--ground-cover=`, the saved
+How the Rich vegetation draws grass and crops near the camera: `off`, `shells` (`Mech3/Vegetation/GroundCoverShells.cs`) or `cards`
+(`Mech3/Vegetation/GroundCover.cs`), the default. It resolves as `VegetationModelsSetting` does: `--ground-cover=`, the saved
 `groundCover` word, the `graphics.groundCover` key, then `cards` under `--det` and otherwise `FallbackFor(integrated)`: `off` on an
 integrated GPU (the Steam Deck) under `default_integrated_gpu`, `cards` otherwise, whatever the OS. A live change reaches
 `Launch/VegetationStage.cs`'s `Follow`, which builds the word's cover and drops the other with no
@@ -616,7 +643,7 @@ carries four rungs, that being the original's own shape. `SizeList.Including` wi
 the screen holds it, which is how a hand-written size is shown, picked and saved back rather than replaced; `Unknown` is the engine-free list, `SavedWord`
 the `--det` guard. `Resolve` layers the saved `resolution` over the list, a size the screen cannot hold falling back to that fallback and never to the
 nearest, which would hand the player an aspect ratio they did not pick; a `Pinned` mode, which borderless is, takes the fallback whatever is saved, and both
-Options screens draw the size row dead under it. `Apply` sizes only a windowed window and re-centres it, a resize growing off-screen; Godot's exclusive
+Options screens draw the size row dead under it. `Apply` sizes only a windowed window, through `Window.Size` so the picture follows on X11 too, and re-centres it, a resize growing off-screen; Godot's exclusive
 fullscreen keeps the screen's size on Windows and switches no display mode, so the chosen size becomes the render target through `Window.ContentScaleSize`.
 
 ## src/Utils/ModFolders.cs
@@ -663,14 +690,14 @@ apply; `UI/Boards/ComfortQuads.cs` reads it each frame and `UI/Boards/XrVignette
 ## src/Utils/SpyglassScaleSetting.cs
 The player's Spyglass Size as a word, `100`, `125`, `150` or `200`, and the factor it spells, a registered
 word setting with no flag: the saved `spyglassScale` word, the `hud.spyglassScale` key, then 100, the decoded
-size. Its `Take` stores the factor as `Current` at launch and on every options apply; `Flight/Hud/HudMetrics.cs`
+size. Its `Take` stores the factor as `Current` at launch and on every options apply; `Display/HudMetrics.cs`
 reads it each frame for `Flight/Hud/TargetHud.cs`'s flat disc. The headset ring keeps its own factor. The GAME
 OPTIONS page shows it as the Spyglass Size dropdown under HUD Layout.
 
 ## src/Utils/BracketScaleSetting.cs
 The player's Bracket Size as a word, `100`, `125`, `150` or `200`, and the factor it spells. It resolves as
 `SpyglassScaleSetting` does: the saved `bracketScale` word, the `hud.bracketScale` key, then 100, the decoded box.
-Its `Take` stores the factor as `Current`; `Flight/Hud/HudMetrics.cs` reads it each frame for
+Its `Take` stores the factor as `Current`; `Display/HudMetrics.cs` reads it each frame for
 `Flight/Hud/TargetHud.cs`'s flat bracket box. The headset's cards keep the decoded box. The GAME OPTIONS page shows
 it as the Bracket Size dropdown under Spyglass Size.
 

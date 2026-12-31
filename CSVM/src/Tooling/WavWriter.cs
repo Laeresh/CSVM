@@ -8,7 +8,7 @@ namespace CSVM.Tooling;
 /// <summary>
 /// Encodes mono 16-bit samples as a RIFF/WAVE file, plain PCM or MS ADPCM, managed and
 /// dependency-free like <see cref="Extraction.PngWriter"/>. The ADPCM layout is the one
-/// <see cref="Mech3.WavFile"/> decodes, and the one <c>docs/formats/sounds.md</c> says the game ships.
+/// <see cref="Mech3.Files.WavFile"/> decodes, and the one <c>docs/formats/sounds.md</c> says the game ships.
 /// That is fmt tag 2, 4 bits a sample and the seven standard coefficient pairs. A <c>fact</c> chunk
 /// carries the true sample count. Engine-free, so the unit tests round-trip it through the reader.
 /// </summary>

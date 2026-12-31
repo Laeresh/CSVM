@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -202,7 +203,7 @@ internal sealed class DestructibleDamage
         own.LastShooter = -1;
         // In the `damage:` family on purpose, since this kill spends no HP. Without a line of its
         // own, a sweep for what died reads a demolished part as one nobody ever touched.
-        Log.Info("anim", $"damage: {AnimRuntime.NameOf(own.Anchor)} DESTROYED by a call to '{target.AnimName ?? target.Name}', death sequence run");
+        Log.Info("anim", $"damage: {BuiltNode.NameOf(own.Anchor)} DESTROYED by a call to '{target.AnimName ?? target.Name}', death sequence run");
         if (HealthyNodeNameOf(own.Def) is { } healthyNode)
             _rt.DestructibleKilled?.Invoke(healthyNode);
         RunDeathSequence(own);
@@ -412,7 +413,7 @@ internal sealed class DestructibleDamage
         {
             if (!destroyed)
                 _damagesLogged++;
-            Log.Info("anim", $"damage: -{healthDamage:0.##} on {AnimRuntime.NameOf(inst.Anchor)} HP {before:0.##}→{inst.Health:0.##}{(destroyed ? " DESTROYED, death sequence run" : $" [stage {inst.DamageStage}]")}");
+            Log.Info("anim", $"damage: -{healthDamage:0.##} on {BuiltNode.NameOf(inst.Anchor)} HP {before:0.##}→{inst.Health:0.##}{(destroyed ? " DESTROYED, death sequence run" : $" [stage {inst.DamageStage}]")}");
         }
         if (destroyed || inst.DamageStage != stageBefore)
             _rt.DestructibleDamaged?.Invoke(inst);

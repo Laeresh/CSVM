@@ -3,7 +3,7 @@
 
 // Enhanced Graphics only: an armed fog volume (C5's street strips) seen from outside greys what lies
 // inside it into the volume zone's own fog, over the stretch of the view ray that runs inside the
-// volume. WeatherRig.PublishVolumeFog fills the texture: row 0 holds the volume zone's linear fog
+// volume. FogVolumeBody.Publish fills the texture: row 0 holds the volume zone's linear fog
 // colour, then its range and altitude; row v + 1 holds volume v's outward face planes (normal, D),
 // padded with planes that never bind. Rule: docs/org/weather.md, the volume approach.
 global uniform sampler2D csky_fog_volume_data;
@@ -33,7 +33,7 @@ vec3 csky_fog_volume_color() {
 // wears the view's own fog. The zone's fog runs over the horizontal metres of the ray inside the
 // volume, thinned by how deep the ray passes inside, and the view's share is taken off as an alpha
 // over the fogged pixel. The volume is convex, so the stretch is the latest entry and earliest exit
-// over its face planes. A camera inside a volume never draws this (WeatherRig.VolumeBody).
+// over its face planes. A camera inside a volume never draws this (FogVolumeBody).
 float csky_fog_volume_over(int row, vec3 eye, vec3 ray, float t_end) {
     if (row < 1 || row > csky_fog_volume_count) {
         return 0.0;

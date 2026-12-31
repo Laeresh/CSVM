@@ -1,3 +1,4 @@
+using CSVM.Display;
 using Godot;
 
 namespace CSVM.Flight.Hud;

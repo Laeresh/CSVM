@@ -1,6 +1,8 @@
 using System;
 using System.Threading.Tasks;
 using CSVM.Mech3;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -241,10 +243,8 @@ internal sealed partial class BakedSmoke : MultiMeshInstance3D
 /// its mirroring and its roll.</summary>
 internal sealed class BakedSmokeRenderer(float from) : IEmitterRenderer
 {
-    /// <summary>How many sprites such a state names, so every take, mirroring and roll comes up.</summary>
-    public const int Looks = BakedSmoke.Takes * 2 * Rolls;
-
-    private const int Rolls = 16;
+    // 16. A state names one sprite a look, so every take, mirroring and roll comes up.
+    private const int Rolls = GeneratedEffects.BakedLooks / (BakedSmoke.Takes * 2);
 
     // TUNE. How bright a coloured ramp shines by itself. A rocket's trail is born in its burning motor's colour.
     private const float OwnLight = 0.75f;

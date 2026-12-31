@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -339,18 +340,18 @@ internal static class SeatFields
     /// first, then the spec's bots, the command line's or the join board's. Null without bots, so such a
     /// launch keeps its panes as its seats. Random planes and blank callsigns are drawn as a host draws
     /// them, under <paramref name="rules"/> where given (<see cref="CourseRules"/>), plane mods included.</summary>
-    internal static Net.NetSeat[]? LocalVersusField(SessionSpec spec, Messages messages, Net.NetPlaneRules? rules = null)
+    internal static Net.NetSeat[]? LocalVersusField(AircraftSpec aircraft, MatchSpec match, Messages messages, Net.NetPlaneRules? rules = null)
     {
-        if (spec.Match.VsBots.Count == 0)
+        if (match.VsBots.Count == 0)
         {
             return null;
         }
 
-        var seats = Net.NetSeats.LocalPanes(spec.Aircraft.Players);
-        int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(spec.Match, seats, messages, rules));
+        var seats = Net.NetSeats.LocalPanes(aircraft.Players);
+        int left = Net.NetSeats.AddBots(seats, Net.NetSeats.OfflinePeer, ResolveBots(match, seats, messages, rules));
         Net.NetSeats.Validate(seats, Net.NetSeats.OfflinePeer);
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - spec.Aircraft.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
+        Log.Info("core", $"local roster of {seats.Count} seat(s), {seats.Count - aircraft.Players} of them bots{(left > 0 ? $", {left.ToString(inv)} left out of the {Net.NetSeats.MaxPlayers.ToString(inv)}-seat field" : "")}");
         LogBotSeats("local", seats);
         return seats.ToArray();
     }
@@ -358,10 +359,10 @@ internal static class SeatFields
     /// <summary>A command-line host's roster: this machine's own seats, then one per peer that got
     /// in, then the spec's bots. The remote seats fly the local pilot's airframe, the same limit a
     /// menu host has.</summary>
-    internal static Net.NetSeat[] CliHostField(SessionSpec spec, Net.INetTransport wire, Messages messages)
+    internal static Net.NetSeat[] CliHostField(AircraftSpec aircraft, MatchSpec match, Net.INetTransport wire, Messages messages)
     {
         var seats = new List<Net.NetSeat>();
-        for (int i = 0; i < spec.Aircraft.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
+        for (int i = 0; i < aircraft.Players && seats.Count < Net.NetSeats.MaxPlayers; i++)
         {
             seats.Add(new Net.NetSeat
             {
@@ -370,7 +371,7 @@ internal static class SeatFields
                 FlownHere = true,
                 Callsign = Net.NetSeats.PlayerTag(i),
                 Unnamed = i == 0,
-                PlaneNode = i < spec.Aircraft.PlaneNames.Count ? spec.Aircraft.PlaneNames[i] : spec.Aircraft.PlaneName,
+                PlaneNode = i < aircraft.PlaneNames.Count ? aircraft.PlaneNames[i] : aircraft.PlaneName,
             });
         }
 
@@ -387,13 +388,13 @@ internal static class SeatFields
                 SeatIndex = seats.Count,
                 Callsign = $"guest {peer.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
                 Unnamed = true,
-                PlaneNode = spec.Aircraft.PlaneName,
+                PlaneNode = aircraft.PlaneName,
             });
         }
 
         // The command line's bots, after every guest. Random planes and callsigns are drawn here,
         // on the host alone. The roster carries real ones to every guest, which seats no bot.
-        int left = Net.NetSeats.AddBots(seats, wire.LocalPeer, ResolveBots(spec.Match, seats, messages));
+        int left = Net.NetSeats.AddBots(seats, wire.LocalPeer, ResolveBots(match, seats, messages));
         WarnBotsLeftOut(left, "bot(s)", "guests");
         Net.NetSeats.Validate(seats, wire.LocalPeer);
         Log.Info("core", $"net: host roster of {seats.Count} seat(s), {System.Linq.Enumerable.Count(seats, s => s.IsBot)} of them bots");
@@ -429,11 +430,11 @@ internal static class SeatFields
             ? course.Limits(default)
             : null;
 
-    /// <summary>Why <paramref name="course"/> refuses the planes <paramref name="spec"/> names, each pane's and
-    /// each bot's that is not Random, or null where it admits them all (<see cref="Flight.Modes.Course.Refuses"/>).</summary>
-    internal static string? CoursePlaneRefusal(SessionSpec spec, Flight.Modes.Course course) =>
-        course.Refuses(System.Linq.Enumerable.Concat(spec.Aircraft.PlaneNames.Count > 0 ? spec.Aircraft.PlaneNames : new[] { spec.Aircraft.PlaneName },
-            System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(spec.Match.VsBots, bot => bot.Plane))));
+    /// <summary>Why <paramref name="course"/> refuses the planes <paramref name="aircraft"/> names for each pane and
+    /// <paramref name="match"/> for each bot that is not Random, or null where it admits them all (<see cref="Flight.Modes.Course.Refuses"/>).</summary>
+    internal static string? CoursePlaneRefusal(AircraftSpec aircraft, MatchSpec match, Flight.Modes.Course course) =>
+        course.Refuses(System.Linq.Enumerable.Concat(aircraft.PlaneNames.Count > 0 ? aircraft.PlaneNames : new[] { aircraft.PlaneName },
+            System.Linq.Enumerable.OfType<string>(System.Linq.Enumerable.Select(match.VsBots, bot => bot.Plane))));
 
     /// <summary>Remake-only rule (docs/org/multiplayer-messages.md, the bot outlaw paragraph).
     /// The militia/airframe pairs whose def's weapons <paramref name="rules"/> allow whole

@@ -248,7 +248,7 @@ public sealed record EnhancedSoundTuning
     /// lacks and <paramref name="tuning"/> leaves at <paramref name="under"/>'s value stays out.</summary>
     public static string WithValues(string? existing, EnhancedSoundTuning tuning, EnhancedSoundTuning? under = null)
     {
-        var root = Mech3.VegetationSidecar.ObjectToRewrite(existing, "tuning");
+        var root = Mech3.Vegetation.VegetationSidecar.ObjectToRewrite(existing, "tuning");
         var written = tuning.Written();
         var values = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
         foreach (var field in Fields)
@@ -304,7 +304,7 @@ public sealed record EnhancedSoundTuning
         bool viaGodot = path.StartsWith("res://", StringComparison.Ordinal);
         if (keepBytes)
         {
-            Mech3.SoundDefs.ShippedEnhanced = null;
+            Mech3.Files.SoundDefs.ShippedEnhanced = null;
         }
         if (viaGodot ? !Godot.FileAccess.FileExists(path) : !File.Exists(path))
         {
@@ -317,7 +317,7 @@ public sealed record EnhancedSoundTuning
             byte[] bytes = viaGodot ? Godot.FileAccess.GetFileAsBytes(path) : File.ReadAllBytes(path);
             if (keepBytes)
             {
-                Mech3.SoundDefs.ShippedEnhanced = bytes;
+                Mech3.Files.SoundDefs.ShippedEnhanced = bytes;
             }
             return bytes;
         }, baseline);

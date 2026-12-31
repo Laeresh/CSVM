@@ -5,6 +5,9 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Paint;
 using CSVM.Utils;
 using Godot;
@@ -165,8 +168,9 @@ internal static class PaintLayoutSuites
             return;
         }
 
-        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!, mod.Livery());
-        var model = PaintModel.For(planes, textures, Mod);
+        ModAirframes.Add(planes, mod.Id, mod.KindOf, mod.Read(ModPlanes.ModelFile)!);
+        AirframeLivery.Bring(mod.Id, mod.Livery());
+        var model = PaintModels.For(planes, textures, Mod);
         var skin = model?.Skins().FirstOrDefault(s => s.Skin == Panel) ?? default;
         ctx.Check(skin.Surfaces?.Count > 0, $"its own texture is a skin with surfaces ({skin})");
         var job = new PaintJob { Name = "Mod", Scale = 1, Colors = Stock(null).Colors };
@@ -304,7 +308,7 @@ internal static class PaintLayoutSuites
         }
 
         var holder = new Node3D { Name = name };
-        holder.SetMeta(AnimRuntime.NameMeta, name);
+        holder.SetMeta(BuiltNode.NameMeta, name);
         holder.AddChild(new MeshInstance3D { Name = "mesh", Mesh = mesh });
         parent.AddChild(holder);
     }

@@ -64,7 +64,7 @@ public static class GroundPlacer
 
     /// <summary>The footprint radius of <paramref name="prefab"/> in metres.</summary>
     public static float Footprint(string prefab, CareerTunes tunes) =>
-        tunes.PrefabFootprints.TryGetValue(prefab, out float r) ? r : tunes.DefaultFootprint;
+        tunes.Sortie.PrefabFootprints.TryGetValue(prefab, out float r) ? r : tunes.Sortie.DefaultFootprint;
 
     /// <summary>Whether a footprint of <paramref name="radius"/> at (x, z) may hold a target, and
     /// the ground point it stands on. The height is the lowest sample, so no corner floats.</summary>
@@ -90,7 +90,7 @@ public static class GroundPlacer
         }
 
         // Rise across the whole footprint against the rise the slope limit allows over it.
-        float allowed = 2f * radius * MathF.Tan(Mathf.DegToRad(tunes.MaxPlacementSlopeDeg));
+        float allowed = 2f * radius * MathF.Tan(Mathf.DegToRad(tunes.Sortie.MaxPlacementSlopeDeg));
         if (high - low > allowed || ground.Occupied(x, z, radius))
         {
             return null;
@@ -127,7 +127,7 @@ public static class GroundPlacer
 
     private static Vector3? FindSpot(float x, float z, float radius, IGroundProbe ground, List<PlacedTarget> placed, CareerTunes tunes)
     {
-        for (float shift = 0f; shift <= tunes.MaxPlacementShift; shift += tunes.PlacementSearchStep)
+        for (float shift = 0f; shift <= tunes.Sortie.MaxPlacementShift; shift += tunes.Sortie.PlacementSearchStep)
         {
             int bearings = shift == 0f ? 1 : RingPoints;
             for (int i = 0; i < bearings; i++)

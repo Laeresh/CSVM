@@ -54,7 +54,7 @@ public class CareerProvisionsTests
         }
 
         int lost = fed.Hands.Crew[1].Morale - state.Hands.Crew[1].Morale;
-        Assert.Equal(crates * 4 >= state.Hands.Crew.Count ? 0 : state.Tunes.MoraleShortRations, lost);
+        Assert.Equal(crates * 4 >= state.Hands.Crew.Count ? 0 : state.Tunes.Crew.MoraleShortRations, lost);
     }
 
     [Fact]
@@ -72,5 +72,5 @@ public class CareerProvisionsTests
     private static int Spent(CareerState state) => state.Ledger.Entries.Where(e => e.Category == LedgerCategory.Provisions).Sum(e => e.Cash);
 
     private static CareerState Gang() =>
-        CareerState.New("Cook", Seed, Enumerable.Range(0, 2).Select(i => CareerState.Starter(CareerTunes.Default.StartingAirframes[i], i, null)));
+        CareerState.New("Cook", Seed, Enumerable.Range(0, 2).Select(i => CareerState.Starter(CareerTunes.Default.Sortie.StartingAirframes[i], i, null)));
 }

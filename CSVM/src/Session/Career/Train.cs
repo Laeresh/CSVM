@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -148,7 +152,7 @@ internal sealed partial class Train : Node
         for (int k = 0; k < consist.Count; k++)
         {
             if (kit.Template(consist[k]) is not { } template
-                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
             {
                 Log.Warn("core", $"train {number}: no '{consist[k]}' to copy, not built");
                 parent.RemoveChild(holder);
@@ -156,7 +160,7 @@ internal sealed partial class Train : Node
                 return null;
             }
             copy.Name = $"pm_{consist[k]}_train{number}_{k}";
-            copy.SetMeta(AnimRuntime.NameMeta, copy.Name);
+            copy.SetMeta(BuiltNode.NameMeta, copy.Name);
             holder.AddChild(copy);
             roots.Add(copy);
             placed.Add(new GeneratedModels.Placed(consist[k], copy.Name, IndexBase + (number * IndexBlock) + k));
@@ -164,7 +168,7 @@ internal sealed partial class Train : Node
 
         world.IndexNames(holder);
         // The name query claims each root, which keeps the moving cars out of the world merge.
-        var models = GeneratedModels.Wire(world, holder, placed, gamez.Generated?.Seed ?? 0);
+        var models = GeneratedModels.Wire(world, holder, placed, gamez.Generated()?.Seed ?? 0);
         var cars = new List<Car>();
         float offset = 0f;
         for (int k = 0; k < consist.Count; k++)

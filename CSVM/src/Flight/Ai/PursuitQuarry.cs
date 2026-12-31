@@ -1,4 +1,3 @@
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using Godot;
 
@@ -59,7 +58,7 @@ public readonly struct PursuitQuarry
         {
             return null;
         }
-        var aircraft = target as FlightController;
+        var aircraft = target as IPilotedAircraft;
         return new PursuitQuarry
         {
             Position = position,

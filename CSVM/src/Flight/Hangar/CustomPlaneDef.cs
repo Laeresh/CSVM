@@ -136,10 +136,10 @@ public sealed class CustomPlaneDef
 
     /// <summary>The id of the paint job worn over <see cref="PaintPattern"/>, or null. The pattern beside it
     /// is <see cref="StockPattern"/>, which the plane wears where the job is missing. ⚠ Text from
-    /// a file or another machine: only <see cref="Mech3.PaintJobs"/> looks it up, and no path comes from it.</summary>
+    /// a file or another machine: only <see cref="Mech3.Paint.PaintJobs"/> looks it up, and no path comes from it.</summary>
     public string? PaintJob { get; set; }
 
-    /// <summary>The paint job of a plane read off the wire, by content hash (<see cref="Mech3.ReceivedPaint"/>),
+    /// <summary>The paint job of a plane read off the wire, by content hash (<see cref="Mech3.Paint.ReceivedPaint"/>),
     /// or null. Worn in place of <see cref="PaintJob"/> and never saved.</summary>
     public string? PaintHash { get; set; }
 
@@ -161,7 +161,7 @@ public sealed class CustomPlaneDef
     public int WingDecal { get; set; } = KeepDecal;
 
     /// <summary>Remake-only: each decal slot's own picture, nose, tail and wing, as
-    /// <see cref="Mech3.DecalPixels"/> pixels, or null. A picture is worn over its slot's index.</summary>
+    /// <see cref="Mech3.Paint.DecalPixels"/> pixels, or null. A picture is worn over its slot's index.</summary>
     public byte[]?[] CustomDecals { get; } = new byte[]?[HangarPaintTables.Slots];
 
     /// <summary>Per-gun-slot ammunition pick, in <c>Session.Campaign.OwnedPlane.Ammo</c>'s own encoding, or
@@ -282,7 +282,7 @@ public sealed class CustomPlaneDef
 
     /// <summary>Puts paint job <paramref name="id"/> on: its default colours as the nearest swatches, and its
     /// suggested decals where it has any.</summary>
-    public void WearJob(string id, Mech3.PaintJob job)
+    public void WearJob(string id, Mech3.Paint.PaintJob job)
     {
         ArgumentNullException.ThrowIfNull(job);
         (PaintJob, PaintPattern) = (id, StockPattern);
@@ -361,7 +361,7 @@ public sealed class CustomPlaneDef
         WingDecal = ClampDecal(WingDecal);
         for (int slot = 0; slot < CustomDecals.Length; slot++)
         {
-            CustomDecals[slot] = CustomDecals[slot] is { Length: Mech3.DecalPixels.Bytes } pixels ? pixels : null;
+            CustomDecals[slot] = CustomDecals[slot] is { Length: Mech3.Paint.DecalPixels.Bytes } pixels ? pixels : null;
         }
 
         return this;

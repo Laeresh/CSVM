@@ -1192,7 +1192,7 @@ internal static class OceanMaskRaster
     /// A painted coast carries there how far seaward of its waterline each corner lies, in fade widths,
     /// its coverage 1 less that. Down to -<see cref="Opaque"/> it is sea with no distance and full
     /// coverage, under a strip's translucent sand; below, land. <see cref="Cliff"/> marks natural cliff rock
-    /// (<see cref="Mech3.TextureArchive.IsCliffRock"/>). Only its foot on a painted coast sprays.</summary>
+    /// (<see cref="Mech3.Files.TextureArchive.IsCliffRock"/>). Only its foot on a painted coast sprays.</summary>
     public readonly record struct Tri(Vector3 A, Vector3 B, Vector3 C, Kind Kind, Color CA, Color CB, Color CC, byte Zone = 0, bool Ramp = false, Vector3 Surf = default, float Opaque = 0f, bool Cliff = false);
 
     /// <summary>A point on a cliff's or a bare solid's foot where the breakers throw spray. Seaward is

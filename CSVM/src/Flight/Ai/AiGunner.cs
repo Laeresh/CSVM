@@ -1,5 +1,6 @@
 using System;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using Godot;
@@ -7,17 +8,16 @@ using Godot;
 namespace CSVM.Flight.Ai;
 
 /// <summary>The AI's forward-gun gunnery: the lead-sphere accuracy model and the fire gates,
-/// decoded in docs/org/aiPilot/aiWeapons.md, with their authored values in
+/// decoded in docs/org/aiPilot/aiWeapons.md. The authored values are in
 /// docs/formats/ai-rosters.md (<c>ai_skill_parameters</c>) and docs/formats/vehicle.md
-/// (<c>gun_pitch</c>/<c>gun_yaw</c>). Per sim tick the host
-/// <see cref="FlightController"/> hands it the fire geometry (<see cref="Solve"/>); the gunner
-/// answers with the trigger (<see cref="WantsFire"/>) and the lead direction, perturbed inside
-/// the dead-eye cone (<see cref="ShotDirection"/>, one draw per shot). The lead solve is
+/// (<c>gun_pitch</c>/<c>gun_yaw</c>). Per sim tick the host <c>FlightController</c> hands it the
+/// fire geometry (<see cref="Solve"/>). It answers with the trigger (<see cref="WantsFire"/>) and
+/// the lead direction inside the dead-eye cone (<see cref="ShotDirection"/>, one draw per shot). The lead solve is
 /// <see cref="AimAssist.TryIntercept"/>, the same constant-velocity solver the player assist and
 /// the turret gunners consume.
 /// ⚠ <see cref="Target"/> is a plain mutable field by design: the original's mission script
 /// retargets an AI at runtime, so orders are never read-once.</summary>
-public sealed class AiGunner
+public sealed class AiGunner : IGunnerAim
 {
     /// <summary>How long a picked target is held before the pool is swept again, seconds. The
     /// engine's own hard constant: <c>FUN_004b0f20</c> writes <c>now + 20.0</c> to <c>+0x94c</c>
@@ -41,12 +41,12 @@ public sealed class AiGunner
     /// model has no <c>healthy</c> node takes it too (<c>0x004a5dc0</c>).</summary>
     public const float GroundSphereRadiusSquared = 225f;
 
-    /// <summary>The standing target of any class (a <see cref="FlightController"/>, a
+    /// <summary>The standing target of any class (a <c>FlightController</c>, a
     /// <see cref="TurretController"/> or a <see cref="DestructibleRegistry.Instance"/>), mutable
-    /// at any time; null with <see cref="AutoTarget"/> set lets the host re-acquire through
+    /// at any time. Null with <see cref="AutoTarget"/> set lets the host re-acquire through
     /// <see cref="AiTargetRanking"/>. <see cref="AiPilot.Next"/> reads it as its pursuit quarry
-    /// through <see cref="PursuitQuarry.Of"/>. ⚠ Never split this back into an aircraft field and
-    /// a ground one: that split kept every pilot on its net while its gunner aimed at the zeppelin.</summary>
+    /// through <see cref="PursuitQuarry.Of"/>. ⚠ Never split this into an aircraft field and a
+    /// ground one. A pilot then stays on its net while its gunner aims at the zeppelin.</summary>
     public object? Target;
 
     /// <summary>Re-acquire through the D12 ranking when <see cref="Target"/> is null or dead.
@@ -89,17 +89,17 @@ public sealed class AiGunner
     /// against candidate node names by <see cref="AiTargetRanking.ObjectiveBiasFor"/>. An
     /// <c>--ai</c>/egen spawn carries no roster block and so no biases, the documented gap
     /// until mission spawns attach roster identities.</summary>
-    public System.Collections.Generic.IReadOnlyList<Mech3.AiRatingBias>? RatingBiases;
+    public System.Collections.Generic.IReadOnlyList<Mech3.Files.AiRatingBias>? RatingBiases;
 
     /// <summary>Whether the ranking gives a human-piloted candidate the decoded player weight
     /// (<see cref="AiTargetRanking.PlayerWeight"/>) over the base one. The campaign, Instant Action
     /// and <c>--ai=</c> keep it; a bot seat's pilot is armed with it off, because a Dogfight ranks
     /// every pilot alike. ⚠ Gate the weight here, never on
-    /// <see cref="FlightController.IsHumanPiloted"/>, which the aim assist, the flight model's force
+    /// <c>FlightController.IsHumanPiloted</c>, which the aim assist, the flight model's force
     /// path and the <c>"player"</c> role also read.</summary>
     public bool PlayersPreferred = true;
 
-    /// <summary>Whether this gunner opts out of <see cref="AiTargetRanking.AircraftFirst"/>, ranking
+    /// <summary>Whether this gunner opts out of <see cref="PickerRules.AircraftFirst"/>, ranking
     /// turrets and structures beside aircraft as the decoded picker does. Off by default; only a career
     /// ground defence's raider sets it, so it goes for the site while the gang is near (phase 4 B19).</summary>
     public bool StructuresWithAircraft;
@@ -142,10 +142,6 @@ public sealed class AiGunner
     {
         _rng = rng;
     }
-
-    /// <summary>The standing target when it is an aeroplane, or null: the shape the combat voice
-    /// and the airframe swap read.</summary>
-    public FlightController? AircraftTarget => Target as FlightController;
 
     /// <summary>True when this tick's geometry passed every fire gate, the AI's trigger.</summary>
     public bool WantsFire { get; private set; }
@@ -200,11 +196,11 @@ public sealed class AiGunner
     /// <summary>Turns onto the human whose round started an evade, held like a picked target
     /// (<c>0x004b9f92</c>). The next step's re-score then judges it as any other, so a human three
     /// pilots already hold sheds one of the four.</summary>
-    public void TurnOn(FlightController human, double now) => TakeTarget(human, new RankedTargetCandidate
+    public void TurnOn(ICombatAircraft human, double now) => TakeTarget(human, new RankedTargetCandidate
     {
         IsPlayer = true,
         IsAircraft = true,
-        ClassBias = human.Stats?.AiTargetBias ?? 0f,
+        ClassBias = human.TargetBias,
         ObjectiveBias = AiTargetRanking.ObjectiveBiasFor(AiTargetRanking.PlayerRole, RatingBiases),
     }, now);
 
@@ -225,7 +221,7 @@ public sealed class AiGunner
     public bool IsPrimaryTarget(object? target) =>
         target != null && PrimaryTargetName is { Length: > 0 } wanted
         && (string.Equals(TargetPool.NameOf(target), wanted, System.StringComparison.OrdinalIgnoreCase)
-            || (target is FlightController { IsHumanPiloted: true }
+            || (target is ICombatAircraft { IsHumanPiloted: true }
                 && wanted.Equals(AiTargetRanking.PlayerRole, System.StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>One tick's fire decision, in the original's gate order. All world-space;
@@ -294,7 +290,7 @@ public sealed class AiGunner
             float d2 = _judgedFrom.DistanceSquaredTo(InterceptPoint);
             float r2 = target switch
             {
-                FlightController plane => SphereRadiusSquared(plane.SphereHalfBox, plane.Attitude),
+                IFlownAircraft plane => SphereRadiusSquared(plane.SphereHalfBox, plane.Attitude),
                 SurfaceVehicle hull when hull.SphereHalfBox != Vector3.Zero => SphereRadiusSquared(hull.SphereHalfBox, hull.Body.GlobalBasis),
                 _ => GroundSphereRadiusSquared,
             };

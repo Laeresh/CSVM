@@ -78,7 +78,7 @@ internal static class ScenarioEditorSuites
             var plains = new Scenario(
                 "Weather row", "plains", 1, JobType.Patrol, string.Empty, ScenarioPlacement.Here, null, Array.Empty<string?>(),
                 Array.Empty<ScenarioMarker>(), new[] { new ScenarioFlight("Bloodhawk", 3, "Blake Aviation", 1, SkillTier.Regular, null) },
-                ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null, Weather: Mech3.BiomeProfile.WeatherKind.Sandstorm);
+                ReserveTrigger.HalfFirstWaveDown, null, null, Array.Empty<ScenarioFlight>(), null, null, Weather: Mech3.Generated.BiomeProfile.WeatherKind.Sandstorm);
             foreach (var (scenario, picked) in new[] { (plains, 4), (plains with { Map = "C2", Seed = null, Weather = null }, 0) })
             {
                 ScenarioLibrary.Current = ScenarioLibrary.Open(ScenarioLibrary.ShippedRoot, folder, ModPlanes.Current);

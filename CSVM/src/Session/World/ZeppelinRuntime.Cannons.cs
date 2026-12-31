@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -156,8 +159,8 @@ public sealed partial class ZeppelinRuntime
             }
             if (node is Node3D n3d)
             {
-                string csName = n3d.HasMeta(AnimRuntime.NameMeta)
-                    ? n3d.GetMeta(AnimRuntime.NameMeta).AsString().Trim()
+                string csName = n3d.HasMeta(BuiltNode.NameMeta)
+                    ? n3d.GetMeta(BuiltNode.NameMeta).AsString().Trim()
                     : n3d.Name.ToString();
                 if (csName.Equals(name, StringComparison.OrdinalIgnoreCase))
                 {

@@ -5,8 +5,12 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -769,10 +773,10 @@ internal static class GunHitRateSuites
                 bool any = false;
                 Walk(model, model.Transform, (mi, xf) =>
                 {
-                    if (mi.HasMeta(SceneBuilder.GamezMeshMeta))
+                    if (mi.HasMeta(BuiltNode.GamezMeshMeta))
                         replaced++;
                     var d = xf * mi.GetAabb();
-                    var g = xf * SceneBuilder.GameplayAabb(mi);
+                    var g = xf * BuiltNode.GameplayAabb(mi);
                     drawn = any ? drawn.Merge(d) : d;
                     gameplay = any ? gameplay.Merge(g) : g;
                     any = true;

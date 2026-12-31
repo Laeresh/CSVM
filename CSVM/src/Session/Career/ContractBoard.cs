@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 
 namespace CSVM.Session.Career;
 
@@ -38,21 +38,21 @@ public enum JobType
     Escort,
 
     /// <summary>Defend a client's ground site, placed as a strike's cluster on the player's team, against
-    /// two raider waves (phase 4 B19). Lost when more than <see cref="CareerTunes.GroundDefenceLossShare"/> of
+    /// two raider waves (phase 4 B19). Lost when more than <see cref="SortieTunes.GroundDefenceLossShare"/> of
     /// its buildings fall, won when both waves are down.</summary>
     GroundDefence,
 
     /// <summary>Pass every <see cref="MissionSpec.Waypoints"/> checkpoint under its ceiling, then leave. The board converts
-    /// <see cref="CareerTunes.ReconChance"/> of its offers on <see cref="ContractBoard.ReconStream"/>, so no other offer moves.</summary>
+    /// <see cref="ContractTunes.ReconChance"/> of its offers on <see cref="ContractBoard.ReconStream"/>, so no other offer moves.</summary>
     Recon,
 
     /// <summary>Fly every <see cref="MissionSpec.Waypoints"/> checkpoint to the last, the drop, under a ceiling over the whole route and
     /// inside <see cref="MissionGenerator.SmuggleClock"/> (B12). Each alert over the ceiling cuts the pay and calls the patrol. A broker's
-    /// offer converts at <see cref="CareerTunes.SmuggleChance"/> on <see cref="ContractBoard.SmuggleStream"/>, so no other offer moves.</summary>
+    /// offer converts at <see cref="ContractTunes.SmuggleChance"/> on <see cref="ContractBoard.SmuggleStream"/>, so no other offer moves.</summary>
     Smuggling,
 
     /// <summary>The captain races a shipped course against AI rivals for a stake (<see cref="CareerSorties.RaceSpec"/>), paid by
-    /// finishing place (<see cref="CareerTunes.AirRacePurse"/>). The board converts <see cref="CareerTunes.AirRaceChance"/> of its offers
+    /// finishing place (<see cref="ContractTunes.AirRacePurse"/>). The board converts <see cref="ContractTunes.AirRaceChance"/> of its offers
     /// on <see cref="ContractBoard.AirRaceStream"/> where the world has a course, so no other offer moves.</summary>
     AirRace,
 
@@ -61,18 +61,18 @@ public enum JobType
     Exhibition,
 
     /// <summary>Reach a downed pilot's site and hold it against two raider waves while a pickup plane lands, waits and leaves. Won
-    /// as the pickup leaves the area, lost with it or the captain. The board converts <see cref="CareerTunes.RescueChance"/> of its
+    /// as the pickup leaves the area, lost with it or the captain. The board converts <see cref="ContractTunes.RescueChance"/> of its
     /// offers on <see cref="ContractBoard.RescueStream"/>; a wingman who bailed out is offered on the moored board (<see cref="Contract.Downed"/>).</summary>
     Rescue,
 
     /// <summary>Keep a client's train (<see cref="MissionSpec.Train"/>) running its route against two raider waves. Won as it arrives, lost
     /// with its locomotive or the captain. A port whose biome has a train world (<see cref="TrainWorlds"/>) converts
-    /// <see cref="CareerTunes.TrainDefenceChance"/> of its offers on <see cref="ContractBoard.TrainDefenceStream"/>, each flying one of them.</summary>
+    /// <see cref="ContractTunes.TrainDefenceChance"/> of its offers on <see cref="ContractBoard.TrainDefenceStream"/>, each flying one of them.</summary>
     TrainDefence,
 
     /// <summary>Stop an enemy train (<see cref="MissionSpec.Train"/>) before the end of its run. It flies an assault's escort ring and
     /// reserve, and its gun cars fire on the captain. Won as its locomotive dies, lost as it arrives or with the captain. Converted
-    /// as <see cref="TrainDefence"/> is, at <see cref="CareerTunes.TrainAttackChance"/> on <see cref="ContractBoard.TrainAttackStream"/>.</summary>
+    /// as <see cref="TrainDefence"/> is, at <see cref="ContractTunes.TrainAttackChance"/> on <see cref="ContractBoard.TrainAttackStream"/>.</summary>
     TrainAttack,
 }
 
@@ -85,7 +85,7 @@ public enum EmployerKind
     Militia,
     Broker,
 
-    /// <summary>A pirate gang (#478), never drawn: the board converts <see cref="CareerTunes.PirateEmployerChance"/> of the offers
+    /// <summary>A pirate gang (#478), never drawn: the board converts <see cref="ContractTunes.PirateEmployerChance"/> of the offers
     /// of a gang's job on <see cref="ContractBoard.PirateStream"/>. Its work draws a broker's heat and double-cross chance.</summary>
     Pirate,
 }
@@ -99,18 +99,18 @@ public readonly record struct Negotiation(int Fee, int Salvage, int Expenses, in
 
     public int Points => Fee + Salvage + Expenses + NoQuestions;
 
-    /// <summary>The share of the contract's heat the gang still draws, <see cref="CareerTunes.NoQuestionsHeatCut"/>
+    /// <summary>The share of the contract's heat the gang still draws, <see cref="ContractTunes.NoQuestionsHeatCut"/>
     /// less per No questions point and never below none.</summary>
-    public double HeatShare(CareerTunes tunes) => Math.Max(0, 1 - (NoQuestions * tunes.NoQuestionsHeatCut));
+    public double HeatShare(CareerTunes tunes) => Math.Max(0, 1 - (NoQuestions * tunes.Contracts.NoQuestionsHeatCut));
 
     /// <summary>The fee a met primary pays: <paramref name="baseFee"/> plus
-    /// <see cref="CareerTunes.NegotiatedFeeShare"/> of it per Fee point.</summary>
+    /// <see cref="ContractTunes.NegotiatedFeeShare"/> of it per Fee point.</summary>
     public int FeeOf(int baseFee, CareerTunes tunes) =>
-        baseFee + (int)Math.Round(baseFee * Fee * tunes.NegotiatedFeeShare, MidpointRounding.AwayFromZero);
+        baseFee + (int)Math.Round(baseFee * Fee * tunes.Contracts.NegotiatedFeeShare, MidpointRounding.AwayFromZero);
 
-    /// <summary>The share of a sortie's costs the employer pays, <see cref="CareerTunes.NegotiatedExpensesShare"/>
+    /// <summary>The share of a sortie's costs the employer pays, <see cref="ContractTunes.NegotiatedExpensesShare"/>
     /// per point and never more than all of them.</summary>
-    public double ExpensesShare(CareerTunes tunes) => Math.Min(1.0, Expenses * tunes.NegotiatedExpensesShare);
+    public double ExpensesShare(CareerTunes tunes) => Math.Min(1.0, Expenses * tunes.Contracts.NegotiatedExpensesShare);
 }
 
 /// <summary>One offer on the board, whose sortie the mission generator builds from <see cref="Seed"/>, so it always flies the same
@@ -274,13 +274,13 @@ public sealed class ContractBoard
     public static Contract FirstOffer(ulong seed)
     {
         var board = new ContractBoard();
-        board.Refresh(seed, 1, CareerTunes.Default.Paid() with { AirRaceChance = 0 });
+        board.Refresh(seed, 1, CareerTunes.Default.Paid() with { Contracts = CareerTunes.Default.Paid().Contracts with { AirRaceChance = 0 } });
         return board.Offers[0];
     }
 
     /// <summary>The generated world an offer of <paramref name="job"/> seeded <paramref name="seed"/> flies at <paramref name="port"/>, null at an
     /// original world's port. A train job flies one of its biome's <see cref="TrainWorlds.WorldsOf"/>, drawn on <see cref="TrainWorldStream"/>.
-    /// A rolled world's rail may give no route. At <see cref="CareerTunes.SetPieceChance"/> a job that can be about a set piece flies a world
+    /// A rolled world's rail may give no route. At <see cref="ContractTunes.SetPieceChance"/> a job that can be about a set piece flies a world
     /// that holds one and names it, on a coast where <see cref="Port.StageFor"/> rolled one. Any other flies that rolled world.</summary>
     public static GeneratedStage? WorldOf(Port port, JobType job, ulong seed, CareerTunes tunes)
     {
@@ -292,7 +292,7 @@ public sealed class ContractBoard
 
         var rolled = port.StageFor(seed, tunes);
         var dice = CareerDice.For(seed, SetPieceStream);
-        if (rolled != null && dice.Unit(0) < tunes.SetPieceChance
+        if (rolled != null && dice.Unit(0) < tunes.Contracts.SetPieceChance
             && SetPieceWorlds.KindsOf(job).Select(k => SetPieceWorlds.WorldsOf(k, rolled.Biome).Where(w => w.Coast == rolled.Coast).ToList()).Where(w => w.Count > 0).ToList() is { Count: > 0 } kinds)
         {
             var holding = kinds[dice.Range(1, 0, kinds.Count - 1)];
@@ -319,12 +319,12 @@ public sealed class ContractBoard
             && (library.PlayerFolder != null || library.Find(id) != null)));
         var neighbour = _port.Biome == null ? CareerPorts.All.FirstOrDefault(p => p.Region == _port.Region && p.Biome != null) : null;
         int own;
-        while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.BoardSize)
+        while ((own = _offers.Count(c => c.Id > 0)) + held < tunes.Contracts.BoardSize)
         {
             int id = NextId++;
             _offers.Insert(own, Roll(CareerDice.For(careerSeed, "board", id), careerSeed, id, Heat.ReachesHigh(careerSeed, id, fame, tunes), _port, day, tunes, standing, rivals));
             if (neighbour != null && _offers.Count(c => c.Id < 0 && !c.Unique && c.Downed == null && c.Broker == null) < MaxNeighbourOffers
-                && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.NeighbourGeneratedChance)
+                && CareerDice.For(careerSeed, NeighbourStream, id).Unit(0) < tunes.Contracts.NeighbourGeneratedChance)
             {
                 _offers.Add(Roll(CareerDice.For(careerSeed, NeighbourOfferStream, id), careerSeed, -id, Heat.ReachesHigh(careerSeed, -id, fame, tunes),
                     neighbour, day, tunes, standing, rivals));
@@ -369,17 +369,14 @@ public sealed class ContractBoard
     {
         var richer = tunes with
         {
-            AirRaceChance = 0,
-            CommissionShares = tunes.CommissionShares.Select(_ => 0.0).ToArray(),
-            HaulFactor = tunes.HaulFactor * factor,
-            TreasureChances = tunes.TreasureChances.Select(c => c * factor).ToArray(),
+            Contracts = tunes.Contracts with { AirRaceChance = 0, CommissionShares = tunes.Contracts.CommissionShares.Select(_ => 0.0).ToArray(), HaulFactor = tunes.Contracts.HaulFactor * factor, TreasureChances = tunes.Contracts.TreasureChances.Select(c => c * factor).ToArray() },
         };
         return Roll(CareerDice.For(portSeed, BrokerTipStream, id), portSeed, id, reach: false, port, day, richer, standing, rivals) is { Tip: true } tip ? tip : null;
     }
 
     /// <summary>Step <paramref name="step"/> of <paramref name="steps"/> of <paramref name="broker"/>'s chain against <paramref name="target"/>, which the
     /// first step picks when null. A job pays a small fee and grows up to a skull more dangerous a step. Last comes the marked target, a
-    /// tip worth <see cref="CareerTunes.BrokerChainHaul"/> a step. Nobody in a chain crosses the gang or sends support. A nation that runs one
+    /// tip worth <see cref="ContractTunes.BrokerChainHaul"/> a step. Nobody in a chain crosses the gang or sends support. A nation that runs one
     /// hires at its full fee, from 4 skulls, against one of its enemies or rival nations. Null only where the port's world has nothing to take.</summary>
     internal static Contract? BrokerStep(Port port, ulong portSeed, int id, int day, string broker, int step, int steps, string? target, CareerTunes tunes, Standing standing, Rivals rivals)
     {
@@ -388,7 +385,7 @@ public sealed class ContractBoard
         var employer = nation != null ? EmployerKind.Nation : EmployerKind.Broker;
         if (step == steps)
         {
-            offer = BrokerTip(port, portSeed, id, day, steps * tunes.BrokerChainHaul, tunes, standing, rivals);
+            offer = BrokerTip(port, portSeed, id, day, steps * tunes.Contracts.BrokerChainHaul, tunes, standing, rivals);
         }
         else
         {
@@ -396,10 +393,10 @@ public sealed class ContractBoard
             var dice = CareerDice.For(portSeed, BrokerJobStream, id);
             var job = jobs[dice.Range(0, 0, jobs.Length - 1)];
             int threat = nation != null ? Math.Min(5, step + 3) : dice.Range(1, 1, step + 1);
-            var (min, max) = tunes.FeeBand(threat);
-            int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * (nation != null ? tunes.StandingFeeFactors[Standing.Honoured] : tunes.BrokerJobFee) * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+            var (min, max) = tunes.Contracts.FeeBand(threat);
+            int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.Contracts.FeeFactor(job) * (nation != null ? tunes.Contracts.StandingFeeFactors[Standing.Honoured] : tunes.Contracts.BrokerJobFee) * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
             ulong seed = dice.Next(3);
-            offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, fee, day, day + dice.Range(4, tunes.MinExpiryDays, tunes.MaxExpiryDays), seed,
+            offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, fee, day, day + dice.Range(4, tunes.Contracts.MinExpiryDays, tunes.Contracts.MaxExpiryDays), seed,
                 port.World, Generated: WorldOf(port, job, seed, tunes)), tunes, rivals);
         }
         if (nation != null && target == null)
@@ -428,10 +425,10 @@ public sealed class ContractBoard
         var dice = CareerDice.For(portSeed, ServiceStream, id);
         var jobs = ServiceJobs.Where(j => CareerSorties.CanFly(port.World, j)).ToArray();
         var job = jobs[dice.Range(0, 0, jobs.Length - 1)];
-        var band = tunes.CommissionThreats?[tier] ?? (Min: 1, Max: 2);
+        var band = tunes.Contracts.CommissionThreats?[tier] ?? (Min: 1, Max: 2);
         int threat = dice.Range(1, band.Min, band.Max);
-        var (min, max) = tunes.FeeBand(threat);
-        int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * tunes.StandingFeeFactors[tier] * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+        var (min, max) = tunes.Contracts.FeeBand(threat);
+        int fee = (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.Contracts.FeeFactor(job) * tunes.Contracts.StandingFeeFactors[tier] * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
         ulong seed = dice.Next(3);
         var foes = patron.Enemies.Where(f => f != patron.Id).ToList();
         var gangs = foes.Where(f => Factions.Shipped.Of(f)?.Kind == FactionKind.PirateGang).ToList();
@@ -442,7 +439,7 @@ public sealed class ContractBoard
             FactionKind.Militia => EmployerKind.Militia,
             _ => EmployerKind.Corporation,
         };
-        return new Contract(id, job, employer, threat, fee, day, day + dice.Range(4, tunes.MinExpiryDays, tunes.MaxExpiryDays), seed, port.World,
+        return new Contract(id, job, employer, threat, fee, day, day + dice.Range(4, tunes.Contracts.MinExpiryDays, tunes.Contracts.MaxExpiryDays), seed, port.World,
             EmployerFaction: patron.Id, TargetFaction: foes.Count == 0 ? null : foes[dice.Range(5, 0, foes.Count - 1)], Generated: WorldOf(port, job, seed, tunes), Broker: patron.Id);
     }
 
@@ -485,20 +482,20 @@ public sealed class ContractBoard
         var employer = (EmployerKind)dice.Range(4, 0, (int)EmployerKind.Broker);
         var jobs = Enum.GetValues<JobType>().Where(j => j < JobType.Recon && CareerSorties.CanFly(port.World, j)).ToArray();
         IReadOnlyList<GeneratedStage> trainWorlds = port.Biome == null ? Array.Empty<GeneratedStage>() : TrainWorlds.WorldsOf(port.Biome);
-        var job = CareerSorties.CanFly(port.World, JobType.Recon) && CareerDice.For(careerSeed, ReconStream, id).Unit(0) < tunes.ReconChance ? JobType.Recon
-            : employer == EmployerKind.Broker && CareerSorties.CanFly(port.World, JobType.Smuggling) && CareerDice.For(careerSeed, SmuggleStream, id).Unit(0) < tunes.SmuggleChance
+        var job = CareerSorties.CanFly(port.World, JobType.Recon) && CareerDice.For(careerSeed, ReconStream, id).Unit(0) < tunes.Contracts.ReconChance ? JobType.Recon
+            : employer == EmployerKind.Broker && CareerSorties.CanFly(port.World, JobType.Smuggling) && CareerDice.For(careerSeed, SmuggleStream, id).Unit(0) < tunes.Contracts.SmuggleChance
                 ? JobType.Smuggling
-                : CareerSorties.CanFly(port.World, JobType.Rescue) && CareerDice.For(careerSeed, RescueStream, id).Unit(0) < tunes.RescueChance
+                : CareerSorties.CanFly(port.World, JobType.Rescue) && CareerDice.For(careerSeed, RescueStream, id).Unit(0) < tunes.Contracts.RescueChance
                     ? JobType.Rescue
                     : trainWorlds.Count > 0 && CareerSorties.CanFly(port.World, JobType.TrainDefence)
-                        && CareerDice.For(careerSeed, TrainDefenceStream, id).Unit(0) < tunes.TrainDefenceChance
+                        && CareerDice.For(careerSeed, TrainDefenceStream, id).Unit(0) < tunes.Contracts.TrainDefenceChance
                         ? JobType.TrainDefence
                         : trainWorlds.Count > 0 && CareerSorties.CanFly(port.World, JobType.TrainAttack)
-                            && CareerDice.For(careerSeed, TrainAttackStream, id).Unit(0) < tunes.TrainAttackChance
+                            && CareerDice.For(careerSeed, TrainAttackStream, id).Unit(0) < tunes.Contracts.TrainAttackChance
                             ? JobType.TrainAttack
                             : JobOf(jobs, dice);
         int threat = reach ? Math.Max(low, high) : Math.Min(low, high);
-        int expires = day + dice.Range(5, tunes.MinExpiryDays, tunes.MaxExpiryDays);
+        int expires = day + dice.Range(5, tunes.Contracts.MinExpiryDays, tunes.Contracts.MaxExpiryDays);
         ulong seed = dice.Next(6);
 
         // An air race pays only its purse, so it carries no fee, target, terms or betrayal; the world's owner hosts it.
@@ -506,28 +503,28 @@ public sealed class ContractBoard
         var raceWorlds = port.Biome == null ? null : GeneratedRaceCourses.WorldsOf(port.Biome);
         if (job is not (JobType.Recon or JobType.Smuggling or JobType.Rescue or JobType.TrainDefence or JobType.TrainAttack)
             && (raceWorlds == null ? CareerSorties.CanFly(port.World, JobType.AirRace) : raceWorlds.Count > 0)
-            && CareerDice.For(careerSeed, AirRaceStream, id).Unit(0) < tunes.AirRaceChance)
+            && CareerDice.For(careerSeed, AirRaceStream, id).Unit(0) < tunes.Contracts.AirRaceChance)
         {
             var raced = raceWorlds?[CareerDice.For(seed, CareerSorties.RaceCourseStream).Range(0, 0, raceWorlds.Count - 1)];
             return Factions.Shipped.Assign(new Contract(id, JobType.AirRace, EmployerKind.Nation, threat, 0, day, expires, seed, port.World, Generated: raced), tunes, rivals);
         }
 
-        if (Factions.Shipped.Offers(EmployerKind.Pirate, job) && CareerDice.For(careerSeed, PirateStream, id).Unit(0) < tunes.PirateEmployerChance)
+        if (Factions.Shipped.Offers(EmployerKind.Pirate, job) && CareerDice.For(careerSeed, PirateStream, id).Unit(0) < tunes.Contracts.PirateEmployerChance)
         {
             employer = EmployerKind.Pirate;
         }
 
         int FeeAt(int threat, double factor)
         {
-            var (min, max) = tunes.FeeBand(threat);
-            return (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.FeeFactor(job) * factor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
+            var (min, max) = tunes.Contracts.FeeBand(threat);
+            return (int)Math.Round(dice.Range(2, min / 100, max / 100) * tunes.Contracts.FeeFactor(job) * factor * tunes.FeeScale, MidpointRounding.AwayFromZero) * 100;
         }
 
         var offer = Factions.Shipped.Assign(new Contract(id, job, employer, threat, FeeAt(threat, 1.0), day, expires, seed, port.World, Generated: WorldOf(port, job, seed, tunes)), tunes, rivals);
         int tier = standing?.TierOf(offer.EmployerFaction, tunes) ?? Standing.Neutral;
         var tips = CareerDice.For(careerSeed, TipStream, id);
         var loot = LootJobs.Where(j => (j != JobType.TrainAttack || trainWorlds.Count > 0) && CareerSorties.CanFly(port.World, j)).ToArray();
-        bool tip = loot.Length > 0 && tips.Unit(0) >= tunes.CommissionShares[tier];
+        bool tip = loot.Length > 0 && tips.Unit(0) >= tunes.Contracts.CommissionShares[tier];
         if (tip && !loot.Contains(job))
         {
             job = loot[tips.Range(1, 0, loot.Length - 1)];
@@ -536,10 +533,10 @@ public sealed class ContractBoard
         }
 
         // The gang's talk names a depot, so a tip is about no set piece.
-        offer = tip ? offer with { Generated = WorldOf(port, job, seed, tunes with { SetPieceChance = 0 }) } : offer;
+        offer = tip ? offer with { Generated = WorldOf(port, job, seed, tunes with { Contracts = tunes.Contracts with { SetPieceChance = 0 } }) } : offer;
         offer = offer with { DoubleCross = !tip && ContractModifiers.Crosses(offer, tier, tunes) };
         // A commission is as dangerous as its employer trusts the gang to be, on the same two draws.
-        if (!tip && tunes.CommissionThreats is { } bands)
+        if (!tip && tunes.Contracts.CommissionThreats is { } bands)
         {
             (low, high) = (dice.Range(0, bands[tier].Min, bands[tier].Max), dice.Range(1, bands[tier].Min, bands[tier].Max));
             threat = reach ? Math.Max(low, high) : Math.Min(low, high);
@@ -548,14 +545,14 @@ public sealed class ContractBoard
         bool trusted = !tip && tier >= Standing.Trusted;
         int offered = trusted ? Math.Max(low, high) : threat;
         bool treasure = tip && job is JobType.CargoRaid or JobType.ZeppelinAssault or JobType.TrainAttack
-            && tips.Unit(2) < tunes.TreasureChances[Math.Clamp(offered, 1, tunes.TreasureChances.Count) - 1];
+            && tips.Unit(2) < tunes.Contracts.TreasureChances[Math.Clamp(offered, 1, tunes.Contracts.TreasureChances.Count) - 1];
         return offer with
         {
             Threat = offered,
-            Fee = tip ? 0 : FeeAt(offered, tunes.StandingFeeFactors[tier]),
-            Haul = tip ? FeeAt(offered, tunes.HaulFactor) : 0,
+            Fee = tip ? 0 : FeeAt(offered, tunes.Contracts.StandingFeeFactors[tier]),
+            Haul = tip ? FeeAt(offered, tunes.Contracts.HaulFactor) : 0,
             Treasure = treasure ? Treasure.Roll(seed, tunes) : null,
-            Support = trusted && CareerDice.For(offer.Seed, Standing.SupportStream).Unit(0) < tunes.SupportFlightChance,
+            Support = trusted && CareerDice.For(offer.Seed, Standing.SupportStream).Unit(0) < tunes.Contracts.SupportFlightChance,
         };
     }
 }

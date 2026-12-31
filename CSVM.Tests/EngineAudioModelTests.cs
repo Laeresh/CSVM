@@ -3,8 +3,7 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
-using CSVM.Flight.Camera;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 
 namespace CSVM.Tests;
@@ -301,7 +300,7 @@ public class EngineAudioModelTests
         var stats = new PlaneStats { EngineSound = "snd_normal", CockpitEngineSound = "snd_cockpit" };
 
         var (name, _) = EngineAudioCurves.EngineDefFor(stats, damaged: false, rng: null!,
-            firstPersonView: EngineAudioCurves.SelectsCockpitLoop(view));
+            firstPersonView: PilotView.IsFirstPerson(view));
 
         Assert.Equal(expected, name);
     }

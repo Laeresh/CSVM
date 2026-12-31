@@ -6,7 +6,7 @@
 # named in job.json, its name is the hash of its bytes, and it has no chunk but header, pixels and
 # end, so no preview, text or whole skin travels along. An item's source picture stays with the author.
 #
-# The decoded pictures are the unit tests' part (CSVM/src/Mech3/ShippedPaintCheck.cs), and only the
+# The decoded pictures are the unit tests' part (CSVM/src/Mech3/Paint/ShippedPaintCheck.cs), and only the
 # painter, with the game's files at hand, compares them with the original skins. Nothing here sees
 # a copied skin that was painted in as paint: look at a job before committing it.
 #

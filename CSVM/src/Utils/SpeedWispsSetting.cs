@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace CSVM.Utils;
 
 /// <summary>
-/// Whether Enhanced draws the authored speed cue wisps (<c>Flight.Hud.SpeedCue</c>), one of
+/// Whether Enhanced draws the authored speed cue wisps (<c>Effects.SpeedCue</c>), one of
 /// <see cref="Words"/>. In <see cref="Lookup"/>, <c>--speed-wisps=</c> beats the saved
 /// <c>speedWisps</c> option, which beats the <see cref="Key"/> config key, then <see cref="Default"/>.
 /// Under <c>--det</c> only the flag survives. The VIDEO page's Speed Wisps row writes it. The cue

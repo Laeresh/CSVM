@@ -1,12 +1,17 @@
 using System.Collections.Generic;
 using System.Linq;
+using CSVM.Display;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
 using CSVM.Spec;
@@ -1156,21 +1161,21 @@ internal static class TargetingSuites
             hud.PlanePos = new Vector3(0f, 500f, 0f);
             hud.UpdateHostile();
             ctx.Check(ReferenceEquals(hud.TrackedHostile, ai1),
-                $"a plain-session pane acquires the spawned AI plane tracked={hud.TrackedHostile?.Name ?? "-"}");
+                $"a plain-session pane acquires the spawned AI plane tracked={hud.TrackedHostile?.NodeName ?? "-"}");
 
             // A closer hostile joining the pool takes the marker over on the next update; the
             // per-frame nearest re-select is also how generators' runtime spawns appear.
             ai2 = SpawnAi(1, new Vector3(0f, 500f, -300f));
             hud.UpdateHostile();
             ctx.Check(ReferenceEquals(hud.TrackedHostile, ai2),
-                $"a closer hostile takes the marker over tracked={hud.TrackedHostile?.Name ?? "-"}");
+                $"a closer hostile takes the marker over tracked={hud.TrackedHostile?.NodeName ?? "-"}");
 
             // A crashed hostile is still registered but no longer live: it drops cleanly and
             // the next nearest takes over; with every hostile down the pane tracks nothing.
             ai2.DebugForceCrash();
             hud.UpdateHostile();
             ctx.Check(ReferenceEquals(hud.TrackedHostile, ai1),
-                $"a crashed hostile drops and the next nearest takes over tracked={hud.TrackedHostile?.Name ?? "-"}");
+                $"a crashed hostile drops and the next nearest takes over tracked={hud.TrackedHostile?.NodeName ?? "-"}");
             ai1.DebugForceCrash();
             hud.UpdateHostile();
             ctx.Check(hud.TrackedHostile == null,

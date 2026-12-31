@@ -137,7 +137,7 @@ public sealed class MenuSeatDevices : IJoinRoster
     public bool Sync(float dt)
     {
         var connected = Pads.Connected();
-        var live = new Dictionary<int, string>(connected.Count);
+        var live = new Dictionary<int, string>(connected.Length);
         foreach (int pad in connected)
         {
             live[pad] = Input.GetJoyGuid(pad);
@@ -188,7 +188,7 @@ public sealed class MenuSeatDevices : IJoinRoster
             }
         }
 
-        var free = new List<int>(connected.Count);
+        var free = new List<int>(connected.Length);
         if (P1Pad >= 0)
         {
             free.Add(P1Pad);

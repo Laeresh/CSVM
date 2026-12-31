@@ -6,7 +6,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu;
@@ -76,7 +77,7 @@ public sealed partial class PaintEditor : Control
         _store = new PaintJobStore(folder);
         _recovery = new PaintRecovery(recovery);
         _strings = UiStrings.TryLoad(dataRoot) ?? UiStrings.Empty;
-        _dialogs = new PaintDialogs(this, p => HangarFeature.PatternLabel(_strings, p), PlaneName);
+        _dialogs = new PaintDialogs(this, p => HangarPaint.PatternLabel(_strings, p), PlaneName);
         _bench = new PaintWorkbench(data, dataRoot, _messages, options);
         _save = PaintLook.Press(Lines.Text("paint.save"), () => Save());
         _add = PaintLook.Press(Lines.Text("paint.add_plane"), AddPlane);
@@ -495,7 +496,7 @@ public sealed partial class PaintEditor : Control
         string open = _session.Plane!;
         int worn = Enumerable.Range(0, HangarPaintTables.PatternCount).FirstOrDefault(p => FolderOf(p) == job.Planes[open].Base, CustomPlaneDef.StockPattern);
         var form = new PaintExportForm(job, ModPlanes.Current.Nodes.Where(job.Planes.ContainsKey).ToList(), open, worn, PlaneName,
-            p => HangarFeature.PatternLabel(_strings, p), n => HangarFeature.WearablePatterns(ModPlanes.Current.AirframeOf(n) ?? 0), Theme);
+            p => HangarPaint.PatternLabel(_strings, p), n => HangarPaint.WearablePatterns(ModPlanes.Current.AirframeOf(n) ?? 0), Theme);
         _dialogs.Export(form, () =>
         {
             var planes = form.Planes.Select(n => _bench.Plane.Skins(n) is var skins ? new PaintExportPlane(n, PlaneName(n), skins.Select(s => s.Skin).ToList(), skins) : null!).ToList();

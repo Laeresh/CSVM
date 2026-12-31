@@ -367,11 +367,11 @@ reads as Echo. The class scales three module rows against Echo, rounded half awa
 the hangar deck by its plane reserve, the cargo hold by its lift, and the engines' travel days by
 Echo's speed over its own. Echo keeps the table above at every level. The row under the Zeppelin tab's
 table names the hull; picking it lists what the port's shipyard sells that week on the right page: three
-classes (`CareerTunes.ShipyardClasses`), drawn from the port's seed and the week among those with a
+classes (`TravelTunes.ShipyardClasses`), drawn from the port's seed and the week among those with a
 plane reserve and never the gang's own. They are priced by size class
-(`CareerTunes.ZeppelinClassPrices`), and buying one replaces the hull. A port without a shipyard
+(`TravelTunes.ZeppelinClassPrices`), and buying one replaces the hull. A port without a shipyard
 lists none.
-The list ends on Strafe wires, priced at `CareerTunes.ZeppelinWiresPrice` ($10,000, a first value),
+The list ends on Strafe wires, priced at `TravelTunes.ZeppelinWiresPrice` ($10,000, a first value),
 which a shipyard strings around the hull at once and which stay through a change of class. The save
 keeps them as `zeppelin.wires`, written only once bought; a save without it has none. A menu sortie
 carries them to the moored hull and to a co-op guest (`CareerSortieSpec.ZeppelinWires`); the hull
@@ -810,7 +810,7 @@ Every number is a provisional tune.
 | **Strike** | Destroy listed ground targets: depots, flak, bridges, a rail yard | mission targets and destructibles |
 | **Patrol** | Fly a route of waypoints and deal with whatever is there | AI nets, enemy generators |
 | **Bounty** | Find and kill the contract's rolled ace, who leads an escort bought from the budget the ace leaves along a patrol route; the ace is the primary, the escort a secondary. Pays the fee band times 1.1 | the career's enemy spawn with the ace's skills, name, militia paint and the `Ace` flag |
-| **Smuggling run** | Pass three or four checkpoints in order to the drop, the last a pirate base where one stands free on the world (the plains), inside a clock of the route at 60 m/s plus 60 s, under a ceiling 120 m over the ground under the plane the whole way. The first 15 s after a plane's launch are not watched, and the HUD warns of the ceiling at the drop. After that, more than 3 s over it in a row, under a red HUD warning, raises an alert; the plane must drop back under before it can raise another. The whole threat budget is a patrol held back until the first alert, which then hunts the plane that raised it; there is no flak and no first wave. Each alert cuts the fee by a fifth, never below two fifths of it. Every checkpoint is a primary, and reaching the drop in time wins it; downing the patrol is not asked. Lost unpaid when the clock runs out or the captain is down with no relaunch. A tenth of a broker's offers become smuggling runs on a dice stream of their own, on every world with a target model. Pays the fee band times 1.45, and a won run draws 5 heat over a broker's 10 | the recon's checkpoints, ceiling and marker, the reserve wave held on a trigger of its own |
+| **Smuggling run** | Pass three or four checkpoints in order to the drop, the last a pirate base where one stands free on the world (the plains), inside a clock of the route at 60 m/s plus 60 s, under a ceiling 120 m over the ground under the plane the whole way. Every plane a person flies is watched, a co-op guest's included, and no AI wingman's. The first 15 s after a plane's launch are not watched, and the HUD warns of the ceiling at the drop. After that, more than 3 s over it in a row, under a red HUD warning, raises an alert; the plane must drop back under before it can raise another. The whole threat budget is a patrol held back until the first alert, which then hunts the plane that raised it; there is no flak and no first wave. Each alert cuts the fee by a fifth, never below two fifths of it. Every checkpoint is a primary, and reaching the drop in time wins it; downing the patrol is not asked. Lost unpaid when the clock runs out or the captain is down with no relaunch. A tenth of a broker's offers become smuggling runs on a dice stream of their own, on every world with a target model. Pays the fee band times 1.45, and a won run draws 5 heat over a broker's 10 | the recon's checkpoints, ceiling and marker, the reserve wave held on a trigger of its own |
 | **Recon** | Pass two to four checkpoints in order, each a zone within 400 m of its middle on the ground plane and under a ceiling 150 m over the ground there, then fly 2 km clear of the last. The checkpoints stand on the world's landmarks and settlements, else its ground, spaced and reached as a multi-site strike's sites and flown nearest first from the launch. The threat budget buys flak at the checkpoints and fighters asleep in nets, one net 1.5 to 2 km off each checkpoint on the side away from the route, each plane circling its spawn point. A net wakes once a gang plane comes within 1 km of its middle, 500 m for a plane under the checkpoint ceiling over its ground, and the HUD reads SPOTTED!. A woken fighter more than 3 km from its net breaks off, flies back to it asleep and can wake again. Flown low along the route, a recon can be passed unseen. The checkpoint marker stands on the ground at its middle, its ceiling unchanged. Every figure is a provisional tune. Every checkpoint and the leaving are primaries; downing the enemy is not asked. Lost unpaid when the captain is down with no relaunch. A tenth of the board's offers become recons on a dice stream of their own, on every world with a target model (C1, C2, C3, C4, C5 and the generated biomes'). Pays the fee band, as a patrol | the waypoint patrol's route and marker, the strike's site spacing and flak, the CTF defender's tether as the nets' leash |
 | **Rescue** | Reach a downed pilot's site and hold it against a client defence's two raider waves while a pickup plane lands, waits 20 s on the ground and leaves. The site is a generated world's pad, or on a chapter's world a land candidate the suites measured, whose ground holds a landing run on one of 24 headings: a level, clear 60 m rollout centred on it, a flare leg under the glide, an approach that clears the ground by 30 m tapering to the flare from a start at most 400 m up, and a take-off run with room to climb. A world with no such site offers no rescue. The pickup (the gang's starter airframe, on the gang's team) waits inert until the site is reached, comes in 5 s later from 600 m out on the run's heading, and is driven by the generator take-off run's path follower at 35 m/s: down to a flare 8 m over touchdown, onto the ground, rolled out at taxi speed to the stop, then off down the run's final leg, where it accelerates and climbs and is handed to its pilot holding a course away. Won when the pickup is 1.2 km clear of the site, lost when it or the captain is shot down, or when no pickup can come (its plane does not spawn or the built ground holds no run). The board converts 4 % of its offers on a stream of their own at 1.3 times the fee band. A wingman who bails out of a crashed plane on a board contract over a world offering rescues is down behind the lines and off the roster. One in five of them (a roll of their own, keyed by the contract and the wingman) gets a rescue of no fee over that contract's world, posted on the moored board for 4 days, which no rival takes; the rest leave the crew, the debrief reading "lost". Won, he returns; lost, abandoned, expired or still unflown 7 days after he went down, he leaves the crew and his rescue is withdrawn | `PathFollower`, the career's raid waves |
 | **Train defence** | Keep a client's train (a locomotive and five cars of our rolling stock, on the player's team) running its route on a generated world's rail against two raider waves on their stock fit, the second once half the first is down; the raiders go for its nearest car. Won as it reaches the end of its run, four to eight minutes on (a longer route starts the train under way, that far before its end), or with every raider down; lost with its locomotive. Offered only at a port whose biome has a train world (`TrainWorlds`), and flown over one of them | `Train`, the generated rail and rolling stock |
@@ -826,7 +826,7 @@ Every number is a provisional tune.
 
 A generated world may hold a dam, a cargo harbour, a militia fort or its biome's ruin
 ([`generated-biomes.md`](generated-biomes.md)), at most one of each. At a biome port, three in ten paid strikes,
-ground defences, recons and patrols are about one (`CareerTunes.SetPieceChance`, provisional). A tip never is. The offer then flies a world known to
+ground defences, recons and patrols are about one (`ContractTunes.SetPieceChance`, provisional). A tip never is. The offer then flies a world known to
 hold it (`SetPieceWorlds`), and its story, briefing and markers name it. It is still the same job at the same fee.
 
 | Piece | Strike and ground defence | Recon and patrol |
@@ -987,7 +987,7 @@ Action from an `InstantActionDef`. The generator works in five steps.
 
 A contract over a generated world flies at dawn, day, dusk or night, under one of its biome's own skies
 ([`generated-biomes.md`](generated-biomes.md), "A biome's sky"). `ContractModifiers.SkyOf` rolls the time from the
-contract's seed on the modifiers stream at `CareerTunes.TimeChances` (day 40 %, dawn, dusk and night 20 % each), then
+contract's seed on the modifiers stream at `ContractTunes.TimeChances` (day 40 %, dawn, dusk and night 20 % each), then
 one of the biome's skies of that time on a draw of its own. Nothing is saved: every page, the session and a co-op guest
 compute the same time from the seed. The board's terms line names a dawn, dusk or night, and the briefing lists it
 among the known threats. A rolled night pays the weather's fee share (15 %, `WeatherFeeShare`) and adds its skull
@@ -1003,7 +1003,7 @@ nothing extra.
   world's own, with no share or skull.
 
 On a career night, a generated world's night sky or C1B or C5, every pilot, turret and flak gun of either side notices a
-target at 60 % of its range (`CareerTunes.NightSight`, `CareerDirector.SightOf`); dawn and dusk keep the full ranges.
+target at 60 % of its range (`SortieTunes.NightSight`, `CareerDirector.SightOf`); dawn and dusk keep the full ranges.
 The career's pilots (enemies, rebels, third parties and wingmen) notice at 6000 m of their 10000 m, a pilot on its
 airframe's own 2000 m (an allied third party, the camera escort) at 1200 m, a scenario flight with no written engage
 range at 1200 m of 2000 m, and every turret and flak gun at 60 % of its detection range. Distances that are not
@@ -1024,7 +1024,7 @@ sky ([Procedural mission generation](#procedural-mission-generation), step 4).
   The briefing lists rain, a storm and a sandstorm among the known threats as "Weather: storm", and no other weather.
   Light cloud and a chapter's sky as authored are named by nothing.
 - **The fee** takes a share for flying in it: rain 5 % of the base fee, a storm and a sandstorm 10 %
-  (`CareerTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
+  (`ContractTunes.RainFeeShare`, `StormFeeShare`, `SandstormFeeShare`). It adds to a rolled night's 15 %, so a stormy
   night pays 25 % more. No kind adds a skull, and a cloud cover pays nothing. A kind the sortie does not fly, under a
   `--weather=` override, pays nothing extra.
 - **Air races** roll every kind their world lists, a storm and a sandstorm included, named on the board. They pay
@@ -1033,11 +1033,11 @@ sky ([Procedural mission generation](#procedural-mission-generation), step 4).
   rolled kind does.
 - **Event sorties** (a pilot duel, a mutiny) and unique contracts roll no kind.
 
-A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`CareerTunes.RainSight`,
+A career sortie's rain, storm or sandstorm cuts the same notice ranges to 80 %, 60 % or 50 % (`SortieTunes.RainSight`,
 `StormSight`, `SandstormSight`) while the watcher or the target is inside the weather: below the cloud layer's top in
 rain or a storm (on a chapter, the top of its `CLOUD_COVER` band, or every height where it authors none), below
 the dust layer's top in a sandstorm. Above it both see at full range. The share multiplies with
-night's, but the two leave no less than 40 % (`CareerTunes.MinSight`), so a night storm or sandstorm notices at 40 %. It follows the kind that flies, rolled or named with
+night's, but the two leave no less than 40 % (`SortieTunes.MinSight`), so a night storm or sandstorm notices at 40 %. It follows the kind that flies, rolled or named with
 `--weather=`, on the same sorties as night's share; a cloud cover cuts nothing.
 
 ### Added ground targets
@@ -1161,7 +1161,7 @@ it shows no burnt panel or broken crane. C2's cargozep2 also hides the cargo pod
 hangs under it, flying as a plain cargo zeppelin (provisional, the user's call).
 
 The career owns the height of every hull a sortie flies along a route, on a chapter's world and a
-generated one alike: the hull's keel stays at least `CareerTunes.HullClearance` (100 m) over the tallest ground, water or building under its route.
+generated one alike: the hull's keel stays at least `SortieTunes.HullClearance` (100 m) over the tallest ground, water or building under its route.
 The rule only raises: the route and the hull's start rise together by what the keel lacks, and a
 borrowed route already higher keeps its height. A held hull keeps its seat, the gang's own at its
 mooring and a client defence's at its record.
@@ -1177,7 +1177,7 @@ an event sortie abandons without it.
 **Nation against nation (#477).** Each nation of `career_factions.json` lists its rival nations
 (`rivalNations`) apart from its enemies. A nation hiring the gang on a patrol, strike, zeppelin
 assault, cargo raid, escort, client defence or ground defence aims it at one of those rivals at
-`CareerTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
+`HeatTunes.RivalTargetChance` (0.3, provisional), drawn on a dice stream of its own so no other
 roll moves. The sortie flies the rival's planes and livery where the rival has an Instant Action
 group (the British, Russians and Germans); a map nation flies the unlocked airframes in a livery of
 its own, its `paint` in `career_factions.json`. The employer's standing rises and the rival's falls
@@ -1229,7 +1229,7 @@ in the nation's own livery. It stops being a rival when its standing climbs back
 aces stay on the roster and fly for it again if it is hated again. A nation's law ace for the heat
 hunt is never one of its rival aces.
 
-**Strength and alliances.** A rival's strength is its fleet plus `CareerTunes.RivalStrengthPerAce`
+**Strength and alliances.** A rival's strength is its fleet plus `HeatTunes.RivalStrengthPerAce`
 for each living ace; a jailed ace no longer counts. Each of its planes the gang downs takes
 `RivalStrengthPerDown` off the fleet at once, a won raid against it takes `RivalShrink` at the next
 payday, and a week left alone gives `RivalGrowth` back. STANDING's RIVALS shows each gang's strength
@@ -1313,7 +1313,7 @@ reward plane with its own build when the original's objective for it was met: Ju
 Blue Streak (CM07), Red Hot Spender (CM13), Minx (CM17) and Accipiter Annie (CM19). The three swap
 missions' planes are these same airframes, so each mission gives one plane. The original's cash
 rewards do not pay. A failed mission pays nothing. A mission pays under the best board
-fee at the threat of its act's place in the story (1 to 5), and the act's last, with the bonus, well over it. Every number is a provisional tune. The calendar is on; `CareerTunes.LegendsOn` set false switches it
+fee at the threat of its act's place in the story (1 to 5), and the act's last, with the bonus, well over it. Every number is a provisional tune. The calendar is on; `HeatTunes.LegendsOn` set false switches it
 off, so no act opens and the skip never stops for one, while the calendar is still saved.
 
 ## Failure and how a career ends
@@ -1765,7 +1765,7 @@ says so.
 | 38 | Restart in a career sortie | **Throws the attempt away**: the pause menu's Restart rebuilds the sortie from the same spec with nothing applied, like a killed game; Quit stays a failure |
 | 39 | The debrief's Planes Downed | **The whole gang's kills**, where the original counts the player's alone |
 | 40 | The debrief's fired stock | **One line per kind**, the rounds by calibre and kind and the rockets by type, in the port's words |
-| 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`CareerTunes.StartingAirframes`) |
+| 41 | The starting gang's planes | **Two stock Devastators**, each with the starting wear (`SortieTunes.StartingAirframes`) |
 | 42 | Slug ammunition | **Unlimited and never bought**: every gun loads a full load of slug at the flight check; the port does not sell it and the hold does not count it |
 | 43 | A gun pair's muzzle broken in one zone | **Silences that side only**: the pair fires on from its other zone at half rate; the gun comes home damaged either way, and falls silent once every one of its muzzles is broken |
 | 44 | How a hit damages a part | **A chance that rises with the zone's lost structure**: every hit that reaches a zone's structure rolls each unbroken part there on its own (each gun muzzle and the engine), breaking it at the share of that zone's structure lost, `1 - health / max health`, so a zone with no structure left breaks every part it holds. The rolls are the owning machine's, seeded from the sortie's master per plane; damage carried into a sortie still silences whole guns |
@@ -1883,7 +1883,7 @@ says so.
 | 14 | Who owns a port, whose law heat answers to | **The map's nations are factions** of kind nation: each owns its ports and is the law there (the heat fee, the closed ports) and offers lawful work. British, Russian and German stay foreign factions in their liveries; a map nation, which has no Instant Action livery, flies its own `paint` of `career_factions.json`. Heat stays one gang-wide number |
 | 15 | Enemy airframes (the generator weighs its draw by the availability column, which `docs/org/hangar.md:106` decodes as the campaign unlock threshold, so the latest unlocks come most often: Warhawk 21 %, Hellhound 18 %, Firebrand 13.5 %; the user: "i see a lot of heavy planes") | **Each faction flies its own planes**: the target faction's enemies draw from its Instant Action group's aircraft list; a faction with no list (the map nations) draws from the airframes unlocked by the contract's threat. The user: "i want it on in phase 5" |
 | 16 | Heat 75 with every port lawful (all eight ports belong to a nation, so closed lawful ports would refuse every trip and the hunted region could never be reached) | **Sky Haven is lawless**: the Colorado port answers to no nation, never charges the law's fee, never closes and never refuses a mooring, so a wanted gang can always run there to lie low; more lawless ports can come as data later |
-| 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`CareerTunes.RivalCount` 4). The user: "all four" |
+| 17 | How many rivals (the design's three to five exceeds the four pirate gangs the data has) | **All four**: Black Hat, Black Swan, Medusa and Broadway Bomber are active in every career (`HeatTunes.RivalCount` 4). The user: "all four" |
 | 18 | The debrief's "3 others -2" (a met contract lowered each of the employer's other enemies by 2, up to a dozen factions for a pirate employer) | **Drop the side effect**: a met contract moves the employer and the target only. The user: "Drop the side effect" |
 | 19 | The relaunch refused a captain rolled badly hurt at the down, even one who bailed out (zeppelin-travel decision 15) | **Badly hurt is out**: the rule stands. The user: "Badly hurt = out" |
 | 20 | Pirate hunters needed a gate decision 6 did not name (a flat chance put them on pinned seeds at heat 0) | **From fame 10**, as B11 built it. The user: "10 fame for pirate hunters is ok" |

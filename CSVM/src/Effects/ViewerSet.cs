@@ -8,7 +8,7 @@ using Godot;
 /// entry on this file, docs/org/tracers.md.
 /// <see cref="Positions"/> and <see cref="Poses"/> are the two read shapes; both skip a freed
 /// camera rather than throw. What "nearest" means stays the consumer's own arithmetic
-/// (<see cref="Hud.ScreenSize"/>); this class only carries cameras.
+/// (<c>Flight.Weapons.ScreenSize</c>); this class only carries cameras.
 /// ⚠ Not <c>GameSession.PlayerPositions</c>, the "where are the humans" gameplay seam. This one
 /// answers "what do the cameras see" for draw rules. Keep them separate.</summary>
 public sealed class ViewerSet

@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -107,10 +108,10 @@ public class MissionGeneratorTests
             var targets = spec.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
             var flak = spec.Targets.Where(t => t.Prefab == MissionGenerator.FlakPrefab).ToList();
 
-            Assert.InRange(targets.Count, tunes.MinStrikeTargets, tunes.MaxStrikeTargets);
+            Assert.InRange(targets.Count, tunes.Contracts.MinStrikeTargets, tunes.Contracts.MaxStrikeTargets);
             // One skull buys the tunes' flak share of its budget at a battery's value, within the cap.
-            Assert.Equal(Math.Min(tunes.MaxFlakBatteries, (int)(tunes.BudgetPerSkull * tunes.FlakShare) / tunes.FlakBatteryValue), flak.Count);
-            Assert.All(spec.Targets, t => Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.Centre)) < (2 * tunes.StrikeRadius) + 200f));
+            Assert.Equal(Math.Min(tunes.Contracts.MaxFlakBatteries, (int)(tunes.Contracts.BudgetPerSkull * tunes.Contracts.FlakShare) / tunes.Contracts.FlakBatteryValue), flak.Count);
+            Assert.All(spec.Targets, t => Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.Centre)) < (2 * tunes.Contracts.StrikeRadius) + 200f));
             Assert.Equal(ObjectiveKind.DestroyTargets, spec.Objectives[0].Kind);
             Assert.True(spec.Objectives[0].Primary);
             Assert.Equal(ReserveTrigger.FirstTargetDestroyed, spec.ReserveTrigger);
@@ -129,7 +130,7 @@ public class MissionGeneratorTests
     {
         var spec = MissionGenerator.Generate(Contract(JobType.Patrol, 2, 11), Catalogue(), 1)!;
 
-        Assert.Equal(CareerTunes.Default.StartDistance, MathF.Sqrt(Flat(spec.PlayerStart.X, spec.PlayerStart.Z, spec.Centre)), 1);
+        Assert.Equal(CareerTunes.Default.Contracts.StartDistance, MathF.Sqrt(Flat(spec.PlayerStart.X, spec.PlayerStart.Z, spec.Centre)), 1);
         var forward = new SpawnPoint(spec.PlayerStart, spec.PlayerHeadingDeg).Forward;
         var toCentre = new Vector3(spec.Centre.X - spec.PlayerStart.X, 0, spec.Centre.Z - spec.PlayerStart.Z).Normalized();
         Assert.True(forward.Dot(toCentre) > 0.999f);
@@ -218,7 +219,7 @@ public class MissionGeneratorTests
         {
             var one = MissionGenerator.Generate(Contract(JobType.Strike, 3, seed), Grid(), 1)!;
             var spec = MissionGenerator.WithSites(one, Grid());
-            if (CareerDice.For(seed, MissionGenerator.SitesStream).Unit(0) >= tunes.MultiSiteChance)
+            if (CareerDice.For(seed, MissionGenerator.SitesStream).Unit(0) >= tunes.Contracts.MultiSiteChance)
             {
                 // Not rolled: the generated spec itself, so a single-site strike keeps every draw.
                 Assert.Same(one, spec);
@@ -229,7 +230,7 @@ public class MissionGeneratorTests
             several += spec.Objectives.Count(o => o.Kind == ObjectiveKind.DestroyTargets) > 1 ? 1 : 0;
         }
 
-        Assert.InRange((double)rolled / Seeds, tunes.MultiSiteChance - 0.06, tunes.MultiSiteChance + 0.06);
+        Assert.InRange((double)rolled / Seeds, tunes.Contracts.MultiSiteChance - 0.06, tunes.Contracts.MultiSiteChance + 0.06);
         Assert.True(several >= rolled * 0.9, $"{several} of {rolled} rolled strikes found room for a second site on the open grid");
     }
 
@@ -249,7 +250,7 @@ public class MissionGeneratorTests
             }
 
             // Each site its own primary, in order, the secondary kept after them.
-            Assert.InRange(sites.Count, tunes.StrikeSites.Min, tunes.StrikeSites.Max);
+            Assert.InRange(sites.Count, tunes.Contracts.StrikeSites.Min, tunes.Contracts.StrikeSites.Max);
             Assert.Equal(Enumerable.Range(0, sites.Count), sites.Select(o => o.Site));
             Assert.All(sites, o => Assert.True(o.Primary));
             Assert.Equal(new MissionObjective(ObjectiveKind.DestroyWave, false), spec.Objectives[^1]);
@@ -269,12 +270,12 @@ public class MissionGeneratorTests
             for (int k = 1; k < sites.Count; k++)
             {
                 var site = dumps.Where(t => t.Site == k).ToList();
-                Assert.InRange(site.Count, tunes.MinStrikeTargets, tunes.MaxStrikeTargets);
+                Assert.InRange(site.Count, tunes.Contracts.MinStrikeTargets, tunes.Contracts.MaxStrikeTargets);
                 Assert.All(site, t =>
                 {
-                    Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.Centre)) <= tunes.SiteReach, $"seed {seed} site {k} lies within reach");
-                    Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.PlayerStart)) >= tunes.SpawnClearance, $"seed {seed} site {k} stands clear of the launch");
-                    Assert.All(dumps.Where(d => d.Site < k), d => Assert.True(MathF.Sqrt(Flat(t.X, t.Z, new Vector3(d.X, 0f, d.Z))) >= tunes.SiteSpacing, $"seed {seed} site {k} is spaced"));
+                    Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.Centre)) <= tunes.Contracts.SiteReach, $"seed {seed} site {k} lies within reach");
+                    Assert.True(MathF.Sqrt(Flat(t.X, t.Z, spec.PlayerStart)) >= tunes.Contracts.SpawnClearance, $"seed {seed} site {k} stands clear of the launch");
+                    Assert.All(dumps.Where(d => d.Site < k), d => Assert.True(MathF.Sqrt(Flat(t.X, t.Z, new Vector3(d.X, 0f, d.Z))) >= tunes.Contracts.SiteSpacing, $"seed {seed} site {k} is spaced"));
                 });
                 Assert.All(flak.Where(f => f.Site == k), f => Assert.Contains(site, t => MathF.Abs(MathF.Sqrt(Flat(f.X, f.Z, new Vector3(t.X, 0f, t.Z))) - 200f) < 0.5f));
                 checkedSites++;
@@ -339,7 +340,7 @@ public class MissionGeneratorTests
         {
             var one = MissionGenerator.Generate(Contract(JobType.Patrol, 3, seed), Grid(), 1)!;
             var spec = MissionGenerator.WithWaypoints(one, Grid());
-            if (CareerDice.For(seed, MissionGenerator.WaypointsStream).Unit(0) >= tunes.WaypointPatrolChance)
+            if (CareerDice.For(seed, MissionGenerator.WaypointsStream).Unit(0) >= tunes.Contracts.WaypointPatrolChance)
             {
                 // Not rolled: the generated spec itself, so a patrol without waypoints keeps every draw.
                 Assert.Same(one, spec);
@@ -350,7 +351,7 @@ public class MissionGeneratorTests
             routed += spec.Waypoints.Count > 0 ? 1 : 0;
         }
 
-        Assert.InRange((double)rolled / Seeds, tunes.WaypointPatrolChance - 0.06, tunes.WaypointPatrolChance + 0.06);
+        Assert.InRange((double)rolled / Seeds, tunes.Contracts.WaypointPatrolChance - 0.06, tunes.Contracts.WaypointPatrolChance + 0.06);
         Assert.True(routed >= rolled * 0.9, $"{routed} of {rolled} rolled patrols found a route on the open grid");
     }
 
@@ -373,7 +374,7 @@ public class MissionGeneratorTests
 
             // Each waypoint its own primary, in order, before the patrol's own objectives.
             int n = route.Count;
-            Assert.InRange(n, tunes.PatrolWaypoints.Min, tunes.PatrolWaypoints.Max);
+            Assert.InRange(n, tunes.Contracts.PatrolWaypoints.Min, tunes.Contracts.PatrolWaypoints.Max);
             Assert.Equal(Enumerable.Range(0, n).Select(k => new MissionObjective(ObjectiveKind.ReachWaypoint, true, Site: k)).Concat(one.Objectives), spec.Objectives);
 
             // Each a catalogue route's point, so inside the world; each leg its tuned length, out of the launch's bubble and tail cone, the first ahead.
@@ -384,10 +385,10 @@ public class MissionGeneratorTests
             {
                 Assert.Contains(points, p => p.X == route[k].X && p.Z == route[k].Z);
                 float leg = MathF.Sqrt(Flat(route[k].X, route[k].Z, k == 0 ? spec.PlayerStart : route[k - 1]));
-                Assert.InRange(leg, tunes.PatrolLeg.Min, tunes.PatrolLeg.Max);
+                Assert.InRange(leg, tunes.Contracts.PatrolLeg.Min, tunes.Contracts.PatrolLeg.Max);
                 var off = new Vector3(route[k].X - spec.PlayerStart.X, 0f, route[k].Z - spec.PlayerStart.Z);
-                Assert.True(off.Length() >= tunes.SpawnClearance, $"seed {seed} waypoint {k + 1} stands clear of the launch");
-                Assert.False(off.Length() < tunes.TailConeDistance && -off.Dot(forward) > off.Length() * MathF.Cos(Mathf.DegToRad(tunes.TailConeDeg)),
+                Assert.True(off.Length() >= tunes.Contracts.SpawnClearance, $"seed {seed} waypoint {k + 1} stands clear of the launch");
+                Assert.False(off.Length() < tunes.Contracts.TailConeDistance && -off.Dot(forward) > off.Length() * MathF.Cos(Mathf.DegToRad(tunes.Contracts.TailConeDeg)),
                     $"seed {seed} waypoint {k + 1} stands out of the tail cone");
             }
 
@@ -412,7 +413,7 @@ public class MissionGeneratorTests
                     $"seed {seed}'s plane on leg {e.Leg + 1} stands on it: {along:0} m along, {across:0} m across");
             }
 
-            Assert.All(first.Where(e => e.Leg == 0), e => Assert.True(MathF.Sqrt(Flat(e.Position.X, e.Position.Z, spec.PlayerStart)) >= tunes.SpawnClearance - 1f));
+            Assert.All(first.Where(e => e.Leg == 0), e => Assert.True(MathF.Sqrt(Flat(e.Position.X, e.Position.Z, spec.PlayerStart)) >= tunes.Contracts.SpawnClearance - 1f));
             legs += n;
         }
 
@@ -455,7 +456,7 @@ public class MissionGeneratorTests
         {
             var one = MissionGenerator.WithSites(MissionGenerator.Generate(Contract(JobType.Strike, 3, seed), Grid(), 1)!, Grid());
             var spec = MissionGenerator.WithCrate(one);
-            if (CareerDice.For(seed, MissionGenerator.CrateStream).Unit(0) >= tunes.CrateChance)
+            if (CareerDice.For(seed, MissionGenerator.CrateStream).Unit(0) >= tunes.Contracts.CrateChance)
             {
                 // Not rolled: the spec itself, so a strike with no crate keeps every draw.
                 Assert.Same(one, spec);
@@ -468,7 +469,7 @@ public class MissionGeneratorTests
             Assert.Equal(one with { Objectives = spec.Objectives }, spec);
         }
 
-        Assert.InRange((double)rolled / Seeds, tunes.CrateChance - 0.06, tunes.CrateChance + 0.06);
+        Assert.InRange((double)rolled / Seeds, tunes.Contracts.CrateChance - 0.06, tunes.Contracts.CrateChance + 0.06);
     }
 
     [Fact]
@@ -500,7 +501,7 @@ public class MissionGeneratorTests
             Assert.Empty(CareerSorties.Generate("C3", offer, harvested, 1)!.Waypoints);
         }
 
-        Assert.True(CareerDice.For(3, MissionGenerator.WaypointsStream).Unit(0) >= CareerTunes.Default.WaypointPatrolChance);
+        Assert.True(CareerDice.For(3, MissionGenerator.WaypointsStream).Unit(0) >= CareerTunes.Default.Contracts.WaypointPatrolChance);
 
         var patrol = ContractBoard.FirstOffer(179);
         var spec = CareerSorties.Generate("C3", patrol, harvested, 1)!;

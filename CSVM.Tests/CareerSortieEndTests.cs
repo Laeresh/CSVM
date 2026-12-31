@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using Godot;
@@ -130,7 +130,7 @@ public class CareerSortieEndTests
         director.Step(1f);
         Assert.True(director.Ending is { PrimaryMet: true } && director.HookOpen && !director.FlownOut);
         Assert.Null(handed);
-        director.Step(CareerTunes.Default.HomewardSeconds - 1f);
+        director.Step(CareerTunes.Default.Sortie.HomewardSeconds - 1f);
         Assert.Null(handed);
 
         director.HookUp();
@@ -148,7 +148,7 @@ public class CareerSortieEndTests
         var homeward = Director(Gang().Contract, FirstWave);
         homeward.Mooring.HookArmed = true;
         homeward.Step(1f);
-        homeward.Step(CareerTunes.Default.HomewardSeconds);
+        homeward.Step(CareerTunes.Default.Sortie.HomewardSeconds);
         var quitHome = Director(Gang().Contract, FirstWave);
         quitHome.Mooring.HookArmed = true;
         quitHome.Step(1f);
@@ -212,7 +212,7 @@ public class CareerSortieEndTests
     }
 
     private static CareerDirector Director(Contract contract, params MissionObjective[] objectives) =>
-        new(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, Mission(ReserveTrigger.TimeElapsed, objectives),
+        new(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, Mission(ReserveTrigger.TimeElapsed, objectives),
             SiteCatalogue.Build(Array.Empty<AiNet>(), Array.Empty<SpawnPoint>(), Array.Empty<ZeppelinSite>()));
 
     private static MissionSpec Mission(ReserveTrigger trigger, params MissionObjective[] objectives) => new()

@@ -26,6 +26,10 @@ public static class Lines
     private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> Areas = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, bool> Missing = new(StringComparer.Ordinal);
 
+    // Lines already looked up. Captions are asked for each frame, and splitting a key makes strings.
+    private static readonly ConcurrentDictionary<(string Language, string Key), string?> Found = new();
+    private static readonly ConcurrentDictionary<(string Language, string Key, int Number), string> Filled = new();
+
     private static volatile string _language = English;
 
     /// <summary>The folder the languages sit in. The test assembly points it at the repository's
@@ -50,9 +54,36 @@ public static class Lines
     };
 
     /// <summary>The line under <paramref name="key"/>, or the key itself where no file has it.</summary>
-    public static string Text(string key)
+    public static string Text(string key) => Text(_language, key);
+
+    /// <summary>The line under <paramref name="key"/> with its <c>{0}</c> slots filled.</summary>
+    public static string Format(string key, params object?[] args) =>
+        string.Format(CultureInfo.InvariantCulture, Text(key), args);
+
+    /// <summary>The line under <paramref name="key"/> with <paramref name="number"/> in its
+    /// <c>{0}</c> slot, written once per language and kept, for a caption drawn each frame.
+    /// ⚠ Only for a number out of a small range, such as a clock hour.</summary>
+    public static string Numbered(string key, int number) =>
+        Filled.GetOrAdd((_language, key, number), static at =>
+            string.Format(CultureInfo.InvariantCulture, Text(at.Language, at.Key), at.Number));
+
+    /// <summary>The lines under <paramref name="keys"/>, in order.</summary>
+    public static IReadOnlyList<string> Texts(params string[] keys) => Array.ConvertAll(keys, Text);
+
+    /// <summary>The line <paramref name="language"/> itself has under <paramref name="key"/>, or null.</summary>
+    internal static string? Find(string language, string key) =>
+        Found.GetOrAdd((language, key), static at =>
+        {
+            int dot = at.Key.IndexOf('.');
+            return dot > 0
+                && Areas.GetOrAdd($"{at.Language}/{at.Key[..dot]}", Load).TryGetValue(at.Key[(dot + 1)..], out string? line)
+                    ? line
+                    : null;
+        });
+
+    private static string Text(string language, string key)
     {
-        if ((Find(_language, key) ?? Find(English, key)) is { } line)
+        if ((Find(language, key) ?? Find(English, key)) is { } line)
         {
             return line;
         }
@@ -63,23 +94,6 @@ public static class Lines
         }
 
         return key;
-    }
-
-    /// <summary>The line under <paramref name="key"/> with its <c>{0}</c> slots filled.</summary>
-    public static string Format(string key, params object?[] args) =>
-        string.Format(CultureInfo.InvariantCulture, Text(key), args);
-
-    /// <summary>The lines under <paramref name="keys"/>, in order.</summary>
-    public static IReadOnlyList<string> Texts(params string[] keys) => Array.ConvertAll(keys, Text);
-
-    /// <summary>The line <paramref name="language"/> itself has under <paramref name="key"/>, or null.</summary>
-    internal static string? Find(string language, string key)
-    {
-        int dot = key.IndexOf('.');
-        return dot > 0
-            && Areas.GetOrAdd($"{language}/{key[..dot]}", Load).TryGetValue(key[(dot + 1)..], out string? line)
-                ? line
-                : null;
     }
 
     private static IReadOnlyDictionary<string, string> Load(string area)

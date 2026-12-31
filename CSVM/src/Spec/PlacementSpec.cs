@@ -78,7 +78,7 @@ public sealed record PlacementSpec
     /// momentary pose held for the run. This is the view the pilot flies in and the one the
     /// cycle key changes. Dropped outside flight, like
     /// <see cref="View"/>.</summary>
-    public Flight.Camera.PilotViewMode ViewMode { get; private set; }
+    public Flight.Airframe.PilotViewMode ViewMode { get; private set; }
     /// <summary>Whether <see cref="ViewMode"/> came from a <c>--view=</c> naming a mode rather than
     /// from the default. Held because Chase is both the default and a nameable mode, so the value
     /// alone cannot say whether the command line asked for it. That matters because
@@ -129,7 +129,7 @@ public sealed record PlacementSpec
         : null;
 
     /// <summary>A copy flying <paramref name="mode"/> as its selected view.</summary>
-    internal PlacementSpec WithViewMode(Flight.Camera.PilotViewMode mode) => this with { ViewMode = mode };
+    internal PlacementSpec WithViewMode(Flight.Airframe.PilotViewMode mode) => this with { ViewMode = mode };
 
     /// <summary>A copy with <see cref="AutoHeadTurn"/> set to <paramref name="on"/>.</summary>
     internal PlacementSpec WithAutoHeadTurn(bool on) => this with { AutoHeadTurn = on };
@@ -157,7 +157,7 @@ public sealed record PlacementSpec
             string want = arg["--view=".Length..];
             // The selected modes are checked first: they are names, so they cannot collide
             // with a digit or with 'back'. A numpad digit means the other concept.
-            if (Flight.Camera.PilotView.Parse(want) is { } mode)
+            if (Flight.Airframe.PilotView.Parse(want) is { } mode)
             {
                 ViewMode = mode;
                 ViewModeExplicit = true;
@@ -262,11 +262,11 @@ public sealed record PlacementSpec
             View = 0;
         }
         // Same rule for the two first-person modes: they sit on a flown aircraft's camera.
-        if (ViewMode != Flight.Camera.PilotViewMode.Chase && !fly)
+        if (ViewMode != Flight.Airframe.PilotViewMode.Chase && !fly)
         {
-            notes.Add(new SessionSpec.Note("core", $"--view={Flight.Camera.PilotView.Name(ViewMode)} is a flight camera; "
+            notes.Add(new SessionSpec.Note("core", $"--view={Flight.Airframe.PilotView.Name(ViewMode)} is a flight camera; "
                          + "ignoring it outside --fly/--stunt"));
-            ViewMode = Flight.Camera.PilotViewMode.Chase;
+            ViewMode = Flight.Airframe.PilotViewMode.Chase;
         }
         // Flight and the viewer own their angles, so only the two free-camera modes take one.
         // Godot clamps a camera to 1..179 on its own, so a value outside it is a typo, not a request.
@@ -287,7 +287,7 @@ public sealed record PlacementSpec
     /// else. Routed here, in one place, so no downstream consumer asks what mode it is in.
     /// The flags <paramref name="fly"/>, <paramref name="versus"/> and <paramref name="emptyStage"/> are the
     /// arbitrated mode's. A generated stage passes its biome's <paramref name="generated"/>, a career sortie <paramref name="career"/>.</summary>
-    internal void ResolveRouting(List<SessionSpec.Note> notes, bool fly, bool versus, bool emptyStage, Mech3.BiomeProfile? generated = null, bool career = false)
+    internal void ResolveRouting(List<SessionSpec.Note> notes, bool fly, bool versus, bool emptyStage, Mech3.Generated.BiomeProfile? generated = null, bool career = false)
     {
         if (fly && Direction == null && LookAt is { } aimPoint && (Pos ?? SpawnAt) is { } eye)
         {
@@ -334,19 +334,19 @@ public sealed record PlacementSpec
             {
                 if (!versus)
                 {
-                    SpawnAt ??= new Vector3(0f, Mech3.EmptyStage.SpawnAltitude, 0f);
+                    SpawnAt ??= new Vector3(0f, Mech3.Scene.EmptyStage.SpawnAltitude, 0f);
                 }
             }
             else
             {
-                CamPos ??= Mech3.EmptyStage.CameraPos;
+                CamPos ??= Mech3.Scene.EmptyStage.CameraPos;
             }
         }
         // The mission's spawns stand on the chapter's old ground, which the biome may bury. A career sortie
         // flies from its own start over the new ground, which an override would beat.
         if (generated != null)
         {
-            var over = new Vector3(Mech3.GeneratedWorld.CentreOf(generated).X, generated.SpawnAltitude, Mech3.GeneratedWorld.CentreOf(generated).Y);
+            var over = new Vector3(Mech3.Generated.GeneratedWorld.CentreOf(generated).X, generated.SpawnAltitude, Mech3.Generated.GeneratedWorld.CentreOf(generated).Y);
             if (!fly)
             {
                 CamPos ??= over;

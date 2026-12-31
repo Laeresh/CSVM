@@ -6,11 +6,11 @@ namespace CSVM.Tests;
 
 /// <summary>
 /// <see cref="TargetHud"/>'s off-engine pins: the hostile-marker tag
-/// (<see cref="TargetHud.HostileTag"/>), where the AI spawner's "ai1_player_fury" naming reads
-/// back as "AI1", and the off-screen marker's decoded geometry
-/// (<see cref="TargetHud.ArrowHead"/>, <see cref="TargetHud.EdgeLabelAnchor"/>). The selection
+/// (<see cref="TargetHud.HostileTag"/>) and the off-screen marker's decoded geometry
+/// (<see cref="TargetHud.ArrowHead"/>, <see cref="TargetHud.EdgeLabelAnchor"/>). The AI spawner's
+/// "ai1_player_fury" naming reads back as the tag "AI1". The selection
 /// itself (<see cref="TargetHud.NearestHostile"/>) filters on live
-/// <see cref="Flight.Airframe.FlightController"/> sources, which are engine nodes, so its pins live in the
+/// <see cref="Flight.Rigs.FlightController"/> sources, which are engine nodes, so its pins live in the
 /// <c>hostile-marker-hud</c> in-engine suite instead.
 /// </summary>
 public class HostileTagTests

@@ -5,7 +5,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// The gang's militia service, owned by <see cref="CareerState"/> as <c>Service</c>: the other agreement beside the letter of marque, with
-/// <see cref="Marque.Patron"/>. The gang owes <see cref="CareerTunes.ServiceSorties"/> met commissions a term, and the patron pays a share of
+/// <see cref="Marque.Patron"/>. The gang owes <see cref="HeatTunes.ServiceSorties"/> met commissions a term, and the patron pays a share of
 /// its weekly bills. Each week it posts an order to the moored port's board. A term short of its sorties stops the pay for the next, and a second one in a row ends the service.
 /// </summary>
 public sealed class Service
@@ -30,7 +30,7 @@ public sealed class Service
     public string? Patron => TermEnds == null ? null : _career.Marque.Patron;
 
     /// <summary>What a patron pays each payday: its share of the wages and the zeppelin's upkeep.</summary>
-    public int Aid => (int)Math.Round((_career.Hands.WageBill + _career.Zeppelin.WeeklyUpkeep) * Tunes.ServiceShare, MidpointRounding.AwayFromZero);
+    public int Aid => (int)Math.Round((_career.Hands.WageBill + _career.Zeppelin.WeeklyUpkeep) * Tunes.Heat.ServiceShare, MidpointRounding.AwayFromZero);
 
     private CareerTunes Tunes => _career.Tunes;
 
@@ -40,7 +40,7 @@ public sealed class Service
         && (kind is FactionKind.Corporation or FactionKind.SecurityCompany or FactionKind.Militia || faction == _career.Voyage.Moored.Nation);
 
     /// <summary>Starts the service with the patron just signed: a first term of three to four weeks, ending on a payday.</summary>
-    internal void Begin() => (TermEnds, Flown, Unpaid, Ordered) = (_career.NextPayday + Tunes.ServiceDays - CareerTunes.DaysPerWeek, 0, false, null);
+    internal void Begin() => (TermEnds, Flown, Unpaid, Ordered) = (_career.NextPayday + Tunes.Heat.ServiceDays - CareerTunes.DaysPerWeek, 0, false, null);
 
     /// <summary>Forgets the service, its patron gone.</summary>
     internal void Drop() => (TermEnds, Flown, Unpaid, Ordered) = (null, 0, false, null);
@@ -54,7 +54,7 @@ public sealed class Service
         }
     }
 
-    /// <summary>Closes the term on its last payday. Enough sorties start a paid one. Too few cost <see cref="CareerTunes.ServiceMissLoss"/> of the
+    /// <summary>Closes the term on its last payday. Enough sorties start a paid one. Too few cost <see cref="HeatTunes.ServiceMissLoss"/> of the
     /// patron's standing and start an unpaid one, or end the service after an unpaid one.</summary>
     internal void CloseTerm()
     {
@@ -63,15 +63,15 @@ public sealed class Service
             return;
         }
 
-        bool missed = Flown < Tunes.ServiceSorties;
+        bool missed = Flown < Tunes.Heat.ServiceSorties;
         bool over = missed && Unpaid;
-        (TermEnds, Flown, Unpaid) = (_career.Day + Tunes.ServiceDays, 0, missed);
+        (TermEnds, Flown, Unpaid) = (_career.Day + Tunes.Heat.ServiceDays, 0, missed);
         if (over)
         {
             _career.Marque.Patron = null;
         }
 
-        _career.Standing.Change(patron, missed ? -Tunes.ServiceMissLoss : 0);
+        _career.Standing.Change(patron, missed ? -Tunes.Heat.ServiceMissLoss : 0);
     }
 
     /// <summary>Counts a <paramref name="contract"/> met for the patron, an order or any other commission of its. Returns whether it counted.</summary>
@@ -85,7 +85,7 @@ public sealed class Service
     /// <summary>Posts the patron's order for the week to the moored board until the term's sorties are flown. It posts at most one a week, none while one is open there or taken.</summary>
     internal void PostOrder()
     {
-        if (Patron is not { } patron || Flown >= Tunes.ServiceSorties || Ordered == _career.Week || _career.Voyage.Held != null
+        if (Patron is not { } patron || Flown >= Tunes.Heat.ServiceSorties || Ordered == _career.Week || _career.Voyage.Held != null
             || _career.Jobs.ActiveContract?.Order == true || _career.Voyage.Board.Offers.Any(c => c.Order))
         {
             return;

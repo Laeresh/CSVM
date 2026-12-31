@@ -147,7 +147,7 @@ public static class CoopDoorText
     /// environment in <paramref name="strings"/>, and one from a host with no lobby names none.
     /// </summary>
     public static string Environment(
-        SessionAdvertMessage advert, Func<int, string> missionName, Func<string, bool> fits, Mech3.UiStrings? strings = null)
+        SessionAdvertMessage advert, Func<int, string> missionName, Func<string, bool> fits, Mech3.Files.UiStrings? strings = null)
     {
         ArgumentNullException.ThrowIfNull(missionName);
         ArgumentNullException.ThrowIfNull(fits);

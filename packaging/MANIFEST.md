@@ -46,7 +46,8 @@ through the system's `libSDL2-2.0.so.0` (on SteamOS, sdl2-compat over SDL3), fou
 system loader, and runs without sticks when it is absent. The tarball ships no SDL2, so its
 `BUILD-INFO.txt` has no SDL block (`docs/tooling.md`, "SDL2 for flight sticks"). Modes are set in the archive, root-owned: `0755` for the executable and every
 directory, `0644` for everything else, and the script reads the executable's mode back out of
-the archive before it reports success.
+the archive before it reports success. The same run packs `CSVM-v<version>-linux-x64-tests.tar.gz`, the
+same payload with the engine suites compiled in, for `sandbox/LinuxRelease.ps1`; it is never uploaded.
 
 | Tarball path | Source | Notes |
 |---|---|---|

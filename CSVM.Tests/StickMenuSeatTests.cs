@@ -157,6 +157,29 @@ public sealed class StickMenuSeatTests : IDisposable
         Assert.Same(menuSeat.Map, feature.ProfileOf(1)!.Map(InputContext.Menu));
     }
 
+    /// <summary>A page draws its player rows on a report alone. Every sync that moved one says so, and the next sync over
+    /// the same seats does not.</summary>
+    [Fact]
+    public void ASyncReportsTheRowsItMoved()
+    {
+        var feature = new ControlsFeature((_, _) => { });
+        var page = new MenuControlsSeats(feature, Saved, () => _set);
+        var one = MenuInput.ForSessionSeat(0, Array.Empty<int>(), () => _roster, () => _set);
+        var two = MenuInput.ForSessionSeat(1, new[] { 0 }, () => _roster, () => _set);
+        MenuInput?[] alone = { one }, both = { one, two };
+
+        Assert.True(page.Sync(alone));
+        Assert.False(page.Sync(alone));
+        Assert.True(page.Sync(both));
+        Assert.False(page.Sync(both));
+        Assert.True(page.Sync(alone));
+        Assert.False(page.Sync(alone));
+
+        _set.Save(_set.ActiveFor(VkbR)!.Clone());
+        Assert.True(page.Sync(alone));
+        Assert.False(page.Sync(alone));
+    }
+
     [Fact]
     public void ASavedGenericDefaultWritesNoEmptyName()
     {

@@ -279,7 +279,7 @@ under `GRAVITY [COMPLEX, DO_INTERSECTIONS]`; a falling wreck with a fixed pose i
 and the sequences are named `spin_rotor`. Verified in flight: the rendered prop advances
 −40.5°/−81.0° at 1 s/2 s, i.e. exactly the authored −40°/s.
 
-**The player aircraft's own prop/rotor discs (`Mech3.PropParts`) go through the same
+**The player aircraft's own prop/rotor discs (`Mech3.Files.PropParts`) go through the same
 conversion.** Their rates are the authored `spin_rotorN`/`spin_rotorNb` values from
 `plane_props.json` (`spinprops`) and `autogyro.json` (`agyro_rotors`), settled fact, not a
 tuned guess: `PropAnimator` converts them via the identical `Mathf.DegToRad` +
@@ -398,7 +398,7 @@ not "fix" it back.
 ### `IF`/`ELSEIF` conditions are all evaluable
 
 Ten condition kinds appear across the install. None of them is opaque gameplay state that a
-branch. **All ten are evaluated** (`AnimRuntime.EvaluateCondition`).
+branch. **All ten are evaluated** (`AnimConditions.Evaluate`).
 
 ⚠ **The engine has fourteen, and the missing four are unused data, not unimplemented code.**
 `PLAYER_UNDERCOVER`, `PLAYER_BELOW_ALT`, `PLAYER_LINED_UP` and `PLAYER_SPEED` have parser branches
@@ -1036,7 +1036,7 @@ the name changes.
 
 ## Ambient audio
 
-Implemented (`src/Mech3/WorldSounds.cs`). This is the waterfall roar, the train, the
+Implemented (`src/Mech3/Scene/WorldSounds.cs`). This is the waterfall roar, the train, the
 firetruck and police sirens, the zeppelin nacelle engines, the fire crackle and the cockpit
 warning beeper.
 

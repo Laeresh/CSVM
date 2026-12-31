@@ -14,6 +14,9 @@ namespace CSVM.Mech3;
 /// </summary>
 public static class CloudPuffs
 {
+    /// <summary>The pictures' folder.</summary>
+    public const string Folder = "res://data/cloud_puffs";
+
     /// <summary>The shader include both cloud card shaders take for a pooled variant.</summary>
     public const string Include = "#include \"res://shaders/csky_cloud_puffs.gdshaderinc\"";
 
@@ -117,9 +120,9 @@ public static class CloudPuffs
         var images = new Godot.Collections.Array<Image>();
         for (int i = 1; i <= count; i++)
         {
-            string path = $"{TexturePack.CloudFolder}/{stem}_{i}.png.bin";
+            string path = $"{Folder}/{stem}_{i}.png.bin";
             // A release ships the set packed with its mips (TexturePack).
-            if (GeneratedWorld.ReadPacked(path) is { } packed)
+            if (PackedPictures.ReadPacked(path) is { } packed)
             {
                 images.Add(packed);
                 continue;
@@ -133,7 +136,7 @@ public static class CloudPuffs
             image.GenerateMipmaps();
             images.Add(image);
         }
-        TexturePack.Uniform(images);
+        PackedPictures.Uniform(images);
         var pool = new Texture2DArray();
         if (pool.CreateFromImages(images) != Error.Ok)
         {

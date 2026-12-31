@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Testing;
 using CSVM.UI.Boards;
@@ -438,6 +438,53 @@ public class OriginalCoverageTests : IDisposable
         Cover(layout!, art => PngSize(dataRoot, art), dataRoot, "install");
     }
 
+    /// <summary>Every screen of the graph, stood still under a resting pointer. Once a frame has changed nothing, the
+    /// next ones build no rows. The shell still answers the focus those rows give, and a frame that asks for something
+    /// builds its rows again.</summary>
+    [Fact]
+    public void AnIdleFrameOfEveryScreenBuildsNoRows()
+    {
+        var layout = MenuLayoutReaderTests.OriginalLayout();
+        var idled = new HashSet<OriginalScreen>();
+        var failures = new List<string>();
+        foreach (var journey in Journeys.Where(j => j.Exit == null && !j.InstallOnly))
+        {
+            var shell = Fresh(layout, FixtureMeasure, null, out _, out _);
+            Assert.Null(Walk(shell, journey, Family.Pointer));
+            if (!idled.Add(shell.Screen))
+            {
+                continue;
+            }
+
+            var still = new MenuCommands { Pointer = new MenuPointer(1f, 1f, false, false) };
+            int frames = 0;
+            while (Idle(shell, still).Changed)
+            {
+                Assert.True(++frames < 5, $"{shell.Screen} never comes to rest");
+            }
+
+            int built = shell.RowBuilds;
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.False(Idle(shell, still).Changed);
+            }
+
+            string key = shell.FocusedKey;
+            if (shell.RowBuilds != built)
+            {
+                failures.Add($"{shell.Screen} builds its rows {shell.RowBuilds - built} times in three idle frames");
+            }
+
+            Assert.Equal(shell.Focus >= 0 ? shell.Rows[shell.Focus].Key : string.Empty, key);
+            built = shell.RowBuilds;
+            shell.Step(still with { Pointer = still.Pointer!.Value with { X = 2f } });
+            Assert.True(shell.RowBuilds > built, $"a moved pointer reads the rows of its own frame on {shell.Screen}");
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+        Assert.Equal(Enum.GetValues<OriginalScreen>().Length - 1, idled.Count);
+    }
+
     // A PNG's pixel size off its header, the one art format every button strip ships in; any
     // other file measures as unknown and the row keeps its fallback rectangle. Shared with
     // OriginalOptionsTests, whose option-page facts walk the same install art.
@@ -544,6 +591,22 @@ public class OriginalCoverageTests : IDisposable
         Assert.True(shell.Screen == OriginalScreen.TopLevel, $"{way} stops on {shell.Screen}");
         Assert.True(shell.Dialog == null && !shell.Campaign.IsOpen && !campaign.IsOpen && !hangar.IsOpen,
             $"{way} leaves residue: dialog={shell.Dialog != null} campaign={campaign.IsOpen} hangar={hangar.IsOpen}");
+    }
+
+    // One frame of a menu nobody touches, every seat stepped as the presentation steps them. Seat 0 carries the pointer,
+    // and the text capture is read before and after.
+    private OriginalStep Idle(OriginalShell shell, MenuCommands still)
+    {
+        bool capturing = shell.CapturingText;
+        var step = shell.Step(still);
+        bool changed = step.Changed;
+        for (int i = 1; i < _setup!.Seats.Count; i++)
+        {
+            changed |= shell.StepSeat(i, MenuCommands.None).Changed;
+        }
+
+        Assert.Equal(capturing, shell.CapturingText);
+        return step with { Changed = changed };
     }
 
     private void Cover(MenuLayout layout, Func<string, (int Width, int Height)?> measure, string? dataRoot, string label)

@@ -194,7 +194,7 @@ round in flight. ⚠ The weapon's `FIRE` row does **not** play on a smoke launch
 (`+0x98`) are both spent inside `FUN_005aef40`, the spawn the `0x10000` branch skips; what the
 launch does emit is the screen object's own emitter, created in `FUN_004b8d50` through the effect
 system. The **ammo** decrement sits after the branch and is shared, so the smoker spends a round
-like any other pylon weapon. Our side is `FlightController.ApplyFireOutcome`, which calls
+like any other pylon weapon. Our side is `AircraftFiring`, which calls
 `SmokeScreens.Lay` in place of the spawn.
 
 **Firing a `LOCK_ON` weapon with no target acquires one.** Gated on `+0x74` bit `0x8000`, which is
@@ -223,7 +223,7 @@ What separates the two is the direction each hands the spawn `FUN_005aef40`:
   `REAR` weapon. The mount contributes the spawn **position** only; its aim is not read.
 
 So the original gives the player no aim component on ordnance, and gives the AI one. Our side splits
-the same way, in `FlightController.OrdnanceLaunchDir`. ⚠ No shipped player airframe cants a pylon
+the same way, in `AircraftFiring.OrdnanceLaunchDir`. ⚠ No shipped player airframe cants a pylon
 marker: every `pylonN` node's basis is square to its airframe, so the marker axis and the aircraft
 axis coincide on the shipped fit and the split is a guard rather than a visible difference.
 
@@ -999,7 +999,7 @@ this path that takes a square root:
   from several collidable leaves takes several shares, one per leaf, all against the same HP pool.
   ⚠ This is NOT one entry per top-level object, and a reading that collapses a multi-part model to a
   single share contradicts the recursion. What the original has no counterpart for is CSVM's split of
-  one leaf into a body per surface class and soil (`SceneBuilder.AttachCollision`), which is why the pool
+  one leaf into a body per surface class and soil (`MeshColliders.Attach`), which is why the pool
   collapses those siblings (`WorldCollision.OwnerOf`) and nothing coarser.
 - **At most 32 objects** are collected. The gather checks `count < 0x20` before testing each
   candidate and, once the buffer is full, logs "Database intersections array is full" for every
@@ -1011,7 +1011,7 @@ everything inside the radius. `round[+0x678]` is a per-round yield multiplier sc
 both damage figures together, so it is one knob over the whole burst.
 
 CSVM keeps the falloff, the engulf clamp, the occlusion cast and the 32 cap, and departs on three
-points by choice (`Projectile.ApplyDamage`): the shooter's own aircraft is dropped at the gather
+points by choice (`Blast.Deal`): the shooter's own aircraft is dropped at the gather
 (`GatherAircraftCandidates`) rather than at the hit-side guard below, which reaches the same
 damage figure of zero but also keeps it from occupying one of the 32 slots, from shielding another
 candidate, and from taking the no-damage types' own effects; the surface distance is to the nearest point of the
@@ -1019,7 +1019,7 @@ target's own collision shape rather than to a bounding sphere, because a Godot c
 per-node box and a chapter mesh's enclosing sphere would hand full damage to everything inside it;
 and the 32 winners are the nearest 32, since the original's grid order is placement luck. The
 occlusion ray does aim where the original's does, at the box centre: the bounds centre of the
-candidate's struck collision shape (`ProjectilePool.BlastCentre`), never its node origin, which a
+candidate's struck collision shape (`Blast.BlastCentre`), never its node origin, which a
 chapter mesh keeps at ground level.
 
 ### A burst a script sets off (`DETONATE_WEAPON`, `FUN_004ec610`)
@@ -1078,7 +1078,7 @@ order is what decides which types can ever deal damage:
    `FUN_0042e9d0` with a literal `1.0` first argument (the start delay), the intensity, the five-times
    figure as the duration, and the colour: white for `FLASH` and **red for `SONIC`**. An AI gets
    `FUN_004200d0`, which is a **stun**. Either way both damage figures are then zeroed. CSVM:
-   `ProjectilePool.ApplyDisabling`, run from `Apply` on every burst of a `SONIC`/`FLASH` weapon over
+   `Blast.Disable`, run from `ProjectilePool.Apply` on every burst of a `SONIC`/`FLASH` weapon over
    the same aircraft gather the splash uses, with the shooter kept as a candidate where the damage
    pass drops them; a human's pane through `ProjectilePool.WashSink` (`ScreenFlash.PlayBlinding`), an
    AI through `FlightController.TryStunPilot`.
@@ -1312,7 +1312,7 @@ most powerful weapons in the table rather than a defensive screen. The layer axi
 the aircraft's world matrix (`+0x198`–`+0x1a0`), the **backward** axis: the launch-side dispatch
 above negates that same row to spawn an ordinary weapon forward and takes it as-is for the `REAR`
 smoker, so the cone opens behind the layer, where the smoke is laid. Our side reads it as the
-negated `FlightController.NoseDirection`. On our side the mechanism is `Flight/Airframe/SmokeScreens.cs`
+negated `FlightController.NoseDirection`. On our side the mechanism is `Flight/Weapons/SmokeScreens.cs`
 (`SmokeScreens.Lay` for the fire path, `SimStep` from the session, `SmokeScreenRule` for the
 aircraft-free tests, `SmokeScreenTunables.Load` for the three keys).
 
@@ -1363,7 +1363,7 @@ is gone and only then runs down. And nothing excludes the shooter: a pilot who f
 own cloud within its 2 s is choked like anyone else (the network guard in the hook decides who
 creates the cloud, not who it catches). The direct-hit callback `FUN_004b9770` reaches the same
 branch on the struck aircraft with its origin distance, so a direct hit chokes on the impact frame
-and the cloud carries on from there. CSVM: `ProjectilePool.SpawnTanglerCloud`/`StepTanglerClouds`,
+and the cloud carries on from there. CSVM: `ChokerClouds.Leave`/`Step`,
 the timer through `FlightController.TryChokeEngine`, `CollectTanglerClouds` for a suite.
 
 ### What the mask's bit-2 edges run

@@ -1,4 +1,3 @@
-using CSVM.Mech3;
 using Godot;
 
 namespace CSVM.Mech3.Anim;

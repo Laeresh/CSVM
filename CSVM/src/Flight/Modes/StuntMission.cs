@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -10,7 +10,7 @@ namespace CSVM.Flight.Modes;
 /// <summary>One Danger Zone of a stunt run: the <c>dzN</c> marker point's world position, its
 /// route ribbon name (<c>dzpathN</c>, debug-only geometry), the resolved display strings, and
 /// whether the player has flown through it yet.</summary>
-public sealed class StuntZone
+public sealed class StuntZone : IDangerZone
 {
     public string DzName = "";        // dz1..dzN, hand-placed marker/HUD anchor
     public string PathName = "";      // dzpath1..dzpathN, route ribbon + gate pair
@@ -50,6 +50,14 @@ public sealed class StuntZone
     /// <summary>Unit direction of the pilot's travel across <see cref="ExitGate"/>. The data
     /// authors no direction for a zone, so the pilot's own crossing is the only one there is.</summary>
     public Vector3 ExitTravel;
+
+    string IDangerZone.ZoneName => DzName;
+
+    string IDangerZone.CategoryText => Category;
+
+    string IDangerZone.HelpText => Help;
+
+    string IDangerZone.DescriptionText => Description;
 
     /// <summary>The original's assembled marker text without the clock suffix (the marker HUD
     /// adds that): "Danger Zone [Fly Through] - Train Tunnel Mid". Degrades gracefully if any

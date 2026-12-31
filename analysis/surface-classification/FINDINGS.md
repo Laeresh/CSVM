@@ -100,7 +100,7 @@ buildings' is far larger in relative terms (up to 86.7% in C4) because small bui
 sharing a mesh with open terrain are exactly the shape that loses a whole-mesh vote — this was
 latent in every install chapter, not something `BL-204`'s report singled out.
 
-**The fix drops the vote, not the classifier.** `ClassifySurface` (the name-pattern function) is
+**The fix drops the vote, not the classifier.** `SurfaceClass.Of` (the name-pattern function) is
 unchanged. `SceneBuilder.CollidersForMesh` now builds one collider PER SURFACE CLASS actually
 present in a mesh — each polygon's own texture decides which trimesh it joins — instead of forcing
 the whole mesh under one winning tag. A polygon with a merely name-matching but literally zero-area
@@ -123,7 +123,7 @@ the dirt stand-in, not the buildings binding. Measured before widening (the `BL-
 are the **only 3 matching textures install-wide** (C2 + C5, nothing else contains either
 substring), moving one model per chapter — C2 `nycity` 22,694 area units (empire1 15,344 +
 chrysler2 6,221 + chrysler1 1,129), C5 53,652 (chrysler2 45,996 + chrysler1 7,656) — from default
-to `buildings`; nothing else can drift. `classify()` here and `SceneBuilder.ClassifySurface` both
+to `buildings`; nothing else can drift. `classify()` here and `SurfaceClass.Of` both
 gained `empire*`/`chrysler*`. Post-change the same probe logs 8/8 `-> Buildings` on
 `nycity/col_buildings`. Still-unclassified residual on `nycity`, accepted as before: `tankerdeck`
 (a ship deck), `aphagar01/05`, `woodsupport*`, `oldroad1`, signage (~18 k area total).
@@ -353,7 +353,7 @@ texture-name `buildings`/IMPACT tag and the `soil`-id registry's own `buildings`
 they are different name spaces (the plan's Decision 3 / Constraints), so no agreement was assumed:
 
 - **C1's `g306` hangar** (mesh#424) is **65.0% `airstrip`(8)** by area, 31.8% `default`(0), 3.2%
-  `dirt`(13) — **not** `buildings`(11) at all, despite `SceneBuilder.ClassifySurface` tagging its
+  `dirt`(13) — **not** `buildings`(11) at all, despite `SurfaceClass.Of` tagging its
   `hangar*` texture `buildings` for the IMPACT table. Under the faithful crash cascade this tile
   resolves to slot 0 everywhere except its small dirt-tagged sliver — consistent, since `airstrip`
   has no `player_crash_airstrip` def either.

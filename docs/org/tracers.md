@@ -10,7 +10,7 @@ the addresses are given so any claim can be re-checked at source.
 **Where the other halves live.** The authored side, the `FIRE`/`FLYOUT`/`IMPACT` bindings, the
 prototype-root table, the per-ammo texture axis, is [`formats/weapons.md`](../formats/weapons.md)
 and [`formats/weapon-effects.md`](../formats/weapon-effects.md), which name the tracer textures but
-say nothing about how they are drawn. Our implementation is `CSVM/src/Flight/Weapons/Projectile.cs`. This
+say nothing about how they are drawn. Our implementation is `CSVM/src/Flight/Weapons/TracerStreaks.cs`. This
 page is the original's runtime: what the engine does with the `FLYOUT MODEL` a weapon names.
 
 ⚠ **This page is a decode, not a proposal.** Where it disagrees with a footage measurement, the
@@ -225,7 +225,7 @@ puffer smoke ([`formats/weapon-effects.md`](../formats/weapon-effects.md), "FLYO
 
 ## Where CSVM differs
 
-`CSVM/src/Flight/Weapons/Projectile.cs` does not instance the prototype at all: it draws a hand-tuned sprite
+`CSVM/src/Flight/Weapons/TracerStreaks.cs` does not instance the prototype at all: it draws a hand-tuned sprite
 per round. The decode settles the numbers that tuning was standing in for.
 
 Under Enhanced graphics the tracer is a drawing of our own (`CSVM/src/Effects/GunfireLook.cs`): the head stands where the
@@ -243,7 +243,7 @@ splashes when it runs out of range over water. Two details differ and are not ye
 - Our fallback `RANGE` is `1000f` (`Projectile.cs:711`) against the engine's 500 m. It reaches only
   SMOKER and FLARE, neither of which appears to end by range.
 
-| | Original (measured) | CSVM (`RenderTracers`) | Note |
+| | Original (measured) | CSVM (`TracerStreaks`) | Note |
 |---|---|---|---|
 | Streak length | **4.5 m** | `TracerLength` 1.0 m | 4.5× short |
 | Streak width | **0.2 m** | `TracerWidth` 0.10 m | 2× narrow |

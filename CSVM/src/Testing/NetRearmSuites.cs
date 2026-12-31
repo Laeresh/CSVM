@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Extraction;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -374,7 +375,7 @@ internal static class NetRearmSuites
         var host = peers[0];
         var pool = host.Wire.World?.World?.Destructibles.All.FirstOrDefault(inst =>
             string.Equals(inst.Owner, hull, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(AnimRuntime.NameOf(inst.Anchor), part, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(BuiltNode.NameOf(inst.Anchor), part, StringComparison.OrdinalIgnoreCase));
         if (pool != null && host.Wire.World?.World is { } world)
         {
             world.DamageAt(pool.Anchor, Overkill, host.SeatRigs[seat].Controller!.PlayerIndex);

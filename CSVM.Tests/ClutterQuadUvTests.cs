@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
+using CSVM.Mech3.Vegetation;
 using Godot;
 using Xunit;
 
@@ -120,7 +122,7 @@ public class ClutterQuadUvTests
         var uv1 = new Vector2(0f, 0f);
         var uv2 = new Vector2(1f, 0.75f);
 
-        var tri = ClutterBuilder.UvTriangle.Build(v0, v1, v2, uv0, uv1, uv2, out _);
+        var tri = UvTriangle.Build(v0, v1, v2, uv0, uv1, uv2, out _);
         Assert.NotNull(tri);
 
         // Step 7's affine map: A = (0, 0, 256) per +1 U, B = (−256, 0, 0) per +1 V.
@@ -168,18 +170,18 @@ public class ClutterQuadUvTests
     {
         var a = new Vector3(0f, 0f, 0f);
         var b = new Vector3(64f, 0f, 0f);
-        var degenerate = ClutterBuilder.UvTriangle.Build(
+        var degenerate = UvTriangle.Build(
             a, b, b, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f),
             out var fault);
         Assert.Null(degenerate);
-        Assert.Equal(ClutterBuilder.UvTriangleFault.ZeroWorldArea, fault);
+        Assert.Equal(UvTriangleFault.ZeroWorldArea, fault);
 
         // …and the mirror case: real world area, no invertible UV map.
-        var flatUv = ClutterBuilder.UvTriangle.Build(
+        var flatUv = UvTriangle.Build(
             a, b, new Vector3(0f, 0f, 64f),
             new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(2f, 0f), out fault);
         Assert.Null(flatUv);
-        Assert.Equal(ClutterBuilder.UvTriangleFault.ZeroUvArea, fault);
+        Assert.Equal(UvTriangleFault.ZeroUvArea, fault);
     }
 
     /// <summary>

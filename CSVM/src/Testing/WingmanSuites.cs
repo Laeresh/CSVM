@@ -4,8 +4,10 @@ using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using Godot;
@@ -408,7 +410,7 @@ internal static class WingmanSuites
                 everCrashed |= wing.Crashed || leader.Crashed;
                 if (i % 600 == 0)
                 {
-                    ctx.Note($"[engage] t={i * StepDt:0}s escort={escort.State} target={(pilot.Gunner.AircraftTarget is { } held ? held.Name.ToString() : "-")} bandit={wing.WorldPosition.DistanceTo(bandit.WorldPosition):0} m leader={wing.WorldPosition.DistanceTo(leader.WorldPosition):0} m rounds={ammoAtStart - gun.Ammo}");
+                    ctx.Note($"[engage] t={i * StepDt:0}s escort={escort.State} target={(pilot.Gunner.Target is FlightController held ? held.Name.ToString() : "-")} bandit={wing.WorldPosition.DistanceTo(bandit.WorldPosition):0} m leader={wing.WorldPosition.DistanceTo(leader.WorldPosition):0} m rounds={ammoAtStart - gun.Ammo}");
                 }
             }
 
@@ -567,14 +569,13 @@ internal static class WingmanSuites
             Damage = new PlaneDamage(stats.DestroyableParts),
             PlayerIndex = shooterId,
             IsHumanPiloted = human,
-            Pilot = pilot,
             HumanPositions = humanPositions,
             Projectiles = live,
             UseKeyboard = false,
             PadDevices = System.Array.Empty<int>(),
             AllowPause = false,
             Team = team,
-        });
+        }, pilot);
         if (stock != null && weapons != null)
         {
             rig.Weapons.Loadout = Loadout.Bind(stock, model, weapons);
@@ -1214,7 +1215,6 @@ internal static class WingmanSuites
             Damage = new PlaneDamage(stats.DestroyableParts),
             PlayerIndex = shooterId,
             IsHumanPiloted = human,
-            Pilot = pilot,
             HoldSegments = holdSegments,
             InputSource = stick,
             HumanPositions = humanPositions,
@@ -1222,7 +1222,7 @@ internal static class WingmanSuites
             UseKeyboard = false,
             PadDevices = System.Array.Empty<int>(),
             AllowPause = false,
-        });
+        }, pilot);
         plant = new FlightModel(stats, aiForcePath: pilot != null);
         rig.Setup(plant, null, new CamParams(), pos, pos + Vector3.Forward,
             throttle, speedMps);

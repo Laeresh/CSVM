@@ -110,7 +110,7 @@ a suite means adding a marked body to the module that already covers its domain,
 when none does, and registering nothing anywhere else. The membership itself is the catalog's
 output: `--run-tests` prints the table and writes `test-report.json`. They reach the harness only
 through `TestContext`, and shared fixtures are separate focused modules (`SuiteConstants.cs`,
-`BurstTimeline.cs`, `SuiteViewers.cs`, `EffectStageSuiteHelper.cs`, `BotSuiteHelper.cs`, `MenuSuiteHost.cs`) rather than
+`BurstTimeline.cs`, `SuiteViewers.cs`, `EffectStageSuiteHelper.cs`, `BotSuiteHelper.cs`, `VoiceSuiteHelper.cs`, `MenuSuiteHost.cs`) rather than
 an all-purpose helper. Per-suite traps live as comments on the suites themselves, in code.
 
 ## src/Testing/SuiteConstants.cs
@@ -135,6 +135,10 @@ chapter world; under `--synthetic-data` they are the `effects` family's invented
 ## src/Testing/BotSuiteHelper.cs
 The readings the bot suites share: lifting a pilot clear of the ground, the spawn-table entry a
 placed aeroplane stands on, the Dogfight's ranked board as one line, and a pane's message stack.
+
+## src/Testing/VoiceSuiteHelper.cs
+An aircraft's voices as the classes that sound them (`FlightAudio`, `AiEngineAudio`, `AiWeaponAudio`), for a suite that
+reads what plays. The aircraft drives them through `IOwnShipAudio`, `IEngineVoice` and `IWeaponVoice`, which carry no readout.
 
 ## src/Testing/CourseFlight.cs
 A course flown by placement in built sessions, which the local and network course race suites

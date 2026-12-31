@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -37,7 +37,7 @@ public class CareerEventSortieTests
         {
             case EventSortieKind.MerchantDefence:
                 Assert.Equal((state.Voyage.Moored.Nation, (string?)null), (contract.EmployerFaction, contract.TargetFaction));
-                Assert.Equal(state.Tunes.FeeBand(contract.Threat).Min, contract.Fee);
+                Assert.Equal(state.Tunes.Contracts.FeeBand(contract.Threat).Min, contract.Fee);
                 break;
             case EventSortieKind.MerchantRaid:
                 Assert.Equal(((string?)null, state.Voyage.Moored.Nation, 0), (contract.EmployerFaction, contract.TargetFaction, contract.Fee));
@@ -208,7 +208,7 @@ public class CareerEventSortieTests
         Assert.Contains(pilot, state.Hands.Crew);
         Assert.Empty(outcome.Deserters);
         Assert.Equal(won, !state.Planes[plane].CanFly);
-        Assert.Equal(morale + (won ? state.Tunes.DuelBeatenMorale : state.Tunes.DuelWonMorale) + (won ? state.Tunes.MoraleWin : -state.Tunes.MoraleFailed), pilot.Morale);
+        Assert.Equal(morale + (won ? state.Tunes.Contracts.DuelBeatenMorale : state.Tunes.Contracts.DuelWonMorale) + (won ? state.Tunes.Crew.MoraleWin : -state.Tunes.Crew.MoraleFailed), pilot.Morale);
         Assert.Equal(won ? MoraleCause.DuelLost : MoraleCause.DuelWon, pilot.MoraleCause);
         Assert.Equal((0, 0, 0), (outcome.Fee, state.Notoriety.Heat, state.Notoriety.Fame));
         Assert.Null(state.Jobs.PendingEventSortie);
@@ -262,13 +262,13 @@ public class CareerEventSortieTests
         Assert.Equal((EventSortieKind.PilotDuel, 0, 0), (duel.Event!.Value, duel.WingmanSeats, duel.Budget));
         Assert.Equal(new[] { 0 }, duel.Enemies.Select(e => e.Rebel));
         Assert.Equal((EventSortieKind.Mutiny, 3), (mutiny.Event!.Value, mutiny.WingmanSeats));
-        Assert.Equal(Enumerable.Range(0, CareerTunes.Default.MutinyDeserters), mutiny.Enemies.Select(e => e.Rebel));
+        Assert.Equal(Enumerable.Range(0, CareerTunes.Default.Contracts.MutinyDeserters), mutiny.Enemies.Select(e => e.Rebel));
         Assert.All(new[] { duel, mutiny }, spec =>
         {
             Assert.Equal(new MissionObjective(ObjectiveKind.DestroyWave, true, EnemyWave.Initial), Assert.Single(spec.Objectives));
             Assert.All(spec.Enemies, e => Assert.Equal(EnemyWave.Initial, e.Wave));
             Assert.Null(spec.Ace);
-            Assert.InRange(spec.PlayerStart.DistanceTo(spec.Enemies[0].Position), CareerTunes.Default.DuelDistance - 1f, CareerTunes.Default.DuelDistance + 1f);
+            Assert.InRange(spec.PlayerStart.DistanceTo(spec.Enemies[0].Position), CareerTunes.Default.Contracts.DuelDistance - 1f, CareerTunes.Default.Contracts.DuelDistance + 1f);
         });
         Assert.Equal(200f, mutiny.Enemies[0].Position.DistanceTo(mutiny.Enemies[1].Position), 1f);
     }
@@ -277,7 +277,7 @@ public class CareerEventSortieTests
     public void AMutiny_CarriesNoAmbushBonusOrThirdParty_AndTheCameraPlaneFliesOnTheGangsTeam()
     {
         var mutiny = Event(EventSortieKind.Mutiny, JobType.Patrol);
-        var tunes = new CareerTunes { ContractAmbushChance = 1, BonusChance = 1 };
+        var tunes = new CareerTunes { Contracts = new() { ContractAmbushChance = 1, BonusChance = 1 } };
         var modifiers = ContractModifiers.Roll(mutiny, CareerWeather.None, tunes);
         Assert.False(modifiers.Ambush);
         Assert.Empty(modifiers.Bonuses);
@@ -287,7 +287,7 @@ public class CareerEventSortieTests
         var patrol = MissionGenerator.Generate(Event(EventSortieKind.CameraPlane, JobType.Patrol), Catalogue(), 1)!;
         var filmed = MissionGenerator.WithCameraPlane(patrol);
         var camera = Assert.Single(filmed.ThirdParties);
-        Assert.Equal((true, AimAssist.PlayerTeam, CareerTunes.Default.CameraPlaneAirframe, 0f), (camera.Camera, camera.Team, camera.Airframe, camera.Arrives));
+        Assert.Equal((true, AimAssist.PlayerTeam, CareerTunes.Default.Contracts.CameraPlaneAirframe, 0f), (camera.Camera, camera.Team, camera.Airframe, camera.Arrives));
         Assert.Equal(patrol.Enemies, filmed.Enemies);
         Assert.Contains(CareerBriefing.Lines(patrol), l => l.Contains("camera plane", StringComparison.Ordinal));
         Assert.Contains(CareerBriefing.Lines(spec), l => l.StartsWith("The deserters are making off with 2", StringComparison.Ordinal));

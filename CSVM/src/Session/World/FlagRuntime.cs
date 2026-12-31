@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Utils;
 using Godot;
@@ -361,8 +361,8 @@ internal sealed class FlagRuntime
     {
         foreach (var child in root.GetChildren())
         {
-            if (child is Node3D node && node.HasMeta(AnimRuntime.NameMeta)
-                && node.GetMeta(AnimRuntime.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D node && node.HasMeta(BuiltNode.NameMeta)
+                && node.GetMeta(BuiltNode.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return node;
             }

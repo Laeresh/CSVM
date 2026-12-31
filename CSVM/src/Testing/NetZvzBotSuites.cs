@@ -4,10 +4,11 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -332,7 +333,7 @@ internal static class NetZvzBotSuites
 
         var cannon = Hit();
         ctx.Check(cannon != null,
-            $"and its own rounds land on a cannon of {EnemyHull} it picked, in {landing} more step(s) ({(cannon == null ? "none" : $"{AnimRuntime.NameOf(cannon.Anchor)} {cannon.Health.ToString("0.#", CultureInfo.InvariantCulture)}/{cannon.MaxHealth:0}")})");
+            $"and its own rounds land on a cannon of {EnemyHull} it picked, in {landing} more step(s) ({(cannon == null ? "none" : $"{BuiltNode.NameOf(cannon.Anchor)} {cannon.Health.ToString("0.#", CultureInfo.InvariantCulture)}/{cannon.MaxHealth:0}")})");
         if (cannon != null && host.Wire.World?.World is { } world)
         {
             world.DamageAt(cannon.Anchor, Overkill, bot.PlayerIndex);
@@ -381,7 +382,7 @@ internal static class NetZvzBotSuites
 
         Lockstep(2, peers);
         ctx.Check(onHull && engine != null && ReferenceEquals(gunner.Target, raider),
-            $"a hit by the host on {OwnHull}'s {(engine == null ? "none" : AnimRuntime.NameOf(engine.Anchor))} turns the bot from its hull part (was {onHull}) onto the host ({TargetPool.TargetLabel(gunner.Target)})");
+            $"a hit by the host on {OwnHull}'s {(engine == null ? "none" : BuiltNode.NameOf(engine.Anchor))} turns the bot from its hull part (was {onHull}) onto the host ({TargetPool.TargetLabel(gunner.Target)})");
     }
 
     // The ABLE-TO-FAIL CONTROL: the same bot from the same start with the objective off. Past its

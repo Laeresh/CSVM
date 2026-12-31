@@ -10,7 +10,7 @@ namespace CSVM.Flight.Hud;
 
 /// <summary>
 /// The cockpit-locked HUD panel of a stereo session, which draws no canvas layer. The pane's
-/// <see cref="Camera.PlayerRig.ChromeParent"/> is its <see cref="Surface"/>, which holds the HUD,
+/// <c>Rigs.PlayerRig.ChromeParent</c> is its <see cref="Surface"/>, which holds the HUD,
 /// messages, scores and chat. The HUD lays out there as on a 1440p screen, since
 /// <see cref="HudMetrics"/> takes the surface for its window. A quad in the XR origin's frame
 /// shows it, placed from the eye feed as the stereo cockpit is. It rides the seat or the chase pose,
@@ -27,7 +27,7 @@ public sealed partial class XrHudPanel : Node3D
 
     /// <summary>The 2D the panel shows: the chrome layers parented here, drawn at
     /// <see cref="XrHudPanelLayout.SurfaceSize"/>.</summary>
-    public PanelSurface Surface { get; private set; } = null!;
+    public HudPanelSurface Surface { get; private set; } = null!;
 
     /// <summary>Where the panel stands and how large it is.</summary>
     public XrHudPanelLayout Layout { get; } = XrHudPanelLayout.Default;
@@ -51,7 +51,7 @@ public sealed partial class XrHudPanel : Node3D
             _origin = origin,
             _eyeFeed = eyeFeed,
         };
-        panel.Surface = new PanelSurface
+        panel.Surface = new HudPanelSurface
         {
             Name = "xr_hud_surface",
             Size = XrHudPanelLayout.SurfaceSize,
@@ -140,7 +140,7 @@ public sealed partial class XrHudPanel : Node3D
         shader_type spatial;
         render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled{{(eyeFeed ? ", skip_vertex_transform" : "")}};
         #include "res://shaders/csky_srgb.gdshaderinc"
-        {{(eyeFeed ? SceneBuilder.XrInteriorGlobals : "")}}
+        {{(eyeFeed ? ShaderText.XrInteriorGlobals : "")}}
 
         uniform sampler2D panel : filter_linear, repeat_disable;
         uniform sampler2D screen_texture : hint_screen_texture, filter_nearest;
@@ -163,10 +163,4 @@ public sealed partial class XrHudPanel : Node3D
         {{Effects.MultiMeshEmitterRenderer.GammaMixComposite}}
         }
         """;
-
-    /// <summary>The panel's SubViewport. A distinct type, so <see cref="HudMetrics"/> can tell a HUD
-    /// drawn on the panel from one drawn on a screen.</summary>
-    public sealed partial class PanelSurface : SubViewport
-    {
-    }
 }

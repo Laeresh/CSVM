@@ -15,19 +15,19 @@ run (unified-shape extraction only — every chapter under `extracted/` ships th
     doesn't either) (WorldBuilder.cs:216-218).
   - A root is skipped outright when `flags.active` is false (`WorldBuilder.Add`, :906-907).
   - Every node in the walk (root or descendant) is skipped, subtree included, when
-    `WorldBuilder.SkipWorldNode` matches its name (`horizon`/`dzpaths`/`fvol*`) or it is a
+    `WorldParts.SkipWorldNode` matches its name (`horizon`/`dzpaths`/`fvol*`) or it is a
     non-nearest `Lod` level (`SceneBuilder.BuildSubtree`, :701-705).
-  - Collision exemption (`WorldBuilder.NoCollisionNode`, :776-777) is INHERITED down the
+  - Collision exemption (`WorldParts.NoCollisionNode`, :776-777) is INHERITED down the
     subtree once tripped, exactly like `SceneBuilder.BuildSubtree`'s `collidable` parameter
     (:706-707, passed unchanged to every recursive call at :756-757): not `intersect_surface`,
     OR the node's own mesh uses a non-solid sky/cloud texture, OR the node is a billboard
-    (`SceneBuilder.ClassifyBillboard` on `model_type`/`facade_mode`, with the legacy single-poly-
+    (`WorldParts.ClassifyBillboard` on `model_type`/`facade_mode`, with the legacy single-poly-
     flare-texture fallback this extraction shape never takes since `model_type` is always
     present here).
   - A collidable node with a mesh does not yield ONE collider — it yields one per DISTINCT
     surface class its own polygons carry (`SceneBuilder.CollidersForMesh`, :809-840): water /
     buildings / untagged-default, each polygon's own texture deciding
-    (`SceneBuilder.ClassifySurface`, :543-561), and a class contributes nothing if every polygon
+    (`SurfaceClass.Of`, :543-561), and a class contributes nothing if every polygon
     routed to it is degenerate (< 3 vertex indices — `EmitCollisionFaces`, :660-664). This is
     the detail a naive "count collidable nodes" probe misses, and the reason this script exists
     rather than a five-line census.

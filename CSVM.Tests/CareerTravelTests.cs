@@ -156,7 +156,7 @@ public class CareerTravelTests
     public void TheAmbushOdds_OverManySeeds_MatchTheFloorAndTheNavigator(int floor, int navigator, double chance)
     {
         var tunes = CareerTunes.Default;
-        double odds = CareerTravel.AmbushChance(floor, tunes.NavigatorAmbushCutPerSkill * navigator, tunes);
+        double odds = CareerTravel.AmbushChance(floor, tunes.Crew.NavigatorAmbushCutPerSkill * navigator, tunes);
         Assert.Equal(chance, odds, 9);
 
         var manhattan = CareerPorts.Of("manhattan")!;
@@ -249,7 +249,7 @@ public class CareerTravelTests
 
         Assert.True(state.ContinueTravel());
         Assert.Null(state.Voyage.Held);
-        Assert.Equal((manhattan, trip.Days + state.Tunes.SortieDays), (state.Voyage.Moored, state.Day));
+        Assert.Equal((manhattan, trip.Days + state.Tunes.Contracts.SortieDays), (state.Voyage.Moored, state.Day));
         Assert.Single(state.Ledger.Entries, e => e.Category == LedgerCategory.Fuel);
         Assert.NotEmpty(state.Voyage.Board.Offers);
         Assert.False(state.ContinueTravel());
@@ -299,7 +299,7 @@ public class CareerTravelTests
             var state = Gang(cash: 100_000, seed: seed);
             foreach (var gang in gangs.Take(hostile))
             {
-                state.Standing.Change(gang.Id, tunes.StandingTierFloors[tunes.AmbushHostileTier] - 1);
+                state.Standing.Change(gang.Id, tunes.Heat.StandingTierFloors[tunes.Travel.AmbushHostileTier] - 1);
             }
 
             Assert.Equal(hostile, state.Voyage.HostileGangs);
@@ -326,7 +326,7 @@ public class CareerTravelTests
     [Fact]
     public void OverManyCareers_NoTwoTripAmbushesFallInsideTheCooldown_ThoughTheRollWouldHaveHit()
     {
-        var tunes = new CareerTunes { StartingCash = 10_000_000, EventChances = CareerTunes.Quiet.EventChances, LegendsOn = false };
+        var tunes = new CareerTunes { StartingCash = 10_000_000, Travel = new() { EventChances = CareerTunes.Quiet.Travel.EventChances }, Heat = new() { LegendsOn = false } };
         var gangs = Factions.Shipped.All.Where(f => f.Kind == FactionKind.PirateGang).ToList();
         int ambushes = 0, held = 0;
         for (ulong seed = 0; seed < 15; seed++)
@@ -341,7 +341,7 @@ public class CareerTravelTests
                 int day = state.Day;
                 var trip = state.Travel(to.Id);
                 Assert.Null(trip.Refusal);
-                if (last is { } l && day - l < tunes.AmbushCooldownDays)
+                if (last is { } l && day - l < tunes.Travel.AmbushCooldownDays)
                 {
                     Assert.False(trip.Ambush, $"seed {seed}: ambushed on day {day}, {day - l} days after the last");
                     held += CareerTravel.Ambushed(seed, day, to, CareerTravel.AmbushChance(tunes.ThreatFloorOf(to.Region), 0, tunes, 4)) ? 1 : 0;

@@ -140,14 +140,14 @@ public sealed record MatchSpec
     /// value naming no port takes <paramref name="defaultPort"/>, the launcher's
     /// <see cref="Net.NetPorts.Game"/>. An IPv6 address is written in brackets, which is what
     /// tells its colons from the port's.</summary>
-    public static Net.NetEndpoint ParseJoin(string value, int defaultPort = UI.Menu.NetPlayFeature.DefaultPort) =>
+    public static Net.NetEndpoint ParseJoin(string value, int defaultPort = Net.NetPorts.ShippedGame) =>
         Net.NetEndpoint.Parse(value, defaultPort);
 
     /// <summary>Splits a <see cref="NetHostPort"/> value: a bare port binds every interface, and
     /// an <c>address:port</c> binds that one address, by the same rules as
     /// <see cref="ParseJoin"/>. A value naming no usable port takes <paramref name="defaultPort"/>.
     /// </summary>
-    public static (string Bind, int Port) ParseHost(string value, int defaultPort = UI.Menu.NetPlayFeature.DefaultPort)
+    public static (string Bind, int Port) ParseHost(string value, int defaultPort = Net.NetPorts.ShippedGame)
     {
         string text = value ?? "";
         if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int bare))
@@ -260,7 +260,7 @@ public sealed record MatchSpec
     {
         if (_netHostArg != null)
         {
-            var h = ParseHost(_netHostArg, NetPortBase ?? UI.Menu.NetPlayFeature.DefaultPort);
+            var h = ParseHost(_netHostArg, NetPortBase ?? Net.NetPorts.ShippedGame);
             NetHostBind = h.Bind;
             NetHostPort = h.Port;
         }

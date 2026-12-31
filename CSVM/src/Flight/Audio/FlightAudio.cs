@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -20,7 +19,7 @@ namespace CSVM.Flight.Audio;
 /// The positional twin every other aircraft carries is <see cref="Ai.AiEngineAudio"/>, which has
 /// no cockpit loop, since an AI rig has no selected view.
 /// </summary>
-public partial class FlightAudio : Node
+public partial class FlightAudio : Node, IOwnShipAudio
 {
     /// <summary>The state of <see cref="CockpitLoopPitched"/> where nothing is saved: pitched, the
     /// remake-only rule rather than the original's flat loop.</summary>

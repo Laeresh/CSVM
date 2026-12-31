@@ -58,7 +58,7 @@ public class HeadlightTests
     public void TheSwitchStartsOff() => Assert.False(new Headlight().On);
 
     [Fact]
-    public void EverySeatOfAFullMatchCanLightTheVegetation() => Assert.Equal(CSVM.Net.NetSeats.MaxPlayers, Mech3.VegetationBeams.MaxBeams);
+    public void EverySeatOfAFullMatchCanLightTheVegetation() => Assert.Equal(CSVM.Net.NetSeats.MaxPlayers, Mech3.Vegetation.VegetationBeams.MaxBeams);
 
     [Fact]
     public void EveryVegetationShaderTakesTheBeam()

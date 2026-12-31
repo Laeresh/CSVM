@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using CSVM.UI.Menu;
 using CSVM.Utils;
@@ -264,7 +264,7 @@ internal sealed class NetFlight
     /// restart, and <see cref="Close"/> clears it. A launch on a wire keeps the field it has.
     /// A Random bot draws only a plane the course admits.</summary>
     public void SeatLocalField(SessionSpec spec, Messages messages, Flight.Modes.CourseLibrary courses) =>
-        _roster = _wire == null ? SeatFields.LocalVersusField(spec, messages, SeatFields.CourseRules(spec.Kind, courses)) : _roster;
+        _roster = _wire == null ? SeatFields.LocalVersusField(spec.Aircraft, spec.Match, messages, SeatFields.CourseRules(spec.Kind, courses)) : _roster;
 
     /// <summary>A career air race's field (<see cref="Session.Career.CareerSorties.RaceSpec"/>): the local one with no wire, else
     /// the spec's bots after a co-op host's seats and its guests'.</summary>
@@ -372,7 +372,7 @@ internal sealed class NetFlight
     /// <see cref="TakeCareerCoopLaunch"/> kept on the race's world. Nothing on a flight that is not a co-op career host's.</summary>
     public void TellCareer(SessionSpec spec)
     {
-        var told = spec.World.CareerRace == null ? Session.Career.CareerCoop.Of(spec) : _career is { } race ? race with { Chapter = spec.World.Chapter } : null;
+        var told = spec.World.CareerRace == null ? Session.Career.CareerCoop.Of(spec.World) : _career is { } race ? race with { Chapter = spec.World.Chapter } : null;
         if (_career != null && _isHost && Door != null && told is { } word)
         {
             _career = word;
@@ -626,7 +626,7 @@ internal sealed class NetFlight
                 Log.Info("core", $"net: linked as {(_isHost ? "host" : "guest")} after {waited.Elapsed.TotalSeconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} s, {wire.Peers.Count} peer(s)");
                 if (_isHost)
                 {
-                    _roster = SeatFields.CliHostField(spec, wire, messages);
+                    _roster = SeatFields.CliHostField(spec.Aircraft, spec.Match, wire, messages);
                 }
 
                 return;

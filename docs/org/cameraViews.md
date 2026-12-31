@@ -219,7 +219,7 @@ surface nodes with one by-name search of the whole plane tree, `cockpit1` includ
 of the six lists at the first missing index (decode: `docs/org/flightModel.md`, "The original's
 control-surface animation"). An interior surface therefore moves only when every lower index of its
 name exists somewhere in the plane. CSVM applies the same stop
-(`Mech3.ControlSurfaces.InNumbering`, used by `Flight.Airframe.ControlSurfaceAnimator.Build`), so
+(`Mech3.Files.ControlSurfaces.InNumbering`, used by `Flight.Airframe.ControlSurfaceAnimator.Build`), so
 the table holds for both.
 
 | Airframe (node) | Interior surface nodes | Moves |
@@ -865,7 +865,7 @@ horizon holds the head at level. The VR views keep the aircraft's axes.
 
 A headset turns the view with the player's own head, so a stereo session (`--xr-mode on` or
 `--xr-sim`) gives the seat the headset flies a VR form of each camera (`FlightController.Headset`,
-`CameraController.Headset`). `Flight/Camera/XrRig.cs` places the XR origin from the pose each camera
+`CameraController.Headset`). `Flight/Rigs/XrRig.cs` places the XR origin from the pose each camera
 write leaves and the `XrAnchor` it names (`XrMount.cs`). The flat camera holds that same pose, so
 every reader of it agrees with the headset. No flat pane takes any of this.
 
@@ -919,7 +919,7 @@ from the stereo interior's eye at the 0.04 mount, wearing one 128x128 texture in
 its outermost texels, the black sight body along its bottom edge and the reticle: the ring, the cross,
 the centre cross and the red index mark. Drawn at the glass's depth the reticle doubles when the eyes
 converge on a distant target, and drawn at its authored size it fills the glass, so a tracked head cuts
-it within 2 mm. A stereo interior therefore makes the sight a reflex sight (`Mech3/GunsightReticle.cs`).
+it within 2 mm. A stereo interior therefore makes the sight a reflex sight (`Mech3/Scene/GunsightReticle.cs`).
 The reticle leaves the glass and becomes a mark at infinity on the guns' line. The tint, the frame line
 and the sight body stay on the glass at its depth. The flat cockpit keeps the authored reticle.
 

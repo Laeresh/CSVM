@@ -14,9 +14,16 @@ namespace CSVM.Utils;
 /// </summary>
 public static class TextureUpload
 {
+    // How many emptied holds are kept for the next uploads. A load queues thousands at once.
+    private const int SpareHolds = 64;
+
     // Each queued Image, its reference count before the upload was queued, and the one-element array
     // holding its second native reference. Keep says the caller still owns the wrapper.
     private static readonly List<(Image Image, int Held, Godot.Collections.Array Hold, bool Keep)> Pending = new();
+
+    // The emptied holds. Several pictures are repainted every frame, and a fresh engine array is
+    // three objects, one of them finalisable.
+    private static readonly Stack<Godot.Collections.Array> Spares = new();
 
     // A readable texture's current picture, kept so a copy needs no server readback.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ImageTexture, Image> Sources = new();
@@ -141,7 +148,12 @@ public static class TextureUpload
     // that swap there, racing the main thread and the finalizer.
     private static void Park(Image image, bool keep)
     {
-        var hold = new Godot.Collections.Array { image };
+        if (!Spares.TryPop(out var hold))
+        {
+            hold = new Godot.Collections.Array();
+        }
+
+        hold.Add(image);
         Pending.Add((image, image.GetReferenceCount(), hold, keep));
     }
 
@@ -158,7 +170,16 @@ public static class TextureUpload
             }
 
             Pending.RemoveAt(i);
-            hold.Dispose();
+            if (Spares.Count < SpareHolds)
+            {
+                hold.Clear();
+                Spares.Push(hold);
+            }
+            else
+            {
+                hold.Dispose();
+            }
+
             if (!keep)
             {
                 image.Dispose();

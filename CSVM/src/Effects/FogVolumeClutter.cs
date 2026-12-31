@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -466,7 +468,7 @@ public sealed partial class FogVolumeClutter : Node3D
     // field be one static MultiMesh with no streaming. ⚠ The fade distance is the true 3D one, not
     // the fog's horizontal cylinder: a cloud overhead is as far away as one on the horizon.
     private static string ShaderCode(bool lit, bool fogged, bool enhanced, bool pooled = false) =>
-        CardCode(lit, fogged, enhanced, pooled, Mech3.StereoFacing.Live);
+        CardCode(lit, fogged, enhanced, pooled, Mech3.Scene.StereoFacing.Live);
 
     // The card's text, flat or stereo. Under a headset the camera's basis is the head's, so the
     // Enhanced grade's gaze and sun offset would swing with the head. The stereo text reads both off

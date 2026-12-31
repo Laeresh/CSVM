@@ -32,7 +32,7 @@ public static class Articles
         double share = mode switch
         {
             ArticlesMode.Shares => 0,
-            ArticlesMode.Mixed => tunes.MixedWageShare,
+            ArticlesMode.Mixed => tunes.Crew.MixedWageShare,
             _ => 1,
         };
         return (int)Math.Round(member.Wage * share, MidpointRounding.AwayFromZero);
@@ -46,26 +46,26 @@ public static class Articles
         ArgumentNullException.ThrowIfNull(tunes);
         double share = mode switch
         {
-            ArticlesMode.Shares => tunes.SharesShare,
-            ArticlesMode.Mixed => tunes.MixedShare,
+            ArticlesMode.Shares => tunes.Crew.SharesShare,
+            ArticlesMode.Mixed => tunes.Crew.MixedShare,
             _ => 0,
         };
-        return !Moves(member) ? 0 : share * (member.Traits.HasFlag(PilotTraits.Greedy) ? tunes.GreedyShareFactor : 1);
+        return !Moves(member) ? 0 : share * (member.Traits.HasFlag(PilotTraits.Greedy) ? tunes.Crew.GreedyShareFactor : 1);
     }
 
     /// <summary>The points <paramref name="member"/>'s every skill flies lower by, from morale below
-    /// <see cref="CareerTunes.LowMoraleLine"/>; 0 at or above it and for the captain.</summary>
+    /// <see cref="CrewTunes.LowMoraleLine"/>; 0 at or above it and for the captain.</summary>
     public static int SkillPenalty(CrewMember member, CareerTunes tunes) =>
-        Moves(member) && member.Morale < tunes.LowMoraleLine ? tunes.LowMoraleSkillStep : 0;
+        Moves(member) && member.Morale < tunes.Crew.LowMoraleLine ? tunes.Crew.LowMoraleSkillStep : 0;
 
     /// <summary>Whether <paramref name="member"/> leaves the crew at the next port, morale below
-    /// <see cref="CareerTunes.LeaveMoraleLine"/>.</summary>
-    public static bool Leaves(CrewMember member, CareerTunes tunes) => Moves(member) && member.Morale < tunes.LeaveMoraleLine;
+    /// <see cref="CrewTunes.LeaveMoraleLine"/>.</summary>
+    public static bool Leaves(CrewMember member, CareerTunes tunes) => Moves(member) && member.Morale < tunes.Crew.LeaveMoraleLine;
 
     /// <summary>Whether <paramref name="member"/> counts toward a mutiny: morale below
-    /// <see cref="CareerTunes.AngryMoraleLine"/>, and not Loyal, since a Loyal hand never joins one.</summary>
+    /// <see cref="CrewTunes.AngryMoraleLine"/>, and not Loyal, since a Loyal hand never joins one.</summary>
     public static bool Angry(CrewMember member, CareerTunes tunes) =>
-        Moves(member) && !member.Traits.HasFlag(PilotTraits.Loyal) && member.Morale < tunes.AngryMoraleLine;
+        Moves(member) && !member.Traits.HasFlag(PilotTraits.Loyal) && member.Morale < tunes.Crew.AngryMoraleLine;
 
     /// <summary>The weekly chance <paramref name="member"/> takes a rival's or the law's pay: the tunes'
     /// chance at full morale, rising linearly to their chance at none. A Loyal hand and the captain never turn.</summary>
@@ -78,12 +78,12 @@ public static class Articles
         }
 
         double fall = 1 - (member.Morale / (double)CrewMember.MaxMorale);
-        return tunes.TraitorChanceAtFullMorale + ((tunes.TraitorChanceAtNoMorale - tunes.TraitorChanceAtFullMorale) * fall);
+        return tunes.Crew.TraitorChanceAtFullMorale + ((tunes.Crew.TraitorChanceAtNoMorale - tunes.Crew.TraitorChanceAtFullMorale) * fall);
     }
 
-    /// <summary>Whether <paramref name="job"/> breaks the code a Loyal hand holds (<see cref="CareerTunes.CodeBreakingJobs"/>).</summary>
+    /// <summary>Whether <paramref name="job"/> breaks the code a Loyal hand holds (<see cref="CrewTunes.CodeBreakingJobs"/>).</summary>
     public static bool BreaksCode(CrewMember member, JobType job, CareerTunes tunes) =>
-        Moves(member) && member.Traits.HasFlag(PilotTraits.Loyal) && tunes.CodeBreakingJobs.Contains(job);
+        Moves(member) && member.Traits.HasFlag(PilotTraits.Loyal) && tunes.Crew.CodeBreakingJobs.Contains(job);
 
     // Morale and pay move everyone aboard but the captain, whose hands are the player's.
     private static bool Moves(CrewMember member) => (member ?? throw new ArgumentNullException(nameof(member))).Role != CrewRole.Captain;

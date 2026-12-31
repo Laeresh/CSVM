@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.World;
 using CSVM.Spec;

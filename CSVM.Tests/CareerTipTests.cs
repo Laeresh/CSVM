@@ -13,12 +13,12 @@ namespace CSVM.Tests;
 [Trait("Tier", "Quick")]
 public class CareerTipTests
 {
-    private static readonly CareerTunes Calm = CareerTunes.Quiet with { CommissionShares = new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 } };
+    private static readonly CareerTunes Calm = CareerTunes.Quiet with { Contracts = CareerTunes.Quiet.Contracts with { CommissionShares = new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 } } };
 
     [Fact]
     public void ABoard_IsMostlyTips_EachOnAJobWithLootAndNoFee_AndACommissionPaysAsItDid()
     {
-        var tunes = CareerTunes.Default with { AirRaceChance = 0, CommissionThreats = null };
+        var tunes = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { AirRaceChance = 0, CommissionThreats = null } };
         var paid = tunes.Paid();
         var offers = CareerPorts.All.SelectMany(p => Enumerable.Range(1, 12).SelectMany(s => Pairs(p, (ulong)s))).ToList();
         (Contract Offer, Contract Paid)[] Pairs(Port port, ulong seed)
@@ -37,8 +37,8 @@ public class CareerTipTests
             Assert.Contains(o.Offer.Job, ContractBoard.LootJobs);
             Assert.True(CareerSorties.CanFly(o.Offer.Chapter, o.Offer.Job), $"{o.Offer.Job} on {o.Offer.Chapter}");
             Assert.Equal((0, o.Paid.Id, o.Paid.Threat, o.Paid.Seed), (o.Offer.Fee, o.Offer.Id, o.Offer.Threat, o.Offer.Seed));
-            var (min, max) = tunes.FeeBand(o.Offer.Threat);
-            double factor = tunes.FeeFactor(o.Offer.Job) * tunes.HaulFactor;
+            var (min, max) = tunes.Contracts.FeeBand(o.Offer.Threat);
+            double factor = tunes.Contracts.FeeFactor(o.Offer.Job) * tunes.Contracts.HaulFactor;
             Assert.InRange(o.Offer.Haul, (min * factor) - 100, (max * factor) + 100);
             Assert.NotNull(o.Offer.EmployerFaction);
         });
@@ -62,8 +62,8 @@ public class CareerTipTests
         Assert.Contains(state.Ledger.Entries, e => e.Category == LedgerCategory.Sale && e.Cash == 4_000);
         Assert.DoesNotContain(state.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
         int heard = state.Standing.Of("british");
-        Assert.InRange(heard, 0, state.Tunes.StandingHeardMax);
-        Assert.Equal(-state.Tunes.StandingTargetLoss, state.Standing.Of("russian"));
+        Assert.InRange(heard, 0, state.Tunes.Heat.StandingHeardMax);
+        Assert.Equal(-state.Tunes.Heat.StandingTargetLoss, state.Standing.Of("russian"));
 
         Take(state, tip with { Id = 901 });
         Assert.Equal(0, state.CompleteSortie(new SortieResult { PrimaryMet = false }).Paid);
@@ -96,7 +96,7 @@ public class CareerTipTests
     [Fact]
     public void ACommission_IsAsDangerousAsItsEmployerTrustsTheGang_InEveryRegion_AndATipAsItsRegion()
     {
-        var tunes = CareerTunes.Default with { AirRaceChance = 0 };
+        var tunes = CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { AirRaceChance = 0 } };
         foreach (var (value, min, max) in new[] { (0, 1, 2), (30, 2, 3), (70, 3, 4), (Standing.Max, 4, 5) })
         {
             var standing = new Standing();
@@ -124,7 +124,7 @@ public class CareerTipTests
         var state = Gang(Calm);
         var tip = new Contract(900, JobType.Strike, EmployerKind.Nation, 2, 0, 0, 300, 5, EmployerFaction: "british", TargetFaction: "russian", Haul: 4_000);
         Assert.False(Take(state, tip).Warned);
-        int until = state.Day + state.Tunes.WarnedDays;
+        int until = state.Day + state.Tunes.Contracts.WarnedDays;
         var failed = new SortieResult { PrimaryMet = false };
         var ending = new SortieEnding(false, Array.Empty<MissionObjective>(), false, false, 60f, failed);
         var lost = state.CompleteSortie(failed);
@@ -154,7 +154,7 @@ public class CareerTipTests
         Assert.Null(state.CompleteSortie(new SortieResult { PrimaryMet = true }).WarnedUntil);
         Assert.False(state.Jobs.AsFlown(tip).Warned);
         Assert.True(loaded.Jobs.AsFlown(tip).Warned);
-        loaded.AdvanceDays(state.Tunes.WarnedDays);
+        loaded.AdvanceDays(state.Tunes.Contracts.WarnedDays);
         Assert.False(loaded.Jobs.AsFlown(tip).Warned);
     }
 
@@ -182,7 +182,7 @@ public class CareerTipTests
     [Fact]
     public void ABuyer_ComesOnlyThroughABroker_PayingAStrangerBadly_AndTheCaptainSellsOrKeeps()
     {
-        var state = Gang(Calm with { TreasureBuyerChance = 1 });
+        var state = Gang(Calm with { Market = Calm.Market with { TreasureBuyerChance = 1 } });
         state.Spoils.StowTreasure(new Treasure("career_treasure.jewelled_egg", 20_000));
         string broker = state.Broker.At(state.Voyage.Moored)[0].Id;
         foreach (var other in state.Broker.At(state.Voyage.Moored))

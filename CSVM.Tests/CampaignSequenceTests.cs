@@ -2,7 +2,7 @@ using System.IO;
 using System.Linq;
 using CSVM;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 
 namespace CSVM.Tests;

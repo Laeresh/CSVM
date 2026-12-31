@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Hangar;
 using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using Godot;
@@ -46,7 +47,7 @@ public class SetPieceJobsTests
         {
             var worlds = Enumerable.Range(1, 2000).Select(s => (Seed: (ulong)s, World: ContractBoard.WorldOf(port, job, (ulong)s, tunes)!)).ToList();
             var about = worlds.Where(w => w.World.Piece != null).ToList();
-            Assert.InRange(about.Count / 2000.0, tunes.SetPieceChance - 0.04, tunes.SetPieceChance + 0.04);
+            Assert.InRange(about.Count / 2000.0, tunes.Contracts.SetPieceChance - 0.04, tunes.Contracts.SetPieceChance + 0.04);
             Assert.All(about, w => Assert.Contains(w.World, SetPieceWorlds.WorldsOf(w.World.Piece!.Value, port.Biome!)));
             Assert.All(worlds.Except(about), w => Assert.Equal(port.StageFor(w.Seed, tunes), w.World));
             Assert.Equal(SetPieceWorlds.KindsOf(job).Where(k => SetPieceWorlds.WorldsOf(k, port.Biome!).Count > 0).Order(), about.Select(w => w.World.Piece!.Value).Distinct().Order());
@@ -60,7 +61,7 @@ public class SetPieceJobsTests
     [Fact]
     public void TheShareMovesNothingOnABoardButTheWorlds()
     {
-        var (tunes, without) = (CareerTunes.Default, CareerTunes.Default with { SetPieceChance = 0 });
+        var (tunes, without) = (CareerTunes.Default, CareerTunes.Default with { Contracts = CareerTunes.Default.Contracts with { SetPieceChance = 0 } });
         int moved = 0;
         foreach (var port in CareerPorts.All)
         {
@@ -98,7 +99,7 @@ public class SetPieceJobsTests
         Contract? Flown(params string[] args)
         {
             var spec = SessionSpec.Parse(new[] { "--mute", "--career-contract-seed=5" }.Concat(args).ToArray());
-            return CareerSorties.ContractFor(spec)?.Contract;
+            return CareerSorties.ContractFor(spec.World)?.Contract;
         }
 
         Assert.Equal(SetPieceKind.Fort, Flown("--career-job=strike", "--stage=generated:plains,11", "--career-piece=fort")!.Generated!.Piece);

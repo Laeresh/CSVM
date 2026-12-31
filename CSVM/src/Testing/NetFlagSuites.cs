@@ -6,7 +6,8 @@ using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.World;
@@ -302,7 +303,7 @@ internal static class NetFlagSuites
 
     // The host's copy of the guest's carrier, posed by hand through a level run and a level turn. The
     // banner draws after each pose, as a frame would, and a still of each goes beside the report.
-    private static void BannerTrail(TestContext ctx, NetCombatSuites.Ends host, FlagBanner banner, Flight.Airframe.FlightController carrier)
+    private static void BannerTrail(TestContext ctx, NetCombatSuites.Ends host, FlagBanner banner, Flight.Rigs.FlightController carrier)
     {
         var mount = banner.Mount!;
         var watch = new System.Diagnostics.Stopwatch();

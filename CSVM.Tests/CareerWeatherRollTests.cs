@@ -5,7 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu.Original;
@@ -197,7 +197,7 @@ public class CareerWeatherRollTests
         var rolled = ContractModifiers.Roll(storm, Committed, Tunes);
         Assert.Contains("; storm", terms, StringComparison.Ordinal);
         Assert.DoesNotContain(rolled.Weather!.Value.Label, terms, StringComparison.Ordinal);
-        Assert.Equal(storm.Fee + (int)Math.Round(storm.Fee * (Tunes.WeatherFeeShare + Tunes.StormFeeShare), MidpointRounding.AwayFromZero), rolled.Fee(storm.Fee, Tunes));
+        Assert.Equal(storm.Fee + (int)Math.Round(storm.Fee * (Tunes.Contracts.WeatherFeeShare + Tunes.Contracts.StormFeeShare), MidpointRounding.AwayFromZero), rolled.Fee(storm.Fee, Tunes));
     }
 
     [Fact]

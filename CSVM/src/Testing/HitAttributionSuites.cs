@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using Godot;
 
 namespace CSVM.Testing;
@@ -61,8 +62,8 @@ internal static class HitAttributionSuites
 
         var pool = PoolOf(runtime, bridge);
         var root = pool.DamageNode;
-        ctx.Check(AnimRuntime.NameOf(root) == BridgeRoot,
-            $"the bridge's damage node is {BridgeRoot} (got {AnimRuntime.NameOf(root)})");
+        ctx.Check(BuiltNode.NameOf(root) == BridgeRoot,
+            $"the bridge's damage node is {BridgeRoot} (got {BuiltNode.NameOf(root)})");
         int onRoot = 0, rootAnswers = 0, elsewhereAnswers = 0;
         foreach (var body in Bodies(bridge.Anchor))
         {
@@ -123,7 +124,7 @@ internal static class HitAttributionSuites
             bool answers = bodies.Count > 0 && bodies.All(b => ReferenceEquals(runtime.Destructibles.Resolve(b), pool));
             string hiddenBy = string.Join(",", Climb(tower.DamageNode).OfType<Node3D>().Where(n => !n.Visible).Select(n => n.Name.ToString()));
             var (struck, hit) = Plumb(runtime, tower, pool);
-            report.AppendLine(Invariant($"{tower.Def.Name}: {bodies.Count} colliders under {AnimRuntime.NameOf(tower.DamageNode)}, answer={answers}, hidden by [{hiddenBy}], from above -> {struck}"));
+            report.AppendLine(Invariant($"{tower.Def.Name}: {bodies.Count} colliders under {BuiltNode.NameOf(tower.DamageNode)}, answer={answers}, hidden by [{hiddenBy}], from above -> {struck}"));
             answering += answers ? 1 : 0;
             standingCount += tower.DamageNode.IsVisibleInTree() ? 1 : 0;
             reached += hit ? 1 : 0;
@@ -165,7 +166,7 @@ internal static class HitAttributionSuites
         runtime.Destructibles.Resolve(inst.DamageNode) ?? inst;
 
     // The data name of the world node a collider body was carved from.
-    private static string PieceOf(Node body) => body.GetParent() is Node3D p ? AnimRuntime.NameOf(p) : "?";
+    private static string PieceOf(Node body) => body.GetParent() is Node3D p ? BuiltNode.NameOf(p) : "?";
 
     private static IEnumerable<CollisionObject3D> Bodies(Node root) =>
         root.FindChildren("*", "CollisionObject3D", true, false).OfType<CollisionObject3D>();
@@ -180,7 +181,7 @@ internal static class HitAttributionSuites
 
     private static string Path(Node body, Node anchor) =>
         string.Join("/", Climb(body).TakeWhile(n => !ReferenceEquals(n, anchor)).Reverse()
-            .Select(n => n is Node3D n3 ? AnimRuntime.NameOf(n3) : n.Name.ToString()));
+            .Select(n => n is Node3D n3 ? BuiltNode.NameOf(n3) : n.Name.ToString()));
 
     private static string Invariant(FormattableString s) => FormattableString.Invariant(s);
 }

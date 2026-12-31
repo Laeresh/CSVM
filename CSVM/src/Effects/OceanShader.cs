@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -377,7 +378,7 @@ void vertex() {
     VERTEX = foot + vec3(side.x * v_q.x, v_q.y, side.y * v_q.x);
     // No ocean, no surf, a spyglass disc or the calm between breakers. Every vertex goes to one point
     // behind the eye, so the clipper drops the quad before a fragment.
-    if (csky_ocean_on < 0.5 || csky_ocean_surf.y < 0.5 || " + SceneBuilder.FlatSeaEye + @" || v_s > GONE) {
+    if (csky_ocean_on < 0.5 || csky_ocean_surf.y < 0.5 || " + ShaderText.FlatSeaEye + @" || v_s > GONE) {
         MODELVIEW_MATRIX = mat4(1.0);
         VERTEX = vec3(0.0, 0.0, 1.0);
     }
@@ -523,8 +524,8 @@ void fragment() {
     float surf = textureLod(surf_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r;
     float surf_keep = (1.0 - smoothstep(0.0, " + Literal(FogSheetAt) + @", fog_amt)) * dot(tint, vec3(" + Literal(1f / 3f) + @"));
     // The lace's cell follows the pixel's mean side, so a grazing view keeps it fine; the long side
-    // widens the holes' edges. Taken here, where every fragment of the quad runs.
-    float surf_fp = sqrt(length(dFdx(flat_p)) * length(dFdy(flat_p)));
+    // widens the holes' edges.
+    float surf_fp = sqrt(flat_x * flat_y);
     if (surf > 0.0 && surf_keep > 0.0) {
         // The lines' phase in cycles where they reach the land, shared with the coasts' swash. It rises
         // with time, so along the shore distance each line runs toward the land.
@@ -692,12 +693,12 @@ vec2 shore_share(vec2 p, out vec2 shoreward, out float d) {{
         var sb = new StringBuilder();
         sb.AppendLine("shader_type spatial;");
         sb.AppendLine("render_mode skip_vertex_transform, cull_disabled;");
-        sb.AppendLine(SceneBuilder.TimeInclude);
-        sb.AppendLine(SceneBuilder.AtmosphereInclude);
+        sb.AppendLine(ShaderText.TimeInclude);
+        sb.AppendLine(ShaderText.AtmosphereInclude);
         // The noise and the surf's phase the coasts' swash shares.
-        sb.AppendLine(SceneBuilder.OceanInclude);
+        sb.AppendLine(ShaderText.OceanInclude);
         if (ShadowQualitySetting.TerrainShadows)
-            sb.AppendLine(SceneBuilder.TerrainShadowInclude);
+            sb.AppendLine(ShaderText.TerrainShadowInclude);
         sb.AppendLine("uniform sampler2D mask_tex : filter_linear, repeat_disable;");
         sb.AppendLine("uniform vec4 mask_rect;");
         sb.AppendLine("uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;");
@@ -1047,7 +1048,7 @@ vec4 ship_wake(vec2 p, vec2 fade, float footprint, out float glass) {
 void vertex() {
     // A spyglass disc shows the flat sea. Every vertex goes to one point behind the eye, so the
     // clipper drops each triangle before a fragment and no wave is summed.
-    if (" + SceneBuilder.FlatSeaEye + @") {
+    if (" + ShaderText.FlatSeaEye + @") {
         VERTEX = vec3(0.0, 0.0, 1.0);
         v_param = vec2(0.0);
     } else {
@@ -1099,6 +1100,13 @@ void fragment() {
     vec2 p = v_param;
     vec2 m = ocean_mask(p);
     vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+    // The pixel's footprint on the flat sea, read off its view ray alone. A derivative of p steps at
+    // every displaced grid triangle's edge, and each fade reading it would print that triangle.
+    // Taken before the discards, which leave a later derivative undefined (Utils.ShaderOrder).
+    float calm_y = textureLod(lift_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r * " + Literal(OceanMask.RampTop) + @";
+    vec2 flat_p = flat_sea_point(world, CAMERA_POSITION_WORLD, calm_y);
+    float flat_x = length(dFdx(flat_p));
+    float flat_y = length(dFdy(flat_p));
     // One-sided like the sheet it replaces: an eye below the surface sees through it.
     if (m.r < " + Literal(OceanMask.SeaThreshold) + @" || CAMERA_POSITION_WORLD.y < world.y) {
         discard;
@@ -1112,11 +1120,7 @@ void fragment() {
     // ramp below calms them. A calm patch would read as an artefact.
     float look = shore_look(m.g);
     float amp = wave_scale;
-    // The pixel's footprint on the flat sea, read off its view ray alone. A derivative of p steps at
-    // every displaced grid triangle's edge, and each fade reading it would print that triangle.
-    float calm_y = textureLod(lift_tex, (p - mask_rect.xy) * mask_rect.zw, 0.0).r * " + Literal(OceanMask.RampTop) + @";
-    vec2 flat_p = flat_sea_point(world, CAMERA_POSITION_WORLD, calm_y);
-    float footprint = max(max(length(dFdx(flat_p)), length(dFdy(flat_p))), 0.001);
+    float footprint = max(max(flat_x, flat_y), 0.001);
     // A hull's V calms the ripples inside it, so the wake is read before the sea's own waves.
     float glass;
     vec4 wake = ship_wake(p, vec2(" + Literal(FootprintFadeFrom) + @", " + Literal(FootprintFadeFull) + @") * footprint, footprint, glass);
@@ -1217,10 +1221,10 @@ void fragment() {
     col = mix(col, vec3(0.6, 0.65, 0.68), foam_mix);
     ALBEDO = col;
     METALLIC = 0.0;
-    SPECULAR = " + Literal(SceneBuilder.WaterSpecular) + @";
+    SPECULAR = " + Literal(ShaderText.WaterSpecular) + @";
     // Lost slope detail turns into roughness, so the far sea keeps a glossy sheen, not a mirror.
     // Foam is matte where it covers the water.
-    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)) * (1.0 - " + Literal(WakeGlassSmooth) + @" * glass), " + Literal(SceneBuilder.WaterRoughness) + @", sheet), " + Literal(FoamRoughness) + @", foam_mix);
+    ROUGHNESS = mix(mix(mix(rough_near, rough_far, smoothstep(150.0, 4000.0, dist)) * (1.0 - " + Literal(WakeGlassSmooth) + @" * glass), " + Literal(ShaderText.WaterRoughness) + @", sheet), " + Literal(FoamRoughness) + @", foam_mix);
     FOG = vec4(csky_fog_color_at(CAMERA_POSITION_WORLD), fog_amt);
     // SDFGI's floor, as on the terrain (SceneBuilder's giFloor): GI alone leaves the sea dark." + (ShadowQualitySetting.TerrainShadows ? @"
     AO = csky_cloud_ao(v_shade);
@@ -1228,7 +1232,7 @@ void fragment() {
     EMISSION = ALBEDO * csky_gi_ambient_fill;") + @"
 }");
         if (ShadowQualitySetting.TerrainShadows)
-            sb.AppendLine(SceneBuilder.TerrainShadowLight("csky_terrain_sun(v_shade)", SceneBuilder.WaterSpecular, "v_shade"));
+            sb.AppendLine(ShaderText.TerrainShadowLight("csky_terrain_sun(v_shade)", ShaderText.WaterSpecular, "v_shade"));
         return sb.ToString();
     }
 

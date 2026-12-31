@@ -5,6 +5,9 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Utils;
 using Godot;
 
@@ -239,7 +242,7 @@ public static class ZeppelinRigger
     /// <summary>Every hook of a built hull, shown or not, in order: its kind, its hook point, its kind's
     /// approach (<see cref="ZeppelinRules.Hooks"/>) and its crane. The crane's animation, of its name, swings it.</summary>
     public static IReadOnlyList<HullHook> Hooks(Node3D hull) => hull.GetChildren().OfType<Node3D>()
-        .Select(crane => (Crane: crane, Name: AnimRuntime.NameOf(crane), Match: HookPart.Match(AnimRuntime.NameOf(crane))))
+        .Select(crane => (Crane: crane, Name: BuiltNode.NameOf(crane), Match: HookPart.Match(BuiltNode.NameOf(crane))))
         .Where(c => c.Match.Success)
         .Select(c => c.Crane.FindChild($"hookpoint_{c.Match.Groups[1].Value}{c.Match.Groups[2].Value}", recursive: true, owned: false) is Node3D point
             ? new HullHook(c.Match.Groups[1].Value, point, ZeppelinCatalogue.Shipped.Rules.Hooks[c.Match.Groups[1].Value], c.Crane)
@@ -255,7 +258,7 @@ public static class ZeppelinRigger
         bool any = false;
         foreach (var mesh in host.FindChildren("*", nameof(MeshInstance3D), true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null && m.IsVisibleInTree()))
         {
-            var local = to * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh);
+            var local = to * mesh.GlobalTransform * BuiltNode.GameplayAabb(mesh);
             box = any ? box.Merge(local) : local;
             any = true;
         }
@@ -313,7 +316,7 @@ public static class ZeppelinRigger
         foreach (var material in canvas)
             material.SetShaderParameter(SagParam, depth);
         foreach (var mesh in meshes)
-            mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(0f, 0f, 0f, dark));
+            mesh.SetInstanceShaderParameter(ZeppelinWreck.TintName, new Color(0f, 0f, 0f, dark));
         shown[bag] = (stage, canvas);
     }
 
@@ -348,7 +351,7 @@ public static class ZeppelinRigger
         hot[bag] = (was.Seconds + dt, was.Frame);
         float left = 1f - Mathf.Clamp(was.Seconds / GlowSeconds, 0f, 1f);
         foreach (var mesh in was.Frame)
-            mesh.SetInstanceShaderParameter(SceneBuilder.TintParam, new Color(HeatRed, 0.5f, 0.1f, left * left));
+            mesh.SetInstanceShaderParameter(ZeppelinWreck.TintName, new Color(HeatRed, 0.5f, 0.1f, left * left));
     }
 
     /// <summary>Each section of <paramref name="hull"/> from bow to stern, with where it starts and ends along the hull. The
@@ -376,7 +379,7 @@ public static class ZeppelinRigger
         if (nacelle.FindChild(nacelle.Name + "_hub", recursive: false, owned: false) is not Node3D mark)
             return new();
         var hub = Within(mark, hull).Origin;
-        return nacelle.GetChildren().OfType<Node3D>().Where(n => LoosePart.IsMatch(AnimRuntime.NameOf(n))).Select(piece =>
+        return nacelle.GetChildren().OfType<Node3D>().Where(n => LoosePart.IsMatch(BuiltNode.NameOf(n))).Select(piece =>
         {
             var box = Box(piece, hull);
             var at = box.GetCenter();
@@ -389,6 +392,35 @@ public static class ZeppelinRigger
     /// <summary>The box of <paramref name="part"/>'s meshes in <paramref name="hull"/>'s frame, hidden ones too. It must hold one.</summary>
     internal static Aabb Box(Node3D part, Node3D hull) => part.FindChildren("*", nameof(MeshInstance3D), true, false).Append(part).OfType<MeshInstance3D>().Where(m => m.Mesh != null)
         .Select(m => Within(m, hull) * m.Mesh.GetAabb()).Aggregate((a, b) => a.Merge(b));
+
+    // One canvas's text with the burn in it, off the text the canvas wears. Null when that takes no fade.
+    internal static string? BurningCode(string code)
+    {
+        string front = $$"""
+                vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{ShaderText.OpacityTerm}}) * 1.15;
+                if (csky_front < 0.0) {
+                    discard;
+                }
+                float csky_lit = 1.0 - step(0.999, csky_opacity);
+                float csky_glow = smoothstep(0.05, 0.0, csky_front) * csky_lit;
+                ALBEDO = mix(ALBEDO * mix(1.0, smoothstep(0.0, 0.14, csky_front), csky_lit), vec3(1.0, 0.45, 0.08), csky_glow);
+                EMISSION += vec3(3.0, 1.1, 0.15) * csky_glow;
+
+            """;
+        // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
+        bool sheer = code.Contains(ShaderText.OpacityTerm, StringComparison.Ordinal);
+        string alpha = $"    ALPHA = col.a{ShaderText.OpacityTerm};\n";
+        if ((sheer ? code : ShaderTwins.FadeCode(code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
+            return null;
+        string own = sheer ? "    ALPHA = col.a;\n" : string.Empty;
+        // ⚠ The front discards, so a covered cutout takes it behind its edge (Utils.ShaderOrder).
+        fading = fading.Contains(CutoutCoverage.Discard, StringComparison.Ordinal)
+            ? fading.Replace(alpha, own, StringComparison.Ordinal).Replace(CutoutCoverage.Discard, front + CutoutCoverage.Discard, StringComparison.Ordinal)
+            : fading.Replace(alpha, own + front, StringComparison.Ordinal);
+        return Regex.Replace(fading, @"void vertex\(\) \{\r?\n",
+            m => SagUniforms + m.Value + SagVertex.Replace("STRINGERS", $"{Stringers}.0", StringComparison.Ordinal).Replace("BAYS", $"{FrameBays}.0", StringComparison.Ordinal), RegexOptions.None, TimeSpan.FromSeconds(1));
+    }
 
     // A bag's own copies of its canvas materials, so the dip shows on it alone: the built hulls of one class share their meshes.
     // Each copy holds the section's axis and ends in its mesh's frame. The ends are where the sections' frames meet.
@@ -436,7 +468,7 @@ public static class ZeppelinRigger
     private static void AddOrigin(Node3D part)
     {
         var origin = new Node3D { Name = Origin };
-        origin.SetMeta(AnimRuntime.NameMeta, Origin);
+        origin.SetMeta(BuiltNode.NameMeta, Origin);
         part.AddChild(origin);
     }
 
@@ -515,7 +547,7 @@ public static class ZeppelinRigger
         Node3D Under(Node3D parent, string name, Vector3 at)
         {
             var node = new Node3D { Name = name, Position = facing.Inverse() * at };
-            node.SetMeta(AnimRuntime.NameMeta, name);
+            node.SetMeta(BuiltNode.NameMeta, name);
             parent.AddChild(node);
             return node;
         }
@@ -530,7 +562,7 @@ public static class ZeppelinRigger
 
         var site = new Node3D { Name = "aagun", Transform = new Transform3D(facing, yaw.Position) };
         site.SetMeta("part", $"{prefix}turret{i}");
-        site.SetMeta(AnimRuntime.NameMeta, "aagun");
+        site.SetMeta(BuiltNode.NameMeta, "aagun");
         hull.AddChild(site, forceReadableName: true);
         var turret = Under(Under(site, "healthy", Vector3.Zero), "turret", Vector3.Zero);
         var gun = Under(turret, "gun", pitch.Position - yaw.Position);
@@ -615,7 +647,7 @@ public static class ZeppelinRigger
         {
             var part = Part(hull, bay)!;
             var healthy = new Node3D { Name = bay + "_healthy" };
-            healthy.SetMeta(AnimRuntime.NameMeta, bay + "_healthy");
+            healthy.SetMeta(BuiltNode.NameMeta, bay + "_healthy");
             foreach (var child in part.GetChildren())
             {
                 part.RemoveChild(child);
@@ -738,22 +770,10 @@ public static class ZeppelinRigger
     }
 
     // A dying section's canvas burns from its back down to its belly behind a glowing edge, in place of an even fade.
-    // The fade's opacity drives the front. The shader keeps SceneBuilder.OpacityTerm, which marks it as fading by itself.
+    // The fade's opacity drives the front. The shader keeps ShaderText.OpacityTerm, which marks it as fading by itself.
     // shortcut: the shader keeps the graphics mode it was built in. Remake it on a mode switch if the canvas then looks wrong.
     private static void Burning(Node3D hull)
     {
-        string front = $$"""
-                vec3 csky_burn_at = (inverse(MODEL_MATRIX) * INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-                float csky_front = {{BurnAt.Replace("P", "csky_burn_at", StringComparison.Ordinal)}} - (1.0 - 1.0{{SceneBuilder.OpacityTerm}}) * 1.15;
-                if (csky_front < 0.0) {
-                    discard;
-                }
-                float csky_lit = 1.0 - step(0.999, csky_opacity);
-                float csky_glow = smoothstep(0.05, 0.0, csky_front) * csky_lit;
-                ALBEDO = mix(ALBEDO * mix(1.0, smoothstep(0.0, 0.14, csky_front), csky_lit), vec3(1.0, 0.45, 0.08), csky_glow);
-                EMISSION += vec3(3.0, 1.1, 0.15) * csky_glow;
-
-            """;
         foreach (var section in hull.GetChildren().Where(p => p.Name.ToString().StartsWith("envelope", StringComparison.Ordinal)))
         {
             Heated(section.FindChild("frame" + section.Name.ToString()["envelope".Length..], recursive: false, owned: false));
@@ -766,15 +786,10 @@ public static class ZeppelinRigger
                         || shader.Code.Contains("csky_front", StringComparison.Ordinal))
                         continue;
 
-                    // The logo's shader fades by itself and keeps its own alpha; the canvas gains the fade and stays solid.
-                    bool sheer = shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal);
-                    string alpha = $"    ALPHA = col.a{SceneBuilder.OpacityTerm};\n";
-                    if ((sheer ? shader.Code : ShaderTwins.FadeCode(shader.Code)) is not { } fading || !fading.Contains(alpha, StringComparison.Ordinal))
+                    if (BurningCode(shader.Code) is not { } code)
                         continue;
                     var burning = (ShaderMaterial)canvas.Duplicate();
-                    string sags = Regex.Replace(fading.Replace(alpha, (sheer ? "    ALPHA = col.a;\n" : string.Empty) + front, StringComparison.Ordinal), @"void vertex\(\) \{\r?\n",
-                        m => SagUniforms + m.Value + SagVertex.Replace("STRINGERS", $"{Stringers}.0", StringComparison.Ordinal).Replace("BAYS", $"{FrameBays}.0", StringComparison.Ordinal), RegexOptions.None, TimeSpan.FromSeconds(1));
-                    burning.Shader = new Shader { Code = sags };
+                    burning.Shader = ShaderTwins.Pooled(code, "zeppelin-canvas");
                     mesh.Mesh.SurfaceSetMaterial(surface, burning);
                 }
             }
@@ -788,13 +803,12 @@ public static class ZeppelinRigger
         {
             for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
             {
-                if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } iron || !code.Contains(SceneBuilder.TintLine, StringComparison.Ordinal) || code.Contains("csky_heat", StringComparison.Ordinal))
+                if (mesh.Mesh.SurfaceGetMaterial(surface) is not ShaderMaterial { Shader.Code: var code } iron || !code.Contains(ShaderText.TintLine, StringComparison.Ordinal) || code.Contains("csky_heat", StringComparison.Ordinal))
                     continue;
                 var glowing = (ShaderMaterial)iron.Duplicate();
-                glowing.Shader = new Shader
-                {
-                    Code = code.Replace(SceneBuilder.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + SceneBuilder.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
-                };
+                glowing.Shader = ShaderTwins.Pooled(
+                    code.Replace(ShaderText.TintLine, "    float csky_heat = csky_tint.r > 1.5 ? csky_tint.a : 0.0;\n    if (csky_heat == 0.0) {\n    " + ShaderText.TintLine + "\n    }\n    ALBEDO = mix(ALBEDO, vec3(1.0, 0.4, 0.08), csky_heat);\n    EMISSION += vec3(1.1, 0.24, 0.03) * csky_heat;", StringComparison.Ordinal),
+                    "zeppelin-frame");
                 mesh.Mesh.SurfaceSetMaterial(surface, glowing);
             }
         }

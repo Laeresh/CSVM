@@ -4,6 +4,8 @@ using System.Threading;
 using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -100,6 +102,15 @@ internal sealed partial class VolumetricClouds : Node3D
     private static readonly StringName EyeInvProjectionLeftParam = "eye_inv_projection_l";
     private static readonly StringName EyeInvProjectionRightParam = "eye_inv_projection_r";
     private static readonly StringName MarchViewProjectionParam = "march_view_projection";
+    private static readonly StringName FrameOffsetParam = "frame_offset";
+    private static readonly StringName JitterParam = "jitter";
+    private static readonly StringName DitherPhaseParam = "dither_phase";
+    private static readonly StringName PhaseParam = "phase";
+    private static readonly StringName HistoryOkParam = "history_ok";
+    private static readonly StringName ResolvedTextureParam = "resolved_texture";
+
+    // The slab's uniforms as SlabFloat and SlabColour name them, each converted once.
+    private static readonly Dictionary<string, StringName> SlabNames = new();
 
     private static readonly string[] ResolveOptions = { "accum", "accum_spatial", "clip_sigma", "depth_tol" };
 
@@ -466,8 +477,8 @@ internal sealed partial class VolumetricClouds : Node3D
             march.Material.SetShaderParameter("step_dither", temporal ? 1f : 0f);
             march.Material.SetShaderParameter(ShaftsOnlyParam, shaftsOnly);
             march.Material.SetShaderParameter("shaft_scale", shaftScale);
-            march.Material.SetShaderParameter("jitter", Vector2.Zero);
-            march.Material.SetShaderParameter("dither_phase", new Vector2(-1f, -1f));
+            march.Material.SetShaderParameter(JitterParam, Vector2.Zero);
+            march.Material.SetShaderParameter(DitherPhaseParam, new Vector2(-1f, -1f));
             // The trace's targets stand while the mode does. Every write of a texture global re-queues every material
             // reading it, so each frame picks between two fixed targets by the back global's w.
             RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceAParam, temporal ? march.Resolved(0) : march.Target);
@@ -478,8 +489,8 @@ internal sealed partial class VolumetricClouds : Node3D
         }
         // One golden-ratio step of the dither per drawn frame, whatever the frame rate.
         float frameOffset = (float)(_ditherFrame++ * 0.6180339887 % 1.0);
-        _material.SetShaderParameter("frame_offset", frameOffset);
-        march.Material.SetShaderParameter("frame_offset", frameOffset);
+        _material.SetShaderParameter(FrameOffsetParam, frameOffset);
+        march.Material.SetShaderParameter(FrameOffsetParam, frameOffset);
         _material.SetShaderParameter(PointLightsParam, CloudGlowSetting.Drawn ? WorldLights.RankedHead : 0);
         // Published with the march off too: the flare's rings read the slab's reach from it in a headset.
         RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceLookParam,
@@ -1614,7 +1625,7 @@ internal sealed partial class VolumetricClouds : Node3D
         // front of a cloud covers it, and one behind shows only through its gaps. The rain draws last.
         MultiMeshEmitterRenderer.DrawPriority = HeadLockedQuads.OverSlabPriority;
         // The world's blended surfaces join them, each fragment dimmed the same way.
-        SceneBuilder.OverSlabPriority = HeadLockedQuads.OverSlabPriority;
+        DrawOrder.OverSlabPriority = HeadLockedQuads.OverSlabPriority;
         Precipitation.DrawPriority = HeadLockedQuads.RainOverSlabPriority;
         var quad = new MeshInstance3D
         {
@@ -1666,10 +1677,17 @@ internal sealed partial class VolumetricClouds : Node3D
         return "one full-screen march";
     }
 
+    private Variant SlabValue(string name)
+    {
+        if (!SlabNames.TryGetValue(name, out var held))
+            SlabNames[name] = held = name;
+        return _material!.GetShaderParameter(held);
+    }
+
     // A float uniform as the slab draws it: the value set on the material, else the look's or the text's.
     private float SlabFloat(string name)
     {
-        var value = _material!.GetShaderParameter(name);
+        var value = SlabValue(name);
         return value.VariantType == Variant.Type.Float ? value.AsSingle() : LookOr(name);
     }
 
@@ -1677,7 +1695,7 @@ internal sealed partial class VolumetricClouds : Node3D
     // ⚠ Do not ask the RenderingServer for the default; that read stalls on the render thread every frame.
     private Vector3 SlabColour(string name)
     {
-        var value = _material!.GetShaderParameter(name);
+        var value = SlabValue(name);
         return value.VariantType == Variant.Type.Vector3 ? value.AsVector3() : ColourDefaults[name];
     }
 
@@ -1688,11 +1706,11 @@ internal sealed partial class VolumetricClouds : Node3D
         var phase = Phases[_temporalFrame & 3];
         int due = _temporalFrame & 1;
         _temporalFrame++;
-        march.Material.SetShaderParameter("jitter", new Vector2((phase.X - 0.5f) / grid.X, (phase.Y - 0.5f) / grid.Y));
-        march.Material.SetShaderParameter("dither_phase", new Vector2(phase.X, phase.Y));
-        march.Resolve[due].SetShaderParameter("phase", phase);
-        march.Resolve[due].SetShaderParameter("history_ok", _historyOk);
-        _material!.SetShaderParameter("resolved_texture", march.DrawResolve(due));
+        march.Material.SetShaderParameter(JitterParam, new Vector2((phase.X - 0.5f) / grid.X, (phase.Y - 0.5f) / grid.Y));
+        march.Material.SetShaderParameter(DitherPhaseParam, new Vector2(phase.X, phase.Y));
+        march.Resolve[due].SetShaderParameter(PhaseParam, phase);
+        march.Resolve[due].SetShaderParameter(HistoryOkParam, _historyOk);
+        _material!.SetShaderParameter(ResolvedTextureParam, march.DrawResolve(due));
         _historyOk = true;
         return due;
     }
@@ -1811,7 +1829,7 @@ internal sealed partial class VolumetricClouds : Node3D
             RenderingServer.FramePreDraw -= FollowCamera;
             StereoEyes.Located -= _aimEyes;
             MultiMeshEmitterRenderer.DrawPriority = 0;
-            SceneBuilder.OverSlabPriority = 0;
+            DrawOrder.OverSlabPriority = 0;
             Precipitation.DrawPriority = 0;
             // The trace's target goes with the slab.
             RenderingServer.GlobalShaderParameterSet(CloudShadow.TraceEyeParam, Vector4.Zero);

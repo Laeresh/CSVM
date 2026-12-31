@@ -135,7 +135,7 @@ Beside the effect/UI sets (`COMMON`, the per-mission `c<x>m<nn>` sets, the `brie
 sets), 35 sets named `id<N>` carry the combat-voice clips: `snd_id<N>_<TYPE>` →
 `VO_id<N>_<TYPE>.wav`, 1,414 defs. Their runtime chain and caveats (defs without WAVs, the
 announcer id without defs) are [combat-voice.md](combat-voice.md); the reader is
-`CSVM/src/Mech3/CombatVoice.cs`.
+`CSVM/src/Mech3/Files/CombatVoice.cs`.
 
 ⚠ **A positional voice is silenced past 1.1 x its `RANGE` audible distance, whichever path plays
 it.** The `RANGE` pair is the attenuation curve alone; the cull sits outside it, in the sound
@@ -172,7 +172,7 @@ decibels per doubling is steeper per doubling than inverse distance's six, but t
 counted from the shelf, so the level holds far longer in absolute distance: a `RANGE [200, 1200]`
 siren is unattenuated to 325 m, 10 dB down at 450 m, 20 at 700 m and 30 at its audible radius,
 where the curve is continuous into the tail and reaches the floor at 1320 m. No engine attenuation
-model expresses that shape, so `CSVM/src/Mech3/SoundFalloff.cs` computes it and drives the player's
+model expresses that shape, so `CSVM/src/Mech3/Files/SoundFalloff.cs` computes it and drives the player's
 level itself, on every positional path alike: the world's ambient emitters and one-shots, a
 weapon's launch and impact one-shots, an aircraft's gun loop and dry cue, a mount's gun voice, and
 another aircraft's engine, whine and nitro loops all carry a player with no attenuation
@@ -535,7 +535,7 @@ the decoded curve.
 
 The hit confirm is its own option (Hit Confirm) in either mode: never set, it is on under Enhanced
 Sound and off under Original Sound. It sounds on the gunner's own flat mix when a human pilot's
-gun round strikes an aircraft hostile to that pilot (`Flight/Audio/HitConfirmCue.cs`), never on a
+gun round strikes an aircraft hostile to that pilot (`Flight/Airframe/HitConfirmCue.cs`), never on a
 miss, a ground target, a friendly aircraft or a bot seat's round. Only a seat flown on the machine
 that resolves the strike carries a mix to play it on. A network guest's strike on an AI aircraft is
 resolved on the host (`Session/World/NetWorldLink.cs` routes it there), where the guest's seat has
@@ -567,7 +567,7 @@ The file's `swap` block says so, `{ host: { named: replacement } }`:
 A sound whose definition name is a key, emitted at a node under the host gamez node, a
 `SOUND_NODE` emitter or a one-shot `SOUND` at its `AT_NODE` (or its anchor), plays the replacement's
 definition whole: its WAV, `RANGE`, `VOLUME` and `3D` flag. A `LOOPED` replacement heard as a
-one-shot plays once. `Mech3/WorldSounds.cs` reads the block once per world build and decodes each
+one-shot plays once. `Mech3/Scene/WorldSounds.cs` reads the block once per world build and decodes each
 replacement beside its key at the prewarm. A missing block swaps nothing, and a malformed entry
 warns and is skipped. The file's `volume` and `range` blocks, the form the
 [sound pack](#sound-packs) override's Volume and range row gives, scale both Goose sounds (shipped
@@ -671,7 +671,7 @@ captioned.
 ## The sound archives
 
 `soundsh.zbd` and `soundsl.zbd` are [zbd-archive.md](zbd-archive.md) containers of whole `.wav`
-files, stored raw. `CSVM/src/Mech3/SoundZbd.cs` reads one in place: it opens the table and reads
+files, stored raw. `CSVM/src/Mech3/Files/SoundZbd.cs` reads one in place: it opens the table and reads
 each WAV on demand.
 
 - **Contents.** `soundsh.zbd` holds 2,521 entries; `soundsl.zbd` holds the same names except

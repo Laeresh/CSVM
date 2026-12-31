@@ -20,9 +20,9 @@ public class ModPeopleTests
     private static readonly byte[] Png = { 0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10 };
 
     // Every place is one of the player's people while one fits.
-    private static readonly CareerTunes Always = new() { ModPersonChance = 1, FittedPlaneChance = 0, StartingWear = 0 };
+    private static readonly CareerTunes Always = new() { Crew = new() { ModPersonChance = 1 }, Market = new() { FittedPlaneChance = 0 }, StartingWear = 0 };
 
-    private static readonly CareerTunes Never = Always with { ModPersonChance = 0 };
+    private static readonly CareerTunes Never = Always with { Crew = Always.Crew with { ModPersonChance = 0 } };
 
     [Fact]
     public void AFile_GivesAPersonWhole_AndAPackIsItsFolder()
@@ -138,7 +138,7 @@ public class ModPeopleTests
         Assert.All(Enum.GetValues<PilotSkill>(), s => Assert.Equal(s == PilotSkill.DeadEye ? 9 : rolled[s], jack[s]));
         Assert.Equal(0, jack.Hidden!.Value.Talker);
         double mean = Enum.GetValues<PilotSkill>().Average(s => jack[s]);
-        Assert.Equal((int)Math.Round(Always.WageFor(CrewRole.Pilot, mean) * Always.GreedyWageFactor, MidpointRounding.AwayFromZero), jack.Wage);
+        Assert.Equal((int)Math.Round(Always.Crew.WageFor(CrewRole.Pilot, mean) * Always.Crew.GreedyWageFactor, MidpointRounding.AwayFromZero), jack.Wage);
 
         // Hired, the hidden stat given stands.
         Assert.Equal(0, state.Hands.Enlist(jack).Hidden!.Value.Talker);

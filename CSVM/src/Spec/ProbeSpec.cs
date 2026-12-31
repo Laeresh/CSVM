@@ -52,7 +52,7 @@ public sealed record ProbeSpec
     /// flag.</summary>
     public string? DumpPath { get; private set; }
     /// <summary><c>--dump-generated-map[=&lt;path&gt;]</c>: write the <c>--stage=generated:</c> world's map there as a PNG and
-    /// quit. No world is built; the tile pictures come from the cache or render (<c>Mech3/GeneratedMap</c>). Empty for the
+    /// quit. No world is built; the tile pictures come from the cache or render (<c>Mech3/Generated/GeneratedMap</c>). Empty for the
     /// default file under <c>.scratch</c>.</summary>
     public string? DumpGeneratedMap { get; private set; }
 

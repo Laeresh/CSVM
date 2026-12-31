@@ -23,7 +23,7 @@ public sealed partial class BootCard : Node
 {
     private readonly ComposedBoard _card;
     private readonly string _dataRoot;
-    private readonly Mech3.TextureSet _rimage;
+    private readonly Mech3.Files.TextureSet _rimage;
     private readonly StickSkip _stick = StickSkip.Live();
     private ulong _heldOnFrame;
 
@@ -32,7 +32,7 @@ public sealed partial class BootCard : Node
     private Action? _then;
     private double _left;
 
-    private BootCard(string dataRoot, Mech3.TextureSet rimage, Mech3.Messages messages)
+    private BootCard(string dataRoot, Mech3.Files.TextureSet rimage, Mech3.Files.Messages messages)
     {
         Name = "boot_card";
         _dataRoot = dataRoot;
@@ -43,7 +43,7 @@ public sealed partial class BootCard : Node
     /// <summary>Runs the whole boot sequence on <paramref name="host"/>: this node puts up the
     /// stills, <paramref name="film"/> plays the three movies, and <paramref name="then"/> runs
     /// after the last of them, by which point nothing of the sequence is left on screen.</summary>
-    public static void Play(Node host, string dataRoot, Mech3.TextureSet rimage, Mech3.Messages messages, CinemaPlay film, Action then)
+    public static void Play(Node host, string dataRoot, Mech3.Files.TextureSet rimage, Mech3.Files.Messages messages, CinemaPlay film, Action then)
     {
         var card = new BootCard(dataRoot, rimage, messages);
         host.AddChild(card);

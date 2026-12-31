@@ -1,11 +1,11 @@
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Xunit;
 
 namespace CSVM.Tests;
 
 /// <summary>
 /// Which water textures are the open-sea base sheet the Enhanced wave ocean replaces
-/// (<see cref="SceneBuilder.IsOceanBaseTexture"/>). C1 and C1C paint their sea with
+/// (<see cref="SurfaceClass.IsOceanBaseTexture"/>). C1 and C1C paint their sea with
 /// <c>water1</c>, and C1's opaque coast tiles <c>water1_trans1/2</c> sit beside it and must stay.
 /// </summary>
 public class OceanBaseTextureTests
@@ -17,7 +17,7 @@ public class OceanBaseTextureTests
     [InlineData("water1.tif")]
     [InlineData("water1")]
     [InlineData("Water1.tif")]
-    public void TheBaseSheetIsMatched(string texture) => Assert.True(SceneBuilder.IsOceanBaseTexture(texture));
+    public void TheBaseSheetIsMatched(string texture) => Assert.True(SurfaceClass.IsOceanBaseTexture(texture));
 
     [Theory]
     [InlineData("water1_trans1.tif")]
@@ -29,14 +29,14 @@ public class OceanBaseTextureTests
     [InlineData("z3_foggrad.tif")]
     [InlineData("beach1.tif")]
     [InlineData("")]
-    public void CoastTilesSurfAndOverlaysAreNot(string texture) => Assert.False(SceneBuilder.IsOceanBaseTexture(texture));
+    public void CoastTilesSurfAndOverlaysAreNot(string texture) => Assert.False(SurfaceClass.IsOceanBaseTexture(texture));
 
     // The surf ring is sea in the mask; C1's opaque coast tiles stay shore.
     [Theory]
     [InlineData("srf0001.tif")]
     [InlineData("SRF0016.TIF")]
     [InlineData("srf0001")]
-    public void TheSurfRingIsMatched(string texture) => Assert.True(SceneBuilder.IsSurfTexture(texture));
+    public void TheSurfRingIsMatched(string texture) => Assert.True(SurfaceClass.IsSurfTexture(texture));
 
     [Theory]
     [InlineData("water1_trans1.tif")]
@@ -46,5 +46,5 @@ public class OceanBaseTextureTests
     [InlineData("wakefront1.tif")]
     [InlineData("watersquirt.tif")]
     [InlineData("")]
-    public void CoastTilesTheSheetAndWakesAreNotSurf(string texture) => Assert.False(SceneBuilder.IsSurfTexture(texture));
+    public void CoastTilesTheSheetAndWakesAreNotSurf(string texture) => Assert.False(SurfaceClass.IsSurfTexture(texture));
 }

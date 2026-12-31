@@ -74,7 +74,7 @@ public static class SyntheticImages
     }
 
     /// <summary>An uncompressed 24-bit TGA of the name's checker, stored top row first, the type
-    /// and origin <c>Mech3/TgaImage.cs</c> and the engine's loader both read.</summary>
+    /// and origin <c>Mech3/Files/TgaImage.cs</c> and the engine's loader both read.</summary>
     public static byte[] Tga(string name, int width, int height)
     {
         if (width <= 0 || height <= 0 || width > ushort.MaxValue || height > ushort.MaxValue)

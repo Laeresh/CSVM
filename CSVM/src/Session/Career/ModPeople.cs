@@ -57,7 +57,7 @@ public sealed record ModPerson(string Id, string Name, CrewRole Job)
         var ratings = Enum.GetValues<PilotSkill>().Select(s => Stats.GetValueOrDefault(s.ToString(), rolled[s])).ToArray();
         int skill = pilot ? 0 : Stats.GetValueOrDefault(nameof(CrewMember.Skill), rolled.Skill);
         var traits = pilot ? Traits ?? rolled.Traits : PilotTraits.None;
-        double wage = tunes.WageFor(Job, pilot ? ratings.Average() : skill) * (traits.HasFlag(PilotTraits.Greedy) ? tunes.GreedyWageFactor : 1);
+        double wage = tunes.Crew.WageFor(Job, pilot ? ratings.Average() : skill) * (traits.HasFlag(PilotTraits.Greedy) ? tunes.Crew.GreedyWageFactor : 1);
         var member = new CrewMember(Name, Job)
         {
             Skill = skill,
@@ -71,7 +71,7 @@ public sealed record ModPerson(string Id, string Name, CrewRole Job)
         if (pilot)
         {
             // Draws 0 and 1 are the casting's own.
-            int Hidden(string stat, int draw) => Stats.GetValueOrDefault(stat, dice.Range(draw, tunes.HiddenStat.Min, tunes.HiddenStat.Max));
+            int Hidden(string stat, int draw) => Stats.GetValueOrDefault(stat, dice.Range(draw, tunes.Crew.HiddenStat.Min, tunes.Crew.HiddenStat.Max));
             member.SetSkills(ratings);
             member.Hidden = new HiddenStats(Hidden(nameof(HiddenStats.DareDevil), 2), Hidden(nameof(HiddenStats.StunRecovery), 3), Hidden(nameof(HiddenStats.Talker), 4));
         }

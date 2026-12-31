@@ -363,8 +363,8 @@ nothing depends on it yet.
 ## Implementing this in the remake
 
 **Reworked onto the original's own masks**, replacing the hue-window workaround
-below. `src/Mech3/PatternLibrary.cs` reads the `.BM` region masks out of the extracted UI
-archive, `src/Mech3/PlanePainter.cs` composites them, `src/Mech3/PaintScheme.cs` holds the
+below. `src/Mech3/Paint/PatternLibrary.cs` reads the `.BM` region masks out of the extracted UI
+archive, `src/Mech3/Paint/PlanePainter.cs` composites them, `src/Mech3/Paint/PaintScheme.cs` holds the
 record, and the result reaches the renderer through a `SceneBuilder` texture-substitution hook
 that `PlaneBuilder` drives per aircraft.
 

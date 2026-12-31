@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Bindings;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
 using Godot;
 

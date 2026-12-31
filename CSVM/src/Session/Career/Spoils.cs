@@ -178,7 +178,7 @@ public sealed class Spoils
         : null;
 
     /// <summary>Makes captured zeppelin <paramref name="index"/> the gang's hull, of the class it is.
-    /// Every module keeps its level, the gas cells start wrecked and the old hull sells for <see cref="CareerTunes.OldHullSaleShare"/>
+    /// Every module keeps its level, the gas cells start wrecked and the old hull sells for <see cref="MarketTunes.OldHullSaleShare"/>
     /// of its class's price. The owner loses standing and the law hears of it. False, changing nothing, for any <see cref="KeepRefusal"/>.</summary>
     public bool KeepZeppelinPrize(int index)
     {
@@ -191,13 +191,13 @@ public sealed class Spoils
         _zeppelinPrizes.RemoveAt(index);
         var zeppelin = _career.Zeppelin;
         string old = zeppelin.Class;
-        int sale = (int)Math.Round(zeppelin.ClassPrice(old) * Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
+        int sale = (int)Math.Round(zeppelin.ClassPrice(old) * Tunes.Market.OldHullSaleShare, MidpointRounding.AwayFromZero);
         _career.Ledger.Earn(_career.Day, LedgerCategory.Sale, sale, "old zeppelin " + old);
         zeppelin.Class = prize.Node;
         zeppelin.Paint = null;
         zeppelin.WreckGasCells();
-        _career.Standing.Change(prize.Owner, -Tunes.KeptZeppelinStanding);
-        _career.Notoriety.Add(Tunes.HeatKeptZeppelin);
+        _career.Standing.Change(prize.Owner, -Tunes.Market.KeptZeppelinStanding);
+        _career.Notoriety.Add(Tunes.Market.HeatKeptZeppelin);
         return true;
     }
 
@@ -237,7 +237,7 @@ public sealed class Spoils
 
     /// <summary>Recruits captive <paramref name="index"/> into the crew for no fee, the wage running from the next payday,
     /// as <see cref="Captive.Recruit"/> rolls it. A rival ace's roster entry becomes <see cref="AceState.Defected"/> and its
-    /// gang's grudge rises by <see cref="CareerTunes.CaptiveRecruitGrudge"/>. Null, changing nothing, for no such captive,
+    /// gang's grudge rises by <see cref="MarketTunes.CaptiveRecruitGrudge"/>. Null, changing nothing, for no such captive,
     /// the quarters full or the career <see cref="CareerState.Finished"/>.</summary>
     public CrewMember? RecruitCaptive(int index)
     {
@@ -251,15 +251,15 @@ public sealed class Spoils
         if (ace != null)
         {
             ace.State = AceState.Defected;
-            GrudgeOf(ace.Gang, Tunes.CaptiveRecruitGrudge);
+            GrudgeOf(ace.Gang, Tunes.Market.CaptiveRecruitGrudge);
         }
 
         return member;
     }
 
     /// <summary>Releases captive <paramref name="index"/> at the moored port: its faction's standing rises by
-    /// <see cref="CareerTunes.CaptiveReleaseStanding"/> and fame by <see cref="CareerTunes.CaptiveReleaseFame"/>. A rival ace
-    /// goes back to its gang, its grudge flag cleared, and the gang's grudge falls by <see cref="CareerTunes.CaptiveReleaseGrudgeCut"/>.
+    /// <see cref="MarketTunes.CaptiveReleaseStanding"/> and fame by <see cref="MarketTunes.CaptiveReleaseFame"/>. A rival ace
+    /// goes back to its gang, its grudge flag cleared, and the gang's grudge falls by <see cref="MarketTunes.CaptiveReleaseGrudgeCut"/>.
     /// False for no such captive or the career <see cref="CareerState.Finished"/>.</summary>
     public bool ReleaseCaptive(int index)
     {
@@ -268,13 +268,13 @@ public sealed class Spoils
             return false;
         }
 
-        _career.Standing.Change(captive.Faction, Tunes.CaptiveReleaseStanding);
-        _career.Notoriety.Fame += Tunes.CaptiveReleaseFame;
+        _career.Standing.Change(captive.Faction, Tunes.Market.CaptiveReleaseStanding);
+        _career.Notoriety.Fame += Tunes.Market.CaptiveReleaseFame;
         if (CapturedAce(captive) is { } ace)
         {
             ace.State = AceState.Active;
             ace.Grudge = false;
-            GrudgeOf(ace.Gang, -Tunes.CaptiveReleaseGrudgeCut);
+            GrudgeOf(ace.Gang, -Tunes.Market.CaptiveReleaseGrudgeCut);
         }
 
         return true;
@@ -320,19 +320,19 @@ public sealed class Spoils
 
     /// <summary>The offer a broker in port brings for one of the <see cref="Treasures"/> on <paramref name="trigger"/>, as the event that
     /// asks the captain. Null with no broker to ask, no treasure to ask for or the chance missed. The treasure asked for is not asked for again
-    /// within <see cref="CareerTunes.TreasureAskDays"/>, sold or not.</summary>
+    /// within <see cref="MarketTunes.TreasureAskDays"/>, sold or not.</summary>
     internal PendingEvent? FindBuyer(EventTrigger trigger)
     {
         int day = _career.Day;
-        var open = Enumerable.Range(0, _treasures.Count).Where(i => _treasures[i].AskedOn is not { } asked || day - asked >= Tunes.TreasureAskDays).ToList();
+        var open = Enumerable.Range(0, _treasures.Count).Where(i => _treasures[i].AskedOn is not { } asked || day - asked >= Tunes.Market.TreasureAskDays).ToList();
         var dice = CareerDice.For(_career.Seed, "treasure-buyer", day, (int)trigger);
-        if (trigger == EventTrigger.Trip || open.Count == 0 || _career.Broker.Fence is not { } fence || dice.Unit(0) >= Tunes.TreasureBuyerChance)
+        if (trigger == EventTrigger.Trip || open.Count == 0 || _career.Broker.Fence is not { } fence || dice.Unit(0) >= Tunes.Market.TreasureBuyerChance)
         {
             return null;
         }
 
         int at = open[dice.Range(1, 0, open.Count - 1)];
-        var (min, max) = Tunes.TreasureOffer;
+        var (min, max) = Tunes.Market.TreasureOffer;
         int price = (int)Math.Round(_treasures[at].Value * (min + ((max - min) * dice.Unit(2))) * _career.Broker.TreasureFactor(fence) / 100, MidpointRounding.AwayFromZero) * 100;
         _treasures[at] = _treasures[at] with { AskedOn = day };
         return new PendingEvent(CareerEvents.TreasureBuyer, day, Treasure: at, Price: price);
@@ -441,7 +441,7 @@ public sealed class Spoils
             var prize = result.Prizes[i];
             if (prize.Kind == PrizeKind.Zeppelin)
             {
-                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero), prize.Name, owner));
+                _zeppelinPrizes.Add(new ZeppelinPrize(prize.Node, (int)Math.Round(Math.Max(1, threat) * Tunes.Market.ZeppelinPrizePerThreat * (1 - courtShare), MidpointRounding.AwayFromZero), prize.Name, owner));
             }
             else if (Cargo.FoundAirframe(_career.Seed, _career.Day, i, Tunes) is { } airframe)
             {
@@ -481,8 +481,8 @@ public sealed class Spoils
 
             // One draw per part at a fixed index, so one part's roll never moves another's.
             var dice = CareerDice.For(_career.Seed, "salvage", _career.Day, i);
-            bool Whole(int draw) => dice.Unit(draw) >= Tunes.SalvageRuinChance;
-            bool Unspent(int draw) => dice.Unit(draw) >= Tunes.SalvageMunitionsRuinChance;
+            bool Whole(int draw) => dice.Unit(draw) >= Tunes.Market.SalvageRuinChance;
+            bool Unspent(int draw) => dice.Unit(draw) >= Tunes.Market.SalvageMunitionsRuinChance;
             for (int slot = 0; slot < down.Guns.Count; slot++)
             {
                 if (!down.Guns[slot].IsEmpty && Whole(slot))
@@ -504,14 +504,14 @@ public sealed class Spoils
                 pool.Add(new SalvageItem(SalvageKind.Rounds, down.Airframe, Gun: new GunChoice(gun.Calibre, false), Ammo: kind));
             }
 
-            if (dice.Unit(draw + 3) < Tunes.SalvageAirframeChance)
+            if (dice.Unit(draw + 3) < Tunes.Market.SalvageAirframeChance)
             {
                 pool.Add(new SalvageItem(SalvageKind.Airframe, down.Airframe));
             }
 
             // Only rockets the shelf stocks are loot: an AI-only weapon such as the incendiary wep_04 fits no pylon.
             draw += 4;
-            foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0 && Tunes.RocketPrices.ContainsKey(r.Key)).OrderBy(r => r.Key, StringComparer.Ordinal))
+            foreach (var (id, n) in down.Rockets.Where(r => r.Value > 0 && Tunes.Market.RocketPrices.ContainsKey(r.Key)).OrderBy(r => r.Key, StringComparer.Ordinal))
             {
                 if (Unspent(draw++))
                 {

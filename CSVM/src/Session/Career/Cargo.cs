@@ -5,7 +5,7 @@ using CSVM.Flight.Hangar;
 
 namespace CSVM.Session.Career;
 
-/// <summary>What one crate of cargo holds; <see cref="CareerTunes.CrateBasePrices"/> prices each.
+/// <summary>What one crate of cargo holds; <see cref="MarketTunes.CrateBasePrices"/> prices each.
 /// A save names a kind, so a new kind is appended and a kind is never renamed.</summary>
 public enum GoodsKind
 {
@@ -30,7 +30,7 @@ public enum PrizeKind
 }
 
 /// <summary>A captured zeppelin waiting for the captain's call, by its world node, and what it sells
-/// for: <see cref="CareerTunes.ZeppelinPrizePerThreat"/> times the contract's skulls. <c>Name</c> is the ship's, null in a save
+/// for: <see cref="MarketTunes.ZeppelinPrizePerThreat"/> times the contract's skulls. <c>Name</c> is the ship's, null in a save
 /// without one, and <c>Owner</c> the target faction's id.</summary>
 public sealed record ZeppelinPrize(string Node, int Price, string? Name = null, string? Owner = null)
 {
@@ -40,8 +40,8 @@ public sealed record ZeppelinPrize(string Node, int Price, string? Name = null, 
     /// <summary>Whether the gang may keep it: a class with a hangar deck, never an original mission hull.</summary>
     public bool CanKeep => Zeppelin.ClassesForSale.Contains(Node);
 
-    /// <summary>What its owner pays to have it back, <see cref="CareerTunes.ZeppelinRansomShare"/> of the price.</summary>
-    public int Ransom(CareerTunes tunes) => (int)Math.Round(Price * tunes.ZeppelinRansomShare, MidpointRounding.AwayFromZero);
+    /// <summary>What its owner pays to have it back, <see cref="MarketTunes.ZeppelinRansomShare"/> of the price.</summary>
+    public int Ransom(CareerTunes tunes) => (int)Math.Round(Price * tunes.Market.ZeppelinRansomShare, MidpointRounding.AwayFromZero);
 }
 
 /// <summary>What <see cref="CareerState.CompleteSortie"/> did with a sortie's capture: the crates
@@ -52,21 +52,21 @@ public sealed record PrizeOutcome(IReadOnlyDictionary<GoodsKind, int> Stowed, IR
 
 /// <summary>
 /// The cargo's prices and the fitted-plane find. A crate sells at any port at its base price times
-/// the port's factor. That is <see cref="CareerTunes.CargoDearFactor"/> for the kinds the port wants,
-/// <see cref="CareerTunes.CargoCheapFactor"/> for the kinds it has plenty of, and 1 for the rest.
+/// the port's factor. That is <see cref="MarketTunes.CargoDearFactor"/> for the kinds the port wants,
+/// <see cref="MarketTunes.CargoCheapFactor"/> for the kinds it has plenty of, and 1 for the rest.
 /// The find is pure in the career's seed, the day and the prize's index on its own dice stream.
 /// </summary>
 public static class Cargo
 {
     /// <summary>One crate of <paramref name="kind"/> at its base price.</summary>
-    public static int BasePrice(GoodsKind kind, CareerTunes tunes) => tunes.CrateBasePrices.TryGetValue(kind, out int price) ? price : 0;
+    public static int BasePrice(GoodsKind kind, CareerTunes tunes) => tunes.Market.CrateBasePrices.TryGetValue(kind, out int price) ? price : 0;
 
     /// <summary>The factor <paramref name="port"/> pays on <paramref name="kind"/>'s base price.</summary>
     public static double PortFactor(GoodsKind kind, Port port, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(port);
-        return port.Dear?.Contains(kind) == true ? tunes.CargoDearFactor
-            : port.Cheap?.Contains(kind) == true ? tunes.CargoCheapFactor
+        return port.Dear?.Contains(kind) == true ? tunes.Market.CargoDearFactor
+            : port.Cheap?.Contains(kind) == true ? tunes.Market.CargoCheapFactor
             : 1.0;
     }
 
@@ -74,17 +74,17 @@ public static class Cargo
     public static int PortPrice(GoodsKind kind, Port port, CareerTunes tunes) =>
         (int)Math.Round(BasePrice(kind, tunes) * PortFactor(kind, port, tunes), MidpointRounding.AwayFromZero);
 
-    /// <summary>One crate sold at once at the debrief, the hold full: <see cref="CareerTunes.CrateAtOnceShare"/> of the base.</summary>
+    /// <summary>One crate sold at once at the debrief, the hold full: <see cref="MarketTunes.CrateAtOnceShare"/> of the base.</summary>
     public static int AtOncePrice(GoodsKind kind, CareerTunes tunes) =>
-        (int)Math.Round(BasePrice(kind, tunes) * tunes.CrateAtOnceShare, MidpointRounding.AwayFromZero);
+        (int)Math.Round(BasePrice(kind, tunes) * tunes.Market.CrateAtOnceShare, MidpointRounding.AwayFromZero);
 
     /// <summary>The stock airframe captured transport <paramref name="prize"/> carries as a fitted
-    /// plane, or null, at <see cref="CareerTunes.FittedPlaneChance"/>. The airframe is drawn as the
+    /// plane, or null, at <see cref="MarketTunes.FittedPlaneChance"/>. The airframe is drawn as the
     /// generator draws an enemy's, by the decoded availability column.</summary>
     public static int? FoundAirframe(ulong seed, int day, int prize, CareerTunes tunes)
     {
         var dice = CareerDice.For(seed, "plane-find", day, prize);
-        if (dice.Unit(0) >= tunes.FittedPlaneChance)
+        if (dice.Unit(0) >= tunes.Market.FittedPlaneChance)
         {
             return null;
         }

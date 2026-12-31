@@ -8,6 +8,7 @@ using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -176,7 +177,7 @@ internal static class NetZeppelinVersusSuites
     }
 
     /// <summary>What a plane has left, its whole-plane and its parts' health and armor together.</summary>
-    internal static float Integrity(Flight.Airframe.FlightController pilot) =>
+    internal static float Integrity(Flight.Rigs.FlightController pilot) =>
         pilot.Damage is { } d ? d.WholeArmor + d.WholeHealth + d.Parts.Values.Sum(p => p.Hp + p.Armor) : 0f;
 
     // The host's own damage path, one point at a time on each hull's first broadside cannon.
@@ -668,7 +669,7 @@ internal static class NetZeppelinVersusSuites
     private static DestructibleRegistry.Instance? Pool(GameSession peer, string hull, string part) =>
         peer.Wire.World?.World?.Destructibles.All.FirstOrDefault(inst =>
             string.Equals(inst.Owner, hull, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(AnimRuntime.NameOf(inst.Anchor), part, StringComparison.OrdinalIgnoreCase));
+            && string.Equals(BuiltNode.NameOf(inst.Anchor), part, StringComparison.OrdinalIgnoreCase));
 
     private static void Lockstep(int steps, params GameSession[] sessions)
     {

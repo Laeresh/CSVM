@@ -15,16 +15,16 @@ public class CrateHookTests
     [Fact]
     public void TheHook_ComesOut_ForALevelPlane_NearTheSensor()
     {
-        Assert.True(CrateHook.HookWanted(Sensor + new Vector3(Tunes.CrateHookOutRadius - 1f, 0f, 0f), Basis.Identity, Sensor, Tunes));
-        Assert.False(CrateHook.HookWanted(Sensor + new Vector3(Tunes.CrateHookOutRadius + 1f, 0f, 0f), Basis.Identity, Sensor, Tunes));
+        Assert.True(CrateHook.HookWanted(Sensor + new Vector3(Tunes.Sortie.CrateHookOutRadius - 1f, 0f, 0f), Basis.Identity, Sensor, Tunes));
+        Assert.False(CrateHook.HookWanted(Sensor + new Vector3(Tunes.Sortie.CrateHookOutRadius + 1f, 0f, 0f), Basis.Identity, Sensor, Tunes));
         Assert.False(CrateHook.HookWanted(Sensor, Banked(50f), Sensor, Tunes));
     }
 
     [Fact]
     public void APlane_HooksTheCrate_OnlyLevel_InsideTheSensor_WithTheHookOut()
     {
-        var inside = Sensor + new Vector3(0f, Tunes.CrateSensorRadius - 1f, 0f);
-        var outside = Sensor + new Vector3(0f, Tunes.CrateSensorRadius + 1f, 0f);
+        var inside = Sensor + new Vector3(0f, Tunes.Sortie.CrateSensorRadius - 1f, 0f);
+        var outside = Sensor + new Vector3(0f, Tunes.Sortie.CrateSensorRadius + 1f, 0f);
         Assert.True(CrateHook.Hooks(true, inside, Basis.Identity, Sensor, Tunes));
         Assert.True(CrateHook.Hooks(true, inside, Banked(40f), Sensor, Tunes));
         Assert.False(CrateHook.Hooks(false, inside, Basis.Identity, Sensor, Tunes));

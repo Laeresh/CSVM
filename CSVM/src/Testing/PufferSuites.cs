@@ -3,9 +3,11 @@ using System.IO;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Flight.Hud;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -2343,8 +2345,9 @@ internal static class PufferSuites
                 ("--stage=generated:islands,1 --sky=day", "day", false), ("--chapter=C1B --mission=IA1", "night", false),
             })
             {
-                var rig = new Session.World.WeatherRig(Spec.SessionSpec.Parse(args.Split(' ')), root, sun);
-                rig.Build(Session.World.BiomeSky.Weather("islands", sky), System.Array.Empty<Flight.Camera.PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
+                var rigSpec = Spec.SessionSpec.Parse(args.Split(' '));
+                var rig = new Session.World.WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
+                rig.Build(Session.World.BiomeSky.Weather("islands", sky), System.Array.Empty<Flight.Rigs.PlayerRig>(), System.Array.Empty<HorizonZone>(), _ => { });
                 ctx.Check(MultiMeshEmitterRenderer.NightLit == want && (want || sky == "day" || rig.NightSkyApplied),
                     $"{args} over the {sky} sky: smoke takes the night's light {MultiMeshEmitterRenderer.NightLit}, expected {want}");
             }

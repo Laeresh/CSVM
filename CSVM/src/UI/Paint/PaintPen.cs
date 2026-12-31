@@ -1,5 +1,5 @@
 using System;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 
 namespace CSVM.UI.Paint;
 

@@ -113,10 +113,9 @@ public sealed partial class ColliderOverlay : Node
         Array.Empty<(Node3D, PlaneCollider)>();
 
     /// <summary>What each surface id resolves to on contact against this session's program,
-    /// <see cref="EffectCatalogue.ResolvedSurfaceIds(Mech3.AnimProgram)"/>, index == id. Null only
-    /// when the session has no world program, which is also the only case in which nothing carries
-    /// a stamped id: <see cref="ResolveId"/> then shows the raw one rather than inventing a
-    /// resolution nothing measured.</summary>
+    /// <see cref="EffectCatalogue.ResolvedSurfaceIds(Mech3.Files.AnimProgram)"/>, index == id. Null only
+    /// when the session has no world program, and then nothing carries a stamped id either. In that
+    /// case <see cref="ResolveId"/> shows the raw one, since no resolution was measured.</summary>
     public IReadOnlyList<int>? ResolvedSurfaceIds { get; init; }
 
     public override void _Process(double delta)
@@ -384,7 +383,7 @@ public sealed partial class ColliderOverlay : Node
     {
         for (Node? n = shape; n != null; n = n.GetParent())
         {
-            if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
                 return SelectionService.NameOf(n3d);
             }
@@ -409,8 +408,8 @@ public sealed partial class ColliderOverlay : Node
 
     // The overlay's colour key for one shape: the surface id its body resolves to, or one
     // of the three owner keys above. The id decides what happens when you touch the geometry, so
-    // it is what the wireframe is coloured by; the texture-derived class
-    // (SceneBuilder.SurfaceMeta) decides nothing here and is not read.
+    // it is what the wireframe is coloured by. The texture-derived class
+    // (BuiltNode.SurfaceMeta) decides nothing here and is not read.
     private int KeyOf(CollisionShape3D cs)
     {
         if (cs.GetParent() is not StaticBody3D sb)
@@ -422,9 +421,9 @@ public sealed partial class ColliderOverlay : Node
         {
             return ClutterKey;
         }
-        if (sb.HasMeta(SceneBuilder.SurfaceIdMeta))
+        if (sb.HasMeta(BuiltNode.SurfaceIdMeta))
         {
-            return ResolveId(sb.GetMeta(SceneBuilder.SurfaceIdMeta).AsInt32());
+            return ResolveId(sb.GetMeta(BuiltNode.SurfaceIdMeta).AsInt32());
         }
         // Safety net for an unstamped body; SceneBuilder stamps the id on every collider it
         // builds. Matches ProjectilePool.SurfaceIdOf's answer for an untagged collider.

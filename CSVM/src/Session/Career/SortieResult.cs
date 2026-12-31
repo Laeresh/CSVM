@@ -124,7 +124,7 @@ public sealed class SortieResult
     /// kind twice, so the career pays each from its own roll of the contract.</summary>
     public List<BonusKind> BonusesMet { get; init; } = new();
 
-    /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="CareerTunes.SmugglePay"/>).</summary>
+    /// <summary>B12: the alerts a smuggling run raised over its ceiling, each cutting its fee (<see cref="ContractTunes.SmugglePay"/>).</summary>
     public int Alerts { get; init; }
 
     /// <summary>The sortie's waypoints, and how many of them the gang reached. An exhibition is paid by their share
@@ -303,13 +303,13 @@ public sealed record SalvageItem(SalvageKind Kind, int Airframe, GunChoice Gun =
     {
         SalvageKind.Gun => new GunStock(Gun.Calibre ?? 0).CataloguePrice,
         SalvageKind.Engine => EngineStock.Of(Airframe, Engine).CataloguePrice,
-        SalvageKind.Rockets => tunes.RocketPrice(Rocket),
+        SalvageKind.Rockets => tunes.Market.RocketPrice(Rocket),
         SalvageKind.Rounds => PortShelf.PackagePrice(Line, tunes),
         _ => HangarEconomy.Airframes[Airframe].Cost,
     };
 
-    /// <summary>The salvage points the whole item takes: its catalogue price by <see cref="CareerTunes.SalvagePointValue"/>,
+    /// <summary>The salvage points the whole item takes: its catalogue price by <see cref="MarketTunes.SalvagePointValue"/>,
     /// rounded up.</summary>
     public int Points(CareerTunes tunes) =>
-        (int)Math.Ceiling(Count * UnitPrice(tunes) / (double)Math.Max(1, tunes.SalvagePointValue));
+        (int)Math.Ceiling(Count * UnitPrice(tunes) / (double)Math.Max(1, tunes.Market.SalvagePointValue));
 }

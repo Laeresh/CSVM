@@ -78,6 +78,11 @@ jobs:
       - name: Unit tests
         run: dotnet test CSVM/CSVM.sln --nologo
 
+      # The build without the engine suites, which otherwise only a release compiles.
+      - name: Players' build compiles
+        if: matrix.os == 'ubuntu-latest'
+        run: dotnet build CSVM/CSVM.csproj --nologo -c ExportRelease -p:CSVM_SHIP=1
+
   engine:
     name: engine suites (tier:ci, headless)
     runs-on: ubuntu-latest

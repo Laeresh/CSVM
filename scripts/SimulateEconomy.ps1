@@ -8,7 +8,7 @@
     model whose assumptions are in CSVM.Tests/CareerSimulation.cs. No tune in the game changes.
 
 .PARAMETER Set
-    Tunes to change, by CareerTunes property name: a number, true or false, a min..max pair, or a comma list of them.
+    Tunes to change, by property name in CareerTunes or one of its records: a number, true or false, a min..max pair, or a comma list of them.
 
 .PARAMETER Terms
     The term the changed gangs spend every negotiation point on; the current ones spend them on the fee.

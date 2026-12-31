@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 
 namespace CSVM.Spec;
@@ -153,11 +154,11 @@ public sealed record WorldSpec
     /// over a collidable ground plane.</summary>
     public bool EmptyStage { get; private set; }
     /// <summary>Resolved. <c>--stage=generated:&lt;biome&gt;,&lt;seed&gt;</c> survived: the biome's borrowed chapter's world
-    /// with its ground generated from this seed (<see cref="Mech3.GeneratedWorld"/>). Null otherwise.</summary>
+    /// with its ground generated from this seed (<see cref="Mech3.Generated.GeneratedWorld"/>). Null otherwise.</summary>
     public int? GeneratedSeed { get; private set; }
     /// <summary>Resolved. The generated world has a sea along -z: <c>--stage=generated:&lt;biome&gt;-coast,&lt;seed&gt;</c>.</summary>
     public bool GeneratedCoast { get; private set; }
-    /// <summary>Resolved. The generated world's biome, a profile's name (<see cref="Mech3.BiomeProfile"/>), set with
+    /// <summary>Resolved. The generated world's biome, a profile's name (<see cref="Mech3.Generated.BiomeProfile"/>), set with
     /// <see cref="GeneratedSeed"/>.</summary>
     public string? GeneratedBiome { get; private set; }
     /// <summary><c>--sky=&lt;state&gt;</c>: the generated biome's weather state asked for by hand, as given. Null when the
@@ -166,31 +167,31 @@ public sealed record WorldSpec
     /// <summary>The name of the generated biome's own weather state this launch flies (<see cref="SkyState"/>).</summary>
     public string? Sky => SkyState?.Name;
     /// <summary>The time of day of the state this launch flies, null where <see cref="Sky"/> is.</summary>
-    public Mech3.BiomeProfile.SkyTime? SkyTime => SkyState?.Time;
+    public Mech3.Generated.BiomeProfile.SkyTime? SkyTime => SkyState?.Time;
     /// <summary>The generated biome's own weather state this launch flies. It is the one <see cref="SkyAsked"/> names,
     /// else the one a career sortie's or air race's contract rolled (<see cref="CareerSortieSpec.Sky"/>, <see cref="RaceSky"/>), else
     /// the profile's default day. Null over a chapter and over a biome naming none, which draw the chapter's weather and dome.</summary>
-    public Mech3.BiomeProfile.SkyState? SkyState =>
-        GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome)?.Sky is { States.Count: > 0 } sky
+    public Mech3.Generated.BiomeProfile.SkyState? SkyState =>
+        GeneratedBiome is { } biome && Mech3.Generated.BiomeProfile.Named(biome)?.Sky is { States.Count: > 0 } sky
             ? sky.States.FirstOrDefault(s => s.Name.Equals(SkyAsked, StringComparison.OrdinalIgnoreCase))
                 ?? sky.States.FirstOrDefault(s => s.Name.Equals(CareerSortie?.Sky ?? RaceSky, StringComparison.OrdinalIgnoreCase))
-                ?? sky.Default(Mech3.BiomeProfile.SkyTime.Day)
+                ?? sky.Default(Mech3.Generated.BiomeProfile.SkyTime.Day)
             : null;
     /// <summary><c>--weather=&lt;kind&gt;</c>: the weather kind asked for by hand, as given. Null when the flag was absent.</summary>
     public string? WeatherAsked { get; private set; }
     /// <summary>The weather kinds this world offers. A generated biome offers its profile's, a chapter its fixed set. The
     /// campaign, the empty stage and a biome with no sky of its own offer none.</summary>
-    public IReadOnlyList<Mech3.BiomeProfile.WeatherKind> WeatherKinds =>
-        EmptyStage || CampaignProfile != null || Legends != null ? Array.Empty<Mech3.BiomeProfile.WeatherKind>()
-        : GeneratedBiome != null ? (SkyState != null ? Mech3.BiomeProfile.Named(GeneratedBiome)!.Sky.Kinds : Array.Empty<Mech3.BiomeProfile.WeatherKind>())
-        : Mech3.BiomeProfile.ChapterKinds;
+    public IReadOnlyList<Mech3.Generated.BiomeProfile.WeatherKind> WeatherKinds =>
+        EmptyStage || CampaignProfile != null || Legends != null ? Array.Empty<Mech3.Generated.BiomeProfile.WeatherKind>()
+        : GeneratedBiome != null ? (SkyState != null ? Mech3.Generated.BiomeProfile.Named(GeneratedBiome)!.Sky.Kinds : Array.Empty<Mech3.Generated.BiomeProfile.WeatherKind>())
+        : Mech3.Generated.BiomeProfile.ChapterKinds;
     /// <summary>The weather kind laid over the sky: the one <see cref="WeatherAsked"/> names where the world
     /// offers it, else the contract's (<see cref="CareerSortieSpec.Weather"/>, <see cref="RaceWeather"/>), else the default.
     /// That is light cloud on a biome's own sky and as authored elsewhere.</summary>
-    public Mech3.BiomeProfile.WeatherKind Weather =>
-        Mech3.BiomeProfile.KindNamed(WeatherAsked) is { } asked && WeatherKinds.Contains(asked) ? asked
-        : Mech3.BiomeProfile.KindNamed(CareerSortie?.Weather ?? RaceWeather) is { } rolled && WeatherKinds.Contains(rolled) ? rolled
-        : SkyState != null ? Mech3.BiomeProfile.WeatherKind.Light : Mech3.BiomeProfile.WeatherKind.Authored;
+    public Mech3.Generated.BiomeProfile.WeatherKind Weather =>
+        Mech3.Generated.BiomeProfile.KindNamed(WeatherAsked) is { } asked && WeatherKinds.Contains(asked) ? asked
+        : Mech3.Generated.BiomeProfile.KindNamed(CareerSortie?.Weather ?? RaceWeather) is { } rolled && WeatherKinds.Contains(rolled) ? rolled
+        : SkyState != null ? Mech3.Generated.BiomeProfile.WeatherKind.Light : Mech3.Generated.BiomeProfile.WeatherKind.Authored;
     /// <summary>The key the sky's tunes are filed under in the lighting and cloud shadow tables. It is a generated
     /// biome's name in its own files (<see cref="SkyFile"/>), else the chapter in the shared ones.</summary>
     public string SkyChapter => GeneratedBiome?.ToUpperInvariant() ?? Chapter;
@@ -199,7 +200,7 @@ public sealed record WorldSpec
     public string? NodeName { get; private set; }
     public string? DestroyName { get; private set; }
     /// <summary><c>--crash[=frame]</c>: the fixed sim frame (<see cref="Utils.GameClock.Frame"/>)
-    /// at which every player's <see cref="Flight.Airframe.FlightController.DebugForceCrash"/> fires. It is the
+    /// at which every player's <see cref="Flight.Rigs.FlightController.DebugForceCrash"/> fires. It is the
     /// only headless trigger for the per-player crash rig (no live collision analog exists).
     /// Null when the flag was absent.</summary>
     public int? CrashFrame { get; private set; }
@@ -311,9 +312,9 @@ public sealed record WorldSpec
             Legends = null,
         };
 
-    /// <summary>A generated biome's own sky file (<see cref="Mech3.BiomeProfile.SkyFile"/>). Null over a chapter,
+    /// <summary>A generated biome's own sky file (<see cref="Mech3.Generated.BiomeProfile.SkyFile"/>). Null over a chapter,
     /// whose tunes are the shared tables'.</summary>
-    internal string? SkyFile(string file) => GeneratedBiome is { } biome ? Mech3.BiomeProfile.SkyFile(biome, file) : null;
+    internal string? SkyFile(string file) => GeneratedBiome is { } biome ? Mech3.Generated.BiomeProfile.SkyFile(biome, file) : null;
 
     /// <summary>A copy on a campaign profile's story position, for
     /// <see cref="SessionSpec.FromCampaign"/>. The wizard's Instant Action picks are dropped.</summary>
@@ -388,16 +389,16 @@ public sealed record WorldSpec
         this with { Chapter = chapter, Mission = mission, ChapterGiven = true };
 
     /// <summary>A copy pointed at a course's world: the generated world its chapter folder names
-    /// (<see cref="Mech3.GeneratedWorld.ParseCourseFolder"/>), else that chapter, on IA1 either way.</summary>
+    /// (<see cref="Mech3.Generated.GeneratedWorld.ParseCourseFolder"/>), else that chapter, on IA1 either way.</summary>
     internal WorldSpec WithCourseWorld(string chapter) =>
-        Mech3.GeneratedWorld.ParseCourseFolder(chapter) is { } world
+        Mech3.Generated.GeneratedWorld.ParseCourseFolder(chapter) is { } world
             ? this with
             {
-                Stage = $"generated:{world.Biome}{(world.Coast ? Mech3.GeneratedWorld.CoastSuffix : "")},{world.Seed}",
+                Stage = $"generated:{world.Biome}{(world.Coast ? Mech3.Generated.GeneratedWorld.CoastSuffix : "")},{world.Seed}",
                 GeneratedSeed = world.Seed,
                 GeneratedCoast = world.Coast,
                 GeneratedBiome = world.Biome,
-                Chapter = Mech3.BiomeProfile.Named(world.Biome)!.Chapter,
+                Chapter = Mech3.Generated.BiomeProfile.Named(world.Biome)!.Chapter,
                 Mission = "IA1",
                 ChapterGiven = true,
             }
@@ -585,17 +586,17 @@ public sealed record WorldSpec
             const string generated = "generated:";
             if (Stage.StartsWith(generated, StringComparison.OrdinalIgnoreCase))
             {
-                var world = Mech3.GeneratedWorld.Parse(Stage[generated.Length..]);
+                var world = Mech3.Generated.GeneratedWorld.Parse(Stage[generated.Length..]);
                 GeneratedSeed = world?.Seed;
                 GeneratedCoast = world?.Coast ?? false;
                 GeneratedBiome = world?.Biome;
                 if (world == null)
                 {
-                    notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not generated:<biome>[-coast][,<seed>] over a known biome ({string.Join(", ", Mech3.BiomeProfile.Known)}) offering that sea; ignoring"));
+                    notes.Add(new SessionSpec.Note("", $"--stage='{Stage}' is not generated:<biome>[-coast][,<seed>] over a known biome ({string.Join(", ", Mech3.Generated.BiomeProfile.Known)}) offering that sea; ignoring"));
                 }
                 else
                 {
-                    Chapter = Mech3.BiomeProfile.Named(world.Biome)!.Chapter;
+                    Chapter = Mech3.Generated.BiomeProfile.Named(world.Biome)!.Chapter;
                     ChapterGiven = true;
                 }
             }
@@ -614,13 +615,13 @@ public sealed record WorldSpec
         }
         if (SkyAsked != null && !string.Equals(Sky, SkyAsked, StringComparison.OrdinalIgnoreCase))
         {
-            var states = GeneratedBiome is { } biome ? Mech3.BiomeProfile.Named(biome)?.Sky.States : null;
+            var states = GeneratedBiome is { } biome ? Mech3.Generated.BiomeProfile.Named(biome)?.Sky.States : null;
             notes.Add(new SessionSpec.Note("", $"--sky={SkyAsked} names no weather state of {(states is { Count: > 0 } ? $"{GeneratedBiome} ({string.Join(", ", states.Select(s => s.Name))})" : "this world, which has none of its own")}; ignoring"));
         }
-        if (WeatherAsked != null && Mech3.BiomeProfile.KindNamed(WeatherAsked) != Weather)
+        if (WeatherAsked != null && Mech3.Generated.BiomeProfile.KindNamed(WeatherAsked) != Weather)
         {
             var kinds = WeatherKinds;
-            notes.Add(new SessionSpec.Note("", $"--weather={WeatherAsked} names no weather kind of {(kinds.Count > 0 ? $"{GeneratedBiome ?? Chapter} ({string.Join(", ", kinds.Select(Mech3.BiomeProfile.NameOf))})" : "this world, which takes none")}; flying {Mech3.BiomeProfile.NameOf(Weather)}"));
+            notes.Add(new SessionSpec.Note("", $"--weather={WeatherAsked} names no weather kind of {(kinds.Count > 0 ? $"{GeneratedBiome ?? Chapter} ({string.Join(", ", kinds.Select(Mech3.Generated.BiomeProfile.NameOf))})" : "this world, which takes none")}; flying {Mech3.Generated.BiomeProfile.NameOf(Weather)}"));
         }
         // --zep= reads its record's gamez, textures, nets and zeppelins.zrd off the chapter and
         // mission it names. So it takes both rather than threading a second pair through the build.

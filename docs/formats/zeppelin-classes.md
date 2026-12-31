@@ -19,7 +19,7 @@ document kept outside the repository; a class file copies its figures only.
 
 A class's numbers come from three places, in this order of precedence: an `overrides` entry, a
 figure the journal prints for the class, and the class's role template in `rules.json`. The reader
-(`CSVM/src/Mech3/ZeppelinClass.cs`) resolves a class file and the rules into one record of final
+(`CSVM/src/Mech3/Files/ZeppelinClass.cs`) resolves a class file and the rules into one record of final
 game numbers, and refuses a file it cannot resolve completely. The class files are not open to mods.
 The game reads the folder through `CSVM/src/Session/World/ZeppelinCatalogue.cs`, which also hands
 `rules.json`'s penetration tiers to the gas bag gate. `CSVM/src/Session/World/ZeppelinRigger.cs`
@@ -927,7 +927,7 @@ The reader throws, naming the file and the key (`echo.json journal.armor: ...`),
   the Warhawk's 9.23 m; the Kestrel 7.37, the Peacemaker 7.21, the Hellhound (`player_avenger`) 7.13, the Brigand
   5.94, the Bloodhawk 5.80, the Fury and the Devastator (`player_pfighter`) 5.46 and the Hoplite (`player_autogyro`)
   2.82 m.
-- The reader is `Mech3/ZeppelinClass.cs` and `Mech3/ZeppelinRules.cs`, covered by
+- The reader is `Mech3/Files/ZeppelinClass.cs` and `Mech3/Files/ZeppelinRules.cs`, covered by
   `CSVM.Tests/ZeppelinClassTests.cs`: every shipped class resolves, one test per derivation uses the
   journal's own figure, and each refusal is checked.
 - The weapon ids are read from the install's `weapons.zrd` ([weapons.md](weapons.md)): every
