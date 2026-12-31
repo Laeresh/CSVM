@@ -25,15 +25,6 @@ internal static class OriginalWidgets
     // One entry of an open drop-down list, keyed by its index into the list.
     internal const string EntryKeyPrefix = "ENTRY:";
 
-    // A plaque whose art the measurer cannot see. The briefing's brief_button1 is mission art
-    // under extracted/rimage, 196x32 in the shipped file. Every other plaque is a rof strip.
-    private const float BriefPlaqueWidth = 196f;
-    private const float BriefPlaqueHeight = 32f;
-
-    // The roster's CONTINUE strip, the size a plaque falls back to where its own file is missing.
-    private const float FallbackPlaqueWidth = 113f;
-    private const float FallbackPlaqueHeight = 34f;
-
     // A capture with no authored region of its own stands in the page's forced region, which is
     // also the rectangle it is drawn in.
     private const float CaptureRegionWidth = 164f;
@@ -88,30 +79,6 @@ internal static class OriginalWidgets
             var at = PaneOrigin(screen, key, measure);
             pictures.Add(new BoardPicture(new BoardArt(BoardArtLibrary.Ui, pane.Art[0], Math.Max(1, pane.Frames)), at.X, at.Y));
         }
-    }
-
-    // A strip's one-frame size from the measurer, or the fallback when the file is not there.
-    internal static (float Width, float Height) StripSize(
-        BoardArt? art, Func<string, (int Width, int Height)?> measure, float fallbackWidth, float fallbackHeight)
-    {
-        if (art == null || measure(art.Name) is not { } size)
-        {
-            return (fallbackWidth, fallbackHeight);
-        }
-
-        return (size.Width, (float)Math.Floor(size.Height / (float)Math.Max(1, art.Frames)));
-    }
-
-    // A plaque's one-frame size. A rof bitmap is measured as a strip, and the briefing's rimage
-    // plaque takes its shipped size. The roster's CONTINUE strip is the fallback.
-    internal static (float Width, float Height) PlaqueSizeOf(BoardArt art, Func<string, (int Width, int Height)?> measure)
-    {
-        if (art.Library == BoardArtLibrary.Rimage)
-        {
-            return (BriefPlaqueWidth, BriefPlaqueHeight);
-        }
-
-        return StripSize(art, measure, FallbackPlaqueWidth, FallbackPlaqueHeight);
     }
 
     // Whether a row is one entry of an open list, which takes the highlight rather than the focus.
@@ -170,7 +137,7 @@ internal static class OriginalWidgets
             {
                 if (CampaignBoards.SlotOf(screen, reference, layout) is { } slot)
                 {
-                    var size = PlaqueSizeOf(slot.Art, measure);
+                    var size = StripMeasure.PlaqueSizeOf(slot.Art, measure);
                     rows.Add(new OriginalRow(key, page.RowText(row), OriginalRowKind.Button, slot.X, slot.Y, size.Width, size.Height, live, 0, slot.Art));
                 }
                 else
@@ -255,7 +222,7 @@ internal static class OriginalWidgets
                     return null;
                 }
 
-                var frame = PlaqueSizeOf(drawn.Art, measure);
+                var frame = StripMeasure.PlaqueSizeOf(drawn.Art, measure);
                 return (drawn.X, drawn.Y, frame.Width, frame.Height);
             default:
                 return null;

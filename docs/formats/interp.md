@@ -23,7 +23,7 @@ archive of [zbd-archive.md](zbd-archive.md). All integers are little-endian `u32
 A line's bytes are its words separated by `\0` and terminated by one more `\0`, so the
 argument count equals the number of nulls in the line, terminator included. Each start
 offset equals the end of the previous body (the first follows the table), and the last
-body ends the file. `CSVM/src/Mech3/InterpScripts.cs` reads it and refuses a file where
+body ends the file. `CSVM/src/Mech3/Files/InterpScripts.cs` reads it and refuses a file where
 any of these does not hold.
 
 `name` is the original build-tree path (backslash-separated, always lower case); the

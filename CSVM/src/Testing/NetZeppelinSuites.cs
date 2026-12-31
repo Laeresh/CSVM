@@ -6,7 +6,7 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight;
 using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.World;
@@ -141,7 +141,7 @@ internal static class NetZeppelinSuites
         mesh[1].SetConditions(0, LoopbackConditions.Perfect);
         rig.Step(WarmSteps, null);
         string node = host.Runtime.NodeAt(0)!;
-        float drift = CSVM.Session.Career.CareerTunes.Default.HullDriftSpeed;
+        float drift = CSVM.Session.Career.CareerTunes.Default.Sortie.HullDriftSpeed;
         host.Runtime.TryReadPath(0, out _, out float speed, out _, out _);
         ctx.Check(speed > 1f && host.Runtime.Surrender(node, drift), $"{node} surrenders under way at {speed:0.0} m/s");
         rig.Step(CellSteps, null);

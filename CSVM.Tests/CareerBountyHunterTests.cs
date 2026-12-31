@@ -23,10 +23,10 @@ public class CareerBountyHunterTests
     [Fact]
     public void TheChance_RisesFromItsLineToItsTop_AndOffTheTrailIsNone()
     {
-        Assert.Equal((0.10, 0.25), (Tunes.HunterChanceAtLine, Tunes.HunterChanceAtMax));
+        Assert.Equal((0.10, 0.25), (Tunes.Contracts.HunterChanceAtLine, Tunes.Contracts.HunterChanceAtMax));
         Assert.Equal(0.0, Rate(Heat.HuntersLine - 1, quiet: false));
-        Assert.InRange(Rate(Heat.HuntersLine, quiet: false), Tunes.HunterChanceAtLine - 0.02, Tunes.HunterChanceAtLine + 0.02);
-        Assert.InRange(Rate(Heat.Max, quiet: false), Tunes.HunterChanceAtMax - 0.03, Tunes.HunterChanceAtMax + 0.03);
+        Assert.InRange(Rate(Heat.HuntersLine, quiet: false), Tunes.Contracts.HunterChanceAtLine - 0.02, Tunes.Contracts.HunterChanceAtLine + 0.02);
+        Assert.InRange(Rate(Heat.Max, quiet: false), Tunes.Contracts.HunterChanceAtMax - 0.03, Tunes.Contracts.HunterChanceAtMax + 0.03);
         Assert.Equal(0.0, Rate(Heat.Max, quiet: true));
     }
 
@@ -35,11 +35,11 @@ public class CareerBountyHunterTests
     {
         Assert.Equal(0, Heat.HunterRelief(new SortieResult { PrimaryMet = true }, Tunes));
         var one = new SortieResult { PrimaryMet = false, HuntersFlown = 3, EnemyDowns = { Hunter(byGang: true) } };
-        Assert.Equal(Tunes.HeatPerHunterDown, Heat.HunterRelief(one, Tunes));
+        Assert.Equal(Tunes.Heat.HeatPerHunterDown, Heat.HunterRelief(one, Tunes));
 
         // Every hunter flown down, whoever downed the last, clears the trail whatever the contract did.
         var all = new SortieResult { PrimaryMet = false, HuntersFlown = 3, EnemyDowns = { Hunter(byGang: true), Hunter(byGang: true), Hunter(byGang: false) } };
-        Assert.Equal((2 * Tunes.HeatPerHunterDown) + Tunes.HeatHuntersCleared, Heat.HunterRelief(all, Tunes));
+        Assert.Equal((2 * Tunes.Heat.HeatPerHunterDown) + Tunes.Heat.HeatHuntersCleared, Heat.HunterRelief(all, Tunes));
 
         // None by the gang earns nothing, and a plain enemy is no hunter.
         var nobody = new SortieResult { PrimaryMet = true, HuntersFlown = 1, EnemyDowns = { Hunter(byGang: false), Down(bailed: false) } };
@@ -50,7 +50,7 @@ public class CareerBountyHunterTests
     public void AHunterWhoBailsOut_IsNoWitness()
     {
         var bailed = new SortieResult { PrimaryMet = true, HuntersFlown = 2, EnemyDowns = { Hunter(byGang: true, bailed: true), Down(bailed: true) } };
-        Assert.Equal(Tunes.HeatPerWitness, Heat.GainOf(Patrol, bailed, Tunes, Factions.Shipped));
+        Assert.Equal(Tunes.Heat.HeatPerWitness, Heat.GainOf(Patrol, bailed, Tunes, Factions.Shipped));
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public class CareerBountyHunterTests
 
         state.CompleteSortie(result);
 
-        Assert.Equal(80 + gain - (2 * Tunes.HeatPerHunterDown) - Tunes.HeatHuntersCleared, state.Notoriety.Heat);
-        Assert.InRange(state.Notoriety.HuntersQuietUntil - day, Tunes.HunterTrailDays.Min, Tunes.HunterTrailDays.Max);
+        Assert.Equal(80 + gain - (2 * Tunes.Heat.HeatPerHunterDown) - Tunes.Heat.HeatHuntersCleared, state.Notoriety.Heat);
+        Assert.InRange(state.Notoriety.HuntersQuietUntil - day, Tunes.Heat.HunterTrailDays.Min, Tunes.Heat.HunterTrailDays.Max);
         Assert.False(state.Notoriety.HuntersOnTrail);
         state.AdvanceDays(state.Notoriety.HuntersQuietDays);
         Assert.Equal(state.Notoriety.HuntersOut, state.Notoriety.HuntersOnTrail);
@@ -86,7 +86,7 @@ public class CareerBountyHunterTests
     [Fact]
     public void TheTripEvent_NeedsTheHuntersOnTheTrail_AndAnsweringItLosesItThem()
     {
-        var tunes = new CareerTunes { EventCooldownDays = 0 };
+        var tunes = new CareerTunes { Contracts = new() { EventCooldownDays = 0 } };
         int OnTrail(bool quiet) => Enumerable.Range(0, 400).Count(s =>
         {
             var gang = Gang((ulong)s, tunes);
@@ -102,7 +102,7 @@ public class CareerBountyHunterTests
         state.Notoriety.Heat = Heat.Max;
         state.Jobs.PendingEvent = new PendingEvent("bounty-hunters", state.Day);
         Assert.NotNull(state.Jobs.AnswerEvent(1));
-        Assert.InRange(state.Notoriety.HuntersQuietDays, Tunes.HunterTrailDays.Min, Tunes.HunterTrailDays.Max);
+        Assert.InRange(state.Notoriety.HuntersQuietDays, Tunes.Heat.HunterTrailDays.Min, Tunes.Heat.HunterTrailDays.Max);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class CareerBountyHunterTests
         var contract = Factions.Shipped.Assign(new Contract(1, JobType.Patrol, EmployerKind.Corporation, 3, 1000, 0, 5, (ulong)s), Tunes);
         var spec = new MissionSpec
         {
-            Job = JobType.Patrol, Threat = 3, Seed = (ulong)s, Centre = new Vector3(0f, 400f, 0f), PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance), PlayerHeadingDeg = 0f,
+            Job = JobType.Patrol, Threat = 3, Seed = (ulong)s, Centre = new Vector3(0f, 400f, 0f), PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance), PlayerHeadingDeg = 0f,
             WingmanSeats = 1, Enemies = Array.Empty<EnemyFlight>(), Targets = Array.Empty<TargetPlacement>(), Objectives = Array.Empty<MissionObjective>(),
             ReserveTrigger = ReserveTrigger.TimeElapsed, ReserveDelaySeconds = 0, Budget = 0, Spent = 0,
         };

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading.Tasks;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using Xunit;
 using Xunit.Abstractions;

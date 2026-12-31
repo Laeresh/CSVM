@@ -2,17 +2,16 @@ using Godot;
 
 namespace CSVM.Flight.Weapons;
 
-/// <summary>The VELOCITY/ACCELERATION/GRAVITY integration every round in this game steps with,
-/// shared by the live rounds (<see cref="ProjectilePool.SimStep"/>) and the reticle's projected
-/// impact point (<see cref="Airframe.FlightController"/>), so the two cannot silently disagree. No Godot
+/// <summary>The VELOCITY/ACCELERATION/GRAVITY integration every round in this game steps with.
+/// The live rounds (<see cref="ProjectilePool.SimStep"/>) and the reticle's projected impact
+/// point (<c>Rigs.FlightController</c>) share it, so the two cannot silently disagree. No Godot
 /// <c>Node</c> dependency: both callers keep their own loop shape (the raycast/fuse test, the
 /// range cap/iteration bound) and own their own <c>dt</c>.
 ///
 /// <para>The motor is the original's own arithmetic (<c>FUN_005afd50</c>, decoded in
-/// org/ordnanceTypes.md): speed rises by <c>ACCELERATION × dt</c> only while it is below the
-/// round's cap, and is clamped there. <b>Nothing here reduces a round's speed</b>, the original
-/// has no drag term, which is why its rounds carry so far, and the only decrease anywhere is the
-/// steering step's turn penalty.</para></summary>
+/// org/ordnanceTypes.md). Speed rises by <c>ACCELERATION × dt</c> only while it is below the
+/// round's cap, and is clamped there. <b>Nothing here reduces a round's speed</b>: the original
+/// has no drag term, only the steering step's turn penalty.</para></summary>
 public static class Ballistics
 {
     /// <summary>The own speed a round whose weapon authors <c>ACCELERATION</c> leaves at, m/s

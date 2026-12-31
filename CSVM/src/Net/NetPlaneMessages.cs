@@ -421,12 +421,12 @@ public sealed class NetPlaneBuild : IEquatable<NetPlaneBuild>
     /// <summary>The nose, tail and wing decals, or <see cref="KeepDecal"/>.</summary>
     public sbyte[] Decals { get; } = { KeepDecal, KeepDecal, KeepDecal };
 
-    /// <summary>Each decal slot's custom pixels (<see cref="Mech3.DecalPixels"/>), worn over its index, or
+    /// <summary>Each decal slot's custom pixels (<see cref="Mech3.Paint.DecalPixels"/>), worn over its index, or
     /// null. They cross as <see cref="PlaneDecalMessage"/> parts, never inside the build's bytes.</summary>
     public byte[]?[] CustomDecals { get; } = new byte[]?[PaintSlots];
 
     /// <summary>The content hash of the paint job worn over <see cref="PaintPattern"/>, lower-case hex
-    /// (<see cref="Mech3.ReceivedPaint"/>), or null. It crosses as a <see cref="PlanePaintMessage"/>, never
+    /// (<see cref="Mech3.Paint.ReceivedPaint"/>), or null. It crosses as a <see cref="PlanePaintMessage"/>, never
     /// inside the build's bytes.</summary>
     public string? PaintJob { get; set; }
 

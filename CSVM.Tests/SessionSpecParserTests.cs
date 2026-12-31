@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Threading;
 using CSVM;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Menu;
@@ -445,7 +446,7 @@ public class SessionSpecParserTests
     public void AnUnreadableMipSourceIsRefused()
     {
         var s = SessionSpec.Parse(new[] { "--mips=generated", "--mips=sharp" });
-        Assert.Equal(Mech3.TextureArchive.MipSource.Generated, s.Look.Mips);
+        Assert.Equal(Mech3.Files.TextureArchive.MipSource.Generated, s.Look.Mips);
         Assert.Contains(s.Warnings, w => w.Category == "world" && w.Message.StartsWith("--mips='sharp'", System.StringComparison.Ordinal));
     }
 

@@ -45,12 +45,14 @@ public sealed class MenuControlsSeats
 
     /// <summary>Puts the feature's player rows in step with <paramref name="pollers"/>, one entry
     /// per joined seat in player order and null where a seat has no poller. A registration is kept
-    /// while the seat behind its number is the same poller, so a rebind already staged survives; a
+    /// while the seat behind its number is the same poller, so a rebind already staged survives. A
     /// number that changed hands is registered again, since the number is what picks the keymap
-    /// file. A seat with nothing to press gets no row at all.</summary>
-    public void Sync(IReadOnlyList<MenuInput?> pollers)
+    /// file. A seat with nothing to press gets no row at all. Returns whether a registration or its rows moved, which
+    /// the page then has to draw.</summary>
+    public bool Sync(IReadOnlyList<MenuInput?> pollers)
     {
         ArgumentNullException.ThrowIfNull(pollers);
+        bool moved = false;
         while (_seats.Count < pollers.Count)
         {
             _seats.Add(null);
@@ -68,6 +70,7 @@ public sealed class MenuControlsSeats
                 continue;
             }
 
+            moved = true;
             _seats[i] = editable;
             if (editable == null)
             {
@@ -84,11 +87,12 @@ public sealed class MenuControlsSeats
 
         for (int i = _seats.Count - 1; i >= pollers.Count; i--)
         {
+            moved |= _seats[i] != null;
             _controls.RemoveSeat(i + 1);
             _seats.RemoveAt(i);
         }
 
-        FollowStickRows();
+        return FollowStickRows() || moved;
     }
 
     /// <summary>Takes every player row off the feature, so the next <see cref="Sync"/> registers
@@ -109,18 +113,21 @@ public sealed class MenuControlsSeats
     // Seat 1's stick rows once the profile set moves under a registration, which a save does when it
     // hands the generic default to another stick. A registration keeps its maps across screens, and
     // without this an Accept would write the rows staged before the move into every profile.
-    private void FollowStickRows()
+    private bool FollowStickRows()
     {
         if (_sticks() is not { } set || set.Revision == _stickRevision)
         {
-            return;
+            return false;
         }
 
         _stickRevision = set.Revision;
-        if (_seats.Count > 0 && _seats[0] != null)
+        if (_seats.Count == 0 || _seats[0] == null)
         {
-            _controls.Follow(1, set.MergeInto);
+            return false;
         }
+
+        _controls.Follow(1, set.MergeInto);
+        return true;
     }
 
     // One seat's three keymaps. Menu is the poller's own live map, so an accepted rebind there is

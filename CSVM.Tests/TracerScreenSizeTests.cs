@@ -1,4 +1,4 @@
-using CSVM.Flight.Hud;
+using CSVM.Flight.Weapons;
 using Godot;
 using Xunit;
 

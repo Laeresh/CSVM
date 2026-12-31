@@ -30,8 +30,8 @@ public class CareerBombTests
         Assert.Equal(new[] { Bomb }, weapons.All.Where(w => w.IsBomb).Select(w => w.Id));
 
         // The falloff at half the radius is three quarters, 1 - d²/155².
-        Assert.Equal(7.5f, 10f * ProjectilePool.BlastFalloff(77.5f * 77.5f, bomb.ImpactProximitySqM!.Value), 4);
-        Assert.Equal(0f, ProjectilePool.BlastFalloff(155f * 155f, bomb.ImpactProximitySqM.Value));
+        Assert.Equal(7.5f, 10f * Blast.Falloff(77.5f * 77.5f, bomb.ImpactProximitySqM!.Value), 4);
+        Assert.Equal(0f, Blast.Falloff(155f * 155f, bomb.ImpactProximitySqM.Value));
     }
 
     [ExtractedDataFact]
@@ -109,14 +109,17 @@ public class CareerBombTests
     public void TheShelfSellsTheBomb_AsARackOfOne_AboveTheDearestRocket_AndNoRocketsRollMoves()
     {
         var tunes = CareerTunes.Default;
-        Assert.Equal(1, tunes.RocketRack(Bomb));
-        Assert.True(tunes.RocketPrice(Bomb) >= tunes.RocketPrices.Where(p => p.Key != Bomb).Max(p => p.Value));
-        Assert.Equal(Bomb, tunes.RocketPrices.Keys.Max(StringComparer.Ordinal));
+        Assert.Equal(1, tunes.Market.RocketRack(Bomb));
+        Assert.True(tunes.Market.RocketPrice(Bomb) >= tunes.Market.RocketPrices.Where(p => p.Key != Bomb).Max(p => p.Value));
+        Assert.Equal(Bomb, tunes.Market.RocketPrices.Keys.Max(StringComparer.Ordinal));
 
         var without = tunes with
         {
-            RocketPrices = tunes.RocketPrices.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
-            RocketRacks = tunes.RocketRacks.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            Market = tunes.Market with
+            {
+                RocketPrices = tunes.Market.RocketPrices.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+                RocketRacks = tunes.Market.RocketRacks.Where(p => p.Key != Bomb).ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal),
+            },
         };
         bool stocked = false;
         for (int week = 0; week < 20; week++)

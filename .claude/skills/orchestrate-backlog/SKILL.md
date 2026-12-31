@@ -125,12 +125,16 @@ Every step in order, for one agent at a time:
    - one doc entry edited twice: hand-combine within the 8-line cap of `CheckDocEntries`;
    - INSTR/PERF/WORLD rule numbers minted twice: renumber the later one and say so in the message.
 7. `git -C <run> add -A`, then `.\scripts\CheckCommitContent.ps1 -Root <run>` from the run worktree, exit 0
-   required. Then, in the background with `$env:CSVM_DATA_ROOT='Z:\CSVM'`:
+   required. When the message carries a `Size-Cap:` line, run it as
+   `.\scripts\CheckCommitContent.ps1 -Command 'git -C <run> commit -F <message>'` instead: `-Root` reads
+   the reason only out of commits already made. Then, in the background with `$env:CSVM_DATA_ROOT='Z:\CSVM'`:
    `.\scripts\RunTests.ps1 -Filter <touched suites> -GoldenWorkers 2` (units, the touched suites and the
    goldens; `-Suite <name>` for one; "selector matched nothing" is a FAIL). Read the log's tail.
    - A moved golden is red until a commit names it. One the agent's `commit.txt` names on a
      `Goldens:` line is fine when the agent proved confinement (pixel diff inside the mechanism's
      footprint); keep that line in the squash commit.
+   - Keep a `Size-Cap:` line in the squash commit too. On a conflict in `scripts\SizeCaps.txt` take either
+     side and run `.\scripts\CheckSizeCaps.ps1 -Update`.
    - A moved golden nobody named: re-run goldens alone with two workers and `-WaitQuiet`.
      A reproducible move from a change that cannot reach the shot is bisected before landing,
      never declared to pass.

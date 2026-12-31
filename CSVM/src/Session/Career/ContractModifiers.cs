@@ -8,7 +8,7 @@ using CSVM.Utils;
 namespace CSVM.Session.Career;
 
 /// <summary>A hidden bonus objective a contract may carry. Which jobs each suits is the tunes'
-/// <see cref="CareerTunes.BonusJobs"/>. A save never names one: they are rolled from the seed.</summary>
+/// <see cref="ContractTunes.BonusJobs"/>. A save never names one: they are rolled from the seed.</summary>
 public enum BonusKind
 {
     NoTransportLost,
@@ -16,7 +16,7 @@ public enum BonusKind
     CaptureInsteadOfDestroy,
     WeaponKill,
 
-    /// <summary>The captain's gun hit rate above <see cref="CareerTunes.DuelHitRate"/>, a duel's in place
+    /// <summary>The captain's gun hit rate above <see cref="ContractTunes.DuelHitRate"/>, a duel's in place
     /// of <see cref="WeaponKill"/> (full-board decision 15).</summary>
     HitRate,
 }
@@ -47,7 +47,7 @@ public readonly record struct BonusObjective(BonusKind Kind, int Pay, int Second
         BonusKind.UnderTime => facts.Elapsed <= Seconds,
         BonusKind.CaptureInsteadOfDestroy => facts.Captured,
         BonusKind.WeaponKill => Weapon == BonusWeapon.Guns ? facts.GunKill : facts.RocketKill,
-        BonusKind.HitRate => facts.GunShots > 0 && facts.GunHits > tunes.DuelHitRate * facts.GunShots,
+        BonusKind.HitRate => facts.GunShots > 0 && facts.GunHits > tunes.Contracts.DuelHitRate * facts.GunShots,
         _ => false,
     };
 }
@@ -186,7 +186,7 @@ public sealed class CareerWeather
 /// Revealing reads the roll and never changes it.
 /// </summary>
 public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool Ambush, IReadOnlyList<BonusObjective> Bonuses, bool DoubleCross = false,
-    Mech3.BiomeProfile.SkyState? Sky = null, bool Unpaid = false, Mech3.BiomeProfile.WeatherKind? Overlay = null, bool OverlayOverridden = false,
+    Mech3.Generated.BiomeProfile.SkyState? Sky = null, bool Unpaid = false, Mech3.Generated.BiomeProfile.WeatherKind? Overlay = null, bool OverlayOverridden = false,
     bool OverlayAuthored = false)
 {
     /// <summary>The dice stream every modifier draws from. ⚠ Never the generator's <c>"mission"</c>
@@ -213,32 +213,32 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     public int Hidden => (Ambush || DoubleCross ? 1 : 0) + Bonuses.Count;
 
     /// <summary>The time of the sky flown, null over a chapter or a biome with no sky of its own.</summary>
-    public Mech3.BiomeProfile.SkyTime? Time => Sky?.Time;
+    public Mech3.Generated.BiomeProfile.SkyTime? Time => Sky?.Time;
 
     /// <summary>Whether the contract rolled a night, which pays and threatens as a weather does. A chapter's own night does not, nor an
     /// <see cref="Unpaid"/> one. A scenario's author set the fee with the night, and an air race pays its purse alone.</summary>
-    public bool RolledNight => !Unpaid && Time == Mech3.BiomeProfile.SkyTime.Night;
+    public bool RolledNight => !Unpaid && Time == Mech3.Generated.BiomeProfile.SkyTime.Night;
 
-    /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="CareerTunes.TimeChances"/>,
+    /// <summary>The sky of the biome <paramref name="contract"/> flies over. The seed rolls the time on <see cref="ContractTunes.TimeChances"/>,
     /// then one of that time's skies on a draw of its own. A biome with no sky of the rolled time flies its default day, one with
     /// none at all null. Null over a chapter.</summary>
-    public static Mech3.BiomeProfile.SkyState? SkyOf(Contract contract, CareerTunes tunes)
+    public static Mech3.Generated.BiomeProfile.SkyState? SkyOf(Contract contract, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
-        return contract.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+        return contract.Generated is { } stage && Mech3.Generated.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
             ? SkyOf(contract.Seed, sky, tunes)
             : null;
     }
 
     /// <summary><see cref="SkyOf(Contract, CareerTunes)"/> on contract seed <paramref name="seed"/> over <paramref name="sky"/>,
     /// which lists at least one state.</summary>
-    public static Mech3.BiomeProfile.SkyState? SkyOf(ulong seed, Mech3.BiomeProfile.SkyTune sky, CareerTunes tunes)
+    public static Mech3.Generated.BiomeProfile.SkyState? SkyOf(ulong seed, Mech3.Generated.BiomeProfile.SkyTune sky, CareerTunes tunes)
     {
         var dice = CareerDice.For(seed, Stream);
         double u = dice.Unit(TimeDraw);
-        var time = Mech3.BiomeProfile.SkyTime.Day;
-        foreach (var (each, chance) in tunes.TimeChances)
+        var time = Mech3.Generated.BiomeProfile.SkyTime.Day;
+        foreach (var (each, chance) in tunes.Contracts.TimeChances)
         {
             time = each;
             if ((u -= chance) < 0)
@@ -248,42 +248,42 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         }
 
         var states = sky.States.Where(s => s.Time == time).ToList();
-        return states.Count > 0 ? states[dice.Range(SkyDraw, 0, states.Count - 1)] : sky.Default(Mech3.BiomeProfile.SkyTime.Day);
+        return states.Count > 0 ? states[dice.Range(SkyDraw, 0, states.Count - 1)] : sky.Default(Mech3.Generated.BiomeProfile.SkyTime.Day);
     }
 
     /// <summary>The weather kind <paramref name="contract"/> lays over its biome's sky, rolled on the profile's weights
-    /// (<see cref="Mech3.BiomeProfile.SkyTune.Weather"/>). Null where <see cref="SkyOf(Contract, CareerTunes)"/> is.</summary>
-    public static Mech3.BiomeProfile.WeatherKind? OverlayOf(Contract contract)
+    /// (<see cref="Mech3.Generated.BiomeProfile.SkyTune.Weather"/>). Null where <see cref="SkyOf(Contract, CareerTunes)"/> is.</summary>
+    public static Mech3.Generated.BiomeProfile.WeatherKind? OverlayOf(Contract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        return contract.Generated is { } stage && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+        return contract.Generated is { } stage && Mech3.Generated.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
             ? OverlayOf(contract.Seed, sky)
             : null;
     }
 
     /// <summary><see cref="OverlayOf(Contract)"/> on contract seed <paramref name="seed"/> over <paramref name="sky"/>. A list
     /// weighing nothing flies light cloud.</summary>
-    public static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, Mech3.BiomeProfile.SkyTune sky) =>
-        OverlayOf(seed, sky.Weather, Mech3.BiomeProfile.WeatherKind.Light);
+    public static Mech3.Generated.BiomeProfile.WeatherKind OverlayOf(ulong seed, Mech3.Generated.BiomeProfile.SkyTune sky) =>
+        OverlayOf(seed, sky.Weather, Mech3.Generated.BiomeProfile.WeatherKind.Light);
 
     /// <summary>The weather kind a contract seeded <paramref name="seed"/> on <paramref name="chapter"/> lays over the mission sky
     /// it rolled, <paramref name="variant"/> (null for the world's own), on the world's weights in <paramref name="weather"/>.
     /// Null over a wet sky (<see cref="WeatherVariant.Wet"/>, or <see cref="CareerWeather.Wet"/> for the world's own) or a world weighing none. On the draw a biome's kind takes, which a chapter
     /// contract never drew, so no other roll moves.</summary>
-    public static Mech3.BiomeProfile.WeatherKind? OverlayOf(ulong seed, string chapter, WeatherVariant? variant, CareerWeather weather) =>
+    public static Mech3.Generated.BiomeProfile.WeatherKind? OverlayOf(ulong seed, string chapter, WeatherVariant? variant, CareerWeather weather) =>
         (variant is { } sky ? sky.Wet : weather.Wet(chapter)) || weather.Kinds(chapter) is not { Count: > 0 } kinds
             ? null
-            : OverlayOf(seed, kinds, Mech3.BiomeProfile.WeatherKind.Authored);
+            : OverlayOf(seed, kinds, Mech3.Generated.BiomeProfile.WeatherKind.Authored);
 
     /// <summary>The chapter weather a contract seeded <paramref name="seed"/> on <paramref name="chapter"/> flies, null for the
-    /// world's own: <see cref="CareerTunes.WeatherChance"/> of contracts roll one of its variants.</summary>
+    /// world's own: <see cref="ContractTunes.WeatherChance"/> of contracts roll one of its variants.</summary>
     public static WeatherVariant? VariantOf(ulong seed, string chapter, CareerWeather weather, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(weather);
         ArgumentNullException.ThrowIfNull(tunes);
         var variants = weather.Variants(chapter);
         var dice = CareerDice.For(seed, Stream);
-        return variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.WeatherChance
+        return variants.Count > 0 && dice.Unit(WeatherChanceDraw) < tunes.Contracts.WeatherChance
             ? variants[dice.Range(WeatherPickDraw, 0, variants.Count - 1)]
             : null;
     }
@@ -295,7 +295,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         ArgumentNullException.ThrowIfNull(sortie);
         if (CareerSorties.ScenarioWeather(sortie.Scenario, sortie.ScenarioHash) is { } authored)
         {
-            return Mech3.BiomeProfile.NameOf(authored);
+            return Mech3.Generated.BiomeProfile.NameOf(authored);
         }
 
         if (sortie.Preset != null || sortie.Scenario != null || sortie.ScenarioText != null
@@ -306,14 +306,14 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
 
         if (sortie.Generated is { } stage)
         {
-            return sortie.Sky != null && Mech3.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
-                ? Mech3.BiomeProfile.NameOf(OverlayOf(sortie.Seed, sky))
+            return sortie.Sky != null && Mech3.Generated.BiomeProfile.Named(stage.Biome)?.Sky is { States.Count: > 0 } sky
+                ? Mech3.Generated.BiomeProfile.NameOf(OverlayOf(sortie.Seed, sky))
                 : null;
         }
 
         // shortcut: the default tunes' weather chance, which no career option moves; carry the tunes once one can.
         var variant = sortie.Job == (int)JobType.AirRace ? null : VariantOf(sortie.Seed, chapter, CareerWeather.Shipped, CareerTunes.Default);
-        return OverlayOf(sortie.Seed, chapter, variant, CareerWeather.Shipped) is { } kind ? Mech3.BiomeProfile.NameOf(kind) : null;
+        return OverlayOf(sortie.Seed, chapter, variant, CareerWeather.Shipped) is { } kind ? Mech3.Generated.BiomeProfile.NameOf(kind) : null;
     }
 
     /// <summary>A unique contract's modifiers, <paramref name="scenario"/> its board scenario or null for a preset: flown as set up,
@@ -344,22 +344,22 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         var rolled = contract.Generated == null ? VariantOf(contract.Seed, contract.Chapter, weather, tunes) : null;
         // B13: a betraying employer lays no ambush beside it, so a sortie carries one or the other.
         bool cross = contract.DoubleCross && AmbushSuits(contract.Job);
-        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.ContractAmbushChance + (contract.Warned ? tunes.WarnedAmbushChance : 0.0);
+        bool ambush = !cross && AmbushSuits(contract.Job) && dice.Unit(AmbushDraw) < tunes.Contracts.ContractAmbushChance + (contract.Warned ? tunes.Contracts.WarnedAmbushChance : 0.0);
 
         var bonuses = new List<BonusObjective>();
-        for (int slot = 0; slot < tunes.MaxBonuses; slot++)
+        for (int slot = 0; slot < tunes.Contracts.MaxBonuses; slot++)
         {
             int at = FirstBonusDraw + (slot * DrawsPerBonus);
-            var open = Enum.GetValues<BonusKind>().Where(k => tunes.BonusSuits(k, contract.Job) && bonuses.All(b => b.Kind != k)).ToArray();
-            if (open.Length == 0 || dice.Unit(at) >= tunes.BonusChance)
+            var open = Enum.GetValues<BonusKind>().Where(k => tunes.Contracts.BonusSuits(k, contract.Job) && bonuses.All(b => b.Kind != k)).ToArray();
+            if (open.Length == 0 || dice.Unit(at) >= tunes.Contracts.BonusChance)
             {
                 continue;
             }
 
             var kind = open[dice.Range(at + 1, 0, open.Length - 1)];
-            int pay = (int)Math.Round((contract.Fee + contract.Haul) * tunes.BonusPayShare, MidpointRounding.AwayFromZero);
+            int pay = (int)Math.Round((contract.Fee + contract.Haul) * tunes.Contracts.BonusPayShare, MidpointRounding.AwayFromZero);
             var weapon = (BonusWeapon)dice.Range(at + 2, 0, Enum.GetValues<BonusWeapon>().Length - 1);
-            bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.BonusTimeSeconds : 0, weapon));
+            bonuses.Add(new BonusObjective(kind, pay, kind == BonusKind.UnderTime ? tunes.Contracts.BonusTimeSeconds : 0, weapon));
         }
 
         return new ContractModifiers(rolled, weather.Night(contract.Chapter), ambush, bonuses, cross, SkyOf(contract, tunes),
@@ -373,7 +373,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     {
         ArgumentNullException.ThrowIfNull(offer);
         ArgumentNullException.ThrowIfNull(tunes);
-        double chance = tunes.DoubleCrossChance + (offer.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.DoubleCrossBrokerChance : 0.0) + tunes.DoubleCrossTierChances[tier];
+        double chance = tunes.Contracts.DoubleCrossChance + (offer.Employer is EmployerKind.Broker or EmployerKind.Pirate ? tunes.Contracts.DoubleCrossBrokerChance : 0.0) + tunes.Contracts.DoubleCrossTierChances[tier];
         return offer.EmployerFaction != null && AmbushSuits(offer.Job) && CareerDice.For(offer.Seed, CrossStream).Unit(0) < chance;
     }
 
@@ -395,27 +395,27 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
     /// and a kind a flag overrode add none.</summary>
     public double OverlayShare(CareerTunes tunes) => (Unpaid && !OverlayAuthored) || OverlayOverridden ? 0.0 : Overlay switch
     {
-        Mech3.BiomeProfile.WeatherKind.Rain => tunes.RainFeeShare,
-        Mech3.BiomeProfile.WeatherKind.Storm => tunes.StormFeeShare,
-        Mech3.BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormFeeShare,
+        Mech3.Generated.BiomeProfile.WeatherKind.Rain => tunes.Contracts.RainFeeShare,
+        Mech3.Generated.BiomeProfile.WeatherKind.Storm => tunes.Contracts.StormFeeShare,
+        Mech3.Generated.BiomeProfile.WeatherKind.Sandstorm => tunes.Contracts.SandstormFeeShare,
         _ => 0.0,
     };
 
-    /// <summary>The fee with the shares added: the chapter weather's or rolled night's <see cref="CareerTunes.WeatherFeeShare"/>
+    /// <summary>The fee with the shares added: the chapter weather's or rolled night's <see cref="ContractTunes.WeatherFeeShare"/>
     /// and the rolled kind's <see cref="OverlayShare"/>. What the board shows and a won sortie pays.</summary>
     public int Fee(int baseFee, CareerTunes tunes) =>
-        baseFee + (int)Math.Round(baseFee * ((Weather == null && !RolledNight ? 0.0 : tunes.WeatherFeeShare) + OverlayShare(tunes)), MidpointRounding.AwayFromZero);
+        baseFee + (int)Math.Round(baseFee * ((Weather == null && !RolledNight ? 0.0 : tunes.Contracts.WeatherFeeShare) + OverlayShare(tunes)), MidpointRounding.AwayFromZero);
 
     /// <summary>The threat shown with <paramref name="shown"/> items revealed, capped at the top fee
     /// band. The weather's or rolled night's shift counts always, the ambush's only once shown.
     /// <see cref="CareerTunes.RevealAll"/> gives the threat the sortie flies.</summary>
     public int Threat(int baseThreat, int shown, CareerTunes tunes) => Math.Clamp(
-        baseThreat + (Weather == null && !RolledNight ? 0 : tunes.WeatherThreatShift) + (AmbushShown(shown) ? tunes.AmbushThreatShift : 0),
+        baseThreat + (Weather == null && !RolledNight ? 0 : tunes.Contracts.WeatherThreatShift) + (AmbushShown(shown) ? tunes.Contracts.AmbushThreatShift : 0),
         1,
-        tunes.FeeBands.Count);
+        tunes.Contracts.FeeBands.Count);
 
     // The kind a seed rolls on weights walked in file order; none weighing anything flies the default.
-    private static Mech3.BiomeProfile.WeatherKind OverlayOf(ulong seed, IReadOnlyDictionary<string, int> weights, Mech3.BiomeProfile.WeatherKind none)
+    private static Mech3.Generated.BiomeProfile.WeatherKind OverlayOf(ulong seed, IReadOnlyDictionary<string, int> weights, Mech3.Generated.BiomeProfile.WeatherKind none)
     {
         int total = weights.Values.Sum();
         int at = total > 0 ? CareerDice.For(seed, Stream).Range(OverlayDraw, 0, total - 1) : 0;
@@ -423,7 +423,7 @@ public sealed record ContractModifiers(WeatherVariant? Weather, bool Night, bool
         {
             if ((at -= weight) < 0)
             {
-                return Mech3.BiomeProfile.KindNamed(name) ?? none;
+                return Mech3.Generated.BiomeProfile.KindNamed(name) ?? none;
             }
         }
 

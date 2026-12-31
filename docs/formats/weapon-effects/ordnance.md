@@ -52,7 +52,7 @@ over 5 s, the prop comes on and spins, `atpayload` grows, `snd_propstart` and fo
 
 **Engine wiring.** `ProjectilePool` resolves each rocket's `MODEL_ANIMATION` name through the
 world `AnimProgram` and runs the def as a per-round `AnimInstance` on the sequence interpreter
-(`ProjectileFlyoutAnim.cs`), the pool being the host: every `PUFFER_STATE` the timeline switches
+(`FlyoutAnims.cs`), which is the host: every `PUFFER_STATE` the timeline switches
 on becomes a pooled `Puffer` fed each step (`DISTANCE_INTERVAL` and `TIME_INTERVAL` alike), the
 spinner rate rolls the FLYOUT body, node visibility, from-to tweens and `ObjectOpacityFromTo` fades
 drive the round's own model instance, and the def's sounds play at the round. A fade is written per
@@ -125,8 +125,8 @@ events over the model's `*_base` disc and `*_splash` column:
   (C1B `materials.json` material 135's `cycle` block).
 - `splash1_splash`'s authored quad is 5 cm wide, sub-pixel past ~30 m. The reference stills
   (`Water Splash.png`) measure its ticks at ~0.35 m, an 8× match; judged at the controls with
-  the fades in, 1× reads as a thin stripe. `ProjectilePool.SplashColumnWidthScale` is the 8×
+  the fades in, 1× reads as a thin stripe. `ImpactModels.SplashColumnWidthScale` is the 8×
   gloss, kept a `static readonly` rather than a `const` so a run can still be set to 1 to reach
   the authored literal width.
 
-Implementation: `ProjectilePool`'s `Splash*` constants and `AdvanceSplash`.
+Implementation: `ImpactModels`' `Splash*` constants and `AdvanceSplash`.

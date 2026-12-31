@@ -144,7 +144,7 @@ This page documents format facts only and contains no game asset data. The binar
     `zone_id 1` parent. `FUN_0056c430` is called with each node's own id as the walk descends, so a
     reader must not inherit the value down a subtree. Engine-side: `GameZNode.ZoneId`, applied at
     build time by `SceneBuilder.BuildSubtree(…, zoneGate: true)` and per camera by
-    `Mech3.ZoneGate`.
+    `Mech3.Scene.ZoneGate`.
   - **Meshed-node census, all eight chapters** (nodes carrying a model, by `zone_id`):
 
     | chapter | −1 | 1 | 2 | 3 |

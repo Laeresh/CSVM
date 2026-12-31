@@ -12,7 +12,7 @@ public static class CollisionDamage
 {
     /// <summary>The entity-versus-entity cut (<c>0x0048d51a</c>): a NON-PLAYER striker that
     /// resolved an aeroplane deals a fifth. The player skips the detection that sets it, so a
-    /// player ram is never cut, <see cref="FlightController"/> owns that asymmetry.</summary>
+    /// player ram is never cut, <c>FlightController</c> owns that asymmetry.</summary>
     public const float EntityCut = 0.2f;
 
     /// <summary>Collision grace written to BOTH parties after an entity-versus-entity impact
@@ -38,9 +38,9 @@ public static class CollisionDamage
         Mathf.Max(0f, -velocityDir.Dot(normal));
 
     /// <summary>The camera kick one contact spends, <c>min(speed · s · 0.03, 0.15)</c> radians
-    /// (<c>0x0048d3cc</c>–<c>0x0048d409</c>), which <see cref="Camera.PlaneShake.ContactHit"/> takes.
+    /// (<c>0x0048d3cc</c>–<c>0x0048d409</c>), which <see cref="PlaneShake.ContactHit"/> takes.
     /// ⚠ This one DOES carry airspeed and reads the raw cosine, where the damage pair below carries
-    /// neither: the two laws sit in the same function and must not be merged.</summary>
+    /// neither. The two laws sit in the same function and must not be merged.</summary>
     public static float ContactShake(float speed, float severity) =>
         severity <= 0f || speed <= 0f
             ? 0f

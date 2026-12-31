@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Testing;
@@ -499,7 +501,7 @@ internal static class ClutterCardDepthSuites
             {
                 var material = built.SurfaceGetMaterial(s);
                 if (scene.AlphaOf(material) != SceneBuilder.TransparencyClass.BlendSurface
-                    || material.RenderPriority != SceneBuilder.GroundLayerRenderPriority)
+                    || material.RenderPriority != DrawOrder.GroundLayerRenderPriority)
                 {
                     continue;
                 }

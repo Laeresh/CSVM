@@ -3,7 +3,7 @@ using System.Collections;
 using System.Reflection;
 using CSVM.Display;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;

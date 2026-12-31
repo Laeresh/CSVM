@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using CSVM.Display;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.Spec;
@@ -378,7 +378,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             string gang = CareerReputationContent.Gauged(state).Last(f => state.Rivals.Of(f) != null);
             for (int n = 0; n < 2; n++)
             {
-                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
+                state.Rivals.Join(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes), gang, state.Planes[0].Build.Airframe, state.Tunes);
             }
 
             RevealStanding(gang);
@@ -562,7 +562,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             {
                 state.Zeppelin.WreckGasCells();
                 state.Spoils.RestorePrizes(Array.Empty<KeyValuePair<GoodsKind, int>>(), Array.Empty<PlaneInstance>(),
-                    new[] { new ZeppelinPrize("kyritz", 3 * state.Tunes.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
+                    new[] { new ZeppelinPrize("kyritz", 3 * state.Tunes.Market.ZeppelinPrizePerThreat, ShipNames.Shipped.PoolOf("german")[1]) });
             }
 
             OpenTab(6);
@@ -927,7 +927,8 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
     }
 
     /// <summary>Runs the motion's clock on <paramref name="seconds"/>, then lets a landed voyage raise its event. True while the
-    /// logbook's table shows and the clock runs, since its loops never rest, so the screen is composed again.</summary>
+    /// logbook's table shows and an arrival plays, so the screen is composed again. At rest only the panels that follow the
+    /// clock move (<see cref="ComposedBoardView.PoseMoving"/>).</summary>
     public bool Advance(double seconds)
     {
         bool moved = Owns(_host.Screen) && Motion.Advance(seconds) && Place != LogbookPlace.Off;
@@ -1586,7 +1587,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         // The last paint job on the list, then the list open on it.
         if (sheet == "refit-paint-job")
         {
-            int last = HangarFeature.PaintPicks(_career.Current!.Planes[plane].Build, PaintJobs.Current).Count - 1;
+            int last = HangarPaint.PaintPicks(_career.Current!.Planes[plane].Build, PaintJobs.Current).Count - 1;
             Hangar.Activate(Press(CareerRefitPage.PaintKey(0)));
             Hangar.Activate(Press(CareerRefitPage.ItemKeyPrefix + last.ToString(CultureInfo.InvariantCulture)));
             Hangar.Activate(Press(CareerRefitPage.PaintKey(0)));
@@ -1637,7 +1638,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         for (int n = 4; page == "crew-scrolled" && n <= 5; n++)
         {
             state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
-            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+            state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
         }
 
         if (page is "crew-captain" or "crew-captain-stat" or "crew-article")
@@ -1721,11 +1722,11 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
         if (page == "flight-pilots")
         {
             state.Zeppelin.SetLevel(ZeppelinModule.CrewQuarters, Zeppelin.MaxLevel);
-            var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 10), state.Tunes.StartingSkill, state.Tunes));
+            var hurt = state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", 10), state.Tunes.Crew.StartingSkill, state.Tunes));
             (hurt.Injury, hurt.InjuryDaysLeft) = (InjuryState.Wounded, 6);
             for (int n = 11; n < 18; n++)
             {
-                state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.StartingSkill, state.Tunes));
+                state.Hands.Enlist(CrewMember.Roll(CrewRole.Pilot, CareerDice.For(state.Seed, "aid-crew", n), state.Tunes.Crew.StartingSkill, state.Tunes));
             }
         }
 
@@ -1746,7 +1747,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 state.Hold.AddRounds(new AmmoLine(calibre, AmmoKind.Magnesium), draft.FullLoad(0, gun, AmmoKind.Magnesium));
             }
 
-            state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
+            state.Hold.AddRockets(state.Tunes.Market.RocketPrices.Keys.First(k => k != CSVM.Flight.Weapons.Loadout.StockOrdnance), 1);
         }
 
         if (page == "flight-rearm")
@@ -1756,7 +1757,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
                 Array.Fill(plane.GunAmmo, AmmoKind.ArmourPiercing);
             }
 
-            if (state.Tunes.RocketPrices.Keys.FirstOrDefault(k => state.Voyage.Shelf.RacksOf(k, state.Tunes) == 0) is { } unstocked)
+            if (state.Tunes.Market.RocketPrices.Keys.FirstOrDefault(k => state.Voyage.Shelf.RacksOf(k, state.Tunes) == 0) is { } unstocked)
             {
                 state.Planes[0].Rockets[1] = unstocked;
             }
@@ -1885,7 +1886,7 @@ public sealed class OriginalLogbookScreen : IOriginalScreenModule
             state.Hold.AddRounds(line, PortShelf.RoundsPerPackage(line.Calibre) * 7 / 5);
             state.Hold.AddGuns(new GunStock(2), 3);
             state.Hold.AddEngines(EngineStock.Of(state.Planes[0].Build.Airframe, 3), 1);
-            state.Hold.AddRockets(state.Tunes.RocketPrices.Keys.Min(StringComparer.Ordinal)!, 4);
+            state.Hold.AddRockets(state.Tunes.Market.RocketPrices.Keys.Min(StringComparer.Ordinal)!, 4);
             state.Spoils.StowCrates(GoodsKind.Valuables, 2);
         }
 

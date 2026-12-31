@@ -166,17 +166,17 @@ CSVM reads every file in place through one game-file source
 a disc's chapters coming out of their LZX cabinets ([cabinet.md](cabinet.md),
 [disc-image.md](disc-image.md)). Under `CSVM/src/`:
 
-- `interp.zbd` → `Mech3/InterpScripts.cs` (boot scripts, [interp.md](interp.md)).
-- `planes.zbd`/`gamez.zbd` → `Mech3/GameZZbd.cs` ([gamez.md](gamez.md)).
-- `soundsh.zbd`/`soundsl.zbd` → `Mech3/SoundZbd.cs`, and `zrdr.zbd` → `Mech3/ZrdrZbd.cs`
+- `interp.zbd` → `Mech3/Files/InterpScripts.cs` (boot scripts, [interp.md](interp.md)).
+- `planes.zbd`/`gamez.zbd` → `Mech3/Files/GameZZbd.cs` ([gamez.md](gamez.md)).
+- `soundsh.zbd`/`soundsl.zbd` → `Mech3/Files/SoundZbd.cs`, and `zrdr.zbd` → `Mech3/Files/ZrdrZbd.cs`
   ([zrdr.md](zrdr.md)), both over the named-entry container `Extraction/ZbdArchive.cs`
   ([zbd-archive.md](zbd-archive.md)).
-- `rimage`/`texture`/`rtexture*` → `Mech3/TextureZbd.cs`. The per-chapter `rtextureN` archives
+- `rimage`/`texture`/`rtexture*` → `Mech3/Files/TextureZbd.cs`. The per-chapter `rtextureN` archives
   are *downscaled* quality tiers of the base `texture` set (never higher-res); `rimage` is
   menu/briefing UI only.
-- `cam_anim.zbd`/`mis_anim.zbd` → `Mech3/AnimZbd.cs` and `AnimZbdEvents.cs`; the schema lives in
+- `cam_anim.zbd`/`mis_anim.zbd` → `Mech3/Files/AnimZbd.cs` and `AnimZbdEvents.cs`; the schema lives in
   [anim-definitions.md](anim-definitions.md).
-- `strings.dll` → `Mech3/Messages.cs` ([strings.md](strings.md)).
+- `strings.dll` → `Mech3/Files/Messages.cs` ([strings.md](strings.md)).
 - The non-ZBD half, the `.rof` UI resource archives, the `langui.dll`/`language.dll` string
   tables and the cinemas → `Extraction/RofFiles.cs` over `RofArchive.cs` and `PeStringTable.cs`
   ([rof.md](rof.md), [strings.md](strings.md)).

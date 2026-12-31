@@ -4,12 +4,13 @@ using System.Globalization;
 using System.Linq;
 using CSVM.Display;
 using CSVM.Flight;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Campaign;
@@ -955,7 +956,7 @@ public sealed class OriginalPresentation : IMenuPresentation
                         paint.SetDecal(0, 40);
                         if (aid.EndsWith(PlanePaintJobAid, StringComparison.Ordinal))
                         {
-                            HangarFeature.SetPaint(paint.Scratch, HangarFeature.PaintPicks(paint.Scratch, PaintJobs.Current)[^1]);
+                            HangarPaint.SetPaint(paint.Scratch, HangarPaint.PaintPicks(paint.Scratch, PaintJobs.Current)[^1]);
                             _shell.Hangar?.OpenHangarDropdownOn(OriginalHangarScreen.PatternDropKey);
                         }
                     }
@@ -1043,7 +1044,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         // whose pad left has lost one before anything reads the keymaps.
         if (_shell.Screen is OriginalScreen.ControlsPrefs or OriginalScreen.Keys)
         {
-            SyncControlsSeats();
+            changed |= SyncControlsSeats();
         }
 
         // The board drawn last frame: on a frame the screen changes width, the next frame corrects it.
@@ -1051,7 +1052,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         changed |= TickBriefing(dt);
         // The network door is stepped every frame whatever shows. A guest arriving, a search
         // answer or a hang-up then lands without waiting for a screen to ask.
-        changed |= _shell.StepNet(dt);
+        changed = _shell.Report(_shell.StepNet(dt) | changed);
         if (_shell.TakeNetExit() is { } launched)
         {
             _host.Audio.EndMixPreview();
@@ -1166,7 +1167,7 @@ public sealed class OriginalPresentation : IMenuPresentation
         // holding its seats rather than blank until the next frame.
         if (_shell.Screen is OriginalScreen.ControlsPrefs or OriginalScreen.Keys)
         {
-            SyncControlsSeats();
+            changed |= SyncControlsSeats();
         }
 
         changed |= SyncPlanePreview(dt, seatPointer);
@@ -1193,7 +1194,7 @@ public sealed class OriginalPresentation : IMenuPresentation
 
         changed |= Hangar.HangarBlueprint.TakeLanded();
         changed |= Hangar.ZeppelinBlueprint.TakeLanded();
-        // The logbook's motion is drawn by composing its pose at the clock's time, so a moving logbook is composed each frame.
+        // An arrival in the logbook is drawn by composing its pose at the clock's time, each frame until it has landed.
         changed |= _shell.Logbook?.Advance(dt) ?? false;
         // Its motions' art decodes on a worker while its screens show, so a motion's first frame only draws it. One upload
         // a frame, so the uploads never stack (F61).
@@ -1213,9 +1214,18 @@ public sealed class OriginalPresentation : IMenuPresentation
         {
             Redraw();
         }
-        else if (picture)
+        else
         {
-            _view.QueueRedraw();
+            if (picture)
+            {
+                _view.QueueRedraw();
+            }
+
+            // The logbook's loops never rest: the zeppelin's bob, the marching route and the port's pulse move over a standing board.
+            if (_shell.Logbook is { Motion.Runs: true })
+            {
+                _view.PoseMoving();
+            }
         }
     }
 
@@ -1487,11 +1497,11 @@ public sealed class OriginalPresentation : IMenuPresentation
     // dropdown's list open.
     // The rebinding pages' player rows, in step with the joined seats. Seat 0 reads the poller this
     // presentation was built on; every other seat is a one-pad poller of its own.
-    private void SyncControlsSeats()
+    private bool SyncControlsSeats()
     {
         if (_controlsSeats == null || _host == null)
         {
-            return;
+            return false;
         }
 
         var pollers = new List<MenuInput?>(_host.Seats.Count);
@@ -1500,7 +1510,7 @@ public sealed class OriginalPresentation : IMenuPresentation
             pollers.Add(i == 0 ? _player1 : MenuSeatDevices.PollerOf(_host.Seats[i]));
         }
 
-        _controlsSeats.Sync(pollers);
+        return _controlsSeats.Sync(pollers);
     }
 
     // The lobby posed over the aids' wire. The shown door is opened through the screen itself, so it

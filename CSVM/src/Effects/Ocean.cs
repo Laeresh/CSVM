@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -38,6 +40,13 @@ public sealed partial class Ocean : Node3D
 
     // The live sea's surf phase and swash, which the painted coasts read (OceanShader.SurfGlobal).
     private static readonly StringName SurfName = "csky_ocean_surf";
+
+    // The ships' slots, written every frame (PublishShips).
+    private static readonly StringName CalmAxesParam = "calm_axes";
+    private static readonly StringName CalmSizesParam = "calm_sizes";
+    private static readonly StringName WakeTrackParam = "wake_track";
+    private static readonly StringName WakeBoundsParam = "wake_bounds";
+
     // The first band runs past the longest swell's full height, so no wave cuts from full at a step.
     private static readonly float[] BandEnds = { 1400f, 2800f, 11000f, 45000f };
 
@@ -500,10 +509,10 @@ public sealed partial class Ocean : Node3D
             _zoneHulls[i] = null;
         }
         ForgetUnseenTracks();
-        _material.SetShaderParameter("calm_axes", _calmAxes);
-        _material.SetShaderParameter("calm_sizes", _calmSizes);
-        _material.SetShaderParameter("wake_track", _wakeTrack);
-        _material.SetShaderParameter("wake_bounds", _wakeBounds);
+        _material.SetShaderParameter(CalmAxesParam, _calmAxes);
+        _material.SetShaderParameter(CalmSizesParam, _calmSizes);
+        _material.SetShaderParameter(WakeTrackParam, _wakeTrack);
+        _material.SetShaderParameter(WakeBoundsParam, _wakeBounds);
     }
 
     // A hull that held no slot this frame starts its track again when it next holds one, so a gap

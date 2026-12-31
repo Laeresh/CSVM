@@ -1,9 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
@@ -156,7 +161,7 @@ internal static class CargoHull
         if (_kit == null || _owner != (cls.Name, wears, job?.Mask, worn))
             (_kit, _owner) = (Own(cls.Name, owner, job, worn, logo, shown ?? (part => ZeppelinRigger.Shown(part)), hullOf ?? ZeppelinRigger.HullOf), (cls.Name, wears, job?.Mask, worn));
         if (_kit?.Template(cls.Name) is not { } template
-            || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
+            || _kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(_kit.Gamez, n), applyActive: true) is not { } hull)
         {
             Log.Warn("core", $"zeppelin: no generated '{cls.Name}' to build, the hull is not built");
             return null;
@@ -167,7 +172,7 @@ internal static class CargoHull
         hull.SetMeta(PaintMeta, job?.Mask ?? string.Empty);
         // The world indexes a node by its source name, so a hull under another node carries that name too.
         if (node != null)
-            hull.SetMeta(AnimRuntime.NameMeta, node);
+            hull.SetMeta(BuiltNode.NameMeta, node);
         GeneratedModels.HideHullsOf(hull);
 
         // A logo panel with no picture would draw its missing texture.

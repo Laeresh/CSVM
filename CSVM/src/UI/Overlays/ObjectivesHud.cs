@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Text;
 using CSVM.Display;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.UI.Boards;
@@ -83,9 +83,9 @@ public sealed partial class ObjectivesHud : Node
     /// <summary>Loads the completion mark from the <c>rimage</c> art. Null (with one log line) when
     /// the set lacks it, which leaves a completed row unmarked. The art carries its own alpha, so no
     /// colour-keying is needed.</summary>
-    public static Texture2D? LoadMark(Mech3.TextureSet rimage)
+    public static Texture2D? LoadMark(Mech3.Files.TextureSet rimage)
     {
-        var mark = Mech3.HdArt.Rimage(rimage, MarkFile);
+        var mark = Mech3.Files.HdArt.Rimage(rimage, MarkFile);
         if (mark == null)
         {
             Log.Warn("ui", $"no {MarkFile} in rimage, completion marks off (no game install found, or it lacks rimage.zbd)");
@@ -320,15 +320,15 @@ public sealed partial class ObjectivesHud : Node
     };
 
     // The edge this panel hangs from: the reading box's right, which is the window's own on any
-    // window 16:9 or narrower (Flight.Hud.HudMetrics.ReadingBox).
-    private float PanelRight() => Flight.Hud.HudMetrics.ReadingBox(_root!).End.X;
+    // window 16:9 or narrower (Display.HudMetrics.ReadingBox).
+    private float PanelRight() => Display.HudMetrics.ReadingBox(_root!).End.X;
 
     // The window-height ratio, not HudMetrics.Scale's pane-damped form: this readout draws once
     // for the whole window regardless of splitscreen, the same reasoning PerfHud's own override
     // gives for taking the plain ratio instead.
     private float WindowScale()
     {
-        float windowH = GetTree()?.Root?.Size.Y ?? Flight.Hud.HudMetrics.ReferenceHeight;
-        return windowH / Flight.Hud.HudMetrics.ReferenceHeight;
+        float windowH = GetTree()?.Root?.Size.Y ?? Display.HudMetrics.ReferenceHeight;
+        return windowH / Display.HudMetrics.ReferenceHeight;
     }
 }

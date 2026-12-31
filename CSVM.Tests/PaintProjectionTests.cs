@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.UI.Hangar;
 using Godot;
 using Xunit;

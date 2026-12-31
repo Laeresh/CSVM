@@ -1,20 +1,18 @@
 using System.Collections.Generic;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Effects;
 
 /// <summary>
-/// The enhanced presentation's scorch marks: a pool of <see cref="Decal"/> nodes sharing one
-/// procedural radial burn texture, dropped where ordnance burned the ground and faded out over
-/// their own life. A remake-only layer OVER the carve, never instead of it: the bowl
-/// (<see cref="CraterField"/>) is the original's own terrain surgery and is untouched here.
-/// <see cref="Create"/> returns null on the faithful path, so that build holds no pool, no node
-/// and no generated texture. A decal reaches only what the forward pass shades, which under
-/// Enhanced is every world surface its source authored <c>lighting: true</c> (the bias shader in
-/// <c>Mech3/SceneBuilder.cs</c>). ⚠ Every size, darkness and life constant below is TUNE, judged
-/// at the controls.
+/// The enhanced presentation's scorch marks: <see cref="Decal"/> nodes sharing one procedural burn
+/// texture, dropped where ordnance burned the ground and faded out over their own life. A
+/// remake-only layer OVER the carve; the bowl (<see cref="CraterField"/>) is the original's own.
+/// The faithful path gets null from <see cref="Create"/> and holds no pool, node or texture.
+/// A decal reaches only what the forward pass shades. Under Enhanced that is every world surface
+/// authored <c>lighting: true</c> (the bias shader in <c>Mech3/Scene/SceneBuilder.cs</c>).
+/// ⚠ Every size, darkness and life constant below is TUNE.
 /// </summary>
 public sealed partial class ScorchField : Node3D
 {

@@ -91,23 +91,28 @@ public sealed class BoardLayers
                 Array.Empty<BoardLine>()));
         }
 
-        Overlays.Add(new BoardPanel(page.Fills, page.Pictures, page.Lines)
-        {
-            Backdrop = page.Backdrop,
-            Strokes = page.Strokes,
-            Notes = page.Notes,
-            Plaques = page.Plaques,
-            Revs = page.Revs,
-            Pivot = page.Pivot,
-            Linear = page.Linear,
-            Scale = page.Scale,
-            Shift = page.Shift,
-            Fade = page.Fade,
-        });
+        Overlays.Add(page.Panel());
         foreach (var overlay in page.Overlays)
         {
             Overlays.Add(page.Shift == default && page.Fade == 1f && page.Scale == 1f && page.Revs == 0f ? overlay : Within(overlay, page));
         }
+    }
+
+    /// <summary>Lays a panel that follows a clock over everything added so far. The view calls <paramref name="compose"/>
+    /// anew each frame while the rest of the board stands.
+    /// ⚠ It may read only the clock and what holds until the next compose. Any other change shows only with that compose.</summary>
+    public void AddMoving(Action<BoardLayers> compose)
+    {
+        ArgumentNullException.ThrowIfNull(compose);
+        int width = AuthoredWidth;
+        BoardPanel Pose()
+        {
+            var now = new BoardLayers { AuthoredWidth = width };
+            compose(now);
+            return now.Panel();
+        }
+
+        Overlays.Add(Pose() with { Repose = Pose });
     }
 
     // An overlay laid inside `page`: the page's turn and growth about its pivot after the overlay's own, then its shift. The
@@ -122,4 +127,19 @@ public sealed class BoardLayers
         float y = (s * ((sin * dx) + (cos * dy))) + page.Pivot.Y + page.Shift.Y - overlay.Pivot.Y;
         return overlay with { Revs = overlay.Revs + page.Revs, Scale = overlay.Scale * s, Shift = (x, y), Fade = overlay.Fade * page.Fade };
     }
+
+    // These layers as one panel at their own turn, growth, shift and fade, without the pages laid into them.
+    private BoardPanel Panel() => new(Fills, Pictures, Lines)
+    {
+        Backdrop = Backdrop,
+        Strokes = Strokes,
+        Notes = Notes,
+        Plaques = Plaques,
+        Revs = Revs,
+        Pivot = Pivot,
+        Linear = Linear,
+        Scale = Scale,
+        Shift = Shift,
+        Fade = Fade,
+    };
 }

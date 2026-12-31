@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Testing;

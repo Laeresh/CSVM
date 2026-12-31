@@ -58,17 +58,17 @@ public class CareerSimulationTests
     public void TheOverrides_ChangeOnlyTheTunesNamed()
     {
         var tunes = TuneOverrides.Apply(CareerTunes.Default, "SellRate=0.5; UpgradeCosts=9000,22000; WoundedDays=1..2; Collectors=false");
-        Assert.Equal(0.5, tunes.SellRate);
-        Assert.Equal(new[] { 9000, 22000 }, tunes.UpgradeCosts);
-        Assert.Equal((1, 2), tunes.WoundedDays);
+        Assert.Equal(0.5, tunes.Market.SellRate);
+        Assert.Equal(new[] { 9000, 22000 }, tunes.Travel.UpgradeCosts);
+        Assert.Equal((1, 2), tunes.Crew.WoundedDays);
         Assert.Equal(CareerTunes.Default, tunes with
         {
-            SellRate = CareerTunes.Default.SellRate,
-            UpgradeCosts = CareerTunes.Default.UpgradeCosts,
-            WoundedDays = CareerTunes.Default.WoundedDays,
-            Collectors = CareerTunes.Default.Collectors,
+            Market = tunes.Market with { SellRate = CareerTunes.Default.Market.SellRate },
+            Travel = tunes.Travel with { UpgradeCosts = CareerTunes.Default.Travel.UpgradeCosts },
+            Crew = tunes.Crew with { WoundedDays = CareerTunes.Default.Crew.WoundedDays },
+            Contracts = tunes.Contracts with { Collectors = CareerTunes.Default.Contracts.Collectors },
         });
-        Assert.NotEqual(0.5, CareerTunes.Default.SellRate);
+        Assert.NotEqual(0.5, CareerTunes.Default.Market.SellRate);
     }
 
     [Theory]

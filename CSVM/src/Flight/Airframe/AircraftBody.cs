@@ -1,4 +1,3 @@
-using CSVM.Flight.Audio;
 using CSVM.Flight.Weapons;
 using CSVM.Utils;
 using Godot;
@@ -8,25 +7,23 @@ namespace CSVM.Flight.Airframe;
 /// <summary>One projectile strike on an aircraft, as the machine that fired the round sees it.
 /// It carries the struck plane, the round, the world impact point and the collision shape struck.
 /// The shooter id and the blast falloff share (1 for a direct round) come with it. What
-/// <see cref="FlightController.HitRouter"/> is offered, so a networked session can send the claim
+/// <c>FlightController.HitRouter</c> is offered, so a networked session can send the claim
 /// to the victim's owner instead of spending it here.</summary>
 public readonly record struct AircraftHit(
-    FlightController Victim, WeaponDef Weapon, Vector3 Impact, int ShapeIndex, int Shooter,
+    IFlownAircraft Victim, WeaponDef Weapon, Vector3 Impact, int ShapeIndex, int Shooter,
     float DamageScale);
 
 /// <summary>The flying aircraft's physics body: the shared <see cref="PlaneCollider"/> hulls as
-/// real collision shapes on <see cref="CollisionLayers.Aircraft"/>, so a projectile's hit ray,
-/// and another plane's airframe sweep, can strike this plane. A child of its
-/// <see cref="FlightController"/>, riding exactly the transform the flight model writes: the
-/// plane stays Node3D-moved, the physics engine never pushes it, and an impact with it routes
-/// through the striking plane's own contact resolution, never a solver response.
+/// collision shapes on <see cref="CollisionLayers.Aircraft"/>, for a projectile's hit ray and
+/// another plane's airframe sweep. A child of its <c>FlightController</c>, it rides exactly the
+/// transform the flight model writes, and the physics engine never pushes it. An impact with it
+/// routes through the striking plane's own contact resolution, never a solver response.
 /// The shapes are the SAME <see cref="ConvexPolygonShape3D"/> resources the terrain sweep casts,
 /// single-sourced from <see cref="PlaneCollider.Parts"/>, never a second derivation: a fidelity
-/// upgrade edits <see cref="PlaneCollider"/>, not this class. The hull
-/// set also answers the proximity-fuse and blast geometry questions (<see cref="NearestShape"/>,
-/// <see cref="SegmentDistance"/>) directly, so those passes measure against the exact same
-/// hull the hit ray strikes.</summary>
-public sealed partial class AircraftBody : AnimatableBody3D
+/// upgrade edits <see cref="PlaneCollider"/>, not this class. The
+/// proximity fuse and the blast measure against the same hulls (<see cref="NearestShape"/>,
+/// <see cref="SegmentDistance"/>).</summary>
+public sealed partial class AircraftBody : AnimatableBody3D, IAircraftBody
 {
     private readonly string[] _partNames;
     // The same hulls as the CollisionShape3D children, kept as plain geometry (local transform +
@@ -35,7 +32,7 @@ public sealed partial class AircraftBody : AnimatableBody3D
     private readonly ConvexHull[] _hulls;
     private Godot.Collections.Array<Rid>? _excludeSelf;
 
-    public AircraftBody(FlightController rig, PlaneCollider collider)
+    public AircraftBody(IFlownAircraft rig, PlaneCollider collider)
     {
         Rig = rig;
         Name = "airframe";
@@ -68,10 +65,14 @@ public sealed partial class AircraftBody : AnimatableBody3D
         BoundRadius = bound;
     }
 
-    /// <summary>The controller this body belongs to, how a struck body resolves to its plane.</summary>
-    public FlightController Rig { get; }
+    /// <summary>The aircraft this body belongs to, how a struck body resolves to its plane.</summary>
+    public IFlownAircraft Rig { get; }
 
-    /// <summary>The identity of the rounds this plane fires (<see cref="FlightController.PlayerIndex"/>).</summary>
+    ICombatAircraft IAircraftBody.Rig => Rig;
+
+    CollisionObject3D IAircraftBody.Node => this;
+
+    /// <summary>The identity of the rounds this plane fires (<c>FlightController.PlayerIndex</c>).</summary>
     public int PlayerIndex => Rig.PlayerIndex;
 
     /// <summary>Radius of a sphere at the body origin containing every collision hull, the cheap
@@ -95,18 +96,17 @@ public sealed partial class AircraftBody : AnimatableBody3D
     /// gone, a wreck must not soak rounds or block a sweep), back on at respawn.</summary>
     public void SetHittable(bool on) => CollisionLayer = on ? CollisionLayers.Aircraft : 0;
 
-    /// <summary>One projectile hit on this plane: resolve the struck shape to its collider part
-    /// and hand the round, with the identity that fired it, to the controller's own damage path
-    /// (<see cref="FlightController.TakeProjectileHit"/>). <paramref name="damageScale"/> is the
-    /// blast falloff share for a splash hit; a direct round passes 1.</summary>
+    /// <summary>One projectile hit on this plane. It resolves the struck shape to its collider part
+    /// and hands the round and its shooter to <see cref="IFlownAircraft.TakeProjectileHit"/>. For
+    /// a blast, <paramref name="damageScale"/> is its falloff share, 1 for a direct round.</summary>
     public void TakeProjectileHit(WeaponDef weapon, Vector3 point, int shapeIdx, int shooter,
         float damageScale = 1f)
     {
         // Ahead of the router, which claims a networked hit before the controller sees it. Every
         // round simulated here is judged once, and a claim off the wire never comes through here.
-        // A seat flown elsewhere carries no FlightAudio, so its replayed round sounds on no mix.
+        // A seat flown elsewhere carries no own-ship audio, so its replayed round sounds on no mix.
         if (Rig.InPlay && Rig.Weapons.Projectiles is { } pool
-            && pool.RigOfShooter(shooter) is { Presentation.Audio: { } gunnerAudio } gunner
+            && pool.RigOfShooter(shooter) is IFlownAircraft { Presentation.Audio: { } gunnerAudio } gunner
             && HitConfirmCue.Earns(weapon.IsGun, gunner.IsHumanPiloted, gunner.Team, Rig.Team))
         {
             gunnerAudio.OnHitConfirm(pool.SimClock);

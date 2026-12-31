@@ -6,8 +6,13 @@ using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Paint;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
@@ -64,6 +69,7 @@ public partial class Launcher : Node3D
     // The process's one menu. Its host is built on the first show of the menu (a no-content-arg
     // launch) and hands every typed exit to OnMenuExit.
     private readonly ProcessMenu _menu;
+    private readonly GameFileScreen _gameFiles;
 
     // Everything the command line settled, parsed and resolved once (see SessionSpec). _cli is what
     // the user typed; _spec is what the LIVE session was built from, the launchscreen's pick
@@ -222,7 +228,6 @@ public partial class Launcher : Node3D
     // --destroy= probe wrapper delegates to it (see src/Tooling/ProbeRunner.cs).
     private Tooling.ProbeRunner _probeRunner = null!;
     // The screen a menu launch stops at over missing or stale data, null once it hands back.
-    private UI.Screens.SourceScreen? _sourceScreen;
 
     // The flight's two exits are this node's, so the network state is built over them here. The
     // sound is built with the node, since a focus change can arrive before _Ready settles anything.
@@ -230,6 +235,7 @@ public partial class Launcher : Node3D
     {
         _net = new NetFlight(ReturnToMenu, ExitSession);
         _audio = new LaunchAudio(this);
+        _gameFiles = new GameFileScreen(this, TakeGameFiles, BlankAndQuit, LeaveGameFiles);
         LoadGate.Changed += _audio.FollowLoadGate;
         _menu = new ProcessMenu(this, _audio, _net, () => _paths, OnMenuExit)
         {
@@ -259,777 +265,76 @@ public partial class Launcher : Node3D
     // Built per use, since an extraction's hand-back re-resolves the paths.
     private LaunchBoards Boards => new(_spec, _paths);
 
+    // ⚠ Do not reorder the steps. A later one reads a static, a file or a node an earlier one settled. A step
+    // named in the third person answers whether the launch ends with it.
     public override void _Ready()
     {
-        // One notch behind the session node (ProcessPriority -1000), so the shader clock and
-        // capture pipeline run at the same point in the frame they did on one root. Godot runs
-        // the lowest priority first.
-        ProcessPriority = -999;
-
-        // Both ends of the physics-tick bracket (see PhysicsTickCost). At the launcher rather than
-        // the session, because the pair must survive a session rebuild for the tick rate either
-        // side of one to be comparable.
-        AddChild(PhysicsTickCost.MakeBracket(false));
-        AddChild(PhysicsTickCost.MakeBracket(true));
-
-        // The same pair around the process pass (see ProcessPassCost), for the same reason.
-        AddChild(ProcessPassCost.MakeBracket(false));
-        AddChild(ProcessPassCost.MakeBracket(true));
+        var roots = new LaunchRoots();
+        BracketFrames();
 
         // Load the optional tuning-override file first, before any module reads a Config value.
         // Missing/malformed file → in-code defaults (never throws); see src/Config.cs.
         Config.Load();
-
-        // The release build's texture step (ExportRelease.ps1): packs the shipped ground pictures into the folder named, then quits.
-        if (System.Environment.GetEnvironmentVariable("CSVM_TEXTURE_PACK") is { Length: > 0 } pack)
+        if (PacksTextures())
         {
-            // No frame runs before the quit: _Process reads instruments this path never builds.
-            SetProcess(false);
-            GetTree().Quit(Mech3.TexturePack.Run(pack) ? 0 : 1);
             return;
         }
 
-        string repoRoot;
-        if (OS.HasFeature("editor"))
-        {
-            // res:// is the CSVM/ project dir on disk only while the editor (or an editor-run
-            // build) hosts the game; the repo root is its parent.
-            var projectDir = ProjectSettings.GlobalizePath("res://");
-            repoRoot = Path.GetFullPath(Path.Combine(projectDir, ".."));
-        }
-        else
-        {
-            // Exported build: res:// lives inside the pck, so the root is the exe's own folder (on
-            // macOS the app's). A CrimsonSkiesGame copy, logs/ and .scratch/ output land there.
-            _exported = true;
-            repoRoot = Config.ExportRoot(OS.GetExecutablePath());
-        }
-
-        // Everything the command line settles is parsed and resolved in one place; see
-        // SessionSpec. What's left here is what a pure value cannot do: process-wide side
-        // effects, and the warnings below, emitted before the log so they read in launch order.
-        _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
-        // A --career-seed= sortie names its chapter here, so the mip bias below is the chapter it flies.
-        _cli = Session.Career.CareerSorties.ResolveSpec(_cli);
-        _spec = _cli;
-        // Before anything opens a store: every one of them resolves against this folder.
-        UserData.Settle(repoRoot, _exported, OS.GetCmdlineUserArgs());
-        if (_cli.Probes.RunTests)
-        {
-            // shortcut: one folder per process accumulates under .scratch, swept by CleanScratch.ps1 rather than on exit.
-            UserData.Isolate(Path.Combine(repoRoot, ".scratch", "test-userdata", OS.GetProcessId().ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            BlockCompression.Suspended = true;
-        }
-
-        Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
-        MouseCapture.ScriptedLaunch = _cli.IsScripted || _cli.Det;
-        foreach (var note in _spec.Warnings)
-        {
-            if (note.Category.Length == 0)
-            {
-                Log.Info("core", $"{note.Message}");
-            }
-            else
-            {
-                Log.Warn(note.Category, $"{note.Message}");
-            }
-        }
-
-        // Every base path derives from the data root, so it is settled first. Precedence:
-        // --data-root= beats CSVM_DATA_ROOT beats the repo root. The overrides exist because a git
-        // worktree has no CrimsonSkiesGame/, which is git-ignored, and cannot otherwise build or verify.
-        string dataRoot = repoRoot;
-        var dataRootEnv = OS.GetEnvironment("CSVM_DATA_ROOT");
-        if (!string.IsNullOrEmpty(dataRootEnv)) dataRoot = Path.GetFullPath(dataRootEnv);
-        if (_spec.Host.DataRoot is { } dataRootArg) dataRoot = Path.GetFullPath(dataRootArg);
-        if (dataRoot != repoRoot)
-            Log.Info("core", $"data root: {dataRoot} (repo root {repoRoot})");
-        dataRoot = ResolveSyntheticData(repoRoot, dataRoot);
-
-        // The drop-in writes statics every material built afterwards reads, so it is applied here
-        // rather than carried as a session value.
-        foreach (string name in _spec.Look.TexOverrides)
-        {
-            TextureDropIn.SetScratchDir(repoRoot);
-            TextureDropIn.AddOverride(name);
-        }
-        if (_spec.Probes.TexCensus)
-        {
-            TextureDropIn.SetScratchDir(repoRoot);
-            TextureDropIn.EnableCensus(_spec.Probes.TexCensusFilter);
-        }
-        // Read by every archive built afterwards, for the same reason the drop-in's state is a
-        // static: it settles once per launch and no consumer chooses it.
-        TextureArchive.Mips = _spec.Look.Mips;
-        // A connected pad with stick drift steers the free camera and nudges the flight model,
-        // which quietly makes a "deterministic" scripted run not one. SDL's hints don't help
-        // (Godot 4.7 enumerates the pad regardless), so the switch is ours.
-        if (_spec.PadsDisabled)
-        {
-            Pads.Disabled = true;
-        }
-        // Read by both AI pickers, for the same reason the two statics above are statics. It
-        // settles once per launch, and no pilot or gunner chooses it for itself.
-        Flight.Ai.AiTargetRanking.AircraftFirst = _spec.Aircraft.AircraftFirstTargeting;
-        _captureDirector = new Tooling.CaptureDirector(_spec);
-        _gltfExporter = new Tooling.GltfExporter(_spec);
-        if (_spec.Host.ControlPort is int controlPort)
-        {
-            _control = new Tooling.ControlChannel(controlPort)
-            {
-                Cutscene = () => _session?.Cutscene,
-                Plane = () => _session is { Rigs.Count: > 0 } s ? s.Rigs[0].Controller : _session?.Plane,
-            };
-        }
-        // Built alongside the other process-scoped services, ahead of every probe's early quit
-        // and of --dump-config: its hitch monitor is what registers the five hitchMonitor.* keys.
-        _instruments = new FrameInstruments(_spec, GetViewport().GetViewportRid());
-
-        // An editor run's window is created without focus (no_focus in project.godot). An
-        // interactive session asks for it here. See docs/verification.md's SHELL-13.
-        if (!_spec.IsScripted)
-        {
-            DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, false);
-            DisplayServer.WindowMoveToForeground();
-            Log.Debug("core", $"window: focus requested (interactive session)");
-        }
-        else
-        {
-            ScriptedWindow.Hide();
-        }
-
-        // ⚠ The driver and method IN USE, never the project setting: a machine that fell back off
-        // Forward+/Vulkan gets none of the export's baked pipelines, and nothing else in the log
-        // would say so. Ahead of the vsync line, whose meaning rests on the refresh rate here.
-        Log.Info("perf", $"gpu={Tooling.GoldenShot.Adapter()} driver={RenderingServer.GetCurrentRenderingDriverName()} method={RenderingServer.GetCurrentRenderingMethod()} refresh_hz={DisplayServer.ScreenGetRefreshRate():0.#}");
-
-        // --run-tests must never read or write the player's options file, and this must be set
-        // before the first UserOptions() call, the vsync read below. One scratch directory per
-        // process: docs/architecture.md's OptionsStore entry has the shard race that settled it.
-        if (_spec.Probes.RunTests)
-        {
-            string scratchOptions = Path.Combine(Path.GetTempPath(), "CSVM", "run-tests-options",
-                System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (Directory.Exists(scratchOptions))
-            {
-                Directory.Delete(scratchOptions, recursive: true);
-            }
-
-            Directory.CreateDirectory(scratchOptions);
-            OptionsStore.DirectoryOverride = scratchOptions;
-            CSVM.Bindings.BindingStore.DirectoryOverride = scratchOptions;
-        }
-
-        // After the options directory is settled, since both read the saved options.
-        LiveSettings.ApplyWindowAtLaunch(_spec, GetWindow());
-        WindowResizeGuard.Install();
-
-        // --debug-anim opens the call-site gates of the anim and sound families, so it is also the
-        // legacy spelling of their console filter; an explicit --log= is applied after it and can
-        // still narrow either one.
-        if (_spec.Labs.DebugAnim)
-        {
-            Log.Configure("anim:debug,sound:debug");
-        }
-        foreach (string logSpec in _spec.Host.LogSpecs)
-        {
-            Log.Configure(logSpec);
-        }
-        // Opened under the session shape's name (it names the file) and before anything else can
-        // log. The sink always takes every category at every level; --log= only widens what the
-        // console additionally shows.
-        Log.Open(repoRoot, _spec.ModeName, BuildVersion.Current, _exported);
-        // Every persisted store resolves against this root (profiles, hangar planes, bindings,
-        // options). Outside portable mode it derives from the project name alone, so a worktree run
-        // shares it with the main checkout. Printed so a "not found" is answered, not guessed.
-        Log.Info("core", $"user={UserData.Root}{(UserData.Portable ? " (portable)" : "")}");
-        // Named while the run is live, because a crash never reaches the mirror in _ExitTree and
-        // this is then the only pointer to the traces our own sink cannot see.
-        if (EngineLogFileArg() is { } own)
-            Log.Info("core", $"engine log={own} (--log-file)");
-        else
-            Log.Info("core", $"engine log={Path.Combine(OS.GetUserDataDir(), "logs", "godot.log")} (mirrored beside this one on quit)");
-        foreach (var (old, replacement) in _spec.Deprecated)
-        {
-            Log.Warn("core", $"deprecated flag={old} use={replacement}");
-        }
-        // Before any door is built or suite runs: a door reads the game port as it is constructed.
-        if (_spec.Match.NetPortBase is { } netPortBase)
-        {
-            Net.NetPorts.Use(netPortBase);
-            Log.Info("core", $"net ports: game {Net.NetPorts.Game} lan {Net.NetPorts.Lan} (--net-port-base)");
-        }
-        // Ahead of --dump-config, same reason as the instruments: registers the two
-        // hitchSidecar.* keys. After Log.Open, since its path derives from the log's.
-        _instruments.OpenSidecar(repoRoot, _exported);
-
-        // Before anything heavy loads: a scripted launch below the memory floor ends here. A
-        // release build has no ledger to join.
-        if (!_exported && Tooling.MemoryAdmission.Refuses(OS.GetCmdlineUserArgs(), repoRoot))
-        {
-            GetTree().Quit(Tooling.MemoryAdmission.TripwireExitCode);
-            return;
-        }
-
-        // A failed --synthetic-data tree ends the run. Reading the install instead would pass it on
-        // data nobody asked for, and an empty tree would only skip every suite.
-        if (_syntheticError != null)
-        {
-            Log.Error("core", $"--synthetic-data could not write its tree: {_syntheticError}");
-            GetTree().Quit(1);
-            return;
-        }
+        FindRepoRoot(roots);
+        ReadCommandLine(roots);
+        FindDataRoot(roots);
+        SettleStatics(roots);
+        BuildInstruments();
+        ShowWindow();
+        SettleOptions();
+        OpenLog(roots);
 
         // VR mode at boot, before anything heavy runs: a restart into the headset leaves from here
-        // in the state the --copy-game-files branch below runs in.
-        if (StartXrMode())
+        // in the state the game files' copy runs in.
+        if (RefusesToRun(roots) || StartXrMode() || CopiesGameFiles(roots) || RefusesHeadlessShot())
         {
             return;
         }
 
-        // --copy-game-files: the source's game files into the data root's install folder, then quit.
-        if (_spec.Host.CopyGameFiles is { } copySource)
-        {
-            GetTree().Quit(Extraction.GameFileCopy.RunToLog(copySource, dataRoot) ? 0 : 1);
-            return;
-        }
-
-        // --headless + --screenshot can never produce a frame: the dummy renderer's GetImage()
-        // never returns, so the capture loop never counts down. Reject the combo here, before
-        // any session builds, rather than let it hang as an orphan holding the log handle.
-        if (_spec.Probes.ScreenshotPath != null && DisplayServer.GetName() == "headless")
-        {
-            Log.Error("core", $"--screenshot needs a real GPU context; --headless never renders a capturable frame, drop one of the two flags");
-            GetTree().Quit(1);
-            return;
-        }
-        // What a pure value cannot do: draw an unpinned seed from the clock. A deterministic run
-        // (and the anim debugger) pins it; applied here too so the dump tools, which quit before
-        // any session builds, draw the resolved master rather than a zero one.
-        _processSeed = _spec.PinnedSeed ?? Rng.TimeSeed();
-        _masterSeed = _processSeed;
-        Rng.Reset(_masterSeed, _spec.SeedPinned);
-        LogMasterSeed();
-        // Announce the whole resolved bundle on one line, so any capture or log carries the exact
-        // conditions it was taken under instead of relying on the reader remembering what --det
-        // implies. Every constituent is named with its value, including the ones a flag overrode.
-        if (_spec.Det)
-        {
-            // The git-ignored dev tuning file would otherwise make a deterministic capture a
-            // function of one machine's uncommitted state, see docs/verification.md's DET-8.
-            // Pass --no-det to capture with your overrides applied.
-            int dropped = Config.OverrideCount;
-            Config.ClearOverrides();
-            ulong liverySeed = _spec.Aircraft.PaintSeedExplicit ? _spec.Aircraft.PaintSeed : Rng.SeedFor(Rng.Paint);
-            float dtMs = GameClock.FixedDt * 1000f;
-            Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.Placement.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.Placement.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
-        }
-        else if (_spec.Placement.NoDet && (_spec.DetExplicit || _spec.ScriptedBy.Length > 0))
-        {
-            string wouldBe = _spec.DetExplicit ? "--det" : _spec.ScriptedBy;
-            Log.Info("core", $"no-det: {wouldBe} would run deterministically, wall-clock sim clock, unpinned randomness seed={_masterSeed}");
-        }
-        // After the --det block, so a deterministic run reads the flag but not the tuning file that
-        // ClearOverrides just dropped; before the early-quit probes below, so --run-tests and the
-        // --dump-* wrappers are covered by the same gain an interactive launch gets.
-        _audio.ApplyMasterVolume(_spec.Host.Volume, _exported);
-        // After it, so the two are read in the order they multiply: the developer gain on bus 0,
-        // then the player's mix on the three buses under it. ⚠ --det reads no saved level, the same
-        // rule the saved graphics word below follows; SavedLevels owns that drop.
-        var savedMix = AudioMix.SavedLevels(_spec.Det);
-        AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
-        // Logged on every launch, not only when a flag moved it, so a run's record says what reach
-        // it played at. The flag wins over config.json's key.
-        float configScale = Config.GetFloat("sound.rangeScale", float.NaN);
-        bool configUsable = configScale > 0f;
-        if (_spec.Host.SoundRangeScale == null && !float.IsNaN(configScale) && !configUsable)
-        {
-            Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
-        }
-
-        Mech3.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
-            ?? (configUsable ? configScale : Mech3.SoundFalloff.DefaultRangeScale));
-        string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
-            : configUsable ? "config.json sound.rangeScale" : "default";
-        Log.Info("sound", $"sound range scale=x{Mech3.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
-        // The haptics toggle, read under the same rule and defaulting ON where nothing is saved.
-        // ⚠ A deterministic run never rumbles. A golden sweep or a scripted probe must not reach
-        // the hardware on the desk, and no screen is drawn from this.
-        PadRumble.Enabled = !_spec.Det && OptionsStore.UserOptions().Load().Rumble != false;
-        // The rocket carve, defaulting OFF: the original carves nothing in play. ⚠ No screen offers
-        // it. The saved key and --craters are its only doors, read here and nowhere else. A --det
-        // run drops the key, keeping every golden clear of a bowl; the flag survives it, for a probe.
-        CraterGate.Enabled = _spec.World.Craters
-            || (!_spec.Det && OptionsStore.UserOptions().Load().RocketCraters == true);
-        // The flight text block, defaulting OFF: the original draws no such readout. ⚠ No screen
-        // offers it. The saved key and --hud-text are its only doors, the same pair the carve has.
-        Flight.Hud.FlightHud.TextBlockEnabled = _spec.Aircraft.HudText
-            || (!_spec.Det && OptionsStore.UserOptions().Load().FlightTextBlock == true);
-        // The cockpit loop's throttle pitch, a remake-only rule. ⚠ No screen offers it; the saved key
-        // is its one door. A --det run drops the key, so a suite states the rule it tests.
-        bool? savedCockpitPitch = _spec.Det ? null : OptionsStore.UserOptions().Load().CockpitEnginePitch;
-        Flight.Audio.FlightAudio.CockpitLoopPitched = savedCockpitPitch ?? Flight.Audio.FlightAudio.CockpitLoopPitchedDefault;
-        Log.Info("sound", $"cockpit engine pitch: pitched={Flight.Audio.FlightAudio.CockpitLoopPitched} via={(savedCockpitPitch.HasValue ? "options.json" : "default")}");
-        // The sound mode and Hit Confirm, Original Sound with no confirm under --det, so no golden
-        // hears the remix. The remix's amounts are read whatever the mode, an apply switching live.
-        SoundModeSetting.ApplySaved(_spec.Det);
-        // The sound pack follows the texture packs' rule below, and opens first: the reload lays its
-        // override over the shipped file.
-        if (HdSounds.FolderFor(_spec.Host.HdSounds, _spec.Det, Config.GetString(HdSounds.ConfigKey, HdSounds.DefaultFolder)) is { } soundFolder)
-        {
-            HdSounds.Current = HdSounds.Open(dataRoot, soundFolder);
-        }
-        Flight.Audio.EnhancedSoundTuning.Reload();
-        // The subtitle table, read by no --det run so no golden depends on a folder one machine has.
-        if (!_spec.Det)
-        {
-            Subtitles.Current = Subtitles.Open(dataRoot, Config.GetString(Subtitles.ConfigKey, Subtitles.DefaultFolder));
-        }
-
-        // Here rather than per session: a briefing captions before its mission launches.
-        SubtitlesSetting.ApplySaved(_spec.Det);
-        // Before any texture loads. A deterministic run reads no pack, so no golden depends on what
-        // one machine dropped in; --hd= survives it, for a probe.
-        if ((_spec.Host.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "Mods/HD"))) is { } hdFolder)
-        {
-            HdTextures.Current = HdTextures.Open(dataRoot, hdFolder);
-        }
-        // The model packs follow the same rule, and --no-hd-models beats every folder name.
-        if (!_spec.Host.NoHdModels && (_spec.Host.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "Mods/HDModels"))) is { } modelFolder)
-        {
-            HdModels.Current = HdModels.Open(dataRoot, modelFolder);
-        }
-        // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
-        // BindGameData grafts each into planes.zbd.
-        // The patterns load at the first paint job worn, after BindGameData has bound the game files.
-        var patterns = new System.Lazy<PatternLibrary>(() => PatternLibrary.Load(RofFiles.For(dataRoot)));
-        PaintJobs.Shipped = PaintJobs.OpenShipped((pattern, skin) => patterns.Value.Skin(pattern, skin));
-        string? modsFolder = _spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder);
-        if (modsFolder is { Length: > 0 })
-        {
-            Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, modsFolder);
-            PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(dataRoot, modsFolder), (pattern, skin) => patterns.Value.Skin(pattern, skin));
-        }
-        // The decal pictures follow the same rule, so no suite or golden reads a player's folder.
-        if ((_spec.Host.Decals ?? (_spec.Det || _spec.Probes.RunTests ? null : UI.Hangar.DecalFolder.DefaultFolder)) is { Length: > 0 } decals)
-        {
-            UI.Hangar.DecalFolder.Current = UI.Hangar.DecalFolder.Open(dataRoot, decals);
-        }
-
-        Mech3.DecalPixels.Named = name => System.Linq.Enumerable.FirstOrDefault(UI.Hangar.DecalFolder.Current.Pictures, p => p.Name == name)?.Pixels;
-        // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
-        // gamez/texture/mission paths resolve per session in StartSession.
-        // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.
-        _paths = BasePaths.Resolve(repoRoot, dataRoot, _spec, () => Tooling.SyntheticGameData.Build(Extraction.RofFiles.For(dataRoot)));
-        BindGameData();
-        // After BindGameData, whose graft may skip a plane mod a scenario names. Player scenarios follow the plane mods' rule.
-        Session.Career.ScenarioLibrary.Current = Session.Career.ScenarioLibrary.Open(Session.Career.ScenarioLibrary.ShippedRoot,
-            modsFolder is { Length: > 0 } ? Session.Career.ScenarioLibrary.FolderIn(dataRoot, modsFolder) : null, Flight.Hangar.ModPlanes.Current);
-        // The player's own people follow the same rule.
-        if (modsFolder is { Length: > 0 })
-        {
-            Session.Career.ModPeople.Current = Session.Career.ModPeople.Open(Session.Career.ModPeople.FolderIn(dataRoot, modsFolder));
-            Session.Career.CaptainPictures.Folder = Session.Career.CaptainPictures.FolderIn(dataRoot, modsFolder);
-        }
-        _probeRunner = new Tooling.ProbeRunner(_paths);
-        // --dump: the game files' models into a folder for analysis scripts, then quit.
-        if (_spec.Probes.DumpPath is { } dumpFolder)
-        {
-            string dumpDir = Path.GetFullPath(Path.Combine(repoRoot, dumpFolder.Length > 0 ? dumpFolder : Tooling.DumpGameFiles.DefaultFolder));
-            GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.World.ChapterGiven ? _spec.World.Chapter : null) ? 0 : 1);
-            return;
-        }
-
-        // Registers the distance-fog params SceneBuilder's shaders reference; defaults are a
-        // no-op until --fly's weather.json overrides them.
-        // ⚠ Runs once here, GlobalShaderParameterAdd errors on a second call; a rebuild must Set.
-        RenderingServer.GlobalShaderParameterAdd("csky_fog_color",
-            RenderingServer.GlobalShaderParameterType.Vec3, new Vector3(0.69f, 0.69f, 0.69f));
-        RenderingServer.GlobalShaderParameterAdd("csky_fog_range",
-            RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(1e8f, 1e9f));
-        RenderingServer.GlobalShaderParameterAdd("csky_fog_alt",
-            RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(1e8f, 1e9f));
-        // The volumetric clouds' altitude-split fog (Session/World/VolumetricClouds.cs); a zero layer leaves it off.
-        RenderingServer.GlobalShaderParameterAdd(CloudShadow.FogParam,
-            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
-        // A generated biome's valley mist (Session/World/BiomeSky.cs); zero draws none.
-        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistParam,
-            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
-        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistFloorParam,
-            RenderingServer.GlobalShaderParameterType.Vec4, Vector4.Zero);
-        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundParam,
-            RenderingServer.GlobalShaderParameterType.Sampler2D, CSVM.Session.World.BiomeSky.NoMistGround);
-        RenderingServer.GlobalShaderParameterAdd(CSVM.Session.World.BiomeSky.MistGroundRectParam,
-            RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 0f, 1f, 1f));
-        // A chapter's dome under a weather kind's deck (SkyStage.BuildDomes); the default greys and dims nothing.
-        RenderingServer.GlobalShaderParameterAdd(SkyStage.DeckSkyParam,
-            RenderingServer.GlobalShaderParameterType.Vec4, new Vector4(0f, 1f, 1e8f, 1e9f));
-        // The fullbright world's per-mission brightness from the weather's SUNLIGHT:
-        // 1.0 = fullbright (no darkening) for static views / missions without weather; --fly
-        // overrides it from WeatherState.WorldLight below.
-        RenderingServer.GlobalShaderParameterAdd("csky_world_light",
-            RenderingServer.GlobalShaderParameterType.Float, 1.0f);
-        // The per-view table beside them, empty, so every shader reads the four above until a
-        // splitscreen pane's zone differs from the first one's.
-        FogViewTable.RegisterGlobals();
-        // The fog volumes' planes and zone fog, for the Enhanced view of a volume from outside.
-        WeatherRig.RegisterGlobals();
-        // The same SUNLIGHT uncollapsed, for the cloud cards and the enhanced billboard grades
-        // (docs/org/vertexLighting.md). The defaults, ambient 1 and diffuse 0, draw a card as
-        // authored in a view without mission weather.
-        RenderingServer.GlobalShaderParameterAdd("csky_sun_dir",
-            RenderingServer.GlobalShaderParameterType.Vec3, new Vector3(0f, 1f, 0f));
-        RenderingServer.GlobalShaderParameterAdd("csky_sun_light",
-            RenderingServer.GlobalShaderParameterType.Vec2, new Vector2(1f, 0f));
-        // The same pair with its colours (WeatherRig.SunVertexLight), which the faithful aircraft
-        // reads. SetupLighting replaces these registration defaults with the day pair.
-        RenderingServer.GlobalShaderParameterAdd("csky_sun_ambient_rgb",
-            RenderingServer.GlobalShaderParameterType.Vec3, Vector3.One);
-        RenderingServer.GlobalShaderParameterAdd("csky_sun_diffuse_rgb",
-            RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
-        // The Danger Zone photograph's ambient half for its own pilot (WeatherRig.PhotographFill);
-        // ambient 1 fills to 1, so the default agrees with the ambient default above.
-        RenderingServer.GlobalShaderParameterAdd("csky_sun_fill_rgb",
-            RenderingServer.GlobalShaderParameterType.Vec3, Vector3.One);
-        // The Enhanced cockpit interior's fill below its floor (WeatherRig.InteriorLift), none until a zone apply writes it.
-        RenderingServer.GlobalShaderParameterAdd(Mech3.SceneBuilder.InteriorLiftParam,
-            RenderingServer.GlobalShaderParameterType.Vec3, Vector3.Zero);
-        // The world sampler's mip LOD bias. 0 is the original's own device default, so a chapter
-        // authoring no MipBias renders exactly as it did (docs/org/textures.md).
-        RenderingServer.GlobalShaderParameterAdd("csky_mip_bias",
-            RenderingServer.GlobalShaderParameterType.Float, 0.0f);
-        // Which keymap a seat is built on, resolved before the first seat exists. Both flags close
-        // the door for the same reason: a run whose result is compared against a committed golden
-        // must not depend on the keymap saved at whoever's machine ran it (verification.md, DET-8).
-        CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.Probes.RunTests);
-        // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
-        // every marquee at its start unless the aid names a phase.
-        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.Labs.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
-        // The logbook's motion likewise: those runs show every motion finished unless the aid names a time.
-        CSVM.UI.Menu.Original.LogbookMotion.LaunchPin = _spec.Labs.MenuTime
-            ?? (_spec.Det || _spec.Probes.RunTests ? CSVM.UI.Menu.Original.LogbookMotion.Settled : null);
-
-        // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
-        // clutter fade, which needs the mode to follow the pushed fog.
-        LiveSettings.ResolveGraphicsAtLaunch(_spec, GetViewport());
-        // The clutter fade's squared distance scale, 0 when the fade is off. Enhanced mode pushes
-        // the fade out with the fog and further by the View Distance (ClutterFadeScaleSq).
-        float clutterFadeScaleSq = EnhancedLook.ClutterFadeScaleSq();
-        RenderingServer.GlobalShaderParameterAdd(Utils.EffectsLevel.ShaderParam,
-            RenderingServer.GlobalShaderParameterType.Float, clutterFadeScaleSq);
-        Utils.EffectsLevel.RegisteredScaleSq = clutterFadeScaleSq;
-        string clutterFarFade = Utils.EffectsLevel.ClutterFarFadeEnabled() ? "true" : "false";
-        Log.Info("world", $"clutter fade: {Utils.EffectsLevel.FadeKey}={clutterFarFade} {Utils.EffectsLevel.Key}={Config.GetString(Utils.EffectsLevel.Key, Utils.EffectsLevel.Default)} scale_sq={clutterFadeScaleSq}");
-        // The animated world's LIGHT_STATE point lights. Defaults to an empty set, so a session
-        // with no lit animations renders exactly as it did before they existed.
-        WorldLights.RegisterGlobals();
-        VegetationBeams.RegisterGlobals();
-        // Registered before the --dump-* branches below, which build materials of their own:
-        // registering after them left every dump run emitting a missing-global error.
-        ShaderTime.RegisterGlobal();
-        Effects.Ocean.RegisterGlobal();
-        Effects.TerrainShadow.RegisterGlobals();
-        Effects.CloudShadow.RegisterGlobals();
-        Mech3.CityGround.RegisterGlobal();
-        Mech3.CityGround.Folder = _spec.Look.CityGround;
-
-        // After every global: a listed shader reading one compiles against it. A --det run keeps no
-        // list unless --shader-list= names one, so no golden depends on what earlier loads wore.
-        string? shaderList = _spec.Host.ShaderList is { } named ? named : _spec.Det ? null : "user://shader_warm.json";
-        int warming = Mech3.ShaderTwins.LoadWarmList(string.IsNullOrEmpty(shaderList) ? null : ProjectSettings.GlobalizePath(shaderList));
-        if (warming > 0)
-            Log.Info("world", $"shader warm-up: {warming} listed shader(s), compiled behind the first load screen");
-
-        // --dump-markers: a pure-data report, print the marker rig tables and quit. Runs
-        // whether or not a content arg was given; --headless makes it windowless. Each dump
-        // quits with its own verdict, like --run-tests, never a false-clean exit code.
-        if (_spec.Probes.DumpMarkers)
-        {
-            GetTree().Quit(_probeRunner.DumpMarkers(_spec.Probes) ? 0 : 1);
-            return;
-        }
-        // --dump-weapons: the same pure-data pattern for the typed weapons.json reader,
-        // dump every def and assert no key went unmapped.
-        if (_spec.Probes.DumpWeapons)
-        {
-            GetTree().Quit(_probeRunner.DumpWeapons(_spec.Probes) ? 0 : 1);
-            return;
-        }
-        // --dump-loadout: bind each plane's stock loadout to its built model and report the
-        // resolved gun groups + hardpoints, a missing marker is a loud error here.
-        if (_spec.Probes.DumpLoadout)
-        {
-            GetTree().Quit(_probeRunner.DumpLoadout(_spec) ? 0 : 1);
-            return;
-        }
-        // --dump-flight: pure data again, no world and no model, just the zrdr stats stepped
-        // through the manoeuvres the original was measured flying.
-        if (_spec.Probes.DumpFlight)
-        {
-            GetTree().Quit(_probeRunner.DumpFlight(_spec) ? 0 : 1);
-            return;
-        }
-        // Prototype: CSVM_BC_WARM=1 runs the install step's texture pass alone and quits.
-        if (System.Environment.GetEnvironmentVariable("CSVM_BC_WARM") == "1")
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            // Off the main thread, as the prepare screen runs it.
-            var (filled, skipped, took) = System.Threading.Tasks.Task.Run(() => Session.World.TextureWarmup.Run(_paths.Data, (chapter, _, _) => Log.Info("world", $"warm-up: {chapter} at {clock.Elapsed.TotalSeconds:0.0} s"))).GetAwaiter().GetResult();
-            Log.Info("world", $"warm-up: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s on {System.Environment.ProcessorCount - 1} workers, {System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0} s CPU");
-            GetTree().Quit(0);
-            return;
-        }
-        // --dump-mips: what the texture archive's mip chains actually hold, level by level, beside
-        // the authored levels they should be, the before/after instrument for --mips=.
-        if (_spec.Probes.DumpMips)
-        {
-            GetTree().Quit(_probeRunner.DumpMips(_spec) ? 0 : 1);
-            return;
-        }
-        // --dump-ai: the five AI data families read straight off the extraction, no world, no
-        // scene, no readers built for the families that don't have one yet (aiv/ai.zrd/zeppelins/
-        // egen). See Probes.Ai.
-        if (_spec.Probes.DumpAi)
-        {
-            GetTree().Quit(_probeRunner.DumpAi(_spec.Probes) ? 0 : 1);
-            return;
-        }
-        // --dump-moonlit: the moonlit candidate table, read off the weather and the domes'
-        // sky cards with no world built. See Probes.Moonlit.
-        if (_spec.Probes.DumpMoonlit)
-        {
-            GetTree().Quit(_probeRunner.DumpMoonlit() ? 0 : 1);
-            return;
-        }
-        // --dump-generated-map: the generated stage's map, rendered off-screen and written, no world built. Deferred,
-        // since a render before the first frame reads back blank.
-        if (_spec.Probes.DumpGeneratedMap is { } mapPath)
-        {
-            if (_spec.World.GeneratedSeed is not { } mapSeed || _spec.World.GeneratedBiome is not { } mapBiome)
-            {
-                Log.Error("world", $"--dump-generated-map needs --stage=generated:<biome>[-coast],<seed>");
-                GetTree().Quit(1);
-                return;
-            }
-
-            bool mapCoast = _spec.World.GeneratedCoast;
-            // A career seed's strike pins its airfield, as the flight's world build does.
-            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
-            string mapFile = mapPath.Length > 0 ? mapPath
-                : Path.Combine(repoRoot, ".scratch", $"generated-map-{mapBiome}{(mapCoast ? GeneratedWorld.CoastSuffix : "")}-{mapSeed}.png");
-            Callable.From(() => GetTree().Quit(Mech3.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
-            return;
-        }
-        // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
-        // only when no SDL2 loads, since zero sticks is a valid answer.
-        string? sdlRepoRoot = _exported ? null : repoRoot;
-        string? sdlDataRoot = string.IsNullOrEmpty(dataRootEnv) ? null : dataRootEnv;
-        if (_spec.Probes.DumpSticks)
-        {
-            GetTree().Quit(Sticks.StickPump.Dump(sdlRepoRoot, sdlDataRoot, _spec.Probes.DumpSticksWatch) ? 0 : 1);
-            return;
-        }
-
-        // Exercises the wired modules once so Config's tuning registry is complete, then flags
-        // any config.json key no tunable matched, data-free, so a typo is caught before flight.
-        TuningWarmup.Run();
-        Config.ReportOrphans();
-        // --dump-config: write a fully-populated tuning template (every registered key + its default,
-        // nested by block) to the scratch folder and quit, the copy-and-edit source for config.json.
-        if (_spec.Probes.DumpConfig)
-        {
-            string dumpPath = Path.Combine(repoRoot, ".scratch", "config.dump.json");
-            Config.DumpConfig(dumpPath);
-            Log.Info("core", $"config: wrote {Config.RegisteredCount}-key tuning template to ./.scratch/config.dump.json");
-            GetTree().Quit();
-            return;
-        }
-
-        // Gamepad hotplug: every input read polls Pads.Connected() fresh, so a pad plugged in
-        // mid-game works the moment the engine reports it. Log the roster at launch and every
-        // connect/disconnect so a silent pad is diagnosable from the console.
-        if (Pads.Disabled)
-            Log.Info("core", $"gamepad: off (--no-pads, or the --det bundle), ignoring every device (keyboard/scripted input only)");
-        else
-            Input.Singleton.JoyConnectionChanged += (device, connected) =>
-            {
-                if (connected)
-                    Log.Info("core", $"gamepad connected: device {device} \"{Input.GetJoyName((int)device)}\" guid={Input.GetJoyGuid((int)device)}");
-                else
-                    Log.Info("core", $"gamepad disconnected: device {device}");
-            };
-        var padsAtLaunch = Pads.Connected();
-        if (Pads.Disabled)
-        {
-            // nothing more to report, the roster is deliberately empty
-        }
-        else if (padsAtLaunch.Count == 0)
-            Log.Info("core", $"gamepad: none at launch (hotplug live, connect any time)");
-        else
-            foreach (int p in padsAtLaunch)
-                Log.Info("core", $"gamepad: device {p} \"{Input.GetJoyName(p)}\" guid={Input.GetJoyGuid(p)} info={Input.GetJoyInfo(p)}");
-        // After the pad roster, which the stick roster subtracts. Once per process, like the pads;
-        // a run under --no-pads (so every test and golden) never loads SDL2 at all.
-        if (Sticks.StickPump.Start(sdlRepoRoot, sdlDataRoot) is { } stickPump)
-        {
-            AddChild(stickPump);
-        }
-
-        SetupLighting();
-        _settings = new LiveSettings(this, _sun, _env, subject => Boards.SwitchScreen(subject));
-        // GameSession re-applies these same two framings per launch. The decoded world base serves
-        // every camera that draws the world, and the viewer's own 50 a model on a stage.
-        _camera = new Camera3D
-        {
-            Fov = _spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab ? CameraController.ExternalFovDeg : 50f,
-            Far = 40000f,
-        };
-        AddChild(_camera);
-        _orbit = new OrbitCamera(_camera);
-        if (_spec.Placement.Yaw is { } argYaw) _orbit.Yaw = argYaw;
-        if (_spec.Placement.Pitch is { } argPitch) _orbit.Pitch = argPitch;
-
-        // --run-tests: the in-engine assertion suites. Dispatched here, after the camera exists (a
-        // suite building a world resolves PLAYER_RANGE from it) and before any session is built,
-        // the suites build exactly the world/plane each of them needs and nothing else.
-        if (_spec.Probes.RunTests)
-        {
-            int code = _probeRunner.RunTestSuites(_spec, this, _camera, out _clock);
-            GetTree().Quit(code);
-            return;
-        }
-
-        // OpenXR starts with the engine or not at all, and the --xr-sim stand-in only with its feature
-        // tag. Without either Boot builds nothing, so a flat launch draws and paces exactly as it did.
-        _xr = XrSession.Boot(GetViewport(), _camera, _instruments.RenderTime, _spec.Placement.XrSim);
-        if (_xr != null)
-        {
-            AddChild(_xr);
-            // A stereo root draws no canvas layer, so every board, menu and cinema built from here
-            // on draws on the screen instead. A flight is on view once its first frame is ready.
-            var rig = _xr.Rig;
-            System.Func<bool> flightLive = () => rig.Pane != null && _session is { InSession: true, FirstFrameReady: true };
-            // A presenting cutscene plays on the screen as a stereo pair, converged on its letterbox.
-            rig.CutscenePlays = () => _session?.Cutscene is { Playing: true, Presenting: true };
-            _theater = Display.TheaterScreen.Build(
-                GetViewport(), _camera, () => rig.Origin.GlobalTransform,
-                flightLive,
-                eyeFeed: true,
-                cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
-                    ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
-                    : null,
-                interocular: () => XrEyeFeed.InterocularM,
-                // A board raised in flight is a 4:3 one, whatever the menu last showed.
-                boardWidth: () => !flightLive() && _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original
-                    ? original.BoardWidth : Display.BoardFit.AuthoredWidth);
-            AddChild(_theater);
-            // The hand controllers' laser pointer on it, or the mouse held in the window. Its own
-            // cursor cannot reach across the eye-size layout a stereo root lays its 2D out in.
-            AddChild(UI.Boards.TheaterPointer.Build(GetViewport(), _theater, () => rig.Origin.GlobalTransform, eyeFeed: true,
-                holdMouse: MouseCapture.HoldForTheater));
-            // Every cut the headset sees lands on black, and the optional vignette closes in on turns.
-            rig.Fade = new XrFade();
-            var theater = _theater;
-            var comfort = UI.Boards.ComfortQuads.Build(rig.Fade, () => rig.Origin.GlobalTransform, flightLive,
-                () => theater.BoardShown, () => VrVignetteSetting.Current);
-            rig.Cut += comfort.OnCut;
-            AddChild(comfort);
-            ApplyVrComfort(VrRenderScaleSetting.SavedWord(_spec.Det), VrVignetteSetting.SavedWord(_spec.Det));
-        }
-
-        // VR is one local seat in every mode, so a command line asking for splitscreen flies one.
-        if (_xr != null && _spec.Aircraft.Players > 1)
-        {
-            Log.Warn("core", $"xr: --players={_spec.Aircraft.Players} refused, {PlayerSetupFeature.VrOneSeat} Flying one seat");
-            _spec = _spec.WithOneSeat();
-            _cli = _cli.WithOneSeat();
-        }
-
-        // The F14 / --debug-fps readout, process-wide like the camera so it works at the
-        // launchscreen too. Built after the --run-tests/--dump-* early exits, which render no
-        // frame it would have anything to show.
-        AddChild(_instruments.BuildHud());
-
-        // The version stamp on the menu, process-wide for the same reason and built beside it: the
-        // build a capture came from is a fact about the binary, not about a presentation.
-        _buildStamp = new UI.Screens.BuildStamp(repoRoot, _exported);
-        AddChild(_buildStamp);
-        // A Game Mode refusal stands in the Original menu's own warning box, the stamp's dialog elsewhere.
-        _buildStamp.Messagebox = words => _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original && original.RaiseWarning(words);
-        // Exported only, so an editor run, a worktree, the suites and agents never ask GitHub. A
-        // --det capture of an export does not either, or the stamp would depend on the network.
-        // RecompLauncher and Quiver install every release themselves and forbid an update check.
-        if (_exported && !_spec.Det && Config.GetBool(ReleaseCheck.Key, ReleaseCheck.DefaultEnabled)
-            && System.Environment.GetEnvironmentVariable("RECOMPLAUNCHER") != "1")
-        {
-            _buildStamp.Watch(ReleaseCheck.Start(BuildVersion.Current));
-        }
-
-        // The strip over Steam's on-screen keyboard, process-wide because the menus, the extraction
-        // screen and the flight chat all raise it. It draws nothing on any other machine.
-        AddChild(new UI.Screens.ScreenKeyboardEcho());
-        if (ScreenKeyboard.Available)
-        {
-            Log.Info("core", $"screen keyboard: available (SteamOS in Game Mode)");
-        }
-
-        // --debug-net, process-wide like the two above: the session it reads comes and goes.
-        if (_spec.Labs.DebugNet)
-        {
-            _netReadout = new UI.Overlays.NetReadout();
-            AddChild(_netReadout);
-        }
-
-        // Only on the path a recipient takes; a content arg is a developer's, who reads the log.
-        // ⚠ Keep this ahead of the music's build. A copy may replace the data root's copy, which an
-        // open sound archive would hold. The source-notes aid asks the questions in a scripted run.
-        if (_spec.ShowsMenu && _spec.Kind.MovieName == null
-            && ShowSourceScreen(ask: (!_spec.Det && !_spec.IsScripted) || _cli.Kind.MenuStartScreen == "source-notes"))
+        SeedLaunch();
+        SettleSound();
+        SettleSavedOptions();
+        OpenPacks(roots);
+        OpenMods(roots);
+        ResolveGameData(roots);
+        if (DumpsGameFiles(roots))
         {
             return;
         }
 
-        // The music channel, once per process and after every early-quit probe: one player that
+        ShaderGlobals.Register();
+        PinCaptures();
+        ResolveGraphics();
+        if (RunsDataProbe() || DumpsGeneratedMap(roots) || DumpsSticks(roots) || DumpsTuning(roots))
+        {
+            return;
+        }
+
+        OpenPads(roots);
+        BuildView();
+        if (RunsSuites())
+        {
+            return;
+        }
+
+        BuildHeadset();
+        BuildOverlays(roots);
+        if (AsksForGameFiles())
+        {
+            return;
+        }
+
+        // The music channel, once per process and after every early-quit probe. One player
         // outlives every session, over a sound archive of its own for the same reason (D37's
         // wiring contract, step 1).
         _audio.Build(_paths, _masterSeed);
-
-        // --movie=: one cinema, then quit. No world, no menu, and no session behind it, which is
-        // what makes the audio sync judgeable at the controls before any flow plays a cinema.
-        if (_spec.Kind.MovieName is { } cinemaName)
+        if (PlaysMovie() || OpensScreen())
         {
-            _audio.PlayCinema(cinemaName, () => GetTree().Quit());
-            return;
-        }
-
-        // No content-selecting arg (or explicit --menu): show the launchscreen. Its selection
-        // derives the session spec and calls LaunchSession, so there is one downstream build
-        // path; Esc from a menu-launched flight returns here (ReturnToMenu).
-        if (_spec.ShowsMenu)
-        {
-            EnterMenu();
-            return;
-        }
-
-        // --scenario-editor or --scenario-flight: the editor in the menu's place, over no career and no world.
-        if (_spec.Labs.ScenarioEditor != null || _spec.Labs.ScenarioFlightFile != null)
-        {
-            UI.Menu.Original.ScenarioEditorScreen.TestFlight = FlyScenario;
-            _editor = new UI.Menu.Original.ScenarioEditorScreen(_paths.DataRoot, _paths.Data, _spec.Labs.ScenarioEditor, _spec.Labs.ScenarioFlightFile);
-            AddChild(_editor);
-            return;
-        }
-
-        if (_spec.Labs.PaintEditor is { } paintJob)
-        {
-            if (PaintJobs.Current.Folder == null)
-            {
-                Log.Error("core", $"--paint-editor has no paint folder: a deterministic run needs --mods=");
-                BlankAndQuit();
-                return;
-            }
-
-            OpenPaintEditor(null, paintJob.Length == 0 ? null : paintJob);
             return;
         }
 
@@ -1043,14 +348,7 @@ public partial class Launcher : Node3D
             return;
         }
 
-        // Before the build, because the session reads its wire in its own constructor.
-        _net.OpenCli(_spec, _paths.Data.Messages);
-        _net.SeatLocalField(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
-        // A CLI launch has no load screen, so the cover is the whole of what stands between the
-        // build and the session's first real frame. Same rule as the interactive paths: a session
-        // starts from dark, whatever opened it.
-        RaiseStartCover();
-        LaunchSession();
+        LaunchFlight();
     }
 
     public override void _Notification(int what)
@@ -1082,8 +380,8 @@ public partial class Launcher : Node3D
     }
 
     // The root node's own teardown, reached on an ordinary quit
-    // (GetTree().Quit() or the window's close button), never on a kill/crash, which is what the
-    // sidecar's flush-interval loss bound (HitchSidecar's own doc) covers instead.
+    // (GetTree().Quit() or the window's close button), never on a kill/crash. The sidecar's
+    // flush-interval loss bound (HitchSidecar's own doc) covers those.
     public override void _ExitTree()
     {
         // The texture pack quits before anything below was set up.
@@ -1155,7 +453,7 @@ public partial class Launcher : Node3D
         }
 
         // The wheel is an event, never a held state, so it is counted here and handed to the
-        // menu seat's poll; nothing else about it is read while the menu is up.
+        // menu seat's poll. Nothing else about it is read while the menu is up.
         if (_menu.Host is { Shown: true } && @event is InputEventMouseButton { Pressed: true } wheel)
         {
             switch (wheel.ButtonIndex)
@@ -1203,7 +501,7 @@ public partial class Launcher : Node3D
             return;
         }
         // F10 in the viewer: export the plane on screen, current livery and damage state baked
-        // in, to a timestamped .glb under the repo's git-ignored Exports/ folder.
+        // in. It goes to a timestamped .glb under the repo's git-ignored Exports/ folder.
         if (@event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F10 })
         {
             Tooling.GltfExporter.ExportToExports(_session?.Plane, _spec.Aircraft.PlaneName);
@@ -1220,7 +518,7 @@ public partial class Launcher : Node3D
             return;
         }
         UI.Boards.TypedText.Live.Stamp(Engine.GetProcessFrames());
-        // The --run-tests clock is the only one this node owns; the session node advances its own
+        // The --run-tests clock is the only one this node owns. The session node advances its own
         // at the very top of the frame (ProcessPriority -1000, one notch ahead of this).
         if (_clock is { } clock)
         {
@@ -1237,7 +535,7 @@ public partial class Launcher : Node3D
         // The main menu only: deeper screens have plaques along the bottom edge that the stamp
         // overlaps at a Steam Deck's aspect. The
         // extraction screen too, since a player whose extraction failed needs the logs icon most.
-        _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _sourceScreen != null);
+        _buildStamp?.Tick(_menu.Host is { OnMainMenu: true } || _gameFiles.Standing);
         TickNetReadout(delta);
         _instruments.EndFrame(frameMs, ClockNow);
         // The battle hold counts on the objectives' clock. A pause, a cutscene hold and the player's
@@ -1245,7 +543,7 @@ public partial class Launcher : Node3D
         _audio.Tick((float)delta, _session?.Campaign?.Graph?.Elapsed);
 
         _captureDirector.Tick(GetViewport(), GetTree(), _spec, ClockNow, _orbit, _camera,
-            _session?.Plane, _menu.Host is { Shown: true } || _sourceScreen != null || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true || _painting != null,
+            _session?.Plane, _menu.Host is { Shown: true } || _gameFiles.Standing || _spec.Kind.MovieName != null || _editor?.IsInsideTree() == true || _painting != null,
             _session?.Freecam);
         _gltfExporter.Tick(_session?.Plane, GetTree(), _spec.World);
         _control?.Tick(GetViewport(), GetTree(), delta);
@@ -1318,12 +616,11 @@ public partial class Launcher : Node3D
             DropStartCover();
         }
 
-        // Last in the frame, where the build used to happen anyway: the launchscreen and the boards
-        // are children, so they process AFTER this node, and a build they asked for landed here.
+        // Last in this node's frame. The launchscreen and the boards are children, so they
+        // process AFTER it. A build they asked for lands here.
         RunOwedLaunch();
-        // After everything above, which is where the launchscreen's own process callback ran when
-        // it was a child ticking itself: the capture director reads the menu as it stood before
-        // this frame's presses, as it always did.
+        // After everything above, so the capture director reads the menu as it stood before
+        // this frame's presses.
         _menu.Host?.Tick(MenuStep(delta));
     }
 
@@ -1368,7 +665,7 @@ public partial class Launcher : Node3D
         }
 
         if (_careerOrders != null || spec.World.CareerSeed == null
-            || Session.Career.CareerSorties.ContractFor(spec) is not { } flown)
+            || Session.Career.CareerSorties.ContractFor(spec.World) is not { } flown)
         {
             return _careerOrders;
         }
@@ -1451,6 +748,849 @@ public partial class Launcher : Node3D
         string families = string.Join(",", System.Linq.Enumerable.Select(UI.Menu.Original.SyntheticShell.TreeFamilies, f => f.Name));
         Log.Warn("core", $"SYNTHETIC DATA: --synthetic-data reads the invented tree {synthetic} (families {families}) in place of the data root {replaced}{(installThere ? ", whose extraction this run does not read" : "")}");
         return synthetic;
+    }
+
+    // Where this node stands in the frame, and the brackets that measure it.
+    private void BracketFrames()
+    {
+        // One notch behind the session node (ProcessPriority -1000). The shader clock and the
+        // capture pipeline then run right after the session's own frame. Godot runs the lowest
+        // priority first.
+        ProcessPriority = -999;
+
+        // Both ends of the physics-tick bracket (see PhysicsTickCost). At the launcher rather than
+        // the session, because the pair must survive a session rebuild. The tick rate either side
+        // of one is comparable only then.
+        AddChild(PhysicsTickCost.MakeBracket(false));
+        AddChild(PhysicsTickCost.MakeBracket(true));
+
+        // The same pair around the process pass (see ProcessPassCost), for the same reason.
+        AddChild(ProcessPassCost.MakeBracket(false));
+        AddChild(ProcessPassCost.MakeBracket(true));
+    }
+
+    // The release build's texture step (ExportRelease.ps1): packs the shipped ground pictures into the folder named, then quits.
+    private bool PacksTextures()
+    {
+        if (System.Environment.GetEnvironmentVariable("CSVM_TEXTURE_PACK") is { Length: > 0 } pack)
+        {
+            // No frame runs before the quit: _Process reads instruments this path never builds.
+            SetProcess(false);
+            GetTree().Quit(Mech3.Generated.TexturePack.Run(pack) ? 0 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    private void FindRepoRoot(LaunchRoots roots)
+    {
+        if (OS.HasFeature("editor"))
+        {
+            // res:// is the CSVM/ project dir on disk only while the editor (or an editor-run
+            // build) hosts the game; the repo root is its parent.
+            var projectDir = ProjectSettings.GlobalizePath("res://");
+            roots.Repo = Path.GetFullPath(Path.Combine(projectDir, ".."));
+        }
+        else
+        {
+            // Exported build: res:// lives inside the pck, so the root is the exe's own folder (on
+            // macOS the app's). A CrimsonSkiesGame copy, logs/ and .scratch/ output land there.
+            _exported = true;
+            roots.Repo = Config.ExportRoot(OS.GetExecutablePath());
+        }
+    }
+
+    // The command line, the folder every store resolves against, and the warnings.
+    private void ReadCommandLine(LaunchRoots roots)
+    {
+        // Everything the command line settles is parsed and resolved in one place; see
+        // SessionSpec. What's left here is what a pure value cannot do: process-wide side
+        // effects, and the warnings below. They come before the log, so they read in launch order.
+        _cli = SessionSpec.Parse(OS.GetCmdlineUserArgs());
+        // A --career-seed= sortie names its chapter here, so the mip bias is that of the chapter it flies.
+        _cli = Session.Career.CareerSorties.ResolveSpec(_cli);
+        _spec = _cli;
+        // Before anything opens a store: every one of them resolves against this folder.
+        UserData.Settle(roots.Repo, _exported, OS.GetCmdlineUserArgs());
+        if (_cli.Probes.RunTests)
+        {
+            // shortcut: one folder per process accumulates under .scratch, swept by CleanScratch.ps1 rather than on exit.
+            UserData.Isolate(Path.Combine(roots.Repo, ".scratch", "test-userdata", OS.GetProcessId().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            BlockCompression.Suspended = true;
+        }
+
+        Tooling.ShaderDiagnostics.Enabled = _spec.Labs.DebugShaders;
+        MouseCapture.ScriptedLaunch = _cli.IsScripted || _cli.Det;
+        foreach (var note in _spec.Warnings)
+        {
+            if (note.Category.Length == 0)
+            {
+                Log.Info("core", $"{note.Message}");
+            }
+            else
+            {
+                Log.Warn(note.Category, $"{note.Message}");
+            }
+        }
+    }
+
+    // Every base path derives from the data root, so it is settled first. Precedence:
+    // --data-root= beats CSVM_DATA_ROOT beats the repo root. The overrides exist because a git
+    // worktree has no CrimsonSkiesGame/, which is git-ignored, and cannot otherwise build or verify.
+    private void FindDataRoot(LaunchRoots roots)
+    {
+        var repoRoot = roots.Repo;
+        roots.Data = repoRoot;
+        roots.DataEnv = OS.GetEnvironment("CSVM_DATA_ROOT");
+        if (!string.IsNullOrEmpty(roots.DataEnv)) roots.Data = Path.GetFullPath(roots.DataEnv);
+        if (_spec.Host.DataRoot is { } dataRootArg) roots.Data = Path.GetFullPath(dataRootArg);
+        if (roots.Data != repoRoot)
+            Log.Info("core", $"data root: {roots.Data} (repo root {repoRoot})");
+        roots.Data = ResolveSyntheticData(repoRoot, roots.Data);
+        roots.SdlRepo = _exported ? null : roots.Repo;
+        roots.SdlData = string.IsNullOrEmpty(roots.DataEnv) ? null : roots.DataEnv;
+    }
+
+    // What the launch settles for the whole process ahead of any archive, pad or pilot.
+    private void SettleStatics(LaunchRoots roots)
+    {
+        // The drop-in writes statics every material built afterwards reads, so it is applied here
+        // rather than carried as a session value.
+        foreach (string name in _spec.Look.TexOverrides)
+        {
+            TextureDropIn.SetScratchDir(roots.Repo);
+            TextureDropIn.AddOverride(name);
+        }
+        if (_spec.Probes.TexCensus)
+        {
+            TextureDropIn.SetScratchDir(roots.Repo);
+            TextureDropIn.EnableCensus(_spec.Probes.TexCensusFilter);
+        }
+        // Read by every archive built afterwards. A static for the drop-in's reason: it settles
+        // once per launch and no consumer chooses it.
+        TextureArchive.Mips = _spec.Look.Mips;
+        // A connected pad with stick drift steers the free camera and nudges the flight model,
+        // which quietly makes a "deterministic" scripted run not one. SDL's hints don't help
+        // (Godot 4.7 enumerates the pad regardless), so the switch is ours.
+        if (_spec.PadsDisabled)
+        {
+            Pads.Disabled = true;
+        }
+        // Read by both AI pickers, for the same reason. It
+        // settles once per launch, and no pilot or gunner chooses it for itself.
+        PickerRules.AircraftFirst = _spec.Aircraft.AircraftFirstTargeting;
+    }
+
+    // The services that live as long as the process, ahead of every probe's early quit.
+    private void BuildInstruments()
+    {
+        _captureDirector = new Tooling.CaptureDirector(_spec);
+        _gltfExporter = new Tooling.GltfExporter(_spec.Probes);
+        if (_spec.Host.ControlPort is int controlPort)
+        {
+            _control = new Tooling.ControlChannel(controlPort)
+            {
+                Cutscene = () => _session?.Cutscene,
+                Plane = () => _session is { Rigs.Count: > 0 } s ? s.Rigs[0].Controller : _session?.Plane,
+            };
+        }
+        // Built alongside the other process-scoped services, ahead of every probe's early quit
+        // and of --dump-config: its hitch monitor is what registers the five hitchMonitor.* keys.
+        _instruments = new FrameInstruments(_spec, GetViewport().GetViewportRid());
+    }
+
+    // The window in front or hidden, and the driver it draws with.
+    private void ShowWindow()
+    {
+        // An editor run's window is created without focus (no_focus in project.godot). An
+        // interactive session asks for it here. See docs/verification.md's SHELL-13.
+        if (!_spec.IsScripted)
+        {
+            DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.NoFocus, false);
+            DisplayServer.WindowMoveToForeground();
+            Log.Debug("core", $"window: focus requested (interactive session)");
+        }
+        else
+        {
+            ScriptedWindow.Hide();
+        }
+
+        // ⚠ The driver and method IN USE, never the project setting. A machine that fell back off
+        // Forward+/Vulkan gets none of the export's baked pipelines, and nothing else in the log
+        // would say so. Ahead of the vsync line, whose meaning rests on the refresh rate here.
+        Log.Info("perf", $"gpu={Tooling.GoldenShot.Adapter()} driver={RenderingServer.GetCurrentRenderingDriverName()} method={RenderingServer.GetCurrentRenderingMethod()} refresh_hz={DisplayServer.ScreenGetRefreshRate():0.#}");
+    }
+
+    // Which options file the launch reads, and what the window takes from it.
+    private void SettleOptions()
+    {
+        // --run-tests must never read or write the player's options file, and this must be set
+        // before the first UserOptions() call, the vsync read below. One scratch directory per
+        // process: docs/architecture.md's OptionsStore entry has the shard race that settled it.
+        if (_spec.Probes.RunTests)
+        {
+            string scratchOptions = Path.Combine(Path.GetTempPath(), "CSVM", "run-tests-options",
+                System.Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            if (Directory.Exists(scratchOptions))
+            {
+                Directory.Delete(scratchOptions, recursive: true);
+            }
+
+            Directory.CreateDirectory(scratchOptions);
+            OptionsStore.DirectoryOverride = scratchOptions;
+            CSVM.Bindings.BindingStore.DirectoryOverride = scratchOptions;
+        }
+
+        // After the options directory is settled, since both read the saved options.
+        LiveSettings.ApplyWindowAtLaunch(_spec, GetWindow());
+        WindowResizeGuard.Install();
+    }
+
+    // The log, and what it says of the launch first.
+    private void OpenLog(LaunchRoots roots)
+    {
+        // --debug-anim opens the call-site gates of the anim and sound families, so it is also the
+        // legacy spelling of their console filter. An explicit --log= is applied after it and can
+        // still narrow either one.
+        if (_spec.Labs.DebugAnim)
+        {
+            Log.Configure("anim:debug,sound:debug");
+        }
+        foreach (string logSpec in _spec.Host.LogSpecs)
+        {
+            Log.Configure(logSpec);
+        }
+        // Opened under the session shape's name (it names the file) and before anything else can
+        // log. The sink always takes every category at every level; --log= only widens what the
+        // console additionally shows.
+        Log.Open(roots.Repo, _spec.ModeName, BuildVersion.Current, _exported);
+        // Every persisted store resolves against this root (profiles, hangar planes, bindings,
+        // options). Outside portable mode it derives from the project name alone, so a worktree run
+        // shares it with the main checkout. Printed so a "not found" is answered, not guessed.
+        Log.Info("core", $"user={UserData.Root}{(UserData.Portable ? " (portable)" : "")}");
+        // Named while the run is live, because a crash never reaches the mirror in _ExitTree.
+        // This is then the only pointer to the traces our own sink cannot see.
+        if (EngineLogFileArg() is { } own)
+            Log.Info("core", $"engine log={own} (--log-file)");
+        else
+            Log.Info("core", $"engine log={Path.Combine(OS.GetUserDataDir(), "logs", "godot.log")} (mirrored beside this one on quit)");
+        foreach (var (old, replacement) in _spec.Deprecated)
+        {
+            Log.Warn("core", $"deprecated flag={old} use={replacement}");
+        }
+        // Before any door is built or suite runs: a door reads the game port as it is constructed.
+        if (_spec.Match.NetPortBase is { } netPortBase)
+        {
+            Net.NetPorts.Use(netPortBase);
+            Log.Info("core", $"net ports: game {Net.NetPorts.Game} lan {Net.NetPorts.Lan} (--net-port-base)");
+        }
+        // Ahead of --dump-config, same reason as the instruments: registers the two
+        // hitchSidecar.* keys. After Log.Open, since its path derives from the log's.
+        _instruments.OpenSidecar(roots.Repo, _exported);
+    }
+
+    // True ends the launch: a scripted one below the memory floor, or one whose synthetic data failed.
+    private bool RefusesToRun(LaunchRoots roots)
+    {
+        // Before anything heavy loads: a scripted launch below the memory floor ends here. A
+        // release build has no ledger to join.
+        if (!_exported && Tooling.MemoryAdmission.Refuses(OS.GetCmdlineUserArgs(), roots.Repo))
+        {
+            GetTree().Quit(Tooling.MemoryAdmission.TripwireExitCode);
+            return true;
+        }
+
+        // A failed --synthetic-data tree ends the run. Reading the install instead would pass it on
+        // data nobody asked for, and an empty tree would only skip every suite.
+        if (_syntheticError != null)
+        {
+            Log.Error("core", $"--synthetic-data could not write its tree: {_syntheticError}");
+            GetTree().Quit(1);
+            return true;
+        }
+        return false;
+    }
+
+    // --copy-game-files: the source's game files into the data root's install folder, then quit.
+    private bool CopiesGameFiles(LaunchRoots roots)
+    {
+        if (_spec.Host.CopyGameFiles is { } copySource)
+        {
+            GetTree().Quit(Extraction.GameFileCopy.RunToLog(copySource, roots.Data) ? 0 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    // --headless + --screenshot can never produce a frame: the dummy renderer's GetImage()
+    // never returns, so the capture loop never counts down. Reject the combo here, before
+    // any session builds, rather than let it hang as an orphan holding the log handle.
+    private bool RefusesHeadlessShot()
+    {
+        if (_spec.Probes.ScreenshotPath != null && DisplayServer.GetName() == "headless")
+        {
+            Log.Error("core", $"--screenshot needs a real GPU context; --headless never renders a capturable frame, drop one of the two flags");
+            GetTree().Quit(1);
+            return true;
+        }
+        return false;
+    }
+
+    // The master seed, and the conditions a deterministic run is taken under.
+    private void SeedLaunch()
+    {
+        // What a pure value cannot do: draw an unpinned seed from the clock. A deterministic run
+        // (and the anim debugger) pins it. Applied here too, because the dump tools quit before
+        // any session builds and must draw the resolved master rather than a zero one.
+        _processSeed = _spec.PinnedSeed ?? Rng.TimeSeed();
+        _masterSeed = _processSeed;
+        Rng.Reset(_masterSeed, _spec.SeedPinned);
+        LogMasterSeed();
+        // Announce the whole resolved bundle on one line, so any capture or log carries the exact
+        // conditions it was taken under. No reader has to remember what --det implies. Every constituent is named with its value, including the ones a flag overrode.
+        if (_spec.Det)
+        {
+            // The git-ignored dev tuning file would otherwise make a deterministic capture a
+            // function of one machine's uncommitted state, see docs/verification.md's DET-8.
+            // Pass --no-det to capture with your overrides applied.
+            int dropped = Config.OverrideCount;
+            Config.ClearOverrides();
+            ulong liverySeed = _spec.Aircraft.PaintSeedExplicit ? _spec.Aircraft.PaintSeed : Rng.SeedFor(Rng.Paint);
+            float dtMs = GameClock.FixedDt * 1000f;
+            Log.Info("core", $"det clock=fixed dt_ms={dtMs:0.###} seed={_masterSeed} spawn={_spec.Placement.SpawnIndex} livery_seed={liverySeed} pads=off jitter={_spec.Placement.JitterDeg:0.###} config=defaults dropped_overrides={dropped} via={_spec.DetVia}");
+        }
+        else if (_spec.Placement.NoDet && (_spec.DetExplicit || _spec.ScriptedBy.Length > 0))
+        {
+            string wouldBe = _spec.DetExplicit ? "--det" : _spec.ScriptedBy;
+            Log.Info("core", $"no-det: {wouldBe} would run deterministically, wall-clock sim clock, unpinned randomness seed={_masterSeed}");
+        }
+    }
+
+    // The gains and the reach of every sound.
+    private void SettleSound()
+    {
+        // After the --det block, so a deterministic run reads the flag but not the tuning file that
+        // ClearOverrides just dropped. Before the early-quit probes, so --run-tests and the
+        // --dump-* wrappers are covered by the same gain an interactive launch gets.
+        _audio.ApplyMasterVolume(_spec.Host.Volume, _exported);
+        // After it, so the two are read in the order they multiply. The developer gain is on bus 0
+        // and the player's mix on the three buses under it. ⚠ --det reads no saved level, the same
+        // rule the saved graphics word follows. SavedLevels owns that drop.
+        var savedMix = AudioMix.SavedLevels(_spec.Det);
+        AudioMix.Apply(savedMix.Master, savedMix.Music, savedMix.Effects, savedMix.Voice);
+        // Logged on every launch, not only when a flag moved it, so a run's record says what reach
+        // it played at. The flag wins over config.json's key.
+        float? configScale = Config.FloatOverride("sound.rangeScale", Mech3.Files.SoundFalloff.DefaultRangeScale);
+        bool configUsable = configScale > 0f;
+        if (_spec.Host.SoundRangeScale == null && configScale != null && !configUsable)
+        {
+            Log.Warn("sound", $"config.json sound.rangeScale={configScale} is not a positive number; ignored");
+        }
+
+        Mech3.Files.SoundFalloff.SetRangeScale(_spec.Host.SoundRangeScale
+            ?? (configUsable ? configScale : null) ?? Mech3.Files.SoundFalloff.DefaultRangeScale);
+        string rangeVia = _spec.Host.SoundRangeScale != null ? "--sound-range-scale"
+            : configUsable ? "config.json sound.rangeScale" : "default";
+        Log.Info("sound", $"sound range scale=x{Mech3.Files.SoundFalloff.RangeScale:0.###} via={rangeVia}, every positional RANGE pair and its cull multiplied");
+    }
+
+    // The options read once per launch. A --det run reads none of them.
+    private void SettleSavedOptions()
+    {
+        // The haptics toggle, defaulting ON where nothing is saved.
+        // ⚠ A deterministic run never rumbles. A golden sweep or a scripted probe must not reach
+        // the hardware on the desk, and no screen is drawn from this.
+        PadRumble.Enabled = !_spec.Det && OptionsStore.UserOptions().Load().Rumble != false;
+        // The rocket carve, defaulting OFF: the original carves nothing in play. ⚠ No screen offers
+        // it. The saved key and --craters are its only doors, read here and nowhere else. A --det
+        // run drops the key, keeping every golden clear of a bowl; the flag survives it, for a probe.
+        CraterGate.Enabled = _spec.World.Craters
+            || (!_spec.Det && OptionsStore.UserOptions().Load().RocketCraters == true);
+        // The flight text block, defaulting OFF: the original draws no such readout. ⚠ No screen
+        // offers it. The saved key and --hud-text are its only doors, the same pair the carve has.
+        Flight.Hud.FlightHud.TextBlockEnabled = _spec.Aircraft.HudText
+            || (!_spec.Det && OptionsStore.UserOptions().Load().FlightTextBlock == true);
+        // The cockpit loop's throttle pitch, a remake-only rule. ⚠ No screen offers it; the saved key
+        // is its one door. A --det run drops the key, so a suite states the rule it tests.
+        bool? savedCockpitPitch = _spec.Det ? null : OptionsStore.UserOptions().Load().CockpitEnginePitch;
+        Flight.Audio.FlightAudio.CockpitLoopPitched = savedCockpitPitch ?? Flight.Audio.FlightAudio.CockpitLoopPitchedDefault;
+        Log.Info("sound", $"cockpit engine pitch: pitched={Flight.Audio.FlightAudio.CockpitLoopPitched} via={(savedCockpitPitch.HasValue ? "options.json" : "default")}");
+        // The sound mode and Hit Confirm, Original Sound with no confirm under --det, so no golden
+        // hears the remix. The remix's amounts are read whatever the mode, an apply switching live.
+        SoundModeSetting.ApplySaved(_spec.Det);
+    }
+
+    // The sound, subtitle, texture and model packs beside the game's files.
+    private void OpenPacks(LaunchRoots roots)
+    {
+        var dataRoot = roots.Data;
+        // The sound pack follows the texture packs' rule below, and opens first: the reload lays its
+        // override over the shipped file.
+        if (HdSounds.FolderFor(_spec.Host.HdSounds, _spec.Det, Config.GetString(HdSounds.ConfigKey, HdSounds.DefaultFolder)) is { } soundFolder)
+        {
+            HdSounds.Current = HdSounds.Open(dataRoot, soundFolder);
+        }
+        Flight.Audio.EnhancedSoundTuning.Reload();
+        // The subtitle table, read by no --det run so no golden depends on a folder one machine has.
+        if (!_spec.Det)
+        {
+            Subtitles.Current = Subtitles.Open(dataRoot, Config.GetString(Subtitles.ConfigKey, Subtitles.DefaultFolder));
+        }
+
+        // Here rather than per session: a briefing captions before its mission launches.
+        SubtitlesSetting.ApplySaved(_spec.Det);
+        // Before any texture loads. A deterministic run reads no pack, so no golden depends on what
+        // one machine dropped in; --hd= survives it, for a probe.
+        if ((_spec.Host.Hd ?? (_spec.Det ? null : Config.GetString("textures.hd", "Mods/HD"))) is { } hdFolder)
+        {
+            HdTextures.Current = HdTextures.Open(dataRoot, hdFolder);
+        }
+        // The model packs follow the same rule, and --no-hd-models beats every folder name.
+        if (!_spec.Host.NoHdModels && (_spec.Host.HdModels ?? (_spec.Det ? null : Config.GetString("models.hd", "Mods/HDModels"))) is { } modelFolder)
+        {
+            HdModels.Current = HdModels.Open(dataRoot, modelFolder);
+        }
+    }
+
+    // The plane mods, the paint jobs and the decal pictures.
+    private void OpenMods(LaunchRoots roots)
+    {
+        var dataRoot = roots.Data;
+        // Plane mods follow the packs' rule, so no suite or golden reads a user's Mods folder; --mods= survives it.
+        // BindGameData grafts each into planes.zbd.
+        // The patterns load at the first paint job worn, after BindGameData has bound the game files.
+        var patterns = new System.Lazy<PatternLibrary>(() => PatternLibrary.Load(RofFiles.For(dataRoot)));
+        PaintJobs.Shipped = PaintJobs.OpenShipped((pattern, skin) => patterns.Value.Skin(pattern, skin));
+        roots.Mods = _spec.Host.Mods ?? (_spec.Det || _spec.Probes.RunTests ? null : Flight.Hangar.ModPlanes.DefaultFolder);
+        if (roots.Mods is { Length: > 0 })
+        {
+            Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Open(dataRoot, roots.Mods);
+            PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(dataRoot, roots.Mods), (pattern, skin) => patterns.Value.Skin(pattern, skin));
+        }
+        // The decal pictures follow the same rule, so no suite or golden reads a player's folder.
+        if ((_spec.Host.Decals ?? (_spec.Det || _spec.Probes.RunTests ? null : UI.Hangar.DecalFolder.DefaultFolder)) is { Length: > 0 } decals)
+        {
+            UI.Hangar.DecalFolder.Current = UI.Hangar.DecalFolder.Open(dataRoot, decals);
+        }
+
+        Mech3.Paint.DecalPixels.Named = name => System.Linq.Enumerable.FirstOrDefault(UI.Hangar.DecalFolder.Current.Pictures, p => p.Name == name)?.Pixels;
+    }
+
+    // The game's files, and what is built over them alone.
+    private void ResolveGameData(LaunchRoots roots)
+    {
+        var dataRoot = roots.Data;
+        // After the asset shape, which the unpacked-folder preference reads. The chapter-dependent
+        // gamez/texture/mission paths resolve per session in StartSession.
+        // A synthetic tree's build bound the Original shell's view to its root; its game data takes that view.
+        _paths = BasePaths.Resolve(roots.Repo, dataRoot, _spec.Host, _spec.Det, () => Tooling.SyntheticGameData.Build(Extraction.RofFiles.For(dataRoot)));
+        BindGameData();
+        // After BindGameData, whose graft may skip a plane mod a scenario names. Player scenarios follow the plane mods' rule.
+        Session.Career.ScenarioLibrary.Current = Session.Career.ScenarioLibrary.Open(Session.Career.ScenarioLibrary.ShippedRoot,
+            roots.Mods is { Length: > 0 } ? Session.Career.ScenarioLibrary.FolderIn(dataRoot, roots.Mods) : null, Flight.Hangar.ModPlanes.Current);
+        // The player's own people follow the same rule.
+        if (roots.Mods is { Length: > 0 } mods)
+        {
+            Session.Career.ModPeople.Current = Session.Career.ModPeople.Open(Session.Career.ModPeople.FolderIn(dataRoot, mods));
+            Session.Career.CaptainPictures.Folder = Session.Career.CaptainPictures.FolderIn(dataRoot, mods);
+        }
+        _probeRunner = new Tooling.ProbeRunner(_paths);
+    }
+
+    // --dump: the game files' models into a folder for analysis scripts, then quit.
+    private bool DumpsGameFiles(LaunchRoots roots)
+    {
+        if (_spec.Probes.DumpPath is { } dumpFolder)
+        {
+            string dumpDir = Path.GetFullPath(Path.Combine(roots.Repo, dumpFolder.Length > 0 ? dumpFolder : Tooling.DumpGameFiles.DefaultFolder));
+            GetTree().Quit(Tooling.DumpGameFiles.Run(_paths.Game, dumpDir, _spec.World.ChapterGiven ? _spec.World.Chapter : null) ? 0 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    // What a run compared against a committed picture must not take from the machine it runs on.
+    private void PinCaptures()
+    {
+        // Which keymap a seat is built on, resolved before the first seat exists. A run compared
+        // against a committed golden, or a suite's, must not depend on the keymap saved at
+        // whoever's machine ran it (verification.md, DET-8).
+        CSVM.Bindings.LaunchBindings.Configure(_spec.Det || _spec.Probes.RunTests);
+        // A scrolling caption would put a capture's pixels on the frame count. The same runs hold
+        // every marquee at its start unless the aid names a phase.
+        CSVM.UI.Boards.BoardMarquee.PinnedSeconds = _spec.Labs.DebugMarquee ?? (_spec.Det || _spec.Probes.RunTests ? 0d : null);
+        // The logbook's motion likewise: those runs show every motion finished unless the aid names a time.
+        CSVM.UI.Menu.Original.LogbookMotion.LaunchPin = _spec.Labs.MenuTime
+            ?? (_spec.Det || _spec.Probes.RunTests ? CSVM.UI.Menu.Original.LogbookMotion.Settled : null);
+    }
+
+    // The graphics mode, and what follows it.
+    private void ResolveGraphics()
+    {
+        // After the --det block, so ClearOverrides has dropped a config graphics.mode; ahead of the
+        // clutter fade, which needs the mode to follow the pushed fog.
+        LiveSettings.ResolveGraphicsAtLaunch(_spec, GetViewport());
+        ShaderGlobals.RegisterGraded();
+        Mech3.City.CityGround.Folder = _spec.Look.CityGround;
+
+        // After every global: a listed shader reading one compiles against it. A --det run keeps no
+        // list unless --shader-list= names one, so no golden depends on what earlier loads wore.
+        string? shaderList = _spec.Host.ShaderList is { } named ? named : _spec.Det ? null : "user://shader_warm.json";
+        int warming = Mech3.ShaderTwins.LoadWarmList(string.IsNullOrEmpty(shaderList) ? null : ProjectSettings.GlobalizePath(shaderList));
+        if (warming > 0)
+            Log.Info("world", $"shader warm-up: {warming} listed shader(s), compiled behind the first load screen");
+    }
+
+    // The --dump-* reports over the game's data. Each quits with its own verdict.
+    private bool RunsDataProbe()
+    {
+        // --dump-markers: a pure-data report, print the marker rig tables and quit. Runs
+        // whether or not a content arg was given; --headless makes it windowless. Each dump
+        // quits with its own verdict, like --run-tests, never a false-clean exit code.
+        if (_spec.Probes.DumpMarkers)
+        {
+            GetTree().Quit(_probeRunner.DumpMarkers(_spec.Probes) ? 0 : 1);
+            return true;
+        }
+        // --dump-weapons: the same pure-data pattern for the typed weapons.json reader,
+        // dump every def and assert no key went unmapped.
+        if (_spec.Probes.DumpWeapons)
+        {
+            GetTree().Quit(_probeRunner.DumpWeapons(_spec.Probes) ? 0 : 1);
+            return true;
+        }
+        // --dump-loadout: bind each plane's stock loadout to its built model and report the
+        // resolved gun groups + hardpoints. A missing marker is a loud error here.
+        if (_spec.Probes.DumpLoadout)
+        {
+            GetTree().Quit(_probeRunner.DumpLoadout(_spec) ? 0 : 1);
+            return true;
+        }
+        // --dump-flight: pure data again, no world and no model, just the zrdr stats stepped
+        // through the manoeuvres the original was measured flying.
+        if (_spec.Probes.DumpFlight)
+        {
+            GetTree().Quit(_probeRunner.DumpFlight(_spec) ? 0 : 1);
+            return true;
+        }
+        // Prototype: CSVM_BC_WARM=1 runs the install step's texture pass alone and quits.
+        if (System.Environment.GetEnvironmentVariable("CSVM_BC_WARM") == "1")
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // Off the main thread, as the prepare screen runs it.
+            var (filled, skipped, took) = System.Threading.Tasks.Task.Run(() => Session.World.TextureWarmup.Run(_paths.Data, (chapter, _, _) => Log.Info("world", $"warm-up: {chapter} at {clock.Elapsed.TotalSeconds:0.0} s"))).GetAwaiter().GetResult();
+            Log.Info("world", $"warm-up: {filled} encoded, {skipped} cached or left, {took.TotalSeconds:0.0} s on {System.Environment.ProcessorCount - 1} workers, {System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds:0} s CPU");
+            GetTree().Quit(0);
+            return true;
+        }
+        // --dump-mips: what the texture archive's mip chains actually hold, level by level, beside
+        // the authored levels they should be, the before/after instrument for --mips=.
+        if (_spec.Probes.DumpMips)
+        {
+            GetTree().Quit(_probeRunner.DumpMips(_spec) ? 0 : 1);
+            return true;
+        }
+        // --dump-ai: the five AI data families read straight off the extraction, no world and no
+        // scene. No reader is built for a family that has none yet (aiv/ai.zrd/zeppelins/egen).
+        // See Probes.Ai.
+        if (_spec.Probes.DumpAi)
+        {
+            GetTree().Quit(_probeRunner.DumpAi(_spec.Probes) ? 0 : 1);
+            return true;
+        }
+        // --dump-moonlit: the moonlit candidate table, read off the weather and the domes'
+        // sky cards with no world built. See Probes.Moonlit.
+        if (_spec.Probes.DumpMoonlit)
+        {
+            GetTree().Quit(_probeRunner.DumpMoonlit() ? 0 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    // --dump-generated-map: the generated stage's map, rendered off-screen and written, no world built. Deferred,
+    // since a render before the first frame reads back blank.
+    private bool DumpsGeneratedMap(LaunchRoots roots)
+    {
+        if (_spec.Probes.DumpGeneratedMap is { } mapPath)
+        {
+            if (_spec.World.GeneratedSeed is not { } mapSeed || _spec.World.GeneratedBiome is not { } mapBiome)
+            {
+                Log.Error("world", $"--dump-generated-map needs --stage=generated:<biome>[-coast],<seed>");
+                GetTree().Quit(1);
+                return true;
+            }
+
+            bool mapCoast = _spec.World.GeneratedCoast;
+            // A career seed's strike pins its airfield, as the flight's world build does.
+            var mapPins = Session.Career.GeneratedSites.PinsFor(Session.Career.CareerSorties.ContractFor(_spec.World)?.Contract, SeamTiles.Load(mapBiome), mapCoast, mapSeed);
+            string mapFile = mapPath.Length > 0 ? mapPath
+                : Path.Combine(roots.Repo, ".scratch", $"generated-map-{mapBiome}{(mapCoast ? GeneratedWorld.CoastSuffix : "")}-{mapSeed}.png");
+            Callable.From(() => GetTree().Quit(Mech3.Generated.GeneratedMap.Dump(mapBiome, mapSeed, mapFile, mapCoast, mapPins) ? 0 : 1)).CallDeferred();
+            return true;
+        }
+        return false;
+    }
+
+    // --dump-sticks: the SDL2 stick roster with each stick's counts and resting reads; fails
+    // only when no SDL2 loads, since zero sticks is a valid answer.
+    private bool DumpsSticks(LaunchRoots roots)
+    {
+        if (_spec.Probes.DumpSticks)
+        {
+            GetTree().Quit(Sticks.StickPump.Dump(roots.SdlRepo, roots.SdlData, _spec.Probes.DumpSticksWatch) ? 0 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    // The tuning registry made complete, and its template under --dump-config.
+    private bool DumpsTuning(LaunchRoots roots)
+    {
+        // Exercises the wired modules once so Config's tuning registry is complete. It then flags
+        // any config.json key no tunable matched, data-free, so a typo is caught before flight.
+        TuningWarmup.Run();
+        Config.ReportOrphans();
+        // --dump-config: write a fully-populated tuning template (every registered key + its default,
+        // nested by block) to the scratch folder and quit. It is the copy-and-edit source for config.json.
+        if (_spec.Probes.DumpConfig)
+        {
+            string dumpPath = Path.Combine(roots.Repo, ".scratch", "config.dump.json");
+            Config.DumpConfig(dumpPath);
+            Log.Info("core", $"config: wrote {Config.RegisteredCount}-key tuning template to ./.scratch/config.dump.json");
+            GetTree().Quit();
+            return true;
+        }
+        return false;
+    }
+
+    // The pads and the sticks, and their roster in the log.
+    private void OpenPads(LaunchRoots roots)
+    {
+        // Gamepad hotplug: every input read asks Pads.Connected(), whose roster the same signal
+        // renews, so a pad plugged in mid-game works at once. Log the roster at launch and every
+        // connect/disconnect so a silent pad is diagnosable from the console.
+        if (Pads.Disabled)
+            Log.Info("core", $"gamepad: off (--no-pads, or the --det bundle), ignoring every device (keyboard/scripted input only)");
+        else
+            Input.Singleton.JoyConnectionChanged += (device, connected) =>
+            {
+                if (connected)
+                    Log.Info("core", $"gamepad connected: device {device} \"{Input.GetJoyName((int)device)}\" guid={Input.GetJoyGuid((int)device)}");
+                else
+                    Log.Info("core", $"gamepad disconnected: device {device}");
+            };
+        var padsAtLaunch = Pads.Connected();
+        if (Pads.Disabled)
+        {
+            // nothing more to report, the roster is deliberately empty
+        }
+        else if (padsAtLaunch.Length == 0)
+            Log.Info("core", $"gamepad: none at launch (hotplug live, connect any time)");
+        else
+            foreach (int p in padsAtLaunch)
+                Log.Info("core", $"gamepad: device {p} \"{Input.GetJoyName(p)}\" guid={Input.GetJoyGuid(p)} info={Input.GetJoyInfo(p)}");
+        // After the pad roster, which the stick roster subtracts. Once per process, like the pads;
+        // a run under --no-pads (so every test and golden) never loads SDL2 at all.
+        if (Sticks.StickPump.Start(roots.SdlRepo, roots.SdlData) is { } stickPump)
+        {
+            AddChild(stickPump);
+        }
+    }
+
+    // The light, the live settings and the one camera.
+    private void BuildView()
+    {
+        SetupLighting();
+        _settings = new LiveSettings(this, _sun, _env, subject => Boards.SwitchScreen(subject));
+        // GameSession re-applies these same two framings per launch. The decoded world base serves
+        // every camera that draws the world, and the viewer's own 50 a model on a stage.
+        _camera = new Camera3D
+        {
+            Fov = _spec.Kind.Fly || _spec.Kind.Freecam || _spec.Kind.AnimLab ? CameraController.ExternalFovDeg : 50f,
+            Far = 40000f,
+        };
+        AddChild(_camera);
+        _orbit = new OrbitCamera(_camera);
+        if (_spec.Placement.Yaw is { } argYaw) _orbit.Yaw = argYaw;
+        if (_spec.Placement.Pitch is { } argPitch) _orbit.Pitch = argPitch;
+    }
+
+    // --run-tests: the in-engine assertion suites. Dispatched here, after the camera exists (a
+    // suite building a world resolves PLAYER_RANGE from it) and before any session is built. The
+    // suites build exactly the world/plane each of them needs and nothing else.
+    private bool RunsSuites()
+    {
+        if (_spec.Probes.RunTests)
+        {
+            int code = _probeRunner.RunTestSuites(_spec, this, _camera, out _clock);
+            GetTree().Quit(code);
+            return true;
+        }
+        return false;
+    }
+
+    // The headset path, where the launch asks for one.
+    private void BuildHeadset()
+    {
+        // OpenXR starts with the engine or not at all, and the --xr-sim stand-in only with its feature
+        // tag. Without either Boot builds nothing, so a flat launch draws and paces exactly as it did.
+        _xr = XrSession.Boot(GetViewport(), _camera, _instruments.RenderTime, _spec.Placement.XrSim);
+        if (_xr != null)
+        {
+            AddChild(_xr);
+            // A stereo root draws no canvas layer, so every board, menu and cinema built from here
+            // on draws on the screen instead. A flight is on view once its first frame is ready.
+            var rig = _xr.Rig;
+            System.Func<bool> flightLive = () => rig.Pane != null && _session is { InSession: true, FirstFrameReady: true };
+            // A presenting cutscene plays on the screen as a stereo pair, converged on its letterbox.
+            rig.CutscenePlays = () => _session?.Cutscene is { Playing: true, Presenting: true };
+            _theater = Display.TheaterScreen.Build(
+                GetViewport(), _camera, () => rig.Origin.GlobalTransform,
+                flightLive,
+                eyeFeed: true,
+                cutscene: () => rig is { Screening: true, Pane: { } pane } && _session?.Cutscene is { } film
+                    ? new Display.TheaterCutscene(pane.Camera, Display.StereoPair.ConvergenceM(Mathf.Abs(film.CardBox.GetCenter().Z)), film.FilmRowsShown)
+                    : null,
+                interocular: () => XrEyeFeed.InterocularM,
+                // A board raised in flight is a 4:3 one, whatever the menu last showed.
+                boardWidth: () => !flightLive() && _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original
+                    ? original.BoardWidth : Display.BoardFit.AuthoredWidth);
+            AddChild(_theater);
+            // The hand controllers' laser pointer on it, or the mouse held in the window. Its own
+            // cursor cannot reach across the eye-size layout a stereo root lays its 2D out in.
+            AddChild(UI.Boards.TheaterPointer.Build(GetViewport(), _theater, () => rig.Origin.GlobalTransform, eyeFeed: true,
+                holdMouse: MouseCapture.HoldForTheater));
+            // Every cut the headset sees lands on black, and the optional vignette closes in on turns.
+            rig.Fade = new XrFade();
+            var theater = _theater;
+            var comfort = UI.Boards.ComfortQuads.Build(rig.Fade, () => rig.Origin.GlobalTransform, flightLive,
+                () => theater.BoardShown, () => VrVignetteSetting.Current);
+            rig.Cut += comfort.OnCut;
+            AddChild(comfort);
+            ApplyVrComfort(VrRenderScaleSetting.SavedWord(_spec.Det), VrVignetteSetting.SavedWord(_spec.Det));
+        }
+
+        // VR is one local seat in every mode, so a command line asking for splitscreen flies one.
+        if (_xr != null && _spec.Aircraft.Players > 1)
+        {
+            Log.Warn("core", $"xr: --players={_spec.Aircraft.Players} refused, {PlayerSetupFeature.VrOneSeat} Flying one seat");
+            _spec = _spec.WithOneSeat();
+            _cli = _cli.WithOneSeat();
+        }
+    }
+
+    // What draws over every screen of the process.
+    private void BuildOverlays(LaunchRoots roots)
+    {
+        // The F14 / --debug-fps readout, process-wide like the camera so it works at the
+        // launchscreen too. Built after the --run-tests/--dump-* early exits, which render no
+        // frame it would have anything to show.
+        AddChild(_instruments.BuildHud());
+
+        // The version stamp on the menu, process-wide for the same reason and built beside it. The
+        // build a capture came from is a fact about the binary, not about a presentation.
+        _buildStamp = new UI.Screens.BuildStamp(roots.Repo, _exported);
+        AddChild(_buildStamp);
+        // A Game Mode refusal stands in the Original menu's own warning box, the stamp's dialog elsewhere.
+        _buildStamp.Messagebox = words => _menu.Host?.Active is UI.Menu.Original.OriginalPresentation original && original.RaiseWarning(words);
+        // Exported only, so an editor run, a worktree, the suites and agents never ask GitHub. A
+        // --det capture of an export does not either, or the stamp would depend on the network.
+        // RecompLauncher and Quiver install every release themselves and forbid an update check.
+        if (_exported && !_spec.Det && Config.GetBool(ReleaseCheck.Key, ReleaseCheck.DefaultEnabled)
+            && System.Environment.GetEnvironmentVariable("RECOMPLAUNCHER") != "1")
+        {
+            _buildStamp.Watch(ReleaseCheck.Start(BuildVersion.Current));
+        }
+
+        // The strip over Steam's on-screen keyboard, process-wide because the menus, the extraction
+        // screen and the flight chat all raise it. It draws nothing on any other machine.
+        AddChild(new UI.Screens.ScreenKeyboardEcho());
+        if (ScreenKeyboard.Available)
+        {
+            Log.Info("core", $"screen keyboard: available (SteamOS in Game Mode)");
+        }
+
+        // --debug-net, process-wide like the two above: the session it reads comes and goes.
+        if (_spec.Labs.DebugNet)
+        {
+            _netReadout = new UI.Overlays.NetReadout();
+            AddChild(_netReadout);
+        }
+    }
+
+    // Only on the path a recipient takes; a content arg is a developer's, who reads the log.
+    // ⚠ Keep this ahead of the music's build. A copy may replace the data root's copy, which an
+    // open sound archive would hold. The source-notes aid asks the questions in a scripted run.
+    private bool AsksForGameFiles()
+    {
+        if (_spec.ShowsMenu && _spec.Kind.MovieName == null
+            && _gameFiles.Show(_paths, _spec, _cli.Kind.MenuStartScreen, ask: (!_spec.Det && !_spec.IsScripted) || _cli.Kind.MenuStartScreen == "source-notes"))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    // --movie=: one cinema, then quit. No world, menu or session stands behind it. The audio
+    // sync can be judged at the controls that way, before any flow plays a cinema.
+    private bool PlaysMovie()
+    {
+        if (_spec.Kind.MovieName is { } cinemaName)
+        {
+            _audio.PlayCinema(cinemaName, () => GetTree().Quit());
+            return true;
+        }
+        return false;
+    }
+
+    // The menu, or an editor in its place.
+    private bool OpensScreen()
+    {
+        // No content-selecting arg (or explicit --menu): show the launchscreen. Its selection
+        // derives the session spec and calls LaunchSession, so there is one downstream build
+        // path; Esc from a menu-launched flight returns here (ReturnToMenu).
+        if (_spec.ShowsMenu)
+        {
+            EnterMenu();
+            return true;
+        }
+
+        // --scenario-editor or --scenario-flight: the editor in the menu's place, over no career and no world.
+        if (_spec.Labs.ScenarioEditor != null || _spec.Labs.ScenarioFlightFile != null)
+        {
+            UI.Menu.Original.ScenarioEditorScreen.TestFlight = FlyScenario;
+            _editor = new UI.Menu.Original.ScenarioEditorScreen(_paths.DataRoot, _paths.Data, _spec.Labs.ScenarioEditor, _spec.Labs.ScenarioFlightFile);
+            AddChild(_editor);
+            return true;
+        }
+
+        if (_spec.Labs.PaintEditor is { } paintJob)
+        {
+            if (PaintJobs.Current.Folder == null)
+            {
+                Log.Error("core", $"--paint-editor has no paint folder: a deterministic run needs --mods=");
+                BlankAndQuit();
+                return true;
+            }
+
+            OpenPaintEditor(null, paintJob.Length == 0 ? null : paintJob);
+            return true;
+        }
+        return false;
+    }
+
+    // The flight the command line names.
+    private void LaunchFlight()
+    {
+        // Before the build, because the session reads its wire in its own constructor.
+        _net.OpenCli(_spec, _paths.Data.Messages);
+        _net.SeatLocalField(_spec, _paths.Data.Messages, Flight.Modes.CourseLibrary.ForLaunch(_paths.DataRoot, _spec.Det));
+        // A CLI launch has no load screen, so the cover is the whole of what stands between the
+        // build and the session's first real frame. Same rule as the interactive paths: a session
+        // starts from dark, whatever opened it.
+        RaiseStartCover();
+        LaunchSession();
     }
 
     /// <summary>Empties the worker pool's low-priority queue before the engine's exit asks every
@@ -1737,7 +1877,7 @@ public partial class Launcher : Node3D
     /// <paramref name="offerLeave"/>, Esc asks to leave, and a Yes leaves a guest's start or calls a
     /// host's off for every machine. Internal for the suite that drives a held start.</summary>
     internal static StartHoldFrame HoldLoadBoard(
-        UI.Screens.LoadBoard? board, GameSession session, Mech3.Messages messages, bool offerLeave = false)
+        UI.Screens.LoadBoard? board, GameSession session, Mech3.Files.Messages messages, bool offerLeave = false)
     {
         if (session.Wire.StartCancelled)
         {
@@ -1856,7 +1996,7 @@ public partial class Launcher : Node3D
         LoadProgress.Report(LoadStep.RenderState);
         // Set per launch, not once at startup: a relaunch can change chapter, and the original
         // re-sources the new chapter's adjust.gw at the same point.
-        float mipBias = Mech3.TextureArchive.MipBias(_paths.Data.Interp, _spec.World.Chapter);
+        float mipBias = Mech3.Files.TextureArchive.MipBias(_paths.Data.Interp, _spec.World.Chapter);
         RenderingServer.GlobalShaderParameterSet("csky_mip_bias", mipBias);
         Log.Info("world", $"mip bias: {_spec.World.Chapter} adjust.gw MipBias={mipBias.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}");
         LoadProgress.Report(LoadStep.ChapterPaths);
@@ -1986,7 +2126,7 @@ public partial class Launcher : Node3D
         // Before the boot sequence, whose frames would draw the empty world too.
         DrawMenuWorld(false);
         // A player's flight survives a bad rig.json, flying without it; every other launch keeps the throw.
-        Mech3.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
+        Mech3.Scene.PlaneRigPatch.PlayerNotice = message => _menu.Host?.Features.Get<MenuNoticeFeature>().Post(message);
         if (_spec.PlaysBootSequence)
         {
             UI.Screens.LogoCard.Play(this, () => _audio.PlayBoot(() => ShowMenu(MenuReturnDestination.TopLevel)));
@@ -1996,171 +2136,25 @@ public partial class Launcher : Node3D
         ShowMenu(MenuReturnDestination.TopLevel);
     }
 
-    // The screen a menu launch stops at, before any sound archive opens. It is the picker when no
-    // game files were found or the menus cannot read them. Otherwise it is the photosensitivity warning
-    // and the question, each owed once.
-    // False when there is nothing to show. Esc leaves through _UnhandledInput, which quits.
-    // ⚠ Only a player at the controls is asked a question; a scripted run never saves an answer.
-    private bool ShowSourceScreen(bool ask)
+    // The game files the player picked. Nothing rebinds itself.
+    private BasePaths TakeGameFiles(IGameFileSource source)
     {
-        // --menu=flash-warning shows the photosensitivity warning alone, every time, and saves nothing.
-        bool warningAid = _cli.Kind.MenuStartScreen == "flash-warning";
-        bool readable = UI.Menu.Original.OriginalAvailability.Load(_paths.DataRoot, out string? fault) != null;
-        if (_spec.Host.SyntheticData && readable)
-        {
-            return false;
-        }
-
-        string? refused = readable ? null : _paths.Game is { } game ? $"'{game.Location}' ({fault})" : _spec.Host.SyntheticData ? fault : null;
-        var store = _spec.IsScripted || warningAid ? null : OptionsStore.UserOptions();
-        string? remembered = _spec.Det ? null : Extraction.RememberedInstall.Get();
-        var roots = Extraction.InstallSearchRoots.ForThisMachine() with { Beside = _paths.RepoRoot };
-        var candidates = Extraction.InstallLocator.Candidates(roots, remembered);
-        string preFill = candidates.Count > 0 ? candidates[0] : remembered ?? string.Empty;
-        var flow = new UI.Screens.SourceFlow(_paths.DataRoot, readable ? _paths.Game : null, preFill, store, ask && !warningAid,
-            warn: warningAid || _spec.WarnsOfFlashing)
-        { Refused = refused };
-        if (flow.View == UI.Screens.SourceView.Done)
-        {
-            return false;
-        }
-
-        if (flow.View == UI.Screens.SourceView.Asking)
-        {
-            // The picker leaves only through a pick, which loads new game data. Its copy may replace
-            // the folder this data's sound archive holds open, which Windows refuses to rename.
-            _paths.Data.Sounds?.Dispose();
-            Log.Error("core", $"no game files: {(refused == null ? "none found" : "the menus cannot read " + refused)}, showing the picker remembered={remembered ?? "none"} candidates={candidates.Count} prefill={(preFill.Length == 0 ? "none" : preFill)}");
-        }
-        else
-        {
-            Log.Info("core", $"game files: {_paths.Game?.Location}, asking {flow.View} once");
-        }
-
-        _sourceScreen = UI.Screens.SourceScreen.Build(flow, LeaveSourceScreen, BlankAndQuit);
-        AddChild(_sourceScreen);
-        Callable.From(() => ApplySourceAid(_cli.Kind.MenuStartScreen)).CallDeferred();
-        return true;
+        _paths = _paths with { Game = source, Data = GameData.Load(source, _paths.Data.ModFolder) };
+        BindGameData();
+        _probeRunner = new Tooling.ProbeRunner(_paths);
+        return _paths;
     }
 
-    // The screen's hand-back. A pick or a copy rebinds the game files, their models and the UI
-    // archive's view, as the launch bound them after BasePaths.Resolve. Nothing rebinds itself.
-    private void LeaveSourceScreen()
+    private void LeaveGameFiles()
     {
-        var flow = _sourceScreen!.Flow;
-        RemoveChild(_sourceScreen);
-        _sourceScreen.QueueFree();
-        _sourceScreen = null;
-        if (flow.Warned)
-        {
-            // The warning's Reduce Flashing choice, from the screen itself: the options file may not have taken it.
-            ReduceFlashingSetting.Lookup.ResolveFrom(_spec.WordFlags[ReduceFlashingSetting.Lookup],
-                flow.FlashingPicked ? flow.ReduceFlashing : WordSettings.ReadSaved(_spec.Det)[ReduceFlashingSetting.Lookup],
-                new SettingContext(_spec.Det, GraphicsMode.Enhanced, WordSettings.Panes));
-        }
-
-        if (flow.Picked && flow.Source is { } source)
-        {
-            foreach (string missing in flow.Missing)
-            {
-                Log.Warn("core", $"game files: the copy found no {missing} in the source");
-            }
-
-            Log.Info("core", $"game files: {source.Location}, picked");
-            _paths = _paths with { Game = source, Data = GameData.Load(source, _paths.Data.ModFolder) };
-            BindGameData();
-            _probeRunner = new Tooling.ProbeRunner(_paths);
-
-            // The pick's own menus may not read either, which asks again with the fault named.
-            if (ShowSourceScreen(ask: false))
-            {
-                return;
-            }
-        }
-
         _audio.Build(_paths, _masterSeed);
         EnterMenu();
     }
 
-    // The game data's UI archive view, bound to the data root for the consumers that hold only a
-    // root, and planes.zbd's shipped polygon patches. A synthetic tree bound its own view while it
-    // was built, and has no game files to patch.
-    private void BindGameData()
-    {
-        if (!_spec.Host.SyntheticData)
-        {
-            Extraction.RofFiles.Bind(_paths.DataRoot, _paths.Data.Rof);
-            _paths.Data.Planes?.ApplyShippedPolygonPatches("planes");
-        }
-
-        // With no game files only the source screen shows, in the player's own language. A scripted
-        // run reads English there on every machine.
-        Lines.Use(_paths.Game != null || _spec.Host.SyntheticData ? Lines.OfResource(UiStrings.TryLoad(_paths.DataRoot)?.Language ?? 0)
-            : _spec.Det || _spec.IsScripted ? Lines.English : OS.GetLocaleLanguage());
-        Log.Info("ui", $"lines: language={Lines.Language}");
-        BindModPlanes();
-    }
-
-    // Each plane mod's airframe into the game data's planes.zbd, and its id into the airframe registry
-    // once. A mod whose model or id fails here is skipped as a load skip is.
-    private void BindModPlanes()
-    {
-        if (_paths.Data.Planes is not { } planes)
-        {
-            return;
-        }
-
-        foreach (var mod in Flight.Hangar.ModPlanes.Current.Planes)
-        {
-            try
-            {
-                byte[] model = mod.Read(Flight.Hangar.ModPlanes.ModelFile) ?? throw new InvalidDataException($"{Flight.Hangar.ModPlanes.ModelFile} is unreadable");
-                ModAirframes.Add(planes, mod.Id, mod.Cockpit ?? mod.KindOf, model, mod.Livery());
-                if (AirframeRegistry.Shared.Find(mod.Id) == null)
-                {
-                    AirframeRegistry.Shared.Register(mod.Id, mod.Name, mod.KindOf);
-                }
-            }
-            catch (System.Exception e) when (e is InvalidDataException or System.ArgumentException)
-            {
-                Flight.Hangar.ModPlanes.Current = Flight.Hangar.ModPlanes.Current.Skip(mod, e.Message);
-            }
-        }
-
-        var missions = CampaignSequence.Load(_paths.Data.Zrdr);
-        foreach (var mod in Flight.Hangar.ModPlanes.Current.Planes)
-        {
-            mod.BindCampaign(missions);
-        }
-
-        UI.Hangar.ModPlaneArt.Bind(planes, Flight.Hangar.ModPlanes.Current, Path.Combine(OS.GetUserDataDir(), UI.Hangar.ModPlaneArt.CacheFolder));
-        // The launch's own chapter's textures, which its first session then holds already.
-        Callable.From(() => UI.Hangar.ModPlaneArt.RenderPending(this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures)).CallDeferred();
-    }
-
-    // The screen's screenshot doors, through --menu= like the menu's own: source-picker[:<folder>]
-    // opens the picker, and source-pick:<path> fills the field and presses Use these files.
-    private void ApplySourceAid(string aid)
-    {
-        if (_sourceScreen is not { } screen)
-        {
-            return;
-        }
-
-        int colon = aid.IndexOf(':');
-        string name = colon < 0 ? aid : aid[..colon];
-        string? argument = colon < 0 ? null : aid[(colon + 1)..];
-        switch (name)
-        {
-            case "source-picker":
-                screen.OpenPicker(argument);
-                break;
-            case "source-pick" when argument != null && screen.Flow.View == UI.Screens.SourceView.Asking:
-                screen.Flow.InstallPath = argument;
-                screen.Press(screen.DefaultButton.Text);
-                break;
-        }
-    }
+    // The textures are the launch's own chapter's, which its first session then holds already. They are
+    // read on the next idle frame, when a seeded race has settled that chapter.
+    private void BindGameData() =>
+        GameDataBinding.Bind(_paths, _spec, this, () => _paths.Data.LoadChapter(_spec.World.Chapter, _spec.World.Mission).Textures);
 
     // Whether the window's viewport draws the 3D world. The flat menu's world is empty under the
     // black backdrop, yet drawing it ran TAA and the Enhanced passes each frame. Their first frame
@@ -2366,7 +2360,7 @@ public partial class Launcher : Node3D
     // The in-flight Preferences leaf both pause boards open, composed by ProcessMenu. Its options
     // apply is PersistOptions, as the menu's is. ⚠ No ShowMenu: the flight returns to the sheet
     // over its own world, not tearing down what the pause stands on.
-    private UI.Screens.PausePreferences? BuildPauseOptions() => _menu.PauseOptions(PersistOptions);
+    private UI.Menu.Original.PausePreferences? BuildPauseOptions() => _menu.PauseOptions(PersistOptions);
 
     // The host's exit sink: the one place a menu leaves through. The host has already hidden the
     // presentation, with its state kept so a failed build can show it again where it stood.
@@ -3008,7 +3002,7 @@ public sealed record LauncherContext
     /// or answers null where the install carries no decoded menu layout for it to compose from. A
     /// factory rather than the node, since the session parents it and only the Launcher holds the
     /// layout, the shared rebinding feature, the menu's audio and the options file's writer.</summary>
-    public System.Func<UI.Screens.PausePreferences?>? PauseOptions { get; init; }
+    public System.Func<UI.Menu.Original.PausePreferences?>? PauseOptions { get; init; }
 
     /// <summary>A campaign mission ended, won or lost: the Launcher frees this session a frame later
     /// and shows the menu at the debrief of the named profile's flown mission, carrying the result
@@ -3043,5 +3037,5 @@ public sealed record LauncherContext
     /// <summary>A decode store shared with other builds in this process, or null to decode afresh.
     /// The test harness hands its own in, so a suite's sessions decode a chapter once. A launch
     /// leaves it null, so a session retains nothing of a chapter it has left.</summary>
-    public Mech3.DecodeCache? Decode { get; init; }
+    public Mech3.Files.DecodeCache? Decode { get; init; }
 }

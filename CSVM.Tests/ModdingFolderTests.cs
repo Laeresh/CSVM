@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using CSVM.Extraction;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using CSVM.Tooling;
 using Xunit;
@@ -93,7 +93,11 @@ public class ModdingFolderTests
     {
         string saved = Path.GetFullPath(TestData.TempDir());
         string named = Path.GetFullPath(TestData.TempDir());
-        string? Choose(params string[] args) => ModdingFolder.Choose(SessionSpec.Parse(args), () => saved);
+        string? Choose(params string[] args)
+        {
+            var spec = SessionSpec.Parse(args);
+            return ModdingFolder.Choose(spec.Host, spec.Det, () => saved);
+        }
 
         Assert.Equal(saved, Choose("--menu"));
         Assert.Equal(named, Choose("--menu", "--mod-folder=" + named));
@@ -101,7 +105,8 @@ public class ModdingFolderTests
         Assert.Null(Choose("--menu", "--det"));
         Assert.Equal(named, Choose("--menu", "--det", "--mod-folder=" + named));
         Assert.Null(Choose("--menu", "--synthetic-data", "--mod-folder=" + named));
-        Assert.Null(ModdingFolder.Choose(SessionSpec.Parse(new[] { "--menu" }), () => null));
+        var menu = SessionSpec.Parse(new[] { "--menu" });
+        Assert.Null(ModdingFolder.Choose(menu.Host, menu.Det, () => null));
     }
 
     [Fact]
@@ -242,14 +247,15 @@ public class ModdingFolderTests
     [InlineData("--menu")]
     public void WithNoFolderNamedAnExtractionBesideTheDataRootIsNotRead(string mode)
     {
-        var plain = BasePaths.Resolve(TestData.RepoRoot, TestData.DataRoot!, SessionSpec.Parse(new[] { mode, "--det" }), SyntheticGameData.Build);
+        var launch = SessionSpec.Parse(new[] { mode, "--det" });
+        var plain = BasePaths.Resolve(TestData.RepoRoot, TestData.DataRoot!, launch.Host, launch.Det, SyntheticGameData.Build);
         Assert.Null(plain.Data.ModFolder);
         Assert.Equal(GameData.RootZrdrPath, plain.Data.Zrdr.Archive);
         Assert.Equal("ZBD/C1/M02/zrdr.zbd", plain.Data.LoadChapter("C1", "M02").MissionZrdr.Archive);
 
         // Named, the same folder is read.
-        var named = BasePaths.Resolve(
-            TestData.RepoRoot, TestData.DataRoot!, SessionSpec.Parse(new[] { mode, "--det", "--mod-folder=" + TestData.ExtractedRoot }), SyntheticGameData.Build);
+        var moded = SessionSpec.Parse(new[] { mode, "--det", "--mod-folder=" + TestData.ExtractedRoot });
+        var named = BasePaths.Resolve(TestData.RepoRoot, TestData.DataRoot!, moded.Host, moded.Det, SyntheticGameData.Build);
         Assert.Equal(Path.GetFullPath(TestData.ExtractedRoot!), named.Data.ModFolder);
         Assert.StartsWith(Path.GetFullPath(TestData.ExtractedRoot!), named.Data.Zrdr.Archive, StringComparison.OrdinalIgnoreCase);
     }

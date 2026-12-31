@@ -5,8 +5,12 @@ using CSVM.Effects;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -195,7 +199,7 @@ internal static class AirBlastSuites
         var at = new Vector3(0f, 1500f, 6000f);
         player.Setup(new FlightModel(stats), null, new CamParams(), at, at + Vector3.Forward);
         ctx.Host.AddChild(player);
-        factory.BuildFlightCrashRuntime(player, builder, ctx.PlaneName, world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, verbose: false, planesGamez: ctx.Planes);
+        Rigs(ctx, factory).BuildFlightCrashRuntime(player, builder, ctx.PlaneName, world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, verbose: false, planesGamez: ctx.Planes);
         using var plane = new Doomed(player, factory);
         int before = blasts.BlastCount;
         plane.Kill(3f);
@@ -274,8 +278,12 @@ internal static class AirBlastSuites
             WorldScene = world.Session.Builder.Scene,
             CrashProgram = world.Session.Program,
         };
-        return new FlightRoster(FlightRosterPolicy.From(spec), new LiveryResolver(spec.Aircraft, ctx.DataRoot), factory, ctx.Host, inputs, bindings, new HumanRosterBindings());
+        return new FlightRoster(FlightRosterPolicy.From(spec), new LiveryResolver(spec.Aircraft, ctx.DataRoot), Rigs(ctx, factory), ctx.Host, inputs, bindings, new HumanRosterBindings());
     }
+
+    // The planes' crash rigs, whose fireballs go to the blasts of the session's effects, as GameSession hands them on.
+    private static CrashRigFactory Rigs(TestContext ctx, WorldEffectsFactory effects) =>
+        new(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, new EffectAmbience()) { AirBlasts = () => effects.AirBlasts };
 
     // One AI plane on a lane of its own, stepped by hand, and what its rig played of the data's.
     private sealed class Doomed : IDisposable

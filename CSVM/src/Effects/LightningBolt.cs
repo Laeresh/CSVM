@@ -93,6 +93,10 @@ internal static class LightningBolt
         }
         """;
 
+    // Written every frame a flash lasts (Light).
+    private static readonly StringName LightParam = "light";
+    private static readonly StringName ForkLightParam = "fork_light";
+
     private static readonly Shader?[] Shaders = new Shader?[2];
 
     /// <summary>Builds the bolt of <paramref name="channels"/> hanging from <paramref name="top"/>, dark until
@@ -178,8 +182,8 @@ internal static class LightningBolt
     public static void Light(MeshInstance3D bolt, float light, float forks)
     {
         var material = (ShaderMaterial)bolt.MaterialOverride;
-        material.SetShaderParameter("light", light);
-        material.SetShaderParameter("fork_light", forks);
+        material.SetShaderParameter(LightParam, light);
+        material.SetShaderParameter(ForkLightParam, forks);
     }
 
     // The shader text, under `veiled` with the volumetric clouds' dimming to each vertex.

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Effects;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Session.World;
 using CSVM.Utils;
 using Godot;
@@ -32,14 +32,15 @@ internal static class WeatherSoundSuites
         try
         {
             var clock = GameClock.Current = new GameClock { Mode = GameClock.RunMode.FixedStep };
-            var rigs = new List<Flight.Camera.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
+            var rigs = new List<Flight.Rigs.PlayerRig> { new() { Index = 0, Camera = camera, HudParent = hud } };
             (WeatherRig Rig, WeatherAudio? Audio) Fly(string biome, string? kind)
             {
                 Rng.Rewind();
                 var args = new List<string> { $"--stage=generated:{biome},1" };
                 if (kind != null)
                     args.Add($"--weather={kind}");
-                var rig = new WeatherRig(Spec.SessionSpec.Parse(args.ToArray()), root, sun);
+                var rigSpec = Spec.SessionSpec.Parse(args.ToArray());
+                var rig = new WeatherRig(rigSpec.World, rigSpec.Look, root, sun);
                 rig.Build(BiomeSky.Weather(biome, "day"), rigs, Array.Empty<HorizonZone>(), _ => { });
                 var audio = WeatherAudio.Create(rig);
                 if (audio != null)

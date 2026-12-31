@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using CSVM.Flight.Ai;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;
@@ -23,7 +23,8 @@ namespace CSVM.Launch;
 /// Module entry: docs/architecture/Launch.md on src/Launch/SessionVoices.cs.</summary>
 internal sealed class SessionVoices
 {
-    private readonly SessionSpec _spec;
+    private readonly AircraftSpec _aircraftSpec;
+    private readonly MatchSpec _matchSpec;
     private readonly ZrdrSet _zrdr;
     private readonly Node3D _worldRoot;
     private readonly IReadOnlyList<PlayerRig> _rigs;
@@ -41,11 +42,12 @@ internal sealed class SessionVoices
     /// <summary>The voices over one flight build: its panes, its seats and the match's seat roster.
     /// The roster is empty in a local match without bots. <paramref name="onWire"/> says whether
     /// it is a network match's.</summary>
-    public SessionVoices(SessionSpec spec, ZrdrSet zrdr, Node3D worldRoot,
+    public SessionVoices(AircraftSpec aircraftSpec, MatchSpec matchSpec, ZrdrSet zrdr, Node3D worldRoot,
         IReadOnlyList<PlayerRig> rigs, IReadOnlyList<PlayerRig> seatRigs,
         IReadOnlyList<Net.NetSeat> netSeats, bool onWire)
     {
-        _spec = spec;
+        _aircraftSpec = aircraftSpec;
+        _matchSpec = matchSpec;
         _zrdr = zrdr;
         _worldRoot = worldRoot;
         _rigs = rigs;
@@ -87,12 +89,12 @@ internal sealed class SessionVoices
         // further down and every carried gunner report through one seam.
         voice.WatchTurrets(projectiles);
         RegisterPlayers(voice);
-        if (_spec.Match.MissionType == DogfightMissionType.CaptureTheFlag)
+        if (_matchSpec.MissionType == DogfightMissionType.CaptureTheFlag)
         {
             worldSounds.Prewarm(FlagRuntime.VoiceLines);
         }
 
-        if (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
+        if (_matchSpec.MissionType == DogfightMissionType.ZeppelinVsZeppelin)
         {
             worldSounds.Prewarm(ZeppelinVersusRuntime.VoiceLines);
         }
@@ -200,7 +202,7 @@ internal sealed class SessionVoices
             Log.Warn("sound", $"player voice: cannot load ai_skill_parameters, so no player speaks: {e.Message}");
         }
 
-        int rating = _spec.Aircraft.AiAttackSkill ?? 5;
+        int rating = _aircraftSpec.AiAttackSkill ?? 5;
         float Chance(string curve, int? own) => _aiSkills?.At(curve, own ?? rating) ?? 0f;
         float talker = Chance("talker_chance", null);
         float constitution = Chance("constitution_chance", null);
@@ -215,7 +217,7 @@ internal sealed class SessionVoices
             {
                 if (seats[seat].BotAccent is { } accent)
                 {
-                    var own = _spec.Aircraft.AiAttackSkillExplicit ? default : BotSeats.RatingsOf(seat, seats[seat].Skill);
+                    var own = _aircraftSpec.AiAttackSkillExplicit ? default : BotSeats.RatingsOf(seat, seats[seat].Skill);
                     voice.RegisterBot(human, accent, Chance("talker_chance", own.Talker), Chance("constitution_chance", own.Constitution));
                 }
 

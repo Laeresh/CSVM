@@ -6,6 +6,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -16,7 +18,7 @@ namespace CSVM.Effects;
 /// (<see cref="Cell"/> metres) it holds the height of the sun ray grazing the shadowless ground
 /// upstream along the sun's azimuth. Beside it lies the distance to that ground
 /// (<see cref="TerrainShadowRaster"/>). The lit arms' <c>light()</c> scale the sun by it through
-/// the <c>csky_terrain_shadow_*</c> globals (<see cref="SceneBuilder.TerrainShadowLight"/>).
+/// the <c>csky_terrain_shadow_*</c> globals (<see cref="ShaderText.TerrainShadowLight"/>).
 /// Godot's shadow maps, which the ground stays out of, compose on top. In the tree it publishes
 /// the live zone's texture and follows a Shadow Quality apply; leaving it puts the defaults back.
 /// </summary>

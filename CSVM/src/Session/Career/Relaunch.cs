@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Bindings;
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Flight.Rigs;
+using CSVM.Mech3.Paint;
 using CSVM.Spec;
 using CSVM.Utils;
 

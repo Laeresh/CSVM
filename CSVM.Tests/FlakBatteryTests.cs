@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using Xunit;
 

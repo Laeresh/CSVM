@@ -66,6 +66,9 @@ public static class SuiteCatalog
         "burst-light-envelope",
         "camera-zoom-keep",
         "campaign-coop-cutscene-fullscreen",
+        "career-guest-ceiling",
+        "career-idle-tick",
+        "career-wave-order",
         "carried-state-silent",
         "carried-turrets",
         "chase-trail",
@@ -75,6 +78,7 @@ public static class SuiteCatalog
         "cockpit-overlay-pass",
         "cockpit-panel-staging",
         "cockpit-sun-bearing",
+        "config-template",
         "course-pane-cues",
         "course-shared-cuts",
         "damage-stage-slots",
@@ -164,6 +168,7 @@ public static class SuiteCatalog
         "ordnance-guidance",
         "ordnance-impact-effects",
         "ordnance-launch-axis",
+        "pads-roster",
         "pause-board",
         "pause-preferences-live-options",
         "perf-hud-layout",
@@ -183,6 +188,7 @@ public static class SuiteCatalog
         "scene-build-throw-frees",
         "scorch-decals",
         "session-start-cover",
+        "shader-discard-order",
         "shootable-flyout",
         "smoke-screen",
         "sound-pack",
@@ -229,6 +235,7 @@ public static class SuiteCatalog
         "world-lights-nearest-viewer",
         "world-query-reuse",
         "world-sound-falloff",
+        "zeppelin-shaders-shared",
     };
 
     // The suites the landing gate leaves to `RunTests.ps1 -Release`: long scenarios, Enhanced

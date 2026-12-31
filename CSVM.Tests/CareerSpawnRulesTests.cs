@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.Session.InstantAction;
 using Godot;
@@ -59,9 +59,9 @@ public class CareerSpawnRulesTests
             Assert.All(first, e =>
             {
                 var off = Flat(e.Position - spec.Centre);
-                Assert.True(off.Length() >= gang + (Tunes.RaidHeadStartSeconds * Tunes.CruiseSpeed) - 1f, $"{job} seed {seed}: {off.Length():0} m out");
+                Assert.True(off.Length() >= gang + (Tunes.Contracts.RaidHeadStartSeconds * Tunes.Contracts.CruiseSpeed) - 1f, $"{job} seed {seed}: {off.Length():0} m out");
                 float degrees = Mathf.RadToDeg(MathF.Acos(Math.Clamp(off.Normalized().Dot(approach), -1f, 1f)));
-                Assert.True(degrees >= Tunes.RaidArcDeg.Min - 15f, $"{job} seed {seed}: {degrees:0} degrees off the flight's approach");
+                Assert.True(degrees >= Tunes.Contracts.RaidArcDeg.Min - 15f, $"{job} seed {seed}: {degrees:0} degrees off the flight's approach");
                 Assert.Equal(MissionGenerator.HeadingTo(e.Position, spec.Centre), e.HeadingDeg, 2);
             });
         }
@@ -76,7 +76,7 @@ public class CareerSpawnRulesTests
             Threat = 3,
             Seed = 1,
             Centre = Vector3.Zero,
-            PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance),
+            PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance),
             PlayerHeadingDeg = 0f,
             WingmanSeats = 0,
             ReserveTrigger = ReserveTrigger.HalfFirstWaveDown,
@@ -107,7 +107,7 @@ public class CareerSpawnRulesTests
         for (ulong seed = 1; seed <= 50; seed++)
         {
             var spec = MissionGenerator.Generate(Contract(JobType.Duel, 3, seed), Catalogue(), 0)!;
-            Assert.Equal(Tunes.DuelDistance, spec.PlayerStart.DistanceTo(spec.Enemies[0].Position), 1);
+            Assert.Equal(Tunes.Contracts.DuelDistance, spec.PlayerStart.DistanceTo(spec.Enemies[0].Position), 1);
         }
     }
 
@@ -118,16 +118,16 @@ public class CareerSpawnRulesTests
         {
             var contract = Factions.Shipped.Assign(new Contract(1, JobType.Patrol, EmployerKind.Corporation, 4, 1000, 0, 5, seed), Tunes);
             var spec = MissionGenerator.Generate(contract, Catalogue(), 1)!;
-            var hunters = MissionGenerator.WithThirdParties(spec, contract, heat: Heat.Max, tunes: Tunes with { HunterChanceAtMax = 1.0 })
+            var hunters = MissionGenerator.WithThirdParties(spec, contract, heat: Heat.Max, tunes: Tunes with { Contracts = Tunes.Contracts with { HunterChanceAtMax = 1.0 } })
                 .ThirdParties.Where(f => f.Team == InstantActionRuntime.EnemyTeam).ToList();
             Assert.NotEmpty(hunters);
             var tail = Flat(spec.PlayerStart - spec.Centre).Normalized();
             Assert.All(hunters, f =>
             {
                 var off = Flat(f.Position - spec.PlayerStart);
-                Assert.Equal(Tunes.HunterDistance, off.Length(), 1);
+                Assert.Equal(Tunes.Contracts.HunterDistance, off.Length(), 1);
                 float degrees = Mathf.RadToDeg(MathF.Acos(Math.Clamp(off.Normalized().Dot(tail), -1f, 1f)));
-                Assert.True(degrees <= Tunes.HunterArcDeg + 0.1f, $"seed {seed}: {degrees:0} degrees off the tail");
+                Assert.True(degrees <= Tunes.Contracts.HunterArcDeg + 0.1f, $"seed {seed}: {degrees:0} degrees off the tail");
             });
             if (hunters.Count > 1)
             {
@@ -176,9 +176,9 @@ public class CareerSpawnRulesTests
         var off = Flat(e.Position - launch);
         float h = Mathf.DegToRad(headingDeg);
         var tail = new Vector3(MathF.Sin(h), 0f, MathF.Cos(h));
-        Assert.True(guard || off.Length() >= Tunes.SpawnClearance, $"{what}: an enemy {off.Length():0} m from the launch");
+        Assert.True(guard || off.Length() >= Tunes.Contracts.SpawnClearance, $"{what}: an enemy {off.Length():0} m from the launch");
         float degrees = Mathf.RadToDeg(MathF.Acos(Math.Clamp(off.Normalized().Dot(tail), -1f, 1f)));
-        Assert.True(off.Length() >= Tunes.TailConeDistance || degrees >= Tunes.TailConeDeg,
+        Assert.True(off.Length() >= Tunes.Contracts.TailConeDistance || degrees >= Tunes.Contracts.TailConeDeg,
             $"{what}: an enemy {off.Length():0} m out, {degrees:0} degrees off the tail");
     }
 

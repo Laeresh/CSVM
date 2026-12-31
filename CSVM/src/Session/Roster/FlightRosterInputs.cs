@@ -7,9 +7,11 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
-using CSVM.Session.World;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -57,7 +59,7 @@ internal sealed class FlightRosterPolicy
     public int CoopGuests { get; init; }
 
     /// <summary>The share of its airframe's attack range an AI pilot notices a target at
-    /// (<see cref="Career.CareerDirector.SightOf"/>), 1 outside a career night.</summary>
+    /// (<c>Career.CareerDirector.SightOf</c>), 1 outside a career night.</summary>
     public float Sight { get; init; } = 1f;
 
     /// <summary>The saved targeting setting (<see cref="CSVM.Flight.Weapons.TargetSelection.NearestAfterKill"/>),
@@ -96,7 +98,8 @@ internal sealed class FlightRosterPolicy
     /// <summary>Whether the launch flies a career sortie or air race, whose seats each carry their own fit.</summary>
     public bool CareerSeats { get; init; }
 
-    /// <summary>What the pilot of each roster seat gives the plane a person flies there.</summary>
+    /// <summary>What the pilot of each roster seat gives the plane a person flies there. The session passes a career's
+    /// (<c>CareerSorties.BonusOf</c>), whose namespace stands above this one.</summary>
     public Func<int, PilotBonus> PilotBonusOf { get; init; } = static _ => PilotBonus.None;
     public bool NoAssist { get; init; }
     public bool WeaponLab { get; init; }
@@ -126,62 +129,66 @@ internal sealed class FlightRosterPolicy
     /// (<see cref="Spyglass.MachineDefaultFor"/>, answered once for the session's pane count).</summary>
     public bool SpyglassOn { get; init; } = Spyglass.DefaultOn;
 
-    public static FlightRosterPolicy From(SessionSpec spec, bool spyglassOn = Spyglass.DefaultOn) => new()
-    {
-        SpyglassOn = spyglassOn,
-        HoldSets = spec.Aircraft.HoldSets,
-        LeverSteps = spec.Aircraft.LeverSteps,
-        MenuLoadouts = spec.Aircraft.MenuLoadouts,
-        MenuCustomPlanes = spec.Aircraft.MenuCustomPlanes,
-        PlaneNames = spec.Aircraft.PlaneNames,
-        PlaneName = spec.Aircraft.PlaneName,
-        Chapter = spec.World.Chapter,
-        Mission = spec.World.Mission,
-        Scenario = spec.World.Scenario,
-        LoadoutOverride = spec.Aircraft.LoadoutOverride,
-        RocketOverride = spec.Aircraft.RocketOverride,
-        TargetSelect = spec.Aircraft.TargetSelect,
-        HudFontTestText = spec.Probes.HudFontTestText,
-        AnimLod = spec.Look.AnimLod,
-        GunSelect = spec.Aircraft.GunSelect,
-        View = spec.Placement.View,
-        ViewMode = spec.Placement.ViewMode,
-        PinnedLook = spec.Placement.PinnedLook,
-        AmmoCap = spec.Aircraft.AmmoCap,
-        AiAttackSkill = spec.Aircraft.AiAttackSkill,
-        AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
-        Difficulty = spec.Aircraft.Difficulty,
-        CoopGuests = spec.Match.CoopGuests,
-        Sight = Career.CareerDirector.SightOf(spec),
-        NearestAfterKill = spec.Aircraft.NearestAfterKill,
-        AutoHeadTurn = spec.Placement.AutoHeadTurn,
-        AimAssistLevel = spec.Aircraft.AimAssistLevel,
-        LeadMarker = spec.Aircraft.LeadMarker,
-        ThrottlePlate = spec.Aircraft.ThrottlePlate,
-        AutoFire = spec.Aircraft.AutoFire,
-        AutoFireRockets = spec.Aircraft.AutoFireRockets,
-        HeadlightOn = spec.Aircraft.HeadlightOn,
-        DebugMarkers = spec.Labs.DebugMarkers,
-        DebugScoreboard = spec.Labs.DebugScoreboard,
-        DebugRaceGhost = spec.Labs.DebugRaceGhost,
-        EmptyStage = spec.World.EmptyStage,
-        HudFontTest = spec.Probes.HudFontTest,
-        InfiniteAmmo = spec.Aircraft.InfiniteAmmo,
-        NoDamage = spec.Aircraft.NoDamage,
-        CareerSeats = spec.World.Career || spec.World.CareerRace != null,
-        PilotBonusOf = seat => Career.CareerSorties.BonusOf(spec.World.FeltRatings(seat), Career.CareerTunes.Default),
-        NoAssist = spec.Aircraft.NoAssist,
-        WeaponLab = spec.Labs.WeaponLab,
-        // The display is read here, a property of the launch, not the seat; the hidden test desktop is a
-        // real one. The scripted arm keeps a suite's mouse mode its own. The weapon lab parks by a click,
-        // so it keeps the pointer free.
-        MouseCaptureAllowed = !spec.Labs.WeaponLab && MouseCapture.Allowed(
+    /// <summary>The policy <paramref name="spec"/> asks for. <paramref name="sight"/> is
+    /// <see cref="Sight"/>, which a career has to pass and every other mode leaves at 1. A null
+    /// <paramref name="bonusOf"/> leaves <see cref="PilotBonusOf"/> at none.</summary>
+    public static FlightRosterPolicy From(SessionSpec spec, bool spyglassOn = Spyglass.DefaultOn, float? sight = null,
+        Func<int, PilotBonus>? bonusOf = null) => new()
+        {
+            PilotBonusOf = bonusOf ?? (static _ => PilotBonus.None),
+            SpyglassOn = spyglassOn,
+            HoldSets = spec.Aircraft.HoldSets,
+            LeverSteps = spec.Aircraft.LeverSteps,
+            MenuLoadouts = spec.Aircraft.MenuLoadouts,
+            MenuCustomPlanes = spec.Aircraft.MenuCustomPlanes,
+            PlaneNames = spec.Aircraft.PlaneNames,
+            PlaneName = spec.Aircraft.PlaneName,
+            Chapter = spec.World.Chapter,
+            Mission = spec.World.Mission,
+            Scenario = spec.World.Scenario,
+            LoadoutOverride = spec.Aircraft.LoadoutOverride,
+            RocketOverride = spec.Aircraft.RocketOverride,
+            TargetSelect = spec.Aircraft.TargetSelect,
+            HudFontTestText = spec.Probes.HudFontTestText,
+            AnimLod = spec.Look.AnimLod,
+            GunSelect = spec.Aircraft.GunSelect,
+            View = spec.Placement.View,
+            ViewMode = spec.Placement.ViewMode,
+            PinnedLook = spec.Placement.PinnedLook,
+            AmmoCap = spec.Aircraft.AmmoCap,
+            AiAttackSkill = spec.Aircraft.AiAttackSkill,
+            AiAttackSkillExplicit = spec.Aircraft.AiAttackSkillExplicit,
+            Difficulty = spec.Aircraft.Difficulty,
+            CoopGuests = spec.Match.CoopGuests,
+            Sight = sight ?? (spec.World.Career ? throw new ArgumentNullException(nameof(sight), "a career spec needs its sight") : 1f),
+            NearestAfterKill = spec.Aircraft.NearestAfterKill,
+            AutoHeadTurn = spec.Placement.AutoHeadTurn,
+            AimAssistLevel = spec.Aircraft.AimAssistLevel,
+            LeadMarker = spec.Aircraft.LeadMarker,
+            ThrottlePlate = spec.Aircraft.ThrottlePlate,
+            AutoFire = spec.Aircraft.AutoFire,
+            AutoFireRockets = spec.Aircraft.AutoFireRockets,
+            HeadlightOn = spec.Aircraft.HeadlightOn,
+            DebugMarkers = spec.Labs.DebugMarkers,
+            DebugScoreboard = spec.Labs.DebugScoreboard,
+            DebugRaceGhost = spec.Labs.DebugRaceGhost,
+            EmptyStage = spec.World.EmptyStage,
+            HudFontTest = spec.Probes.HudFontTest,
+            InfiniteAmmo = spec.Aircraft.InfiniteAmmo,
+            NoDamage = spec.Aircraft.NoDamage,
+            CareerSeats = spec.World.Career || spec.World.CareerRace != null,
+            NoAssist = spec.Aircraft.NoAssist,
+            WeaponLab = spec.Labs.WeaponLab,
+            // The display is read here, a property of the launch, not the seat; the hidden test desktop is a
+            // real one. The scripted arm keeps a suite's mouse mode its own. The weapon lab parks by a click,
+            // so it keeps the pointer free.
+            MouseCaptureAllowed = !spec.Labs.WeaponLab && MouseCapture.Allowed(
             DisplayServer.GetName() != "headless", spec.Det, spec.IsScripted || MouseCapture.ScriptedLaunch),
-        // Read here for the same reason: the stereo path is the process's, booted before any session.
-        XrInterior = XrCockpit.Live,
-        XrCockpits = XrCockpit.Live ? VrCockpits.Load() : VrCockpits.Defaults,
-        XrChase = spec.Placement.XrChase,
-    };
+            // Read here for the same reason: the stereo path is the process's, booted before any session.
+            XrInterior = XrCockpit.Live,
+            XrCockpits = XrCockpit.Live ? VrCockpits.Load() : VrCockpits.Defaults,
+            XrChase = spec.Placement.XrChase,
+        };
 }
 
 internal sealed class AircraftAssemblyResources
@@ -215,7 +222,7 @@ internal sealed class FlightWorldBindings
     public SceneBuilder? WorldScene { get; init; }
     public AnimRuntime? WorldRuntime { get; init; }
     public AnimRuntime? WorldEffects { get; init; }
-    public SurfaceVehicleRuntime? SurfaceVehicles { get; init; }
+    public ISurfaceVehicles? SurfaceVehicles { get; init; }
     public SurfaceDefTable? TouchdownDefs { get; init; }
     public AnimProgram? CrashProgram { get; init; }
     public SoundArchive? Sounds { get; init; }

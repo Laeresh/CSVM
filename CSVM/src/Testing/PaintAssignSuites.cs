@@ -5,7 +5,8 @@ using System.Linq;
 using System.Threading;
 using CSVM.Extraction;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Session.Career;
 using CSVM.UI.Boards;
 using CSVM.UI.Paint;
@@ -312,7 +313,8 @@ internal static class PaintAssignSuites
             GameFileCopy.TryDelete(Root);
             Checkout = new ShippedPaint(Root);
             Directory.CreateDirectory(Checkout.Jobs);
-            File.Copy(Path.Combine(ctx.RepoRoot, "CSVM", "data", "career_factions.json"), Checkout.FactionsFile);
+            // Through res://, since an export has no checkout to copy it from.
+            File.WriteAllBytes(Checkout.FactionsFile, Godot.FileAccess.GetFileAsBytes(Factions.DefaultPath));
             Library = PatternLibrary.Load(RofFiles.For(ctx.DataRoot));
             PaintJobs.Current = PaintJobs.Open(PaintJobs.FolderIn(Root), Library.Skin);
             PaintJobs.Shipped = PaintJobs.OpenShipped(Library.Skin, Checkout.Jobs);

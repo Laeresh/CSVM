@@ -41,7 +41,7 @@ public readonly record struct ContactConditions
     public bool IsHumanPiloted { get; init; }
 
     /// <summary>A Dogfight's bot seat: AI-piloted, standing in a person's seat with a person's
-    /// hull (<see cref="FlightController.IsBotSeat"/>).</summary>
+    /// hull (<c>FlightController.IsBotSeat</c>).</summary>
     public bool IsBotSeat { get; init; }
 
     /// <summary>Whether the doom rule spares this striker: a person or a bot seat. A bot then dies

@@ -1,5 +1,5 @@
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Net;
 
 namespace CSVM.Flight.Hangar;

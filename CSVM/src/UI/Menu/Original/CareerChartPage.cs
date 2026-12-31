@@ -88,6 +88,9 @@ internal sealed class CareerChartPage : CareerLogbookPage
     private static readonly Lazy<int?[][]> Walks = new(() => Enumerable.Range(0, CareerPorts.All.Count)
         .Select(i => new[] { Toward(i, 0, -1), Toward(i, 0, 1), Toward(i, -1, 0), Toward(i, 1, 0) }).ToArray());
 
+    // Each port's hit box (MapSheets.PinBox), which measures its pin against every other pin.
+    private static readonly Lazy<(float X, float Y, float Width, float Height)[]> PinBoxes = new(() => CareerPorts.All.Select(PinBoxOf).ToArray());
+
     // The port picked on the chart, an index into CareerPorts.All, and the trip TRAVEL last made, both of
     // the career in _state.
     private CareerState? _state;
@@ -179,7 +182,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         static string? Key(int? port) => port is { } p ? CareerChartPage.PortRowPrefix + p.ToString(CultureInfo.InvariantCulture) : null;
         for (int i = 0; i < CareerPorts.All.Count; i++)
         {
-            var (x, y, width, height) = CareerChartPage.Sheets.PinBox(CareerPorts.All[i]);
+            var (x, y, width, height) = PinBoxes.Value[i];
             var walk = Walks.Value[i];
             rows.Add(new OriginalRow(Key(i)!, CareerPorts.All[i].Name, OriginalRowKind.ListRow, x, y, width, height, true, 0, null)
             {
@@ -327,8 +330,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         if (!ComposeLeg(table, state))
         {
-            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null,
-                Chrome.Motion.Bob, Chrome.Motion.Pulse, Chrome.Motion.March);
+            CareerChartPage.Sheets.Compose(table, state.Voyage.Moored, _pick is { } pick ? CareerPorts.All[pick] : null, Chrome.Motion);
         }
     }
 
@@ -477,7 +479,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
 
         if (!ComposeLeg(layers, state))
         {
-            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null, Chrome.Motion.Bob);
+            CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, null, Chrome.Motion);
         }
 
         ComposePaper(state, null, Array.Empty<OriginalRow>(), -1, layers);
@@ -552,6 +554,8 @@ internal sealed class CareerChartPage : CareerLogbookPage
             }
         }
     }
+
+    private static (float X, float Y, float Width, float Height) PinBoxOf(Port port) => Sheets.PinBox(port);
 
     // The trip TRAVEL made from `before` to `after`, or null when `after` is no such step of the same career. Another save
     // of the gang, opened at another port, must land moored. The fuel paid on the departure day proves the trip.
@@ -697,7 +701,7 @@ internal sealed class CareerChartPage : CareerLogbookPage
         }
 
         var (from, to) = (CareerChartPage.Sheets.Lifted(at.From), CareerChartPage.Sheets.Lifted(at.To));
-        CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, at.To, 0f, null, Chrome.Motion.March,
+        CareerChartPage.Sheets.Compose(layers, state.Voyage.Moored, at.To, Chrome.Motion,
             (from.X + ((to.X - from.X) * at.Share), from.Y + ((to.Y - from.Y) * at.Share)), MapSheets.Course(from, to));
         return true;
     }

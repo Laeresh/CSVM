@@ -484,18 +484,28 @@ only job is to stop a cutout thinning at distance, leaving a blended card the pl
 mip chain the original sampled.
 
 Enhanced Graphics resolves the cutouts the rule leaves behind through coverage rather than a
-sharper cut: the scissored arm of every world, facade and clutter shader also takes
-`alpha_to_coverage` and writes `ALPHA_ANTIALIASING_EDGE = 0.0`, so the edge spends the project's
-four MSAA samples instead of stepping one bit per pixel. ⚠ Godot adds that built-in to
-`ALPHA_SCISSOR_THRESHOLD` (`clamp(threshold + edge, 0, 1)` in its scene shader), so 0.0 is what
-puts the coverage edge on the scissor's own 0.5. Written as 0.5 it moved the edge to 1.0: an
-opaque texel then took half coverage wherever its texture magnified (mip 0), which veiled the C3
-dome's cloud puffs and cut them along a triangle's diagonal where one triangle of a quad sat at
-mip 0 and the other did not, and it eroded every cutout's silhouette. The render mode
+sharper cut: the scissored arm of every world, facade and clutter shader takes
+`alpha_to_coverage` and an edge of its own in place of `ALPHA_SCISSOR_THRESHOLD`
+(`Mech3.CutoutCoverage`), so the edge spends the project's
+four MSAA samples instead of stepping one bit per pixel. The edge is half covered at the scissor's
+own 0.5. One at 1.0 gives an
+opaque texel half coverage wherever its texture magnifies (mip 0), which veils the C3
+dome's cloud puffs and cuts them along a triangle's diagonal where one triangle of a quad sits at
+mip 0 and the other does not, and it erodes every cutout's silhouette.
+
+⚠ Godot has the same edge built in, and it is unsound beside a scissor. Its scene shader discards by
+`ALPHA_SCISSOR_THRESHOLD` first and then takes `fwidth(ALPHA)` and the derivatives of
+`ALPHA_TEXTURE_COORDINATE`, which are undefined beside a discarded pixel. NVIDIA and lavapipe hide it;
+on AMD a cutout's edge pixels come and go with whatever else the shader computes.
+`shaders/csky_cutout_edge.gdshaderinc` therefore takes Godot's own formula before any discard. It
+hands the coverage on through `ALPHA_ANTIALIASING_EDGE` over `ALPHA = 0.0`, out of which Godot's
+arithmetic gives it back unchanged, and the shader discards by the scissor as its last step. The
+`cutout-coverage-edge` suite holds Godot to that arithmetic and `Utils.ShaderOrder` holds every
+shader text to the order. The render mode
 alone changes nothing; the edge built-in is what turns it on. With the built-in set and `ALPHA`
 written, Godot 4.7 counts the shader as alpha (`uses_alpha && (!uses_alpha_clip ||
 uses_alpha_antialiasing)` in its forward clustered `uses_alpha_pass`), so an Enhanced cutout draws
-in the transparent pass, not the opaque one. `SceneBuilder.CutoutRenderPriority` draws a world
+in the transparent pass, not the opaque one. `DrawOrder.CutoutRenderPriority` draws a world
 cutout ahead of every blend, which is the order the opaque pass gave it; it writes depth, so a
 blend behind it is rejected and a blend in front composites over it. It is blended through `BLEND_MODE_ALPHA_TO_COVERAGE`, which mixes `SRC_ALPHA` over the
 target on the covered samples. Two cutout surfaces of one instance therefore overlap their

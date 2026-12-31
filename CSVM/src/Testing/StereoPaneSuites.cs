@@ -1,5 +1,6 @@
 using CSVM.Display;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Session.World;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -78,10 +79,10 @@ internal static class StereoPaneSuites
         ctx.RequireInterp();
         var root = new Node3D { Name = "world-flare-layers" };
         ctx.Host.AddChild(root);
-        using var textures = new Mech3.TextureArchive(texturesPath);
+        using var textures = new Mech3.Files.TextureArchive(texturesPath);
         try
         {
-            uint main = SplitScreen.OwnViewCullMask(SplitScreen.PaneCullMask(Mech3.ZoneGate.OpenCullMask(0xFFFFFu)), 0);
+            uint main = SplitScreen.OwnViewCullMask(SplitScreen.PaneCullMask(Mech3.Scene.ZoneGate.OpenCullMask(0xFFFFFu)), 0);
             Layers(ctx, root, textures, new[] { main }, "one pane");
             var panes = new uint[SplitScreen.MaxPlayers];
             for (int i = 0; i < panes.Length; i++)
@@ -144,7 +145,7 @@ internal static class StereoPaneSuites
             int hud = HeadLockedQuads.HudPanelPriority;
             int wash = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.SunWash);
             int fade = HeadLockedQuads.PriorityOf(HeadLockedQuads.Tier.MissionEndFade);
-            int glass = Mech3.SceneBuilder.XrInteriorBlendPriority;
+            int glass = Mech3.Scene.SceneBuilder.XrInteriorBlendPriority;
             ctx.Check(flare < whiteout && whiteout < glass && glass < flashP && flashP < hud && hud < wash && wash < fade
                 && fade <= RenderingServer.MaterialRenderPriorityMax,
                 $"the draw order is HudLayers' own: flare {flare} < whiteout {whiteout} < interior glass {glass} < flash {flashP} < HUD panel {hud} < sun wash {wash} < fade {fade}");
@@ -170,7 +171,7 @@ internal static class StereoPaneSuites
     }
 
     // One flare per pane mask, each quad checked against every pane and picture mask.
-    private static void Layers(TestContext ctx, Node3D parent, Mech3.TextureArchive textures, uint[] paneMasks, string label)
+    private static void Layers(TestContext ctx, Node3D parent, Mech3.Files.TextureArchive textures, uint[] paneMasks, string label)
     {
         var root = new Node3D { Name = label.Replace(' ', '_') };
         parent.AddChild(root);

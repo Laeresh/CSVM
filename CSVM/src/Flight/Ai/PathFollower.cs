@@ -119,7 +119,7 @@ public sealed class PathFollower
     public bool Frozen { get; set; }
 
     /// <summary>Height added to the waypoint the vehicle steers at. An aircraft's is half its model's
-    /// stored box (<see cref="Airframe.FlightController.RideHeight"/>). ⚠ Never fit it to the drawn
+    /// stored box (<c>Rigs.FlightController.RideHeight</c>). ⚠ Never fit it to the drawn
     /// wheels. The box is not centred on the origin, so the original stands some airframes clear of
     /// the ground and some in it.</summary>
     public float RideHeight { get; init; }

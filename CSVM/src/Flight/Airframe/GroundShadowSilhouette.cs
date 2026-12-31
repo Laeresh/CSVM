@@ -210,8 +210,8 @@ public sealed class GroundShadowSilhouette
     {
         if (root is Node3D found
             && (root.Name.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)
-                || (root.HasMeta(Mech3.AnimRuntime.NameMeta)
-                    && root.GetMeta(Mech3.AnimRuntime.NameMeta).AsString()
+                || (root.HasMeta(Mech3.BuiltNode.NameMeta)
+                    && root.GetMeta(Mech3.BuiltNode.NameMeta).AsString()
                         .Equals(name, StringComparison.OrdinalIgnoreCase))))
         {
             return found;
@@ -230,10 +230,10 @@ public sealed class GroundShadowSilhouette
     // or chapter shadow file is a world prop's, and a bare one would otherwise shadow every aircraft.
     private static Mesh? PackShadow(Node3D model)
     {
-        string airframe = Mech3.AnimRuntime.NameOf(model);
+        string airframe = Mech3.BuiltNode.NameOf(model);
         string key = $"planes/{airframe.ToLowerInvariant()}/{PackShadowNode}";
         if (Extraction.HdModels.Current.KeyFor(PackShadowNode, null, airframe) != key
-            || Mech3.HdModelMeshes.Current.For(PackShadowNode, airframe: airframe) is not { } mesh)
+            || Mech3.Files.HdModelMeshes.Current.For(PackShadowNode, airframe: airframe) is not { } mesh)
         {
             return null;
         }
@@ -257,7 +257,7 @@ public sealed class GroundShadowSilhouette
     {
         drawn = drawn && node is not Node3D { Visible: false };
         if (node is Node3D turning
-            && Mech3.PropParts.IsDynamic(Mech3.PropParts.Classify(turning.Name.ToString())))
+            && Mech3.Files.PropParts.IsDynamic(Mech3.Files.PropParts.Classify(turning.Name.ToString())))
         {
             group = new Group(turning);
             groups.Add(group);
@@ -267,7 +267,7 @@ public sealed class GroundShadowSilhouette
         // The gamez model under a model pack replacement, so the outline and its cost stay the
         // original's. This raster runs on the CPU every frame, and a pack mesh can carry 40 times more.
         if (node is MeshInstance3D instance && (stillToo || group.Pivot != null)
-            && Mech3.SceneBuilder.GameplayMesh(instance) is { } mesh)
+            && Mech3.BuiltNode.GameplayMesh(instance) is { } mesh)
         {
             var local = mesh.GetAabb();
             var here = new Aabb(at * local.GetEndpoint(0), Vector3.Zero);

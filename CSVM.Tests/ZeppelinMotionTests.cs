@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 using Xunit;
 
@@ -57,7 +56,7 @@ public class ZeppelinMotionTests
         Assert.InRange(left, -100f, 0f);
         Assert.InRange(ends, 1000f, 1300f);
         Assert.True(back < 100f, $"back within {back:0} m of the start");
-        Assert.True(fastest <= tunes.HullTurnRate, $"turns at {fastest:0.0} deg/s at most");
+        Assert.True(fastest <= tunes.Sortie.HullTurnRate, $"turns at {fastest:0.0} deg/s at most");
     }
 
     [Fact]

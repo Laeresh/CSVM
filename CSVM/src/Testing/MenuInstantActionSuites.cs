@@ -489,7 +489,7 @@ internal static class MenuInstantActionSuites
         var spec = SessionSpec.FromMenu(SessionSpec.Parse(Array.Empty<string>()), exit.Chapter, planes, exit.Mode,
             exit.InstantAction, missionType: exit.Match?.MissionType ?? DogfightMissionType.Deathmatch, bots: exit.Bots, course: exit.Course);
         var course = new Flight.Modes.CourseLibrary(Flight.Modes.CourseLibrary.ShippedRoot, null).Load("C2", RefusingCourse, out string error);
-        string? refusal = course == null ? error : Launch.SeatFields.CoursePlaneRefusal(spec, course);
+        string? refusal = course == null ? error : Launch.SeatFields.CoursePlaneRefusal(spec.Aircraft, spec.Match, course);
         ctx.Check(exit is { Chapter: "C2", Course: RefusingCourse, Seats.Count: 2, Bots.Count: 2 } && !planes.Contains(RefusedPlane)
                 && exit.Bots.All(b => b.Plane != RefusedPlane) && refusal == null,
             $"the walk leaves as one launch of the course, no seat or bot on a Balmoral, which the course admits ({string.Join(", ", planes)}; {string.Join(", ", exit.Bots?.Select(b => b.Plane ?? "random") ?? Array.Empty<string>())}; {refusal ?? "admitted"})");

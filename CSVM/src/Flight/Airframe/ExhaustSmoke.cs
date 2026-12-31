@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -145,8 +146,8 @@ public sealed class ExhaustSmoke
     {
         foreach (var child in root.GetChildren())
         {
-            if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
-                && n3d.GetMeta(AnimRuntime.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
+                && n3d.GetMeta(BuiltNode.NameMeta).AsString().Equals(name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }

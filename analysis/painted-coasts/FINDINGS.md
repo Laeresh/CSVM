@@ -4,7 +4,7 @@ The measurements PLAN-painted-coasts Wave A rests on: the coasts whose shoreline
 flat texture at y = 0 in C1, C2 and C3. The scripts in this folder take the unpacked gamez directory
 (and, where pixels are read, the chapter's texture PNG directory) as arguments and follow the
 `analysis/shore-water/` pattern. Extraction coordinates are the game's world coordinates with no axis
-change (`GameZ.ParseVec3`, `CSVM/src/Mech3/GameZ.cs:295`). Node rotations compose in YXZ order or come
+change (`GameZ.ParseVec3`, `CSVM/src/Mech3/Files/GameZ.cs:295`). Node rotations compose in YXZ order or come
 from the stored matrix (`GameZ.ParseTransform`, `GameZ.cs:263`), not the Rz·Ry·Rx order of the
 shore-water scripts; a script that meets a rotated node must use the engine's order.
 
@@ -95,7 +95,7 @@ screenshot whose frame centre fell on the strip:
 its alpha fading out at both U edges, drawn blended over the base sheet seaward of the strips. Of its
 1,035 triangles in C3, 1,033 are flat at y -0.17 to 0.00 m; 2 rise to 7.64 m. 1,015 of the flat ones lie
 outside every painted-coast triangle over the sheet, in 15 runs along the islands, a median 24 to 51 m off
-the mask's land (18,744 texels of 8 m, about 1.2 km²). `ClassifySurface` calls it land, so the mask read
+the mask's land (18,744 texels of 8 m, about 1.2 km²). `SurfaceClass.Of` calls it land, so the mask read
 those runs as solid with zero shore distance, a calm band off the coasts. Neither C1 nor C2 lays it.
 Measured from an `OceanMask` triangle log against the `--dump-ocean-mask` texels.
 

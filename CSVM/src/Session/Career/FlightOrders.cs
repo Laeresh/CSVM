@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using CSVM.Bindings;
 
@@ -53,7 +54,7 @@ public sealed class FlightOrders
         {
             if (order == FlightOrder.CoverMe && wingman.Hothead)
                 continue;
-            wingman.Pending.Enqueue((now + _tunes.OrderDelay(wingman.Talker), order, target));
+            wingman.Pending.Enqueue((now + _tunes.Sortie.OrderDelay(wingman.Talker), order, target));
             obeying++;
         }
 
@@ -62,9 +63,9 @@ public sealed class FlightOrders
 
     /// <summary>The orders come due by <paramref name="now"/>, each already on its wingman's standing
     /// order, in the order given per wingman.</summary>
-    public List<ObeyedOrder> Due(float now)
+    public IReadOnlyList<ObeyedOrder> Due(float now)
     {
-        var due = new List<ObeyedOrder>();
+        List<ObeyedOrder>? due = null;
         for (int i = 0; i < _wingmen.Count; i++)
         {
             var wingman = _wingmen[i];
@@ -75,11 +76,11 @@ public sealed class FlightOrders
                     wingman.Rockets = !wingman.Rockets;
                 else
                     wingman.Order = next.Order;
-                due.Add(new ObeyedOrder(i, next.Order, next.Target));
+                (due ??= new List<ObeyedOrder>()).Add(new ObeyedOrder(i, next.Order, next.Target));
             }
         }
 
-        return due;
+        return due ?? (IReadOnlyList<ObeyedOrder>)Array.Empty<ObeyedOrder>();
     }
 
     private sealed class Wingman

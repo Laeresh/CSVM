@@ -5,8 +5,10 @@ using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -224,7 +226,7 @@ internal static class BotContactSuites
     {
         var spec = NetCombatSuites.MatchSpec(ctx, out _, "--plane=player_fury", "--vs-bot=player_fury");
         var ambient = NetCombatSuites.Ambient.Save();
-        var roster = SeatFields.LocalVersusField(spec, ctx.Data.Messages);
+        var roster = SeatFields.LocalVersusField(spec.Aircraft, spec.Match, ctx.Data.Messages);
         ctx.Check(roster is { Length: 2 } && roster[BotSeat].IsBot, $"the local launch seats a pane and a bot");
         if (roster == null)
         {

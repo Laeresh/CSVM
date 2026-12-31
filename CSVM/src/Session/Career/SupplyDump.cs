@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -104,7 +108,7 @@ internal static class SupplyDump
             var (part, x, z, heading) = layout[k];
             string model = PartOf(gamez, part);
             if (kit?.Template(model) is not { } template
-                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+                || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
             {
                 Log.Warn("core", $"career: no generated '{model}' to copy, the supply dump is not built");
                 return null;
@@ -120,7 +124,7 @@ internal static class SupplyDump
         }
 
         int chapter = world.IndexSpawnedCopy(holder).Count;
-        var models = GeneratedModels.Wire(world, holder, parts, gamez.Generated?.Seed ?? 0);
+        var models = GeneratedModels.Wire(world, holder, parts, gamez.Generated()?.Seed ?? 0);
         holder.AddChild(Fence(holder, ground, (int)((uint)seed % 4)));
         Log.Info("core", $"career: supply dump {number} of {parts.Count} generated model(s), {models?.Models.Count ?? 0} wired{(chapter > 0 ? Log.Format($", {chapter} chapter pool(s) on them") : "")}");
         return models?.Models.FirstOrDefault(m => m.Pool.Anchor == parts[0].Item2)?.Pool;
@@ -134,7 +138,7 @@ internal static class SupplyDump
     {
         var kit = KitFor(gamez, scene, model);
         if (kit?.Template(model) is not { } template
-            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldBuilder.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
+            || kit.Scene.BuildSubtree(template, collisionSkip: n => WorldParts.NoCollisionNode(kit.Gamez, n), applyActive: true) is not { } copy)
         {
             Log.Warn("core", $"career: no generated '{model}' to copy, the flak battery is not built");
             return null;
@@ -144,7 +148,7 @@ internal static class SupplyDump
         copy.Transform = GeneratedModels.StandAt(model, Vector3.Zero, 0f);
         holder.AddChild(copy);
         world.IndexNames(holder);
-        var models = GeneratedModels.Wire(world, holder, new[] { (new GeneratedModels.Placed(model, copy.Name, BatteryBase + number), (Node3D)copy) }, gamez.Generated?.Seed ?? 0);
+        var models = GeneratedModels.Wire(world, holder, new[] { (new GeneratedModels.Placed(model, copy.Name, BatteryBase + number), (Node3D)copy) }, gamez.Generated()?.Seed ?? 0);
         Log.Info("core", $"career: flak battery {number} of generated '{model}', {models?.Models.Count ?? 0} wired");
         return (copy, models?.Models.FirstOrDefault()?.Pool);
     }
@@ -278,7 +282,7 @@ internal static class SupplyDump
     }
 
     // The model a dump's shared part is built from on gamez: the generated biome's own (BiomeProfile.Sortie), else the part.
-    private static string PartOf(GameZ gamez, string part) => gamez.Generated?.Profile.Sortie.DumpPart(part) ?? part;
+    private static string PartOf(GameZ gamez, string part) => gamez.Generated()?.Profile.Sortie.DumpPart(part) ?? part;
 
     // A post-and-rail pen round the dump, a square open on one side. Scenery only: no collision, no pool, so it takes no
     // part in the chain or the count. Its posts stand on the ground probe.
@@ -313,7 +317,7 @@ internal static class SupplyDump
             VertexColorUseAsAlbedo = true,
             Uv1Scale = new Vector3(0.5f, 0.5f, 1f),
         };
-        if (GeneratedWorld.ReadPng($"{GeneratedModels.Folder}/wood_derelict.png.bin") is { } wood)
+        if (PackedPictures.ReadPng($"{GeneratedModels.Folder}/wood_derelict.png.bin") is { } wood)
             material.AlbedoTexture = TextureUpload.Create(wood);
         else
             material.AlbedoColor = new Color(0.44f, 0.41f, 0.37f);

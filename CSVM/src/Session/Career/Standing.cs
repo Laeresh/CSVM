@@ -42,8 +42,8 @@ public sealed class Standing
     internal Action<string>? Moved { get; set; }
 
     /// <summary>The tier of <paramref name="standing"/>, 0 (hated) to 5 (honoured): the count of
-    /// <see cref="CareerTunes.StandingTierFloors"/> at or below it.</summary>
-    public static int Tier(int standing, CareerTunes tunes) => tunes.StandingTierFloors.Count(f => standing >= f);
+    /// <see cref="HeatTunes.StandingTierFloors"/> at or below it.</summary>
+    public static int Tier(int standing, CareerTunes tunes) => tunes.Heat.StandingTierFloors.Count(f => standing >= f);
 
     /// <summary>The standing with <paramref name="faction"/>, 0 for none or one never moved.</summary>
     public int Of(string? faction) => faction != null && _of.TryGetValue(faction, out int v) ? v : 0;
@@ -73,28 +73,28 @@ public sealed class Standing
         Moved?.Invoke(faction);
     }
 
-    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="CareerTunes.StandingGain"/>,
-    /// the target loses <see cref="CareerTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
-    /// <see cref="CareerTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody. A met tip adds 0 to <see cref="CareerTunes.StandingHeardMax"/> in its place, the lower of two draws.
+    /// <summary>Applies a flown <paramref name="contract"/>: met, the employer gains <see cref="HeatTunes.StandingGain"/>,
+    /// the target loses <see cref="HeatTunes.StandingTargetLoss"/>, each wave's militia on a unique contract. Failed, the employer loses
+    /// <see cref="HeatTunes.StandingFailedLoss"/>, but for a tip, which is owed to nobody. A met tip adds 0 to <see cref="HeatTunes.StandingHeardMax"/> in its place, the lower of two draws.
     /// The contract's broker gains <see cref="CareerTunes.BrokerTrust"/> or loses as the employer does, and a broker who is the employer moves once. No other faction moves.</summary>
     public void Weigh(Contract contract, bool met, Factions factions, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(factions);
         ArgumentNullException.ThrowIfNull(tunes);
-        Change(contract.Broker, met ? tunes.BrokerTrust : contract.Tip ? 0 : -tunes.StandingFailedLoss);
+        Change(contract.Broker, met ? tunes.BrokerTrust : contract.Tip ? 0 : -tunes.Heat.StandingFailedLoss);
         string? employer = contract.EmployerFaction == contract.Broker ? null : contract.EmployerFaction;
         if (!met)
         {
-            Change(employer, contract.Tip ? 0 : -tunes.StandingFailedLoss);
+            Change(employer, contract.Tip ? 0 : -tunes.Heat.StandingFailedLoss);
             return;
         }
 
         var heard = CareerDice.For(contract.Seed, "heard");
-        Change(employer, contract.Tip ? Math.Min(heard.Range(0, 0, tunes.StandingHeardMax), heard.Range(1, 0, tunes.StandingHeardMax)) : tunes.StandingGain);
+        Change(employer, contract.Tip ? Math.Min(heard.Range(0, 0, tunes.Heat.StandingHeardMax), heard.Range(1, 0, tunes.Heat.StandingHeardMax)) : tunes.Heat.StandingGain);
         foreach (string? target in UniqueContracts.PresetOf(contract) is { } preset ? (IEnumerable<string?>)UniqueContracts.TargetsOf(preset) : new[] { contract.TargetFaction })
         {
-            Change(target, -tunes.StandingTargetLoss);
+            Change(target, -tunes.Heat.StandingTargetLoss);
         }
     }
 
@@ -105,7 +105,7 @@ public sealed class Standing
     {
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(tunes);
-        Lose(contract.EmployerFaction == contract.Broker ? null : contract.EmployerFaction, tunes.StandingGain);
+        Lose(contract.EmployerFaction == contract.Broker ? null : contract.EmployerFaction, tunes.Heat.StandingGain);
         Lose(contract.Broker, tunes.BrokerTrust);
 
         void Lose(string? faction, int gain) => Change(faction, contract.Tip ? 0 : -(int)Math.Round(gain / 2.0, MidpointRounding.AwayFromZero));

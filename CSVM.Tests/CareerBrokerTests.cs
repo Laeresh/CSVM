@@ -135,7 +135,7 @@ public class CareerBrokerTests
         var job = Assert.Single(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
         string? target = job.TargetFaction;
         Assert.NotNull(target);
-        Assert.Equal(state.Tunes.BoardSize, state.Voyage.Board.Offers.Count(c => c.Id > 0));
+        Assert.Equal(state.Tunes.Contracts.BoardSize, state.Voyage.Board.Offers.Count(c => c.Id > 0));
         for (int step = 1; step <= steps; step++)
         {
             Assert.Equal((step, steps, broker.Id, broker.Id, target), (job.ChainStep, job.ChainSteps, job.Broker, job.EmployerFaction, job.TargetFaction));
@@ -169,7 +169,7 @@ public class CareerBrokerTests
         int before = state.Standing.Of(job.Broker);
         state.Jobs.Accept(job.Id);
         Assert.Null(state.CompleteSortie(new SortieResult { PrimaryMet = false }).Next);
-        Assert.Equal(before - state.Tunes.StandingFailedLoss, state.Standing.Of(job.Broker));
+        Assert.Equal(before - state.Tunes.Heat.StandingFailedLoss, state.Standing.Of(job.Broker));
         Assert.DoesNotContain(state.Voyage.Board.Offers, c => c.ChainSteps > 0);
         state.Standing.Change(job.Broker, 30);
         state.AdvanceDays(1);
@@ -283,9 +283,9 @@ public class CareerBrokerTests
         var tunes = CareerTunes.Default;
         var all = Enumerable.Range(0, 400).SelectMany(w => Broker.Roll(0xBEEF, w, tunes).Select(d => (Week: w, Deal: d))).ToList();
         Assert.Equal(Broker.Roll(0xBEEF, 7, tunes), Broker.Roll(0xBEEF, 7, tunes));
-        Assert.All(Enumerable.Range(0, 400).Select(w => Broker.Roll(0xBEEF, w, tunes).Count), n => Assert.InRange(n, tunes.BrokerDeals.Min, tunes.BrokerDeals.Max));
+        Assert.All(Enumerable.Range(0, 400).Select(w => Broker.Roll(0xBEEF, w, tunes).Count), n => Assert.InRange(n, tunes.Market.BrokerDeals.Min, tunes.Market.BrokerDeals.Max));
         Assert.All(all, d => Assert.InRange(d.Deal.Discount, 20, 40));
-        Assert.All(all, d => Assert.InRange(d.Deal.LastDay - d.Deal.FirstDay + 1, tunes.BrokerDealDays.Min, tunes.BrokerDealDays.Max));
+        Assert.All(all, d => Assert.InRange(d.Deal.LastDay - d.Deal.FirstDay + 1, tunes.Market.BrokerDealDays.Min, tunes.Market.BrokerDealDays.Max));
         Assert.All(all, d => Assert.True(d.Deal.FirstDay >= d.Week * CareerTunes.DaysPerWeek && d.Deal.LastDay < (d.Week + 1) * CareerTunes.DaysPerWeek));
         Assert.All(all, d => Assert.True(d.Deal.Lot.Count > 0));
         double planes = all.Count(d => d.Deal.Lot.Goods == BrokerGoods.Plane) / (double)all.Count;
@@ -333,7 +333,7 @@ public class CareerBrokerTests
         {
             BrokerGoods.Guns => state.Hold.GunsOf(new GunStock(deal.Lot.Calibre)),
             BrokerGoods.Engine => state.Hold.EnginesOf(deal.Lot.Engine),
-            _ => state.Hold.RocketsOf(deal.Lot.Rocket!) / state.Tunes.RocketRack(deal.Lot.Rocket!),
+            _ => state.Hold.RocketsOf(deal.Lot.Rocket!) / state.Tunes.Market.RocketRack(deal.Lot.Rocket!),
         });
         Assert.Null(state.Broker.OpenDeal(deal.Index));
         Assert.False(state.Broker.BuyDeal(deal.Index, "Used"));
@@ -379,14 +379,14 @@ public class CareerBrokerTests
         int cash = state.Ledger.Cash;
         Assert.True(state.Broker.Search(lot));
         Assert.Equal(cash - price, state.Ledger.Cash);
-        Assert.Equal(state.Day + state.Tunes.BrokerSearchDays, Assert.Single(state.Broker.Searches).Due);
+        Assert.Equal(state.Day + state.Tunes.Market.BrokerSearchDays, Assert.Single(state.Broker.Searches).Due);
 
         // The request survives the save, and a file without one loads with none.
         var loaded = CareerStore.Deserialize(CareerStore.Serialize(state))!;
         Assert.Equal(state.Broker.Searches, loaded.Broker.Searches);
         Assert.Equal(CareerStore.Serialize(state), CareerStore.Serialize(loaded));
 
-        loaded.AdvanceDays(state.Tunes.BrokerSearchDays - 1);
+        loaded.AdvanceDays(state.Tunes.Market.BrokerSearchDays - 1);
         Assert.Equal(0, loaded.Hold.GunsOf(Seventy));
         loaded.AdvanceDays(1);
         Assert.Equal(1, loaded.Hold.GunsOf(Seventy));
@@ -515,7 +515,7 @@ public class CareerBrokerTests
             "Broker Gang",
             Seed,
             new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4 } },
-            CareerTunes.Quiet with { StartingCash = 50_000, BrokerDealPlaneChance = planeChance, BrokerChainChance = chains, LegendsOn = false });
+            CareerTunes.Quiet with { StartingCash = 50_000, Market = CareerTunes.Quiet.Market with { BrokerDealPlaneChance = planeChance, BrokerChainChance = chains }, Heat = CareerTunes.Quiet.Heat with { LegendsOn = false } });
         foreach (var broker in Factions.Shipped.All.Where(f => f.Kind == FactionKind.Broker))
         {
             state.Standing.Change(broker.Id, dealing && broker.Port != null ? 25 : -30);

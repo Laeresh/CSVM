@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.UI.Menu;
 using CSVM.UI.Menu.Original;
@@ -149,7 +149,7 @@ public class CareerMarketContentTests
         Assert.True(CareerMarketContent.Buy(career, state, search, CareerMarketContent.Ten));
         var ordered = Assert.Single(CareerMarketContent.Items(career, state, MarketFilter.Broker), i => i.Ordered != null);
         Assert.Equal(0, CareerMarketContent.BuyCount(state, ordered, 1));
-        Assert.Equal("day " + (state.Day + state.Tunes.BrokerSearchDays), CareerMarketContent.Cells(state, ordered)[3]);
+        Assert.Equal("day " + (state.Day + state.Tunes.Market.BrokerSearchDays), CareerMarketContent.Cells(state, ordered)[3]);
     }
 
     /// <summary>Binds <see cref="CareerMarketTexts.Shipped"/> to the repository's file before any test runs.</summary>

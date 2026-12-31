@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Session.World;
 using CSVM.Utils;
 
@@ -48,7 +49,7 @@ public readonly record struct YardWork(ZeppelinModule Module, int DaysLeft, bool
 /// The gang's zeppelin, owned by <see cref="CareerState"/> as <c>Zeppelin</c>. It holds its class, each module's level,
 /// 1 to <see cref="MaxLevel"/>, the shipyard's work in progress and whether the gas cells are wrecked. It
 /// reads what each level does from <see cref="CareerTunes"/>'s per-level rows, scaled by the class's figures over
-/// <see cref="CareerTunes.ZeppelinBaseClass"/>'s. It prices and refuses the shipyard's work and classes. The hub's day
+/// <see cref="TravelTunes.ZeppelinBaseClass"/>'s. It prices and refuses the shipyard's work and classes. The hub's day
 /// loop calls <see cref="WorkShipyard"/> each day spent in port.
 /// </summary>
 public sealed class Zeppelin
@@ -66,7 +67,7 @@ public sealed class Zeppelin
     /// deck's cap scales by it.</summary>
     public static IReadOnlyList<string> ClassesForSale =>
         ZeppelinCatalogue.Shipped.Classes.Values.Where(c => c.Reserve > 0)
-            .OrderBy(c => c.Price ?? CareerTunes.Default.ZeppelinClassPrices.GetValueOrDefault(c.SizeClass)).ThenBy(c => c.Name, StringComparer.Ordinal)
+            .OrderBy(c => c.Price ?? CareerTunes.Default.Travel.ZeppelinClassPrices.GetValueOrDefault(c.SizeClass)).ThenBy(c => c.Name, StringComparer.Ordinal)
             .Select(c => c.Name).ToList();
 
     /// <summary>The liveries the gang's hull may wear: its own, then every faction of the table that has paint. A faction's
@@ -88,15 +89,15 @@ public sealed class Zeppelin
 
             var dice = CareerDice.For(voyage.PortAt(voyage.Moored.Id)!.Seed, "shipyard", _career.Week);
             var offer = ClassesForSale.Select((name, i) => (name, Draw: dice.Next(i))).Where(c => c.name != Class)
-                .OrderBy(c => c.Draw).Take(Tunes.ShipyardClasses).Select(c => c.name).ToHashSet();
+                .OrderBy(c => c.Draw).Take(Tunes.Travel.ShipyardClasses).Select(c => c.name).ToHashSet();
             return ClassesForSale.Where(offer.Contains).ToList();
         }
     }
 
-    /// <summary>The gang's zeppelin class, a shipped class's name, <see cref="CareerTunes.ZeppelinBaseClass"/> until one is bought.</summary>
+    /// <summary>The gang's zeppelin class, a shipped class's name, <see cref="TravelTunes.ZeppelinBaseClass"/> until one is bought.</summary>
     public string Class
     {
-        get => _class ?? Tunes.ZeppelinBaseClass;
+        get => _class ?? Tunes.Travel.ZeppelinBaseClass;
         internal set => _class = value;
     }
 
@@ -139,59 +140,59 @@ public sealed class Zeppelin
     public int HangarDeckCap => HangarDeckCapAt(Level(ZeppelinModule.HangarDeck));
 
     /// <summary>The most crew the quarters hold, the captain counted; hiring past it is refused.</summary>
-    public int CrewQuartersCap => AtLevel(Tunes.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
+    public int CrewQuartersCap => AtLevel(Tunes.Travel.CrewQuartersCaps, ZeppelinModule.CrewQuarters);
 
     /// <summary>The weekly upkeep: the tunes' share of the class's price, and their amount per module level above 1.</summary>
-    public int WeeklyUpkeep => (int)Math.Round(ClassPrice(Class) * Tunes.ZeppelinUpkeepShare, MidpointRounding.AwayFromZero)
-        + (Tunes.UpkeepPerModuleLevel * LevelsAboveFirst);
+    public int WeeklyUpkeep => (int)Math.Round(ClassPrice(Class) * Tunes.Travel.ZeppelinUpkeepShare, MidpointRounding.AwayFromZero)
+        + (Tunes.Travel.UpkeepPerModuleLevel * LevelsAboveFirst);
 
     /// <summary>The factor on a trip's days: the engines' level, times the wrecked cells' slowdown.</summary>
     public double TravelDaysFactor =>
-        EngineDaysFactorAt(Level(ZeppelinModule.Engines)) * (GasCellsWrecked ? Tunes.WreckedCellsDaysFactor : 1.0);
+        EngineDaysFactorAt(Level(ZeppelinModule.Engines)) * (GasCellsWrecked ? Tunes.Travel.WreckedCellsDaysFactor : 1.0);
 
     /// <summary>The engines' factor on a trip's fuel per day.</summary>
-    public double FuelPerDayFactor => AtLevel(Tunes.EngineFuelFactors, ZeppelinModule.Engines);
+    public double FuelPerDayFactor => AtLevel(Tunes.Travel.EngineFuelFactors, ZeppelinModule.Engines);
 
     /// <summary>The gun deck's factor on the broadside; the base defence decides what it multiplies.</summary>
-    public double GunDeckFactor => AtLevel(Tunes.GunDeckFactors, ZeppelinModule.GunDeck);
+    public double GunDeckFactor => AtLevel(Tunes.Travel.GunDeckFactors, ZeppelinModule.GunDeck);
 
     /// <summary>The gas cells' factor on the hull; the base defence decides what it multiplies.</summary>
-    public double GasCellsHullFactor => AtLevel(Tunes.GasCellsHullFactors, ZeppelinModule.GasCells);
+    public double GasCellsHullFactor => AtLevel(Tunes.Travel.GasCellsHullFactors, ZeppelinModule.GasCells);
 
     /// <summary>The gas cells' self-sealing in hp a second, 0 below level 3; the base defence applies it.</summary>
-    public double GasCellsSealRate => AtLevel(Tunes.GasCellsSealRates, ZeppelinModule.GasCells);
+    public double GasCellsSealRate => AtLevel(Tunes.Travel.GasCellsSealRates, ZeppelinModule.GasCells);
 
     /// <summary>The most crates the cargo hold carries.</summary>
     public int CargoHoldCap => CargoHoldCapAt(Level(ZeppelinModule.CargoHold));
 
     /// <summary>The most captives the brig holds.</summary>
-    public int BrigCap => AtLevel(Tunes.BrigCaps, ZeppelinModule.Brig);
+    public int BrigCap => AtLevel(Tunes.Travel.BrigCaps, ZeppelinModule.Brig);
 
     /// <summary>The negotiation points the radio room gives every contract (full-board decisions 2, 7); a contract's
     /// own are <see cref="Jobs.NegotiationPointsFor"/>.</summary>
-    public int NegotiationPoints => AtLevel(Tunes.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
+    public int NegotiationPoints => AtLevel(Tunes.Travel.RadioRoomNegotiationPoints, ZeppelinModule.RadioRoom);
 
     private CareerTunes Tunes => _career.Tunes;
 
     private ZeppelinClass Figures => ZeppelinCatalogue.Shipped.Classes[Class];
 
-    private ZeppelinClass Base => ZeppelinCatalogue.Shipped.Classes[Tunes.ZeppelinBaseClass];
+    private ZeppelinClass Base => ZeppelinCatalogue.Shipped.Classes[Tunes.Travel.ZeppelinBaseClass];
 
     public int Level(ZeppelinModule module) => _levels[(int)module];
 
     /// <summary>The hangar deck's cap at <paramref name="level"/>: the tunes' row times the class's reserve over the base class's.</summary>
-    public int HangarDeckCapAt(int level) => Scaled(CareerTunes.AtLevel(Tunes.HangarDeckCaps, level), Figures.Reserve / (double)Base.Reserve);
+    public int HangarDeckCapAt(int level) => Scaled(CareerTunes.AtLevel(Tunes.Travel.HangarDeckCaps, level), Figures.Reserve / (double)Base.Reserve);
 
     /// <summary>The cargo hold's cap at <paramref name="level"/>: the tunes' row times the class's lift over the base class's.</summary>
-    public int CargoHoldCapAt(int level) => Scaled(CareerTunes.AtLevel(Tunes.CargoHoldCaps, level), Figures.LiftTons / (double)Base.LiftTons);
+    public int CargoHoldCapAt(int level) => Scaled(CareerTunes.AtLevel(Tunes.Travel.CargoHoldCaps, level), Figures.LiftTons / (double)Base.LiftTons);
 
     /// <summary>The engines' factor on a trip's days at <paramref name="level"/>: the tunes' row times the base class's top
     /// speed over the class's.</summary>
-    public double EngineDaysFactorAt(int level) => CareerTunes.AtLevel(Tunes.EngineDaysFactors, level) * (Base.MaxSpeed / (double)Figures.MaxSpeed);
+    public double EngineDaysFactorAt(int level) => CareerTunes.AtLevel(Tunes.Travel.EngineDaysFactors, level) * (Base.MaxSpeed / (double)Figures.MaxSpeed);
 
     /// <summary>The shipyard's price of class <paramref name="name"/>, by its size class.</summary>
     public int ClassPrice(string name) => ZeppelinCatalogue.Shipped.Classes[name] is var cls && cls.Price is { } price
-        ? (int)Math.Round(price * Tunes.CostScale, MidpointRounding.AwayFromZero) : Tunes.ZeppelinClassPrices[cls.SizeClass];
+        ? (int)Math.Round(price * Tunes.CostScale, MidpointRounding.AwayFromZero) : Tunes.Travel.ZeppelinClassPrices[cls.SizeClass];
 
     /// <summary>Why <see cref="BuyClass"/> refuses <paramref name="name"/>, or null when it takes it.</summary>
     public string? ClassRefusal(string name) => name == Class ? Lines.Text("career_zeppelin.owned") : YardRefusal(ClassPrice(name));
@@ -266,9 +267,9 @@ public sealed class Zeppelin
     }
 
     /// <summary>Why <see cref="BuyWires"/> refuses, or null when it takes the job.</summary>
-    public string? WiresRefusal() => Wires ? Lines.Text("career_zeppelin.owned") : YardRefusal(Tunes.ZeppelinWiresPrice);
+    public string? WiresRefusal() => Wires ? Lines.Text("career_zeppelin.owned") : YardRefusal(Tunes.Travel.ZeppelinWiresPrice);
 
-    /// <summary>Pays <see cref="CareerTunes.ZeppelinWiresPrice"/> and strings the wires at once; they stay through a change of
+    /// <summary>Pays <see cref="TravelTunes.ZeppelinWiresPrice"/> and strings the wires at once; they stay through a change of
     /// class. Refused, changing nothing, for any <see cref="WiresRefusal"/>.</summary>
     public bool BuyWires()
     {
@@ -277,7 +278,7 @@ public sealed class Zeppelin
             return false;
         }
 
-        Pay(LedgerCategory.Fitting, Tunes.ZeppelinWiresPrice, "strafe wires");
+        Pay(LedgerCategory.Fitting, Tunes.Travel.ZeppelinWiresPrice, "strafe wires");
         Wires = true;
         return true;
     }
@@ -286,7 +287,7 @@ public sealed class Zeppelin
     public (int Cost, int Days) UpgradeQuote(ZeppelinModule module)
     {
         int step = Math.Clamp(Level(module), 1, MaxLevel - 1) - 1;
-        return (Tunes.UpgradeCosts[step], Tunes.UpgradeDays[step]);
+        return (Tunes.Travel.UpgradeCosts[step], Tunes.Travel.UpgradeDays[step]);
     }
 
     /// <summary>Why <see cref="Upgrade"/> refuses <paramref name="module"/>, or null when it takes it.</summary>
@@ -324,7 +325,7 @@ public sealed class Zeppelin
 
         Pay(LedgerCategory.Repair, Tunes.GasCellsRepairCost, Workshop.GasCellsJob);
         _career.Workshop.DropGasCellsJob();
-        Work = new YardWork(ZeppelinModule.GasCells, Tunes.GasCellsRepairDays, Repair: true);
+        Work = new YardWork(ZeppelinModule.GasCells, Tunes.Travel.GasCellsRepairDays, Repair: true);
         return true;
     }
 

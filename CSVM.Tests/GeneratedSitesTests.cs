@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Vegetation;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -349,7 +351,7 @@ public class GeneratedSitesTests
         Assert.Equal(points, flown.Route!.Nodes.Select(n => n.Position));
         var chapter = CareerDirector.Placed(def, 2, null, site with { Route = null });
         Assert.Equal(def, chapter.Def);
-        Assert.Equal(CareerTunes.Default.HullTurnRate, CareerDirector.Placed(def with { MaxRateYawDeg = 15f }, 2, null, null).Def.MaxRateYawDeg);
+        Assert.Equal(CareerTunes.Default.Sortie.HullTurnRate, CareerDirector.Placed(def with { MaxRateYawDeg = 15f }, 2, null, null).Def.MaxRateYawDeg);
         Assert.Null(chapter.Route);
     }
 
@@ -429,7 +431,7 @@ public class GeneratedSitesTests
 
                 // The vegetation keeps off the airfield's clearing: each base point within its reach of paving is kept clear.
                 // The grid's own quad test judges the paving, not the outlines.
-                Assert.NotEmpty(gz.Generated!.PavedOutlines());
+                Assert.NotEmpty(gz.Generated()!.PavedOutlines());
                 var floors = HangarFootprints.Of(gz, clearance: HangarFootprints.DefaultClearanceM);
                 for (float x = site.Position.X; x <= site.End.X; x += 8f)
                 {

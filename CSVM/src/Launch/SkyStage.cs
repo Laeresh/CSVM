@@ -4,7 +4,11 @@ using CSVM.Display;
 using CSVM.Effects;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
-using CSVM.Mech3;
+using CSVM.Flight.Rigs;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.UI.Boards;
@@ -99,8 +103,8 @@ internal sealed class SkyStage
 
     /// <summary>TUNE: the share of the sun's decoded flare and wash drawn under a sky of <paramref name="time"/>, null for a
     /// chapter. A biome's dusk and dawn suns stand low in view, and the full wash would bleach every look toward them.</summary>
-    public static float GlareOf(Mech3.BiomeProfile.SkyTime? time) =>
-        time is Mech3.BiomeProfile.SkyTime.Dusk or Mech3.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
+    public static float GlareOf(Mech3.Generated.BiomeProfile.SkyTime? time) =>
+        time is Mech3.Generated.BiomeProfile.SkyTime.Dusk or Mech3.Generated.BiomeProfile.SkyTime.Dawn ? 1f / 3f : 1f;
 
     /// <summary>Steps whichever flare rig stands. Under a sandstorm its glare first takes the share of the sun reaching
     /// the first eye through the dust (<see cref="WeatherRig.SunThroughDust"/>). The murk then draws no flare.</summary>
@@ -229,7 +233,7 @@ internal sealed class SkyStage
     private void BuildFlare()
     {
         // A biome's night dome has a moon and no sun node, which the rigs would log as a gate disagreement.
-        if (_spec.World.SkyTime == Mech3.BiomeProfile.SkyTime.Night)
+        if (_spec.World.SkyTime == Mech3.Generated.BiomeProfile.SkyTime.Night)
             return;
         if (UsesWorldFlare(_xrHead != null, GraphicsMode.Enhanced, _spec.Look.ScreenFlare))
         {
@@ -275,10 +279,10 @@ internal sealed class SkyStage
         // The sun goes in with the weather: its bearing is the zone's own SUNLIGHT_ORIENTATION,
         // applied by the same zone-apply that writes the fog. The ambience is the wind seam and
         // the viewer set carries each pane's camera pose for the puffer distance fade.
-        var weather = new WeatherRig(_spec, _worldRoot, _sun, _ambience, _viewers, _env);
+        var weather = new WeatherRig(_spec.World, _spec.Look, _worldRoot, _sun, _ambience, _viewers, _env);
         Weather = weather;
         // A lightning bolt ends on a generated world's ground, or on its sea at height 0.
-        if (state.Gamez?.Generated is { } generated)
+        if (state.Gamez?.Generated() is { } generated)
             weather.GroundAt = (x, z) => MathF.Max(generated.HeightAt(x, z), 0f);
         // The deck's own zone_id, the one gated population that cannot ride a visual layer (it
         // is a per-rig camera-anchored copy, see WeatherRig.SetDeckZoneId).
@@ -306,14 +310,14 @@ internal sealed class SkyStage
             Log.Info("world", $"sky state: {own.Archive}, the biome's own weather and dome in place of {_spec.World.Chapter}'s");
             weather.Build(own, _rigs, Array.Empty<HorizonZone>(), zone => BuildBiomeDomes(weather.Mission!, zone));
             state.Water?.MirrorLowSun(weather.Mission?.Zenith);
-            var mist = weather.Mission is { } read && !_spec.Look.NoFog ? BiomeSky.Mist(read, state.Gamez?.Generated?.Lines?.River) : Vector4.Zero;
+            var mist = weather.Mission is { } read && !_spec.Look.NoFog ? BiomeSky.Mist(read, state.Gamez?.Generated()?.Lines?.River) : Vector4.Zero;
             if (mist.Z > 0f)
             {
                 RenderingServer.GlobalShaderParameterSet(BiomeSky.MistParam, mist);
-                var floor = BiomeSky.MistFloor(weather.Mission!, state.Gamez?.Generated?.Lines?.River);
+                var floor = BiomeSky.MistFloor(weather.Mission!, state.Gamez?.Generated()?.Lines?.River);
                 RenderingServer.GlobalShaderParameterSet(BiomeSky.MistFloorParam, floor);
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                var (ground, rect) = BiomeSky.MistGround(state.Gamez!.Generated!);
+                var (ground, rect) = BiomeSky.MistGround(state.Gamez!.Generated()!);
                 RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundParam, ground);
                 RenderingServer.GlobalShaderParameterSet(BiomeSky.MistGroundRectParam, rect);
                 Log.Info("world", $"sky state: the mist's smoothed ground, {ground.GetWidth()} texels a side over {BiomeSky.MistGroundRadius:0} m, in {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:0} ms");

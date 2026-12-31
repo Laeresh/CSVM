@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
-using CSVM.Flight.Hud;
-using CSVM.Mech3;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.Roster;
 using CSVM.Utils;
 using Godot;

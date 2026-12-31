@@ -390,12 +390,12 @@ model is one per-plane scalar, and the sticky-bullet path is the human's.** That
 CSVM fired straight down the muzzle axis with no assist at all, which is why `BL-301`/`PT-43`
 report gun kills as impractical in VS mode. `BL-342` carries the implementation, and as of
 2026-08-13 the mechanism is built: `CSVM/src/Flight/Weapons/AimAssist.cs` holds it, and
-`FlightController.ApplyFireOutcome` computes each gun round's direction through it. Whether it
+`AircraftFiring` computes each gun round's direction through it. Whether it
 FEELS right is `PT-43`'s call at the controls, not this page's. Deltas worth naming up front:
 
 | | Original | CSVM today |
 |---|---|---|
-| When it runs | at spawn, per round | built (2026-08-13), `FlightController.ApplyFireOutcome` computes the direction per gun round and hands it to `ProjectilePool.Spawn`; rockets get none, as here |
+| When it runs | at spawn, per round | built (2026-08-13), `AircraftFiring` computes the direction per gun round and hands it to `ProjectilePool.Spawn`; rockets get none, as here |
 | Target set | vehicles + turrets + `MStruct` targets + **live proximity-fused ordnance**, cone- and range-gated, team-filtered | built (2026-08-13), `AimAssist.Scan` over an `AimCandidateSet`'s four lists. Vehicles and ordnance (`ProjectilePool.CollectFusedOrdnance`) have real contents; turrets iterate nothing until M4; `MStruct` is approximated by `DestructibleRegistry`. No fire call feeds it yet |
 | Selection | most-aligned intercept (`dist_factor` off) | built, same score, on the shipped `dist_factor 0.0` now parsed into `PlaneStats.StickyBulletDistFactor` |
 | Lead | full constant-velocity intercept on **relative** velocity | built (2026-08-13), `AimAssist.TryIntercept`, fed by the scan and driving every gun round |

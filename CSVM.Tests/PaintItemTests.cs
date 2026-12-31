@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.UI.Paint;
 using Godot;
 using Xunit;

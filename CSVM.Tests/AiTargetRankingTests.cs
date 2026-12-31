@@ -5,7 +5,8 @@ using CSVM;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3.Files;
 using Godot;
 using Xunit;
 
@@ -126,17 +127,17 @@ public class AiTargetRankingTests
         var behind = baseline;
         behind.Position = OwnPos + new Vector3(0f, 0f, 500f); // astern: ahead/behind flips…
         behind.Velocity = new Vector3(0f, 0f, 60f);            // …and only that term
-        Assert.Equal(-0.4f * AiTargetRanking.WeightScale, RankOf(behind) - b, 1);
+        Assert.Equal(-0.4f * PickerRules.WeightScale, RankOf(behind) - b, 1);
 
         var above = baseline;
         above.Position = baseline.Position + Vector3.Up * 100f; // above: altitude flips
         float distAbove = OwnPos.DistanceTo(above.Position);
-        Assert.Equal(0.4f * AiTargetRanking.WeightScale + (distAbove - 500f),
+        Assert.Equal(0.4f * PickerRules.WeightScale + (distAbove - 500f),
             RankOf(above) - b, 1);
 
         var closing = baseline;
         closing.Velocity = new Vector3(0f, 0f, 60f); // flying at the shooter: closing flips
-        Assert.Equal(0.4f * AiTargetRanking.WeightScale, RankOf(closing) - b, 1);
+        Assert.Equal(0.4f * PickerRules.WeightScale, RankOf(closing) - b, 1);
 
         // A stationary candidate (a turret, a parked structure) reads as the favourable arm.
         var parked = baseline;
@@ -167,11 +168,11 @@ public class AiTargetRankingTests
         var plain = Ahead(500f);
         var wingman = plain;
         wingman.IsWingman = true;
-        Assert.Equal(AiTargetRanking.WingmanWeight * AiTargetRanking.WeightScale,
+        Assert.Equal(AiTargetRanking.WingmanWeight * PickerRules.WeightScale,
             RankOf(wingman) - RankOf(plain), 1);
         var gasbag = plain;
         gasbag.IsGasbag = true;
-        Assert.Equal(-AiTargetRanking.GasbagWeight * AiTargetRanking.WeightScale,
+        Assert.Equal(-AiTargetRanking.GasbagWeight * PickerRules.WeightScale,
             RankOf(gasbag) - RankOf(plain), 1);
         // 600 m in the gasbag's favour: it beats an equal aircraft 500 m nearer.
         Assert.Equal(1, AiTargetRanking.SelectBest(OwnPos, OwnFwd, Attack, AiScorer.Jet, aircraftFirst: false,
@@ -423,7 +424,7 @@ public class AiTargetRankingTests
         Assert.Equal(-500f, RankOf(both) - RankOf(plain), 1);
         // The readout reproduces the rank: weight x 1200 + distance + bias, with both terms in it.
         var s = AiTargetRanking.Score(OwnPos, OwnFwd, Attack, AiScorer.Jet, both);
-        Assert.Equal(s.Rank, s.Weight * AiTargetRanking.WeightScale + s.Distance + s.Bias, 1);
+        Assert.Equal(s.Rank, s.Weight * PickerRules.WeightScale + s.Distance + s.Bias, 1);
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using Godot;
@@ -28,7 +28,7 @@ public class CareerEscortTests
     public void EveryWorldsBoard_OffersTheEscort_AtTheClientDefencesFee()
     {
         Assert.All(CareerPorts.All, port => Assert.True(CareerSorties.CanFly(port.World, JobType.Escort)));
-        Assert.Equal(Tunes.ClientDefenceFeeFactor, Tunes.FeeFactor(JobType.Escort));
+        Assert.Equal(Tunes.Contracts.ClientDefenceFeeFactor, Tunes.Contracts.FeeFactor(JobType.Escort));
         var board = new ContractBoard();
         var offer = Enumerable.Range(1, 60).SelectMany(day =>
         {
@@ -37,8 +37,8 @@ public class CareerEscortTests
             board.Accept(offers[0].Id);
             return offers;
         }).First(o => o.Job == JobType.Escort);
-        var (min, max) = Tunes.FeeBand(offer.Threat);
-        Assert.InRange(offer.Fee, (min * Tunes.ClientDefenceFeeFactor) - 100, (max * Tunes.ClientDefenceFeeFactor) + 100);
+        var (min, max) = Tunes.Contracts.FeeBand(offer.Threat);
+        Assert.InRange(offer.Fee, (min * Tunes.Contracts.ClientDefenceFeeFactor) - 100, (max * Tunes.Contracts.ClientDefenceFeeFactor) + 100);
     }
 
     // B16's reservoir draw: the escort takes the slot on draw 10, so a seed changes job only into the
@@ -109,11 +109,11 @@ public class CareerEscortTests
     [Fact]
     public void NoTransportLost_SuitsTheEscort_AndNoFinishTimeDoes()
     {
-        Assert.True(Tunes.BonusSuits(BonusKind.NoTransportLost, JobType.Escort));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.NoTransportLost, JobType.Escort));
         Assert.Equal("no gasbag lost", CareerBriefing.Bonus(new BonusObjective(BonusKind.NoTransportLost, 100)));
-        Assert.False(Tunes.BonusSuits(BonusKind.UnderTime, JobType.Escort));
-        Assert.True(Tunes.BonusSuits(BonusKind.UnderTime, JobType.ClientDefence));
-        Assert.True(Tunes.BonusSuits(BonusKind.WeaponKill, JobType.Escort));
+        Assert.False(Tunes.Contracts.BonusSuits(BonusKind.UnderTime, JobType.Escort));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.UnderTime, JobType.ClientDefence));
+        Assert.True(Tunes.Contracts.BonusSuits(BonusKind.WeaponKill, JobType.Escort));
         for (ulong seed = 1; seed <= 200; seed++)
         {
             Assert.DoesNotContain(ContractModifiers.Roll(Contract(3, seed), CareerWeather.None, Tunes).Bonuses, b => b.Kind == BonusKind.UnderTime);
@@ -178,7 +178,7 @@ public class CareerEscortTests
 
     // An escort stepped with no engine: no hull and no raiders, so only the time can meet its primary.
     private static CareerDirector Director(Contract contract) =>
-        new(SessionSpec.Parse(new[] { "--career-seed=7" }), contract, new MissionSpec
+        new(SessionSpec.Parse(new[] { "--career-seed=7" }).World, new ProbeSpec(), contract, new MissionSpec
         {
             Job = JobType.Escort,
             Threat = 3,

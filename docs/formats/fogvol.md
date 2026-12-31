@@ -2,7 +2,7 @@
 
 Part of the [format documentation](README.md). Covers the chapter-scope reader that fills the
 world's invisible fog volumes with cloud sprites, the original's ambient cloud field.
-Consumed by `CSVM/src/Mech3/FogVolumes.cs` (reader + volume census + the in-volume whiteout rule,
+Consumed by `CSVM/src/Mech3/Files/FogVolumes.cs` (reader + volume census + the in-volume whiteout rule,
 `FogVolumeWhiteout`), `CSVM/src/Effects/FogVolumeClutter.cs` (the scatter and the render) and
 `CSVM/src/Session/World/WeatherRig.cs` (the whiteout overlay). Which key reaches which consumer:
 [Consumed by the remake](#consumed-by-the-remake). What the original's own scatter and card draw do
@@ -60,7 +60,7 @@ the file is vestigial.
 
 Every chapter that scatters anything carries `fvol1`…`fvol34`: parentless-in-effect volumes
 directly under the `World` node, each with its own model of 8–56 vertices, invisible (the world
-walk has always skipped them, `WorldBuilder.SkipWorldNode`, now via `IsFogVolumeNode`, which the
+walk has always skipped them, `WorldParts.SkipWorldNode`, now via `IsFogVolumeNode`, which the
 volume census shares so the two sets cannot drift). **Their mesh is the volume**, not its
 bounding box, which is the same thing only for C1/C2B/C4 (see the footprint entry below).
 

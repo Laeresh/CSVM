@@ -94,8 +94,8 @@ public static class CareerSimulation
         plan ??= EconomyPlan.Today;
         // A new career sets both scales from its economy option, so the simulated tunes' own go in as that option's.
         // The contract economy alone: a running Legends act would refuse the board for weeks.
-        var state = CareerState.New("Sim", seed, tunes.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, Fit(a))),
-            tunes with { LegendsOn = false, HarshScales = (tunes.FeeScale, tunes.CostScale) }, CareerOptions.Default with { Economy = CareerEconomy.Harsh, Position = plan.Privateer ? StartingPosition.Privateer : StartingPosition.DebtRidden });
+        var state = CareerState.New("Sim", seed, tunes.Sortie.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, Fit(a))),
+            tunes with { Heat = tunes.Heat with { LegendsOn = false }, HarshScales = (tunes.FeeScale, tunes.CostScale) }, CareerOptions.Default with { Economy = CareerEconomy.Harsh, Position = plan.Privateer ? StartingPosition.Privateer : StartingPosition.DebtRidden });
         var history = new List<SimulatedWeek>();
         int flown = 0;
         int won = 0;
@@ -214,7 +214,7 @@ public static class CareerSimulation
             // A hurt captain grounds the gang; the days pass one at a time, the queue working.
             var pick = !ready ? null : state.Voyage.Board.Offers
                 .Where(c => c.Threat <= fit.Count + skill.ThreatReach && !state.Marque.Breaks(c))
-                .OrderByDescending(c => state.Service.Patron is { } patron && state.Service.Flown < state.Tunes.ServiceSorties && !c.Tip && c.EmployerFaction == patron)
+                .OrderByDescending(c => state.Service.Patron is { } patron && state.Service.Flown < state.Tunes.Heat.ServiceSorties && !c.Tip && c.EmployerFaction == patron)
                 .ThenByDescending(c => (plan.Letter || plan.Service) && state.Marque.Patron == null && !c.Tip && (plan.Service || CareerPorts.All.Any(p => p.Nation == c.EmployerFaction)))
                 .ThenByDescending(c => plan.Court && !c.Tip ? state.Standing.Of(c.EmployerFaction) : Standing.Min - 1)
                 .ThenByDescending(c => Worth(state, c, fit.Count, skill))
@@ -298,8 +298,8 @@ public static class CareerSimulation
         int later = contract.ChainSteps - contract.ChainStep;
         if (later > 0)
         {
-            var (min, max) = state.Tunes.FeeBand(contract.Threat);
-            double haul = (min + max) / 2.0 * state.Tunes.FeeScale * state.Tunes.HaulFactor * state.Tunes.BrokerChainHaul * contract.ChainSteps;
+            var (min, max) = state.Tunes.Contracts.FeeBand(contract.Threat);
+            double haul = (min + max) / 2.0 * state.Tunes.FeeScale * state.Tunes.Contracts.HaulFactor * state.Tunes.Contracts.BrokerChainHaul * contract.ChainSteps;
             double odds = WinOdds(contract.Threat, planes, skill);
             return ((contract.Fee * odds) + (haul * Math.Pow(odds, later + 1))) / (later + 1);
         }
@@ -312,8 +312,8 @@ public static class CareerSimulation
         }
 
         int stake = Stake(state);
-        return (skill.Race.First * state.Tunes.AirRacePurse(stake, 1)) + (skill.Race.Second * state.Tunes.AirRacePurse(stake, 2))
-            + (skill.Race.Third * state.Tunes.AirRacePurse(stake, 3)) - stake;
+        return (skill.Race.First * state.Tunes.Contracts.AirRacePurse(stake, 1)) + (skill.Race.Second * state.Tunes.Contracts.AirRacePurse(stake, 2))
+            + (skill.Race.Third * state.Tunes.Contracts.AirRacePurse(stake, 3)) - stake;
     }
 
     // The hull an assault captures: the class the game picks for it, or an original hull as big as the fight.
@@ -480,7 +480,7 @@ public static class CareerSimulation
         double armed = loads.Average(l => (l.Rounds.Count + l.Racks) / (double)FullLoads) * ArmedWinBonus;
         // Only a warned target's ambush is weighed, as every other is part of the odds already.
         bool ambush = contract.Warned && ContractModifiers.Roll(contract, CareerWeather.None, state.Tunes).Ambush;
-        double win = Math.Min(0.95, WinOdds(contract.Threat + (ambush ? state.Tunes.AmbushThreatShift : 0), fit.Count, skill) + armed);
+        double win = Math.Min(0.95, WinOdds(contract.Threat + (ambush ? state.Tunes.Contracts.AmbushThreatShift : 0), fit.Count, skill) + armed);
         bool primary = dice.Unit(draw++) < win;
         int secondaries = Enumerable.Range(0, 2).Count(_ => dice.Unit(draw++) < win * 0.5);
         var downs = Downs(state, contract, primary, skill, dice);
@@ -524,7 +524,7 @@ public static class CareerSimulation
         bool raid = contract.Job == JobType.CargoRaid;
         if (primary && (raid || (contract.Job == JobType.ZeppelinAssault && dice.Unit(draw++) < skill.CapturesZeppelin)))
         {
-            result.Prizes.Add(new CapturedPrize(raid ? PrizeKind.Transport : PrizeKind.Zeppelin, SimHull(contract), state.Tunes.PrizeZeppelinCaptives));
+            result.Prizes.Add(new CapturedPrize(raid ? PrizeKind.Transport : PrizeKind.Zeppelin, SimHull(contract), state.Tunes.Sortie.PrizeZeppelinCaptives));
             foreach (var (goods, n) in raid ? Boarding.RaidCargo(contract.Seed, contract.Threat, state.Tunes) : Boarding.ZeppelinCargo(contract.Seed, state.Tunes))
             {
                 result.Crates[goods] = n;
@@ -565,7 +565,7 @@ public static class CareerSimulation
                 break;
             }
 
-            rockets[id] = rockets.GetValueOrDefault(id) + state.Tunes.RocketRack(id);
+            rockets[id] = rockets.GetValueOrDefault(id) + state.Tunes.Market.RocketRack(id);
         }
 
         return (rounds, rockets, racks);
@@ -581,12 +581,12 @@ public static class CareerSimulation
         }
 
         var airframes = MissionGenerator.EnemyAirframes(contract.TargetFaction, contract.Threat, state.Tunes);
-        double money = contract.Threat * state.Tunes.BudgetPerSkull * skill.KillShare * (primary ? 1.0 : 0.5);
+        double money = contract.Threat * state.Tunes.Contracts.BudgetPerSkull * skill.KillShare * (primary ? 1.0 : 0.5);
         for (int draw = 100; ; draw += 5)
         {
             int airframe = airframes[dice.Range(draw, 0, airframes.Count - 1)];
             int tier = Math.Clamp(((contract.Threat - 1) * 3 / 4) + dice.Range(draw + 1, -1, 1), 0, 3);
-            money -= MissionGenerator.PlaneValue(airframe) * state.Tunes.SkillFactors[tier];
+            money -= MissionGenerator.PlaneValue(airframe) * state.Tunes.Contracts.SkillFactors[tier];
             if (money < 0 && downs.Count > 0)
             {
                 break;
@@ -594,7 +594,7 @@ public static class CareerSimulation
 
             var fit = Fit(airframe);
             var rockets = (fit?.Hardpoints?.Stock ?? Array.Empty<string>()).GroupBy(id => id, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => Math.Max(1, g.Count() * state.Tunes.RocketRack(g.Key) / 2), StringComparer.Ordinal);
+                .ToDictionary(g => g.Key, g => Math.Max(1, g.Count() * state.Tunes.Market.RocketRack(g.Key) / 2), StringComparer.Ordinal);
             downs.Add(new EnemyDown(airframe, CareerState.Starter(airframe, 0, fit).Guns, 1, rockets,
                 OverLand: dice.Unit(draw + 2) < OverLandShare, Bailed: dice.Unit(draw + 3) < BailShare, ByGang: true));
         }

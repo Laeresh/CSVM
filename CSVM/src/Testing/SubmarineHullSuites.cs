@@ -101,7 +101,7 @@ internal static class SubmarineHullSuites
             }
 
             report.AppendLine($"{Chapter}/{Mission} {Anchor}: pool {pool.Def.AnimName} hp={pool.MaxHealth:0} "
-                + $"anchor={AnimRuntime.NameOf(pool.Anchor)} damage node={AnimRuntime.NameOf(pool.DamageNode)}");
+                + $"anchor={BuiltNode.NameOf(pool.Anchor)} damage node={BuiltNode.NameOf(pool.DamageNode)}");
             report.AppendLine($"submerged: {Hangar} visible={hangar.Visible}; " + Answers(registry, hull, hangar));
 
             ctx.Check(!hangar.Visible,
@@ -128,7 +128,7 @@ internal static class SubmarineHullSuites
             ctx.Same(0, reached.Count,
                 $"no hull mesh answers while the pool lives (reached: {(reached.Count == 0 ? "none" : string.Join(", ", reached))})");
 
-            // One splash share per world OBJECT (Projectile.ApplyDamage dedups on
+            // One splash share per world OBJECT (Blast.Deal dedups on
             // WorldCollision.OwnerOf), so the meshes that resolve ARE the recipients a burst over
             // the boat spends on. Six of them made the flak read three hits rather than its six.
             int recipients = Answering(registry, hull).Count + (registry.Resolve(hangar) != null ? 1 : 0);
@@ -160,12 +160,12 @@ internal static class SubmarineHullSuites
 
     // The hull meshes a weapon hit currently reaches a pool through, by name.
     private static List<string> Answering(DestructibleRegistry registry, List<Node3D> hull) =>
-        hull.Where(n => registry.Resolve(n) != null).Select(AnimRuntime.NameOf).ToList();
+        hull.Where(n => registry.Resolve(n) != null).Select(BuiltNode.NameOf).ToList();
 
     private static string Answers(DestructibleRegistry registry, List<Node3D> hull, Node3D hangar)
     {
         var rows = hull.Concat(new[] { hangar }).Select(n =>
-            $"{AnimRuntime.NameOf(n)}->{(registry.Resolve(n) is { } p ? p.Def.AnimName ?? p.Def.Name : "none")}");
+            $"{BuiltNode.NameOf(n)}->{(registry.Resolve(n) is { } p ? p.Def.AnimName ?? p.Def.Name : "none")}");
         return string.Join(" ", rows);
     }
 }

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Net;
 using CSVM.Session.Career;
 using CSVM.UI.Campaign;
@@ -39,17 +39,9 @@ internal static class CareerGeneratedWaitSuites
         }
 
         string root = Path.Combine(ctx.ScratchDir, Suite);
-        int renders = 0;
         try
         {
-            // The map's tile pictures are drawn into a cache of the suite's own, blank, since a headless run renders none.
-            GeneratedMap.CacheRoot = Path.Combine(root, "maps");
-            GeneratedMap.RenderStandIn = count =>
-            {
-                renders++;
-                return Enumerable.Range(0, count)
-                    .Select(_ => Image.CreateEmpty(GeneratedMap.TilePixels, GeneratedMap.TilePixels, false, Image.Format.Rgb8)).ToList();
-            };
+            using var tiles = new BlankMapTiles(Path.Combine(root, "maps"));
             var store = new CareerStore(root);
             (CareerFeature Career, OriginalShell Shell) Menu()
             {
@@ -58,15 +50,14 @@ internal static class CareerGeneratedWaitSuites
             }
 
             var (career, shell) = Menu();
-            if (Wait(ctx, career, shell, () => renders) is { } other)
+            if (Wait(ctx, career, shell, () => tiles.Renders) is { } other)
             {
-                Refused(ctx, shell, other, Path.Combine(root, "refuses"), () => renders);
+                Refused(ctx, shell, other, Path.Combine(root, "refuses"), () => tiles.Renders);
                 Guest(ctx, shell, Menu().Shell, other);
             }
         }
         finally
         {
-            (GeneratedMap.CacheRoot, GeneratedMap.RenderStandIn) = (null, null);
             if (Directory.Exists(root))
             {
                 Directory.Delete(root, recursive: true);
@@ -223,5 +214,35 @@ internal static class CareerGeneratedWaitSuites
         var (x, y) = (row.X + 2f, row.Y + (row.Height / 2f));
         shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, true, true) });
         shell.Step(new MenuCommands { Pointer = new MenuPointer(x, y, false, false) });
+    }
+}
+
+/// <summary>Blank pictures for a generated map's tiles, in a cache of the suite's own. A headless run renders none, and the
+/// game's cache holds only what earlier runs on the machine drew. Disposing brings the game's cache back and deletes this one.</summary>
+internal sealed class BlankMapTiles : IDisposable
+{
+    private readonly string _cache;
+
+    public BlankMapTiles(string cache)
+    {
+        GeneratedMap.CacheRoot = _cache = cache;
+        GeneratedMap.RenderStandIn = count =>
+        {
+            Renders++;
+            return Enumerable.Range(0, count)
+                .Select(_ => Image.CreateEmpty(GeneratedMap.TilePixels, GeneratedMap.TilePixels, false, Image.Format.Rgb8)).ToList();
+        };
+    }
+
+    /// <summary>Gets how many times the map asked for pictures.</summary>
+    public int Renders { get; private set; }
+
+    public void Dispose()
+    {
+        (GeneratedMap.CacheRoot, GeneratedMap.RenderStandIn) = (null, null);
+        if (Directory.Exists(_cache))
+        {
+            Directory.Delete(_cache, recursive: true);
+        }
     }
 }

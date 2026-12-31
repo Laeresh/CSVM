@@ -3,7 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Spec;
 using CSVM.Tooling;
 using Godot;
@@ -47,7 +47,7 @@ internal static class ModdingFolderSuites
             Rename(zip);
 
             var spec = SessionSpec.Parse(new[] { $"--chapter={Chapter}", "--players=1", "--mute", "--no-pads", "--det", "--mod-folder=" + folder });
-            var paths = BasePaths.Resolve(ctx.RepoRoot, ctx.DataRoot, spec, SyntheticGameData.Build);
+            var paths = BasePaths.Resolve(ctx.RepoRoot, ctx.DataRoot, spec.Host, spec.Det, SyntheticGameData.Build);
             ctx.Check(paths.Data.ModFolder == Path.GetFullPath(folder), $"the launch's game data names the folder ({paths.Data.ModFolder})");
 
             (session, pane) = Open(ctx, spec, paths);

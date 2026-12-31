@@ -5,7 +5,7 @@ Part of: [animation definitions](../anim-definitions.md).
 ## Compiled archive reference
 
 `cam_anim.zbd` and `mis_anim.zbd`, the compiled animation archives. CSVM reads them with
-`CSVM/src/Mech3/AnimZbd.cs` (the container, every `AnimDef` field and support array, the
+`CSVM/src/Mech3/Files/AnimZbd.cs` (the container, every `AnimDef` field and support array, the
 SI-script pool) and `AnimZbdEvents.cs` (the sequence events), straight into the
 `AnimDefinition` model `CompiledAnim` hands the runtime; the model diff against unzbd's
 zip-of-JSON output agrees on all 61 archives of this install. The per-axis spline coefficient
@@ -210,7 +210,7 @@ in the zrdr readers; the `.zan` frame data is the *only* missing piece for the t
 
 ## C# reader
 
-`CSVM/src/Mech3/AnimZbd.cs` reads an archive from its bytes into the `AnimArchive` model;
+`CSVM/src/Mech3/Files/AnimZbd.cs` reads an archive from its bytes into the `AnimArchive` model;
 `AnimZbdEvents.cs` holds the event payloads. Both rebuild each definition, sequence and script as
 the property tree the model's own `Parse` members take (`AnimData`), and every payload field is
 present, an absent option null and a union a one-key bag. The model therefore cannot differ from

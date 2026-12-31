@@ -4,6 +4,7 @@ using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Modes;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -466,7 +467,7 @@ public class ScenarioMissionTests
         {
             int airframe = Enumerable.Range(0, InstantAction.Airframes.Count).First(i => InstantAction.Airframes[i].Name == w.Aircraft);
             var skill = w.Skill switch { "novice" => SkillTier.Rookie, "ace" => SkillTier.Ace, _ => SkillTier.Veteran };
-            return (Airframe: airframe, Skill: skill, Value: (int)Math.Round(MissionGenerator.PlaneValue(airframe) * Tunes.SkillFactors[(int)skill]),
+            return (Airframe: airframe, Skill: skill, Value: (int)Math.Round(MissionGenerator.PlaneValue(airframe) * Tunes.Contracts.SkillFactors[(int)skill]),
                 Wave: k == 0 ? EnemyWave.Initial : EnemyWave.Reserve, Faction: UniqueContracts.FactionOf(w.Militia), w.Militia);
         })).ToList();
         int first = flights.Count(f => f.Wave == EnemyWave.Initial);
@@ -495,7 +496,7 @@ public class ScenarioMissionTests
             Enemies = enemies,
             Objectives = objectives,
             ReserveTrigger = ReserveTrigger.HalfFirstWaveDown,
-            Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? Tunes.ZeppelinHullValue : 0),
+            Spent = enemies.Sum(e => e.Value) + (spec.EnemyZeppelin != null ? Tunes.Contracts.ZeppelinHullValue : 0),
         };
     }
 }

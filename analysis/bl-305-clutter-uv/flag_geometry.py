@@ -37,14 +37,14 @@ No engine run; static analysis over `extracted/<C>/gamez/{nodes,models,materials
 only. Verdict in the exit code: 0 = ran clean, 1 = a self-check or a per-texture consistency check
 failed, 2 = could not run (missing extraction).
 
-The walk mirrors `ClutterBuilder.PlaceOnWorld` (`CSVM/src/Mech3/Clutter.cs:635-667`) field for
+The walk mirrors `ClutterBuilder.PlaceOnWorld` (`CSVM/src/Mech3/Scene/Clutter.cs:635-667`) field for
 field, and is lifted from `analysis/bl-305-clutter-uv/uv_repeat.py` rather than reinvented:
 
   - Roots: `world1`'s `child_indices` PLUS its partition grid's referenced node indices, each
     subtree walked from identity. `PlaceOnWorld` deduplicates neither list, and applies no
     transform of `world1`'s own (it has none in the shipped data). Polygons reachable twice are
     deduplicated HERE by (node index, polygon index) so a quad is not counted as its own partner.
-  - `WorldBuilder.SkipWorldNode` (`horizon` / `dzpaths` / `fvol*`) and non-nearest `Lod` levels are
+  - `WorldParts.SkipWorldNode` (`horizon` / `dzpaths` / `fvol*`) and non-nearest `Lod` levels are
     skipped, subtree included. The `active` flag is NOT checked — `PlaceOnWorld` does not check it.
   - Each node's local transform composes onto the accumulated one BEFORE recursing, so a mesh is
     measured in the transform state at its own point in the walk (`xf *= local;`).

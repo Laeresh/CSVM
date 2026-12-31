@@ -2,7 +2,7 @@ using System.IO;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 using Xunit;
 
@@ -158,14 +158,14 @@ public class AiPilotTests
         pilot.Next(model, Dt);
         Assert.False(pilot.SteeringPatrol);   // bare orders: there is no net to fly
 
-        var net = new CSVM.Mech3.AiNet
+        var net = new CSVM.Mech3.Files.AiNet
         {
             Id = 3,
             Name = "TestRing",
             Nodes = new[]
             {
-                new CSVM.Mech3.AiNetNode(new Vector3(0f, 400f, -2000f), System.Array.Empty<float>()),
-                new CSVM.Mech3.AiNetNode(new Vector3(2000f, 400f, -2000f), System.Array.Empty<float>()),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(0f, 400f, -2000f), System.Array.Empty<float>()),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(2000f, 400f, -2000f), System.Array.Empty<float>()),
             },
             Edges = new[] { (0, 1) },
         };
@@ -219,14 +219,14 @@ public class AiPilotTests
 
         // The seat the host makes on the leader's own net, which is all `SeatOnNet` does to the
         // pilot. Both order fields are re-derived on the very first step after it.
-        var net = new CSVM.Mech3.AiNet
+        var net = new CSVM.Mech3.Files.AiNet
         {
             Id = 11,
             Name = "LostLeadersNet",
             Nodes = new[]
             {
-                new CSVM.Mech3.AiNetNode(new Vector3(0f, 500f, -2000f), System.Array.Empty<float>()),
-                new CSVM.Mech3.AiNetNode(new Vector3(2000f, 500f, -2000f), System.Array.Empty<float>()),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(0f, 500f, -2000f), System.Array.Empty<float>()),
+                new CSVM.Mech3.Files.AiNetNode(new Vector3(2000f, 500f, -2000f), System.Array.Empty<float>()),
             },
             Edges = new[] { (0, 1) },
         };

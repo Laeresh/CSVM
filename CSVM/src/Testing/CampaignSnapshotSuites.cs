@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Objectives;
 using CSVM.UI.Boards;

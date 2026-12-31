@@ -117,7 +117,7 @@ public class BoardingTests
         var down = Boarding.Touchdown(Dock);
         var over = Dock.AffineInverse() * down.Origin;
         Assert.True(Mathf.Abs(over.X) < 1e-3f && Mathf.Abs(over.Z) < 1e-3f && over.Y > 0.5f && over.Y < 3f, $"{over}");
-        Assert.True(CSVM.Mech3.LandingApproaches.AngleBetween(Dock.Basis, down.Basis) < 1e-3f);
+        Assert.True(CSVM.Mech3.Anim.LandingApproaches.AngleBetween(Dock.Basis, down.Basis) < 1e-3f);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class BoardingTests
     {
         var cargo = Boarding.ZeppelinCargo(32, Tunes);
         Assert.Single(cargo);
-        Assert.Equal(Tunes.PrizeZeppelinCrates, cargo.Values.Single());
+        Assert.Equal(Tunes.Sortie.PrizeZeppelinCrates, cargo.Values.Single());
         Assert.Equal(cargo, Boarding.ZeppelinCargo(32, Tunes));
         Assert.True(Enumerable.Range(0, 200).Select(s => Boarding.ZeppelinCargo((ulong)s, Tunes).Keys.Single()).Distinct().Count() > 1);
     }
@@ -139,13 +139,13 @@ public class BoardingTests
         var result = new SortieResult
         {
             PrimaryMet = true,
-            Prizes = { new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep", Tunes.PrizeZeppelinCaptives) },
+            Prizes = { new CapturedPrize(PrizeKind.Zeppelin, "multiplayer1zep", Tunes.Sortie.PrizeZeppelinCaptives) },
             Crates = Boarding.ZeppelinCargo(contract.Seed, Tunes),
         };
         var outcome = state.CompleteSortie(result);
         Assert.Equal("multiplayer1zep", Assert.Single(state.Spoils.ZeppelinPrizes).Node);
-        Assert.Equal(Tunes.PrizeZeppelinCrates, state.Spoils.CrateCount);
-        Assert.Equal(Tunes.PrizeZeppelinCaptives, outcome.Captives!.Held.Count + outcome.Captives.Released.Count);
+        Assert.Equal(Tunes.Sortie.PrizeZeppelinCrates, state.Spoils.CrateCount);
+        Assert.Equal(Tunes.Sortie.PrizeZeppelinCaptives, outcome.Captives!.Held.Count + outcome.Captives.Released.Count);
         Assert.Equal(CaptiveRank.Pilot, outcome.Captives.Held[0].Rank);
     }
 }

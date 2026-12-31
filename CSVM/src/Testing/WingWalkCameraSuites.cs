@@ -7,8 +7,11 @@ using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
@@ -168,7 +171,7 @@ internal static class WingWalkCameraSuites
         };
         return new FlightRoster(FlightRosterPolicy.From(spec),
             new LiveryResolver(spec.Aircraft, ctx.DataRoot),
-            new WorldEffectsFactory(spec, ctx.Host, () => Vector3.Zero), ctx.Host, resources,
+            new CrashRigFactory(spec, ctx.Host), ctx.Host, resources,
             new FlightWorldBindings
             {
                 Projectiles = pool,
@@ -479,7 +482,7 @@ internal static class WingWalkCameraSuites
     {
         for (var p = node.GetParent() as Node3D; p != null; p = p.GetParent() as Node3D)
         {
-            if (string.Equals(AnimRuntime.NameOf(p), ancestorName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(BuiltNode.NameOf(p), ancestorName, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -525,9 +528,9 @@ internal static class WingWalkCameraSuites
         {
             foreach (var child in node.GetChildren())
             {
-                if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+                if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
                 {
-                    map.TryAdd(n3d.GetMeta(AnimRuntime.NameMeta).AsString(), n3d);
+                    map.TryAdd(n3d.GetMeta(BuiltNode.NameMeta).AsString(), n3d);
                 }
 
                 Walk(child);

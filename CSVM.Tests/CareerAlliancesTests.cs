@@ -20,7 +20,7 @@ public class CareerAlliancesTests
     private static readonly CareerTunes Tunes = CareerTunes.Default;
 
     // Pacts from the first payday, so a test needs no weeks of waiting.
-    private static readonly CareerTunes Early = new() { StartingCash = 1_000_000, AllyFromWeek = 0 };
+    private static readonly CareerTunes Early = new() { StartingCash = 1_000_000, Heat = new() { AllyFromWeek = 0 } };
 
     [Fact]
     public void Kills_JailedAces_AndAWonRaid_LowerAGangsStrength_AndItRecoversOverWeeks()
@@ -33,17 +33,17 @@ public class CareerAlliancesTests
         var down = new EnemyDown(0, Array.Empty<GunChoice>(), 0, new Dictionary<string, int>(), OverLand: true, Bailed: false, ByGang: true);
 
         state.Rivals.Weigh(contract, new SortieResult { PrimaryMet = true, EnemyDowns = { down, down, down with { ByGang = false } } }, Tunes);
-        Assert.Equal(60 - (2 * Tunes.RivalStrengthPerDown), rival.Strength);
+        Assert.Equal(60 - (2 * Tunes.Heat.RivalStrengthPerDown), rival.Strength);
 
         var ace = state.Rivals.RosterOf(rival.Faction).First(a => !a.Leader);
         Assert.Equal(AceFate.Captured, state.SettleAce(ace.Id, downed: true, bailed: true, threat: 1));
-        Assert.Equal(before - (2 * Tunes.RivalStrengthPerDown) - Tunes.RivalStrengthPerAce, state.Rivals.StrengthOf(rival, Tunes));
+        Assert.Equal(before - (2 * Tunes.Heat.RivalStrengthPerDown) - Tunes.Heat.RivalStrengthPerAce, state.Rivals.StrengthOf(rival, Tunes));
 
         // The won raid takes its share at the payday; the weeks after it, left alone, give some back.
         state.AdvanceDays(CareerTunes.DaysPerWeek);
-        Assert.Equal(60 - (2 * Tunes.RivalStrengthPerDown) - Tunes.RivalShrink, rival.Strength);
+        Assert.Equal(60 - (2 * Tunes.Heat.RivalStrengthPerDown) - Tunes.Heat.RivalShrink, rival.Strength);
         state.AdvanceDays(2 * CareerTunes.DaysPerWeek);
-        Assert.Equal(60 - (2 * Tunes.RivalStrengthPerDown) - Tunes.RivalShrink + (2 * Tunes.RivalGrowth), rival.Strength);
+        Assert.Equal(60 - (2 * Tunes.Heat.RivalStrengthPerDown) - Tunes.Heat.RivalShrink + (2 * Tunes.Heat.RivalGrowth), rival.Strength);
     }
 
     [Fact]
@@ -51,10 +51,10 @@ public class CareerAlliancesTests
     {
         var state = Gang(Early);
         var (weak, mid, strong, other) = (state.Rivals.All[0], state.Rivals.All[1], state.Rivals.All[2], state.Rivals.All[3]);
-        Set(state, weak, Tunes.AllyWeakBelow - 20);
-        Set(state, mid, Tunes.AllyStrongFrom);
-        Set(state, strong, Tunes.AllyStrongFrom + 10);
-        Set(state, other, Tunes.AllyWeakBelow + 1);
+        Set(state, weak, Tunes.Heat.AllyWeakBelow - 20);
+        Set(state, mid, Tunes.Heat.AllyStrongFrom);
+        Set(state, strong, Tunes.Heat.AllyStrongFrom + 10);
+        Set(state, other, Tunes.Heat.AllyWeakBelow + 1);
 
         state.AdvanceDays(CareerTunes.DaysPerWeek);
 
@@ -73,7 +73,7 @@ public class CareerAlliancesTests
         Assert.Equal(strong.Faction, weak.Ally);
         Assert.Equal(formed, Assert.Single(state.Rivals.News).Day);
 
-        Set(state, weak, Tunes.AllyStrongFrom);
+        Set(state, weak, Tunes.Heat.AllyStrongFrom);
         state.AdvanceDays(CareerTunes.DaysPerWeek);
         Assert.Null(weak.Ally);
         Assert.Null(strong.Ally);
@@ -97,7 +97,7 @@ public class CareerAlliancesTests
         var (a, b, c, d) = (state.Rivals.All[0], state.Rivals.All[1], state.Rivals.All[2], state.Rivals.All[3]);
         foreach (var r in state.Rivals.All)
         {
-            Set(state, r, Tunes.AllyStrongFrom + 5);
+            Set(state, r, Tunes.Heat.AllyStrongFrom + 5);
         }
 
         (a.Grudge, b.Grudge, c.Grudge, d.Grudge) = (Rival.MaxGrudge, 0, Rival.MaxGrudge, Tunes.RivalGrudgeLine - 1);
@@ -123,7 +123,7 @@ public class CareerAlliancesTests
         var state = Gang(Early);
         var (weak, strong) = (state.Rivals.All[0], state.Rivals.All[1]);
         Set(state, weak, 10);
-        Set(state, strong, Tunes.AllyStrongFrom + 30);
+        Set(state, strong, Tunes.Heat.AllyStrongFrom + 30);
         state.AdvanceDays(CareerTunes.DaysPerWeek);
         Assert.Equal(strong.Faction, weak.Ally);
 
@@ -195,7 +195,7 @@ public class CareerAlliancesTests
         Assert.Equal(ally.Faction, CareerSorties.SortieOf(order!, state).Ally);
 
         // At a certain chance every seed brings the ally's planes, in its paint, on the enemy team, on a key of their own.
-        var certain = Tunes with { AllyJoinChance = 1.0 };
+        var certain = Tunes with { Contracts = Tunes.Contracts with { AllyJoinChance = 1.0 } };
         for (ulong seed = 1; seed <= 50; seed++)
         {
             var job = contract with { Seed = seed, Job = JobType.Patrol, Event = null };
@@ -208,7 +208,7 @@ public class CareerAlliancesTests
             {
                 Assert.Equal(InstantActionRuntime.EnemyTeam, f.Team);
                 Assert.Equal(EnemyWave.Third, f.Wave);
-                Assert.Equal(Tunes.ThirdArrivalSeconds[(int)ThirdParty.Ally], f.Arrives);
+                Assert.Equal(Tunes.Contracts.ThirdArrivalSeconds[(int)ThirdParty.Ally], f.Arrives);
                 Assert.Contains(f.Airframe, Factions.Shipped.AirframesOf(ally.Faction));
                 Assert.Equal(ThirdParty.Ally, f.Party);
             });
@@ -231,7 +231,7 @@ public class CareerAlliancesTests
         for (ulong seed = 1; seed <= 300; seed++)
         {
             var quiet = Rivals.Roll(seed * 7919, Factions.Shipped, AceNames.Shipped, Tunes);
-            for (int week = 1; week < Tunes.AllyFromWeek; week++)
+            for (int week = 1; week < Tunes.Heat.AllyFromWeek; week++)
             {
                 quiet.Tick(week, week * CareerTunes.DaysPerWeek, Array.Empty<PortState>(), Tunes);
                 Assert.All(quiet.All, r => Assert.Null(r.Ally));
@@ -241,10 +241,10 @@ public class CareerAlliancesTests
         // Even a weak gang beside a strong one waits for that week's payday.
         var rivals = Rivals.Roll(Seed, Factions.Shipped, AceNames.Shipped, Tunes);
         var (weak, strong) = (rivals.All[0], rivals.All[1]);
-        for (int week = 1; week <= Tunes.AllyFromWeek; week++)
+        for (int week = 1; week <= Tunes.Heat.AllyFromWeek; week++)
         {
             Assert.Null(weak.Ally);
-            (weak.Strength, strong.Strength) = (Tunes.RivalMinStrength, Tunes.RivalMaxStrength);
+            (weak.Strength, strong.Strength) = (Tunes.Heat.RivalMinStrength, Tunes.Heat.RivalMaxStrength);
             rivals.Tick(week, week * CareerTunes.DaysPerWeek, Array.Empty<PortState>(), Tunes);
         }
 
@@ -258,24 +258,24 @@ public class CareerAlliancesTests
         var doc = JsonNode.Parse(json)!;
         doc["factions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "red-skull", "name": "Red Skull", "kind": "PirateGang", "livery": "Medusa", "enemies": ["black-hat"], "jobs": ["Patrol"] }"""));
         var table = Factions.Parse(doc.ToJsonString());
-        var tunes = Tunes with { RivalCount = 9, AllyFromWeek = 0 };
+        var tunes = Tunes with { Heat = Tunes.Heat with { RivalCount = 9, AllyFromWeek = 0 } };
         var rivals = Rivals.Roll(Seed, table, AceNames.Shipped, tunes);
 
         var added = rivals.Of("red-skull")!;
         Assert.Contains(added, rivals.Gangs);
         Assert.NotEmpty(rivals.RosterOf("red-skull"));
-        added.Strength = tunes.RivalMinStrength;
+        added.Strength = tunes.Heat.RivalMinStrength;
         added.Grudge = 0;
         foreach (var r in rivals.All.Where(r => r != added))
         {
-            r.Strength = tunes.RivalMaxStrength;
+            r.Strength = tunes.Heat.RivalMaxStrength;
             r.Grudge = 0;
         }
 
         for (int week = 1; week <= 3; week++)
         {
             rivals.Tick(week, week * CareerTunes.DaysPerWeek, Array.Empty<PortState>(), tunes);
-            added.Strength = tunes.RivalMinStrength;
+            added.Strength = tunes.Heat.RivalMinStrength;
         }
 
         Assert.NotNull(added.Ally);
@@ -302,7 +302,7 @@ public class CareerAlliancesTests
         Threat = contract.Threat,
         Seed = contract.Seed,
         Centre = new Vector3(0f, 400f, 0f),
-        PlayerStart = new Vector3(0f, 400f, Tunes.StartDistance),
+        PlayerStart = new Vector3(0f, 400f, Tunes.Contracts.StartDistance),
         PlayerHeadingDeg = 0f,
         WingmanSeats = 1,
         Enemies = Array.Empty<EnemyFlight>(),
@@ -343,7 +343,7 @@ public class CareerDataRowFactionTests
             Factions.Shipped = Factions.Parse(doc.ToJsonString());
             var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
             warhawk.Guns[0] = new GunChoice(2, false);
-            var state = CareerState.New("Row Gang", 0xA4, new[] { warhawk }, new CareerTunes { StartingCash = 1_000_000, RivalCount = 9 });
+            var state = CareerState.New("Row Gang", 0xA4, new[] { warhawk }, new CareerTunes { StartingCash = 1_000_000, Heat = new() { RivalCount = 9 } });
             state.AdvanceDays(3 * CareerTunes.DaysPerWeek);
             var rival = state.Rivals.Of("red-skull")!;
             Assert.Contains(rival, state.Rivals.Gangs);

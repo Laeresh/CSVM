@@ -299,7 +299,7 @@ alone.
 
 **The campaign sheet is the mission's own dialog and nothing of ours.** `UI/Menu/EscapeDialog.cs`
 reads `Loading.zrd` the way it reads `escape.zrd`, `LoadSheet` resolves the launch's dialog key,
-its mission's objectives and the profile's memento, and `UI/Overlays/MissionMap.cs` draws the chart at its
+its mission's objectives and the profile's memento, and `UI/Campaign/MissionMap.cs` draws the chart at its
 source crop with what the script placed on it. A launch takes the dialog its `cm_sequence` position
 names, so the chart, the flags, the icons and the parchment rows are the mission being built.
 The script is run out rather than played, the way the pause sheet's is, which is what releases the
@@ -396,7 +396,7 @@ flushes, and the build owns that loop until it returns, so a forced frame would 
 canvas commands every time. `--debug-load[=dir]` stands this screen over a CLI launch and
 photographs each presented frame, which is how the bar is read back with nobody at the menu.
 The build stays one
-synchronous block: `Launch/Launcher.cs`, `Launch/GameSession.cs` and `Mech3/WorldSession.cs`
+synchronous block: `Launch/Launcher.cs`, `Launch/GameSession.cs` and `Session/World/WorldSession.cs`
 report each phase boundary they cross, taking the fraction the table authors for it and never one
 derived from how long the phase took. Inside a phase, `LoadProgress.Tick` asks for a throttled
 pump (per gamez node in `SceneBuilder`, per clutter kind, per `StartupProfile.Record`), and every

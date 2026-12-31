@@ -8,6 +8,10 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Tooling;
 using CSVM.Utils;
 using Godot;
@@ -373,8 +377,8 @@ internal static class HdModelSwapSuites
             return;
         }
 
-        string node = AnimRuntime.NameOf(target);
-        int index = target.GetMeta(AnimRuntime.IndexMeta).AsInt32();
+        string node = BuiltNode.NameOf(target);
+        int index = target.GetMeta(BuiltNode.IndexMeta).AsInt32();
         string texture = DrawnMesh(target)!.SurfaceGetMaterial(0)?.ResourceName ?? string.Empty;
         var materials = new[] { (new StandardMaterial3D { ResourceName = texture.Length > 0 ? texture : PackPaint }, 1f) };
         var plainPanel = CockpitGauges.Bind(plainBuilder);
@@ -551,7 +555,7 @@ internal static class HdModelSwapSuites
         try
         {
             var added = builder.CockpitInterior is { } interior ? interior.GetChildren().OfType<Node3D>().Where(n => Named(n, name)).ToList() : new List<Node3D>();
-            ctx.Check(builder.InteriorHoldsAirframe && added.Count == 1 && DrawnMesh(added[0]) != null && !added[0].HasMeta(AnimRuntime.IndexMeta),
+            ctx.Check(builder.InteriorHoldsAirframe && added.Count == 1 && DrawnMesh(added[0]) != null && !added[0].HasMeta(BuiltNode.IndexMeta),
                 $"Surface: the interior gains {name} once, drawn and outside the gamez index count={added.Count}");
             if (added.Count != 1)
             {
@@ -585,7 +589,7 @@ internal static class HdModelSwapSuites
         Node3D Part(string name, Vector3 at, Node3D parent)
         {
             var part = new Node3D { Name = name, Position = at };
-            part.SetMeta(AnimRuntime.NameMeta, name);
+            part.SetMeta(BuiltNode.NameMeta, name);
             part.AddChild(new MeshInstance3D { Name = "mesh", Mesh = new BoxMesh { Size = Vector3.One, Material = new StandardMaterial3D { ResourceName = PackPaint } } });
             parent.AddChild(part);
             return part;
@@ -652,11 +656,11 @@ internal static class HdModelSwapSuites
             var wrong = new List<string>();
             foreach (var original in meshed)
             {
-                int index = original.GetMeta(AnimRuntime.IndexMeta).AsInt32();
+                int index = original.GetMeta(BuiltNode.IndexMeta).AsInt32();
                 var packed = builder.CockpitInterior is { } interior ? ByIndex(interior, index) : null;
                 var a = DrawnMesh(original)!;
                 var b = DrawnMesh(packed);
-                if (MeshChild(packed)?.HasMeta(SceneBuilder.GamezMeshMeta) != true || b == null)
+                if (MeshChild(packed)?.HasMeta(BuiltNode.GamezMeshMeta) != true || b == null)
                 {
                     continue;
                 }
@@ -665,7 +669,7 @@ internal static class HdModelSwapSuites
                 if (TriangleCount(a) != TriangleCount(b) || !a.GetAabb().IsEqualApprox(b.GetAabb())
                     || !TextureNames(a).SetEquals(TextureNames(b)) || Biases(a) != Biases(b))
                 {
-                    wrong.Add($"{AnimRuntime.NameOf(original)}#{index} triangles={TriangleCount(a)}/{TriangleCount(b)} aabb={a.GetAabb()}/{b.GetAabb()} textures={string.Join(",", TextureNames(a))}/{string.Join(",", TextureNames(b))} bias={Biases(a)}/{Biases(b)}");
+                    wrong.Add($"{BuiltNode.NameOf(original)}#{index} triangles={TriangleCount(a)}/{TriangleCount(b)} aabb={a.GetAabb()}/{b.GetAabb()} textures={string.Join(",", TextureNames(a))}/{string.Join(",", TextureNames(b))} bias={Biases(a)}/{Biases(b)}");
                 }
             }
 
@@ -801,8 +805,8 @@ internal static class HdModelSwapSuites
             // The drawing eye goes in the left global, which a flat pane reads, and its twin in the right.
             float[] Draw(Vector3 head, float side)
             {
-                RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeLeftGlobal, head + (camera.Basis.X * side));
-                RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeRightGlobal, head - (camera.Basis.X * side));
+                RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeLeftGlobal, head + (camera.Basis.X * side));
+                RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeRightGlobal, head - (camera.Basis.X * side));
                 var shot = ClutterCardDepthSuites.Shot(pane);
                 var light = new float[SightPane * SightPane];
                 for (int i = 0; i < light.Length && shot.Length > 0; i++)
@@ -856,8 +860,8 @@ internal static class HdModelSwapSuites
         {
             aircraft.RemoveChild(model);
             pane.Free();
-            RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeLeftGlobal, Vector3.Zero);
-            RenderingServer.GlobalShaderParameterSet(SceneBuilder.XrEyeRightGlobal, Vector3.Zero);
+            RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeLeftGlobal, Vector3.Zero);
+            RenderingServer.GlobalShaderParameterSet(ShaderText.XrEyeRightGlobal, Vector3.Zero);
         }
     }
 
@@ -892,7 +896,7 @@ internal static class HdModelSwapSuites
             return;
         }
 
-        string node = AnimRuntime.NameOf(holder.Instance.GetParent<Node3D>());
+        string node = BuiltNode.NameOf(holder.Instance.GetParent<Node3D>());
         string texture = names[holder.Instance.GetActiveMaterial(holder.Surface).GetInstanceId()];
         var moved = new Vector3(-1f, 0.5f, -0.25f);
         var local = NodeFrame.Under(holder.Instance, interior).Basis.Inverse() * moved;
@@ -907,7 +911,7 @@ internal static class HdModelSwapSuites
         mesh.SurfaceSetMaterial(0, new StandardMaterial3D { ResourceName = texture });
         var scene = new Node3D { Name = "pack_scene" };
         var file = new Node3D { Name = node };
-        file.SetMeta(AnimRuntime.NameMeta, node);
+        file.SetMeta(BuiltNode.NameMeta, node);
         file.AddChild(new MeshInstance3D { Name = "mesh", Mesh = mesh });
         scene.AddChild(file);
         string path = Path.Combine(root, "PackGlass", "pack", "planes", plane, node + ".glb");
@@ -1035,7 +1039,7 @@ internal static class HdModelSwapSuites
             return;
         }
 
-        static bool Swapped(Node3D n) => MeshChild(n)?.HasMeta(SceneBuilder.GamezMeshMeta) == true;
+        static bool Swapped(Node3D n) => MeshChild(n)?.HasMeta(BuiltNode.GamezMeshMeta) == true;
         var inside = Nodes(interior).Where(Swapped).ToList();
         int outside = Nodes(model).Count(Swapped) - inside.Count;
         if (replaced is not { } swap)
@@ -1046,7 +1050,7 @@ internal static class HdModelSwapSuites
         }
 
         ctx.Check(inside.Count == 1 && outside == 0
-                && inside[0].GetMeta(AnimRuntime.IndexMeta).AsInt32() == swap.Index,
+                && inside[0].GetMeta(BuiltNode.IndexMeta).AsInt32() == swap.Index,
             $"{pack}: exactly the named interior node is replaced interior={inside.Count} exterior={outside}");
         var drawn = DrawnMesh(inside.FirstOrDefault());
         ctx.Check(drawn != null && drawn.GetAabb().IsEqualApprox(new Aabb(Vector3.Zero, new Vector3(2, 3, 1))),
@@ -1088,7 +1092,7 @@ internal static class HdModelSwapSuites
     }
 
     private static Node3D? FindNamedMesh(Node3D root, string name) =>
-        Nodes(root).FirstOrDefault(n => AnimRuntime.NameOf(n).Equals(name, StringComparison.OrdinalIgnoreCase) && DrawnMesh(n) != null);
+        Nodes(root).FirstOrDefault(n => BuiltNode.NameOf(n).Equals(name, StringComparison.OrdinalIgnoreCase) && DrawnMesh(n) != null);
 
     // A meshless root's file replaces the generic-named leaves below that root alone. Each leaf matches
     // its own name, and a repeated name the names between. Elsewhere the same name keeps its gamez
@@ -1140,7 +1144,7 @@ internal static class HdModelSwapSuites
             ctx.Check(Size(packed, "left/part1") == new Vector3(3, 1, 1) && Size(packed, "right/part1") == new Vector3(4, 1, 1),
                 $"the two part1 leaves draw the file's part1 under their own parent's name");
             var instance = MeshChild(packed.GetNodeOrNull<Node3D>("probe_l4/g12"));
-            ctx.Check(instance != null && SceneBuilder.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain.GetNodeOrNull<Node3D>("probe_l4/g12"))?.GetAabb(),
+            ctx.Check(instance != null && BuiltNode.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain.GetNodeOrNull<Node3D>("probe_l4/g12"))?.GetAabb(),
                 $"a scoped leaf's hit box reads the gamez model");
             ctx.Host.AddChild(packed);
             ctx.Host.AddChild(plain);
@@ -1173,7 +1177,7 @@ internal static class HdModelSwapSuites
     private static Node3D Holder(Node3D parent, string name, Vector3? size)
     {
         var holder = new Node3D { Name = name };
-        holder.SetMeta(AnimRuntime.NameMeta, name);
+        holder.SetMeta(BuiltNode.NameMeta, name);
         if (size is { } s)
         {
             var mesh = new ArrayMesh();
@@ -1251,7 +1255,7 @@ internal static class HdModelSwapSuites
             var hidden = Build(packedBuilder, models, Hidden);
             var instance = MeshChild(hidden);
             ctx.Check(DrawnMesh(hidden)?.GetSurfaceCount() == 0 && instance != null
-                    && SceneBuilder.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain)?.GetAabb(),
+                    && BuiltNode.GameplayMesh(instance)?.GetAabb() == DrawnMesh(plain)?.GetAabb(),
                 $"a matched node holding no mesh draws nothing, and its hulls and hit boxes read the gamez model");
             SameRest(ctx, plain, hidden, $"hidden {Hidden}");
 
@@ -1356,15 +1360,15 @@ internal static class HdModelSwapSuites
         try
         {
             var mesh = HdModelMeshes.Current.For(planeNode, airframe: ctx.PlaneName);
-            var indices = Nodes(packed).Where(n => AnimRuntime.NameOf(n) == planeNode && DrawnMesh(n) != null)
-                .Select(n => n.GetMeta(AnimRuntime.IndexMeta).AsInt32()).ToList();
+            var indices = Nodes(packed).Where(n => BuiltNode.NameOf(n) == planeNode && DrawnMesh(n) != null)
+                .Select(n => n.GetMeta(BuiltNode.IndexMeta).AsInt32()).ToList();
             ctx.Check(indices.Count > 0, $"{ctx.PlaneName} builds {planeNode} with a mesh");
             foreach (int index in indices)
             {
                 SameNode(ctx, plain, packed, index, mesh, $"{ctx.PlaneName} {planeNode}");
             }
 
-            var others = Nodes(packed).Where(n => DrawnMesh(n) != null && AnimRuntime.NameOf(n) != planeNode).ToList();
+            var others = Nodes(packed).Where(n => DrawnMesh(n) != null && BuiltNode.NameOf(n) != planeNode).ToList();
             ctx.Check(others.Count > 0 && others.All(n => !ReferenceEquals(DrawnMesh(n), mesh)),
                 $"the {others.Count} other mesh nodes of {ctx.PlaneName} keep their gamez models");
             string hulls = Hulls(plain);
@@ -1374,8 +1378,8 @@ internal static class HdModelSwapSuites
             var packedShadow = GroundShadowSilhouette.For(packed, false);
             ctx.Check(plainShadow.TriangleCount > 0 && packedShadow.TriangleCount == plainShadow.TriangleCount && packedShadow.Box == plainShadow.Box,
                 $"{ctx.PlaneName}'s ground shadow rasterises the gamez model, {plainShadow.TriangleCount} triangles without the pack and {packedShadow.TriangleCount} with it");
-            var replaced = Nodes(packed).First(n => AnimRuntime.NameOf(n) == planeNode && DrawnMesh(n) != null);
-            var original = ByIndex(plain, replaced.GetMeta(AnimRuntime.IndexMeta).AsInt32());
+            var replaced = Nodes(packed).First(n => BuiltNode.NameOf(n) == planeNode && DrawnMesh(n) != null);
+            var original = ByIndex(plain, replaced.GetMeta(BuiltNode.IndexMeta).AsInt32());
             var plainCentre = Vector3.Inf;
             bool centred = DamageVisuals.TryMeshCenter(replaced, packed, out var packedCentre)
                 && original != null && DamageVisuals.TryMeshCenter(original, plain, out plainCentre);
@@ -1483,7 +1487,7 @@ internal static class HdModelSwapSuites
         var paint = Albedo(mats[2]);
         ctx.Check(paint != null && paint.GetWidth() == PaintSide && paint.GetHeight() == PaintSide && paint.GetImage().HasMipmaps(),
             $"{PackPaint} samples the pack's own {PaintSide}x{PaintSide} base-colour texture, mip-mapped");
-        ctx.Check(Code(mats[2]).Contains("cull_disabled", StringComparison.Ordinal) && Code(mats[2]).Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal)
+        ctx.Check(Code(mats[2]).Contains("cull_disabled", StringComparison.Ordinal) && (Code(mats[2]).Contains("ALPHA_SCISSOR_THRESHOLD", StringComparison.Ordinal) || Code(mats[2]).Contains(CutoutCoverage.Discard, StringComparison.Ordinal))
                 && packed.Scene.AlphaOf(mats[2]) == SceneBuilder.TransparencyClass.ScissorSurface,
             $"a doubleSided MASK material is two-sided and scissored");
         ctx.Check(packed.Scene.AlphaOf(mats[3]) == SceneBuilder.TransparencyClass.BlendSurface
@@ -1493,7 +1497,7 @@ internal static class HdModelSwapSuites
         ctx.Check(Unlit(mats[1]) && !Unlit(mats[0]),
             $"a texture-named surface with KHR_materials_unlit is unlit on a lit model, one without it keeps the model's lighting");
         float cutoff = mats[2].GetShaderParameter("alpha_cutoff").AsSingle();
-        ctx.Check(Code(mats[2]).Contains("ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;", StringComparison.Ordinal) && Mathf.Abs(cutoff - PaintCutoff) < 1e-4f,
+        ctx.Check(Code(mats[2]).Contains(CutoutCoverage.Cut(GraphicsMode.Enhanced, "alpha_cutoff"), StringComparison.Ordinal) && Mathf.Abs(cutoff - PaintCutoff) < 1e-4f,
             $"a MASK material cuts at its file's alphaCutoff {PaintCutoff}, read {cutoff}");
         var factor = mats[2].GetShaderParameter("albedo_color").AsColor();
         bool near = Mathf.Abs(factor.R - PaintFactor.R) + Mathf.Abs(factor.G - PaintFactor.G) + Mathf.Abs(factor.B - PaintFactor.B)
@@ -1673,7 +1677,7 @@ internal static class HdModelSwapSuites
                 .All(i => drawn.SurfaceGetMaterial(i) is ShaderMaterial m && ShaderTwins.IsTracked(m)),
             $"{label}: every replaced surface wears a tracked remake shader, no StandardMaterial3D");
         ctx.Check(DrawnMesh(a)?.GetAabb() != expected?.GetAabb(), $"{label}: draws the gamez model without the pack");
-        var gameplay = MeshChild(b) is { } instance ? SceneBuilder.GameplayMesh(instance) : null;
+        var gameplay = MeshChild(b) is { } instance ? BuiltNode.GameplayMesh(instance) : null;
         ctx.Check(gameplay != null && gameplay.GetAabb() == DrawnMesh(a)?.GetAabb(),
             $"{label}: the hulls and hit boxes read the gamez model");
         ctx.Check(MeshChild(b)?.Position == Vector3.Zero, $"{label}: the replacement's instance sits at the node origin");
@@ -1701,8 +1705,8 @@ internal static class HdModelSwapSuites
 
     private static void SameRest(TestContext ctx, Node3D a, Node3D b, string label)
     {
-        ctx.Check(AnimRuntime.NameOf(a) == AnimRuntime.NameOf(b), $"{label}: the name meta is unchanged");
-        ctx.Same(a.GetMeta(AnimRuntime.IndexMeta).AsInt32(), b.GetMeta(AnimRuntime.IndexMeta).AsInt32(), $"{label}: the index meta");
+        ctx.Check(BuiltNode.NameOf(a) == BuiltNode.NameOf(b), $"{label}: the name meta is unchanged");
+        ctx.Same(a.GetMeta(BuiltNode.IndexMeta).AsInt32(), b.GetMeta(BuiltNode.IndexMeta).AsInt32(), $"{label}: the index meta");
         ctx.Check(a.Transform.IsEqualApprox(b.Transform) && a.Transform == b.Transform, $"{label}: the transform is unchanged");
         ctx.Check(a.Visible == b.Visible, $"{label}: the visibility is unchanged");
         var ma = MeshChild(a);
@@ -1775,7 +1779,7 @@ internal static class HdModelSwapSuites
         try
         {
             var model = new PlaneBuilder(gamez, textures, spinningProps: true).Build(plane);
-            string name = Nodes(model).Where(n => n.Visible && DrawnMesh(n) != null).Select(AnimRuntime.NameOf).FirstOrDefault() ?? string.Empty;
+            string name = Nodes(model).Where(n => n.Visible && DrawnMesh(n) != null).Select(BuiltNode.NameOf).FirstOrDefault() ?? string.Empty;
             model.Free();
             return name;
         }
@@ -1810,7 +1814,7 @@ internal static class HdModelSwapSuites
 
         var scene = new Node3D { Name = "pack_scene" };
         var holder = new Node3D { Name = node };
-        holder.SetMeta(AnimRuntime.NameMeta, node);
+        holder.SetMeta(BuiltNode.NameMeta, node);
         holder.AddChild(new MeshInstance3D { Name = "mesh", Mesh = mesh });
         scene.AddChild(holder);
         try
@@ -1944,10 +1948,10 @@ internal static class HdModelSwapSuites
 
     private static IEnumerable<Node3D> Nodes(Node3D root) =>
         new[] { root }.Concat(root.FindChildren("*", "Node3D", recursive: true, owned: false).OfType<Node3D>())
-            .Where(n => n.HasMeta(AnimRuntime.IndexMeta));
+            .Where(n => n.HasMeta(BuiltNode.IndexMeta));
 
     private static Node3D? ByIndex(Node3D root, int index) =>
-        Nodes(root).FirstOrDefault(n => n.GetMeta(AnimRuntime.IndexMeta).AsInt32() == index);
+        Nodes(root).FirstOrDefault(n => n.GetMeta(BuiltNode.IndexMeta).AsInt32() == index);
 
     // Every hull of the plane's collider, its placement and points, as one comparable string.
     private static string Hulls(Node3D plane) =>

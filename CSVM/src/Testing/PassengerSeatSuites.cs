@@ -4,8 +4,11 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Roster;
 using CSVM.Session.World;
 using Godot;
@@ -112,7 +115,7 @@ internal static class PassengerSeatSuites
         var seat = Find(interior, Seat);
         var parent = group?.GetParent() as Node3D;
         report.AppendLine($"seat {(seat != null ? "found" : "missing")} under the interior, group parent "
-            + $"'{(parent != null ? AnimRuntime.NameOf(parent) : "none")}'");
+            + $"'{(parent != null ? BuiltNode.NameOf(parent) : "none")}'");
         ctx.Check(seat != null, $"the flown airframe's interior carries '{Seat}'");
         ctx.Check(seat != null && ReferenceEquals(parent, seat),
             $"and add_jack seated '{Group}' on it, the interior the cockpit pass draws");
@@ -138,7 +141,7 @@ internal static class PassengerSeatSuites
                 continue;
             }
 
-            string name = AnimRuntime.NameOf(n3d);
+            string name = BuiltNode.NameOf(n3d);
             if (name.StartsWith("p_", StringComparison.OrdinalIgnoreCase))
             {
                 drawn.Add(name);
@@ -152,7 +155,7 @@ internal static class PassengerSeatSuites
     {
         foreach (var child in node.GetChildren())
         {
-            if (child is Node3D n3d && string.Equals(AnimRuntime.NameOf(n3d), name, StringComparison.OrdinalIgnoreCase))
+            if (child is Node3D n3d && string.Equals(BuiltNode.NameOf(n3d), name, StringComparison.OrdinalIgnoreCase))
             {
                 return n3d;
             }

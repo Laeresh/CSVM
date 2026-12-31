@@ -1,6 +1,6 @@
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Xunit;
 
 namespace CSVM.Tests;

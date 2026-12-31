@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.City;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Vegetation;
 using Godot;
 
 namespace CSVM.Session.Career;
@@ -59,7 +61,7 @@ internal sealed class ClearGround
                     clear.Add(xf * mesh.Vertices[poly.VertexIndices[a]], xf * mesh.Vertices[poly.VertexIndices[b]], xf * mesh.Vertices[poly.VertexIndices[c]], bare);
                 }
             }
-        }, n => WorldBuilder.NoCollisionNode(gamez, n));
+        }, n => WorldParts.NoCollisionNode(gamez, n));
         return clear;
     }
 
@@ -74,21 +76,21 @@ internal sealed class ClearGround
 
     /// <summary>Whether a texture is a rail, a road or water by the install's naming. Rails are <c>gantry_tracks</c> and
     /// <c>rr_tracks</c>, roads <c>croad</c>, <c>oldroad</c>, <c>tarmac_road</c>, <c>bridgeroad</c> and the like. Water is
-    /// what <see cref="SceneBuilder.ClassifySurface"/> names, the rivers and the falls. A zeppelin's <c>broadmark</c> is no road.</summary>
+    /// what <see cref="SurfaceClass.Of"/> names, the rivers and the falls. A zeppelin's <c>broadmark</c> is no road.</summary>
     internal static bool Bare(string texture)
     {
         string t = texture.ToLowerInvariant();
         return t.Contains("track", StringComparison.Ordinal) || (t.Contains("road", StringComparison.Ordinal) && !t.Contains("broad", StringComparison.Ordinal))
-            || t.Contains("river", StringComparison.Ordinal) || t.Contains("falls", StringComparison.Ordinal) || SceneBuilder.ClassifySurface(t) == "water";
+            || t.Contains("river", StringComparison.Ordinal) || t.Contains("falls", StringComparison.Ordinal) || SurfaceClass.Of(t) == "water";
     }
 
-    /// <summary>D31: where a loose crate stands by a dump at <paramref name="dump"/>. First <see cref="CareerTunes.CrateOffset"/>
+    /// <summary>D31: where a loose crate stands by a dump at <paramref name="dump"/>. First <see cref="SortieTunes.CrateOffset"/>
     /// out along <paramref name="along"/>, the dump's heading; then the other bearings at that offset, turning from it; then
     /// rings further out to twice the offset. A spot is clear by <paramref name="clear"/>, fits the placer's rules over
     /// <paramref name="ground"/> and stands apart from every <paramref name="placed"/> target. Null where none does.</summary>
     internal static Vector2? CrateSpot(Vector2 dump, Vector2 along, Func<float, float, bool> clear, IGroundProbe ground, IReadOnlyList<PlacedTarget> placed, CareerTunes tunes)
     {
-        for (float r = tunes.CrateOffset; r <= 2f * tunes.CrateOffset; r += CrateRingStep)
+        for (float r = tunes.Sortie.CrateOffset; r <= 2f * tunes.Sortie.CrateOffset; r += CrateRingStep)
         {
             for (int i = 0; i < CrateBearings; i++)
             {

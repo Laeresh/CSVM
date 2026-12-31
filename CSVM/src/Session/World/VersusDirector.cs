@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Roster;
 using CSVM.Spec;
 using CSVM.UI.Boards;
@@ -35,7 +38,8 @@ public sealed class VersusDirector
     /// <c>0071c19c</c> (docs/org/multiplayer-scoring.md).</summary>
     internal const float EndHoldS = 5f;
 
-    private readonly SessionSpec _spec;
+    private readonly ModeSpec _modeSpec;
+    private readonly MatchSpec _matchSpec;
     private readonly Field _field;
     // Every seat's aircraft, by seat, refilled each step for the Deathmatch bots' objective.
     private readonly List<RivalPlane> _rivals = new();
@@ -76,9 +80,10 @@ public sealed class VersusDirector
     // --debug-scoreboard: fires once, on the first sim step.
     private bool _debugKillFired;
 
-    private VersusDirector(SessionSpec spec, Field field, VersusMatch match)
+    private VersusDirector(ModeSpec modeSpec, MatchSpec matchSpec, Field field, VersusMatch match)
     {
-        _spec = spec;
+        _modeSpec = modeSpec;
+        _matchSpec = matchSpec;
         _field = field;
         Match = match;
     }
@@ -148,30 +153,30 @@ public sealed class VersusDirector
     /// <summary>The spawn table's block each seat walks. Zeppelin vs Zeppelin opens each side in
     /// the block the map lays around its own hull, whatever the side's lobby team number is.
     /// </summary>
-    internal static int[]? SpawnTeams(SessionSpec spec, IReadOnlyList<Net.NetSeat> seats) =>
-        spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(spec.Kind, seats) is { } teams
+    internal static int[]? SpawnTeams(ModeSpec modeSpec, MatchSpec matchSpec, IReadOnlyList<Net.NetSeat> seats) =>
+        matchSpec.MissionType == DogfightMissionType.ZeppelinVsZeppelin && SeatTeams(modeSpec, seats) is { } teams
             ? ZeppelinVersus.SpawnBlocks(teams)
-            : SeatTeams(spec.Kind, seats);
+            : SeatTeams(modeSpec, seats);
 
     /// <summary>The match of a <c>--vs</c> launch, built ahead of the rigs because every pane's
     /// HUD binds this one instance; null for any other launch. The score and respawn plumbing runs
     /// once every rig exists (<see cref="Wire"/>).</summary>
-    internal static VersusDirector? TryCreate(SessionSpec spec, Field field, ZrdrSet zrdr,
+    internal static VersusDirector? TryCreate(ModeSpec modeSpec, MatchSpec matchSpec, Field field, ZrdrSet zrdr,
         IReadOnlyDictionary<int, string>? teamNames)
     {
-        if (!spec.Kind.Versus)
+        if (!modeSpec.Versus)
         {
             return null;
         }
 
-        var match = new VersusMatch(field.SeatRigs.Count, spec.Match.VsKills, spec.Match.VsTimeMinutes * 60f, spec.Match.VsLives,
+        var match = new VersusMatch(field.SeatRigs.Count, matchSpec.VsKills, matchSpec.VsTimeMinutes * 60f, matchSpec.VsLives,
             MatchScores.Load(zrdr, why => Log.Warn("flight", $"dogfight: player.zrd unreadable, scoring the executable's fallbacks: {why}")));
-        if (SeatTeams(spec.Kind, field.NetSeats) is { } seatTeams)
+        if (SeatTeams(modeSpec, field.NetSeats) is { } seatTeams)
         {
             match.AssignTeams(seatTeams, teamNames);
         }
 
-        return new VersusDirector(spec, field, match);
+        return new VersusDirector(modeSpec, matchSpec, field, match);
     }
 
     /// <summary>The match bookkeeping, fed by every rig's Downed report. A killer inside the
@@ -196,7 +201,7 @@ public sealed class VersusDirector
         _rotation = Guest
             ? null
             : inputs.Spawns.SeatEntries is { } openings && inputs.Spawns.SeatBlocks is { } blocks
-                ? VersusSpawnRotation.ForBlocks(inputs.SpawnList, openings, blocks, SpawnTeams(_spec, _field.NetSeats)!, rotationRng)
+                ? VersusSpawnRotation.ForBlocks(inputs.SpawnList, openings, blocks, SpawnTeams(_modeSpec, _matchSpec, _field.NetSeats)!, rotationRng)
                 : VersusSpawnRotation.For(inputs.SpawnList, inputs.SpawnBase, seatRigs.Count, rotationRng);
         // Who downed each seat last, which the rotation weighs heaviest: the Downed report
         // carries it, and the respawn that reads it happens seconds later.
@@ -208,7 +213,7 @@ public sealed class VersusDirector
             if (rig.Controller is { } pilot)
             {
                 int seat = rig.Index;
-                var rule = RespawnRule.Versus(RespawnDelay, IsBot(seat), _spec.Match.VsAutoRespawn);
+                var rule = RespawnRule.Versus(RespawnDelay, IsBot(seat), _matchSpec.VsAutoRespawn);
                 if (Wired)
                     rule = rule with { Placement = new ReturnPlacement.AskHost(() => AskSpawn(seat)) };
                 else if (_rotation != null)
@@ -307,7 +312,7 @@ public sealed class VersusDirector
     /// console's ejectflag typed into the chat.</summary>
     internal void WireFlags(FlagInputs inputs)
     {
-        if (_spec.Match.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_spec.Kind, _field.NetSeats) is not { } teams)
+        if (_matchSpec.MissionType != DogfightMissionType.CaptureTheFlag || _field.Net is not { } net || SeatTeams(_modeSpec, _field.NetSeats) is not { } teams)
         {
             return;
         }
@@ -324,7 +329,7 @@ public sealed class VersusDirector
             IsLocal = IsLocal,
             Match = Match,
             SendScore = SendScore,
-            FlagHomeToCapture = _spec.Match.FlagHomeToCapture,
+            FlagHomeToCapture = _matchSpec.FlagHomeToCapture,
             World = inputs.World,
             WorldScene = worldRoot,
             BuildLoose = name => BuildLoose(worldRoot, gamez, scene, name),
@@ -358,8 +363,8 @@ public sealed class VersusDirector
     /// side. The parts they lose are scored, and the first hull lost ends the match.</summary>
     internal void WireZeppelinVersus(ZeppelinVersusWireInputs inputs)
     {
-        if (_spec.Match.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
-            || SeatTeams(_spec.Kind, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
+        if (_matchSpec.MissionType != DogfightMissionType.ZeppelinVsZeppelin || _field.Net is not { } net
+            || SeatTeams(_modeSpec, _field.NetSeats) is not { } teams || inputs.Zeppelins is not { } zeppelins)
         {
             return;
         }
@@ -389,7 +394,7 @@ public sealed class VersusDirector
     /// at all. On the empty stage the bases stand in its match <paramref name="arena"/>.</summary>
     internal void WireRearmBases(AnimRuntime? world, Node3D? arena, ZrdrSet zrdr, ZeppelinRuntime? hulls)
     {
-        if ((world == null && arena == null) || (_spec.Match.MissionType == DogfightMissionType.ZeppelinVsZeppelin && ZvzPlay == null))
+        if ((world == null && arena == null) || (_matchSpec.MissionType == DogfightMissionType.ZeppelinVsZeppelin && ZvzPlay == null))
         {
             return;
         }
@@ -398,10 +403,10 @@ public sealed class VersusDirector
         {
             SeatRigs = _field.SeatRigs,
             IsLocal = seat => _field.NetSeats.Count == 0 || IsLocal(seat),
-            SeatTeams = SeatTeams(_spec.Kind, _field.NetSeats),
+            SeatTeams = SeatTeams(_modeSpec, _field.NetSeats),
             World = world,
             Arena = arena,
-            CaptureTheFlag = _spec.Match.MissionType == DogfightMissionType.CaptureTheFlag,
+            CaptureTheFlag = _matchSpec.MissionType == DogfightMissionType.CaptureTheFlag,
             Zeppelins = ZvzPlay,
             Hulls = hulls,
             RadiusSquared = RearmBases.LoadRadiusSquared(zrdr, why => Log.Warn("flight", $"rearm: player.zrd unreadable, the radius keeps its initialised value: {why}")),
@@ -916,7 +921,7 @@ public sealed class VersusDirector
     // breaking off to rearm has its gunner disengaged and keeps its own course (#268).
     private void StepDeathmatchBots()
     {
-        if (_spec.Match.MissionType != DogfightMissionType.Deathmatch || !BotObjective || Match.Completed)
+        if (_matchSpec.MissionType != DogfightMissionType.Deathmatch || !BotObjective || Match.Completed)
         {
             return;
         }

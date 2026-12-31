@@ -72,7 +72,7 @@ public class SessionPathsTests
         {
             for (int mission = 1; mission <= 5; mission++)
             {
-                var named = new Mech3.CampaignMission(0, "", campaign, mission, "", false);
+                var named = new Mech3.Files.CampaignMission(0, "", campaign, mission, "", false);
                 Assert.Equal(
                     Path.Combine(root, named.ChapterFolder.ToUpperInvariant(), named.MissionFolder.ToUpperInvariant(), "zrdr.zip"),
                     SessionPaths.MissionZrdr(root, named.ChapterFolder, named.MissionFolder));

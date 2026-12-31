@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Flight.Weapons;
 
@@ -57,11 +58,11 @@ public sealed class TanglerData
 /// One <c>weapons.json</c> <c>BALLISTICS</c> entry, typed. See
 /// <see href="../../../../docs/formats/weapons.md">weapons.md</see> for every field's measured range
 /// and meaning; this mirrors that page one-to-one. Scalars arrive from the reader as floats
-/// (<see cref="Mech3.Zrdr"/> convention); counts/ids are narrowed to <see cref="int"/>.
+/// (<see cref="Mech3.Files.Zrdr"/> convention); counts/ids are narrowed to <see cref="int"/>.
 ///
 /// <para>Flags (<c>CANNON</c>, <c>ROCKET</c>, <c>HIGH_EXPLOSIVE</c>, …) are stored in the data as a
-/// key paired with <c>null</c>; <see cref="ZrdrDict"/>'s bare-flag handling turns those into a
-/// present-but-empty key, so <c>Has</c> is the correct test and they read here as bools.</para>
+/// key paired with <c>null</c>. <see cref="ZrdrDict"/>'s bare-flag handling turns those into a
+/// present-but-empty key. So <c>Has</c> is the correct test, and they read here as bools.</para>
 /// </summary>
 public sealed class WeaponDef
 {

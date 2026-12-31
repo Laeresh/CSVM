@@ -13,8 +13,8 @@ mech3ax does not handle `.rof`; it is unrelated to the ZBD family. This project 
 hand. The reader it belongs to ships as `GOSDATA\ASSETS\BINARIES\roffile.dll`, which is where
 the format's name comes from.
 
-**Consumed by the remake**: `src/Mech3/PatternLibrary.cs` reads the `.BM`
-masks straight out of this extraction and `src/Mech3/PlanePainter.cs` composites them, which
+**Consumed by the remake**: `src/Mech3/Paint/PatternLibrary.cs` reads the `.BM`
+masks straight out of this extraction and `src/Mech3/Paint/PlanePainter.cs` composites them, which
 is how aircraft get their liveries (see [paint.md](paint.md)).
 
 **This is where the plane customisation UI lives**, the screens behind the `CustomPlane`

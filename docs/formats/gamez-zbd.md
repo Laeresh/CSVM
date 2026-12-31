@@ -1,7 +1,7 @@
 # GameZ archives
 
 The file layout of every chapter's `gamez.zbd` (the world) and the root `planes.zbd` (the player
-aircraft), as `CSVM/src/Mech3/GameZZbd.cs` reads it into the `GameZ` model. What the fields mean to
+aircraft), as `CSVM/src/Mech3/Files/GameZZbd.cs` reads it into the `GameZ` model. What the fields mean to
 the engine is in [gamez.md](gamez.md) and [world-structure.md](world-structure.md); this page is
 the layout and the reader's rules. It is not the named-entry container of
 [zbd-archive.md](zbd-archive.md).

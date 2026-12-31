@@ -1,6 +1,7 @@
-using CSVM.Flight.Airframe;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 
@@ -63,6 +64,9 @@ public sealed partial class FlagBanner : Node3D
         """;
 
     private const int Points = TowSegments + BannerSegments + 1;
+
+    // Written every frame the banner flies (Rebuild).
+    private static readonly StringName PhaseParam = "phase";
 
     private readonly Node3D _billboard;
     private readonly Texture2D? _art;
@@ -351,7 +355,7 @@ public sealed partial class FlagBanner : Node3D
         _mesh!.ClearSurfaces();
         Strip(0, TowSegments, RopeHalfWidth, rope: true);
         Strip(TowSegments, Points - 1, BannerHeight * 0.5f, rope: false);
-        _material!.SetShaderParameter("phase", Phase);
+        _material!.SetShaderParameter(PhaseParam, Phase);
     }
 
     // One strip across the chain, its width square to the point's side. The normal is the side, the

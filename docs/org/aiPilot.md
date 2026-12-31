@@ -764,7 +764,7 @@ A refused pilot flies its net. A generated career flight has none and flies its 
 `Opposition.StepRings` turns an enemy that leaves the sortie's area with no target onto a circle of
 `CareerTunes.DefenderRing` about it.
 
-CSVM then departs from the original deliberately. `AiTargetRanking.AircraftFirst`, on by default and
+CSVM then departs from the original deliberately. `PickerRules.AircraftFirst`, on by default and
 settled once per launch from `--ai-targeting=` ([`../cli.md`](../cli.md)), withdraws every turret and
 structure candidate while any aircraft still ranks, in `GunnerAcquisition` and
 `TurretController.AcquireTarget` both, so a wingman and the guns of the airship beside it go after
@@ -1333,7 +1333,7 @@ target throughout, opens fire, and its escort state never leaves the formation.
 
 **The spawner.** A campaign session spawns the mission's `aiv` roster through
 `Session/Campaign/CampaignRoster.cs` (the plan) and `CampaignDirector.BuildRoster` (the placement). The fork
-above is applied per block from the def's `mode` (`Mech3/VehicleDefs.cs`, resolved through
+above is applied per block from the def's `mode` (`Mech3/Files/VehicleDefs.cs`, resolved through
 `kind_of`) and the block's `netids`: a netless `mode wingman` block gets `AiPilot.Escort` on the rig
 its `primary_target` names (the literal `player` is the first human), resolved in a second pass once
 every rig exists; any authored net becomes `AiPilot.Patrol` on that net and no escort. The net's
@@ -2155,7 +2155,7 @@ course, with no avoid-crash ray. Closest approach is between centres, and 15 m i
 **Remake-only rule.** The original has no proximity term beyond the ray and the merge block, and
 its escort push (`AiEscort.Separated`) moves the station off the leader only. CSVM adds
 `AiPilot.AvoidAim`. Each sim step the host hands the pilot the aircraft on the deepest predicted
-conflict (`ProjectilePool.DeepestConflict`), and `AiPilot.Fly` swings the aim point away from it
+conflict (`ConflictScan.Deepest`), and `AiPilot.Fly` swings the aim point away from it
 before the steering law runs.
 
 - The pair must be closing. The separation is predicted at the closest approach, or 7 s ahead

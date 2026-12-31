@@ -7,6 +7,8 @@ using CSVM.Extraction;
 using CSVM.Flight.Airframe;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Objectives;
 using CSVM.Session.World;
 using Godot;
@@ -149,7 +151,7 @@ internal static class CloudBandObjectGateSuites
             Node3D? prop = null;
             foreach (var root in staged)
             {
-                if (AnimRuntime.NameOf(root) == parked)
+                if (BuiltNode.NameOf(root) == parked)
                     prop = root;
             }
             ctx.Check(prop != null, $"'{parked}' is among the world's {staged.Count} staged props the gate is offered");

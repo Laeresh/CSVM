@@ -54,7 +54,7 @@ internal static class CareerStoryFitSuites
 
     private static void Sweep(TestContext ctx, Font font)
     {
-        var state = CareerState.New("Story Fit", 7, CareerTunes.Default.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, null)));
+        var state = CareerState.New("Story Fit", 7, CareerTunes.Default.Sortie.StartingAirframes.Select((a, i) => CareerState.Starter(a, i, null)));
         var fits = new[] { (1280f, 720f), (2560f, 1440f) }.Select(v => BoardFit.For(v.Item1, v.Item2, BoardFit.WideWidth)).ToArray();
         var chapters = CareerPorts.All.Where(p => p.Biome == null).Select(p => p.World).Distinct().ToArray();
         int stories = 0, over = 0;

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Spec;
 using CSVM.Utils;
 using Godot;
@@ -265,7 +265,7 @@ public partial class XrSession : Node
         XRServer.AddInterface(feed);
         feed.Initialize();
         XrCockpit.DeclareEyeFeed();
-        Mech3.StereoFacing.Declare();
+        Mech3.Scene.StereoFacing.Declare();
         root.UseXR = true;
         // From here the hand controllers read, and the rebinding screens list them.
         Bindings.XrControllers.SessionLive = true;

@@ -104,7 +104,7 @@ public sealed class CoopHostFlow
     /// <summary>The text a career word to the guests gives an own decal: its key. The picture is kept in <paramref name="pictures"/>,
     /// where given, to send ahead of the word. Null, the stock decal, while <see cref="AllowDecals"/> is off.</summary>
     internal Func<byte[], string?> DecalText(IDictionary<string, byte[]>? pictures = null) =>
-        !AllowDecals ? static _ => null : pictures == null ? Mech3.DecalPixels.KeyOf : Mech3.DecalPixels.Keyed(pictures);
+        !AllowDecals ? static _ => null : pictures == null ? Mech3.Paint.DecalPixels.KeyOf : Mech3.Paint.DecalPixels.Keyed(pictures);
 
     // True when the change starts a new round of picks. A new mission does, as does a move onto a
     // board other than the briefing and flight check.

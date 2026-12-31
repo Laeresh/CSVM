@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using CSVM.Display;
 using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using CSVM.Utils;
 using Godot;
@@ -111,7 +112,7 @@ public sealed partial class SelectionService : Node
     /// <summary>The game-file name of a built node, the <c>cs_name</c> meta, never
     /// <c>Node.Name</c>, which Godot sanitises and auto-renames.</summary>
     public static string NameOf(Node3D n) =>
-        n.HasMeta(AnimRuntime.NameMeta) ? n.GetMeta(AnimRuntime.NameMeta).AsString() : n.Name.ToString();
+        n.HasMeta(BuiltNode.NameMeta) ? n.GetMeta(BuiltNode.NameMeta).AsString() : n.Name.ToString();
 
     // ---- geometry -----------------------------------------------------------------------------
 
@@ -307,7 +308,7 @@ public sealed partial class SelectionService : Node
         Node? n = node;
         while (n != null && !ReferenceEquals(n, _world))
         {
-            if (n is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta))
+            if (n is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta))
             {
                 _ladder.Add(n3d);
             }

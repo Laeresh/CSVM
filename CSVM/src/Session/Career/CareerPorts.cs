@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Utils;
 
 namespace CSVM.Session.Career;
@@ -25,8 +25,8 @@ public enum CareerRegion
 /// there (the polygons' own, docs/architecture/Session.md). A <see cref="Lawless"/> port answers to no one: no
 /// law's fee, never closed, never refused. A port with a <see cref="Biome"/> flies a generated world of that biome over
 /// <see cref="World"/>, the chapter it borrows, and the board and briefing call it <see cref="Place"/>. A crate of
-/// a <see cref="Dear"/> kind sells there at <see cref="CareerTunes.CargoDearFactor"/>, one of a <see cref="Cheap"/> kind at
-/// <see cref="CareerTunes.CargoCheapFactor"/>, and every other kind at the base; <see cref="RegionStart"/> marks <see cref="CareerPorts.StartOf"/>.
+/// a <see cref="Dear"/> kind sells there at <see cref="MarketTunes.CargoDearFactor"/>, one of a <see cref="Cheap"/> kind at
+/// <see cref="MarketTunes.CargoCheapFactor"/>, and every other kind at the base; <see cref="RegionStart"/> marks <see cref="CareerPorts.StartOf"/>.
 /// </summary>
 public sealed record Port(string Id, string Name, string World, CareerRegion Region, double Lat, double Lon, bool Shipyard, string Nation, bool Lawless = false,
     string? Biome = null, string? Place = null, IReadOnlyList<GoodsKind>? Dear = null, IReadOnlyList<GoodsKind>? Cheap = null, bool RegionStart = false)

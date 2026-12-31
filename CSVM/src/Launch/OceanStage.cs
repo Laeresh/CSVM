@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Effects;
-using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -105,8 +107,8 @@ internal sealed class OceanStage
             Ocean.DebugDrive = _spec.Labs.DebugWake;
             // A generated sea paints no coast, so its cliffs (a coast's, an archipelago's) are bare sites, which spray only with quays.
             var world = _spec.World;
-            bool generatedSea = world.GeneratedCoast || (world.GeneratedBiome is { } biome && Mech3.BiomeProfile.Named(biome) is { } profile
-                && Mech3.GeneratedWorld.LayoutOf(profile, false) != Mech3.BiomeProfile.Landlocked);
+            bool generatedSea = world.GeneratedCoast || (world.GeneratedBiome is { } biome && Mech3.Generated.BiomeProfile.Named(biome) is { } profile
+                && Mech3.Generated.GeneratedWorld.LayoutOf(profile, false) != Mech3.Generated.BiomeProfile.Landlocked);
             string sprayWord = generatedSea ? _spec.Look.CoastSpray + ",quays" : _spec.Look.CoastSpray;
             if (CoastSpray.Create(Ocean, Ocean.Mask, sprayWord, _zrdr, _textures, _ambience) is { } spray)
                 Ocean.AddChild(spray);

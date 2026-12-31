@@ -584,7 +584,7 @@ public sealed record LabSpec
     }
 
     /// <summary>The biome lab's script with every token it cannot run dropped into <paramref name="rejected"/>:
-    /// <c>open</c>, <c>apply</c>, <c>save</c> and <c>&lt;key&gt;:&lt;number&gt;</c> over <see cref="Mech3.BiomeProfile.Numbers"/>.</summary>
+    /// <c>open</c>, <c>apply</c>, <c>save</c> and <c>&lt;key&gt;:&lt;number&gt;</c> over <see cref="Mech3.Generated.BiomeProfile.Numbers"/>.</summary>
     internal static string FilterBiomeScript(string spec, List<string>? rejected)
     {
         var kept = new List<string>();
@@ -592,7 +592,7 @@ public sealed record LabSpec
         {
             bool runs = token is "open" or "apply" or "save"
                 || (token.Split(':') is [var key, var number]
-                    && Mech3.BiomeProfile.Numbers.FirstOrDefault(n => n.Key == key) is { Key: not null } known
+                    && Mech3.Generated.BiomeProfile.Numbers.FirstOrDefault(n => n.Key == key) is { Key: not null } known
                     && double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
                     && double.IsFinite(value) && (!known.Whole || value == Math.Floor(value)));
             (runs ? kept : rejected)?.Add(token);

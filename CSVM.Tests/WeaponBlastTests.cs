@@ -1,7 +1,7 @@
 using System.IO;
 using CSVM.Extraction;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Testing;
 using Godot;
 using Xunit;
@@ -32,24 +32,24 @@ public class WeaponBlastTests
     [Fact]
     public void BlastDamageFallsOffQuadraticallyFromFullAtTheSurfaceToZeroAtTheEdge()
     {
-        Assert.Equal(200f, ProjectilePool.BlastDamage(200f, 30f, 0f));
-        Assert.Equal(187.5f, ProjectilePool.BlastDamage(200f, 30f, 7.5f), 3);
-        Assert.Equal(150f, ProjectilePool.BlastDamage(200f, 30f, 15f), 3);
-        Assert.Equal(87.5f, ProjectilePool.BlastDamage(200f, 30f, 22.5f), 3);
-        Assert.True(Mathf.IsZeroApprox(ProjectilePool.BlastDamage(200f, 30f, 30f)));
-        Assert.Equal(0f, ProjectilePool.BlastDamage(200f, 30f, 45f));
+        Assert.Equal(200f, Blast.Share(200f, 30f, 0f));
+        Assert.Equal(187.5f, Blast.Share(200f, 30f, 7.5f), 3);
+        Assert.Equal(150f, Blast.Share(200f, 30f, 15f), 3);
+        Assert.Equal(87.5f, Blast.Share(200f, 30f, 22.5f), 3);
+        Assert.True(Mathf.IsZeroApprox(Blast.Share(200f, 30f, 30f)));
+        Assert.Equal(0f, Blast.Share(200f, 30f, 45f));
     }
 
     // The sim path feeds the curve squared quantities straight from the engine's stored square
     // (WeaponDef.ImpactProximitySqM) and a DistanceSquaredTo, and an engulfing burst passes 0.
     [Fact]
-    public void BlastFalloffTakesSquaredQuantitiesAndClampsBothEnds()
+    public void FalloffTakesSquaredQuantitiesAndClampsBothEnds()
     {
-        Assert.Equal(1f, ProjectilePool.BlastFalloff(0f, 900f));
-        Assert.Equal(0.75f, ProjectilePool.BlastFalloff(225f, 900f), 5);
-        Assert.Equal(0f, ProjectilePool.BlastFalloff(900f, 900f));
-        Assert.Equal(0f, ProjectilePool.BlastFalloff(1600f, 900f));
-        Assert.Equal(0f, ProjectilePool.BlastFalloff(0f, 0f));
+        Assert.Equal(1f, Blast.Falloff(0f, 900f));
+        Assert.Equal(0.75f, Blast.Falloff(225f, 900f), 5);
+        Assert.Equal(0f, Blast.Falloff(900f, 900f));
+        Assert.Equal(0f, Blast.Falloff(1600f, 900f));
+        Assert.Equal(0f, Blast.Falloff(0f, 0f));
     }
 
     [ExtractedDataFact]
@@ -71,7 +71,7 @@ public class WeaponBlastTests
         foreach (var w in weapons.All)
         {
             bool expected = w.Id is "wep_08" or "wep_09" or "wep_10" or "wep_12" or "wep_15";
-            Assert.True(expected == ProjectilePool.AircraftDamageDiscarded(w), $"{w.Id} discards={!expected}");
+            Assert.True(expected == Blast.AircraftDamageDiscarded(w), $"{w.Id} discards={!expected}");
         }
     }
 

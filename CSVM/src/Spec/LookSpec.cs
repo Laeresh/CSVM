@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 
 namespace CSVM.Spec;
 
@@ -31,14 +32,14 @@ public sealed record LookSpec
     public bool CockpitPass { get; private set; } = true;
 
     /// <summary><c>--no-clutter</c>: skip the chapter's ground-clutter build entirely
-    /// (<see cref="Mech3.ClutterBuilder"/>, the scattered tree/bush cards and the C2/C5 3D
+    /// (<see cref="Mech3.Scene.ClutterBuilder"/>, the scattered tree/bush cards and the C2/C5 3D
     /// city-block decorations). The painted ground they stand on is then visible. Does not touch the
     /// ambient cloud field (<c>Effects.FogVolumeClutter</c>). That is a different population that
     /// happens to share the word.</summary>
     public bool NoClutter { get; private set; }
 
-    /// <summary><c>--canopy-clumps=on|off</c>: force the impostor clumps (<see cref="Mech3.CanopyClumps"/>) on or
-    /// off on any chapter with a canopy mask; null keeps <see cref="Mech3.CanopyClumps.DefaultOn"/>. Rich only
+    /// <summary><c>--canopy-clumps=on|off</c>: force the impostor clumps (<see cref="Mech3.Vegetation.CanopyClumps"/>) on or
+    /// off on any chapter with a canopy mask; null keeps <see cref="Mech3.Vegetation.CanopyClumps.DefaultOn"/>. Rich only
     /// either way. See <c>docs/cli.md</c>.</summary>
     public bool? CanopyClumps { get; private set; }
 
@@ -60,7 +61,7 @@ public sealed record LookSpec
     public bool TerrainShadows { get; private set; } = true;
 
     /// <summary><c>--vegetation-shadows=on|off</c>: whether the near vegetation models cast the sun's
-    /// shadow (<see cref="Mech3.VegetationModels.CastShadows"/>), a prototype; off unless said. See <c>docs/cli.md</c>.</summary>
+    /// shadow (<see cref="Mech3.Vegetation.VegetationModels.CastShadows"/>), a prototype; off unless said. See <c>docs/cli.md</c>.</summary>
     public bool VegetationShadows { get; private set; }
 
     /// <summary><c>--dump-terrain-shadow=&lt;path&gt;</c>: where the terrain shadow bake writes its
@@ -72,7 +73,7 @@ public sealed record LookSpec
     public float TerrainShadowCell { get; private set; } = 4f;
 
     /// <summary><c>--debug-clutterflag</c>: recolour the built world by each polygon's decoded
-    /// <c>no_clutter</c> flag (raw polygon bit <c>0x800</c>, <see cref="Mech3.GameZPolygon.NoClutter"/>)
+    /// <c>no_clutter</c> flag (raw polygon bit <c>0x800</c>, <see cref="Mech3.Files.GameZPolygon.NoClutter"/>)
     ///, flagged red, clear green, clutter blue. A build-time recolour, so there is no runtime
     /// toggle. See <c>docs/cli.md</c>.</summary>
     public bool DebugClutterFlag { get; private set; }
@@ -93,7 +94,7 @@ public sealed record LookSpec
     public IReadOnlyList<string>? ClutterTemplates { get; private set; }
 
     /// <summary><c>--no-zone-cull</c>: switch off the gamez <c>zone_id</c> visibility gate
-    /// (<see cref="Mech3.ZoneGate"/>), every zone draws at every camera state. The one switch that
+    /// (<see cref="Mech3.Scene.ZoneGate"/>), every zone draws at every camera state. The one switch that
     /// isolates a regression anywhere in the world's content at the controls. The gate hides a lot
     /// on purpose (in C1 the whole ground world above the deck, the deck and
     /// the cloud populations below it). So "did the gate eat it?" has to be answerable in one
@@ -114,14 +115,14 @@ public sealed record LookSpec
 
     /// <summary><c>--mips=authored|generated</c>: whether a texture's levels 1 and 2 come from the
     /// archive's hand-authored <c>_1</c>/<c>_2</c> siblings (the default). The other choice box-filters
-    /// them from the base like every level below them. See <see cref="Mech3.TextureArchive.MipSource"/>.</summary>
+    /// them from the base like every level below them. See <see cref="Mech3.Files.TextureArchive.MipSource"/>.</summary>
     public TextureArchive.MipSource Mips { get; private set; } = TextureArchive.MipSource.Authored;
-    public int AnimLod { get; private set; } = AnimRuntime.HighLod;
+    public int AnimLod { get; private set; } = AnimDefs.HighLod;
 
     // ---- Map-edge continuation: the fold past the map boundary ---------------------------------
 
     /// <summary><c>--map-edge-block=N</c>: how many border cells deep the repeated block is.
-    /// Null = not given, which resolves to <c>MapEdgeExtender.DefaultBlockCells</c> for the
+    /// Null = not given, which resolves to <c>WorldPartitionGrid.DefaultBlockCells</c> for the
     /// chapter (2 on C1/C2/C4, 1 elsewhere). It stays nullable, not defaulted here, so "the
     /// user asked for 2" stays apart from "this chapter is 2". A plain int would erase that. <c>MapEdgeExtender</c> clamps it to the chapter's grid, so an
     /// out-of-range value is not an error.</summary>

@@ -1,4 +1,5 @@
 using CSVM.Mech3;
+using CSVM.Mech3.Vegetation;
 using CSVM.Utils;
 using Godot;
 
@@ -124,7 +125,7 @@ public sealed class Headlight
         void Walk(Node node)
         {
             if (node is MeshInstance3D { Mesh: not null } mesh && mesh.IsVisibleInTree())
-                front = Mathf.Min(front, (toHost * mesh.GlobalTransform * SceneBuilder.GameplayAabb(mesh)).Position.Z);
+                front = Mathf.Min(front, (toHost * mesh.GlobalTransform * BuiltNode.GameplayAabb(mesh)).Position.Z);
             int count = node.GetChildCount();
             for (int i = 0; i < count; i++)
                 Walk(node.GetChild(i));

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -96,7 +97,7 @@ public sealed class ControlSurfaceAnimator
         if (node is Node3D n3d)
         {
             acc = parentAcc * n3d.Transform; // pose in the plane model's frame
-            interior |= AnimRuntime.NameOf(n3d).StartsWith("cockpit", System.StringComparison.OrdinalIgnoreCase);
+            interior |= BuiltNode.NameOf(n3d).StartsWith("cockpit", System.StringComparison.OrdinalIgnoreCase);
             var kind = ControlSurfaces.Classify(n3d);
             if (kind != ControlSurfaces.Kind.None)
             {

@@ -2,15 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Session.World;
 
 /// <summary>
 /// The shipped zeppelin classes: <c>rules.json</c> and every class file beside it under <c>CSVM/data/zeppelins/</c>, each
 /// resolved through <see cref="ZeppelinClass.Resolve"/>. Loading it hands the rules' penetration tiers to the gas bag gate
-/// (<see cref="ZeppelinDamage.PenetrationTiers"/>). Format page: docs/formats/zeppelin-classes.md.
+/// (<see cref="GasbagGate.PenetrationTiers"/>). Format page: docs/formats/zeppelin-classes.md.
 /// </summary>
 public sealed class ZeppelinCatalogue
 {
@@ -49,7 +49,7 @@ public sealed class ZeppelinCatalogue
         var names = viaGodot ? ResNames(folder) : Directory.GetFiles(folder).Select(Path.GetFileName).OfType<string>();
         var classes = names.Where(n => n.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && n != RulesFile)
             .Select(n => ZeppelinClass.Resolve(n, Bytes(n), rules)).ToDictionary(c => c.Name, StringComparer.Ordinal);
-        ZeppelinDamage.PenetrationTiers = rules.PenetrationTiers;
+        GasbagGate.PenetrationTiers = rules.PenetrationTiers;
         return new ZeppelinCatalogue(rules, classes);
     }
 

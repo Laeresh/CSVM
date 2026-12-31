@@ -5,7 +5,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Paint;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -1143,7 +1144,7 @@ public sealed class CareerStore
         w.WriteString("role", m.Role.ToString());
         w.WriteNumber("wage", m.Wage);
         // Optional, written only when set: a member without them is at the starting morale, no traitor, not down, no rival.
-        if (m.Morale != CareerTunes.Default.StartingMorale)
+        if (m.Morale != CareerTunes.Default.Crew.StartingMorale)
         {
             w.WriteNumber("morale", m.Morale);
         }

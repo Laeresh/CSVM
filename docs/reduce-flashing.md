@@ -73,7 +73,7 @@ no claim that the game conforms to WCAG.
 | Storm lightning | `Effects/Lightning.cs` | single flashes at half the rate, at least 2 s apart |
 | Explosion lights as authored: every rocket, torpedo and flak burst, and every building, tank, boat or vehicle whose explosion authors one | `Mech3/Anim/LightChannel.cs` | one swell |
 | Enhanced Graphics' burst lights, with their flicker | `Mech3/WorldLights.cs` | one swell |
-| The screen wash of an HE, AP or flak burst within 100 m | `Mech3/AnimRuntime.cs`, `UI/Boards/ScreenFlash.cs` | one swell in white |
+| The screen wash of an HE, AP or flak burst within 100 m | `Mech3/Anim/AnimRuntime.cs`, `UI/Boards/ScreenFlash.cs` | one swell in white |
 | The wash of a flash or sonic hit | `UI/Boards/ScreenFlash.cs`, `UI/Boards/BlendWash.cs` | a third as bright, no cut at the end |
 | The smoke screen's wash | the same | its dark green stays, no cut at the end |
 | The sun's white wash | `Session/World/LensFlareRig.cs`, `Session/World/WorldFlareRig.cs` | two seconds in, two out |

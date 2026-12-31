@@ -10,6 +10,9 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using Godot;
 
@@ -88,8 +91,8 @@ internal static class PlaneRigSuites
                     return;
                 }
 
-                surfaceName = AnimRuntime.NameOf(meshes[^1]);
-                spinName = AnimRuntime.NameOf(meshes[^2]);
+                surfaceName = BuiltNode.NameOf(meshes[^1]);
+                spinName = BuiltNode.NameOf(meshes[^2]);
                 surfaceOrigin = NodeFrame.Under(meshes[^1], model).Origin;
                 hasProp1 = Named(model, "prop1").Any(n => PropParts.Classify(n.Name) == PropParts.Kind.PropMain);
             }
@@ -215,7 +218,7 @@ internal static class PlaneRigSuites
         {
             var bare = Build(ctx, planesGamez, textures, none, plane, out _, cockpitInterior: true);
             hide = Named(bare, "healthy").Select(b => PlainMeshNodes(b).FirstOrDefault()).FirstOrDefault() is { } leaf
-                ? AnimRuntime.NameOf(leaf)
+                ? BuiltNode.NameOf(leaf)
                 : null;
             bare.Free();
         }
@@ -307,7 +310,7 @@ internal static class PlaneRigSuites
                 var gauges = Named(interior, "gauges").First();
                 foreach (var assembly in gauges.GetChildren().OfType<Node3D>())
                 {
-                    poses[AnimRuntime.NameOf(assembly)] = NodeFrame.Under(assembly, bare);
+                    poses[BuiltNode.NameOf(assembly)] = NodeFrame.Under(assembly, bare);
                 }
 
                 var speedo = Named(interior, "speedometer").First();
@@ -461,7 +464,7 @@ internal static class PlaneRigSuites
                 var interior = bareBuilder.CockpitInterior!;
                 foreach (var assembly in Named(interior, "gauges").First().GetChildren().OfType<Node3D>())
                 {
-                    poses[AnimRuntime.NameOf(assembly)] = NodeFrame.Under(assembly, interior);
+                    poses[BuiltNode.NameOf(assembly)] = NodeFrame.Under(assembly, interior);
                 }
 
                 (stockGlass, stockSurfaces) = GlassAndSurfaces(bareBuilder, interior);
@@ -563,7 +566,7 @@ internal static class PlaneRigSuites
         {
             var bare = Build(ctx, planesGamez, textures, none, plane, out var bareBuilder, cockpitInterior: true);
             hide = Named(bare, "healthy").Select(b => PlainMeshNodes(b).FirstOrDefault()).FirstOrDefault() is { } leaf
-                ? AnimRuntime.NameOf(leaf)
+                ? BuiltNode.NameOf(leaf)
                 : null;
             camera = bareBuilder.CockpitCameraOffset;
             bare.Free();
@@ -636,7 +639,7 @@ internal static class PlaneRigSuites
         {
             var bare = Build(ctx, planesGamez, textures, none, plane, out var bareBuilder, cockpitInterior: true);
             hide = Named(bare, "healthy").Select(b => PlainMeshNodes(b).FirstOrDefault()).FirstOrDefault() is { } leaf
-                ? AnimRuntime.NameOf(leaf)
+                ? BuiltNode.NameOf(leaf)
                 : null;
             camera = bareBuilder.CockpitCameraOffset;
             bare.Free();
@@ -692,7 +695,7 @@ internal static class PlaneRigSuites
         var hidden = Named(model, hide).Where(n => !panel.IsAncestorOf(n) && !interior.IsAncestorOf(n)).ToList();
         ctx.Check(hidden.Count > 0 && !twinned.Any(o => hidden.Any(h => h.IsAncestorOf(o))), $"the hide node '{hide}' has none");
         ctx.Check(twins.All(t => Enumerable.Range(0, t.Twin.Mesh.GetSurfaceCount()).All(s =>
-                t.Twin.Mesh.SurfaceGetMaterial(s) is ShaderMaterial { Shader: { } sh } && sh.Code.Contains(SceneBuilder.XrEyeLeftGlobal, StringComparison.Ordinal))),
+                t.Twin.Mesh.SurfaceGetMaterial(s) is ShaderMaterial { Shader: { } sh } && sh.Code.Contains(ShaderText.XrEyeLeftGlobal, StringComparison.Ordinal))),
             $"every twin draws through the stereo interior's placement");
         ctx.Check(builder.InteriorOmittedPolygons == 0, $"cockpit1 keeps its head plate: {builder.InteriorOmittedPolygons} polygons cut");
         int overlays = panel.GetChildren().OfType<MeshInstance3D>().Count(m => m.Name.ToString() == "gunsight_reticle");
@@ -919,12 +922,12 @@ internal static class PlaneRigSuites
         var found = new HashSet<MeshInstance3D>();
         foreach (var child in node.GetChildren())
         {
-            if (child is MeshInstance3D { MaterialOverride: null } mi && mi.Name.ToString() == "mesh" && node.HasMeta(AnimRuntime.IndexMeta))
+            if (child is MeshInstance3D { MaterialOverride: null } mi && mi.Name.ToString() == "mesh" && node.HasMeta(BuiltNode.IndexMeta))
             {
                 found.Add(mi);
             }
-            else if (child is Node3D n3d && !AnimRuntime.NameOf(n3d).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase)
-                && !AnimRuntime.NameOf(n3d).Equals(hide, StringComparison.OrdinalIgnoreCase))
+            else if (child is Node3D n3d && !BuiltNode.NameOf(n3d).StartsWith("cockpit", StringComparison.OrdinalIgnoreCase)
+                && !BuiltNode.NameOf(n3d).Equals(hide, StringComparison.OrdinalIgnoreCase))
             {
                 found.UnionWith(BodyMeshes(n3d, hide));
             }
@@ -1044,7 +1047,7 @@ internal static class PlaneRigSuites
                 var interior = bareBuilder.CockpitInterior!;
                 foreach (var assembly in Named(interior, "gauges").First().GetChildren().OfType<Node3D>())
                 {
-                    poses[AnimRuntime.NameOf(assembly)] = NodeFrame.Under(assembly, bare);
+                    poses[BuiltNode.NameOf(assembly)] = NodeFrame.Under(assembly, bare);
                 }
 
                 stockGlass = GlassVertices(interior, bare, bareBuilder);
@@ -1077,7 +1080,7 @@ internal static class PlaneRigSuites
             float worstPos = 0f, worstBasis = 0f;
             foreach (var assembly in moved)
             {
-                var want = poses[AnimRuntime.NameOf(assembly)];
+                var want = poses[BuiltNode.NameOf(assembly)];
                 var got = NodeFrame.Under(assembly, model);
                 worstPos = Mathf.Max(worstPos, got.Origin.DistanceTo(want.Origin));
                 worstBasis = Mathf.Max(worstBasis, new[] { got.Basis.X - want.Basis.X, got.Basis.Y - want.Basis.Y, got.Basis.Z - want.Basis.Z }.Max(d => d.Length()));
@@ -1113,12 +1116,12 @@ internal static class PlaneRigSuites
         try
         {
             var interior = builder.CockpitInterior!;
-            static bool Replaced(Node3D n) => n.GetChildren().OfType<MeshInstance3D>().Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta));
+            static bool Replaced(Node3D n) => n.GetChildren().OfType<MeshInstance3D>().Any(m => m.HasMeta(BuiltNode.GamezMeshMeta));
             var gauge = Named(interior, "gungauge").FirstOrDefault();
             var meshed = gauge == null ? new List<Node3D>() : gauge.FindChildren("*", "Node3D", recursive: true, owned: false).OfType<Node3D>().Prepend(gauge)
-                .Where(n => n.HasMeta(AnimRuntime.NameMeta) && n.GetChildren().OfType<MeshInstance3D>().Any()).ToList();
+                .Where(n => n.HasMeta(BuiltNode.NameMeta) && n.GetChildren().OfType<MeshInstance3D>().Any()).ToList();
             ctx.Check(meshed.Count > 0 && meshed.All(Replaced),
-                $"the gungauge's {meshed.Count} meshed nodes are drawn from the pack's copy; not: {string.Join(" ", meshed.Where(n => !Replaced(n)).Select(AnimRuntime.NameOf))}");
+                $"the gungauge's {meshed.Count} meshed nodes are drawn from the pack's copy; not: {string.Join(" ", meshed.Where(n => !Replaced(n)).Select(BuiltNode.NameOf))}");
             ctx.Check(gauge != null && NodeFrame.Under(gauge, interior).Origin.DistanceTo(at) < PosTolerance,
                 $"…and moved by the table to {at} in interior units");
             var bind = CockpitGauges.Bind(builder);
@@ -1224,11 +1227,11 @@ internal static class PlaneRigSuites
 
     private static void CheckLeak(TestContext ctx, PlaneBuilder builder, string dark, string what)
     {
-        var blinker = WingLightBlinker.Build(builder.WingFlares, AnimRuntime.HighLod);
+        var blinker = WingLightBlinker.Build(builder.WingFlares, AnimDefs.HighLod);
         blinker?.Suspend("wing_flare2");
         blinker?.Advance(0.001);
-        var lit = builder.WingFlares.Where(f => f.Visible).Select(AnimRuntime.NameOf).ToList();
-        var unlit = builder.WingFlares.Where(f => !f.Visible).Select(AnimRuntime.NameOf).ToList();
+        var lit = builder.WingFlares.Where(f => f.Visible).Select(BuiltNode.NameOf).ToList();
+        var unlit = builder.WingFlares.Where(f => !f.Visible).Select(BuiltNode.NameOf).ToList();
         ctx.Check(lit.Count > 0 && unlit.Count > 0 && unlit.All(n => n == dark) && lit.All(n => n != dark),
             $"{what}, the fuel leak's wing_flare2 darkens {dark}: lit [{string.Join(",", lit)}], dark [{string.Join(",", unlit)}]");
     }
@@ -1478,14 +1481,14 @@ internal static class PlaneRigSuites
 
     private static IEnumerable<Node3D> Named(Node3D model, string name) =>
         model.FindChildren("*", "Node3D", recursive: true, owned: false).OfType<Node3D>()
-            .Where(n => AnimRuntime.NameOf(n).Equals(name, StringComparison.OrdinalIgnoreCase));
+            .Where(n => BuiltNode.NameOf(n).Equals(name, StringComparison.OrdinalIgnoreCase));
 
     // Mesh nodes no classifier claims, leaves of the airframe a rig can turn without double motion.
     private static List<Node3D> PlainMeshNodes(Node3D model) =>
         model.FindChildren("*", "Node3D", recursive: true, owned: false).OfType<Node3D>()
-            .Where(n => n.HasMeta(AnimRuntime.NameMeta) && n.Visible
+            .Where(n => n.HasMeta(BuiltNode.NameMeta) && n.Visible
                 && n.GetChildren().OfType<MeshInstance3D>().Any()
-                && !n.GetChildren().OfType<Node3D>().Any(c => c.HasMeta(AnimRuntime.NameMeta))
+                && !n.GetChildren().OfType<Node3D>().Any(c => c.HasMeta(BuiltNode.NameMeta))
                 && PropParts.Classify(n.Name) == PropParts.Kind.None
                 && ControlSurfaces.Classify(n.Name) == ControlSurfaces.Kind.None
                 && !WingLights.IsFlare(n.Name))

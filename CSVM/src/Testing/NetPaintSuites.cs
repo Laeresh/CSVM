@@ -10,7 +10,9 @@ using CSVM.Extraction;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Spec;
 using CSVM.UI.Menu;
@@ -610,7 +612,7 @@ internal static class NetPaintSuites
     private static string? Hung(SortedSet<string> flying, SortedSet<string> bare) =>
         bare.Count > 0 && bare.IsSubsetOf(flying) ? string.Join(",", flying.Except(bare)) : null;
 
-    private static Flight.Airframe.FlightController Plane(NetCombatSuites.Ends end, int seat) => end.Session.SeatRigs[seat].Controller!;
+    private static Flight.Rigs.FlightController Plane(NetCombatSuites.Ends end, int seat) => end.Session.SeatRigs[seat].Controller!;
 
     // How long each frame of one machine takes, sorted, until something holds.
     private static List<double> Frames(NetCombatSuites.Ends end, int most, Func<bool> done)

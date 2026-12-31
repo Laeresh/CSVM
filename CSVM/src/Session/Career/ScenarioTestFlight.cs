@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Spec;
 
 namespace CSVM.Session.Career;

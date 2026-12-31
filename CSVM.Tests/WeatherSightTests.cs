@@ -2,13 +2,13 @@ using System;
 using System.IO;
 using System.Linq;
 using CSVM.Effects;
-using CSVM.Flight.Ai;
-using CSVM.Mech3;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Xunit;
-using Kind = CSVM.Mech3.BiomeProfile.WeatherKind;
+using Kind = CSVM.Mech3.Generated.BiomeProfile.WeatherKind;
 
 namespace CSVM.Tests;
 
@@ -40,7 +40,7 @@ public class WeatherSightTests
         })
         {
             var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}", $"--sky={sky}");
-            Assert.Equal(10000f * share, WeatherSight.Cut(10000f * CareerDirector.SightOf(spec), 100f, 100f, CareerDirector.WeatherSightOf(spec), 2700f), 1e-2f);
+            Assert.Equal(10000f * share, WeatherSight.Cut(10000f * CareerDirector.SightOf(spec.World), 100f, 100f, CareerDirector.WeatherSightOf(spec.World), 2700f), 1e-2f);
         }
 
         // A chapter's night is its world's own, off the shipped weather table.
@@ -48,7 +48,7 @@ public class WeatherSightTests
         {
             var spec = SessionSpec.FromCareer(SessionSpec.Parse(new[] { "--weather=storm" }), chapter,
                 CareerSorties.SortieOf(new Contract(1, JobType.Patrol, EmployerKind.Broker, 3, 2000, 1, 5, 17UL, chapter), 1), new[] { "player_bhawk" });
-            Assert.Equal(share, CareerDirector.SightOf(spec) * CareerDirector.WeatherSightOf(spec), 1e-6f);
+            Assert.Equal(share, CareerDirector.SightOf(spec.World) * CareerDirector.WeatherSightOf(spec.World), 1e-6f);
         }
     }
 
@@ -56,7 +56,7 @@ public class WeatherSightTests
     [Fact]
     public void EachKindTakesItsTune_InTheCareer()
     {
-        Assert.Equal((0.8f, 0.6f, 0.5f), (CareerTunes.Default.RainSight, CareerTunes.Default.StormSight, CareerTunes.Default.SandstormSight));
+        Assert.Equal((0.8f, 0.6f, 0.5f), (CareerTunes.Default.Sortie.RainSight, CareerTunes.Default.Sortie.StormSight, CareerTunes.Default.Sortie.SandstormSight));
         foreach (var (biome, kind, share) in new[]
         {
             ("appalachia", Kind.Rain, 0.8f), ("islands", Kind.Storm, 0.6f), ("plains", Kind.Sandstorm, 0.5f), ("desert", Kind.Sandstorm, 0.5f),
@@ -65,22 +65,22 @@ public class WeatherSightTests
         {
             var spec = Career(biome, $"--weather={BiomeProfile.NameOf(kind)}", $"--sky={BiomeProfile.Named(biome)!.Sky.States.First(s => s.Time == BiomeProfile.SkyTime.Day).Name}");
             Assert.Equal(kind, spec.World.Weather);
-            Assert.Equal(share, CareerDirector.WeatherSightOf(spec));
+            Assert.Equal(share, CareerDirector.WeatherSightOf(spec.World));
         }
 
         var rolled = Enumerable.Range(1, 400).Select(s => Contract("islands", (ulong)s)).First(c => ContractModifiers.OverlayOf(c) == Kind.Storm
             && ContractModifiers.SkyOf(c, CareerTunes.Default)?.Time == BiomeProfile.SkyTime.Day);
-        Assert.Equal(0.6f, CareerDirector.WeatherSightOf(SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(rolled), CareerSorties.SortieOf(rolled, 1), new[] { "player_bhawk" })));
+        Assert.Equal(0.6f, CareerDirector.WeatherSightOf(SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(rolled), CareerSorties.SortieOf(rolled, 1), new[] { "player_bhawk" }).World));
     }
 
     /// <summary>Night's share applies in a career sortie but a race, so the weather's does too: a free flight, Instant Action and a race cut nothing.</summary>
     [Fact]
     public void OutsideTheCareer_NoKindCuts()
     {
-        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--weather=storm" })));
-        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--stage=generated:plains,1", "--weather=sandstorm" })));
-        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--chapter=C4", "--mission=IA1", "--weather=storm" })));
-        Assert.Equal(1f, CareerDirector.WeatherSightOf(Career("islands", "--weather=storm").WithCareerRace(true)));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--stage=generated:appalachia,1", "--weather=storm" }).World));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--stage=generated:plains,1", "--weather=sandstorm" }).World));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(SessionSpec.Parse(new[] { "--chapter=C4", "--mission=IA1", "--weather=storm" }).World));
+        Assert.Equal(1f, CareerDirector.WeatherSightOf(Career("islands", "--weather=storm").WithCareerRace(true).World));
     }
 
     /// <summary>The ceiling is the rain's top under rain and a storm, the dust layer's top under a sandstorm, and none under a cover.</summary>

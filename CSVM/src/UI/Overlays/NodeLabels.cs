@@ -194,9 +194,9 @@ public sealed partial class NodeLabels : Node
             if (ReferenceEquals(child, _holder) || child.Name.ToString().StartsWith("mesh_lab_"))
                 continue;
             bool childDeprio = deprio || IsDeprioritised(child);
-            if (child is Node3D n3d && n3d.HasMeta(AnimRuntime.NameMeta)
+            if (child is Node3D n3d && n3d.HasMeta(BuiltNode.NameMeta)
                 && (_mode == Mode.All || HasMesh(n3d)))
-                _candidates.Add((n3d, n3d.GetMeta(AnimRuntime.NameMeta).AsString(),
+                _candidates.Add((n3d, n3d.GetMeta(BuiltNode.NameMeta).AsString(),
                     childDeprio, LocalAnchor(n3d)));
             Walk(child, childDeprio);
         }

@@ -161,7 +161,7 @@ internal static class NetCustomPlaneSuites
     // A decal picture whose every byte is the one given, so a seat's line names it by its first byte.
     internal static byte[] OwnPicture(byte fill)
     {
-        var pixels = new byte[Mech3.DecalPixels.Bytes];
+        var pixels = new byte[Mech3.Paint.DecalPixels.Bytes];
         Array.Fill(pixels, fill);
         return pixels;
     }
@@ -172,8 +172,8 @@ internal static class NetCustomPlaneSuites
         var wide = Godot.Image.CreateEmpty(512, 128, false, Godot.Image.Format.Rgba8);
         wide.Fill(new Godot.Color(1f, 0f, 0f));
         byte[] fit = CSVM.UI.Hangar.DecalFolder.Fit(wide);
-        int At(int x, int y) => fit[(((y * Mech3.DecalPixels.Side) + x) * 4) + 3];
-        ctx.Check(fit.Length == Mech3.DecalPixels.Side * Mech3.DecalPixels.Side * 4 && At(128, 128) == 255 && At(0, 128) == 255 && At(255, 128) == 255
+        int At(int x, int y) => fit[(((y * Mech3.Paint.DecalPixels.Side) + x) * 4) + 3];
+        ctx.Check(fit.Length == Mech3.Paint.DecalPixels.Side * Mech3.Paint.DecalPixels.Side * 4 && At(128, 128) == 255 && At(0, 128) == 255 && At(255, 128) == 255
                 && At(128, 0) == 0 && At(128, 80) == 0 && At(128, 176) == 0 && At(128, 255) == 0,
             $"[folder] a 512x128 picture fills the 256 width and a centred 64-row band, the rest transparent (alpha {At(128, 128)}, {At(0, 128)}, {At(128, 80)}, {At(128, 176)})");
     }
@@ -553,8 +553,8 @@ internal static class NetCustomPlaneSuites
             .SelectMany(m => Enumerable.Range(0, m.Mesh?.GetSurfaceCount() ?? 0).Select(i => m.Mesh!.SurfaceGetMaterial(i)))
             .OfType<Godot.ShaderMaterial>()
             .Select(material => material.GetShaderParameter("albedo_tex").As<Godot.Texture2D>())
-            .Where(texture => texture != null && texture.GetWidth() == Mech3.DecalPixels.Side && texture.GetHeight() == Mech3.DecalPixels.Side)
-            .Select(texture => texture!.GetImage()?.GetPixel(Mech3.DecalPixels.Side / 2, Mech3.DecalPixels.Side / 2))
+            .Where(texture => texture != null && texture.GetWidth() == Mech3.Paint.DecalPixels.Side && texture.GetHeight() == Mech3.Paint.DecalPixels.Side)
+            .Select(texture => texture!.GetImage()?.GetPixel(Mech3.Paint.DecalPixels.Side / 2, Mech3.Paint.DecalPixels.Side / 2))
             .Where(c => c is { } t && t.R8 == t.G8 && t.G8 == t.B8 && t.B8 == t.A8)
             .Select(c => c!.Value.R8)
             .Distinct()

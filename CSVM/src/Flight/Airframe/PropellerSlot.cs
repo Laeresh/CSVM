@@ -1,5 +1,7 @@
 using System;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -44,7 +46,7 @@ public sealed class PropellerSlot
     /// <summary>The wind-down. ⚠ It refuses while the stopped presentation already holds the slot.
     /// The original starts nothing when its stop handle is occupied. That keeps a choked aircraft's
     /// crash from replaying the fade. Returns whether it started. ⚠ Call it through
-    /// <see cref="FlightController.StopPropellers"/>, which adds the cue a muted rig lacks.</summary>
+    /// <c>FlightController.StopPropellers</c>, which adds the cue a muted rig lacks.</summary>
     public bool Stop(Node3D? model, Func<AnimRuntime?> rig)
     {
         if (Stopped || model == null || rig() is not { } stopRig)
@@ -94,7 +96,7 @@ public sealed class PropellerSlot
     // aeroplane comes out of a choke with its propellers turning invisibly.
     private static void RestoreDiscOpacity(AnimRuntime rig, Node node)
     {
-        if (node is Node3D n3d && PropParts.Spin(PropParts.Classify(AnimRuntime.NameOf(n3d)), out _, out _))
+        if (node is Node3D n3d && PropParts.Spin(PropParts.Classify(BuiltNode.NameOf(n3d)), out _, out _))
             rig.SetSubtreeOpacity(n3d, 1f);
         for (int i = 0, count = node.GetChildCount(); i < count; i++)
             RestoreDiscOpacity(rig, node.GetChild(i));

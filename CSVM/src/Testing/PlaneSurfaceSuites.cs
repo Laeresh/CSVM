@@ -4,6 +4,10 @@ using System.IO;
 using System.Linq;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
+using CSVM.Mech3.Scene;
 using CSVM.Tooling;
 using CSVM.Utils;
 using Godot;
@@ -49,7 +53,7 @@ internal static class PlaneSurfaceSuites
         {
             var before = Shape(plainModel);
             ctx.Check(before.Count > 0 && before.SequenceEqual(Shape(noneModel)), $"a paint that has no copy builds the {before.Count} meshes a pattern does, surface for surface");
-            ctx.Check(!Meshes(noneModel).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)), $"and keeps each mesh it was built with");
+            ctx.Check(!Meshes(noneModel).Any(m => m.HasMeta(BuiltNode.GamezMeshMeta)), $"and keeps each mesh it was built with");
 
             var top = Worn(model, copied, WingTop);
             float outside = Outside(top).Sum(Area);
@@ -84,7 +88,7 @@ internal static class PlaneSurfaceSuites
             Near(ctx, AreaOf(WingTop), Outside(Worn(model, copied, WingTop)).Sum(Area), $"square metres in the new paint's copy");
             copied.Repaint(Scheme(null));
             ctx.Check(before.SequenceEqual(Shape(model)) && twins.All(t => t.Twin.Mesh == t.Original.Mesh), $"a repaint without copies puts the undivided meshes back");
-            ctx.Check(!Meshes(model).Any(m => m.HasMeta(SceneBuilder.GamezMeshMeta)), $"and leaves no mark of them");
+            ctx.Check(!Meshes(model).Any(m => m.HasMeta(BuiltNode.GamezMeshMeta)), $"and leaves no mark of them");
             copied.Repaint(Scheme(new HashSet<string> { WingTop }));
             Near(ctx, AreaOf(WingTop), Outside(Worn(model, copied, WingTop)).Sum(Area), $"square metres in a copy a repaint adds");
 
@@ -201,10 +205,10 @@ internal static class PlaneSurfaceSuites
         var file = new Node3D { Name = "file" };
         foreach (string name in new[] { "l_aileron1", "r_aileron1" })
         {
-            var outside = Meshes(model).First(m => AnimRuntime.NameOf((Node3D)m.GetParent()) == name);
+            var outside = Meshes(model).First(m => BuiltNode.NameOf((Node3D)m.GetParent()) == name);
             var units = new Transform3D(Basis.FromScale(Vector3.One / PlaneBuilder.InteriorScale), Vector3.Zero);
             var aileron = new Node3D { Name = name, Transform = units * WorldAndToolSuites.AirframeTransform((Node3D)outside.GetParent(), model) };
-            aileron.SetMeta(AnimRuntime.NameMeta, name);
+            aileron.SetMeta(BuiltNode.NameMeta, name);
             aileron.AddChild(new MeshInstance3D { Name = "mesh", Mesh = outside.Mesh });
             file.AddChild(aileron);
         }
@@ -257,7 +261,7 @@ internal static class PlaneSurfaceSuites
             var pose = Transform3D.Identity;
             string path = string.Empty;
             for (Node? at = mesh; at is Node3D n && at != root; at = at.GetParent())
-                (pose, path) = (n.Transform * pose, $"{AnimRuntime.NameOf(n)}/{path}");
+                (pose, path) = (n.Transform * pose, $"{BuiltNode.NameOf(n)}/{path}");
             for (int s = 0; s < mesh.Mesh.GetSurfaceCount(); s++)
             {
                 if (mesh.GetActiveMaterial(s) is not ShaderMaterial material || !Wears(material, builder, surface))
@@ -279,7 +283,7 @@ internal static class PlaneSurfaceSuites
 
     // Those of the undamaged body, which PlaneSurfaces divides.
     private static List<PaintTriangle> Outside(List<PaintTriangle> triangles) =>
-        triangles.Where(t => !t.Path.Split('/').Any(PlaneBuilder.LeavesOutside)).ToList();
+        triangles.Where(t => !t.Path.Split('/').Any(AirframeParts.LeavesOutside)).ToList();
 
     private static void Near(TestContext ctx, float want, float got, string what) =>
         ctx.Check(MathF.Abs(want - got) < 0.05f, $"{got:0.00} of {want:0.00} {what}");

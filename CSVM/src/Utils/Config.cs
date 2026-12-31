@@ -134,7 +134,12 @@ public static class Config
 
     /// <summary>Override for <paramref name="key"/> if present and a number, else
     /// <paramref name="fallback"/> (returned verbatim, so an absent file is byte-identical).</summary>
-    public static float GetFloat(string key, float fallback)
+    public static float GetFloat(string key, float fallback) => FloatOverride(key, fallback) ?? fallback;
+
+    /// <summary>The file's number for <paramref name="key"/>, or null where it names none, for a caller that
+    /// must tell the two apart. ⚠ <paramref name="fallback"/> is the key's real default, which the template
+    /// carries, and never a marker such as NaN: no JSON holds one.</summary>
+    public static float? FloatOverride(string key, float fallback)
     {
         Register(key, fallback);
         if (TryLeaf(key, out var el))
@@ -145,7 +150,7 @@ public static class Config
             }
             WarnType(key, "number", el.ValueKind);
         }
-        return fallback;
+        return null;
     }
 
     /// <summary>Override for <paramref name="key"/> if present and an integer, else the fallback.</summary>
@@ -290,8 +295,10 @@ public static class Config
         }
     }
 
-    // Record the key's default the first time it is queried (for the template dump).
-    private static void Register(string key, object fallback)
+    // Record the key's default the first time it is queried (for the template dump). Generic, so a
+    // per-tick read of a known key boxes nothing.
+    private static void Register<T>(string key, T fallback)
+        where T : notnull
     {
         lock (Gate)
         {

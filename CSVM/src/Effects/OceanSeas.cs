@@ -69,7 +69,7 @@ public sealed class OceanSeas
         JsonNode? root;
         try
         {
-            root = Mech3.VegetationSidecar.ParseWhole(json);
+            root = Mech3.Vegetation.VegetationSidecar.ParseWhole(json);
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
@@ -111,7 +111,7 @@ public sealed class OceanSeas
     public static string WithEntry(string? existing, string chapter, SeaState sea)
     {
         string name = Canonical(chapter) ?? throw new ArgumentException($"'{chapter}' is not a sea chapter", nameof(chapter));
-        var root = Mech3.VegetationSidecar.ObjectToRewrite(existing, "seas");
+        var root = Mech3.Vegetation.VegetationSidecar.ObjectToRewrite(existing, "seas");
 
         var entry = new JsonObject();
         var written = sea.Written();

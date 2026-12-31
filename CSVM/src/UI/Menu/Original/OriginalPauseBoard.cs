@@ -1,5 +1,5 @@
 using System;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
@@ -29,7 +29,7 @@ public sealed partial class OriginalPauseBoard : Control
     private Func<PauseReadout> _readout = null!;
     private PauseSheet _sheet = null!;
     private string _dataRoot = "";
-    private Mech3.TextureSet _rimage = Mech3.TextureSet.Empty;
+    private Mech3.Files.TextureSet _rimage = Mech3.Files.TextureSet.Empty;
     private ComposedBoardView? _view;
     private BoardMenu? _menu;
     private MenuInput? _input;
@@ -85,7 +85,7 @@ public sealed partial class OriginalPauseBoard : Control
         PauseState state,
         Func<int, MenuInput> inputFor,
         string dataRoot,
-        Mech3.TextureSet rimage,
+        Mech3.Files.TextureSet rimage,
         PauseSheet sheet,
         Func<PauseReadout> readout)
     {

@@ -1,5 +1,5 @@
 using System.IO;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Airframe;
 using CSVM.Flight.Hangar;
 using CSVM.Session.Roster;
 using CSVM.Spec;

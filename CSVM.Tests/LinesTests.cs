@@ -38,7 +38,7 @@ public sealed class LinesTests
         var english = Table("en");
         string code = string.Concat(Directory.EnumerateFiles(Path.Combine(TestData.RepoRoot, "CSVM", "src"), "*.cs", SearchOption.AllDirectories)
             .Select(File.ReadAllText));
-        var asked = Regex.Matches(code, "Lines\\.(?:Text|Texts|Format)\\(([^;]*)")
+        var asked = Regex.Matches(code, "Lines\\.(?:Text|Texts|Format|Numbered)\\(([^;]*)")
             .SelectMany(call => Regex.Matches(call.Groups[1].Value, "\"([a-z_]+\\.[a-z0-9_]+)\""))
             .Select(m => m.Groups[1].Value);
         var named = Regex.Matches(code, "\"([a-z_]+\\.[a-z0-9_]+)\"").Select(m => m.Groups[1].Value).ToHashSet();
@@ -53,6 +53,16 @@ public sealed class LinesTests
     [InlineData(0x409, "en")]
     [InlineData(0, "en")]
     public void AResourceLanguageNamesItsFolder(int id, string language) => Assert.Equal(language, Lines.OfResource(id));
+
+    /// <summary>A caption drawn each frame is written once.</summary>
+    [Fact]
+    public void ANumberedLineIsTheFormattedOneAndIsKept()
+    {
+        string line = Lines.Numbered("hud.clock", 7);
+        Assert.Equal(Lines.Format("hud.clock", 7), line);
+        Assert.Same(line, Lines.Numbered("hud.clock", 7));
+        Assert.NotEqual(line, Lines.Numbered("hud.clock", 8));
+    }
 
     [Fact]
     public void AnUnknownKeyReadsAsItself() => Assert.Equal("options.no_such_line", Lines.Text("options.no_such_line"));

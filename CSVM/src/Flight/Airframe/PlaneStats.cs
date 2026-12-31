@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Mech3;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Flight.Airframe;
@@ -49,18 +50,6 @@ public sealed class DestroyablePart
     public bool Engine;
     public string? GotHitAnim;
     public List<(float Frac, string Anim)> InjureAnims = new();
-}
-
-/// <summary>One entry of a vehicle def's <c>turrets</c> block: which <c>ai.zrd</c> gunner row
-/// (<see cref="Title"/>, a <c>MSG_TUR_*</c> key) drives which turret-rig subtree
-/// (<see cref="Node"/>, e.g. <c>kestrel_turret1</c>). The block is keyed by VIEWPOINT,
-/// <c>firstp</c> is the cockpit-view rig (player defs only), <c>thirdp</c> the external one,
-/// which is what the titles' <c>_G1</c>/<c>_G3</c> suffixes select (docs/formats/turrets.md).</summary>
-public sealed class TurretMount
-{
-    public string Title = "";
-    public string Node = "";
-    public bool FirstPerson;
 }
 
 /// <summary>The damaged-engine re-arm timer's shared state: one instance per loaded airframe
@@ -310,7 +299,7 @@ public sealed class PlaneStats
 
     /// <summary>vehicle.json <c>cockpit_engine_sound</c>, the engine slot's def in the Cockpit
     /// (mode 6) and Nose (mode 7) views.
-    /// Selected by <see cref="Audio.EngineAudioCurves.SelectsCockpitLoop"/> and
+    /// Selected by <see cref="PilotView.IsFirstPerson"/> and
     /// <see cref="Audio.EngineAudioCurves.EngineDefFor"/>, driven by <c>FlightAudio</c>. A held
     /// numpad key or look-behind is a per-frame pose and does not retrigger the swap.</summary>
     public string? CockpitEngineSound;
@@ -447,7 +436,7 @@ public sealed class PlaneStats
         // ⚠ Do not widen this to the wingman class. A downward draw leaves an escort slower than the
         // leader it shares an airframe with, and the station is unreachable for the rest of the run.
         bool takes = VehicleMode == null
-            || VehicleMode.Equals(Mech3.VehicleDefs.JetMode, StringComparison.OrdinalIgnoreCase)
+            || VehicleMode.Equals(Mech3.Files.VehicleDefs.JetMode, StringComparison.OrdinalIgnoreCase)
             || VehicleMode.Equals("heli", StringComparison.OrdinalIgnoreCase);
         jittered.VehicleHealth = (VehicleHealth ?? SumParts(static p => p.MaxHp)) * (takes ? Factor(rng) : 1f);
         jittered.VehicleArmor = (VehicleArmor ?? SumParts(static p => p.MaxArmor)) * (takes ? Factor(rng) : 1f);

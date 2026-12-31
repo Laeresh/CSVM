@@ -3,11 +3,11 @@ using System.Linq;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.Campaign;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Roster;
@@ -133,7 +133,7 @@ internal static class HudKillLineSuites
                 ctx.Check(name == "Medusa Kestrel",
                     $"the spawned aircraft carries the title the line names it by: '{name}'");
             }
-            ctx.Check(HudMessages.IsAeroplane(ai.Stats) && ai.Team == InstantActionRuntime.EnemyTeam,
+            ctx.Check(VehicleDefs.IsAeroplane(ai.Stats?.VehicleMode) && ai.Team == InstantActionRuntime.EnemyTeam,
                 $"…as an aeroplane on an enemy team mode={ai.Stats?.VehicleMode ?? "<none>"} team={ai.Team}");
 
             bool impact = false;

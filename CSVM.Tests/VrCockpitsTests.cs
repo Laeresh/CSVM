@@ -4,7 +4,7 @@ using System.IO;
 using System.Text;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 using Xunit;

@@ -4,7 +4,7 @@ Measures how C5's painted `cblock` ground relates to the building sets that stan
 
 - per template, each building decoration's top-down triangles mapped into texture UV through the
   template ground quad's own affine XZ->UV, the way `Clutter.ParseTemplate` projects a
-  decoration's origin (`CSVM/src/Mech3/Clutter.cs`), rasterised at texel scale;
+  decoration's origin (`CSVM/src/Mech3/Scene/Clutter.cs`), rasterised at texel scale;
 - the streets of each paint as UV geometry: building-free corridors of every set standing on the
   paint, narrowed to the kerb-to-kerb band the paint draws (`find_streets`);
 - the combinations table: per visible paint and standing building set, the built share of the

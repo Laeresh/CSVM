@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using CSVM.Flight.Modes;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Session.Roster;
@@ -23,11 +23,10 @@ public interface IFlightStarts
 }
 
 /// <summary>One pilot's start: a world position, a look-at point one unit ahead along the spawn
-/// heading, and the throttle and speed to begin on, the four values
-/// <see cref="Flight.Airframe.FlightController.Setup"/> takes, carried unchanged so no call site has to
-/// reinterpret them. ⚠ Throttle and speed are per-mission (PLAYER_INIT) or per-mode (the
-/// multiplayer constants), NOT per-airframe; the original has no per-plane spawn speed for the
-/// player (docs/formats/spawns.md, docs/formats/net-spawns.md).</summary>
+/// heading, and the throttle and speed to begin on. All four go unchanged to
+/// <see cref="Flight.Rigs.FlightController.Setup"/>. ⚠ Throttle and speed are per-mission (PLAYER_INIT) or per-mode
+/// (the multiplayer constants), NOT per-airframe. The original has no per-plane spawn speed for
+/// the player (docs/formats/spawns.md, docs/formats/net-spawns.md).</summary>
 public readonly record struct FlightStart(Vector3 Pos, Vector3 LookAt, float ThrottleFrac, float SpeedMps)
 {
     /// <summary>A race's opening place on its start circle, which only the opening count walks to.

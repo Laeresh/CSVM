@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Flight.Camera;
 using CSVM.Utils;
 using Godot;
 
@@ -46,12 +45,15 @@ public sealed partial class GroundShadowPass : Node3D
         }
         """;
 
+    // Held converted: a string argument is a finalisable object per shadow per frame.
+    private static readonly StringName ShadowColor = "shadow_color";
+
     private readonly Dictionary<(ulong Rig, bool Own), Caster> _casters = new();
     private readonly List<(ulong Rig, bool Own)> _retired = new();
     private readonly HashSet<(ulong Rig, bool Own)> _live = new();
-    private readonly Func<IReadOnlyList<FlightController>> _aircraft;
+    private readonly Func<IReadOnlyList<IFlownAircraft>> _aircraft;
     private readonly Func<IReadOnlyList<Vector3>> _players;
-    private readonly Func<IReadOnlyList<PlayerRig>> _panes;
+    private readonly Func<IReadOnlyList<IFlightPane>> _panes;
     private readonly Func<(Vector3 Diffuse, Vector3 Ambient)> _sunlight;
     private readonly Mesh _quad;
 
@@ -61,10 +63,10 @@ public sealed partial class GroundShadowPass : Node3D
 
     // The pane set as the last pass read it, so a suite or a caller asking what one pane sees
     // reads the same ownership the quads were built against.
-    private IReadOnlyList<PlayerRig> _seen = Array.Empty<PlayerRig>();
+    private IReadOnlyList<IFlightPane> _seen = Array.Empty<IFlightPane>();
 
-    private GroundShadowPass(Func<IReadOnlyList<FlightController>> aircraft,
-        Func<IReadOnlyList<Vector3>> players, Func<IReadOnlyList<PlayerRig>> panes,
+    private GroundShadowPass(Func<IReadOnlyList<IFlownAircraft>> aircraft,
+        Func<IReadOnlyList<Vector3>> players, Func<IReadOnlyList<IFlightPane>> panes,
         Func<(Vector3 Diffuse, Vector3 Ambient)> sunlight)
     {
         _aircraft = aircraft;
@@ -98,8 +100,8 @@ public sealed partial class GroundShadowPass : Node3D
     /// session's own rig list, read fresh: it says which aeroplane each pane's pilot flies and
     /// which visual layer that pane alone draws.</summary>
     public static GroundShadowPass? Build(Node3D worldRoot,
-        Func<IReadOnlyList<FlightController>> aircraft, Func<IReadOnlyList<Vector3>> players,
-        Func<IReadOnlyList<PlayerRig>> panes, Func<(Vector3 Diffuse, Vector3 Ambient)> sunlight)
+        Func<IReadOnlyList<IFlownAircraft>> aircraft, Func<IReadOnlyList<Vector3>> players,
+        Func<IReadOnlyList<IFlightPane>> panes, Func<(Vector3 Diffuse, Vector3 Ambient)> sunlight)
     {
         if (GraphicsMode.Enhanced)
         {
@@ -116,14 +118,14 @@ public sealed partial class GroundShadowPass : Node3D
     /// <summary>The shadow quad pane <paramref name="pane"/> sees under one aircraft, or null when
     /// none is drawn for it there. The suites read its transform; nothing else has a reason
     /// to.</summary>
-    public MeshInstance3D? QuadFor(FlightController rig, int pane = 0) =>
-        _casters.TryGetValue((rig.GetInstanceId(), OwnIn(rig, pane)), out var caster)
+    public MeshInstance3D? QuadFor(IFlownAircraft rig, int pane = 0) =>
+        _casters.TryGetValue((rig.Node.GetInstanceId(), OwnIn(rig, pane)), out var caster)
             && caster.Quad.Visible ? caster.Quad : null;
 
     /// <summary>The silhouette behind that shadow, as the last pass rasterised it. The suites read
     /// its coverage; nothing else has a reason to.</summary>
-    public GroundShadowSilhouette? ShapeFor(FlightController rig, int pane = 0) =>
-        _casters.TryGetValue((rig.GetInstanceId(), OwnIn(rig, pane)), out var caster)
+    public GroundShadowSilhouette? ShapeFor(IFlownAircraft rig, int pane = 0) =>
+        _casters.TryGetValue((rig.Node.GetInstanceId(), OwnIn(rig, pane)), out var caster)
             ? caster.Shape : null;
 
     public override void _Process(double delta) => Tick();
@@ -139,9 +141,10 @@ public sealed partial class GroundShadowPass : Node3D
         var (diffuse, ambient) = _sunlight();
         _seen = _panes();
         _live.Clear();
-        foreach (var rig in aircraft)
+        for (int i = 0; i < aircraft.Count; i++)
         {
-            if (!GodotObject.IsInstanceValid(rig) || rig.PlaneModel is not { } model)
+            var rig = aircraft[i];
+            if (!GodotObject.IsInstanceValid(rig.Node) || rig.PlaneModel is not { } model)
                 continue;
             int pilot = PaneOf(rig);
             if (pilot >= 0)
@@ -157,7 +160,7 @@ public sealed partial class GroundShadowPass : Node3D
     // Which pane's own pilot is flying this aeroplane, or -1 when nobody at a pane is. The
     // original's three player exemptions are that one viewer's, so every other pane draws the
     // aeroplane an ordinary shadow.
-    private int PaneOf(FlightController rig)
+    private int PaneOf(IFlownAircraft rig)
     {
         for (int i = 0; i < _seen.Count; i++)
         {
@@ -187,18 +190,18 @@ public sealed partial class GroundShadowPass : Node3D
 
     // One pane's own visual layer, or the shared one outside splitscreen, where the rigs carry no
     // layer of their own and one camera draws everything.
-    private uint LayerOf(PlayerRig pane) => pane.VisualLayer != 0 ? pane.VisualLayer : SharedLayer;
+    private uint LayerOf(IFlightPane pane) => pane.VisualLayer != 0 ? pane.VisualLayer : SharedLayer;
 
     // Whether the aeroplane one pane is asked about is that pane's own, which is what picks
     // between the two shadows an aeroplane can carry.
-    private bool OwnIn(FlightController rig, int pane) =>
+    private bool OwnIn(IFlownAircraft rig, int pane) =>
         pane >= 0 && pane < _seen.Count && ReferenceEquals(_seen[pane].Controller, rig);
 
     // One of an aeroplane's shadows for this frame, on the layers its audience draws.
-    private void Draw(FlightController rig, Node3D model, bool own, uint layers,
+    private void Draw(IFlownAircraft rig, Node3D model, bool own, uint layers,
         IReadOnlyList<Vector3> players, Vector3 diffuse, Vector3 ambient)
     {
-        var key = (rig.GetInstanceId(), own);
+        var key = (rig.Node.GetInstanceId(), own);
         var caster = CasterFor(key, model);
         caster.Quad.Layers = layers;
         _live.Add(key);
@@ -219,7 +222,7 @@ public sealed partial class GroundShadowPass : Node3D
         using var hit = space.IntersectRay(_ray);
         if (hit.Count == 0)
             return false;
-        groundY = ((Vector3)hit["position"]).Y;
+        groundY = ((Vector3)hit[GodotRayQuery.HitPosition]).Y;
         return true;
     }
 
@@ -250,7 +253,7 @@ public sealed partial class GroundShadowPass : Node3D
     // One aircraft's shadow for this frame, as one audience sees it. The law decides everything
     // except whether there is ground under it at all. ⚠ isPlayer is the asking pane's own pilot,
     // never "a human is flying it": in splitscreen the other panes see an ordinary shadow there.
-    private void Place(FlightController rig, Node3D model, Caster caster, bool isPlayer,
+    private void Place(IFlownAircraft rig, Node3D model, Caster caster, bool isPlayer,
         IReadOnlyList<Vector3> players, Vector3 diffuse, Vector3 ambient)
     {
         var quad = caster.Quad;
@@ -289,8 +292,7 @@ public sealed partial class GroundShadowPass : Node3D
         // The law answers in the original's gamma space, as its 8-bit modulate texture is; the
         // shader multiplies a linear frame buffer, where the same darkening is the linear value.
         var colour = GroundShadowLaw.Colour(diffuse, ambient, direction, strength).SrgbToLinear();
-        caster.Material.SetShaderParameter(
-            "shadow_color", new Vector3(colour.R, colour.G, colour.B));
+        caster.Material.SetShaderParameter(ShadowColor, new Vector3(colour.R, colour.G, colour.B));
         quad.Visible = true;
     }
 
@@ -313,8 +315,9 @@ public sealed partial class GroundShadowPass : Node3D
         if (players.Count == 0)
             return 1f;
         float factor = 0f;
-        foreach (var player in players)
-            factor = Mathf.Max(factor, GroundShadowLaw.DistanceFactor(at, player));
+        // Indexed: a foreach over the interface allocates its enumerator, once per aircraft per frame.
+        for (int i = 0; i < players.Count; i++)
+            factor = Mathf.Max(factor, GroundShadowLaw.DistanceFactor(at, players[i]));
         return factor;
     }
 

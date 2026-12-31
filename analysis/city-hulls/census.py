@@ -13,7 +13,7 @@ derived census, which holds names and measured numbers only.
     py -I analysis/city-hulls/census.py [--log <game log>] [--json <out.json>]
 
 --log takes a game log holding the engine's `[world] clutter: ...` line for C5
-(`CSVM/src/Mech3/WorldSession.cs`), whose per-kind counts are the placed numbers.
+(`CSVM/src/Session/World/WorldSession.cs`), whose per-kind counts are the placed numbers.
 """
 import argparse
 import json

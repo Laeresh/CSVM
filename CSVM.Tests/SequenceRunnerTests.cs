@@ -1,15 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using Godot;
 using Xunit;
 
 namespace CSVM.Tests;
 
 /// <summary>
-/// The headless charter for the sequence interpreter (<c>src/Mech3/SequenceRunner.cs</c>): each of
-/// its documented semantics encoded as a named test against a hand-authored fixture shaped like the
+/// The headless charter for the sequence interpreter (<c>src/Mech3/Anim/SequenceRunner.cs</c>). Each of
+/// its documented semantics is a named test against a hand-authored fixture shaped like the
 /// case the comment describes. The fixtures carry NO game data
 /// (the no-assets rule covers extracted event lists); the shapes come from the comments, the values
 /// are invented. Everything runs through the real <see cref="AnimInstance"/> and

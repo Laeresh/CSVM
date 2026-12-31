@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using CSVM.Flight.Airframe;
-using CSVM.Mech3;
+using CSVM.Flight.Rigs;
+using CSVM.Mech3.Anim;
 using CSVM.Session.Campaign;
 using CSVM.Utils;
 using Godot;
@@ -36,7 +35,7 @@ internal sealed class CrateHook
         _crate = crate;
         _world = world;
         _tunes = tunes;
-        Sensor = crate.GlobalPosition + (Vector3.Up * tunes.CrateSensorHeight);
+        Sensor = crate.GlobalPosition + (Vector3.Up * tunes.Sortie.CrateSensorHeight);
     }
 
     /// <summary>The crate's node, in the world until hooked, then under its carrier's model.</summary>
@@ -54,22 +53,22 @@ internal sealed class CrateHook
     /// <summary>Whether the hook is out.</summary>
     internal bool HookOut => _hookOut;
 
-    /// <summary>Whether a plane wants its hook out: level, and within <see cref="CareerTunes.CrateHookOutRadius"/> of the sensor.</summary>
+    /// <summary>Whether a plane wants its hook out: level, and within <see cref="SortieTunes.CrateHookOutRadius"/> of the sensor.</summary>
     internal static bool HookWanted(Vector3 plane, Basis attitude, Vector3 sensor, CareerTunes tunes) =>
-        LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.CrateHookOutRadius);
+        LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.Sortie.CrateHookOutRadius);
 
     /// <summary>Whether a plane hooks the crate: its hook out, level, and inside the sensor's sphere, the ladder's two tests.</summary>
     internal static bool Hooks(bool hookOut, Vector3 plane, Basis attitude, Vector3 sensor, CareerTunes tunes) =>
-        hookOut && LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.CrateSensorRadius);
+        hookOut && LadderSwitch.IsLevel(attitude) && LadderSwitch.WithinSensor(plane, sensor, tunes.Sortie.CrateSensorRadius);
 
     /// <summary>The hooked crate's cargo: one crate of a goods kind drawn on <see cref="MissionGenerator.CrateStream"/> past the
     /// share's draw, pure in the contract's seed.</summary>
     internal static Dictionary<GoodsKind, int> Cargo(ulong contractSeed) =>
         new() { [(GoodsKind)CareerDice.For(contractSeed, MissionGenerator.CrateStream).Range(1, 0, LastGoods)] = 1 };
 
-    /// <summary>One step over the humans' <paramref name="planes"/>: the hook out or in to match, and the crate hooked by the
+    /// <summary>One step over the humans' planes in <paramref name="rigs"/>: the hook out or in to match, and the crate hooked by the
     /// first plane that qualifies. A carrier down loses the crate, and the step answers the HUD line saying so; else null.</summary>
-    internal string? Step(IEnumerable<FlightController> planes)
+    internal string? Step(IReadOnlyList<PlayerRig> rigs)
     {
         if (Carrier != null)
         {
@@ -84,8 +83,12 @@ internal sealed class CrateHook
             return Lines.Text("career_flight.the_crate_is_lost");
         }
 
-        var flying = planes.Where(p => p.InPlay).ToList();
-        bool wanted = flying.Any(p => HookWanted(p.WorldPosition, p.Attitude, Sensor, _tunes));
+        bool wanted = false;
+        for (int i = 0; i < rigs.Count && !wanted; i++)
+        {
+            wanted = rigs[i].Controller is { InPlay: true } p && HookWanted(p.WorldPosition, p.Attitude, Sensor, _tunes);
+        }
+
         if (wanted != _hookOut)
         {
             _hookOut = wanted;
@@ -93,7 +96,13 @@ internal sealed class CrateHook
             Log.Info("core", $"career: the crate hook swings {(wanted ? "out" : "in")} ({played} definition(s))");
         }
 
-        if (flying.FirstOrDefault(p => Hooks(_hookOut, p.WorldPosition, p.Attitude, Sensor, _tunes)) is not { } plane)
+        FlightController? plane = null;
+        for (int i = 0; i < rigs.Count && plane == null; i++)
+        {
+            plane = rigs[i].Controller is { InPlay: true } p && Hooks(_hookOut, p.WorldPosition, p.Attitude, Sensor, _tunes) ? p : null;
+        }
+
+        if (plane == null)
         {
             return null;
         }

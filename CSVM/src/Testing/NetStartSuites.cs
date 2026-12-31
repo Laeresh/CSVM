@@ -101,7 +101,7 @@ internal static class NetStartSuites
 
     // Esc on a held board, under a closed gate and over the waiting line. Hands back the question
     // that stands; the box must be drawn over the board.
-    internal static string Ask(LoadBoard board, GameSession session, Mech3.Messages messages)
+    internal static string Ask(LoadBoard board, GameSession session, Mech3.Files.Messages messages)
     {
         Launcher.HoldLoadBoard(board, session, messages, offerLeave: true);
         board.Press(LoadKey.Back);
@@ -343,7 +343,7 @@ internal static class NetStartSuites
 
     // Esc, the focus onto No and a click on No; Esc and then Esc; a click beside the box. The box
     // comes down on each answer, the hold goes on, and a click on nothing answers nothing.
-    private static void Declined(TestContext ctx, GameSession host, LoadBoard board, Mech3.Messages messages)
+    private static void Declined(TestContext ctx, GameSession host, LoadBoard board, Mech3.Files.Messages messages)
     {
         bool asked = Ask(board, host, messages) == LoadScreens.HostLeaveQuestion;
         var standing = Launcher.HoldLoadBoard(board, host, messages, offerLeave: true);
@@ -498,7 +498,7 @@ internal static class NetStartSuites
     // Steps every machine and writes its board as the launcher's frame does, then chalks it on by
     // the step. Answers the shortest line the first watched boards showed after any step.
     private static int Hold(
-        List<NetCombatSuites.Ends> ends, List<LoadBoard> boards, Mech3.Messages messages, int steps, int watched = 0)
+        List<NetCombatSuites.Ends> ends, List<LoadBoard> boards, Mech3.Files.Messages messages, int steps, int watched = 0)
     {
         var sessions = ends.Select(e => e.Session).ToArray();
         int shortest = int.MaxValue;

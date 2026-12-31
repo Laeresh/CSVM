@@ -5,11 +5,14 @@ using System.Text;
 using CSVM.Extraction;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Net;
 using CSVM.Session.Campaign;
+using CSVM.Session.Roster;
 using CSVM.Session.World;
 using CSVM.Spec;
 using CSVM.Utils;
@@ -197,7 +200,7 @@ internal static class NetCutsceneSuites
     private static void Voice(TestContext ctx, TestWorld world, TextureArchive textures, SoundArchive sounds,
         FlightController copy, FlightController mine)
     {
-        new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero)
+        new CrashRigFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host)
             .BuildFlightCrashRuntime(copy, new PlaneBuilder(ctx.Planes, textures), Airframes[1], world.Gamez,
                 world.Session.Builder.Scene, textures, world.Session.Program, verbose: false,
                 worldSounds: world.Runtime.Sounds, planesGamez: ctx.Planes);
@@ -255,7 +258,7 @@ internal static class NetCutsceneSuites
             var seen = new HashSet<ulong>();
             int onLaw = 0;
             float loudestDb = SoundFalloff.FloorDb;
-            var voice = copy.Presentation.EngineAudio!;
+            var voice = copy.EngineVoice()!;
             var engine = SoundDefs.Load(ctx.Zrdr)[PlaneStats.Load(ctx.Zrdr, Airframes[1]).EngineSound];
             // The engine is the first slot the voice builds.
             var loop = voice.GetChildren().OfType<AudioStreamPlayer3D>().First();

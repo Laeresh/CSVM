@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
 using CSVM.Utils;
 using Godot;
 
@@ -16,7 +19,7 @@ namespace CSVM.Flight.Ai;
 /// vehicle def's <c>start_anims</c> and <c>injure_anims</c> played on that subtree. Built and
 /// stepped by <c>SurfaceVehicleRuntime</c>.
 /// </summary>
-public sealed class SurfaceVehicle
+public sealed class SurfaceVehicle : ISurfaceHull
 {
     private readonly AnimRuntime _runtime;
     private readonly DestructibleRegistry.Instance? _pool;

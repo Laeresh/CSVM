@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;
@@ -132,7 +132,7 @@ public class SharedTownsTests
     {
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, MixedBiomes.Tiles("plains", Coal("plains")));
-        var g = gz.Generated!;
+        var g = gz.Generated()!;
         List<Vector2> Drawn(string texture)
         {
             int m = gz.Materials.FindIndex(x => x.TextureName == texture + ".tif");

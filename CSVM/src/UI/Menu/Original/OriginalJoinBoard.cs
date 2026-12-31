@@ -341,7 +341,7 @@ public sealed class OriginalJoinBoard : IOriginalScreenModule
 
     private OriginalRow Plaque(string key, string label, float x, float y)
     {
-        var size = OriginalWidgets.StripSize(_plaque, _host.Measure, FallbackPlaqueWidth, FallbackPlaqueHeight);
+        var size = StripMeasure.StripSize(_plaque, _host.Measure, FallbackPlaqueWidth, FallbackPlaqueHeight);
         return new OriginalRow(key, label, OriginalRowKind.TextButton, x, y, size.Width, size.Height, true, 0, _plaque);
     }
 

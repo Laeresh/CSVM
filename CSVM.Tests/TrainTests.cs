@@ -1,6 +1,6 @@
 using System;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using Godot;
 using Xunit;

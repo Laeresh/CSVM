@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using CSVM.UI.Menu.Original;
@@ -74,7 +74,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -116,7 +116,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -175,7 +175,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -250,7 +250,7 @@ public class CareerGeneratedWorldsTests
         {
             board.Refresh(23, day, PaidBoard.Tunes);
             jobs.UnionWith(board.Offers.Select(o => o.Job));
-            Assert.Equal(PaidBoard.Tunes.BoardSize, board.Offers.Count);
+            Assert.Equal(PaidBoard.Tunes.Contracts.BoardSize, board.Offers.Count);
             Assert.All(board.Offers, o =>
             {
                 Assert.True(o.Id > 0);
@@ -307,7 +307,7 @@ public class CareerGeneratedWorldsTests
     [Fact]
     public void TheDesertDraw_MovesNoOwnOffer_OnAnyBoard_OverManySeedsAndDays()
     {
-        var without = PaidBoard.Tunes with { StartingCash = 1_000_000, NeighbourGeneratedChance = 0 };
+        var without = PaidBoard.Tunes with { StartingCash = 1_000_000, Contracts = PaidBoard.Tunes.Contracts with { NeighbourGeneratedChance = 0 } };
         var with = PaidBoard.Tunes with { StartingCash = 1_000_000 };
         int seen = 0, islands = 0;
         for (ulong seed = 1; seed <= 12; seed++)
@@ -407,7 +407,7 @@ public class CareerGeneratedWorldsTests
 
         // The menu's launch carries the kept grid to the flight's world build and catalogue.
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(loaded.Jobs.ActiveContract), CareerSorties.SortieOf(loaded.Jobs.ActiveContract, 1), new[] { "player_bhawk" });
-        Assert.Equal(grid.Saved, CareerSorties.ContractFor(spec)!.Value.Contract.Generated!.Grid);
+        Assert.Equal(grid.Saved, CareerSorties.ContractFor(spec.World)!.Value.Contract.Generated!.Grid);
     }
 
     [Fact]
@@ -462,7 +462,7 @@ public class CareerGeneratedWorldsTests
         Assert.Equal(state.Jobs.ActiveContract, loaded.Jobs.ActiveContract);
         Assert.Null(loaded.Jobs.ActiveContract!.Generated!.Grid);
         var barstow = loaded.Voyage.PortAt("barstow")!;
-        Assert.Equal(loaded.Tunes.BoardSize, barstow.Board.Offers.Count);
+        Assert.Equal(loaded.Tunes.Contracts.BoardSize, barstow.Board.Offers.Count);
         Assert.All(barstow.Board.Offers, o => Assert.NotNull(o.Generated));
         Assert.Equal(state.Voyage.PortAt("hollywood")!.Board.Offers.Where(o => o.Id > 0), loaded.Voyage.PortAt("hollywood")!.Board.Offers);
         Assert.All(loaded.Voyage.PortAt("waimea")!.Board.Offers, o => Assert.Equal("islands", o.Generated!.Biome));
@@ -481,7 +481,7 @@ public class CareerGeneratedWorldsTests
         var contract = new Contract(3, JobType.Patrol, EmployerKind.Broker, 2, 0, 1, 5, 99, DesertChapter, Generated: stage);
         var spec = SessionSpec.FromCareer(SessionSpec.Parse(Array.Empty<string>()), CareerSorties.ChapterOf(contract), CareerSorties.SortieOf(contract, 1), new[] { "player_bhawk" });
         Assert.Equal(("desert", 1234, true, DesertChapter), (spec.World.GeneratedBiome, spec.World.GeneratedSeed, spec.World.GeneratedCoast, spec.World.Chapter));
-        Assert.Equal(stage, CareerSorties.ContractFor(spec)!.Value.Contract.Generated);
+        Assert.Equal(stage, CareerSorties.ContractFor(spec.World)!.Value.Contract.Generated);
         Assert.Same(spec, CareerSorties.ResolveSpec(spec));
 
         // A contract over its chapter stages none, whatever the command line asked.
@@ -492,7 +492,7 @@ public class CareerGeneratedWorldsTests
         var seeded = SessionSpec.Parse(new[] { "--career-seed=70", "--stage=generated:desert,1" });
         Assert.Equal(("desert", 1, false), (seeded.World.GeneratedBiome, seeded.World.GeneratedSeed, seeded.World.GeneratedCoast));
         Assert.Equal(DesertChapter, CareerSorties.ResolveSpec(seeded).World.Chapter);
-        Assert.Null(CareerSorties.ContractFor(seeded)!.Value.Contract.Generated);
+        Assert.Null(CareerSorties.ContractFor(seeded.World)!.Value.Contract.Generated);
     }
 
     private static CareerState Gang(ulong seed, CareerTunes tunes)

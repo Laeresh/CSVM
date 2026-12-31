@@ -430,7 +430,7 @@ the chapter that proves it: at `(-7325, 192, -3829)` its ambient cloud field mea
 sprite px with the gate on against 0 with `--no-zone-cull`**, the gate makes it *more* visible,
 because the `zone_id 2` deck that was occluding it from below is culled and the `zone_id −1` field
 is not. C1 at the identical pose reads 0 both ways, its field being `zone_id 2`. Engine-side:
-`docs/architecture.md`'s `src/Mech3/ZoneGate.cs` entry.
+`docs/architecture.md`'s `src/Mech3/Scene/ZoneGate.cs` entry.
 
 #### Deck tiles author `fog: true`
 

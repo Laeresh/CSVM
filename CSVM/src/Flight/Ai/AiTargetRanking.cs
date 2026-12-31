@@ -1,5 +1,6 @@
 using System.Collections.Generic;
-using CSVM.Mech3;
+using CSVM.Flight.Weapons;
+using CSVM.Mech3.Files;
 using Godot;
 
 namespace CSVM.Flight.Ai;
@@ -44,7 +45,7 @@ public struct RankedTargetCandidate
     public bool IsWingman;
 
     /// <summary>Whether this candidate is an aircraft. Read only by the aircraft-first preference
-    /// (<see cref="AiTargetRanking.AircraftFirst"/>), never by the decoded arithmetic, which has no
+    /// (<see cref="PickerRules.AircraftFirst"/>), never by the decoded arithmetic, which has no
     /// class priority at all.</summary>
     public bool IsAircraft;
 
@@ -115,9 +116,6 @@ public readonly struct TargetScore
 /// sphere.</summary>
 public static class AiTargetRanking
 {
-    /// <summary>The decoded weight scale: one weight unit is worth 1200 m of distance.</summary>
-    public const float WeightScale = 1200f;
-
     /// <summary>The player's base weight, the decoded hard constant.
     /// ⚠ Under minimisation this ranks the player AHEAD of an equal-distance AI target, by about
     /// 360 m of distance equivalence. That is the decoded arithmetic; do not "fix" it to rank the
@@ -169,14 +167,6 @@ public static class AiTargetRanking
     /// <c>rating_biases</c>: it applies whether or not the roster names the turret at all.</summary>
     public const float TurretBiasFlat = 37.5f;
 
-    /// <summary>Whether a picker ranks live enemy aircraft ahead of every turret and structure
-    /// candidate, fighting a structure only when no aircraft is in reach. A remake-only rule over
-    /// the decoded picker, which has no class priority. The flag <c>--ai-targeting=decoded</c> turns
-    /// it off and leaves the biases alone, so the original's arithmetic can be flown against this
-    /// one. It settles once per launch, which is why it is a static. A career ground defence's raider
-    /// opts out per gunner (<see cref="AiGunner.StructuresWithAircraft"/>); every other picker reads it as set.</summary>
-    public static bool AircraftFirst { get; set; } = true;
-
     /// <summary>One candidate's rank and its inputs, the decoded arithmetic term for term.
     /// The forward must be unit-length, and is unread under <see cref="AiScorer.Other"/>.
     /// ⚠ Ahead is the UNFAVOURABLE arm and so is being above the scorer: do not "fix" either sign.
@@ -213,11 +203,11 @@ public static class AiTargetRanking
 
         if (c.IsGasbag)
             weight -= GasbagWeight;
-        return new TargetScore(weight, dist, bias, weight * WeightScale + dist + bias);
+        return new TargetScore(weight, dist, bias, weight * PickerRules.WeightScale + dist + bias);
     }
 
     /// <summary>The minimal-rank candidate's index and score, or −1 when nothing ranks.
-    /// The <paramref name="aircraftFirst"/> flag engages the preference (<see cref="AircraftFirst"/>).
+    /// The <paramref name="aircraftFirst"/> flag engages the preference (<see cref="PickerRules.AircraftFirst"/>).
     /// It has no default: a picker that silently took the wrong one would disagree with its neighbours.
     /// The <paramref name="playersPreferred"/> flag is the shooter's own, as <see cref="Score"/> reads it.
     /// The candidate at <paramref name="standing"/> is the scorer's own target: it counts one holder more.</summary>

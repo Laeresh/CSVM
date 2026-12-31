@@ -232,12 +232,12 @@ public class CampaignProgressionTests
     {
         foreach (var reward in CampaignProgression.MissionRewards.Where(r => r.AwardsAircraft))
         {
-            var build = CampaignProgression.AwardBuild(reward.Airframe);
+            var build = AwardPlanes.Build(reward.Airframe);
             Assert.NotNull(build);
             Assert.Equal(reward.Airframe == 3, CustomPlaneBuild.HasNitrous(build!));
         }
 
-        Assert.Null(CampaignProgression.AwardBuild(5));
+        Assert.Null(AwardPlanes.Build(5));
     }
 
     /// <summary>A profile granted an award before the build store was written to still flies the

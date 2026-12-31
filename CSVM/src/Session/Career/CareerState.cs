@@ -199,7 +199,7 @@ public sealed class CareerState
     public Legends Legends { get; }
 
     /// <summary>A new career. <paramref name="starters"/> are the starting planes' builds, which
-    /// the caller makes from <see cref="CareerTunes.StartingAirframes"/> and the stock loadouts.
+    /// the caller makes from <see cref="SortieTunes.StartingAirframes"/> and the stock loadouts.
     /// Each starts with <see cref="CareerTunes.StartingWear"/> of every zone lost. The starting crew
     /// is rolled from the seed. It runs on <paramref name="tunes"/> for <paramref name="options"/>, moored at the
     /// region's start port with the position's heat and standing (<see cref="StartAt"/>). Its aces and recruits are cast
@@ -354,7 +354,7 @@ public sealed class CareerState
 
         var (from, to) = (Voyage.Moored, CareerPorts.Of(portId)!);
         var met = CareerTravel.Crossing(from, to) ? DefenceKind.Crossing : CareerPorts.BiomeOf(to.Region) != null ? DefenceKind.Overland : DefenceKind.Ambush;
-        double tipped = Hands.TippedOff() ? Tunes.TipOffAmbushRise : 0;
+        double tipped = Hands.TippedOff() ? Tunes.Crew.TipOffAmbushRise : 0;
         bool ambush = Voyage.Ambushes(to, tipped);
         Pay(LedgerCategory.Fuel, trip.Fuel, "to " + to.Name);
         AdvanceDays(trip.Days, inPort: false);
@@ -445,7 +445,7 @@ public sealed class CareerState
     }
 
     /// <summary>Settles rival ace <paramref name="aceId"/> after a sortie of <paramref name="threat"/> skulls. Downed,
-    /// its gang is beaten and its grudge rises by <see cref="CareerTunes.RivalGrudgePerAce"/>. Bailed out with room in
+    /// its gang is beaten and its grudge rises by <see cref="HeatTunes.RivalGrudgePerAce"/>. Bailed out with room in
     /// the brig, it is captured and keeps its roster id; not bailed out, it is killed. Alive at the end, or bailed out
     /// with the brig full, it escapes (<see cref="Rivals.Escape"/>). Null for no such active ace.</summary>
     public AceFate? SettleAce(int aceId, bool downed, bool bailed, int threat)
@@ -457,7 +457,7 @@ public sealed class CareerState
 
         if (downed && !ace.Law && Rivals.Of(ace.Gang) is { } rival)
         {
-            rival.Grudge += Tunes.RivalGrudgePerAce;
+            rival.Grudge += Tunes.Heat.RivalGrudgePerAce;
             rival.Beaten = true;
         }
 
@@ -498,7 +498,7 @@ public sealed class CareerState
         var (standingBefore, heatBefore, fameBefore) = (Standing.All.ToDictionary(s => s.Key, s => s.Value, StringComparer.Ordinal), Notoriety.Heat, Notoriety.Fame);
         // The weather's or rolled night's share and the rolled kind's are added as the board showed them (ContractModifiers.Fee).
         var modifiers = ContractModifiers.Roll(contract, CareerWeather.Shipped, Tunes);
-        double share = (result.WeatherFlown || result.NightFlown ? Tunes.WeatherFeeShare : 0.0) + (result.OverlayFlown ? modifiers.OverlayShare(Tunes) : 0.0);
+        double share = (result.WeatherFlown || result.NightFlown ? Tunes.Contracts.WeatherFeeShare : 0.0) + (result.OverlayFlown ? modifiers.OverlayShare(Tunes) : 0.0);
         int weather = (int)Math.Round(contract.Fee * share, MidpointRounding.AwayFromZero);
         int fee = result.PrimaryMet ? contract.Terms.FeeOf(contract.Fee, Tunes) + weather : 0;
         if (contract.Tip)
@@ -508,11 +508,11 @@ public sealed class CareerState
 
         string? patron = Marque.Patron;
         bool served = Service.Patron != null;
-        (int, int)? service = Service.Count(contract, result.PrimaryMet) ? (Service.Flown, Tunes.ServiceSorties) : null;
+        (int, int)? service = Service.Count(contract, result.PrimaryMet) ? (Service.Flown, Tunes.Heat.ServiceSorties) : null;
 
         if (contract.Job == JobType.Smuggling)
         {
-            fee = (int)Math.Round(fee * Tunes.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
+            fee = (int)Math.Round(fee * Tunes.Contracts.SmugglePay(result.Alerts), MidpointRounding.AwayFromZero);
         }
 
         // An exhibition pays its share of the zones flown, a met primary or not.
@@ -603,7 +603,7 @@ public sealed class CareerState
         // B13: a double-cross turns at the met primary, so its employer loses the contract's gain and more.
         if (modifiers.DoubleCross && result.PrimaryMet)
         {
-            Standing.Change(contract.EmployerFaction, -(Tunes.StandingGain + Tunes.DoubleCrossStandingLoss));
+            Standing.Change(contract.EmployerFaction, -(Tunes.Heat.StandingGain + Tunes.DoubleCrossStandingLoss));
         }
 
         // B16: a fight within the gang is nobody's business, so it draws neither heat nor fame.
@@ -640,11 +640,11 @@ public sealed class CareerState
         (int heat, int fame) = (Notoriety.Heat - heatBefore, Notoriety.Fame - fameBefore);
 
         // Posted as of the day the sortie ends, before the days can open another chain of the broker's.
-        var next = result.PrimaryMet ? Broker.Continue(contract, Day + Tunes.SortieDays) : null;
+        var next = result.PrimaryMet ? Broker.Continue(contract, Day + Tunes.Contracts.SortieDays) : null;
 
         // After the damage: the days work only planes left in the queue, never this sortie's fliers.
         // They pass under an event a payday raised while the contract waited.
-        AdvanceDays(Tunes.SortieDays, inPort: true);
+        AdvanceDays(Tunes.Contracts.SortieDays, inPort: true);
         return new SortieOutcome(fee, bonus, rounds, rockets, wrecked, injuries, ferry, prizes, plunder, cells)
         { Court = court, Bounties = bounties, LetterEnded = Marque.Patron == null ? patron : null, Served = served, ServiceFlown = service, Treasure = treasure, WarnedUntil = warned, Next = next, Captives = captives, Bonuses = bonuses, Aces = aces, Traitor = traitor, Deserters = deserters, StudioPay = studio, Standing = standing, Heat = heat, Fame = fame, Downed = downedWingmen, Lost = lostWingmen };
     }
@@ -670,11 +670,11 @@ public sealed class CareerState
             var (rounds, rockets) = ApplyReports(flown, wrecked);
             var injuries = CreditFliers(flown);
             // No WeighSortie runs here, so a comrade killed costs the crew as a contract's death does.
-            Hands.ShakeCrew(-Tunes.MoraleDeath * injuries.Count(i => i.Outcome == InjuryOutcome.Killed && i.Member.Role != CrewRole.Captain), MoraleCause.Killed);
+            Hands.ShakeCrew(-Tunes.Crew.MoraleDeath * injuries.Count(i => i.Outcome == InjuryOutcome.Killed && i.Member.Role != CrewRole.Captain), MoraleCause.Killed);
             result = result with { Flown = new SortieOutcome(0, 0, rounds, rockets, wrecked, injuries) };
         }
 
-        AdvanceDays(Tunes.SortieDays, inPort: true);
+        AdvanceDays(Tunes.Contracts.SortieDays, inPort: true);
         Legends.Record(met);
         return result;
     }
@@ -716,7 +716,7 @@ public sealed class CareerState
     private SortieOutcome SettleRace(Contract contract, SortieResult result)
     {
         string note = FormattableString.Invariant($"air race {contract.Id}");
-        int purse = Tunes.AirRacePurse(contract.Stake, result.RacePlace);
+        int purse = Tunes.Contracts.AirRacePurse(contract.Stake, result.RacePlace);
         Ledger.Charge(Day, LedgerCategory.Wager, contract.Stake, note);
         if (purse > 0)
         {
@@ -724,7 +724,7 @@ public sealed class CareerState
         }
 
         (Jobs.ActiveContract, Jobs.Launch) = (null, null);
-        AdvanceDays(Tunes.SortieDays, inPort: true);
+        AdvanceDays(Tunes.Contracts.SortieDays, inPort: true);
         return new SortieOutcome(purse, 0, 0, 0, Array.Empty<int>(), Array.Empty<CrewInjury>()) { Stake = contract.Stake };
     }
 
@@ -896,7 +896,7 @@ public sealed class CareerState
     {
         double stock = result.Planes.Sum(r =>
             r.RoundsFired.Sum(p => PortShelf.RoundsValue(p.Key, p.Value, Tunes))
-            + r.RocketsFired.Sum(p => (double)p.Value * Tunes.RocketPrice(p.Key)));
+            + r.RocketsFired.Sum(p => (double)p.Value * Tunes.Market.RocketPrice(p.Key)));
         int repairs = Math.Max(0, RepairQuoteOf(result) - repairsBefore);
         Jobs.SortieCosts = Jobs.SortieCosts.Append((int)Math.Round(stock + repairs, MidpointRounding.AwayFromZero)).TakeLast(Tunes.ExpensesEstimateSorties).ToArray();
         int credit = (int)Math.Round((stock + repairs) * contract.Terms.ExpensesShare(Tunes), MidpointRounding.AwayFromZero);

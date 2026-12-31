@@ -3,6 +3,9 @@ using System.IO;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
+using CSVM.Mech3.Scene;
 using CSVM.Utils;
 using Godot;
 using FileAccess = Godot.FileAccess;
@@ -41,7 +44,7 @@ public static class BiomeSky
     // Unlit and unfogged, as a chapter's dome is.
     private static readonly string DomeShader = $@"shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
-{SceneBuilder.AtmosphereInclude}
+{ShaderText.AtmosphereInclude}
 uniform vec3 zenith : source_color;
 uniform vec3 sun_colour : source_color;
 uniform vec3 sun_dir;

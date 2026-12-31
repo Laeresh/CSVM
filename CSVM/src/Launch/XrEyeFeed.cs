@@ -20,9 +20,9 @@ public partial class XrEyeFeed : XRInterfaceExtension
     /// <summary>The name the interface registers under with <see cref="XRServer"/>.</summary>
     public const string InterfaceName = "CSVM xr eye feed";
 
-    private static readonly StringName Left = SceneBuilder.XrEyeLeftGlobal;
-    private static readonly StringName Right = SceneBuilder.XrEyeRightGlobal;
-    private static readonly StringName Origin = SceneBuilder.XrOriginGlobal;
+    private static readonly StringName Left = ShaderText.XrEyeLeftGlobal;
+    private static readonly StringName Right = ShaderText.XrEyeRightGlobal;
+    private static readonly StringName Origin = ShaderText.XrOriginGlobal;
 
     // Written on the render thread, read on the main one.
     private static float _interocularM = StereoPair.DefaultInterocularM;

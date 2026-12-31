@@ -146,7 +146,7 @@ direction" check would hide both.
 - [`eligibility.py`](eligibility.py) — the script.
 - [`_raw_output.txt`](_raw_output.txt) — the full run, including the per-chapter template lists and
   the simulated per-kind `Summary` lines, plus both reconciliation blocks.
-- `CSVM/src/Mech3/Clutter.cs` — `PlaceOnMesh`/`PlaceOnWorld` (`:635-699`), `PlaceOnTriangle`'s `seen`
+- `CSVM/src/Mech3/Scene/Clutter.cs` — `PlaceOnMesh`/`PlaceOnWorld` (`:635-699`), `PlaceOnTriangle`'s `seen`
   set (`:357-359`), `TemplateNames`/`BuriedClutterDistricts` (`:123-199`).
 - `docs/formats/gamez.md` — the subface flag; the `update_flags` gap noted above.
 - `docs/verification.md` — METHOD-15, LOG-2, LOG-5, DIAG-15, WORLD-25.

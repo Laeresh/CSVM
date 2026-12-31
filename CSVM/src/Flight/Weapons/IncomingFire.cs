@@ -1,21 +1,17 @@
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
 using CSVM.Utils;
 using Godot;
 
 namespace CSVM.Flight.Weapons;
 
 /// <summary>
-/// <c>--incoming[=metres[,wep_id]]</c>, the incoming-fire test rig: a phantom shooter sitting on
-/// each player's six, walking a burst up the tailpipe. Reaches both incoming-fire cues and the
-/// shield behind them deterministically, without an AI gunner (which has to find its shot) or a
-/// second pilot in splitscreen. Fires the target's own gun (or the named weapon) into the shared
-/// pool under a shooter identity no player holds, so the rounds are real and land as any other
-/// pilot's would, through <see cref="FlightController.TakeProjectileHit"/>. The muzzle sits
-/// <see cref="Standoff"/> behind the aircraft, aimed along the target's own nose, so the round
-/// overtakes on a parallel track. The metres argument offsets that track sideways, alternating
-/// sides; at the default 0 the rounds land, and a wide offset is a rig that hits nothing, which is
-/// what makes it the able-to-fail control.
+/// <c>--incoming[=metres[,wep_id]]</c>, the incoming-fire test rig: a phantom shooter sitting on each player's
+/// six, walking a burst up the tailpipe. It reaches both incoming-fire cues and the shield behind them
+/// deterministically, without an AI gunner or a second pilot. The target's own gun, or the named weapon,
+/// fires into the shared pool under a shooter identity no player holds, landing through <see cref="IAircraftBody.TakeProjectileHit"/>. The muzzle sits <see cref="Standoff"/>
+/// behind the aircraft, aimed along the target's own nose, so the round overtakes on a parallel track. The
+/// metres argument offsets that track sideways, alternating sides; a wide one hits nothing, the able-to-fail
+/// control.
 /// </summary>
 public sealed partial class IncomingFire : Node
 {
@@ -40,7 +36,7 @@ public sealed partial class IncomingFire : Node
 
     private readonly ProjectilePool _pool;
     private readonly WeaponDefs _weapons;
-    private readonly List<FlightController> _targets = new();
+    private readonly List<ICombatAircraft> _targets = new();
     private readonly float _pass;
     private readonly string? _weaponId;
 
@@ -56,7 +52,7 @@ public sealed partial class IncomingFire : Node
         Name = "incoming_fire";
     }
 
-    public void AddTarget(FlightController controller) => _targets.Add(controller);
+    public void AddTarget(ICombatAircraft aircraft) => _targets.Add(aircraft);
 
     /// <summary>One session-simulation step of the burst clock: fires at each target in turn.</summary>
     public void SimStep(float dt)
@@ -72,12 +68,12 @@ public sealed partial class IncomingFire : Node
         }
     }
 
-    private void FireAt(FlightController target, float side)
+    private void FireAt(ICombatAircraft target, float side)
     {
         var weapon = ResolveWeapon(target);
         if (weapon == null)
             return;
-        var xf = target.GlobalTransform;
+        var xf = target.Node.GlobalTransform;
         var forward = -xf.Basis.Z.Normalized();
         var right = xf.Basis.X.Normalized();
         var origin = xf.Origin - forward * Standoff + right * (_pass * side);
@@ -86,7 +82,7 @@ public sealed partial class IncomingFire : Node
         Log.Info("weapons", $"incoming fire at P{target.PlayerIndex + 1}: {weapon.Id} {(_pass > 0f ? (side > 0f ? "right " : "left ") : string.Empty)}{_pass:0.0} m off, {Standoff:0} m astern");
     }
 
-    private WeaponDef? ResolveWeapon(FlightController target)
+    private WeaponDef? ResolveWeapon(ICombatAircraft target)
     {
         if (_weaponId != null)
             return _weapons.Get(_weaponId);

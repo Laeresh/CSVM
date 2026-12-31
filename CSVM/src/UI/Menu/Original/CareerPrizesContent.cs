@@ -117,7 +117,7 @@ internal static class CareerPrizesContent
             lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_ransom", name), ransom), null, () => career.SettleZeppelinPrize(index, ransom: true), tag));
             if (prize.CanKeep)
             {
-                int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.OldHullSaleShare, MidpointRounding.AwayFromZero);
+                int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.Market.OldHullSaleShare, MidpointRounding.AwayFromZero);
                 var keepTag = tag.Append(Utils.Lines.Format("career_market.keep_old_hull", Money(sale))).ToArray();
                 lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", CareerZeppelinContent.Title(prize.Node)), sale), state.Spoils.KeepRefusal(index),
                     () => career.KeepZeppelinPrize(index), keepTag));
@@ -179,12 +179,12 @@ internal static class CareerPrizesContent
             captive.Rank == CaptiveRank.Pilot ? Utils.Lines.Format("career_market.recruit_a_pilot_at", t.CaptiveRecruitMorale)
                 : Utils.Lines.Format("career_market.recruit_a_ground_hand", t.CaptiveRecruitMorale),
             flew == null
-                ? Utils.Lines.Format("career_market.release_fame", t.CaptiveReleaseFame)
-                : Utils.Lines.Format("career_market.release_standing_fame", t.CaptiveReleaseStanding, t.CaptiveReleaseFame),
+                ? Utils.Lines.Format("career_market.release_fame", t.Market.CaptiveReleaseFame)
+                : Utils.Lines.Format("career_market.release_standing_fame", t.Market.CaptiveReleaseStanding, t.Market.CaptiveReleaseFame),
         };
         if (ace)
         {
-            lines.Add(Utils.Lines.Format("career_market.grudge_on_a_recruit", t.CaptiveRecruitGrudge, t.CaptiveReleaseGrudgeCut));
+            lines.Add(Utils.Lines.Format("career_market.grudge_on_a_recruit", t.Market.CaptiveRecruitGrudge, t.Market.CaptiveReleaseGrudgeCut));
         }
 
         return lines.ToArray();

@@ -41,7 +41,7 @@ internal static class CareerZeppelinContent
 
         var tunes = state.Tunes;
         string? yard = state.Zeppelin.GasCellsRepairRefusal();
-        rows.Add((null, false, string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.repair_at_yard"), tunes.GasCellsRepairDays.ToString(CultureInfo.InvariantCulture),
+        rows.Add((null, false, string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.repair_at_yard"), tunes.Travel.GasCellsRepairDays.ToString(CultureInfo.InvariantCulture),
             Money(tunes.GasCellsRepairCost)), yard, career.RepairGasCells,
             new[] { Utils.Lines.Text("career_zeppelin.repair_at_yard") }));
 
@@ -78,7 +78,7 @@ internal static class CareerZeppelinContent
                 Money(state.Zeppelin.ClassPrice(name))),
             state.Zeppelin.ClassRefusal(name),
             (Func<bool>)(() => career.BuyZeppelinClass(name))))
-            .Append((string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.wires_row"), state.Zeppelin.Wires ? owned : Money(state.Tunes.ZeppelinWiresPrice)),
+            .Append((string.Join('\t', string.Empty, Utils.Lines.Text("career_zeppelin.wires_row"), state.Zeppelin.Wires ? owned : Money(state.Tunes.Travel.ZeppelinWiresPrice)),
                 state.Zeppelin.WiresRefusal(), () => career.BuyZeppelinWires())).ToList();
     }
 
@@ -197,27 +197,27 @@ internal static class CareerZeppelinContent
             ZeppelinModule.MachineShop => (new[] { Utils.Lines.Text("career_zeppelin.lathes_and_benches_for"), Utils.Lines.Text("career_zeppelin.no_mechanic_aboard_no") },
                 new[] { Utils.Lines.Format("career_zeppelin.mechanics_hours", Factor(t.MachineShopFactors)) }),
             ZeppelinModule.CrewQuarters => (new[] { Utils.Lines.Text("career_zeppelin.bunks_for_the_crew"), Utils.Lines.Text("career_zeppelin.better_berths_sweeter_paydays") },
-                new[] { Count(t.CrewQuartersCaps, "career_zeppelin.next_bunk", "career_zeppelin.next_bunks"), Utils.Lines.Format("career_zeppelin.morale_a_payday", t.MoralePerQuartersLevel) }),
+                new[] { Count(t.Travel.CrewQuartersCaps, "career_zeppelin.next_bunk", "career_zeppelin.next_bunks"), Utils.Lines.Format("career_zeppelin.morale_a_payday", t.MoralePerQuartersLevel) }),
             ZeppelinModule.GunDeck => (new[] { Utils.Lines.Text("career_zeppelin.the_turrets_that_greet"), Utils.Lines.Text("career_zeppelin.a_sharp_gunner_keeps") },
-                new[] { Utils.Lines.Format("career_zeppelin.turret_fire", Factor(t.GunDeckFactors)) }),
+                new[] { Utils.Lines.Format("career_zeppelin.turret_fire", Factor(t.Travel.GunDeckFactors)) }),
             ZeppelinModule.GasCells => (new[] { Utils.Lines.Text("career_zeppelin.what_keeps_her_aloft"), Utils.Lines.Text("career_zeppelin.shot_up_cells_and") },
                 new[]
                 {
-                    CareerTunes.AtLevel(t.GasCellsSealRates, next) > CareerTunes.AtLevel(t.GasCellsSealRates, now)
-                        ? Utils.Lines.Format("career_zeppelin.gas_bags_self_seal", CareerTunes.AtLevel(t.GasCellsSealRates, next))
-                        : Utils.Lines.Format("career_zeppelin.gas_bags_hp", Factor(t.GasCellsHullFactors)),
+                    CareerTunes.AtLevel(t.Travel.GasCellsSealRates, next) > CareerTunes.AtLevel(t.Travel.GasCellsSealRates, now)
+                        ? Utils.Lines.Format("career_zeppelin.gas_bags_self_seal", CareerTunes.AtLevel(t.Travel.GasCellsSealRates, next))
+                        : Utils.Lines.Format("career_zeppelin.gas_bags_hp", Factor(t.Travel.GasCellsHullFactors)),
                 }),
             ZeppelinModule.Engines => (new[] { Utils.Lines.Text("career_zeppelin.faster_passage_thirstier_engines"), Utils.Lines.Text("career_zeppelin.a_good_navigator_shaves") },
-                new[] { Utils.Lines.Format("career_zeppelin.trip_days", Factor(days)), Utils.Lines.Format("career_zeppelin.fuel_a_day", Factor(t.EngineFuelFactors)) }),
+                new[] { Utils.Lines.Format("career_zeppelin.trip_days", Factor(days)), Utils.Lines.Format("career_zeppelin.fuel_a_day", Factor(t.Travel.EngineFuelFactors)) }),
             ZeppelinModule.RadioRoom => (new[]
             {
                 Utils.Lines.Text("career_zeppelin.listening_in_pays_a"),
                 Utils.Lines.Text("career_zeppelin.at_every_bargain"),
                 Utils.Lines.Format("career_zeppelin.hidden_cargo_needs_an", t.RadioOperatorFullSkill),
-            }, new[] { Count(t.RadioRoomNegotiationPoints, "career_zeppelin.next_point", "career_zeppelin.next_points"), Reveal(CareerTunes.AtLevel(t.RadioRoomReveals, next)) }),
+            }, new[] { Count(t.Travel.RadioRoomNegotiationPoints, "career_zeppelin.next_point", "career_zeppelin.next_points"), Reveal(CareerTunes.AtLevel(t.RadioRoomReveals, next)) }),
             ZeppelinModule.CargoHold => (new[] { Utils.Lines.Text("career_zeppelin.room_for_the_plunder"), Utils.Lines.Text("career_zeppelin.goes_to_the_first") },
                 new[] { Count(hold, "career_zeppelin.next_crate", "career_zeppelin.next_crates") }),
-            _ => (new[] { Utils.Lines.Text("career_zeppelin.cells_for_prisoners_worth"), Utils.Lines.Text("career_zeppelin.the_rest_are_set") }, new[] { Count(t.BrigCaps, "career_zeppelin.next_captive", "career_zeppelin.next_captives") }),
+            _ => (new[] { Utils.Lines.Text("career_zeppelin.cells_for_prisoners_worth"), Utils.Lines.Text("career_zeppelin.the_rest_are_set") }, new[] { Count(t.Travel.BrigCaps, "career_zeppelin.next_captive", "career_zeppelin.next_captives") }),
         };
         var lines = new List<string> { Words(module) };
         lines.AddRange(about);
@@ -225,7 +225,7 @@ internal static class CareerZeppelinContent
         {
             lines.Add(Utils.Lines.Text("career_zeppelin.next_level"));
             lines.AddRange(change);
-            lines.Add(Utils.Lines.Format("career_zeppelin.upkeep_a_week", Money(t.UpkeepPerModuleLevel)));
+            lines.Add(Utils.Lines.Format("career_zeppelin.upkeep_a_week", Money(t.Travel.UpkeepPerModuleLevel)));
         }
 
         return lines.ToArray();

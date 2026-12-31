@@ -43,7 +43,7 @@ public sealed class PilotBonusTests : IDisposable
     {
         Assert.Same(PilotBonus.None, CareerSorties.BonusOf(null, Tunes));
         Assert.Same(PilotBonus.None, Of(0));
-        Assert.Equal(Tunes.FullPilotBonus, Of(9));
+        Assert.Equal(Tunes.Sortie.FullPilotBonus, Of(9));
         var half = CareerSorties.BonusOf(Enumerable.Repeat(3, 6).ToArray(), Tunes);
         Assert.Equal(1f + (0.15f / 3f), half.FireRate, 5);
         Assert.Equal(0.2f / 3f, half.Dodge, 5);
@@ -149,7 +149,7 @@ public sealed class PilotBonusTests : IDisposable
     public void AnEnemyWithLittleLeft_NeverReadsAsGone()
     {
         var at = new AimCandidate { Team = AimAssist.PlayerTeam + 1, Live = true, Source = new object() };
-        foreach (int step in Tunes.SixthSenseStatusSteps.Where(s => s > 0))
+        foreach (int step in Tunes.Sortie.SixthSenseStatusSteps.Where(s => s > 0))
         {
             Assert.Equal((0, step), TargetHud.Reading(TargetRef.ForAircraft(at, TargetClass.Enemy, "ai1", health: 0.004f, armor: 0f), AimAssist.PlayerTeam, step));
             Assert.Equal((100, 100), TargetHud.Reading(TargetRef.ForAircraft(at, TargetClass.Enemy, "ai1", health: 1f, armor: 1f), AimAssist.PlayerTeam, step));

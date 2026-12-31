@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using CSVM.Flight.Airframe;
+using CSVM.Display;
 using CSVM.Flight.Modes;
 using CSVM.UI.Boards;
 using CSVM.Utils;
@@ -46,7 +46,7 @@ public sealed partial class HudLayoutEditor : Control
     };
 
     private readonly FlightHud _hud;
-    private readonly IReadOnlyList<FlightController> _seats;
+    private readonly IReadOnlyList<IHudEditorSeat> _seats;
     private readonly PauseState? _pause;
     private readonly OptionsStore? _store;
     private readonly MenuInput? _pad;
@@ -59,7 +59,7 @@ public sealed partial class HudLayoutEditor : Control
     private bool _mousePrev;
     private Vector2 _grab;
 
-    private HudLayoutEditor(FlightHud hud, IReadOnlyList<FlightController> seats, PauseState? pause,
+    private HudLayoutEditor(FlightHud hud, IReadOnlyList<IHudEditorSeat> seats, PauseState? pause,
         OptionsStore? store, MenuInput? pad)
     {
         _hud = hud;
@@ -93,13 +93,13 @@ public sealed partial class HudLayoutEditor : Control
     /// <summary>Opens the editor over <paramref name="pilot"/>'s pane, starting from the layout the
     /// panes draw now. Null, with a log line, when the session cannot take it. That is no shared
     /// pause, a halt already up, a network session, a headset, or a pane whose HUD is off. A null <paramref name="store"/> (a <c>--det</c> run) saves to no file.</summary>
-    public static HudLayoutEditor? Open(FlightController pilot, IReadOnlyList<FlightController> seats,
+    public static HudLayoutEditor? Open(IHudEditorSeat pilot, IReadOnlyList<IHudEditorSeat> seats,
         PauseState? pause, OptionsStore? store)
     {
         string? refused = pause == null ? "no shared pause"
             : pause.Halted ? "the session is halted"
             : pause.Overlay ? "a network session's clock cannot stop"
-            : pilot.Headset != null ? "a headset flies this seat"
+            : pilot.InHeadset ? "a headset flies this seat"
             : !pilot.PilotHud.CanHostLayoutEditor ? "the pane's HUD is off"
             : null;
         if (refused != null)
@@ -109,7 +109,7 @@ public sealed partial class HudLayoutEditor : Control
         }
 
         var start = Active();
-        var editor = new HudLayoutEditor(pilot.PilotHud, seats, pause!, store, PadsFor(pilot.LocalPlayer, pilot.Seat.PadDevices));
+        var editor = new HudLayoutEditor(pilot.PilotHud, seats, pause!, store, PadsFor(pilot.LocalPlayer, pilot.PadDevices));
         pause!.Raise(HaltReason.Editing);
         foreach (var seat in seats)
         {
@@ -126,7 +126,7 @@ public sealed partial class HudLayoutEditor : Control
     /// <summary>Opens the editor from the pause's options over <paramref name="pilot"/>'s pane, the
     /// pad's way in. The pause gives way to the Editing halt, so the clock never runs. It comes back to
     /// its owner when the editor closes, or at once when it cannot open.</summary>
-    public static HudLayoutEditor? OpenFromPause(FlightController pilot, IReadOnlyList<FlightController> seats,
+    public static HudLayoutEditor? OpenFromPause(IHudEditorSeat pilot, IReadOnlyList<IHudEditorSeat> seats,
         PauseState pause, OptionsStore? store)
     {
         ArgumentNullException.ThrowIfNull(pause);
@@ -151,7 +151,7 @@ public sealed partial class HudLayoutEditor : Control
         FlightHud.PreviewPlane? plane = null)
     {
         var hud = new FlightHud().AttachPreview(canvas, plane);
-        var editor = new HudLayoutEditor(hud, Array.Empty<FlightController>(), null, store, pad);
+        var editor = new HudLayoutEditor(hud, Array.Empty<IHudEditorSeat>(), null, store, pad);
         hud.OpenLayoutEditor(editor);
         editor.Load(Active());
         editor.PrimeKeys();
@@ -284,7 +284,7 @@ public sealed partial class HudLayoutEditor : Control
         _hud.CloseLayoutEditor(this);
         foreach (var seat in _seats)
         {
-            if (!IsInstanceValid(seat))
+            if (!IsInstanceValid(seat.Node))
             {
                 continue;
             }

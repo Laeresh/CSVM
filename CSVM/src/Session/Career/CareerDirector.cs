@@ -4,12 +4,15 @@ using System.Linq;
 using CSVM.Bindings;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Generated;
 using CSVM.Net;
 using CSVM.Session.InstantAction;
 using CSVM.Session.Objectives;
@@ -110,11 +113,18 @@ public sealed class CareerDirector
     // the stall of the stock fighters. CSVM's own margin, an approach's 1.3 Vs.
     private const float GuestStallMargin = 1.3f;
 
-    private readonly SessionSpec _session;
+    private readonly WorldSpec _worldSpec;
     private readonly HashSet<int> _met = new();
 
     // The co-op guests the host granted their one relaunch.
     private readonly HashSet<int> _guestsRelaunched = new();
+
+    // Refilled where a step reads them, so it allocates none (Rigged, Guests, Seated).
+    private readonly List<FlightController> _rigged = new();
+    private readonly List<FlightController> _guests = new();
+    private readonly List<FlightController> _humans = new();
+    private readonly List<FlightController> _gang = new();
+    private readonly List<FlightController> _seated = new();
 
     private List<PlayerRig> _rigs = new();
     private ProjectilePool? _projectiles;
@@ -160,17 +170,17 @@ public sealed class CareerDirector
 
     /// <summary>A director over <paramref name="mission"/>, with no actors until the session builds them.
     /// Internal so the unit tests step one with no engine.</summary>
-    internal CareerDirector(SessionSpec session, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
+    internal CareerDirector(WorldSpec worldSpec, ProbeSpec probes, Contract contract, MissionSpec mission, SiteCatalogue catalogue)
     {
-        _session = session;
+        _worldSpec = worldSpec;
         Contract = contract;
         Mission = mission;
-        Tunes = TunesOf(session);
+        Tunes = TunesOf(worldSpec);
         Mooring = new Mooring(mission.PlayerStart, () => _elapsed);
         Relaunch = new Relaunch(contract.Seed, Seats, mission.WingmanSeats, Tunes, () => _rigs.Count > 0 ? _rigs[0].Controller : null, line => Post(line));
-        GangFlight = new GangFlight(this, session, () => _elapsed, Post, () => _rigs);
-        Opposition = new Opposition(this, session, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, GangFlight.Score);
-        Site = new Site(this, session, Opposition.Down, () => _elapsed, line => Post(line));
+        GangFlight = new GangFlight(this, worldSpec, probes, () => _elapsed, Post, () => _rigs);
+        Opposition = new Opposition(this, worldSpec, catalogue, () => _elapsed, line => Post(line), () => _rigs.Count > 0 ? _rigs[0].Controller : null, GangFlight.Score);
+        Site = new Site(this, worldSpec, () => _elapsed, line => Post(line));
         Pickup = new Pickup(this, () => _elapsed, line => Post(line));
     }
 
@@ -196,7 +206,7 @@ public sealed class CareerDirector
     public ZeppelinClass? GangClass { get; private init; }
 
     /// <summary>The gang's ship's name (<see cref="CareerSortieSpec.ZeppelinName"/>), null for a launch with no career behind it.</summary>
-    public string? GangName => _session.World.CareerSortie?.ZeppelinName;
+    public string? GangName => _worldSpec.CareerSortie?.ZeppelinName;
 
     /// <summary>The record a client defence or an escort builds the client's hull from (<see cref="MissionSpec.Client"/>),
     /// its survivor threshold <see cref="CareerSorties.ClientRequired"/>'s. Null on every other job or an unread record.</summary>
@@ -342,7 +352,7 @@ public sealed class CareerDirector
     internal CareerTunes Tunes { get; }
 
     /// <summary>The sortie's <see cref="SightOf"/>, read once its actors spawn; the unit tests' directors never read it.</summary>
-    internal float Sight => _sight ??= SightOf(_session);
+    internal float Sight => _sight ??= SightOf(_worldSpec);
 
     /// <summary>The gang zeppelin's mooring: the hull's stow, the cargo-bay drop, the trapeze launch and its film, the hookup's arming and opening.</summary>
     internal Mooring Mooring { get; }
@@ -405,7 +415,7 @@ public sealed class CareerDirector
         }
     }
 
-    private IReadOnlyList<CareerSeatSpec> Seats => _session.World.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
+    private IReadOnlyList<CareerSeatSpec> Seats => _worldSpec.CareerSortie?.Seats ?? Array.Empty<CareerSeatSpec>();
 
     // The seat a guest's machine flies, which its host gave it.
     private CareerSeatSpec? OwnSeat => Seats.FirstOrDefault(s => s.Guest == LocalSeat);
@@ -423,7 +433,7 @@ public sealed class CareerDirector
     /// <summary>The director for a career launch, or null outside one. A catalogue or spec that
     /// cannot be built warns and flies without a sortie, as a failed <c>--ia=</c> load does. The
     /// harvest reads each campaign mission through <paramref name="missionZrdr"/>.</summary>
-    public static CareerDirector? TryCreate(SessionSpec spec, ZrdrSet root, ZrdrSet chapter, Func<string, string, ZrdrSet> missionZrdr)
+    public static CareerDirector? TryCreate(WorldSpec spec, ProbeSpec probes, bool det, ZrdrSet root, ZrdrSet chapter, Func<string, string, ZrdrSet> missionZrdr)
     {
         if (CareerSorties.ContractFor(spec) is not { } launch)
         {
@@ -433,7 +443,7 @@ public sealed class CareerDirector
         var (contract, wingmen) = launch;
         var tunes = TunesOf(spec);
         Scenario? scenario = null;
-        if (spec.World.CareerSortie?.ScenarioText is { } text)
+        if (spec.CareerSortie?.ScenarioText is { } text)
         {
             var read = Scenario.Read(text, ModPlanes.Current);
             if (read.Scenario == null)
@@ -445,10 +455,10 @@ public sealed class CareerDirector
             scenario = read.Scenario;
         }
 
-        string world = spec.World.Chapter;
+        string world = spec.Chapter;
         // B12: a --career-seed= launch hunts the roster ace a fresh career of that seed would.
-        var ace = spec.World.CareerSortie?.Ace
-            ?? (spec.World.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, tunes).Target(contract, 0)?.Spec : null);
+        var ace = spec.CareerSortie?.Ace
+            ?? (spec.CareerSeed is { } careerSeed ? Rivals.Roll(careerSeed, Factions.Shipped, AceNames.Shipped, tunes).Target(contract, 0)?.Spec : null);
         MissionSpec? mission;
         SiteCatalogue catalogue;
         ZeppelinDef? hull = null;
@@ -462,21 +472,21 @@ public sealed class CareerDirector
             // A generated world's sites come from its own ground: the borrowed chapter's nets, starts
             // and zeppelins stand over ground it no longer has. Its zeppelin records are re-placed over
             // that ground (A20). A strike's base is pinned in both.
-            grid = spec.World.GeneratedSeed is { } generatedSeed && spec.World.GeneratedBiome is { } biome
-                ? GeneratedSites.Solve(biome, generatedSeed, contract, spec.World.GeneratedCoast) : null;
+            grid = spec.GeneratedSeed is { } generatedSeed && spec.GeneratedBiome is { } biome
+                ? GeneratedSites.Solve(biome, generatedSeed, contract, spec.GeneratedCoast) : null;
             var chapterSites = CareerSorties.HarvestSites(world, root, chapter, missionZrdr);
             var harvested = grid != null ? GeneratedSites.From(grid, hulls: chapterSites.Zeppelins) : chapterSites;
             catalogue = grid != null ? harvested : CareerLandSites.Load().OnLand(world, harvested);
             // A launch naming the gang's class moors the gang hull however far the fight is.
-            bool ownHull = spec.World.CareerSeed != null && spec.World.CareerSortie?.ZeppelinClass != null;
+            bool ownHull = spec.CareerSeed != null && spec.CareerSortie?.ZeppelinClass != null;
             mission = CareerSorties.Generate(world, contract, catalogue, wingmen, contract.Job is JobType.Bounty or JobType.Duel ? AceNames.Load() : null, ace,
-                (DefenceKind)(spec.World.CareerSortie?.Defence?.Kind ?? 0), scenario, spec.World.CareerSortie?.Seats?.Count(s => s.Guest != null) ?? 0, ownHull);
-            Log.Info("core", $"career: {(spec.World.GeneratedSeed is { } over ? $"generated {spec.World.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
+                (DefenceKind)(spec.CareerSortie?.Defence?.Kind ?? 0), scenario, spec.CareerSortie?.Seats?.Count(s => s.Guest != null) ?? 0, ownHull);
+            Log.Info("core", $"career: {(spec.GeneratedSeed is { } over ? $"generated {spec.GeneratedBiome} {over} over {world}" : world)} catalogue: {catalogue.Routes.Count} routes, {catalogue.GroundCandidates.Count} of {harvested.GroundCandidates.Count} ground candidates on land, {catalogue.Spawns.Count} mission starts, {catalogue.Zeppelins.Count} zeppelin starts");
             if (mission?.Zeppelin is { } moored)
             {
                 hull = Zeppelins.Load(missionZrdr(world, moored.Mission)).FirstOrDefault(d => d.Node.Equals(moored.Node, StringComparison.OrdinalIgnoreCase));
                 // A prefix of its own, so a job's hull of the same class never shares the gang's node name.
-                if (hull != null && spec.World.CareerSortie?.ZeppelinClass is { } gangName && ZeppelinCatalogue.Shipped.Classes.TryGetValue(gangName, out var cls))
+                if (hull != null && spec.CareerSortie?.ZeppelinClass is { } gangName && ZeppelinCatalogue.Shipped.Classes.TryGetValue(gangName, out var cls))
                 {
                     gangClass = cls;
                     hull = ZeppelinRigger.Record(cls, hull) with { Node = GangNodePrefix + cls.Name };
@@ -488,13 +498,13 @@ public sealed class CareerDirector
             if (gangClass != null)
                 Log.Info("core", $"career: the gang's hull flies as {gangClass.Name} (--career-own-zep=)");
             else if (ownHull && mission != null)
-                Log.Warn("core", $"career: --career-own-zep={spec.World.CareerSortie?.ZeppelinClass} flies no gang hull: {(contract.Job == JobType.Duel ? "a duel launches from none" : catalogue.Mooring == null ? $"{world} has no mooring" : mission.Zeppelin != null ? "the mooring's record cannot be read" : "the raid is met on the way, far from any mooring")}");
+                Log.Warn("core", $"career: --career-own-zep={spec.CareerSortie?.ZeppelinClass} flies no gang hull: {(contract.Job == JobType.Duel ? "a duel launches from none" : catalogue.Mooring == null ? $"{world} has no mooring" : mission.Zeppelin != null ? "the mooring's record cannot be read" : "the raid is met on the way, far from any mooring")}");
 
             if (mission?.Client is { } guarded)
             {
                 client = Zeppelins.Load(missionZrdr(world, guarded.Mission)).FirstOrDefault(d => d.Node.Equals(guarded.Node, StringComparison.OrdinalIgnoreCase));
                 // The fallback's route is no client hull of the world's own.
-                client = Classed(client, scenario?.AllyZeppelin?.Type ?? (mission.EnemyZeppelin == null ? spec.World.CareerSortie?.HullClass : null), contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
+                client = Classed(client, scenario?.AllyZeppelin?.Type ?? (mission.EnemyZeppelin == null ? spec.CareerSortie?.HullClass : null), contract, !guarded.Node.Equals(SiteCatalogue.ClientFallbackNode, StringComparison.OrdinalIgnoreCase));
                 Log.Info("core", $"career: the client's {guarded.Node}, the {mission.ClientName}, from {guarded.Mission} at ({guarded.Position.X:0},{guarded.Position.Y:0},{guarded.Position.Z:0}){(client == null ? ", but its record cannot be read: no hull to defend" : "")}");
             }
 
@@ -505,12 +515,12 @@ public sealed class CareerDirector
                     ? record with { Targets = new[] { "player" } }
                     : null;
                 // A cargo raid's only transport of a world's own is C3's cargozep1, whose engines can die.
-                enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type ?? spec.World.CareerSortie?.HullClass, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
+                enemy = Classed(enemy, scenario?.EnemyZeppelin?.Type ?? spec.CareerSortie?.HullClass, contract, contract.Job != JobType.CargoRaid || (grid == null && world == "C3"));
                 Log.Info("core", $"career: the {CareerBriefing.Title(contract.Job).ToLowerInvariant()}'s {target.Node}, the {mission.EnemyZeppelinName}, from {target.Mission} at ({target.Position.X:0},{target.Position.Y:0},{target.Position.Z:0}) on net {target.Net}{(enemy == null ? ", but its record cannot be read: nothing to bring down" : "")}");
             }
 
             // shortcut: a co-op sortie carries no traffic, since a hull's turn to hostile is not sent to a guest. Send it to carry traffic there.
-            if (mission != null && (spec.World.Traffic || !spec.Det) && !(spec.World.CareerSortie?.Seats?.Any(s => s.Guest != null) ?? false))
+            if (mission != null && (spec.Traffic || !det) && !(spec.CareerSortie?.Seats?.Any(s => s.Guest != null) ?? false))
                 traffic = TrafficOf(world, contract, catalogue, mission, missionZrdr);
         }
         catch (Exception e)
@@ -528,30 +538,30 @@ public sealed class CareerDirector
         // ponytail: a mutiny flies the deserters a plane was left for (B16); the flight check's seatless briefing counts the tunes' most.
         if (mission.Event == EventSortieKind.Mutiny)
         {
-            int rebels = spec.World.CareerSortie?.Rebels?.Count ?? 0;
+            int rebels = spec.CareerSortie?.Rebels?.Count ?? 0;
             mission = mission with { Enemies = mission.Enemies.Where(e => e.Rebel < rebels).ToList() };
         }
 
         // A generated stage flies its borrowed chapter, not the contract's world, and the sky reads the weather folder there.
         // A scenario flies as authored, as a unique contract does: no rolled weather, night, ambush or bonus, and its own weather kind.
         var modifiers = scenario != null ? ContractModifiers.Authored(scenario)
-            : ContractModifiers.Roll(spec.World.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Shipped, tunes);
+            : ContractModifiers.Roll(spec.GeneratedSeed != null ? contract with { Chapter = world } : contract, CareerWeather.Shipped, tunes);
         // A biome with weather states of its own flies the one its contract rolled (WorldSpec.SkyState), and the kind over it.
         // A kind named by --weather= beats the rolled one, as --sky= beats the rolled sky, and is not the contract's.
-        modifiers = modifiers with { OverlayOverridden = modifiers.Overlay is { } overlay && overlay != spec.World.Weather };
-        if (spec.World.Sky is { } own)
+        modifiers = modifiers with { OverlayOverridden = modifiers.Overlay is { } overlay && overlay != spec.Weather };
+        if (spec.Sky is { } own)
         {
-            Log.Info("core", $"career: the sortie flies {spec.World.GeneratedBiome}'s {own} sky{(own.Equals(spec.World.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")} under {BiomeProfile.NameOf(spec.World.Weather)}{(modifiers.OverlayOverridden ? ", asked by --weather=" : ", the contract's")}");
+            Log.Info("core", $"career: the sortie flies {spec.GeneratedBiome}'s {own} sky{(own.Equals(spec.SkyAsked, StringComparison.OrdinalIgnoreCase) ? ", asked by --sky=" : $", the contract's {modifiers.Sky?.Name ?? "default day"}")} under {BiomeProfile.NameOf(spec.Weather)}{(modifiers.OverlayOverridden ? ", asked by --weather=" : ", the contract's")}");
         }
-        int shown = spec.World.CareerSortie?.Shown ?? 0;
-        var sky = spec.World.CareerSortie;
+        int shown = spec.CareerSortie?.Shown ?? 0;
+        var sky = spec.CareerSortie;
         mission = MissionGenerator.WithThirdParties(CareerSorties.Lifted(mission, grid, modifiers.Ambush, contract.TargetFaction),
             contract, sky?.Heat ?? 0, sky?.Rival, sky?.Grudge ?? 0, sky?.Fame ?? 0,
             rivalAce: sky?.RivalAce is { } lead ? RolledAce.Of(lead, tunes) : null, huntersQuiet: sky?.HuntersQuiet ?? false, ally: sky?.Ally) with
         {
             WeatherMission = modifiers.Weather?.Mission,
             // Paid only where the night rolled is the sky flown, so a --sky= override pays nothing.
-            RolledNight = modifiers.RolledNight && spec.World.SkyTime == BiomeProfile.SkyTime.Night,
+            RolledNight = modifiers.RolledNight && spec.SkyTime == BiomeProfile.SkyTime.Night,
             OverlayFlown = modifiers.Overlay != null && !modifiers.OverlayOverridden,
             Bonuses = modifiers.Bonuses,
             RevealedBonuses = modifiers.BonusesShown(shown).Count,
@@ -577,9 +587,9 @@ public sealed class CareerDirector
 
         // Third parties, the camera plane and a double-cross take the lifted start's height over ground of their own.
         mission = CareerSorties.Lifted(mission, grid, ambush: false);
-        string from = spec.World.CareerSeed is { } flag ? (spec.World.CareerDirect ? $"--career-contract-seed={flag}" : $"--career-seed={flag}") : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
+        string from = spec.CareerSeed is { } flag ? (spec.CareerDirect ? $"--career-contract-seed={flag}" : $"--career-seed={flag}") : scenario != null ? $"the test flight of {scenario.Name}" : "the menu";
         Log.Info("core", $"career: {contract.Job} threat {contract.Threat} seed {contract.Seed} from {from}: {mission.Enemies.Count} enemies ({mission.Enemies.Count(e => e.Wave == EnemyWave.Reserve)} in reserve), {mission.Targets.Count} targets, {mission.WingmanSeats} wingmen, start ({mission.PlayerStart.X:0},{mission.PlayerStart.Y:0},{mission.PlayerStart.Z:0}) heading {mission.PlayerHeadingDeg:0}");
-        foreach (string line in CareerBriefing.Lines(mission, spec.World.GeneratedBiome is { } biome ? BiomeProfile.Named(biome)?.Sortie : null))
+        foreach (string line in CareerBriefing.Lines(mission, spec.GeneratedBiome is { } biome ? BiomeProfile.Named(biome)?.Sortie : null))
         {
             Log.Info("core", $"career briefing: {line}");
         }
@@ -599,12 +609,12 @@ public sealed class CareerDirector
             Log.Info("core", $"career: a third party of {party.Count()} aircraft on team {party.Key.Team}, {party.Key.Faction ?? "no faction"}, joining at {party.Key.Arrives:0} s");
         }
 
-        if (spec.World.CareerSortie?.Defence is { Kind: > 0 } held)
+        if (spec.CareerSortie?.Defence is { Kind: > 0 } held)
         {
             Log.Info("core", $"career: a {(DefenceKind)held.Kind} base defence flown by {contract.TargetFaction ?? "no faction"}{(mission.EnemyZeppelin is { } navy ? Log.Format($", the navy's {navy.Node} holding at ({navy.Position.X:0},{navy.Position.Y:0},{navy.Position.Z:0})") : "")}{(mission.Ace is { } law ? $", led by the law's ace {law.Name}" : "")}");
         }
 
-        return new CareerDirector(spec, contract, mission, catalogue)
+        return new CareerDirector(spec, probes, contract, mission, catalogue)
         {
             GangHull = hull,
             GangClass = gangClass,
@@ -660,55 +670,55 @@ public sealed class CareerDirector
 
     /// <summary>The career's tunes for <paramref name="spec"/>'s sortie. Only pilot death and Ironman ride the spec, since no
     /// other option moves a flight tune. Fees and costs settle at the career's debrief, on the career's own tunes.</summary>
-    internal static CareerTunes TunesOf(SessionSpec spec) => CareerTunes.Default.For(CareerOptions.Default with
+    internal static CareerTunes TunesOf(WorldSpec spec) => CareerTunes.Default.For(CareerOptions.Default with
     {
-        PilotDeath = spec.World.CareerSortie?.PilotDeath ?? true,
-        Ironman = spec.World.CareerSortie?.Ironman ?? false,
+        PilotDeath = spec.CareerSortie?.PilotDeath ?? true,
+        Ironman = spec.CareerSortie?.Ironman ?? false,
     });
 
     /// <summary>The share of their ranges every pilot, turret and flak gun of <paramref name="spec"/>'s sortie notices a target at:
-    /// <see cref="CareerTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
+    /// <see cref="SortieTunes.NightSight"/> on a career night, else 1. Over a generated world night is the flown sky's time, over a
     /// chapter the world's own night (<see cref="CareerWeather.Night"/>). An air race and every other mode keep 1.</summary>
-    internal static float SightOf(SessionSpec spec, CareerWeather? weather = null)
+    internal static float SightOf(WorldSpec spec, CareerWeather? weather = null)
     {
-        if (!spec.World.Career || spec.World.CareerRace != null)
+        if (!spec.Career || spec.CareerRace != null)
         {
             return 1f;
         }
 
-        bool night = spec.World.GeneratedSeed != null
-            ? spec.World.SkyTime == BiomeProfile.SkyTime.Night
-            : (weather ?? CareerWeather.Shipped).Night(spec.World.Chapter);
-        return night ? TunesOf(spec).NightSight : 1f;
+        bool night = spec.GeneratedSeed != null
+            ? spec.SkyTime == BiomeProfile.SkyTime.Night
+            : (weather ?? CareerWeather.Shipped).Night(spec.Chapter);
+        return night ? TunesOf(spec).Sortie.NightSight : 1f;
     }
 
     /// <summary>The share of their ranges <paramref name="spec"/>'s AI notice a target at inside the weather it flies, wherever
     /// <see cref="SightOf"/> applies night's. Rain, a storm and a sandstorm take their tunes, all else 1. A flag-picked kind cuts as a rolled one.
-    /// With night's share it leaves no less than <see cref="CareerTunes.MinSight"/>.</summary>
-    internal static float WeatherSightOf(SessionSpec spec)
+    /// With night's share it leaves no less than <see cref="SortieTunes.MinSight"/>.</summary>
+    internal static float WeatherSightOf(WorldSpec spec)
     {
-        if (!spec.World.Career || spec.World.CareerRace != null)
+        if (!spec.Career || spec.CareerRace != null)
         {
             return 1f;
         }
 
         var tunes = TunesOf(spec);
-        float share = spec.World.Weather switch
+        float share = spec.Weather switch
         {
-            BiomeProfile.WeatherKind.Rain => tunes.RainSight,
-            BiomeProfile.WeatherKind.Storm => tunes.StormSight,
-            BiomeProfile.WeatherKind.Sandstorm => tunes.SandstormSight,
+            BiomeProfile.WeatherKind.Rain => tunes.Sortie.RainSight,
+            BiomeProfile.WeatherKind.Storm => tunes.Sortie.StormSight,
+            BiomeProfile.WeatherKind.Sandstorm => tunes.Sortie.SandstormSight,
             _ => 1f,
         };
-        return share == 1f ? 1f : MathF.Max(share, tunes.MinSight / SightOf(spec));
+        return share == 1f ? 1f : MathF.Max(share, tunes.Sortie.MinSight / SightOf(spec));
     }
 
     /// <summary>The hull <paramref name="def"/> builds for <paramref name="site"/>. A generated site's own route (A20) moves
     /// the record onto it, never its net over the borrowed chapter's old ground. A chapter's site keeps the record's pose.
-    /// Every hull turns no faster than <see cref="CareerTunes.HullTurnRate"/>.</summary>
+    /// Every hull turns no faster than <see cref="SortieTunes.HullTurnRate"/>.</summary>
     internal static CareerHull Placed(ZeppelinDef def, int team, Vector3? seat, ZeppelinSite? site)
     {
-        var slow = def with { MaxRateYawDeg = MathF.Min(def.MaxRateYawDeg, CareerTunes.Default.HullTurnRate) };
+        var slow = def with { MaxRateYawDeg = MathF.Min(def.MaxRateYawDeg, CareerTunes.Default.Sortie.HullTurnRate) };
         return site is { Route: { } route } own
             ? new CareerHull(slow with { Position = own.Position, YawDeg = own.YawDeg, Net = own.Net }, team, seat, Opposition.NetOf(route))
             : new CareerHull(slow, team, seat);
@@ -1036,12 +1046,13 @@ public sealed class CareerDirector
             // Ahead of the ending's return, so a plane mid-roll at the ending still flies off its strip.
             Opposition.StepTakeOffs(dt);
 
-            var humans = _rigs.Select(r => r.Controller).OfType<FlightController>()
-                .Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>());
-            Mooring.StepCargoBay(dt, humans);
+            _humans.Clear();
+            _humans.AddRange(Rigged());
+            _humans.AddRange(Guests());
+            Mooring.StepCargoBay(dt, _humans);
 
             // A class hull's hookup, which no landing row binds. Ahead of the ending's return too, since the way home opens it.
-            if (HookOpen && Mooring.StepHookup(humans))
+            if (HookOpen && Mooring.StepHookup(_humans))
             {
                 HookUp();
             }
@@ -1096,7 +1107,7 @@ public sealed class CareerDirector
         if (Smuggling && !_ceilingWarned && !Mooring.Hanging)
         {
             _ceilingWarned = true;
-            Post(Lines.Format("career_flight.get_under_the_ceiling", Tunes.SmuggleCeiling, Tunes.SmuggleLaunchGrace));
+            Post(Lines.Format("career_flight.get_under_the_ceiling", Tunes.SmuggleCeiling, Tunes.Sortie.SmuggleLaunchGrace));
         }
 
         // A guest posts its own last minute, since it reads the same spec and its host's waypoints reached.
@@ -1112,7 +1123,7 @@ public sealed class CareerDirector
             Site.StepDocking(dt);
             if (Smuggling)
             {
-                Site.StepCeiling(dt, _rigs.Select(r => r.Controller).OfType<FlightController>());
+                Site.StepCeiling(dt, Rigged());
             }
 
             SendReports(force: false);
@@ -1131,47 +1142,45 @@ public sealed class CareerDirector
         GangFlight.StepTraitor();
         if (Raid || TrainDefence)
         {
-            Opposition.StepRaiders(GangFlight.Flying);
+            Opposition.StepRaiders(GangFlight.CollectFlying(_gang));
         }
 
-        var dumps = Site.Targets.Where(t => t.Prefab != MissionGenerator.FlakPrefab).ToList();
-        int down = dumps.Count(t => t.Destroyed);
+        var (dumps, down) = Site.CountBuildings();
         if (down > _dumpsDown)
         {
             _dumpsDown = down;
-            Post(GroundDefence ? Lines.Format("career_flight.the_site_loses_a", dumps.Count - down, dumps.Count)
-                : down < dumps.Count ? Lines.Format("career_flight.target_destroyed_of_left", dumps.Count - down, dumps.Count) : Lines.Text("career_flight.last_target_destroyed"));
+            Post(GroundDefence ? Lines.Format("career_flight.the_site_loses_a", dumps - down, dumps)
+                : down < dumps ? Lines.Format("career_flight.target_destroyed_of_left", dumps - down, dumps) : Lines.Text("career_flight.last_target_destroyed"));
         }
 
         // B19: the site is lost past the loss share, checked beside the client hull's loss.
-        if (GroundDefence && CareerSorties.SiteLost(dumps.Count, down, Tunes))
+        if (GroundDefence && CareerSorties.SiteLost(dumps, down, Tunes))
         {
-            Log.Info("core", $"career: the site loses {down} of {dumps.Count} buildings after {_elapsed:0.0} s, the ground defence is lost");
+            Log.Info("core", $"career: the site loses {down} of {dumps} buildings after {_elapsed:0.0} s, the ground defence is lost");
             Finish(captainDown: _captainOut, hullLost: true);
             return;
         }
 
         // A waypoint reached releases the group on the leg after it (Opposition.StepWaves), so the route steps first.
-        var gang = GangFlight.Flying.Concat(Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).OfType<FlightController>()).ToList();
-        Site.StepRoute(gang);
+        GangFlight.CollectFlying(_gang).AddRange(Guests());
+        Site.StepRoute(_gang);
         Site.MarkWaypoint(_rigs);
         Site.MarkTrain(_rigs);
         // B12: an alert before the waves, so the first releases the patrol this step; none once the drop is made. Only seated
         // planes are watched, since a wingman's AI flies its own height.
         bool running = Smuggling && Site.Reached < Mission.Waypoints.Count;
-        var seated = gang.Where(p => !GangFlight.Flying.Contains(p) || _rigs.Any(r => r.Controller == p));
-        var alerter = running ? Site.StepCeiling(dt, seated) : null;
+        var alerter = running ? Site.StepCeiling(dt, Seated()) : null;
         if (alerter != null)
         {
             Post(Lines.Format("career_flight.spotted_over_the_ceiling", Site.Alerts));
         }
 
         Opposition.StepWaves();
-        Opposition.StepLeashes(gang);
+        Opposition.StepLeashes(_gang);
         Opposition.StepRings();
         if (Mission.Job == JobType.Recon)
         {
-            Opposition.StepNets(gang);
+            Opposition.StepNets(_gang);
         }
 
         if (alerter != null)
@@ -1237,7 +1246,7 @@ public sealed class CareerDirector
             return;
         }
 
-        Site.StepBroadside(GangFlight.Aircraft);
+        Site.StepBroadside();
         Site.StepDocking(dt);
 
         Site.StepPrize(_rigs);
@@ -1258,11 +1267,11 @@ public sealed class CareerDirector
         }
 
         StepLoot();
-        Opposition.StepCross(Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i)));
+        Opposition.StepCross(PrimariesMet());
 
         // An assault's hull down or a raid's boarding leaves nothing to fight for, so a secondary still open is lost with it.
         // A hunt's navy hull (B15) is no objective, so its defence ends on the raiders alone. D31: the crate never holds the ending.
-        if (((Enumerable.Range(0, Mission.Objectives.Count).All(i => _met.Contains(i) || Mission.Objectives[i].Kind == ObjectiveKind.HookCrate) && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && _met.Any(i => Mission.Objectives[i].Primary))) && Opposition.CrossSettled())
+        if (((Count(static o => o.Kind != ObjectiveKind.HookCrate) is var (all, met) && met == all && Opposition.AmbushSettled()) || (EnemyHull != null && !Defence && Count(static o => o.Primary).Met > 0)) && Opposition.CrossSettled())
         {
             // E48: with no zeppelin to hook up on, the captain flies out past the map's edge to end a win.
             if (MapArea is { } area && !Mooring.HookArmed && Relaunch.Offered == null && _rigs.Count > 0 && _rigs[0].Controller is { } captain)
@@ -1390,15 +1399,15 @@ public sealed class CareerDirector
             }
 
             var box = ZeppelinRigger.HullBox(host);
-            float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.HullClearance, motion.Lift);
+            float rise = KeelClearance.Rise(motion.Follower.Net, box, KeelClearance.Under(new GodotWorldQuery(host), hosts), Tunes.Sortie.HullClearance, motion.Lift);
             zeppelins.Raise(node, rise);
-            Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.HullClearance:0} m");
+            Log.Info("core", $"career: {node} on {motion.Follower.Net.Name}, keel {-box.Position.Y:0} m under its node, raised {rise:0} m to clear the ground, water and buildings under its route by {Tunes.Sortie.HullClearance:0} m");
         }
     }
 
     // The gang's zeppelin crawls for a launch and the hookup. A base defence fights under full power in between, torpedoed.
     private void SetGangSpeed(ZeppelinMotion motion) =>
-        motion.Drift = Defence && !Mooring.Hanging && !HookOpen ? null : Tunes.HullDriftSpeed;
+        motion.Drift = Defence && !Mooring.Hanging && !HookOpen ? null : Tunes.Sortie.HullDriftSpeed;
 
     private void SendFilm(int seat, int film) =>
         SendWord?.Invoke(new WorldEventMessage((ushort)NetWorldEvent.CareerFilm, (ushort)seat, film, 0f));
@@ -1444,8 +1453,13 @@ public sealed class CareerDirector
         _exitMarked = _exitMarked || captain.Targeting.Selection?.Select(ExitSite) == true;
 
         // G60: the first human across ends it on every machine, the captain or a guest's copy here.
-        var guests = Seats.Where(s => s.Guest != null).Select(s => SeatAircraft?.Invoke(s.Guest!.Value)).Where(p => p is { InPlay: true });
-        if (guests.Prepend(captain).FirstOrDefault(p => PastEdge(area, p!.WorldPosition, ExitInsetM, ExitEdge)) is { } across)
+        var across = PastEdge(area, captain.WorldPosition, ExitInsetM, ExitEdge) ? captain : null;
+        foreach (var guest in Guests())
+        {
+            across ??= guest.InPlay && PastEdge(area, guest.WorldPosition, ExitInsetM, ExitEdge) ? guest : null;
+        }
+
+        if (across != null)
         {
             Log.Info("core", $"career: {across.Name} flies out at ({across.WorldPosition.X:0},{across.WorldPosition.Z:0}) after {_elapsed:0.0} s");
             Finish(captainDown: _captainOut);
@@ -1503,7 +1517,7 @@ public sealed class CareerDirector
 
         var met = _met.Order().Select(i => Mission.Objectives[i]).ToList();
         // Every primary: a base defence has two, one per raider wave.
-        bool primary = !hullLost && Enumerable.Range(0, Mission.Objectives.Count).All(i => !Mission.Objectives[i].Primary || _met.Contains(i));
+        bool primary = !hullLost && PrimariesMet();
         int alive = GangHull != null ? Site.Zeppelins?.SurvivorsOf(GangHull.Node) ?? -1 : -1;
         int gunShots = _projectiles?.CannonRoundsFired ?? 0;
         int gunHits = _projectiles?.CannonHits ?? 0;
@@ -1560,7 +1574,7 @@ public sealed class CareerDirector
         // A win that can hook up flies home instead, and the career takes the result at its end. It
         // keeps every control, the auto-land key among them, as a story mission's flight home does.
         bool homeward = Mooring.HookArmed && !captainDown && !quit && !hullLost;
-        _flyOut = quit ? 0f : homeward ? Tunes.HomewardSeconds : FlyOutSeconds;
+        _flyOut = quit ? 0f : homeward ? Tunes.Sortie.HomewardSeconds : FlyOutSeconds;
         foreach (var rig in _rigs)
         {
             if (!quit && rig.Controller is { } pilot)
@@ -1967,7 +1981,69 @@ public sealed class CareerDirector
     }
 
     // Whether a co-op guest's plane is still in play on this machine, its own or a copy.
-    private bool GuestsUp() => Seats.Any(s => s.Guest is { } guest && SeatAircraft?.Invoke(guest) is { InPlay: true });
+    private bool GuestsUp() => Guests().Exists(static p => p.InPlay);
+
+    // The co-op guests' aircraft on this machine in seat order. The list is the same one each call.
+    private List<FlightController> Guests()
+    {
+        _guests.Clear();
+        for (int i = 0; i < Seats.Count; i++)
+        {
+            if (Seats[i].Guest is { } guest && SeatAircraft?.Invoke(guest) is { } plane)
+            {
+                _guests.Add(plane);
+            }
+        }
+
+        return _guests;
+    }
+
+    // The planes flown on this machine. The list is the same one each call.
+    private List<FlightController> Rigged()
+    {
+        _rigged.Clear();
+        foreach (var rig in _rigs)
+        {
+            if (rig.Controller is { } plane)
+            {
+                _rigged.Add(plane);
+            }
+        }
+
+        return _rigged;
+    }
+
+    // The gang's planes a person flies, here or as a co-op guest. ⚠ Each once, since a seated guest's copy stands in the gang twice.
+    private List<FlightController> Seated()
+    {
+        _seated.Clear();
+        var rigged = Rigged();
+        var guests = Guests();
+        foreach (var plane in _gang)
+        {
+            if ((rigged.Contains(plane) || guests.Contains(plane)) && !_seated.Contains(plane))
+            {
+                _seated.Add(plane);
+            }
+        }
+
+        return _seated;
+    }
+
+    // The objectives a test picks, and how many of them are met. A static lambda costs a step nothing.
+    private (int All, int Met) Count(Func<MissionObjective, bool> picks)
+    {
+        int all = 0, met = 0;
+        for (int i = 0; i < Mission.Objectives.Count; i++)
+        {
+            all += picks(Mission.Objectives[i]) ? 1 : 0;
+            met += picks(Mission.Objectives[i]) && _met.Contains(i) ? 1 : 0;
+        }
+
+        return (all, met);
+    }
+
+    private bool PrimariesMet() => Count(static o => o.Primary) is var (all, met) && met == all;
 
     // A human's last down: its wreck stays held, its pane watches the planes still up, and a guest's host hears the final report.
     private void HoldDown()

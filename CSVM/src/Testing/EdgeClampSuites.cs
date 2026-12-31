@@ -1,9 +1,9 @@
-using CSVM.Mech3;
+using CSVM.Mech3.Scene;
 using Godot;
 
 namespace CSVM.Testing;
 
-/// <summary>Whether Enhanced's mip-scaled edge clamp (SceneBuilder.MipInsetLines) holds on an HD
+/// <summary>Whether Enhanced's mip-scaled edge clamp (SceneShaders.MipInsetLines) holds on an HD
 /// replacement. An HD texture reports the original's size (TextureArchive's SetSizeOverride). The
 /// material's uv_edge_inset is then half an original texel; the shader measures in the replacement's texels.</summary>
 internal static class EdgeClampSuites
@@ -31,7 +31,7 @@ internal static class EdgeClampSuites
         {
             var shader = new Shader
             {
-                Code = SceneBuilder.WorldShaderCode(shaded: false, blend: false, scissor: false, scroll: false,
+                Code = SceneShaders.WorldShaderCode(shaded: false, blend: false, scissor: false, scroll: false,
                     clampUv: true, lit: true, fogged: false),
             };
             var small = Noise();

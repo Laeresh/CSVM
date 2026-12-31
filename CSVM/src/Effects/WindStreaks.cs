@@ -95,6 +95,12 @@ public sealed partial class WindStreaks : Node3D
     // TUNE, with the TUNE block above: a pale, faintly cold streak, sRGB like the fog colour.
     private static readonly Color StreakTint = new(0.86f, 0.9f, 1f);
 
+    // Written every frame (Tick).
+    private static readonly StringName StreamDirParam = "stream_dir";
+    private static readonly StringName DriftParam = "drift";
+    private static readonly StringName PeakAlphaParam = "peak_alpha";
+    private static readonly StringName StreakSizeParam = "streak_size";
+
     private ShaderMaterial _mat = null!;
     private MultiMeshInstance3D _mmi = null!;
     private Vector3 _drift;
@@ -148,10 +154,10 @@ public sealed partial class WindStreaks : Node3D
             Mathf.PosMod(_drift.X, cell), Mathf.PosMod(_drift.Y, cell), Mathf.PosMod(_drift.Z, cell));
 
         var dir = speed > 1e-3f ? velocity / speed : Vector3.Forward;
-        _mat.SetShaderParameter("stream_dir", dir);
-        _mat.SetShaderParameter("drift", _drift);
-        _mat.SetShaderParameter("peak_alpha", Alpha);
-        _mat.SetShaderParameter("streak_size", new Vector2(StreakWidth, LengthMeters));
+        _mat.SetShaderParameter(StreamDirParam, dir);
+        _mat.SetShaderParameter(DriftParam, _drift);
+        _mat.SetShaderParameter(PeakAlphaParam, Alpha);
+        _mat.SetShaderParameter(StreakSizeParam, new Vector2(StreakWidth, LengthMeters));
         _mmi.Visible = Alpha > 0f;
     }
 
@@ -161,8 +167,8 @@ public sealed partial class WindStreaks : Node3D
     {
         _drift = Vector3.Zero;
         Alpha = 0f;
-        _mat.SetShaderParameter("drift", _drift);
-        _mat.SetShaderParameter("peak_alpha", 0f);
+        _mat.SetShaderParameter(DriftParam, _drift);
+        _mat.SetShaderParameter(PeakAlphaParam, 0f);
         _mmi.Visible = false;
     }
 
@@ -176,8 +182,8 @@ public sealed partial class WindStreaks : Node3D
         _mat.SetShaderParameter("box_half", new Vector3(BoxHalf, BoxHalf, BoxHalf));
         _mat.SetShaderParameter("near_fade", NearFade);
         _mat.SetShaderParameter("fade_start", FadeStart);
-        _mat.SetShaderParameter("peak_alpha", 0f);
-        _mat.SetShaderParameter("streak_size", new Vector2(StreakWidth, MinStreak));
+        _mat.SetShaderParameter(PeakAlphaParam, 0f);
+        _mat.SetShaderParameter(StreakSizeParam, new Vector2(StreakWidth, MinStreak));
 
         var mm = new MultiMesh
         {

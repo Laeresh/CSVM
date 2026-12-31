@@ -29,12 +29,12 @@ internal static class CareerTravel
     /// <summary>A trip's days before any factor: the km over the tunes' km a day, rounded up and clamped
     /// to their band (zeppelin-travel decision 7).</summary>
     public static int BaseDays(double km, CareerTunes tunes) =>
-        Math.Clamp((int)Math.Ceiling(km / tunes.KmPerTravelDay), tunes.TravelDays.Min, tunes.TravelDays.Max);
+        Math.Clamp((int)Math.Ceiling(km / tunes.Travel.KmPerTravelDay), tunes.Travel.TravelDays.Min, tunes.Travel.TravelDays.Max);
 
     /// <summary>The ambush chance of a trip to a region of <paramref name="threatFloor"/>. It is the
     /// tunes' base, their step per floor point above 1 and their share per hostile gang. The navigator's cut comes off, never below 0.</summary>
     public static double AmbushChance(int threatFloor, double navigatorCut, CareerTunes tunes, int hostileGangs = 0) =>
-        Math.Max(0, tunes.AmbushChance + (tunes.AmbushChancePerThreatFloor * (threatFloor - 1)) + (tunes.AmbushChancePerHostileGang * hostileGangs) - navigatorCut);
+        Math.Max(0, tunes.Travel.AmbushChance + (tunes.Travel.AmbushChancePerThreatFloor * (threatFloor - 1)) + (tunes.Travel.AmbushChancePerHostileGang * hostileGangs) - navigatorCut);
 
     /// <summary>Whether raiders ambush a trip leaving on <paramref name="day"/> for <paramref name="to"/>,
     /// on the destination's own <c>ambush-</c> stream. One trip leaves a day, so the day keys the trip.</summary>

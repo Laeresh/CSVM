@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using CSVM.Display;
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;

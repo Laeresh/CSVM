@@ -176,7 +176,7 @@ The night chapter C1B authors `cuepuffer1` alone, at 0.1, and C5 uses 0.1/0.2/0.
 The generic distance-puffer update leaves emitted particles in world space. Consequently the
 aircraft passes through each puff, and its screen-visible duration falls approximately inversely
 with airspeed. This effect is separate from both chapter cloud-card populations and the
-hard-coded throttle-rise exhaust below. CSVM implements it in `Flight.Hud.SpeedCue`, loading the
+hard-coded throttle-rise exhaust below. CSVM implements it in `Effects.SpeedCue`, loading the
 chapter reader and assigning one private renderer set to each player rig. It departs from the reader
 in one place: every wisp is drawn at 0.7 of its authored size (`Puffer.SpeedCueSizeScale`), in both
 graphics modes and in every world. The animation
@@ -249,7 +249,7 @@ because they share the same frame sets (`fire101-112` etc.), so:
 1. **Puffer flipbooks** - `PUFFER_STATE`'s `TEXTURES`/`TEXTURE_SEQUENCE`, played per *particle*.
    Implemented (`src/Effects/Puffer.cs`); this is what animates crash fireballs and damage trails.
 2. **Material cycles** - a gamez material's own `cycle` block: `texture_indices` (the frame
-   list), `speed` (fps), `looping`. Played on the *surface*.`r`n (`src/Mech3/TextureCycler.cs`).
+   list), `speed` (fps), `looping`. Played on the *surface*.`r`n (`src/Mech3/Scene/TextureCycler.cs`).
    Only 1-7 materials per chapter carry one, but they cover the animated sea: C1B has `wtr00000` x16
    @10 fps over 695 polygons and `srf0001` x16 @9 over 375, plus `wakefront1` x5 @12 (boat wakes)
    and `turb01` x6 @12 (turbulence); C1 has `splash01` x3 @4 and the `bmanwalk`/`bmanrun` x6 @9
@@ -276,7 +276,7 @@ because they share the same frame sets (`fire101-112` etc.), so:
    surface 0's material record, which is the same per-material cycle block as (2); the draw loop
    then tests the material's own cycled bit per polygon. Materials are one record per texture, so
    `fire1.flt` is a **proxy** exactly like the interp's `watersetup`/`surfsetup`, and the cycle
-   reaches every polygon on that material. `src/Mech3/EffectCycles.cs` implements this,
+   reaches every polygon on that material. `src/Mech3/Anim/EffectCycles.cs` implements this,
    which applies both entries to their gamez materials before the world build so the existing
    `TextureCycler` picks them up. It needs no `OBJECT_ADD_CHILD` and no burn site.
 

@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using CSVM.Flight;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
 using CSVM.Net;
-using CSVM.Session.Campaign;
 using CSVM.Session.Roster;
 using CSVM.Utils;
 using Godot;
@@ -45,7 +46,7 @@ internal sealed class NetWorldLink
     private readonly List<DestructibleRegistry.Instance> _chipped = new();
     private ZeppelinRuntime? _zeppelins;
     private SurfaceVehicleRuntime? _surface;
-    private CampaignDirector? _director;
+    private IWarpDraws? _warps;
     private AiGeneratorRuntime? _generators;
     private Func<IReadOnlyList<FlightController>>? _roster;
     private AiVoiceRuntime? _voice;
@@ -211,21 +212,21 @@ internal sealed class NetWorldLink
     /// <see cref="SurfaceSendSteps"/> and sends each warp it draws. A guest hands its hulls over
     /// (<see cref="SurfaceVehicleRuntime.Replicate"/>) and its warps wait for the host's draw.
     /// Call once the roster has placed its hulls.</summary>
-    internal void FollowVehicles(SurfaceVehicleRuntime? hulls, CampaignDirector? director)
+    internal void FollowVehicles(SurfaceVehicleRuntime? hulls, IWarpDraws? warps)
     {
         _surface = hulls;
-        _director = director;
+        _warps = warps;
         if (_net.IsHost)
         {
-            if (director != null)
+            if (warps != null)
             {
-                director.WarpDrawn += SendWarp;
+                warps.WarpDrawn += SendWarp;
             }
 
             return;
         }
 
-        director?.TakeWarpsFromHost();
+        warps?.TakeWarpsFromHost();
         if (hulls != null)
         {
             hulls.Replicate();
@@ -828,9 +829,9 @@ internal sealed class NetWorldLink
 
                 break;
             case NetWorldEvent.VehicleWarped:
-                if (_director != null)
+                if (_warps != null)
                 {
-                    _director.TakeHostWarp(e.Argument, e.Subject);
+                    _warps.TakeHostWarp(e.Argument, e.Subject);
                     WorldEventsApplied++;
                 }
 

@@ -1,4 +1,4 @@
-using CSVM.Flight.Airframe;
+using CSVM.Flight.Weapons;
 using Godot;
 
 namespace CSVM.Flight.Ai;
@@ -41,10 +41,10 @@ public readonly struct EscortLeader
 
     /// <summary>A live leader's frame off its published transform, the sim pose between sim steps.
     /// </summary>
-    public static EscortLeader Of(FlightController leader) => new()
+    public static EscortLeader Of(ICombatAircraft leader) => new()
     {
         Position = leader.WorldPosition,
-        Attitude = leader.GlobalTransform.Basis,
+        Attitude = leader.Node.GlobalTransform.Basis,
         Velocity = leader.WorldVelocity,
         IsPlayer = leader.IsHumanPiloted,
     };
@@ -116,7 +116,7 @@ public sealed class AiEscort
     /// <summary>The leader whose station this pilot flies, the roster's <c>primary_target</c>,
     /// which for a wingman block is a formation leader and not a target assignment. Mutable: a
     /// mission script retargets it, and a dead leader is the host's to replace.</summary>
-    public FlightController? Leader;
+    public IPilotedAircraft? Leader;
 
     /// <summary>Whether the pilot leaves the station to fight its quarry while within the break-off
     /// distance of a player leader (<see cref="Releases"/>). A career flight order's switch,

@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using CSVM.Display;
 using CSVM.Mech3;
+using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.UI.Boards;
 using CSVM.UI.Screens;
 using CSVM.Utils;
@@ -13,7 +16,7 @@ namespace CSVM.UI.Overlays;
 /// by what it is (destructible, facade, clutter, plain scenery). A target named in a report can
 /// then be found at the controls. Classification reuses the exact mechanisms a
 /// hit already uses, never a guess: this module's entry in docs/architecture.md.
-/// ⚠ Never key classification on <see cref="SceneBuilder.SurfaceMeta"/>. That tag answers what a
+/// ⚠ Never key classification on <see cref="BuiltNode.SurfaceMeta"/>. That tag answers what a
 /// bullet does here, not what the object is, and a dock and a skyscraper can share a surface tag.
 /// </summary>
 public sealed partial class ClassOverlay : Node
@@ -132,25 +135,24 @@ public sealed partial class ClassOverlay : Node
         return string.Join("   ", parts);
     }
 
-    // Which class a built world node's own mesh belongs to. `owner` is
-    // the structural node SceneBuilder built for it (the "mesh" MeshInstance3D's parent), the
-    // same node DestructibleRegistry.Resolve and AnimRuntime.IndexMeta
-    // are keyed on.
+    // Which class a built world node's own mesh belongs to. `owner` is the structural node
+    // SceneBuilder built for it, the "mesh" MeshInstance3D's parent. DestructibleRegistry.Resolve and
+    // BuiltNode.IndexMeta are keyed on the same node.
     private string ClassOf(Node3D owner)
     {
         if (_runtime != null && _runtime.Destructibles.Resolve(owner) != null)
         {
             return "destructible";
         }
-        if (owner.HasMeta(AnimRuntime.IndexMeta))
+        if (owner.HasMeta(BuiltNode.IndexMeta))
         {
-            int index = (int)owner.GetMeta(AnimRuntime.IndexMeta);
+            int index = (int)owner.GetMeta(BuiltNode.IndexMeta);
             if (index >= 0 && index < _gamez!.Nodes.Count)
             {
                 int meshIndex = _gamez.Nodes[index].MeshIndex;
                 if (meshIndex >= 0 && meshIndex < _gamez.Meshes.Count
-                    && SceneBuilder.ClassifyBillboard(_gamez.Meshes[meshIndex]) is { } kind
-                    && kind != SceneBuilder.BillboardKind.None)
+                    && WorldParts.ClassifyBillboard(_gamez.Meshes[meshIndex]) is { } kind
+                    && kind != BillboardKind.None)
                 {
                     return "facade";
                 }

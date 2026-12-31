@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using CSVM.Extraction;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Session.World;
 using Godot;
 
@@ -131,7 +132,7 @@ internal static class ZeppelinDormantDrawSuites
         {
             var material = mi.GetSurfaceOverrideMaterial(i) ?? mi.MaterialOverride ?? mesh.SurfaceGetMaterial(i);
             if (material is not ShaderMaterial { Shader: { } shader }
-                || !shader.Code.Contains(SceneBuilder.OpacityTerm, StringComparison.Ordinal))
+                || !shader.Code.Contains(ShaderText.OpacityTerm, StringComparison.Ordinal))
             {
                 return false;
             }

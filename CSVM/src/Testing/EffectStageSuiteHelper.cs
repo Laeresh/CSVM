@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using CSVM.Effects;
 using CSVM.Extraction;
-using CSVM.Mech3;
 using CSVM.Mech3.Anim;
-using CSVM.Session.World;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
+using CSVM.Session.Roster;
 using CSVM.Tooling;
 using Godot;
 
@@ -109,7 +110,7 @@ internal static class EffectStageSuiteHelper
                 var pool = new Node3D { Name = $"pool{slot}" };
                 pool.SetMeta(AnimRuntime.PoolSlotMeta, slot);
                 stage.AddChild(pool);
-                built += WorldEffectsFactory.BuildEffectStage(source.Gamez, source.Scene, pool, rootNames);
+                built += EffectTemplates.BuildEffectStage(source.Gamez, source.Scene, pool, rootNames);
                 foreach (var child in pool.GetChildren())
                     if (child is Node3D root)
                         root.Visible = false;

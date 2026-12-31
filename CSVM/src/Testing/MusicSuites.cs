@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using CSVM.Launch;
 using CSVM.Mech3;
+using CSVM.Mech3.Files;
 
 namespace CSVM.Testing;
 

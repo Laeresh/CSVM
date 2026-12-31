@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using CSVM.Flight.Ai;
 using CSVM.Flight.Airframe;
-using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
-using CSVM.Mech3;
-using CSVM.Session.Campaign;
-using CSVM.Session.World;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 using Godot;
 
@@ -75,7 +74,7 @@ public sealed class FlightRoster
     private bool _joinedSincePump;
 
     internal FlightRoster(FlightRosterPolicy policy, LiveryResolver liveries,
-        WorldEffectsFactory? worldEffects, Node3D worldRoot, AircraftAssemblyResources aircraft,
+        CrashRigFactory? rigFactory, Node3D worldRoot, AircraftAssemblyResources aircraft,
         FlightWorldBindings world, HumanRosterBindings human, IFlightStarts? starts = null,
         Action? aiAssemblyFault = null)
     {
@@ -94,10 +93,10 @@ public sealed class FlightRoster
         ArgumentNullException.ThrowIfNull(world.Projectiles);
         ArgumentNullException.ThrowIfNull(human);
         if (world.CrashProgram != null && world.WorldScene != null)
-            ArgumentNullException.ThrowIfNull(worldEffects);
+            ArgumentNullException.ThrowIfNull(rigFactory);
         if (starts != null)
         {
-            ArgumentNullException.ThrowIfNull(worldEffects);
+            ArgumentNullException.ThrowIfNull(rigFactory);
             ArgumentNullException.ThrowIfNull(aircraft.StatsFor);
             ArgumentNullException.ThrowIfNull(aircraft.CamParamsFor);
             ArgumentNullException.ThrowIfNull(aircraft.WeaponMessages);
@@ -109,10 +108,10 @@ public sealed class FlightRoster
         _zrdr = aircraft.Zrdr;
         _liveries = liveries;
         _aiView = _ai.AsReadOnly();
-        _aiAssembler = new AiFlightAssembler(policy, liveries, worldEffects, worldRoot,
+        _aiAssembler = new AiFlightAssembler(policy, liveries, rigFactory, worldRoot,
             aircraft, world, human.RigCount, HumanFlightAdapter.PersonSeatPositions(world, human), _crashRigs);
         if (starts != null)
-            _players = new HumanFlightAdapter(policy, liveries, starts, worldEffects!, worldRoot,
+            _players = new HumanFlightAdapter(policy, liveries, starts, rigFactory!, worldRoot,
                 aircraft, world, human, _aiAssembler);
     }
 
@@ -414,7 +413,7 @@ public sealed class FlightRoster
             : null;
         var (scheme, shippedSkins) = CapturedPaint(order.Airframe, captured);
         var build = order.Airframe.AwardAirframe is { } awardAirframe
-            ? CampaignProgression.AwardBuild(awardAirframe)
+            ? AwardPlanes.Build(awardAirframe)
             : null;
         if (build != null && order.Airframe.Hardpoints is { } hardpoints)
         {

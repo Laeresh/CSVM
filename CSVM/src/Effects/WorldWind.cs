@@ -155,7 +155,7 @@ public sealed class EffectAmbience
     public Vector3 Wind { get; private set; }
 
     /// <summary>The cloud band's midpoint this frame, which a point effect's zone is judged
-    /// against (<see cref="Mech3.ZoneGate.PointZone"/>). Null where nothing is gated: no band, an
+    /// against (<see cref="Mech3.Scene.ZoneGate.PointZone"/>). Null where nothing is gated: no band, an
     /// open gate, or nobody wired one in.</summary>
     public float? BandMidpoint { get; private set; }
 

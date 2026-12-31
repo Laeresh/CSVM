@@ -6,7 +6,7 @@ namespace CSVM.Session.Career;
 
 /// <summary>
 /// Puts the player's own people (<see cref="ModPeople"/>) into one career, each once. A port's recruit, a new rival ace or a
-/// captive is one of them at <see cref="CareerTunes.ModPersonChance"/>, where one fits the place. The hand the
+/// captive is one of them at <see cref="CrewTunes.ModPersonChance"/>, where one fits the place. The hand the
 /// career rolled is made first and fills what the person's file leaves out. Every draw is on <see cref="Stream"/>, so none
 /// of the career's own draws moves.
 /// </summary>
@@ -43,7 +43,7 @@ public sealed class Casting
     {
         var places = _career.Voyage.Ports
             .SelectMany(p => p.Recruits.Slots.Select((_, slot) => (p.Recruits, Slot: slot, Dice: CareerDice.For(p.Seed, Stream, _career.Week, slot))))
-            .Where(p => p.Dice.Unit(0) < Tunes.ModPersonChance).OrderBy(p => p.Dice.Unit(0)).ToList();
+            .Where(p => p.Dice.Unit(0) < Tunes.Crew.ModPersonChance).OrderBy(p => p.Dice.Unit(0)).ToList();
         foreach (var (pool, slot, dice) in places)
         {
             var rolled = pool.Slots[slot];
@@ -58,7 +58,7 @@ public sealed class Casting
     internal Captive Cast(Captive captive)
     {
         var dice = CareerDice.For(captive.Seed, Stream);
-        if (dice.Unit(0) >= Tunes.ModPersonChance || Pick(dice, PersonPlaces.Captive, captive.Rank == CaptiveRank.Pilot) is not { } person)
+        if (dice.Unit(0) >= Tunes.Crew.ModPersonChance || Pick(dice, PersonPlaces.Captive, captive.Rank == CaptiveRank.Pilot) is not { } person)
         {
             return captive;
         }
@@ -71,7 +71,7 @@ public sealed class Casting
     internal RosterAce Cast(RosterAce ace, CareerTunes tunes)
     {
         var dice = CareerDice.For(_career.Seed, Stream + "-ace", ace.Id);
-        if (dice.Unit(0) >= tunes.ModPersonChance || Pick(dice, PersonPlaces.Ace, pilot: true, ace.Gang) is not { } person)
+        if (dice.Unit(0) >= tunes.Crew.ModPersonChance || Pick(dice, PersonPlaces.Ace, pilot: true, ace.Gang) is not { } person)
         {
             return ace;
         }

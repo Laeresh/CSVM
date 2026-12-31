@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using Godot;
 using Xunit;
 using Xunit.Abstractions;
@@ -36,7 +36,7 @@ public class StreetLampsTests
         var gz = GeneratedWorldTests.HandBuiltWorld(out _, out _, out _);
         GeneratedWorld.Apply(gz, 1, Plains);
         var corners = gz.Meshes.SelectMany(m => m.Vertices).ToList();
-        var lamps = GeneratedSettlements.Lamps(gz.Generated!);
+        var lamps = GeneratedSettlements.Lamps(gz.Generated()!);
         Assert.NotEmpty(lamps);
         Assert.All(lamps, l => Assert.Contains(corners, v => MathF.Abs(v.X - l.Position.X) < 0.01f && MathF.Abs(v.Z - l.Position.Z) < 0.01f));
     }

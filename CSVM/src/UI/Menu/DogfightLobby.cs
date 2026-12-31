@@ -517,7 +517,7 @@ public sealed class DogfightLobby
 
     /// <summary>The environment's chapter name (<see cref="MenuChapters.Name"/>) as the Environment
     /// box and the games list write it, or "" outside the seven.</summary>
-    public static string EnvironmentName(int environment, Mech3.UiStrings? strings = null) =>
+    public static string EnvironmentName(int environment, Mech3.Files.UiStrings? strings = null) =>
         environment is >= 0 and < EnvironmentCount ? MenuChapters.Name(EnvironmentChapters[environment], strings) : "";
 
     /// <summary>The chapter an environment is flown on.</summary>

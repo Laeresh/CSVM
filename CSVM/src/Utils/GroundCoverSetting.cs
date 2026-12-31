@@ -4,7 +4,7 @@ namespace CSVM.Utils;
 
 /// <summary>
 /// How the Rich vegetation draws grass and crops near the camera, one of <see cref="Words"/>: none,
-/// shells (<c>Mech3.GroundCoverShells</c>) or cards (<c>Mech3.GroundCover</c>). In
+/// shells (<c>Mech3.Vegetation.GroundCoverShells</c>) or cards (<c>Mech3.Vegetation.GroundCover</c>). In
 /// <see cref="Lookup"/>, <c>--ground-cover=</c> beats the saved <c>groundCover</c> option, which beats
 /// the <see cref="Key"/> config key, then the GPU's fallback (<see cref="FallbackFor"/>). Under
 /// <c>--det</c> only the flag survives, over <see cref="Default"/>. It acts only while

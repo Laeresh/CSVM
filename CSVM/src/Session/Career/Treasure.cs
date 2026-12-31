@@ -47,6 +47,6 @@ public sealed record Treasure(string Id, int Value, int? AskedOn = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         var dice = CareerDice.For(seed, Stream);
-        return new Treasure(Ids[dice.Range(0, 0, Ids.Count - 1)], dice.Range(1, tunes.TreasureValue.Min / 500, tunes.TreasureValue.Max / 500) * 500);
+        return new Treasure(Ids[dice.Range(0, 0, Ids.Count - 1)], dice.Range(1, tunes.Market.TreasureValue.Min / 500, tunes.Market.TreasureValue.Max / 500) * 500);
     }
 }

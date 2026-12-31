@@ -7,9 +7,10 @@ using CSVM.Flight.Airframe;
 using CSVM.Flight.Audio;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
 using CSVM.Net;
 using CSVM.Session;
 using CSVM.Session.Roster;
@@ -1997,7 +1998,7 @@ internal static class NetCombatSuites
                     $"ABLE-TO-FAIL CONTROL: {who}'s copy stands choked with its wind-down over ({(waited + 1) * SettleSteps} steps)");
             }
 
-            var mix = own.Presentation.Audio!;
+            var mix = own.OwnAudio()!;
             int stops = mix.EngineStops;
             int booms = mix.CrashSounds;
             var heard = Hear(peers, seat, choke ? 60 : GrantSteps * 2, () =>

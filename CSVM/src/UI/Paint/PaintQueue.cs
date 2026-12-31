@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using CSVM.Mech3;
+using CSVM.Mech3.Paint;
 using CSVM.Utils;
 
 namespace CSVM.UI.Paint;

@@ -148,11 +148,14 @@ $ErrFile = Join-Path $LogDir "game-$Stamp.err"
 # interactive play neither waits nor registers (MemoryLedgerCore.ps1).
 . (Join-Path $PSScriptRoot "scripts\MemoryLedgerCore.ps1")
 $Reservation = Request-MemLaunch -GodotArgs $UserArgs -Label "game" -Worktree $RepoRoot
-# --xr-sim needs the csvm_xr_sim feature tag at engine start (XrSimFeature.ps1 says why).
-. (Join-Path $PSScriptRoot "scripts\XrSimFeature.ps1")
-$proc = Invoke-WithXrSimFeature -Arguments $LaunchArgs -Launch {
-    Start-Process -FilePath $GodotExe -ArgumentList $LaunchArgs @WindowStyle -PassThru `
-        -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+# The player's window on Linux and --xr-sim each need a feature tag at engine start
+# (LaunchFeatures.ps1 says why).
+. (Join-Path $PSScriptRoot "scripts\LaunchFeatures.ps1")
+$proc = Invoke-WithPlayerWindow -UserArgs $UserArgs -Launch {
+    Invoke-WithXrSimFeature -Arguments $LaunchArgs -Launch {
+        Start-Process -FilePath $GodotExe -ArgumentList $LaunchArgs @WindowStyle -PassThru `
+            -RedirectStandardOutput $OutFile -RedirectStandardError $ErrFile
+    }
 }
 Set-MemReservationPid -Reservation $Reservation -ProcessId $proc.Id
 # The main window does not exist at spawn; poll briefly rather than guessing a sleep.

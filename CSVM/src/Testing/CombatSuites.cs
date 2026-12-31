@@ -10,9 +10,12 @@ using CSVM.Flight.Camera;
 using CSVM.Flight.Hangar;
 using CSVM.Flight.Hud;
 using CSVM.Flight.Modes;
+using CSVM.Flight.Rigs;
 using CSVM.Flight.Weapons;
 using CSVM.Mech3;
 using CSVM.Mech3.Anim;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.Campaign;
 using CSVM.Session.Career;
 using CSVM.Session.Roster;
@@ -872,8 +875,8 @@ internal static class CombatSuites
                         ctx.Check(!g.IsTurret, $"{display}: slot {g.Slot} fireable in the lab (never inert)");
                         foreach (var m in g.Muzzles)
                         {
-                            string name = m.HasMeta(AnimRuntime.NameMeta)
-                                ? m.GetMeta(AnimRuntime.NameMeta).AsString() : m.Name;
+                            string name = m.HasMeta(BuiltNode.NameMeta)
+                                ? m.GetMeta(BuiltNode.NameMeta).AsString() : m.Name;
                             if (!bound.Add(name))
                             {
                                 boundTwice = true;
@@ -1010,7 +1013,7 @@ internal static class CombatSuites
             ctx.Host.AddChild(carrier);
             carrier.GlobalTransform = new Transform3D(attitude, start);
             var muzzle = new Node3D();
-            muzzle.SetMeta(AnimRuntime.NameMeta, "muzzle");
+            muzzle.SetMeta(BuiltNode.NameMeta, "muzzle");
             carrier.AddChild(muzzle);
             muzzle.Position = new Vector3(2.4f, -0.3f, -3.1f);   // a wing gun, off all three axes
 
@@ -1222,12 +1225,12 @@ internal static class CombatSuites
             ctx.Same(0, Committed(false, 10, rocket).Count, $"Original: a rocket in flight submits no light");
 
             float reach = VolumetricClouds.UniformDefaults["point_reach"];
-            ctx.Check(ProjectilePool.TracerGlowStart >= ProjectilePool.TracerGlowFar * reach,
-                $"the start distance {ProjectilePool.TracerGlowStart} m is past a round's glow in a cloud, {ProjectilePool.TracerGlowFar} m far times point_reach {reach}");
+            ctx.Check(ShotLights.TracerGlowStart >= ShotLights.TracerGlowFar * reach,
+                $"the start distance {ShotLights.TracerGlowStart} m is past a round's glow in a cloud, {ShotLights.TracerGlowFar} m far times point_reach {reach}");
             var burst = BurstLights(ctx, textures, pools, gun, muzzle, enhanced: true);
             ctx.Note($"Enhanced burst: {burst.Lit} round light(s) over its frames, the nearest {burst.Nearest:0.#} m from the shooter");
             ctx.Check(burst.Lit > 0, $"Enhanced: the burst's rounds light the set once they are out ({burst.Lit})");
-            ctx.Check(burst.Nearest >= ProjectilePool.TracerGlowStart - 0.5f,
+            ctx.Check(burst.Nearest >= ShotLights.TracerGlowStart - 0.5f,
                 $"Enhanced: no round light stands nearer the moving shooter than the start distance ({burst.Nearest:0.##} m)");
         }
         finally
@@ -1379,7 +1382,7 @@ internal static class CombatSuites
             }
 
             GraphicsMode.Set(true);
-            string enhancedCode = SceneBuilder.AircraftShaderCode();
+            string enhancedCode = SceneShaders.AircraftShaderCode();
             ctx.Check(enhancedCode.Contains("csky_aircraft_point_light(", System.StringComparison.Ordinal)
                       && enhancedCode.Contains("EMISSION += csky_srgb_to_linear(v_aircraft_point)", System.StringComparison.Ordinal)
                       && !enhancedCode.Contains("csky_point_light(", System.StringComparison.Ordinal),
@@ -1387,7 +1390,7 @@ internal static class CombatSuites
             ctx.Check(enhancedCode.Contains($"EMISSION = ALBEDO * {WeatherRig.GiAmbientFillParam};", System.StringComparison.Ordinal),
                 $"the Enhanced aircraft shader takes SDFGI's ambient floor as the world does, or a plane draws black beside CM08's zeppelin under GI");
             GraphicsMode.Set(false);
-            string originalCode = SceneBuilder.AircraftShaderCode();
+            string originalCode = SceneShaders.AircraftShaderCode();
             ctx.Check(originalCode.Contains("csky_point_light(", System.StringComparison.Ordinal)
                       && !originalCode.Contains("csky_aircraft_point_light(", System.StringComparison.Ordinal),
                 $"the Original aircraft shader keeps the world set's point term alone");
@@ -1441,10 +1444,10 @@ internal static class CombatSuites
             var siteNode = new Node3D { Name = "test_turret_site" };
             carrier.AddChild(siteNode);
             var pitchNode = new Node3D();
-            pitchNode.SetMeta(AnimRuntime.NameMeta, "pitch");
+            pitchNode.SetMeta(BuiltNode.NameMeta, "pitch");
             siteNode.AddChild(pitchNode);
             var muzzleNode = new Node3D();
-            muzzleNode.SetMeta(AnimRuntime.NameMeta, "muzzle");
+            muzzleNode.SetMeta(BuiltNode.NameMeta, "muzzle");
             siteNode.AddChild(muzzleNode);
 
             var emplacementDef = turretDefs.All.First(d => !d.Carried);
@@ -1739,9 +1742,9 @@ internal static class CombatSuites
         bool DrewFrom(string line, string[] members) => members.Any(m => line.Contains($"snd={m}"));
         string[] passMembers = Members(stats.WarningShotSound);
         string[] ricochetMembers = Members(stats.BulletHitSound);
-        string[] windowMembers = Members(Flight.Hud.CanopyHoleCue.WindowHitSound);
+        string[] windowMembers = Members(Flight.Airframe.CanopyHoleCue.WindowHitSound);
         ctx.Check(passMembers.Length > 0 && ricochetMembers.Length > 0 && windowMembers.Length > 0,
-            $"player.json binds warning_shot_sound={stats.WarningShotSound} and bullet_hit_sound={stats.BulletHitSound}, groups with members as {Flight.Hud.CanopyHoleCue.WindowHitSound} has ({passMembers.Length}/{ricochetMembers.Length}/{windowMembers.Length})");
+            $"player.json binds warning_shot_sound={stats.WarningShotSound} and bullet_hit_sound={stats.BulletHitSound}, groups with members as {Flight.Airframe.CanopyHoleCue.WindowHitSound} has ({passMembers.Length}/{ricochetMembers.Length}/{windowMembers.Length})");
         if (!ctx.SyntheticData)
         {
             ctx.Check(stats.BulletHitSound == "bullet_hit_sg",
@@ -1876,7 +1879,7 @@ internal static class CombatSuites
 
                     var glass = hits.Where(l => l.Contains("canopy hole P1")).ToList();
                     ctx.Check(glass.Count == 1 && DrewFrom(glass[0], windowMembers),
-                        $"{name}: the canopy cue opened a hole and drew from {Flight.Hud.CanopyHoleCue.WindowHitSound}'s own members line={glass.FirstOrDefault() ?? "-"}");
+                        $"{name}: the canopy cue opened a hole and drew from {Flight.Airframe.CanopyHoleCue.WindowHitSound}'s own members line={glass.FirstOrDefault() ?? "-"}");
                     if (!ctx.SyntheticData)
                     {
                         ctx.Check(glass.Count == 1 && glass[0].Contains("snd=snd_windowhit"),
@@ -2101,7 +2104,7 @@ internal static class CombatSuites
                     bool firstPerson = PilotView.IsFirstPerson(view);
                     var controller = new Node3D { Name = "controller_replica" };
                     var runtime = AnimRuntime.ForCrashRig(
-                        WorldEffectsFactory.NewCrashTemplateStage(), 1, new CountingEmitterFactory(), false);
+                        CrashRigFactory.NewCrashTemplateStage(), 1, new CountingEmitterFactory(), false);
                     runtime.ManualAdvance = true;
                     runtime.FirstPersonView = () => firstPerson;
                     try
@@ -2110,21 +2113,21 @@ internal static class CombatSuites
                         var planeModel = builder.Build(ctx.PlaneName);
                         controller.AddChild(planeModel);
                         var eye = new Node3D { Name = CutsceneController.CameraNode };
-                        eye.SetMeta(AnimRuntime.NameMeta, CutsceneController.CameraNode);
+                        eye.SetMeta(BuiltNode.NameMeta, CutsceneController.CameraNode);
                         controller.AddChild(eye);
                         var crashRoot = new Node3D { Name = "player" };
-                        crashRoot.SetMeta(AnimRuntime.NameMeta, "player");
+                        crashRoot.SetMeta(BuiltNode.NameMeta, "player");
                         crashRoot.Transform = planeModel.Transform;
                         controller.AddChild(crashRoot);
                         ctx.Host.AddChild(controller);
                         ctx.Host.AddChild(runtime);
 
-                        var rootNames = WorldEffectsFactory.CrashStageRootNames(world.Session.Program,
+                        var rootNames = CrashRigFactory.CrashStageRootNames(world.Session.Program,
                             world.Gamez, controller, ownShip: true);
                         var overlays = new[] { "two_bulletholes", "three_bulletholes", "four_bulletholes" };
                         ctx.Check(overlays.All(o => rootNames.Contains(o, System.StringComparer.OrdinalIgnoreCase)),
                             $"{name}: the stage closure asks for all three overlay roots [{string.Join(", ", overlays.Where(o => rootNames.Contains(o, System.StringComparer.OrdinalIgnoreCase)))}]");
-                        var staged = WorldEffectsFactory.StageCrashTemplates(world.Gamez,
+                        var staged = CrashRigFactory.StageCrashTemplates(world.Gamez,
                             world.Session.Builder.Scene, crashRoot, rootNames, EffectPools.Load());
                         ctx.Check(staged.Slot0 == rootNames.Count,
                             $"{name}: every root the closure asked for built from this chapter's gamez ({staged.Slot0}/{rootNames.Count})");
@@ -2671,7 +2674,7 @@ internal static class CombatSuites
                 $"a neighbour whose ORIGIN sits outside the blast radius still takes splash damage, scored to its nearest surface (BL-239), origin-scoring would have read zero here");
             if (neighborHit.Body == neighbor)
             {
-                float expected = ProjectilePool.BlastDamage(fullDamage, radius, nearFaceDistance);
+                float expected = Blast.Share(fullDamage, radius, nearFaceDistance);
                 ctx.Check(neighborHit.Damage > 0f && Mathf.Abs(neighborHit.Damage - expected) < 1f,
                     $"neighbour damage matches the shape-scored falloff from its near face expected={expected:0.#} actual={neighborHit.Damage:0.#}");
             }
@@ -2737,8 +2740,8 @@ internal static class CombatSuites
         // pull alike, and only a magnitude of the rate can do that.
         var pullModel = new FlightModel(stats) { Throttle = 1f, BodyRates = new Vector3(0.3f, 0f, 0f) };
         var pushModel = new FlightModel(stats) { Throttle = 1f, BodyRates = new Vector3(-0.3f, 0f, 0f) };
-        float pull = Pitch(EngineAudioCurves.DriveFrom(pullModel));
-        float push = Pitch(EngineAudioCurves.DriveFrom(pushModel));
+        float pull = Pitch(EngineDrive.From(pullModel));
+        float push = Pitch(EngineDrive.From(pushModel));
         ctx.Check(pull > baseline && Mathf.IsEqualApprox(pull, push),
             $"±0.3 rad/s both RAISE the note, to {pull:0.0000} pulling and {push:0.0000} pushing");
         ctx.Check(Mathf.Abs((pull - 1f) - 0.030f) < 0.005f,
@@ -2747,18 +2750,18 @@ internal static class CombatSuites
         // ⚠ Roll is the arm that separates this from a plain rate magnitude: the original drops the
         // nose-axis component, so a fast roll must not move the note at all.
         var rolling = new FlightModel(stats) { BodyRates = new Vector3(0f, 0f, 4f) };
-        var rollDrive = EngineAudioCurves.DriveFrom(rolling);
+        var rollDrive = EngineDrive.From(rolling);
         ctx.Check(Mathf.IsEqualApprox(rollDrive.TurnRate, 0f),
             $"a 4 rad/s ROLL reads turn rate {rollDrive.TurnRate:0.000}, the nose-axis component is dropped");
         var pitching = new FlightModel(stats) { BodyRates = new Vector3(0.3f, 0f, 4f) };
-        ctx.Check(Mathf.IsEqualApprox(EngineAudioCurves.DriveFrom(pitching).TurnRate, 0.3f),
+        ctx.Check(Mathf.IsEqualApprox(EngineDrive.From(pitching).TurnRate, 0.3f),
             $"…while the same roll with 0.3 rad/s of pitch on top reads exactly the pitch rate");
 
         // The sign trap, taken off a real attitude rather than asserted: our nose is −Z, so a climb
         // has to come out NEGATIVE to match the original's own reading of its row 2.
         var climbing = new FlightModel(stats);
         climbing.Reset(Vector3.Zero, new Basis(Vector3.Right, Mathf.Pi / 4f), 100f, 1f);
-        float climbA = EngineAudioCurves.DriveFrom(climbing).ClimbAttitude;
+        float climbA = EngineDrive.From(climbing).ClimbAttitude;
         ctx.Check(climbA < -0.5f,
             $"a 45° climb reads a={climbA:0.000}, negative as the original's row-2 decode says");
         ctx.Check(Pitch(new EngineDrive(1f, 0f, climbA)) > baseline,
@@ -3521,7 +3524,7 @@ internal static class CombatSuites
             float beforeFar = Combined(bystander);
             FireRocket(crossMuzzle, shooter.PlayerIndex);
             float movedNear = beforeNear - Combined(target);
-            float expectedBlast = ProjectilePool.BlastDamage(rocketDmg, blastRadius, FuseGap);
+            float expectedBlast = Blast.Share(rocketDmg, blastRadius, FuseGap);
             ctx.Check(Mathf.Abs(movedNear - expectedBlast) < 1f,
                 $"the fused pass blasts by the falloff at the {FuseGap:0} m gap moved={movedNear:0.##} expected={expectedBlast:0.##}");
             ctx.Check(target.Damage.Parts.Values.All(
@@ -3635,7 +3638,7 @@ internal static class CombatSuites
                 Basis.LookingAt(Vector3.Down, Vector3.Forward), burstSite + new Vector3(0f, 30f, 0f));
             FireRocket(downMuzzle, shooter.PlayerIndex, steps: 60);
             float movedWitness = beforeWitness - Combined(witness);
-            float expectedWitness = ProjectilePool.BlastDamage(rocketDmg, blastRadius, witnessRange);
+            float expectedWitness = Blast.Share(rocketDmg, blastRadius, witnessRange);
             ctx.Check(Mathf.Abs(movedWitness - expectedWitness) < 1f,
                 $"a plane {witnessRange:0.##} m off the burst takes the falloff share moved={movedWitness:0.##} expected={expectedWitness:0.##}");
             ctx.Check(Mathf.IsEqualApprox(Combined(shooter), beforeSelf) && !shooter.Crashed,

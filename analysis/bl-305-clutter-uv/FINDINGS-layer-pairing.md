@@ -181,7 +181,7 @@ compared.
 
 **The walk** mirrors `ClutterBuilder.PlaceOnWorld` field for field and is lifted from
 [`flag_geometry.py`](flag_geometry.py): `world1`'s `child_indices` plus its partition grid's
-referenced node indices, each subtree from identity; `WorldBuilder.SkipWorldNode`
+referenced node indices, each subtree from identity; `WorldParts.SkipWorldNode`
 (`horizon`/`dzpaths`/`fvol*`) and non-nearest `Lod` levels skipped, subtree included; the `active`
 flag not checked; each node's local transform composed before recursing; **world space** throughout
 (WORLD-15). `ClutterBuilder.BuriedClutterDistricts` is **not** applied — the question is what the

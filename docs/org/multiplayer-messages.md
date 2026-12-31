@@ -1527,7 +1527,7 @@ session.
 | `0x72` | Paint wanted | reliable, guest to host | 1 or 0 at 4: whether the guest takes paint. It is sent after rules that allow paint, and again when the guest hides or shows others' decals |
 | `0x73` | Paint offer | reliable, either way | a hash at 4 (32 bytes), the packed size at 36 (32-bit, 1 to 8,388,608) |
 | `0x74` | Paint ask | reliable, on the paint channel, either way | a hash at 4, the part at 36 (16-bit) |
-| `0x75` | Paint part | reliable, on the paint channel, either way | a hash at 4, the part at 36, then 4096 bytes of the job's zip, fewer in the last part. In that zip a picture may be `images/<name>.webp`, lossless, which the receiver writes back to the PNG `<name>` hashes before any check (`Mech3/PaintWire.cs`) |
+| `0x75` | Paint part | reliable, on the paint channel, either way | a hash at 4, the part at 36, then 4096 bytes of the job's zip, fewer in the last part. In that zip a picture may be `images/<name>.webp`, lossless, which the receiver writes back to the PNG `<name>` hashes before any check (`Mech3/Paint/PaintWire.cs`) |
 | `0x6D` | Stunt Race course | reliable, host to each guest | round at 4, then four strings, each a 16-bit byte count and that many bytes of UTF-8: the chapter, the name (the file's stem, empty for the Danger Zones), `Course.Hash` and the course file's JSON (at most 65535 bytes in all) |
 
 Any option change advances the round and clears every Ready, the host's own included, so a player
@@ -1578,7 +1578,7 @@ ammunition or rocket refuses Ready once and resets the fit, as the original does
 counts are kept, since the pylons stay empty either way. A co-op launch sends the host's own custom
 planes, and its guests fly stock.
 
-**Paint jobs** (`Net/NetPaintShare.cs`, `Mech3/ReceivedPaint.cs`). Under Allow Custom Paint a guest offers its own
+**Paint jobs** (`Net/NetPaintShare.cs`, `Mech3/Paint/ReceivedPaint.cs`). Under Allow Custom Paint a guest offers its own
 jobs to the host, and the host offers each job being flown to each guest that wants paint. The receiver
 asks part by part for what neither its memory nor its cache holds, so a job crosses each link once,
 whoever flies it, and an offer for a job already there is dropped. Parts ride a channel of their own,

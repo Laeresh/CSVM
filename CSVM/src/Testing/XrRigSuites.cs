@@ -3,8 +3,10 @@ using System.Globalization;
 using CSVM.Extraction;
 using CSVM.Flight.Camera;
 using CSVM.Flight.Hud;
+using CSVM.Flight.Rigs;
 using CSVM.Launch;
-using CSVM.Mech3;
+using CSVM.Mech3.Files;
+using CSVM.Mech3.Scene;
 using CSVM.Session.World;
 using CSVM.Spec;
 using Godot;
@@ -169,7 +171,8 @@ internal static class XrRigSuites
         {
             var pane = new PlayerRig { Index = 0, Camera = flat, HudParent = ctx.Host, Horizon = dome, Deck = deck };
             var panes = new List<PlayerRig> { pane };
-            var weather = new WeatherRig(SessionSpec.Parse(new[] { "--chapter=C1", "--mission=IA1" }), ctx.Host, sun);
+            var rigSpec = SessionSpec.Parse(new[] { "--chapter=C1", "--mission=IA1" });
+            var weather = new WeatherRig(rigSpec.World, rigSpec.Look, ctx.Host, sun);
             weather.Build(zrdr, panes, System.Array.Empty<HorizonZone>(), _ => { });
             rig.Bind(pane);
             weather.Tick(panes);

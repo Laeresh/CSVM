@@ -52,13 +52,13 @@ public class CareerLegendsTests
 
         // The best board offer at threat t: the band's top under the richest job factor, at a neutral or better employer.
         var tunes = CareerTunes.Default;
-        double richest = Enum.GetValues<JobType>().Max(tunes.FeeFactor);
+        double richest = Enum.GetValues<JobType>().Max(tunes.Contracts.FeeFactor);
         for (int i = 0; i < Legends.Shipped.Count; i++)
         {
             // CM10 (seq 9) is unpaid: its briefing says "No shares. No pay."
             var act = Legends.Shipped[i];
             var early = act.Missions.SkipLast(1).ToList();
-            double best = tunes.FeeBand(i + 1).Max * richest;
+            double best = tunes.Contracts.FeeBand(i + 1).Max * richest;
             Assert.All(act.Missions.Where(m => m.Seq == 9), m => Assert.Equal(0, m.Fee));
             Assert.All(early, m => Assert.True(m.Fee > 0 && m.Fee < best, $"{act.Id} seq {m.Seq}"));
             Assert.True(act.Missions[^1].Fee + act.Bonus > best, act.Id);
@@ -76,7 +76,7 @@ public class CareerLegendsTests
         Assert.Equal((cm01.Fee, 0, cm01.Fame), (result.Fee, result.Bonus, result.Fame));
         Assert.Contains(gang.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee && e.Cash == cm01.Fee && e.Note == "Legends CM01");
         Assert.Equal(fame + cm01.Fame, gang.Notoriety.Fame);
-        Assert.Equal(new Dictionary<string, int> { [cm01.Target] = -CareerTunes.Default.StandingTargetLoss }, gang.Standing.All);
+        Assert.Equal(new Dictionary<string, int> { [cm01.Target] = -CareerTunes.Default.Heat.StandingTargetLoss }, gang.Standing.All);
         Assert.Equal(gang.Standing.All, result.Standing);
         Assert.Null(result.Plane);
 
@@ -117,7 +117,7 @@ public class CareerLegendsTests
             Assert.Equal(ActOutcome.Done, results[^1].Act.Outcome);
 
             var cm20 = act.Missions[4];
-            Assert.Equal(new Dictionary<string, int> { [cm20.Employer!] = tunes.StandingGain, [cm20.Target] = -tunes.StandingTargetLoss }, results[4].Standing);
+            Assert.Equal(new Dictionary<string, int> { [cm20.Employer!] = tunes.Heat.StandingGain, [cm20.Target] = -tunes.Heat.StandingTargetLoss }, results[4].Standing);
             Assert.Equal("Minx", results[1].Plane?.Build.Name);
             Assert.Equal(objectives == 0 ? null : "Accipiter Annie", results[3].Plane?.Build.Name);
         }
@@ -151,7 +151,7 @@ public class CareerLegendsTests
         Assert.Equal(expected.Keys, granted.Select(g => g.Seq));
         foreach (var (seq, plane) in granted)
         {
-            var award = CampaignProgression.AwardBuild(expected[seq].Airframe)!;
+            var award = AwardPlanes.Build(expected[seq].Airframe)!;
             award.Name = expected[seq].Name;
             Assert.Equal(CustomPlaneStore.Serialize(award), CustomPlaneStore.Serialize(plane.Build));
         }
@@ -169,7 +169,7 @@ public class CareerLegendsTests
 
         // Every warning and act day falls on a payday, so a default career's skip stops where it did before the acts.
         Assert.All(gang.Legends.Acts, a => Assert.Equal(0, a.Day % CareerTunes.DaysPerWeek));
-        Assert.Equal(0, CareerTunes.Default.LegendsWarningDays % CareerTunes.DaysPerWeek);
+        Assert.Equal(0, CareerTunes.Default.Heat.LegendsWarningDays % CareerTunes.DaysPerWeek);
         Assert.Equal(new CareerEvent(CareerEventKind.Payday, 7), gang.NextEvent());
         Assert.Null(gang.Legends.Warned);
     }
@@ -179,8 +179,8 @@ public class CareerLegendsTests
     public void WithTheTuneOff_TheActsStayShut_PastDay21ContractsStayOpen()
     {
         var warhawk = new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1, ArmourNose = 4, ArmourTail = 3, ArmourLeftWing = 4, ArmourRightWing = 4 };
-        var gang = CareerState.New("Default Gang", Seed, new[] { warhawk }, CareerTunes.Quiet with { LegendsOn = false });
-        Assert.True(CareerTunes.Default.LegendsOn);
+        var gang = CareerState.New("Default Gang", Seed, new[] { warhawk }, CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsOn = false } });
+        Assert.True(CareerTunes.Default.Heat.LegendsOn);
         gang.AdvanceDays(22);
         Assert.Null(gang.Legends.Running);
         Assert.All(gang.Legends.Acts, a => Assert.Equal(ActOutcome.Ahead, a.Outcome));
@@ -192,7 +192,7 @@ public class CareerLegendsTests
     [Fact]
     public void TheSkip_StopsAtTheWarning_ThenTheActStartsOnItsDay()
     {
-        var gang = Gang(CareerTunes.Quiet with { LegendsWarningDays = 10 });
+        var gang = Gang(CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsWarningDays = 10 } });
         gang.AdvanceDays(10);
         Assert.Equal(new CareerEvent(CareerEventKind.LegendsWarning, 1), gang.NextEvent());
         gang.SkipToNextEvent();
@@ -244,7 +244,7 @@ public class CareerLegendsTests
         var gang = Running(CareerTunes.Quiet);
         int day = gang.Day;
         var act = gang.CompleteLegendsMission(met: false)!.Act;
-        Assert.Equal((ActOutcome.Running, 0, day + CareerTunes.Default.SortieDays), (act.Outcome, act.NextMission, gang.Day));
+        Assert.Equal((ActOutcome.Running, 0, day + CareerTunes.Default.Contracts.SortieDays), (act.Outcome, act.NextMission, gang.Day));
 
         gang.CompleteLegendsMission(met: true);
         Assert.Equal(1, act.NextMission);
@@ -274,7 +274,7 @@ public class CareerLegendsTests
     [Fact]
     public void AnActAndAnEventOnOneDay_TheActFirst_TheEventDueAtItsEnd()
     {
-        var gang = Gang(CareerTunes.Quiet with { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Payday] = 1.0 }, LegendsFirstWeek = 2 });
+        var gang = Gang(CareerTunes.Quiet with { Travel = CareerTunes.Quiet.Travel with { EventChances = new Dictionary<EventTrigger, double> { [EventTrigger.Payday] = 1.0 } }, Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2 } });
 
         // A grievance holds on a sullen crew, so the payday's event fires.
         foreach (var member in gang.Hands.Crew.Skip(1))
@@ -302,7 +302,7 @@ public class CareerLegendsTests
     [Fact]
     public void TheCollectors_HeldThroughAnAct_StillComeDueAtItsEnd()
     {
-        var gang = Gang(CareerTunes.Quiet with { Collectors = true, LegendsFirstWeek = 2 });
+        var gang = Gang(CareerTunes.Quiet with { Contracts = CareerTunes.Quiet.Contracts with { Collectors = true }, Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2 } });
         gang.Ledger.TrySpend(gang.Day, LedgerCategory.Event, gang.Ledger.Cash, "broke");
         gang.AdvanceDays(14);
         Assert.Same(gang.Legends.Acts[0], gang.Legends.Running);
@@ -378,14 +378,14 @@ public class CareerLegendsTests
         var dead = gang.Hands.Crew.First(c => c.IsPilot && c.Role != CrewRole.Captain);
         var survivors = gang.Hands.Crew.Where(c => c != dead && c.Role != CrewRole.Captain).ToList();
         Assert.NotEmpty(survivors);
-        Assert.True(gang.Tunes.MoraleDeath > 0);
+        Assert.True(gang.Tunes.Crew.MoraleDeath > 0);
         var before = survivors.Select(c => c.Morale).ToList();
         var flown = new SortieResult { PrimaryMet = true, Planes = { new PlaneReport { Plane = 1, Pilot = dead.Id, Crashed = true, Injury = InjuryOutcome.Killed } } };
 
         gang.CompleteLegendsMission(met: true, flown: flown);
 
         Assert.DoesNotContain(dead, gang.Hands.Crew);
-        Assert.Equal(before.Select(m => Math.Max(0, m - gang.Tunes.MoraleDeath)), survivors.Select(c => c.Morale));
+        Assert.Equal(before.Select(m => Math.Max(0, m - gang.Tunes.Crew.MoraleDeath)), survivors.Select(c => c.Morale));
         Assert.All(survivors, c => Assert.Equal(MoraleCause.Killed, c.MoraleCause));
     }
 
@@ -523,7 +523,7 @@ public class CareerLegendsTests
 
         var cli = Spec.SessionSpec.Parse(new[] { "--mute" });
         var host = Spec.SessionSpec.FromLegends(cli, 1, seated, new[] { StockAirframes.Node(10) });
-        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host)!))!;
+        var word = CareerCoop.Read(CareerCoop.Write(CareerCoop.Of(host.World)!))!;
         Assert.Equal((int?)1, word.Legends);
         var guest = CareerCoop.GuestSpec(cli, word, 2)!;
         Assert.Equal(("", (int?)1, false, (CareerSortieSpec?)null), (guest.World.CampaignProfile, guest.World.CampaignMissionSeq, guest.World.Career, guest.World.CareerSortie));
@@ -550,7 +550,7 @@ public class CareerLegendsTests
         Assert.True(feature.Open(gang.Name));
         var settled = feature.Current!;
         Assert.Equal((null, (int?)null), (settled.Jobs.Launch, settled.Jobs.LaunchLegends));
-        Assert.Equal((1, day + settled.Tunes.SortieDays, 0), (settled.Planes[0].Sorties, settled.Day, settled.Legends.Running!.Next));
+        Assert.Equal((1, day + settled.Tunes.Contracts.SortieDays, 0), (settled.Planes[0].Sorties, settled.Day, settled.Legends.Running!.Next));
         Assert.DoesNotContain(settled.Ledger.Entries, e => e.Category == LedgerCategory.ContractFee);
         Assert.Null(store.Load(gang.Name)!.Jobs.Launch);
 
@@ -568,9 +568,9 @@ public class CareerLegendsTests
     public void TheHub_NamesTheAct_OnlyWithTheCalendarOn()
     {
         var gang = Gang(CareerTunes.Quiet);
-        var off = CareerState.New("Off Gang", Seed, new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1 } }, CareerTunes.Quiet with { LegendsOn = false });
+        var off = CareerState.New("Off Gang", Seed, new[] { new CustomPlaneDef { Name = "Rusty", Airframe = 10, Engine = 1 } }, CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsOn = false } });
         var kapuai = CareerPorts.All.First(p => p.Region == CareerRegion.Hawaii);
-        int warned = 21 - CareerTunes.Quiet.LegendsWarningDays;
+        int warned = 21 - CareerTunes.Quiet.Heat.LegendsWarningDays;
         gang.AdvanceDays(warned);
         off.AdvanceDays(warned);
         Assert.Contains("Legends: Hawaii act, day 21", CareerChartContent.Coming(gang));
@@ -661,7 +661,7 @@ public class CareerLegendsTests
     // A gang started in act <paramref name="index"/>'s region, the acts a week apart from week 2, so that act runs and every earlier one is skipped.
     private static CareerState ActGang(int index)
     {
-        var gang = Gang(CareerTunes.Quiet with { LegendsFirstWeek = 2, LegendsWeeksApart = 1 }, new CareerOptions(Region: Legends.Shipped[index].Region));
+        var gang = Gang(CareerTunes.Quiet with { Heat = CareerTunes.Quiet.Heat with { LegendsFirstWeek = 2, LegendsWeeksApart = 1 } }, new CareerOptions(Region: Legends.Shipped[index].Region));
         gang.AdvanceDays((index + 1) * CareerTunes.DaysPerWeek);
         Assert.Same(gang.Legends.Acts[index], gang.Legends.Running);
         return gang;
@@ -675,6 +675,6 @@ public class CareerLegendsTests
             warhawk.Guns[0] = new GunChoice(2, false);
             return warhawk;
         }).ToArray();
-        return CareerState.New("Legends Gang", Seed, warhawks, tunes with { LegendsOn = true }, options);
+        return CareerState.New("Legends Gang", Seed, warhawks, tunes with { Heat = tunes.Heat with { LegendsOn = true } }, options);
     }
 }

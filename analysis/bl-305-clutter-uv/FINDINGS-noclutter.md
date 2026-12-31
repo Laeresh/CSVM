@@ -111,7 +111,7 @@ terms: `terpat01` terrain patches 34 %, `terpat01-128` 19 %, `cliff01/02/03-tran
 ### The `fvol` result kills SUBFACE outright
 
 The 102 untextured C5 flagged polygons — and **45 of C1's 49** — belong to `fvol*` nodes: the
-invisible fog/flight volumes (`WorldBuilder.IsFogVolumeNode` skips them from the render entirely).
+invisible fog/flight volumes (`FogVolumeSpec.IsFogVolumeNode` skips them from the render entirely).
 Per box:
 
 ```

@@ -123,7 +123,7 @@ public sealed class RosterAce
         {
             Traits = Traits | PilotTraits.RivalAce,
             Rival = Gang,
-            Wage = tunes.WageFor(CrewRole.Pilot, Skills.Average()),
+            Wage = tunes.Crew.WageFor(CrewRole.Pilot, Skills.Average()),
             Morale = tunes.CaptiveRecruitMorale,
             MoraleCause = MoraleCause.Recruited,
             Person = Person,
@@ -187,7 +187,7 @@ public sealed record TakenOffer(string Port, int Id, int ExpiresOn, string Rival
 public sealed record AllianceNews(int Day, string Gang, string Ally, bool Formed, PactKind? Pact = null);
 
 /// <summary>
-/// The career's rival gangs and their aces' roster. <see cref="Roll"/> picks <see cref="CareerTunes.RivalCount"/>
+/// The career's rival gangs and their aces' roster. <see cref="Roll"/> picks <see cref="HeatTunes.RivalCount"/>
 /// of the faction table's pirate gangs, pure in the career's seed. It mints each a leader and lieutenants.
 /// <see cref="Review"/> adds a hated security company or nation.
 /// <see cref="Tick"/> is the weekly simulation at payday. Pirate gangs ally and part there. Every draw is on a stream of its own, so no board
@@ -248,22 +248,22 @@ public sealed class Rivals
     internal Casting? People { get; set; }
 
     /// <summary>The active rivals of <paramref name="seed"/>, the pirate gangs picked without repeats. Each has a
-    /// home region (repeating only past five), a strength in <see cref="CareerTunes.RivalStrength"/> and a grudge of 0.
-    /// Each has a leader and <see cref="CareerTunes.RivalLieutenants"/> lieutenants, some cast by <paramref name="people"/>.</summary>
+    /// home region (repeating only past five), a strength in <see cref="HeatTunes.RivalStrength"/> and a grudge of 0.
+    /// Each has a leader and <see cref="HeatTunes.RivalLieutenants"/> lieutenants, some cast by <paramref name="people"/>.</summary>
     public static Rivals Roll(ulong seed, Factions factions, AceNames names, CareerTunes tunes, Casting? people = null)
     {
         ArgumentNullException.ThrowIfNull(tunes);
         var rivals = new Rivals(seed, factions, names) { People = people };
         var gangs = factions.All.Where(f => f.Kind == FactionKind.PirateGang).ToList();
-        int count = Math.Clamp(tunes.RivalCount, 0, gangs.Count);
+        int count = Math.Clamp(tunes.Heat.RivalCount, 0, gangs.Count);
         var homes = Shuffled(Enum.GetValues<CareerRegion>().Length, Math.Min(count, Enum.GetValues<CareerRegion>().Length), CareerDice.For(seed, "rival-home"));
         var chosen = Shuffled(gangs.Count, count, CareerDice.For(seed, "rivals")).OrderBy(i => i).ToList();
         for (int n = 0; n < chosen.Count; n++)
         {
             var gang = gangs[chosen[n]];
             var dice = CareerDice.For(seed, "rival", chosen[n]);
-            var rival = new Rival(gang.Id, (CareerRegion)homes[n % homes.Length], dice.Range(0, tunes.RivalStrength.Min, tunes.RivalStrength.Max),
-                dice.Range(1, tunes.RivalLieutenants.Min, tunes.RivalLieutenants.Max));
+            var rival = new Rival(gang.Id, (CareerRegion)homes[n % homes.Length], dice.Range(0, tunes.Heat.RivalStrength.Min, tunes.Heat.RivalStrength.Max),
+                dice.Range(1, tunes.Heat.RivalLieutenants.Min, tunes.Heat.RivalLieutenants.Max));
             rivals._gangs.Add(rival);
             rivals.Mint(gang.Id, tunes).Leader = true;
             for (int i = 0; i < rival.Lieutenants; i++)
@@ -278,13 +278,13 @@ public sealed class Rivals
     /// <summary>The active rival that is faction <paramref name="faction"/>, or null.</summary>
     public Rival? Of(string? faction) => _gangs.Find(r => r.Faction == faction);
 
-    /// <summary>A rival's strength: its fleet (<see cref="Rival.Strength"/>) and <see cref="CareerTunes.RivalStrengthPerAce"/>
+    /// <summary>A rival's strength: its fleet (<see cref="Rival.Strength"/>) and <see cref="HeatTunes.RivalStrengthPerAce"/>
     /// for each living ace on its roster, a captive's left out.</summary>
     public int StrengthOf(Rival rival, CareerTunes tunes)
     {
         ArgumentNullException.ThrowIfNull(rival);
         ArgumentNullException.ThrowIfNull(tunes);
-        return rival.Strength + (tunes.RivalStrengthPerAce * RosterOf(rival.Faction).Count(a => a.State == AceState.Active));
+        return rival.Strength + (tunes.Heat.RivalStrengthPerAce * RosterOf(rival.Faction).Count(a => a.State == AceState.Active));
     }
 
     /// <summary>The active rivals' faction ids homed in <paramref name="region"/>.</summary>
@@ -363,7 +363,7 @@ public sealed class Rivals
 
         var dice = CareerDice.For(_seed, HatedStream, index);
         var home = CareerPorts.All.FirstOrDefault(p => p.Nation == faction)?.Region ?? (CareerRegion)dice.Range(0, 0, Enum.GetValues<CareerRegion>().Length - 1);
-        var rival = new Rival(faction, home, dice.Range(1, tunes.RivalStrength.Min, tunes.RivalStrength.Max), dice.Range(2, tunes.RivalLieutenants.Min, tunes.RivalLieutenants.Max))
+        var rival = new Rival(faction, home, dice.Range(1, tunes.Heat.RivalStrength.Min, tunes.Heat.RivalStrength.Max), dice.Range(2, tunes.Heat.RivalLieutenants.Min, tunes.Heat.RivalLieutenants.Max))
         {
             Grudge = tunes.RivalGrudgeLine,
         };
@@ -396,15 +396,15 @@ public sealed class Rivals
     }
 
     /// <summary>Applies a flown <paramref name="contract"/> against an active rival. Its grudge rises by
-    /// <see cref="CareerTunes.RivalGrudgeFlown"/> and a share per enemy downed and per prize taken. Met, it is beaten.
-    /// Every rival, the target, its ally or a team 3 rival, loses <see cref="CareerTunes.RivalStrengthPerDown"/> a plane of it the gang downed.</summary>
+    /// <see cref="HeatTunes.RivalGrudgeFlown"/> and a share per enemy downed and per prize taken. Met, it is beaten.
+    /// Every rival, the target, its ally or a team 3 rival, loses <see cref="HeatTunes.RivalStrengthPerDown"/> a plane of it the gang downed.</summary>
     internal void Weigh(Contract contract, SortieResult result, CareerTunes tunes)
     {
         foreach (var down in result.EnemyDowns.Where(d => d.ByGang))
         {
             if (Of(down.Faction ?? contract.TargetFaction) is { } hit)
             {
-                hit.Strength = Math.Max(tunes.RivalMinStrength, hit.Strength - tunes.RivalStrengthPerDown);
+                hit.Strength = Math.Max(tunes.Heat.RivalMinStrength, hit.Strength - tunes.Heat.RivalStrengthPerDown);
             }
         }
 
@@ -414,22 +414,22 @@ public sealed class Rivals
         }
 
         // A team 3 plane is another gang's (B11), so it raises no grudge here.
-        rival.Grudge += tunes.RivalGrudgeFlown + (tunes.RivalGrudgePerDown * result.EnemyDowns.Count(d => d.ByGang && !d.Third))
-            + (tunes.RivalGrudgePerPrize * result.Prizes.Count);
+        rival.Grudge += tunes.Heat.RivalGrudgeFlown + (tunes.Heat.RivalGrudgePerDown * result.EnemyDowns.Count(d => d.ByGang && !d.Third))
+            + (tunes.Heat.RivalGrudgePerPrize * result.Prizes.Count);
         rival.Beaten |= result.PrimaryMet;
     }
 
-    /// <summary>An escaped <paramref name="ace"/> is away for <see cref="CareerTunes.AceReturnWeeks"/> and keeps a grudge.
+    /// <summary>An escaped <paramref name="ace"/> is away for <see cref="HeatTunes.AceReturnWeeks"/> and keeps a grudge.
     /// It comes back in its gang's next dearer airframe or with a point on its lowest skill.</summary>
     internal void Escape(RosterAce ace, int week, CareerTunes tunes)
     {
         ace.Grudge = true;
-        ace.ReturnsOnWeek = week + tunes.AceReturnWeeks;
+        ace.ReturnsOnWeek = week + tunes.Heat.AceReturnWeeks;
         var better = Factions.AirframesOfLivery(ace.Law ? _factions.Of(ace.Gang)?.Livery : LiveryOf(ace.Gang)).Where(a => MissionGenerator.PlaneValue(a) > MissionGenerator.PlaneValue(ace.Airframe))
             .OrderBy(MissionGenerator.PlaneValue).ThenBy(a => a).ToList();
         int lowest = Array.IndexOf(ace.Skills, ace.Skills.Min());
         bool raise = ace.Skills[lowest] < CrewMember.MaxSkill;
-        if (better.Count > 0 && (!raise || CareerDice.For(_seed, "ace-return", ace.Id, week).Unit(0) < tunes.AceReturnPlaneChance))
+        if (better.Count > 0 && (!raise || CareerDice.For(_seed, "ace-return", ace.Id, week).Unit(0) < tunes.Heat.AceReturnPlaneChance))
         {
             ace.Airframe = better[0];
         }
@@ -446,14 +446,14 @@ public sealed class Rivals
         _taken.RemoveAll(t => t.ExpiresOn < day);
         foreach (var rival in _gangs)
         {
-            rival.Strength = Math.Clamp(rival.Strength + (rival.Beaten ? -tunes.RivalShrink : tunes.RivalGrowth), tunes.RivalMinStrength, tunes.RivalMaxStrength);
+            rival.Strength = Math.Clamp(rival.Strength + (rival.Beaten ? -tunes.Heat.RivalShrink : tunes.Heat.RivalGrowth), tunes.Heat.RivalMinStrength, tunes.Heat.RivalMaxStrength);
             rival.Beaten = false;
             Staff(rival, week, tunes);
             Take(rival, week, ports, tunes);
         }
 
         // A fresh career opens with no pact: the strengths it rolled are not yet the career's doing.
-        if (week >= tunes.AllyFromWeek)
+        if (week >= tunes.Heat.AllyFromWeek)
         {
             ReviewPacts(day, tunes);
         }
@@ -537,7 +537,7 @@ public sealed class Rivals
         int lieutenants = RosterOf(rival.Faction).Count(a => a.State == AceState.Active && !a.Leader);
         for (int missing = rival.Lieutenants - lieutenants - rival.Openings.Count; missing > 0; missing--)
         {
-            rival.Openings.Add(week + tunes.RivalReplaceWeeks);
+            rival.Openings.Add(week + tunes.Heat.RivalReplaceWeeks);
         }
     }
 
@@ -547,7 +547,7 @@ public sealed class Rivals
     {
         var dice = CareerDice.For(_seed, TakeStream, week, TableIndex(rival.Faction));
         bool gang = _factions.IsGang(rival.Faction);
-        if (dice.Unit(0) >= rival.Strength * tunes.RivalTakeChancePerStrength)
+        if (dice.Unit(0) >= rival.Strength * tunes.Heat.RivalTakeChancePerStrength)
         {
             return;
         }
@@ -584,8 +584,8 @@ public sealed class Rivals
             }
 
             int low = Math.Min(Power(gang), Power(ally)), high = Math.Max(Power(gang), Power(ally));
-            bool holds = gang.Pact == PactKind.AgainstGang ? Grudged(gang) && Grudged(ally) && low >= tunes.AllyWeakBelow
-                : low < tunes.AllyStrongFrom && high >= tunes.AllyWeakBelow;
+            bool holds = gang.Pact == PactKind.AgainstGang ? Grudged(gang) && Grudged(ally) && low >= tunes.Heat.AllyWeakBelow
+                : low < tunes.Heat.AllyStrongFrom && high >= tunes.Heat.AllyWeakBelow;
             if (!holds && TableIndex(gang.Faction) < TableIndex(ally.Faction))
             {
                 Part(gang, ally);
@@ -593,15 +593,15 @@ public sealed class Rivals
         }
 
         var free = gangs.Where(g => g.Ally == null).ToList();
-        var sworn = free.Where(g => Power(g) >= tunes.AllyStrongFrom && Grudged(g)).ToList();
+        var sworn = free.Where(g => Power(g) >= tunes.Heat.AllyStrongFrom && Grudged(g)).ToList();
         for (int i = 0; i + 1 < sworn.Count; i += 2)
         {
             Form(sworn[i], sworn[i + 1], PactKind.AgainstGang);
         }
 
-        foreach (var weak in free.Where(g => g.Ally == null && Power(g) < tunes.AllyWeakBelow).ToList())
+        foreach (var weak in free.Where(g => g.Ally == null && Power(g) < tunes.Heat.AllyWeakBelow).ToList())
         {
-            if (free.Where(g => g.Ally == null && g != weak && Power(g) >= tunes.AllyStrongFrom).OrderByDescending(Power).FirstOrDefault() is { } strong)
+            if (free.Where(g => g.Ally == null && g != weak && Power(g) >= tunes.Heat.AllyStrongFrom).OrderByDescending(Power).FirstOrDefault() is { } strong)
             {
                 Form(weak, strong, PactKind.Shelter);
             }

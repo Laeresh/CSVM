@@ -5,7 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using CSVM.Flight.Hangar;
-using CSVM.Mech3;
+using CSVM.Mech3.Generated;
 using CSVM.Session.Career;
 using CSVM.Spec;
 using Xunit;
@@ -72,13 +72,13 @@ public class CareerTimeRollTests
     {
         Assert.NotEmpty(Committed.Variants(BiomeProfile.Named("appalachia")!.Chapter));
         var rolls = Contracts(BiomeProfile.Named("appalachia")!.Chapter, "appalachia").Select(c => ContractModifiers.Roll(c, Committed, Tunes)).ToList();
-        foreach (var (time, chance) in Tunes.TimeChances)
+        foreach (var (time, chance) in Tunes.Contracts.TimeChances)
         {
             Assert.InRange(rolls.Count(m => m.Time == time) / (double)Seeds, chance - 0.03, chance + 0.03);
         }
 
         Assert.All(rolls, m => Assert.True(m.Weather == null && !m.Night));
-        Assert.Equal(1.0, Tunes.TimeChances.Sum(t => t.Chance), 9);
+        Assert.Equal(1.0, Tunes.Contracts.TimeChances.Sum(t => t.Chance), 9);
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public class CareerTimeRollTests
         var flown = Gang().CompleteSortie(new SortieResult { PrimaryMet = true, NightFlown = true });
         var day = Gang();
         var plain = day.CompleteSortie(new SortieResult { PrimaryMet = true });
-        Assert.Equal(plain.Fee + (int)Math.Round(plain.Fee * Tunes.WeatherFeeShare, MidpointRounding.AwayFromZero), flown.Fee);
+        Assert.Equal(plain.Fee + (int)Math.Round(plain.Fee * Tunes.Contracts.WeatherFeeShare, MidpointRounding.AwayFromZero), flown.Fee);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class CareerTimeRollTests
     {
         var races = Contracts(BiomeProfile.Named("appalachia")!.Chapter, "appalachia", JobType.AirRace).ToList();
         var rolls = races.Select(c => (c, m: ContractModifiers.Roll(c, Committed, Tunes))).ToList();
-        foreach (var (time, chance) in Tunes.TimeChances)
+        foreach (var (time, chance) in Tunes.Contracts.TimeChances)
         {
             Assert.InRange(rolls.Count(r => r.m.Time == time) / (double)Seeds, chance - 0.03, chance + 0.03);
         }

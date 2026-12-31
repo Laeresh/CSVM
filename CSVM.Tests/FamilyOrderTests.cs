@@ -7,12 +7,12 @@ using Xunit;
 namespace CSVM.Tests;
 
 /// <summary>
-/// The family order, enforced over compiled metadata. Every <c>CSVM.*</c> namespace belongs to one
-/// ranked family, and a type may name only types in its own family or a lower one. The rank table
-/// below is the only copy of the order; <c>docs/architecture.md</c> points here. Each reference
-/// that breaks the order today is an exact type pair in <see cref="Allowed"/>. That list only
-/// shrinks: a new pair fails, and so does an entry the code no longer produces. The scan reads
-/// IL, so a <c>const</c> the compiler inlined is invisible to it.
+/// The family order, enforced over compiled metadata and the source. Every <c>CSVM.*</c> namespace
+/// belongs to one ranked family, and the namespaces of a family stand in an order of their own. A
+/// type may name only types in its own namespace or a lower one. The two tables below are the only
+/// copy of the order. The source is read because the compiler inlines a <c>const</c>
+/// (<see cref="SourceReferenceScan"/>).
+/// ⚠ Keep no list of exceptions: move the type down, or give the lower namespace an interface.
 /// </summary>
 [Trait("Tier", "Quick")]
 public sealed class FamilyOrderTests
@@ -40,33 +40,85 @@ public sealed class FamilyOrderTests
         ("CSVM.Testing", 16),
     };
 
-    // A documented dispatch, not a debt: the probe runner hands a scripted run to the harness.
-    private static readonly (string From, string To)[] Exceptions =
+    // Lowest first, for each family of more than one namespace. A name here is exact, no prefix.
+    private static readonly string[][] Inside =
     {
-        ("CSVM.Tooling", "CSVM.Testing"),
+        new[]
+        {
+            "CSVM.Mech3.Files", "CSVM.Mech3.Paint", "CSVM.Mech3", "CSVM.Mech3.Vegetation", "CSVM.Mech3.City",
+            "CSVM.Mech3.Generated", "CSVM.Mech3.Scene", "CSVM.Mech3.Anim",
+        },
+        new[]
+        {
+            "CSVM.Flight.Weapons", "CSVM.Flight.Modes", "CSVM.Flight.Airframe", "CSVM.Flight.Camera",
+            "CSVM.Flight.Audio", "CSVM.Flight.Ai", "CSVM.Flight.Hud", "CSVM.Flight.Rigs", "CSVM.Flight.Hangar",
+        },
+        new[]
+        {
+            "CSVM.Session.Objectives", "CSVM.Session.Roster", "CSVM.Session.World",
+            "CSVM.Session.Campaign", "CSVM.Session.InstantAction", "CSVM.Session.Career",
+        },
+        new[]
+        {
+            "CSVM.UI.Menu", "CSVM.UI.Hangar", "CSVM.UI.Campaign", "CSVM.UI.Paint",
+            "CSVM.UI.Screens", "CSVM.UI.Menu.Original", "CSVM.UI.Overlays", "CSVM.UI.Labs",
+        },
     };
 
-    private static readonly string[] Allowed = Array.Empty<string>();
+    // A documented dispatch, not a debt: the probe runner hands a scripted run to the harness. The players' build
+    // compiles that one place out with the whole of Testing (CSVM.csproj), so a second type here breaks the release.
+    private static readonly (string From, string To)[] Exceptions =
+    {
+        ("CSVM.Tooling.ProbeRunner", "CSVM.Testing"),
+    };
+
+    private static readonly Lazy<IReadOnlyList<(string Path, string Text)>> Source =
+        new(() => SourceReferenceScan.Read(Path.Combine(TestData.RepoRoot, "CSVM", "src")));
+
+    private static readonly Lazy<List<(string From, string To)>> AllPairs = new(Pairs);
 
     [Fact]
     public void NoFamilyNamesAFamilyAboveIt()
     {
-        var upward = Pairs()
+        var upward = AllPairs.Value
             .Where(p => Rank(Namespace(p.To)) > Rank(Namespace(p.From)))
-            .Where(p => !Exceptions.Any(e => Under(Namespace(p.From), e.From) && Under(Namespace(p.To), e.To)))
+            .Where(p => !Exceptions.Any(e => Under(p.From, e.From) && Under(Namespace(p.To), e.To)))
             .Select(p => $"{p.From} -> {p.To}")
-            .ToHashSet(StringComparer.Ordinal);
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
 
-        var added = upward.Where(p => Array.IndexOf(Allowed, p) < 0).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        var stale = Allowed.Where(p => !upward.Contains(p)).ToList();
-
-        Assert.True(added.Count == 0, "New upward references:" + Lines(added));
-        Assert.True(stale.Count == 0, "Allowlist entries the code no longer produces:" + Lines(stale));
-        Assert.Equal(Allowed.OrderBy(p => p, StringComparer.Ordinal), Allowed);
+        Assert.True(upward.Count == 0, "Upward references between families:" + Lines(upward));
     }
 
     [Fact]
-    public void EveryNamespaceHasARank()
+    public void NoNamespaceNamesOneAboveItInItsFamily()
+    {
+        var upward = AllPairs.Value
+            .Where(p => Above(Namespace(p.From), Namespace(p.To)))
+            .Select(p => $"{p.From} -> {p.To}")
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(upward.Count == 0, "Upward references inside a family:" + Lines(upward));
+    }
+
+    /// <summary>A constant read bare through a <c>using static</c> is in neither the metadata nor the
+    /// source scan, so the directive itself may not point upward.</summary>
+    [Fact]
+    public void NoUsingStaticPointsUpward()
+    {
+        var statics = SourceReferenceScan.StaticUsings(Source.Value);
+        var upward = statics
+            .Where(u => Rank(Namespace(u.Type)) > Rank(u.Namespace) || Above(u.Namespace, Namespace(u.Type)))
+            .Select(u => $"{u.Place} using static {u.Type}")
+            .ToList();
+
+        Assert.NotEmpty(statics);
+        Assert.True(upward.Count == 0, "Upward using static:" + Lines(upward));
+    }
+
+    [Fact]
+    public void EveryNamespaceHasAPlace()
     {
         var namespaces = AssemblyDependencyScan.Namespaces(AssemblyPath())
             .Where(n => n == "CSVM" || n.StartsWith("CSVM.", StringComparison.Ordinal))
@@ -77,41 +129,28 @@ public sealed class FamilyOrderTests
 
         Assert.True(unranked.Count == 0, "Namespaces with no row in the family table:" + Lines(unranked));
         Assert.True(unused.Count == 0, "Family rows that match no namespace:" + Lines(unused));
+
+        var shared = namespaces.GroupBy(Family).Where(f => f.Count() > 1).SelectMany(f => f);
+        Assert.Equal(shared.OrderBy(n => n, StringComparer.Ordinal), Inside.SelectMany(n => n).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.All(Inside, order => Assert.Single(order.Select(Family).Distinct()));
     }
 
+    /// <summary>Narrower than the order, which would let the camera name the weapons and the modes.</summary>
     [Fact]
-    public void WithinFamilyRulesHold()
+    public void FlightCameraNamesOnlyAirframeInFlight()
     {
-        var rules = new (string Rule, Func<string, bool> From, Func<string, bool> To)[]
-        {
-            ("Flight.Camera names only Flight.Airframe in Flight",
-                n => Under(n, "CSVM.Flight.Camera"),
-                n => Under(n, "CSVM.Flight") && !Under(n, "CSVM.Flight.Camera") && !Under(n, "CSVM.Flight.Airframe")),
-            ("nothing else in Flight names Flight.Hangar",
-                n => Under(n, "CSVM.Flight") && !Under(n, "CSVM.Flight.Hangar"),
-                n => Under(n, "CSVM.Flight.Hangar")),
-            ("nothing else in UI names UI.Labs",
-                n => Under(n, "CSVM.UI") && !Under(n, "CSVM.UI.Labs"),
-                n => Under(n, "CSVM.UI.Labs")),
-            ("UI.Hangar names only UI.Boards and the shared UI.Menu in UI",
-                n => Under(n, "CSVM.UI.Hangar"),
-                n => Under(n, "CSVM.UI") && !Under(n, "CSVM.UI.Hangar") && !Under(n, "CSVM.UI.Boards") && n != "CSVM.UI.Menu"),
-        };
-
-        var pairs = Pairs();
-        var broken = rules
-            .SelectMany(r => pairs
-                .Where(p => r.From(Namespace(p.From)) && r.To(Namespace(p.To)))
-                .Select(p => $"{r.Rule}: {p.From} -> {p.To}"))
+        var broken = AllPairs.Value
+            .Where(p => Namespace(p.From) == "CSVM.Flight.Camera" && Family(Namespace(p.To)) == "CSVM.Flight" && Namespace(p.To) != "CSVM.Flight.Airframe")
+            .Select(p => $"{p.From} -> {p.To}")
             .ToList();
 
-        Assert.True(broken.Count == 0, "Within-family rules broken:" + Lines(broken));
+        Assert.True(broken.Count == 0, "Flight.Camera names more than Flight.Airframe in Flight:" + Lines(broken));
     }
 
     private static string AssemblyPath() => Path.Combine(AppContext.BaseDirectory, "CSVM.dll");
 
-    // Every CSVM type pair across two namespaces. A nested type, compiler-generated or not,
-    // carries its owner's name before a slash, so both ends fold to the owner.
+    // Every CSVM type pair across two namespaces, out of the metadata and the source. A nested type
+    // carries its owner's name before a slash, compiler-generated or not, so both ends fold to the owner.
     private static List<(string From, string To)> Pairs() =>
         AssemblyDependencyScan.Violations(
                 AssemblyPath(),
@@ -119,14 +158,16 @@ public sealed class FamilyOrderTests
                 name => name.StartsWith("CSVM.", StringComparison.Ordinal))
             .Select(v => v.Split(" -> ", 2, StringSplitOptions.None))
             .Select(v => (From: Owner(v[0]), To: Owner(v[1])))
+            .Concat(SourceReferenceScan.References(Source.Value).Select(r => (r.From, r.To)))
             .Where(p => Namespace(p.From) != Namespace(p.To))
             .Distinct()
             .ToList();
 
+    // The source writes a generic type without the arity its metadata name ends in.
     private static string Owner(string type)
     {
-        int nested = type.IndexOf('/');
-        return nested < 0 ? type : type[..nested];
+        int end = type.IndexOfAny(new[] { '/', '`' });
+        return end < 0 ? type : type[..end];
     }
 
     private static string Namespace(string type)
@@ -135,8 +176,15 @@ public sealed class FamilyOrderTests
         return dot < 0 ? string.Empty : type[..dot];
     }
 
+    private static string Family(string ns) =>
+        Families.Select(f => f.Prefix).Where(p => Under(ns, p)).OrderByDescending(p => p.Length).FirstOrDefault(string.Empty);
+
     private static int Rank(string ns) =>
-        Families.Where(f => Under(ns, f.Prefix)).OrderByDescending(f => f.Prefix.Length).Select(f => f.Rank).DefaultIfEmpty(-1).First();
+        Families.Where(f => f.Prefix == Family(ns)).Select(f => f.Rank).DefaultIfEmpty(-1).First();
+
+    // Whether to stands above from in one family's own order.
+    private static bool Above(string from, string to) =>
+        Inside.FirstOrDefault(order => order.Contains(from)) is { } order && Array.IndexOf(order, to) > Array.IndexOf(order, from);
 
     private static bool Under(string ns, string prefix) =>
         ns == prefix || ns.StartsWith(prefix + ".", StringComparison.Ordinal);
