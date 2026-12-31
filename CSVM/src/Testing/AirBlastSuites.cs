@@ -40,12 +40,15 @@ internal static class AirBlastSuites
             var clock = GameClock.Current;
             var factory = new WorldEffectsFactory(SessionSpec.Parse(Array.Empty<string>()), ctx.Host, () => Vector3.Zero, new EffectAmbience());
             var projectiles = new ProjectilePool(textures, null, null);
+            // The world is shared with later suites, whose effects would go on playing in this one's runtime.
+            var runtime = world.Session.Runtime;
+            var (effect, effectStop, copyMoving) = (runtime.ExternalEffect, runtime.ExternalEffectStop, runtime.CopyMoving);
             try
             {
                 GameClock.Current = null;
                 ctx.Host.AddChild(projectiles);
                 var roster = Roster(ctx, world, textures, factory, projectiles);
-                var effects = factory.EnsureWorldEffects(world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, world.Session.Runtime, projectiles)!;
+                var effects = factory.EnsureWorldEffects(world.Gamez, world.Session.Builder.Scene, textures, world.Session.Program, runtime, projectiles)!;
 
                 ctx.Check(factory.AirBlasts == null, $"Original builds no air blasts");
                 using (var plane = new Doomed(roster, factory, ctx.PlaneName, 0))
@@ -105,6 +108,7 @@ internal static class AirBlastSuites
             {
                 GraphicsMode.Resolve(GraphicsMode.Default);
                 factory.FollowGraphicsMode();
+                (runtime.ExternalEffect, runtime.ExternalEffectStop, runtime.CopyMoving) = (effect, effectStop, copyMoving);
                 GameClock.Current = clock;
                 projectiles.Free();
                 textures.Dispose();
