@@ -8,7 +8,7 @@ using Godot;
 namespace CSVM.UI.Paint;
 
 /// <summary>The right column: the job's three default colours, each a picker, with the button that paints its zone under
-/// it. Then the free paint's colour, light and dark, which surface takes the paint, and what the flat view shows.</summary>
+/// it, and its three decals. Then the free paint's colour, light and dark, which surface takes the paint, and what the flat view shows.</summary>
 internal sealed partial class PaintLayerPanel : PanelContainer
 {
     private readonly PaintPen _pen;
@@ -17,6 +17,10 @@ internal sealed partial class PaintLayerPanel : PanelContainer
     // What only the flat view needs.
     private readonly VBoxContainer _flat = new();
     private readonly ColorPickerButton[] _colours = new ColorPickerButton[3];
+    private readonly Button[] _decals = new Button[3];
+
+    // What only painting needs.
+    private readonly List<Control> _painting = new();
     private readonly ColorPickerButton _free = Picker();
     private readonly Dictionary<PaintInk, Button> _inks = new();
     private readonly Dictionary<PaintViewKind, Button> _views = new();
@@ -40,6 +44,7 @@ internal sealed partial class PaintLayerPanel : PanelContainer
                 ColourPicked?.Invoke(slot, new[] { (byte)button.Color.R8, (byte)button.Color.G8, (byte)button.Color.B8 });
                 InkPicked?.Invoke();
             };
+            button.ColorChanged += c => ColourMoved?.Invoke(slot, new[] { (byte)c.R8, (byte)c.G8, (byte)c.B8 });
             pickers.AddChild(button);
             Ink(zones, PaintInk.Zone1 + i, (i + 1).ToString(CultureInfo.InvariantCulture));
         }
@@ -58,10 +63,22 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         Ink(surface, PaintInk.Light, Lines.Text("paint.light"));
         Ink(surface, PaintInk.Dark, Lines.Text("paint.dark"));
 
+        var decals = Row();
+        foreach (var (name, slot) in new[] { "paint.part_nose", "paint.part_tail", "paint.part_wing" }.Select((n, i) => (n, i)))
+        {
+            var place = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+            decals.AddChild(place);
+            place.AddChild(new Label { Text = Lines.Text(name), HorizontalAlignment = HorizontalAlignment.Center });
+            var button = _decals[slot] = PaintLook.Press(string.Empty, () => DecalPressed?.Invoke(slot));
+            (button.ExpandIcon, button.IconAlignment, button.ClipText) = (true, HorizontalAlignment.Center, true);
+            place.AddChild(button);
+        }
+
         _column.AddChild(Surface);
         Texture = new CheckBox { Text = Lines.Text("paint.flat_view") };
         _column.AddChild(Texture);
         _column.AddChild(_flat);
+        _painting.AddRange(new Control[] { zones, paint, surface, Surface, Texture });
         _flat.AddChild(new Label { Text = Lines.Text("paint.view") });
         View(PaintViewKind.Finished, Lines.Text("paint.finished"));
         View(PaintViewKind.Zones, Lines.Text("paint.zones"));
@@ -81,10 +98,16 @@ internal sealed partial class PaintLayerPanel : PanelContainer
     /// <summary>Raised with the slot, 0 to 2, and its red, green and blue when a picker closes.</summary>
     public event Action<int, byte[]>? ColourPicked;
 
+    /// <summary>Raised with the same while the player still drags in the open picker.</summary>
+    public event Action<int, byte[]>? ColourMoved;
+
     /// <summary>Raised when an ink's button was pressed or a colour picker closed.</summary>
     public event Action? InkPicked;
 
     public event Action<PaintViewKind>? ViewPicked;
+
+    /// <summary>Raised with the slot, nose, tail or wing, whose decal is to be picked.</summary>
+    public event Action<int>? DecalPressed;
 
     /// <summary>Gets the choice between one surface and all places that share its texels.</summary>
     public PaintSurfacePicker Surface { get; } = new();
@@ -102,12 +125,30 @@ internal sealed partial class PaintLayerPanel : PanelContainer
 
     internal ColorPickerButton FreeColour => _free;
 
+    internal IReadOnlyList<Button> DecalButtons => _decals;
+
     public void Show(byte[][] colours)
     {
         for (int i = 0; i < _colours.Length; i++)
         {
             _colours[i].Color = Color.Color8(colours[i][0], colours[i][1], colours[i][2]);
         }
+    }
+
+    /// <summary>Shows the decals of the nose, the tail and the wing, null for none.</summary>
+    public void ShowDecals(IEnumerable<Texture2D?> pictures)
+    {
+        foreach (var (picture, button) in pictures.Zip(_decals))
+        {
+            (button.Icon, button.Text) = (picture, picture == null ? Lines.Text("paint.none") : string.Empty);
+        }
+    }
+
+    /// <summary>Leaves the colours and the decals alone, for the view of all planes, or brings the rest back.</summary>
+    public void ShowAll(bool on)
+    {
+        _painting.ForEach(c => c.Visible = !on);
+        _flat.Visible = !on && Texture.ButtonPressed;
     }
 
     /// <summary>Marks <paramref name="kind"/> as the view shown, without raising <see cref="ViewPicked"/>.</summary>
@@ -118,6 +159,11 @@ internal sealed partial class PaintLayerPanel : PanelContainer
         foreach (var button in _colours)
         {
             button.CustomMinimumSize = new Vector2(0f, 30f * scale);
+        }
+
+        foreach (var button in _decals)
+        {
+            button.CustomMinimumSize = new Vector2(0f, 36f * scale);
         }
 
         _free.CustomMinimumSize = new Vector2(30f * scale, 0f);

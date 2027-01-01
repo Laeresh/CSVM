@@ -294,7 +294,9 @@ public sealed class CustomPlaneDef
 
         if (job.Decals is { } decals)
         {
-            (NoseDecal, TailDecal, WingDecal) = (decals[0], decals[1], decals[2]);
+            // A slot the job leaves empty keeps the plane's pick: without one it would show the model's placeholder.
+            int Pick(int slot, int own) => decals[slot] >= 0 ? decals[slot] : own;
+            (NoseDecal, TailDecal, WingDecal) = (Pick(0, NoseDecal), Pick(1, TailDecal), Pick(2, WingDecal));
         }
 
         Clamp();

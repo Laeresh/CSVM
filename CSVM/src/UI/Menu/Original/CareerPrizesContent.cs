@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CSVM.Session.Career;
+using CSVM.Session.World;
 using static CSVM.UI.Menu.Original.CareerWords;
 
 namespace CSVM.UI.Menu.Original;
@@ -119,7 +120,7 @@ internal static class CareerPrizesContent
             {
                 int sale = (int)Math.Round(state.Zeppelin.ClassPrice(state.Zeppelin.Class) * state.Tunes.Market.OldHullSaleShare, MidpointRounding.AwayFromZero);
                 var keepTag = tag.Append(Utils.Lines.Format("career_market.keep_old_hull", Money(sale))).ToArray();
-                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", CareerZeppelinContent.Title(prize.Node)), sale), state.Spoils.KeepRefusal(index),
+                lines.Add((Cells(null, Utils.Lines.Format("career_market.zeppelin_keep", ZeppelinCatalogue.Title(prize.Node)), sale), state.Spoils.KeepRefusal(index),
                     () => career.KeepZeppelinPrize(index), keepTag));
             }
         }

@@ -281,13 +281,24 @@ the surface. `HidePart`, `ShowPart` and `ShowParts` say which parts stand there:
 and surfaces for `PaintSession`. `Faces` is the `PaintedPlane`, made on
 another thread. `Look` turns to a side, and does nothing while the mouse holds the plane.
 
+## src/UI/Paint/PaintOverview.cs
+The view behind the top row's All Planes, which `PaintWorkbench.ShowAll` puts in place of the open plane and its tools. It wears a
+`PaintSession.Snapshot` through a `PaintJobs.Over` list, so unsaved work shows. A plane's picture is a `PaintPlates`: a colour
+only tints the masks, even while it is being picked, and a decal or new paint draws the plane again. The pictures come one a frame, and a plane
+whose paint did not change keeps its own. Suite `paint-recolour`.
+
+## src/UI/Paint/PaintPlaneShots.cs
+Takes the pictures of `PaintOverview` and `PaintPagePictures` on a `HangarPreviewStage` of its own. Seen straight from a side it
+fits the meshes' boxes (`HangarPreviewStage.FitsBoxes`). ⚠ Reading their vertices waits for the graphics card at each mesh, up to
+half a second a plane.
+
 ## src/UI/Paint/PaintGizmo.cs
 The labels of the plane's six sides in the 3D view's corner, over everything else there. They follow
 `HangarPreviewCamera.Axes`, and one that would lie over a nearer one steps aside. The control keeps every press on its
 disc, so nothing is painted under it. `SideOf` is the number pad's key for a side, which `PaintHand` asks. Suite `paint-sides`.
 
 ## src/UI/Paint/PaintLayerPanel.cs
-The right column: a colour picker per default colour, what the brush paints, the free paint's colour, `PaintSurfacePicker.cs`,
+The right column: a colour picker per default colour, a button per decal, what the brush paints, the free paint's colour, `PaintSurfacePicker.cs`,
 the switch for the flat view (`Texture`) and what only that view needs, which goes with it.
 A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another colour, leaves the colour as it was.
 
@@ -295,12 +306,12 @@ A hex text of 1, 2, 5 or 7 digits, which the engine's picker reads as another co
 The refusal at the window's foot, or where an export or the files of Edit Outside went. The next step that works clears it.
 
 ## src/UI/Paint/PaintDialogs.cs
-One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or one more plane, and
-`Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job, in
+One dialog at a time, embedded in the game's window: `Ask`, `Name`, `Start` for a new job or more planes, whose
+All Planes stands for each one that has the pattern, `Decal`, `Show` around a `PaintHullForm`, and `Export` around a `PaintExportForm`. `Faction` asks which of the factions it is given wears a job, in
 the first of its `PaintAssignTo` places or, where there are several, the one picked.
 
 ## src/UI/Paint/PaintPagePictures.cs
-Draws each plane a shipped job covers on a `HangarPreviewStage`, one plane a `Step`, into `ShippedPaint.Pictures` for
+Draws each plane a shipped job covers through `PaintPlaneShots`, one plane a `Step`, into `ShippedPaint.Pictures` for
 `scripts/livery-editor.html`. ⚠ The pictures hold original art and stay in a folder git ignores. Suite `paint-assign`.
 
 ## src/UI/Paint/PaintPlates.cs
@@ -311,6 +322,11 @@ a plate. The page then puts any colours on. Tests: `CSVM.Tests/ShippedPaintTests
 The export dialog's fields: plane or all, kind, pattern, folder, and the surface copies a pack leaves out. It offers the
 patterns every picked plane has in the hangar. The folder comes from the system's own window (`Picker`). `PaintEditor` writes.
 Suite `paint-export`.
+
+## src/UI/Paint/PaintHullForm.cs
+A zeppelin of a picked class in the open job's colours and logo, worn by a picked faction as `Factions.PaintOf` gives it once the
+job is assigned. The hull comes from `CargoHull.Stand` and turns under a `Still` `HangarPreviewCamera`, lit by
+`HangarPreviewStage.Light`. Suite `paint-recolour`.
 
 ## src/UI/Paint/PaintLook.cs
 The theme, its type and margins scaled from 1280x720. `ScaleFor` gives 3 at 3840x2160.

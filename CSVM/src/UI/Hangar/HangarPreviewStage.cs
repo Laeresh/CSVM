@@ -111,39 +111,9 @@ public sealed partial class HangarPreviewStage : SubViewport
         TransparentBg = true;
         Msaa3D = Msaa.Msaa4X;
         RenderTargetUpdateMode = UpdateMode.WhenVisible;
-        AddChild(new WorldEnvironment
-        {
-            Environment = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.ClearColor,
-                AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightColor = Colors.White,
-                AmbientLightEnergy = AmbientEnergy,
-            },
-        });
         AddChild(_stand);
         AddChild(_camera);
-        // Both lights ride the camera, so the plane is lit the same from wherever it is seen. The key
-        // comes from above the camera's left, the fill from below its right.
-        _key = new DirectionalLight3D
-        {
-            Name = "key",
-            LightEnergy = KeyEnergy,
-            ShadowEnabled = true,
-            ShadowBlur = ShadowBlur,
-            // ⚠ One map, no fade. The default four splits put a split edge and the fade band across
-            // the plane. Its shadows then popped as parts crossed them on the turntable.
-            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
-            DirectionalShadowFadeStart = 1f,
-            RotationDegrees = new Vector3(-40f, -25f, 0f),
-        };
-        _camera.AddChild(_key);
-        _camera.AddChild(new DirectionalLight3D
-        {
-            Name = "fill",
-            LightEnergy = FillEnergy,
-            RotationDegrees = new Vector3(10f, 35f, 0f),
-        });
+        _key = Light(this, _camera);
     }
 
     /// <summary>The orbit the camera stands on.</summary>
@@ -176,6 +146,13 @@ public sealed partial class HangarPreviewStage : SubViewport
 
     /// <summary>Gets what the shown plane was built by, null before the first pose or after a build failed.</summary>
     internal PlaneBuilder? Builder => _builder;
+
+    /// <summary>Gets or sets a value indicating whether a still camera fits the meshes' boxes and not their vertices. Straight from a side
+    /// that is as good, and the vertices take up to half a second to read back from the graphics card.</summary>
+    internal bool FitsBoxes { get; set; }
+
+    /// <summary>Gets the chapter's textures, which hold the stock decals. They go with the stage.</summary>
+    internal TextureArchive Textures => _textures;
 
     private float Aspect => Size.Y > 0 ? Size.X / (float)Size.Y : 1f;
 
@@ -391,6 +368,43 @@ public sealed partial class HangarPreviewStage : SubViewport
     /// <summary>Forgets the warmed airframes, for a check that opens a stage as a first visit does.</summary>
     internal static void ForgetWarmed() => Warmed.Clear();
 
+    /// <summary>Lights a picture of <paramref name="view"/>'s own world, and answers the light that throws the shadows. The lights
+    /// ride <paramref name="camera"/>, so a model is lit the same from wherever it is seen. The key comes from above its left, the
+    /// fill from below its right.</summary>
+    internal static DirectionalLight3D Light(SubViewport view, Camera3D camera)
+    {
+        view.AddChild(new WorldEnvironment
+        {
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.ClearColor,
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = Colors.White,
+                AmbientLightEnergy = AmbientEnergy,
+            },
+        });
+        var key = new DirectionalLight3D
+        {
+            Name = "key",
+            LightEnergy = KeyEnergy,
+            ShadowEnabled = true,
+            ShadowBlur = ShadowBlur,
+            // ⚠ One map, no fade. The default four splits put a split edge and the fade band across
+            // the plane. Its shadows then popped as parts crossed them on the turntable.
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
+            DirectionalShadowFadeStart = 1f,
+            RotationDegrees = new Vector3(-40f, -25f, 0f),
+        };
+        camera.AddChild(key);
+        camera.AddChild(new DirectionalLight3D
+        {
+            Name = "fill",
+            LightEnergy = FillEnergy,
+            RotationDegrees = new Vector3(10f, 35f, 0f),
+        });
+        return key;
+    }
+
     /// <summary>What a plane is built with here: the chapter's skins, and the HE rocket's pylon scene and model, null where
     /// the chapter lacks it. The refit's blueprint (<see cref="HangarBlueprint"/>) builds over the same.</summary>
     internal static (TextureArchive Textures, SceneBuilder? RocketScene, GameZNode? Rocket, string? RocketModel) Parts(GameData data)
@@ -562,7 +576,7 @@ public sealed partial class HangarPreviewStage : SubViewport
                 if (Orbit.Still)
                 {
                     var pose = toStand * mesh.GlobalTransform;
-                    points.UnionWith(mesh.Mesh.GetFaces().Select(p => pose * p));
+                    points.UnionWith(FitsBoxes ? Enumerable.Range(0, 8).Select(box.GetEndpoint) : mesh.Mesh.GetFaces().Select(p => pose * p));
                 }
             }
         }

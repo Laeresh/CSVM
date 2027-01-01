@@ -113,23 +113,31 @@ public sealed class PaintSession
         }
     }
 
-    /// <summary>Adds a plane the job lacks, painted as the pattern <paramref name="pattern"/> or
-    /// <paramref name="blank"/>, and opens it.</summary>
-    public void AddPlane(string plane, string pattern, bool blank)
+    /// <summary>Adds planes the job lacks, each painted as the pattern <paramref name="pattern"/> or
+    /// <paramref name="blank"/>, and opens the first.</summary>
+    public void AddPlanes(IReadOnlyList<string> planes, string pattern, bool blank)
     {
-        if (Job.Planes.ContainsKey(plane))
+        if (planes.FirstOrDefault(Job.Planes.ContainsKey) is { } covered)
         {
-            throw new ArgumentException($"{Job.Name} covers {plane} already");
+            throw new ArgumentException($"{Job.Name} covers {covered} already");
         }
 
-        Job.Planes[plane] = new PaintJobPlane { Base = pattern, Blank = blank };
+        foreach (string plane in planes)
+        {
+            Job.Planes[plane] = new PaintJobPlane { Base = pattern, Blank = blank };
+        }
+
         try
         {
-            Open(plane);
+            Open(planes[0]);
         }
         catch (InvalidDataException)
         {
-            Job.Planes.Remove(plane);
+            foreach (string plane in planes)
+            {
+                Job.Planes.Remove(plane);
+            }
+
             throw;
         }
 
@@ -197,6 +205,16 @@ public sealed class PaintSession
             document.Colors = Job.Colors.Select(c => (byte[])c.Clone()).ToArray();
         }
 
+        Owe();
+    }
+
+    /// <summary>Sets the suggested decal of the nose, the tail or the wing, -1 for none.</summary>
+    public void SetDecal(int slot, int decal)
+    {
+        // A new array, since a snapshot shares the old one with the recovery copy and an export.
+        int[] decals = Job.Decals?.ToArray() ?? new[] { -1, -1, -1 };
+        decals[slot] = decal;
+        Job.Decals = decals;
         Owe();
     }
 

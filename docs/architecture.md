@@ -731,15 +731,18 @@ the `UI.Menu` presentation tree. `Campaign`, `Screens`, `Overlays` and `Labs` ar
 - `src/UI/Paint/PaintFraming.cs`, where the flat view's picture lies: zoom, pan and fit, engine-free.
 - `src/UI/Paint/PaintViews.cs`, the finished, zones, free paint and surface views of a skin.
 - `src/UI/Paint/PaintPlaneView.cs`, the 3D view, `HangarPreviewStage` held still in the open document's paint, with zoom and the brush's edge.
+- `src/UI/Paint/PaintOverview.cs`, every plane of the job from above in its colours and decals, a click opening one.
+- `src/UI/Paint/PaintPlaneShots.cs`, takes pictures of planes on a stage of its own, one after another.
 - `src/UI/Paint/PaintGizmo.cs`, the plane's six sides as labels in the 3D view's corner, and the number pad keys for them.
-- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours, what the brush paints, whether the flat view shows and what it shows.
+- `src/UI/Paint/PaintLayerPanel.cs`, the job's three default colours and decals, what the brush paints, whether the flat view shows and what it shows.
 - `src/UI/Paint/PaintSurfacePicker.cs`, what paint lands on: one surface by a readable name or every linked place, and the reset of a surface's copy.
 - `src/UI/Paint/PaintOutsideHand.cs`, hands layers out to other paint programs and takes each of their saves as one undo step.
 - `src/UI/Paint/PaintMessageBar.cs`, the line at the foot where a refusal or an export's folder stands.
-- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or a plane with, a faction, and the export.
+- `src/UI/Paint/PaintDialogs.cs`, the editor's dialogs: a question, a name, what to start a job or its planes with, a decal, a faction, the zeppelin and the export.
 - `src/UI/Paint/PaintPagePictures.cs`, draws the pictures by which the faction page shows a shipped paint job.
 - `src/UI/Paint/PaintPlates.cs`, a plane's picture as a mask for each colour and a plate over them, engine-free.
 - `src/UI/Paint/PaintExportForm.cs`, what the export dialog asks: plane, kind, pattern and folder, with the surfaces a pack leaves out.
+- `src/UI/Paint/PaintHullForm.cs`, a zeppelin in the open job's colours and logo, by faction and class.
 - `src/UI/Paint/PaintLook.cs`, the editor's theme, scaled to the window.
 
 **`UI.Overlays`**, the debug overlays and keys, and the HUD readouts drawn over a pane.

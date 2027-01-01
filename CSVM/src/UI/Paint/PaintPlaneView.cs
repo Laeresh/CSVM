@@ -20,6 +20,9 @@ namespace CSVM.UI.Paint;
 /// </summary>
 internal sealed partial class PaintPlaneView : PanelContainer
 {
+    /// <summary>The decals of a job that suggests none.</summary>
+    internal static readonly int[] NoDecals = { -1, -1, -1 };
+
     // What an arrow key turns the plane by, in the stage's drag pixels. TUNE.
     private const float KeyStep = 12f;
 
@@ -182,7 +185,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
         _stage?.Hide(null);
         if (!same && session.Plane is { } plane)
         {
-            _stage?.Show(new HangarPreviewPose(ModPlanes.Current.AirframeOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1, StockAirframes.IdOf(plane) == null ? plane : null));
+            _stage?.Show(PoseOf(plane));
         }
 
         // A texture painted at another size needs the faces' texels again, on the same plane too.
@@ -319,6 +322,40 @@ internal sealed partial class PaintPlaneView : PanelContainer
         }
     }
 
+    /// <summary>How a stage shows <paramref name="plane"/>, a model node, whose paint comes from the stage's livery.</summary>
+    internal static HangarPreviewPose PoseOf(string plane) =>
+        new(ModPlanes.Current.AirframeOf(plane) ?? 0, 0, 0, 0, default, default, default, -1, -1, -1, StockAirframes.IdOf(plane) == null ? plane : null);
+
+    /// <summary>FORTUNE in three colours with <paramref name="job"/>'s decals, which the job's own paint goes over.</summary>
+    internal static PaintScheme Fortune(PaintJob job, byte[][] colours)
+    {
+        int[] decals = job.Decals ?? NoDecals;
+        Color Colour(int slot) => PaintScheme.FromBytes(colours[slot][0], colours[slot][1], colours[slot][2]);
+        return new PaintScheme
+        {
+            Pattern = "FORTUNE",
+            Color1 = Colour(0),
+            Color2 = Colour(1),
+            Color3 = Colour(2),
+            NoseDecal = decals[0],
+            TailDecal = decals[1],
+            WingDecal = decals[2],
+
+            // An empty slot shows nothing, as on a faction's plane. The model's own logo there is a placeholder.
+            CustomDecals = Array.ConvertAll(decals, d => d < 0 ? DecalPixels.Blank : null),
+        };
+    }
+
+    /// <summary>The way an arrow key turns what a view shows, or null for another key.</summary>
+    internal static Vector2? Arrow(Key key) => key switch
+    {
+        Key.Left => Vector2.Left,
+        Key.Right => Vector2.Right,
+        Key.Up => Vector2.Up,
+        Key.Down => Vector2.Down,
+        _ => null,
+    };
+
     /// <summary>The part under the mouse in stripes, which another thread finds, so they can come a few frames late.</summary>
     internal void DrawPart()
     {
@@ -358,15 +395,6 @@ internal sealed partial class PaintPlaneView : PanelContainer
         return Array.Exists(ring, p => p == null) ? null : Array.ConvertAll(ring, p => p!.Value);
     }
 
-    private static Vector2? Arrow(Key key) => key switch
-    {
-        Key.Left => Vector2.Left,
-        Key.Right => Vector2.Right,
-        Key.Up => Vector2.Up,
-        Key.Down => Vector2.Down,
-        _ => null,
-    };
-
     // The document's finished skins and copies through the hook a saved job's go through.
     private PaintScheme Livery()
     {
@@ -375,18 +403,7 @@ internal sealed partial class PaintPlaneView : PanelContainer
             return new PaintScheme { Pattern = "FORTUNE" };
         }
 
-        int[] decals = session.Job.Decals ?? new[] { -1, -1, -1 };
-        Color Colour(int slot) => PaintScheme.FromBytes(session.Job.Colors[slot][0], session.Job.Colors[slot][1], session.Job.Colors[slot][2]);
-        var fortune = new PaintScheme
-        {
-            Pattern = "FORTUNE",
-            Color1 = Colour(0),
-            Color2 = Colour(1),
-            Color3 = Colour(2),
-            NoseDecal = decals[0],
-            TailDecal = decals[1],
-            WingDecal = decals[2],
-        };
+        var fortune = Fortune(session.Job, session.Job.Colors);
         var livery = fortune.Copy();
         livery.Pattern = session.Job.Planes[plane].Base;
 

@@ -337,6 +337,23 @@ public static class HangarBlueprint
         return box ?? new Aabb(-Vector3.One, Vector3.One * 2f);
     }
 
+    /// <summary>The meshes under <paramref name="node"/>, all or those shown.</summary>
+    internal static IEnumerable<MeshInstance3D> Meshes(Node node, bool visibleOnly)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            if (child is MeshInstance3D mesh && (!visibleOnly || mesh.IsVisibleInTree()))
+            {
+                yield return mesh;
+            }
+
+            foreach (var inner in Meshes(child, visibleOnly))
+            {
+                yield return inner;
+            }
+        }
+    }
+
     // The drawing reads no paint, so a repaint keeps its picture rather than the page's stand-in until a render lands.
     private static HangarPreviewPose Unpainted(HangarPreviewPose pose) =>
         pose with { Pattern = 0, Colour1 = default, Colour2 = default, Colour3 = default, NoseDecal = 0, TailDecal = 0, WingDecal = 0, NoseOwn = null, TailOwn = null, WingOwn = null, Job = null };
@@ -395,22 +412,6 @@ public static class HangarBlueprint
     {
         var (textures, scene, rocket, _) = HangarPreviewStage.Parts(data);
         return (textures, scene, rocket);
-    }
-
-    private static IEnumerable<MeshInstance3D> Meshes(Node node, bool visibleOnly)
-    {
-        foreach (var child in node.GetChildren())
-        {
-            if (child is MeshInstance3D mesh && (!visibleOnly || mesh.IsVisibleInTree()))
-            {
-                yield return mesh;
-            }
-
-            foreach (var inner in Meshes(child, visibleOnly))
-            {
-                yield return inner;
-            }
-        }
     }
 
     private static void Settle(Node node)

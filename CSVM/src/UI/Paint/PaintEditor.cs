@@ -30,6 +30,9 @@ public sealed partial class PaintEditor : Control
     private const string LeaveAid = ":leave:";
     private const string ExportAid = ":export:";
     private const string AssignAid = ":assign:";
+    private const string DecalAid = ":decal:";
+    private const string ZeppelinAid = ":zeppelin:";
+    private const string AllAid = ":all:";
 
     private readonly string? _aid;
     private readonly Action _leave;
@@ -46,7 +49,9 @@ public sealed partial class PaintEditor : Control
     private readonly MarginContainer _margin = new();
     private readonly List<Control> _openOnly = new();
     private readonly Button _save;
+    private readonly Button _all;
     private readonly Button _add;
+    private readonly Button _zeppelin;
     private readonly Button _export;
     private readonly Button _close;
     private readonly CancellationTokenSource _gone = new();
@@ -61,6 +66,10 @@ public sealed partial class PaintEditor : Control
     private PaintSession? _session;
     private string? _last;
     private float _scale;
+
+    // The stock decals' pictures, read with the first job, and what the zeppelin was last shown as.
+    private Texture2D?[]? _decals;
+    private (string? Faction, string Class) _hull = (null, CargoHull.Node);
 
     /// <param name="folder">The paint folder, <see cref="PaintJobs.Folder"/>.</param>
     /// <param name="recovery">The folder of user data the recovery copies lie in.</param>
@@ -80,7 +89,10 @@ public sealed partial class PaintEditor : Control
         _dialogs = new PaintDialogs(this, p => HangarPaint.PatternLabel(_strings, p), PlaneName);
         _bench = new PaintWorkbench(data, dataRoot, _messages, options);
         _save = PaintLook.Press(Lines.Text("paint.save"), () => Save());
+        _all = new Button { Text = Lines.Text("paint.all_planes"), ToggleMode = true };
+        _all.Toggled += ShowAll;
         _add = PaintLook.Press(Lines.Text("paint.add_plane"), AddPlane);
+        _zeppelin = PaintLook.Press(Lines.Text("paint.zeppelin"), ShowZeppelin);
         _export = PaintLook.Press(Lines.Text("paint.export"), Export);
         _close = PaintLook.Press(Lines.Text("paint.close"), Leave);
         Build();
@@ -150,7 +162,14 @@ public sealed partial class PaintEditor : Control
         if (key.Keycode == Key.Escape)
         {
             GetViewport().SetInputAsHandled();
-            Leave();
+            if (_all.ButtonPressed)
+            {
+                _all.ButtonPressed = false;
+            }
+            else
+            {
+                Leave();
+            }
         }
         else if (key.Keycode == Key.S && key.IsCommandOrControlPressed() && _session != null)
         {
@@ -171,6 +190,12 @@ public sealed partial class PaintEditor : Control
         if (_session is not { } session)
         {
             return;
+        }
+
+        // A save out of another paint program paints the open plane meanwhile.
+        if (_all.ButtonPressed && _bench.Overview.Stale)
+        {
+            ShowAll(true);
         }
 
         _bench.Step((float)delta);
@@ -251,11 +276,13 @@ public sealed partial class PaintEditor : Control
         header.AddChild(jobs);
         header.AddChild(_name);
         header.AddChild(_plane);
+        header.AddChild(_all);
         header.AddChild(_add);
+        header.AddChild(_zeppelin);
         header.AddChild(_export);
         header.AddChild(_save);
         header.AddChild(_close);
-        _openOnly.AddRange(new Control[] { jobs, _plane, _add, _export, _save, _bench });
+        _openOnly.AddRange(new Control[] { jobs, _plane, _all, _add, _zeppelin, _export, _save, _bench });
         foreach (var page in new Control[] { _jobs, _bench })
         {
             page.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -270,6 +297,8 @@ public sealed partial class PaintEditor : Control
             _session?.SetColour(slot, rgb);
             _bench.Repaint();
         };
+        _bench.Layers.DecalPressed += PickDecal;
+        _bench.Overview.Picked += OpenPlane;
         _jobs.NewPressed += New;
         _jobs.OpenPressed += id => Open(id);
         _jobs.DuplicatePressed += Duplicate;
@@ -366,6 +395,24 @@ public sealed partial class PaintEditor : Control
                 Assign(picked);
             }
         }
+        else if (_aid?.StartsWith(DecalAid, StringComparison.Ordinal) == true)
+        {
+            if (Open(_aid[DecalAid.Length..]))
+            {
+                PickDecal(0);
+            }
+        }
+        else if (_aid?.StartsWith(AllAid, StringComparison.Ordinal) == true)
+        {
+            _all.ButtonPressed = Open(_aid[AllAid.Length..]);
+        }
+        else if (_aid?.StartsWith(ZeppelinAid, StringComparison.Ordinal) == true)
+        {
+            if (Open(_aid[ZeppelinAid.Length..]))
+            {
+                ShowZeppelin();
+            }
+        }
         else if (_aid == NewAid || (_aid == null && _visit != null))
         {
             New();
@@ -404,6 +451,7 @@ public sealed partial class PaintEditor : Control
         }
 
         (_session, _last) = (session, id);
+        _all.ButtonPressed = false;
         _jobs.Visible = false;
         _openOnly.ForEach(c => c.Visible = true);
         ShowSession();
@@ -431,9 +479,12 @@ public sealed partial class PaintEditor : Control
         }
 
         _add.Disabled = Uncovered().Count == 0;
+        _all.Disabled = _plane.ItemCount == 0;
         _export.Disabled = _exporting != null || _plane.ItemCount == 0;
         _save.Disabled = !session.Unsaved;
         _bench.Show(session);
+        ShowDecals();
+        ShowAll(_all.ButtonPressed);
         if (session.Aside.Count > 0 && !_messages.Visible)
         {
             _messages.Tell(Lines.Format("paint.other_model", string.Join(", ", session.Aside.Order())));
@@ -445,11 +496,48 @@ public sealed partial class PaintEditor : Control
         }
     }
 
+    private void ShowDecals()
+    {
+        var textures = _bench.Plane.Stage?.Textures;
+        _decals ??= Enumerable.Range(0, HangarPaintTables.DecalCount)
+            .Select(i => textures?.FindByDecalIndex(i) is { } name && textures.FindImage(name, authored: true) is { } picture ? (Texture2D)TextureUpload.Create(picture) : null).ToArray();
+        _bench.Layers.ShowDecals(Enumerable.Range(0, HangarPaintTables.Slots).Select(slot => _session!.Job.Decals?[slot] is { } decal and >= 0 ? _decals[decal] : null));
+    }
+
+    private void PickDecal(int slot)
+    {
+        _bench.Settle();
+        string title = Lines.Text(slot switch { 0 => "paint.part_nose", 1 => "paint.part_tail", _ => "paint.part_wing" });
+        _dialogs.Decal(title, _decals!.Select((picture, i) => (HangarPaintTables.Default.DecalName(i), picture)).ToList(), _session!.Job.Decals?[slot] ?? -1, decal =>
+        {
+            _session!.SetDecal(slot, decal);
+            _bench.Repaint();
+            ShowDecals();
+            ShowAll(_all.ButtonPressed);
+        });
+    }
+
+    // Every plane of the job from above, in place of the open one.
+    private void ShowAll(bool on)
+    {
+        if (on)
+        {
+            _bench.Settle();
+            _bench.Overview.Show(_session!.Snapshot(), Enumerable.Range(0, _plane.ItemCount).Select(i => (_plane.GetItemMetadata(i).AsString(), _plane.GetItemText(i))).ToList());
+        }
+
+        _bench.ShowAll(on);
+    }
+
+    private void ShowZeppelin() => _dialogs.Show(Lines.Text("paint.zeppelin"), new PaintHullForm(
+        _session!.Job, _bench.Plane.Stage?.Textures, _hull.Faction, _hull.Class, (faction, cls) => _hull = (faction, cls), _scale));
+
     private List<string> Uncovered() => ModPlanes.Current.Nodes.Where(n => _session?.Job.Planes.ContainsKey(n) == false).ToList();
 
     private void OpenPlane(string node)
     {
         _bench.Settle();
+        _all.ButtonPressed = false;
         Try(() => _session!.Open(node), "paint.not_opened");
         ShowSession();
     }
@@ -479,7 +567,7 @@ public sealed partial class PaintEditor : Control
         {
             _dialogs.Start(Lines.Text("paint.add_plane"), null, free, _visit?.Plane, _visit?.Pattern ?? CustomPlaneDef.StockPattern, start =>
             {
-                if (Try(() => _session!.AddPlane(start.Plane, FolderOf(start.Pattern), start.Blank), "paint.not_opened"))
+                if (Try(() => _session!.AddPlanes(start.Planes, FolderOf(start.Pattern), start.Blank), "paint.not_opened"))
                 {
                     ShowSession();
                 }
@@ -528,15 +616,19 @@ public sealed partial class PaintEditor : Control
         {
             // The hangar's own picks where the job starts from what the plane wears, else the pattern's defaults.
             var look = _visit;
-            if (look == null || look.Plane != start.Plane || look.Pattern != start.Pattern)
+            if (look == null || !start.Planes.Contains(look.Plane) || look.Pattern != start.Pattern)
             {
-                var plain = new CustomPlaneDef { Airframe = ModPlanes.Current.AirframeOf(start.Plane) ?? 0 };
+                var plain = new CustomPlaneDef { Airframe = ModPlanes.Current.AirframeOf(start.Planes[0]) ?? 0 };
                 plain.LoadPatternDefaults(start.Pattern);
                 look = PaintVisit.Of(plain, _ => { });
             }
 
             var job = new PaintJob { Name = start.Name, Scale = start.Scale, Colors = look.Colours, Decals = look.Decals };
-            job.Planes[start.Plane] = new PaintJobPlane { Base = FolderOf(start.Pattern), Blank = start.Blank };
+            foreach (string plane in start.Planes)
+            {
+                job.Planes[plane] = new PaintJobPlane { Base = FolderOf(start.Pattern), Blank = start.Blank };
+            }
+
             string? id = null;
             if (Try(() => id = _store.Add(job), "paint.not_saved"))
             {
