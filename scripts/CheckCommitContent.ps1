@@ -775,6 +775,18 @@ function Invoke-SelfTest {
         Assert-Trigger 'trigger  a non-global token before commit is not a commit' (
             'git log commit') $false
 
+        # Land.ps1 names the tree, and a background run can hand it a stdin that nobody closes.
+        $info = New-Object System.Diagnostics.ProcessStartInfo
+        $info.FileName = (Get-Process -Id $PID).Path
+        $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $scriptRoot 'CheckCommitContent.ps1') + '" -ShowRoots -Root .'
+        $info.UseShellExecute = $false
+        $info.RedirectStandardInput = $true
+        $info.RedirectStandardOutput = $true
+        $open = [System.Diagnostics.Process]::Start($info)
+        $ended = $open.WaitForExit(30000)
+        if (-not $ended) { $open.Kill() }
+        Assert-Row 'stdin    -Root does not wait for a stdin left open' $ended
+
         # Each harness states the hook's timeout; .claude/settings.json is the one the others follow.
         $repoRoot = Split-Path $scriptRoot -Parent
         $claude = @((Get-Content -Raw -LiteralPath (Join-Path $repoRoot '.claude/settings.json') | ConvertFrom-Json).hooks.PreToolUse.hooks)
@@ -798,7 +810,8 @@ function Invoke-SelfTest {
 
 if ($SelfTest) { Invoke-SelfTest }
 
-if (-not $Command -and [Console]::IsInputRedirected) {
+# A caller that names the tree has no payload, and its stdin may stay open, which would wait forever.
+if (-not $Command -and -not $Root -and [Console]::IsInputRedirected) {
     $raw = [Console]::In.ReadToEnd()
     if ($raw) {
         try { $Command = [string]($raw | ConvertFrom-Json).tool_input.command } catch { $Command = '' }
