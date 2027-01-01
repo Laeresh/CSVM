@@ -547,7 +547,7 @@ Statuses: ☐ open · ◐ in progress · ☑ done · ❌ closed/disproven. **Kee
 ### Wave D, organisation
 
 31. ☑ D31 Split `Mech3`, one part at a time
-32. ◐ D32 Leave `Testing` out of the players' build (the release run is open)
+32. ☑ D32 Leave `Testing` out of the players' build
 33. ☑ D33 Narrow the readers of `SessionSpec` and group `CareerTunes`
 
 ## Dependency and parallelism notes
@@ -1652,7 +1652,7 @@ unchanged.
 - A type that reads wrong in its part stays where it makes sense, and its reference is cut instead.
 - A comment whose qualified name changes counts as edited, so the commit hook holds it to the sentence cap.
 
-## D32 ◐ Leave `Testing` out of the players' build
+## D32 ☑ Leave `Testing` out of the players' build
 
 **Landed.** `CSVM_SHIP=1` in the environment of an export leaves `src/Testing/**` out, and `--run-tests` then
 says that the build holds no suites and exits 2. `Invoke-PresetExport` and `macos-release.yml` set it, and both
@@ -1686,7 +1686,8 @@ loads C1 and refuses `--run-tests`. The engine stage failed on two findings, nei
   opened twice (godotengine/godot#87626, fixed for 4.8). `releaseEngineErrors` in
   `analysis/headless-limits.json` lists them, and only `LinuxRelease.ps1` reads that map.
 
-**Open.** The same dry run once more, whole, on a commit with both fixes.
+The same dry run at `6ba3f8b9a`, which holds both fixes, ends with exit 0: the payload, copy, start and engine stages
+pass, the engine stage with 861 suites and no failure, and the macOS workflow passes.
 
 **Goal.** The build that players download holds no test code, and the release gate still runs every suite.
 
